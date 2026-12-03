@@ -26,7 +26,7 @@ rust/build.sh
 
 - The build needs the rustup `stable` toolchain with the `wasm32-unknown-unknown` standard library. On this machine that is 1.99.1 in `~/.rustup`; the system `rustc` 1.100 has no wasm32 std.
 - It has no dependencies and needs no network.
-- Build output goes to `$CARGO_TARGET_DIR`, by default `~/hobby/.agent-scratch/cycle-year-rust/target`. The script copies both modules here and prints their SHA-256.
+- Build output goes to `$CARGO_TARGET_DIR`, by default `rust/target`, which is git-ignored. The script copies both modules here and prints their SHA-256.
 - Target features are pinned in `rust/.cargo/config.toml`: `target-cpu=mvp` plus mutable-globals, sign-ext, bulk-memory and multivalue.
 
 The panic handler refers to an undefined symbol. If any panic path survives optimisation, linking fails, so a module that builds has no reachable panic.
