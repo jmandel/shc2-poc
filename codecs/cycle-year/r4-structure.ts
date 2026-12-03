@@ -16,10 +16,12 @@
 export interface ElementDef { path: string; min: number; max: string; types: string[] }
 export interface Defs { byPath: Map<string, ElementDef>; children: Map<string, ElementDef[]>; kinds: Map<string, string> }
 
-export const DEFAULT_DEF_FILES = [
-  "/home/jmandel/hobby/cryptographic-agility/specs/fhiredaction-studio/fhir/.cache/profiles-resources.json",
-  "/home/jmandel/hobby/cryptographic-agility/specs/fhiredaction-studio/fhir/.cache/profiles-types.json",
-];
+// Set R4_DEFINITIONS to a directory holding profiles-resources.json and profiles-types.json from
+// https://hl7.org/fhir/R4/definitions.json.zip. Tests that need them are skipped when it is unset.
+const R4_DEFINITIONS = Bun.env.R4_DEFINITIONS;
+export const DEFAULT_DEF_FILES = R4_DEFINITIONS
+  ? [`${R4_DEFINITIONS}/profiles-resources.json`, `${R4_DEFINITIONS}/profiles-types.json`]
+  : [];
 
 const FHIRPATH: Record<string, string> = {
   "http://hl7.org/fhirpath/System.String": "string",

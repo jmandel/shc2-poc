@@ -348,7 +348,7 @@ The URL is the constant `CYCLE_YEAR_CS` in `vocab.ts`. The CodeSystem is `experi
 
 ### 6.1 HL7 FHIR validator
 
-Downloading `validator_cli.jar` was not attempted. The IG Publisher jar already installed at `/home/jmandel/hobby/.agent-scratch/ig-build/tools/publisher.jar` (v3.0.9) contains `org.hl7.fhir.validation.ValidationEngine`. `hl7-validate/Validate.java` (about 40 lines, run with `java -cp publisher.jar Validate.java`) drives it, with the R4 core package from the local cache and terminology from `https://tx.fhir.org`. `bun hl7-validate/run.ts` validates every sample twice:
+Downloading `validator_cli.jar` was not attempted. The HL7 IG Publisher jar (v3.0.9) contains `org.hl7.fhir.validation.ValidationEngine`. `hl7-validate/Validate.java` (about 40 lines, run with `java -cp publisher.jar Validate.java`) drives it, with the R4 core package from the local cache and terminology from `https://tx.fhir.org`. `bun hl7-validate/run.ts` validates every sample twice:
 
 | pass | loaded | result, all nine samples |
 |---|---|---|

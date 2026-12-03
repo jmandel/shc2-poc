@@ -46,7 +46,7 @@ async function show(source: Source) {
   } catch (e) {
     current = null;
     if (e instanceof NoSource) {
-      app.innerHTML = `<header class="top"><h1>Menstrual cycle record</h1><p class="meta">Shows a FHIR Bundle of menstrual-cycle tracking for a clinician.</p></header>${sampleNav()}${openForm()}`;
+      app.innerHTML = `<header class="top"><h1>Menstrual cycle record</h1><p class="meta">Shows a FHIR Bundle of menstrual-cycle tracking for a clinician.</p><p class="meta">Proof of concept for the QR form of SMART Health Cards vNext: a year of tracking in one QR code, expanded to FHIR on this device. All samples are synthetic. Opening a scanned <code>shc2:/</code> code here is not wired up yet. <a href="https://github.com/jmandel/shc2-poc">Source and design notes</a>.</p></header>${sampleNav()}${openForm()}`;
     } else showError((e as Error).message);
     return;
   }

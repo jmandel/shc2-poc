@@ -381,7 +381,7 @@ describe("terminology", () => {
 });
 
 describe("R4 structure (offline checker)", () => {
-  const have = DEFAULT_DEF_FILES.every((f) => existsSync(f));
+  const have = DEFAULT_DEF_FILES.length > 0 && DEFAULT_DEF_FILES.every((f) => existsSync(f));
   test.skipIf(!have)("samples and random models pass the structural check", async () => {
     const defs = await loadDefs();
     for (const s of SAMPLES) expect(checkBundle(toBundle(s.model), defs)).toEqual([]);

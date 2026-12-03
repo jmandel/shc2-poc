@@ -70,7 +70,7 @@ The cost column is the extra declaration cost per card, not per day; per-day dat
 
 ### 2.1 Apple HealthKit
 
-Source: Apple's HealthKit documentation (`developer.apple.com/documentation/healthkit/…`, DocC JSON fetched 2026-12-03, raw copies in `~/hobby/.agent-scratch/cycle-year-model/research/apple/`), and a real iOS 17.6.1 `export.xml` (github.com/ipekaksoy/DSA210_project_ipek). In that export, Health-app entries are timestamped 12:00 local, which is date-only in practice. Symptoms logged from the cycle UI carry `…SeverityUnspecified`.
+Source: Apple's HealthKit documentation (`developer.apple.com/documentation/healthkit/…`, DocC JSON fetched 2026-12-03), and a real iOS 17.6.1 `export.xml` (github.com/ipekaksoy/DSA210_project_ipek). In that export, Health-app entries are timestamped 12:00 local, which is date-only in practice. Symptoms logged from the cycle UI carry `…SeverityUnspecified`.
 
 | type / value set | carried by | notes, cost |
 |---|---|---|

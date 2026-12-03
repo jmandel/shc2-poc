@@ -85,7 +85,7 @@ These tests were run with the earlier placeholder prefix `shcd:/`, which is the 
 - Intent delivery had no length problem up to 7,074 characters.
 - Google Lens does not hand custom-scheme codes to the registered app. It rewrote `shcd:/…` to `http://shcd/…` and opened Chrome, and did the same to `shc:/`. An `https://` viewer prefix avoids this.
 - `shc:/` codes are claimed by Google Wallet through Play services. A new scheme is not, so it reaches the app that registers it.
-- Not checked on a physical phone. Scratch files and the test app are in `~/hobby/.agent-scratch/android-qr/`.
+- Not checked on a physical phone.
 
 ## Naming
 

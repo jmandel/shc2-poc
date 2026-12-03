@@ -17,9 +17,16 @@ import { SAMPLES } from "../sample.ts";
 import { stringify, toBundle } from "../to-bundle.ts";
 import { OBS } from "../model.ts";
 
-const SCRATCH = Bun.env.SCRATCH ?? "/home/jmandel/hobby/.agent-scratch/cycle-year-model/val";
-const JAR = Bun.env.PUBLISHER_JAR ?? "/home/jmandel/hobby/.agent-scratch/ig-build/tools/publisher.jar";
-const GUIDE = Bun.env.GUIDE_RESOURCES ?? "/home/jmandel/hobby/.agent-scratch/cycle-year-model/guide/fsh-generated/resources";
+// SCRATCH: a working directory. PUBLISHER_JAR: the HL7 IG Publisher jar, which contains the
+// validator engine. GUIDE_RESOURCES: the cycle guide's SUSHI output (fsh-generated/resources).
+function need(name: string): string {
+  const value = Bun.env[name];
+  if (!value) throw new Error(`set ${name} (see the comment at the top of this file)`);
+  return value;
+}
+const SCRATCH = Bun.env.SCRATCH ?? `${import.meta.dir}/.scratch`;
+const JAR = need("PUBLISHER_JAR");
+const GUIDE = need("GUIDE_RESOURCES");
 const args = Bun.argv.slice(2);
 const tx = args.includes("--tx") ? args[args.indexOf("--tx") + 1] : "https://tx.fhir.org";
 const only = args.includes("--only") ? args[args.indexOf("--only") + 1] : null;

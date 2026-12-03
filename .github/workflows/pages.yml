@@ -1,7 +1,8 @@
 name: Publish site
 
-# Runs by hand until the repository is public; the push trigger is added at launch.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
