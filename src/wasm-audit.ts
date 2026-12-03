@@ -16,7 +16,7 @@
 //    truncations), 0xFD (SIMD), 0xFE (threads/atomics), reference-type and
 //    table instructions (0x25, 0x26, 0x1C, 0xD0-0xD2, 0xFC 15-17), exception
 //    handling / tail calls / any unknown opcode (unknown = violation).
-//  - file size <= 256 KiB; no export other than memory/shc_alloc/shc_decode.
+//  - file size <= 256 KiB; no export other than memory, shc_alloc, shc_decode and the optional shc_encode.
 // What it does NOT check:
 //  - element and data segment offset expressions (only their presence in the
 //    section list is reported); custom sections are ignored;
@@ -154,6 +154,7 @@ export function auditWasm(buf: Uint8Array): AuditResult {
     ["memory", 2],
     ["shc_alloc", 0],
     ["shc_decode", 0],
+    ["shc_encode", 0],
   ]);
 
   while (p < buf.length) {

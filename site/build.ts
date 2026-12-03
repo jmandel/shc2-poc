@@ -1,6 +1,5 @@
 // Assembles the static site for the proof of concept.
 //   bun site/build.ts            writes site/dist/
-// SITE_HOST sets the custom domain written to CNAME (default shc2-poc.joshuamandel.com).
 //
 // Layout (see DESIGN.md): the viewer at the root, the codec registry and modules, each codec's
 // documents, and the CodeSystem. The lab and explainer are added when they exist.
@@ -11,7 +10,6 @@ import { hex, sha256 } from "../src/host.ts";
 
 const root = join(import.meta.dir, "..");
 const out = join(import.meta.dir, "dist");
-const host = process.env.SITE_HOST ?? "shc2-poc.joshuamandel.com";
 
 const viewer = Bun.spawnSync(["bun", "build.ts"], { cwd: join(root, "viewer"), stdout: "inherit", stderr: "inherit" });
 if (viewer.exitCode !== 0) throw new Error("viewer build failed");
@@ -19,7 +17,6 @@ if (viewer.exitCode !== 0) throw new Error("viewer build failed");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 cpSync(join(root, "viewer/dist"), out, { recursive: true });
-writeFileSync(join(out, "CNAME"), host + "\n");
 writeFileSync(join(out, ".nojekyll"), "");
 
 // Registry and modules: by id, and by hash.
@@ -47,6 +44,13 @@ if (existsSync(codeSystem)) {
   mkdirSync(join(out, "CodeSystem"), { recursive: true });
   cpSync(codeSystem, join(out, "CodeSystem/cycle-year.json"));
 }
+// The scanning test: one self-contained page.
+const scanTest = await Bun.build({ entrypoints: [join(root, "scan-test/app.ts")], target: "browser", format: "iife" });
+if (!scanTest.success) throw new AggregateError(scanTest.logs, "scan-test build failed");
+mkdirSync(join(out, "scan-test"), { recursive: true });
+writeFileSync(join(out, "scan-test/app.js"), await scanTest.outputs[0]!.text());
+cpSync(join(root, "scan-test/index.html"), join(out, "scan-test/index.html"));
+
 for (const file of ["DESIGN.md", "CODEC-ABI.md", "LICENSE"]) cpSync(join(root, file), join(out, file));
 
-console.log(`site/dist for ${host}: ${published.length} codec(s) [${published.map((c) => `${c.id} ${c.name}`).join(", ")}]`);
+console.log(`site/dist: ${published.length} codec(s) [${published.map((c) => `${c.id} ${c.name}`).join(", ")}]`);

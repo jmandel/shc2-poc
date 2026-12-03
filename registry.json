@@ -1,16 +1,8 @@
 {
-  "note": "Experimental registry for the dense QR exploration. Only constrained codecs are registered: each has a published input model, one encoding per dataset, and a defined mapping to FHIR. An id, once assigned, always names the same module bytes.",
+  "note": "Experimental codec registry. Only constrained codecs are registered: each has a published input model, one encoding per dataset, and a defined mapping to FHIR. Nothing here has been shared for use; ids may still change.",
   "codecs": [
     {
       "id": 1,
-      "name": "menstrual-history",
-      "module": "codecs/menstrual-history/menstrual-history.wasm",
-      "format": "codecs/menstrual-history/FORMAT.md",
-      "summary": "Up to 512 days of menstrual tracking: bleeding days with flow, spotting, eight symptoms with severity, untracked spans.",
-      "canonical": true
-    },
-    {
-      "id": 2,
       "name": "cycle-year",
       "module": "codecs/cycle-year/cycle-year.wasm",
       "format": "codecs/cycle-year/FORMAT.md",

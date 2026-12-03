@@ -48,7 +48,7 @@ If the module traps, exhausts its stack, or runs past the host's time limit, the
 - **Deterministic.** The same bytes always give the same output bytes. To make this checkable, a module contains no floating-point instructions, and uses only WebAssembly 1.0 plus mutable-globals, sign-extension, multi-value, and the memory instructions of bulk-memory (`memory.copy`, `memory.fill`, `memory.init`, `data.drop`). No tables beyond what function calls need, no reference types, no threads, no SIMD.
 - **Bounded stack.** A codec's own stack lives in its linear memory and can overflow silently. Recursion depth and stack use are bounded for every input.
 - **Canonical.** Each dataset has exactly one encoding: if the codec accepts a byte string, encoding its output again gives the same bytes.
-- **Time.** Decoding any input takes at most 100 million WebAssembly instructions. Engines in browsers cannot count instructions, so this is checked when a codec is registered, and hosts apply a wall-clock limit of their own (a suggested 2 seconds) by running the codec where they can stop it.
+- **Time.** Decoding any input takes at most 1 billion WebAssembly instructions, which is on the order of a second on a current phone. Engines in browsers cannot count instructions, so this is checked when a codec is registered (`codecs/cycle-year/wasm-count.ts` instruments a module to count them), and hosts apply a wall-clock limit of their own (a suggested 5 seconds) by running the codec where they can stop it.
 
 ## Output
 
@@ -78,4 +78,4 @@ A registry id always names the same module bytes; a changed codec gets a new id.
 ## Not decided
 
 - How a host finds the module for a hash that is not published at `https://shc2-poc.smarthealth.cards/codecs/sha256/<hex>.wasm`.
-- Whether the instruction budget should be lower, and how registration measures it.
+- Whether one second of work is the right budget.
