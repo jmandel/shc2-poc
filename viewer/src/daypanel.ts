@@ -63,11 +63,12 @@ export function dayBody(vm: ViewModel, rows: Row[], i: number): string {
 <dl class="dp-rows">${rows.map((r) => { const v = r.value(d, i); return `<div><dt>${esc(r.label)}</dt><dd${v == null ? ' class="nr"' : ""}>${v == null ? "not recorded" : esc(v)}</dd></div>`; }).join("")}</dl>`;
 }
 
-/** Before a day is chosen: what the panel is for, and the record in one line, in the same footprint. */
+/** Before a day is chosen. Docked (wide screens): what the panel is for and the record in one line,
+ *  in the panel's footprint. Narrow screens show only the one-line bar (CSS picks which). */
 export function idleBody(vm: ViewModel, a: Analysis): string {
-  return `<div class="dp-top"><h2 id="dp-title">One day</h2></div>
-<p>Select a day in the calendar, the cycles or a chart to see everything recorded on it. Then step with the arrow keys or the buttons: Left and Right move a day, Up and Down a cycle.</p>
-<p class="note">${esc(fmtRange(vm.window.start, vm.window.end))}: ${a.periods.length} period${a.periods.length === 1 ? "" : "s"}, ${vm.days.filter((d) => d.n > 0).length} days with entries.</p>`;
+  return `<p class="dp-bar">Tap a day to see what was recorded.</p><div class="dp-top"><h2 id="dp-title">One day</h2></div>
+<div class="dp-idle-full"><p>Select a day in the calendar, the cycles or a chart to see everything recorded on it. Then step with the arrow keys or the buttons: Left and Right move a day, Up and Down a cycle.</p>
+<p class="note">${esc(fmtRange(vm.window.start, vm.window.end))}: ${a.periods.length} period${a.periods.length === 1 ? "" : "s"}, ${vm.days.filter((d) => d.n > 0).length} days with entries.</p></div>`;
 }
 
 /* ---------------- the controller ---------------- */
@@ -83,6 +84,7 @@ export function attachDayPanel(vm: ViewModel, a: Analysis): void {
   const p = el();
   if (!p) return;
   p.hidden = false;
+  p.dataset.state = "idle";
   p.innerHTML = `<div class="dp-body">${idleBody(vm, a)}</div><p class="sr" id="dp-live" aria-live="polite"></p>`;
   // keyboard: the first calendar day is in the tab order
   document.querySelector<HTMLElement>(".cal [data-i]")?.setAttribute("tabindex", "0");
@@ -102,6 +104,8 @@ function render(i: number | null) {
   if (st.shown === i) return;
   st.shown = i;
   body.innerHTML = i == null ? idleBody(st.vm, st.a) : dayBody(st.vm, st.rows, i);
+  // narrow screens: "idle" is the one-line bar, "day" the sheet
+  el()!.dataset.state = i == null ? "idle" : "day";
   mark(i);
 }
 
@@ -112,7 +116,9 @@ function mark(i: number | null) {
   for (const e of document.querySelectorAll(`#app [data-i="${i}"]`)) e.classList.add("sel-day");
 }
 
-export function preview(i: number) { if (st && st.pinned == null) render(i); }
+/** Hover preview, only where the panel is docked: on narrow screens it would open and close the sheet. */
+const docked = () => { const p = el(); return !!p && getComputedStyle(p).position !== "fixed"; };
+export function preview(i: number) { if (st && st.pinned == null && docked()) render(i); }
 export function endPreview() { if (st && st.pinned == null) render(null); }
 
 /** Pin a day; `from` is the element it was chosen from (focus moves there for keyboard use). */

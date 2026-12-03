@@ -20,7 +20,13 @@
  *    here from importIcs, and the viewer opens it with the completeness statements.
  * 8. The link form (shc2:/b/…): it opens the same record as the digits, from the root and pasted;
  *    "Copy link" copies exactly that link in the viewer and the lab; malformed link text says why.
- * Fails fast: 30 s per page, 15 min overall.
+ * 9. The day panel: 60 steps on three records at each size keep its box and the page still, from
+ *    the first pinned day on; on narrow screens it is a one-line bar until a day is chosen, the
+ *    Share button is visible and tappable with it, and Close returns to the bar.
+ * 10. Send this record: with navigator.share / canShare stubbed, the payload of each option, the
+ *    fallbacks without file sharing and without share, AbortError and other errors; the shared PNG
+ *    scans with zbarimg as shared, after JPEG quality 60 and after a downscale to 1024 px.
+ * Fails fast: 30 s per page, 20 min overall.
  */
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
@@ -39,7 +45,7 @@ const sizes = (args.find((a) => /^\d+x\d+/.test(a)) ?? "390x16,320x24,1280x16").
 const shots = !args.includes("--no-shots");
 if (!out) { console.error("usage: check-site.ts <output dir> [sizes] [--no-shots]"); process.exit(2); }
 await Bun.$`mkdir -p ${out}`;
-const overall = setTimeout(() => { console.error("OVERALL TIMEOUT"); process.exit(3); }, 15 * 60_000);
+const overall = setTimeout(() => { console.error("OVERALL TIMEOUT"); process.exit(3); }, 20 * 60_000);
 
 const dist = join(import.meta.dir, "../../dist");
 if (!existsSync(join(dist, "index.html"))) { console.error("no site/dist: run bun site/build.ts first"); process.exit(2); }
@@ -177,15 +183,16 @@ const recordText = async () => (await p.ev<string>("[...document.querySelector('
 for (const name of ["minimal", "copper-iud"]) {
   await p.goto("about:blank");
   await p.goto(`${base}view/#sample=${name}`, "!!document.querySelector('#card .qr svg')", 30000);
-  await p.ev("document.querySelector('#card').scrollIntoView()");
-  const png = `${out}/viewer-qr-${name}.png`;
-  await p.shot(png, { selector: "#card .qr svg", scale: 3 });
+  // the page's own SVG, rasterized here (a clipped screenshot of a part of a long page is not reliable)
+  const svg = `${out}/viewer-qr-${name}.svg`, png = svg.replace(/\.svg$/, ".png");
+  await Bun.write(svg, await p.ev<string>("new XMLSerializer().serializeToString(document.querySelector('#card .qr svg'))"));
+  Bun.spawnSync(["magick", "-density", "300", svg, png]);
   const scanned = Bun.spawnSync(["zbarimg", "-Sdisable", "-Sqrcode.enable", "--raw", "-q", png]).stdout.toString().trim();
   const expected = `${base}#shc2:/${cards.get(name)!.digits}`;
   check(`viewer QR for ${name} scans to the root link with its card`, scanned === expected, `${scanned.length} characters, expected ${expected.length}`);
   const fromSample = await recordText();
   await p.goto("about:blank");
-  await p.goto(scanned);
+  if (scanned) await p.goto(scanned);
   await p.waitFor("location.pathname.endsWith('/view/') && !!document.querySelector('#summary')", 30000).catch(() => {});
   check(`the scanned ${name} link opens the same record`, (await recordText()) === fromSample);
 }
@@ -391,6 +398,195 @@ for (const [w, f] of sizes) {
     check(`day panel: ${name} at ${w}px/${f}px keeps its box and the page still over 60 steps, the day stays visible`, stable && visible && titles.size === 60 && !p.logs.length,
       `box ${first.box}, scroll ${first.y}, stable ${stable}, visible ${visible}, ${titles.size} distinct days ${p.logs.join(" ")}`);
   }
+}
+
+/* ---------------- 9b. the day panel on narrow screens: a one-line bar until a day is chosen ---------------- */
+// as on a phone: navigator.share takes files (stubbed; headless Chromium has no share sheet)
+const phoneShare = (await p.send("Page.addScriptToEvaluateOnNewDocument", { source: "Object.defineProperty(Navigator.prototype, 'share', { value: async () => {}, configurable: true, writable: true }); Object.defineProperty(Navigator.prototype, 'canShare', { value: () => true, configurable: true, writable: true });" })).identifier;
+for (const [w, f] of sizes.filter(([w]) => w < 1088)) {
+  await p.viewport(w, f);
+  p.logs.length = 0;
+  await p.goto("about:blank");
+  await p.goto(`${base}view/#sample=copper-iud`, "!!document.querySelector('#summary') && !!document.querySelector('#day .dp-body') && document.querySelector('#copy-link')?.dataset.shareMode", 30000);
+  const bar = () => p.ev<{ h: number; top: number; state: string; text: string }>("(() => { const d = document.getElementById('day'); const r = d.getBoundingClientRect(); return { h: Math.round(r.height), top: Math.round(r.top), state: d.dataset.state, text: d.innerText.trim() }; })()");
+  const idle = await bar();
+  check(`day panel at ${w}px/${f}px: before a day is chosen it is a bar no taller than 15% of the screen`, idle.state === "idle" && idle.h <= 0.15 * 900 && /^Tap a day/.test(idle.text), `${idle.h}px of 900, "${idle.text}"`);
+  // the Share button, scrolled to just above the bar, is wholly visible and is what a tap there hits
+  await p.ev("(() => { const b = document.querySelector('#copy-link [data-share]'); const r = b.getBoundingClientRect(); const barTop = document.getElementById('day').getBoundingClientRect().top; scrollBy(0, r.bottom - barTop + 8); })()");
+  await Bun.sleep(100);
+  const btn = await p.ev<{ ok: boolean; detail: string }>("(() => { const b = document.querySelector('#copy-link [data-share]'); const r = b.getBoundingClientRect(); const barTop = document.getElementById('day').getBoundingClientRect().top; const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { ok: r.top >= 0 && r.bottom <= barTop && (hit === b || b.contains(hit)), detail: `${b.textContent} ${Math.round(r.top)}-${Math.round(r.bottom)}, bar at ${Math.round(barTop)}, hit ${hit?.tagName}` }; })()");
+  if (shots) await p.shot(`${out}/daybar-idle-${w}-${f}.png`, { viewport: true });
+  check(`day panel at ${w}px/${f}px: with the bar showing, the Share button can be seen whole and tapped`, btn.ok, btn.detail);
+  // a tap opens the sheet with the day above it; Close returns to the bar and to the cell
+  await p.ev("document.querySelector('.cal').scrollIntoView({ block: 'end' })");
+  await p.ev("document.querySelector('.cal [data-i=\"40\"]').click()");
+  await Bun.sleep(150);
+  const open = await bar();
+  const cellOk = await p.ev<boolean>("(() => { const c = document.querySelector('.cal .sel-day').getBoundingClientRect(); return c.top >= 0 && c.bottom <= document.getElementById('day').getBoundingClientRect().top; })()");
+  if (shots) await p.shot(`${out}/daybar-pinned-${w}-${f}.png`, { viewport: true });
+  await p.ev("document.querySelector('#day [data-dp=close]').click()");
+  await Bun.sleep(150);
+  const closed = await bar();
+  const focus = await p.ev<string>("document.activeElement?.getAttribute('data-i') ?? ''");
+  check(`day panel at ${w}px/${f}px: a tap opens the sheet (at most 45% of the screen) with the day visible above it; Close returns to the bar and to the day's cell`,
+    open.state === "day" && open.h <= 0.45 * 900 && cellOk && closed.state === "idle" && closed.h === idle.h && focus === "40" && !p.logs.length,
+    `open ${open.h}px, day visible ${cellOk}, closed ${closed.state} ${closed.h}px, focus on day ${focus} ${p.logs.join(" ")}`);
+}
+await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: phoneShare });
+
+/* ---------------- 10. Send this record: share sheet payloads, fallbacks, and the picture's survival ---------------- */
+{
+  // Headless Chromium has no share sheet: each case stubs navigator.share / canShare before the page loads.
+  const stub = (mode: "files" | "linkonly" | "none" | "abort" | "fail") => `(() => {
+    window.__shares = [];
+    for (const k of ["share", "canShare"]) { try { delete Navigator.prototype[k]; } catch {} }
+    if (${JSON.stringify(mode)} === "none") return;
+    const share = async (d) => { window.__shares.push(d);
+      if (${JSON.stringify(mode)} === "abort") throw new DOMException("Share canceled", "AbortError");
+      if (${JSON.stringify(mode)} === "fail") throw new DOMException("Permission denied", "NotAllowedError"); };
+    Object.defineProperty(Navigator.prototype, "share", { value: share, configurable: true, writable: true });
+    Object.defineProperty(Navigator.prototype, "canShare", { value: (d) => ${JSON.stringify(mode)} !== "linkonly" || !(d && d.files && d.files.length), configurable: true, writable: true });
+  })()`;
+  let scriptId = "";
+  const useStub = async (mode: Parameters<typeof stub>[0]) => {
+    if (scriptId) await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: scriptId });
+    scriptId = (await p.send("Page.addScriptToEvaluateOnNewDocument", { source: stub(mode) })).identifier;
+  };
+  const open = async (url: string) => {
+    await p.goto("about:blank");
+    await p.goto(url, "document.querySelector('#copy-link')?.dataset.shareMode", 30000);
+  };
+  const lastShare = () => p.ev<any>(`(async () => { const d = window.__shares.at(-1); if (!d) return null;
+    const f = d.files?.[0]; const dims = f ? await createImageBitmap(f).then((b) => [b.width, b.height]) : null;
+    return { n: window.__shares.length, keys: Object.keys(d).sort().join(","), text: d.text ?? null, files: (d.files ?? []).map((x) => ({ name: x.name, type: x.type, size: x.size })), dims }; })()`);
+  const visible = (sel: string) => p.ev<boolean>(`(() => { const e = document.querySelector('#copy-link ${sel}'); return !!e && !e.hidden && !e.closest('[hidden]') && e.getClientRects().length > 0; })()`);
+  const statusText = () => p.ev<string>("document.querySelector('#copy-link [data-copy-status]').textContent");
+
+  await p.viewport(390, 16);
+  await p.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await p.send("Browser.grantPermissions", { permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"], origin: new URL(base).origin });
+  // the three options, with file sharing available
+  await useStub("files");
+  p.logs.length = 0;
+  await open(`${base}view/#sample=copper-iud`);
+  const link = await p.ev<string>("document.querySelector('#copy-link [data-copy-text]').value");
+  const def = await p.ev<string>("document.querySelector('#copy-link input[type=radio]:checked')?.value ?? ''");
+  check("share: with file sharing, the three options are offered and the default is QR code and link",
+    def === "both" && await visible("[data-share]") && await visible("[data-choice=qr]") && await visible("[data-save]") && await visible("[data-copy]"), `default ${def}`);
+  const expect = { both: { keys: "files,text", text: link, files: 1 }, qr: { keys: "files", text: null, files: 1 }, link: { keys: "text", text: link, files: 0 } } as const;
+  for (const choice of ["qr", "link", "both"] as const) {
+    await p.ev(`document.querySelector('#copy-link input[value=${choice}]').click()`);
+    await p.ev("document.querySelector('#copy-link [data-share]').click()");
+    await Bun.sleep(300);
+    const d = await lastShare();
+    const e = expect[choice];
+    const fileOk = e.files === 0 ? d?.files.length === 0 : d?.files.length === 1 && d.files[0].name === "cycle-record-qr.png" && d.files[0].type === "image/png" && d.files[0].size > 5000 && d.dims[0] >= 1200 && d.dims[0] % 1 === 0;
+    check(`share: "${choice}" sends ${e.keys.replace(",", " and ")}${e.text ? " (the link as text)" : ""}`, !!d && d.keys === e.keys && d.text === e.text && fileOk && /shared/i.test(await statusText()),
+      JSON.stringify(d));
+  }
+  // the choice is kept for the session
+  await p.ev(`document.querySelector('#copy-link input[value=qr]').click()`);
+  await open(`${base}view/#sample=near-empty`);
+  const kept = await p.ev<string>("document.querySelector('#copy-link input[type=radio]:checked')?.value ?? ''");
+  await p.ev(`document.querySelector('#copy-link input[value=both]').click()`);
+  check("share: the last choice is kept for the session, and nothing of the record is stored", kept === "qr" && await p.ev<boolean>("Object.keys(sessionStorage).join() === 'shc2-share-choice' && localStorage.length === 0"), `kept ${kept}`);
+
+  // the picture scans: as shared, after a JPEG round trip at quality 60, after a downscale to 1024 px
+  const scan = (f: string) => Bun.spawnSync(["zbarimg", "-Sdisable", "-Sqrcode.enable", "--raw", "-q", f]).stdout.toString().trim();
+  const survival: string[] = [];
+  for (const name of ["near-empty", "copper-iud", "wellness-diary", "power-tracker"]) {
+    await open(`${base}view/#sample=${name}`);
+    await p.ev("document.querySelector('#copy-link [data-share]').click()");
+    await Bun.sleep(300);
+    const b64 = await p.ev<string>(`(async () => { const f = window.__shares.at(-1).files[0]; const u = new Uint8Array(await f.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); })()`);
+    const png = `${out}/share-${name}.png`;
+    await Bun.write(png, Buffer.from(b64, "base64"));
+    const expected = `${base}#shc2:/${cards.get(name)!.digits}`;
+    const version = await p.ev<string>("document.querySelector('#card').textContent.match(/QR version (\\d+), (\\d+) modules/)?.slice(1).join('/') ?? ''");
+    const side = Bun.spawnSync(["magick", "identify", "-format", "%w", png]).stdout.toString().trim();
+    const variants: [string, string[]][] = [["as shared", []], ["JPEG q60", ["-quality", "60"]], ["1024 px", ["-resize", "1024x1024"]], ["1024 px + JPEG q60", ["-resize", "1024x1024", "-quality", "60"]], ["800 px", ["-resize", "800x800"]], ["600 px", ["-resize", "600x600"]], ["450 px", ["-resize", "450x450"]], ["600 px + JPEG q30", ["-resize", "600x600", "-quality", "30"]], ["code only, caption cut off", ["-crop", `${side}x${side}+0+0`, "+repage"]]];
+    const res: string[] = [];
+    let required = true;
+    for (const [label, args] of variants) {
+      let f = png;
+      if (args.length) {
+        f = `${out}/share-${name}-${label.replace(/\W+/g, "-")}.${label.includes("JPEG") ? "jpg" : "png"}`;
+        Bun.spawnSync(["magick", png, ...args, f]);
+      }
+      const ok = scan(f) === expected;
+      if (["as shared", "JPEG q60", "1024 px"].includes(label) && !ok) required = false;
+      res.push(`${label} ${ok ? "scans" : "does not scan"}`);
+    }
+    const dims = Bun.spawnSync(["magick", "identify", "-format", "%wx%h", png]).stdout.toString().trim();
+    survival.push(`${name} (version/modules ${version}, ${dims}): ${res.join("; ")}`);
+    check(`share: the ${name} picture scans to the page's QR text as shared, after JPEG quality 60 and after a downscale to 1024 px`, required, `${dims}: ${res.join("; ")}`);
+  }
+  console.log("PNG survival:\n  " + survival.join("\n  "));
+
+  // a share sheet the person closes says nothing; another failure is reported plainly
+  await useStub("abort");
+  p.logs.length = 0;
+  await open(`${base}view/#sample=minimal`);
+  await p.ev("document.querySelector('#copy-link [data-share]').click()"); await Bun.sleep(300);
+  const aborted = await statusText();
+  check("share: closing the share sheet (AbortError) shows nothing and logs nothing", aborted === "" && !p.logs.length, JSON.stringify(aborted));
+  await useStub("fail");
+  await open(`${base}view/#sample=minimal`);
+  await p.ev("document.querySelector('#copy-link [data-share]').click()"); await Bun.sleep(300);
+  const failedMsg = await statusText();
+  check("share: another share error is shown plainly", /^Could not share: Permission denied/.test(failedMsg), failedMsg);
+
+  // share exists but cannot take files: only the link is offered, and Save QR image
+  await useStub("linkonly");
+  await open(`${base}view/#sample=copper-iud`);
+  await p.ev("document.querySelector('#copy-link [data-share]').click()"); await Bun.sleep(300);
+  const lo = await lastShare();
+  check("share: without file sharing, the button shares the link alone; no picture options; Save QR image is offered",
+    lo?.keys === "text" && lo.text === link && !(await visible("[data-share-choices]")) && await p.ev<string>("document.querySelector('#copy-link [data-share]').textContent") === "Share link" && await visible("[data-save]"), JSON.stringify(lo));
+
+  // no navigator.share at all (most desktops): Save QR image, Copy link, and Copy QR image where the clipboard takes PNG
+  await useStub("none");
+  await open(`${base}view/#sample=copper-iud`);
+  const clipPng = await p.ev<boolean>("typeof ClipboardItem !== 'undefined' && (typeof ClipboardItem.supports !== 'function' || ClipboardItem.supports('image/png'))");
+  const mode = await p.ev<string>("document.querySelector('#copy-link').dataset.shareMode");
+  check("share: without navigator.share the block offers Save QR image and Copy link, Copy QR image only where supported, and no Share button",
+    mode === "none" && !(await visible("[data-share]")) && await visible("[data-save]") && await visible("[data-copy]") && (await visible("[data-copy-img]")) === clipPng, `mode ${mode}, PNG clipboard ${clipPng}`);
+  if (clipPng) {
+    await p.ev("document.querySelector('#copy-link [data-copy-img]').click()"); await Bun.sleep(500);
+    const t = await p.ev<string>("navigator.clipboard.read().then((items) => items.flatMap((i) => i.types).join(',')).catch((e) => 'ERROR ' + e.message)");
+    check("share: Copy QR image puts a PNG on the clipboard", /image\/png/.test(t) && /Copied the QR image/.test(await statusText()), t);
+  }
+  const dl = await p.ev<string>(`(() => { let got = ''; const orig = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { got = this.download + ' ' + this.href.slice(0, 5); }; document.querySelector('#copy-link [data-save]').click(); HTMLAnchorElement.prototype.click = orig; return got; })()`);
+  check("share: Save QR image downloads cycle-record-qr.png", dl === "cycle-record-qr.png blob:", dl);
+
+  // layout of the block with all options shown, at each size, in the viewer and the import result
+  await useStub("files");
+  for (const [w, f] of sizes) {
+    await p.viewport(w, f);
+    await open(`${base}view/#sample=copper-iud`);
+    const over = await p.ev<number>("document.documentElement.scrollWidth - document.documentElement.clientWidth");
+    // with the QR section scrolled to the top, the Share button is in view above the day panel's sheet
+    const top = await p.ev<number>("Math.round(document.querySelector('#copy-link [data-share]').getBoundingClientRect().bottom - document.querySelector('#card').getBoundingClientRect().top)");
+    const room = await p.ev<number>("(() => { const d = document.getElementById('day'); return Math.round(d && getComputedStyle(d).position === 'fixed' && !d.hidden ? d.getBoundingClientRect().top : innerHeight); })()");
+    await p.ev("document.querySelector('#card').scrollIntoView()");
+    if (shots) await p.shot(`${out}/share-block-${w}-${f}.png`, { viewport: true });
+    check(`share: the block fits at ${w}px/${f}px and the Share button is in view when the QR section is scrolled to the top`, over <= 0 && top <= room && !p.logs.length, `overflow ${over}, button ends ${top}px below the section top, ${room}px in view ${p.logs.join(" ")}`);
+  }
+  await p.viewport(390, 16);
+  await p.goto("about:blank");
+  await p.goto(`${base}import/#sample`, "document.querySelector('#make')", 30000);
+  await p.ev("document.getElementById('make').click()");
+  await p.waitFor("document.querySelector('#result #copy-link')?.dataset.shareMode", 20000).catch(() => {});
+  await p.ev("document.querySelector('#copy-link [data-share]')?.click()"); await Bun.sleep(300);
+  const imp = await lastShare();
+  const impLink = await p.ev<string>("document.querySelector('#copy-link [data-copy-text]')?.value ?? ''");
+  let impBytes = new Uint8Array();
+  try { impBytes = cardBytesFromText(impLink); } catch { /* reported below */ }
+  const openHref = await p.ev<string>("document.getElementById('open')?.getAttribute('href') ?? ''");
+  check("share: the import result offers the same block, and shares its picture and link", imp?.keys === "files,text" && imp.text === impLink && openHref === `../view/#shc2:/${bytesToDigits(impBytes)}`, JSON.stringify(imp)?.slice(0, 160));
+  await p.ev("document.querySelector('#result').scrollIntoView()");
+  if (shots) await p.shot(`${out}/share-import-390-16.png`, { viewport: true });
+  await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: scriptId });
 }
 
 clearTimeout(overall);

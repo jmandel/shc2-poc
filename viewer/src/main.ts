@@ -4,7 +4,9 @@ import { CardError, lastCard, lastText, loadBundle, NoSource, SAMPLE_CARDS, SAMP
 import { bindFhirJson, fhirJsonActions } from "../../site/shared/fhir-json.ts";
 import { encodeQr, qrToSvg } from "../../src/qr.ts";
 import { bytesToDigits, digitsToBytes, SCHEME, toLinkText } from "../../src/transport.ts";
-import { bindCopyLink, copyLinkHtml } from "../../site/shared/copy-link.ts";
+import { bindShare, shareHtml } from "../../site/shared/share.ts";
+import { fmtRange } from "./dates.ts";
+import type { QrCode } from "../../src/qr.ts";
 import { esc, renderRecord, type Chart } from "./render.ts";
 import { attachDayPanel, detachDayPanel, endPreview, isPinned, pin, preview, remark, stepKey, unpin } from "./daypanel.ts";
 import { transformBundle, type ViewModel } from "./transform.ts";
@@ -25,21 +27,24 @@ function sampleNav(active?: string): string {
 }
 
 /** The record as a single QR code whose text is a link to the site root with the card in the fragment. */
+let shownQr: QrCode | null = null;
 function cardSection(bytes: Uint8Array, bundleBytes: number, opened: "" | "qr" | "link"): string {
   const digits = bytesToDigits(bytes), cardBytes = bytes.length, fromCard = opened !== "";
   const text = siteRoot() + "#" + SCHEME;
   let qr;
   try { qr = encodeQr([{ mode: "byte", data: text }, { mode: "numeric", data: digits }], { ecLevel: "L" }); } catch { qr = null; }
+  shownQr = qr;
   const ratio = Math.round(bundleBytes / cardBytes);
   const size = `${count.format(cardBytes)} bytes as a card; ${count.format(bundleBytes)} bytes as FHIR JSON (${count.format(ratio)} times larger).`;
-  if (!qr) return `<section class="cardqr" id="card"><h2>This record as a QR code</h2><p>${size} With the site's address in front, it is too large for any QR code.</p></section>`;
+  if (!qr) return `<section class="cardqr" id="card"><h2>This record as a QR code</h2><p>${size} With the site's address in front, it is too large for any QR code.</p>` +
+    shareHtml("copy-link", toLinkText(bytes, siteRoot() + "#"), (text + digits).length) + `</section>`;
   const zone = qr.version <= 22 ? "within the size SMART Health Cards 1.x uses" : qr.version <= 25 ? "a little larger than SMART Health Cards 1.x allows; a phone reads it from a screen" : qr.version <= 30 ? "dense; read from a screen in an emulator test, not yet tried with a physical phone" : "very dense; larger than any code tested for live scanning";
   const open = opened === "qr" ? `<p>This page was opened from this code.</p>` : opened === "link" ? `<p>This page was opened from a link to this card; the code holds the same card as digits.</p>` : `<p><a href="../#${SCHEME}${digits}" id="open-card">Open this record from its card</a>: the page decodes the ${count.format(cardBytes)} bytes with a WebAssembly codec and shows the result.</p>`;
   const alt = `QR code, version ${qr.version}: a link to this site followed by this record as ${count.format(digits.length)} digits`;
-  return `<section class="cardqr" id="card"><h2>This record as a QR code</h2><p>${size}</p>` +
+  return `<section class="cardqr" id="card"><h2>This record as a QR code</h2>` +
+    shareHtml("copy-link", toLinkText(bytes, siteRoot() + "#"), (text + digits).length) + `<p>${size}</p>` +
     `<div class="qr" role="img" aria-label="${esc(alt)}">${qrToSvg(qr, { border: 4 }).replace("<svg ", '<svg aria-hidden="true" ')}</div>` +
-    `<p class="note">QR version ${qr.version}, ${qr.size} modules a side, error correction level L: ${zone}. The code is a link to this site followed by ${count.format(digits.length)} digits. A phone camera opens the page, which decodes the record on the device; the digits come after "#" in the link, so they are never sent to a server.</p>${open}` +
-    copyLinkHtml("copy-link", toLinkText(bytes, siteRoot() + "#"), (text + digits).length) + `</section>`;
+    `<p class="note">QR version ${qr.version}, ${qr.size} modules a side, error correction level L: ${zone}. The code is a link to this site followed by ${count.format(digits.length)} digits. A phone camera opens the page, which decodes the record on the device; the digits come after "#" in the link, so they are never sent to a server.</p>${open}</section>`;
 }
 
 function openForm(): string {
@@ -118,7 +123,8 @@ async function show(source: Source) {
       `<div class="after">${card}${sampleNav(source.kind === "sample" ? source.name : undefined)}${openForm()}</div></div>` +
       `<aside id="day" class="daypanel" aria-label="One day" hidden></aside></div>`;
     document.body.classList.add("has-day");
-    bindCopyLink(app, "copy-link");
+    // the shared picture's caption: the record's dates and how to open it, never a name or birth date
+    if (card) void bindShare(app, "copy-link", shownQr, [`Cycle record, ${fmtRange(vm.window.start, vm.window.end)}`, "Open with a phone camera"]);
     bindFhirJson(app, "fhir-json", text, `cycle-year-${source.kind === "sample" ? source.name : source.kind === "shc2" ? "card" : "pasted"}.fhir.json`);
     window.scrollTo(0, 0);
     drawCharts();

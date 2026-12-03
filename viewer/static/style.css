@@ -82,8 +82,9 @@ details > summary { font-size: var(--fs-sm); }
 .chart svg { display: block; max-width: 100%; }
 .chart svg [data-i] { cursor: pointer; }
 
-/* the day panel (daypanel.ts): docked beside the record on wide screens, a fixed-height sheet on
-   narrow ones; its rows are the same for every day of a record, so its size never changes */
+/* the day panel (daypanel.ts): docked beside the record on wide screens. On narrow ones it is a
+   one-line bar at the bottom until a day is chosen, then a fixed-height sheet; its rows are the same
+   for every day of a record, so the sheet's size never changes while stepping */
 .daypanel { background: var(--bg); }
 .daypanel[hidden] { display: none; }
 @media (min-width: 68rem) {
@@ -94,8 +95,14 @@ details > summary { font-size: var(--fs-sm); }
 @media (max-width: 67.99rem) {
   .daypanel { position: fixed; left: 0; right: 0; bottom: 0; height: min(40vh, 24rem); overflow-y: auto; z-index: 10;
     border-top: 3px solid var(--fg-1); box-shadow: 0 -6px 20px rgba(24, 33, 44, 0.16); padding: 0 var(--rail) var(--space-3); }
-  body.has-day footer.site { padding-bottom: calc(min(40vh, 24rem) + 1.75rem); }
+  .daypanel[data-state="idle"] { height: auto; overflow: hidden; padding-top: var(--space-2); padding-bottom: var(--space-2); box-shadow: 0 -3px 10px rgba(24, 33, 44, 0.12); }
+  .daypanel[data-state="idle"] .dp-top, .daypanel[data-state="idle"] .dp-idle-full { display: none; }
+  .dp-bar { margin: 0; font-size: var(--fs-sm); line-height: 1.35; }
+  /* the page ends above whichever is showing, the bar or the sheet */
+  body.has-day footer.site { padding-bottom: calc(3rem + 1.75rem); }
+  body.has-day:has(#day[data-state="day"]) footer.site { padding-bottom: calc(min(40vh, 24rem) + 1.75rem); }
 }
+@media (min-width: 68rem) { .dp-bar { display: none; } }
 .dp-top { position: sticky; top: 0; background: var(--bg); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-1) var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--border); margin-bottom: var(--space-2); z-index: 1; }
 .dp-top h2 { margin: 0; font-size: var(--fs-lg); }
 .dp-wd { font-weight: 400; color: var(--fg-2); font-size: var(--fs-sm); }
@@ -114,7 +121,8 @@ dl.dp-rows dd.nr { color: var(--fg-3); font-style: italic; }
 .daypanel > .dp-body > p { font-size: var(--fs-sm); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* the selected day, outlined wherever it appears; never by colour alone */
-.c.sel-day { outline: 2px solid var(--fg-1); outline-offset: 1px; position: relative; z-index: 2; }
+/* the chosen day: a thick ring standing off the cell, unlike the tight outline of a procedure day */
+.c.sel-day { outline: 3px solid var(--fg-1); outline-offset: 2px; box-shadow: 0 0 0 2px var(--bg); position: relative; z-index: 2; }
 .c[data-i]:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; position: relative; z-index: 3; }
 svg .sel-day { fill: rgba(31, 41, 51, 0.12); stroke: #1F2933; stroke-width: 1.5; }
 

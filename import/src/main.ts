@@ -11,7 +11,9 @@ import { importIcs, type ImportReport } from "../../codecs/cycle-year/import-ics
 import { CALENDAR_YEAR_ICS } from "../../codecs/cycle-year/calendar-sample.ts";
 import { addDays, dayDiff, MAX_DAYS, type CycleYear } from "../../codecs/cycle-year/model.ts";
 import { pack } from "../../src/card.ts";
-import { bytesToDigits, SCHEME } from "../../src/transport.ts";
+import { bytesToDigits, SCHEME, toLinkText } from "../../src/transport.ts";
+import { bindShare, shareHtml } from "../../site/shared/share.ts";
+import { fmtRange } from "../../viewer/src/dates.ts";
 import { qrToSvg, encodeQr } from "../../src/qr.ts";
 import { encodeModelJson } from "../../site/shared/codec.ts";
 import { CODEC_ID, esc, loadModules, missingFeatures, num, type Modules } from "../../site/shared/runtime.ts";
@@ -132,7 +134,10 @@ async function make() {
 <p class="big">A card of <b id="card-bytes">${num.format(card.length)}</b> bytes${qr ? `, a Version ${qr.version} QR code` : ", too large for any QR code"}.</p>
 <p class="actions"><a class="button primary" id="open" href="../view/#${SCHEME}${digits}">Open the record in the viewer</a></p>
 ${qr ? `<div class="qr" role="img" aria-label="QR code for the imported record, Version ${qr.version}">${qrToSvg(qr, { border: 4 }).replace("<svg ", '<svg aria-hidden="true" ')}</div>` : ""}
-<p class="note">The viewer opens the record from this card on this device and shows its QR code, its FHIR Bundle and a link to copy. Nothing has been stored or sent.</p></div>`;
+<p class="note">The viewer opens the record from this card on this device and shows its QR code, its FHIR Bundle and a link to copy. Nothing has been stored or sent.</p>
+${shareHtml("copy-link", toLinkText(card, root + "#"), `${root}#${SCHEME}`.length + digits.length)}</div>`;
+  // the shared picture's caption: the record's dates and how to open it (an imported record has no name)
+  await bindShare(out, "copy-link", qr, [`Cycle record, ${fmtRange(model.start, addDays(model.start, model.days - 1))}`, "Open with a phone camera"]);
   document.body.dataset.ready = String(Number(document.body.dataset.ready ?? 0) + 1);
 }
 

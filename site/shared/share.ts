@@ -1,0 +1,162 @@
+// "Send this record": share the card's QR code as a picture, its link, or both, through the device's
+// share sheet (Web Share API), with Save QR image, Copy QR image and Copy link where those work.
+// Used by the viewer and the calendar import page.
+//
+//   shareHtml(id, link, digitsLength)        markup; every option starts hidden
+//   bindShare(scope, id, qr, caption)        draws the PNG, then shows only what this device can do
+//
+// The picture is drawn on a canvas from the same modules as the QR code on the page: white, the full
+// 4-module quiet zone, a whole number of pixels per module (at least 8, and at least 1200 px a side)
+// with no smoothing, so a messaging app's recompression leaves it readable. Under the quiet zone there
+// is a caption with the record's dates and how to open it; it never holds a name or birth date.
+//
+// Field choice: the link always goes in `text`, never in `url`. Android's share system has no URL
+// field (Chrome's Web Share Target documentation: "the url field will be empty because it's not
+// supported in Android's share system"), and on iOS a `url` sent to Messages has been reported
+// replaced by the current page's address or stripped of its query (Apple Developer Forums thread
+// 724641). No `title`: it adds nothing a chat app shows. Some apps may still keep only the picture, so
+// the page says what to do then.
+//
+// Which option was last chosen is kept in sessionStorage for this tab; nothing of the record is stored.
+
+import type { QrCode } from "../../src/qr.ts";
+import { bindCopyLink } from "./copy-link.ts";
+
+export type ShareChoice = "both" | "qr" | "link";
+const CHOICES: [ShareChoice, string][] = [["both", "QR code and link"], ["qr", "QR code"], ["link", "Link"]];
+const KEY = "shc2-share-choice";
+export const FILE_NAME = "cycle-record-qr.png";
+const QUIET = 4, MIN_MODULE = 8, MIN_SIDE = 1200;
+
+const num = new Intl.NumberFormat("en-US");
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+
+/** Pixels per module and the side of the code's square, quiet zone included. */
+export function pngGeometry(qrSize: number): { px: number; side: number } {
+  const n = qrSize + 2 * QUIET;
+  const px = Math.max(MIN_MODULE, Math.ceil(MIN_SIDE / n));
+  return { px, side: n * px };
+}
+
+/** The QR code on a canvas: modules as whole pixel squares, quiet zone, then the caption lines below. */
+export function qrCanvas(qr: QrCode, caption: string[] = []): HTMLCanvasElement {
+  const { px, side } = pngGeometry(qr.size);
+  const font = Math.round(side / 30), line = Math.round(font * 1.35);
+  const captionH = caption.length ? caption.length * line + Math.round(font * 0.9) : 0;
+  const c = document.createElement("canvas");
+  c.width = side; c.height = side + captionH;
+  const g = c.getContext("2d")!;
+  g.imageSmoothingEnabled = false;
+  g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = "#000";
+  qr.modules.forEach((row, y) => row.forEach((dark, x) => { if (dark) g.fillRect((x + QUIET) * px, (y + QUIET) * px, px, px); }));
+  // the caption starts below the quiet zone, so the code's surroundings stay blank
+  g.textAlign = "center"; g.textBaseline = "alphabetic";
+  caption.forEach((t, i) => {
+    let size = font;
+    do { g.font = `${i === 0 ? 600 : 400} ${size}px Inter, system-ui, sans-serif`; } while (g.measureText(t).width > side - 2 * QUIET * px && --size > 10);
+    g.fillText(t, side / 2, side + line * (i + 1) - Math.round(font * 0.2));
+  });
+  return c;
+}
+
+export function qrPng(qr: QrCode, caption: string[] = []): Promise<File> {
+  return new Promise((resolve, reject) => qrCanvas(qr, caption).toBlob((b) => b ? resolve(new File([b], FILE_NAME, { type: "image/png" })) : reject(new Error("the picture could not be made")), "image/png"));
+}
+
+export function shareHtml(id: string, link: string, digitsLength: number): string {
+  const radios = CHOICES.map(([v, label]) => `<label data-choice="${v}"><input type="radio" name="${id}-what" value="${v}"> ${label}</label>`).join("");
+  return `<div class="share copylink" id="${id}" aria-label="Send this record" role="group">
+<div class="share-native" data-share-native hidden>
+<fieldset data-share-choices><legend>Send this record as</legend><div class="choices">${radios}</div></fieldset>
+<button type="button" class="primary share-go" data-share>Share</button>
+<p class="note" data-share-both-note>If only the picture arrives, use Copy link below and paste the link into the message as well.</p>
+</div>
+<div class="actions"><button type="button" class="small" data-save hidden>Save QR image</button><button type="button" class="small" data-copy-img hidden>Copy QR image</button><button type="button" class="small" data-copy>Copy link</button></div>
+<p class="note share-status" role="status" data-copy-status></p>
+<label class="note" for="${id}-text">The link: ${num.format(link.length)} characters, against ${num.format(digitsLength)} for the QR code's text, which always uses digits.</label>
+<textarea id="${id}-text" readonly rows="3" spellcheck="false" data-copy-text>${esc(link)}</textarea>
+<p class="note">A shared picture or link stays wherever it is stored and cannot be taken back; anyone who has it can read the record.</p>
+</div>`;
+}
+
+function readChoice(): ShareChoice {
+  try { const v = sessionStorage.getItem(KEY); if (v === "both" || v === "qr" || v === "link") return v; } catch { /* storage off */ }
+  return "both";
+}
+function saveChoice(v: ShareChoice) { try { sessionStorage.setItem(KEY, v); } catch { /* storage off */ } }
+
+/** Draw the picture, then show the controls this device supports. Resolves once they are shown. */
+export async function bindShare(scope: ParentNode, id: string, qr: QrCode | null, caption: string[]): Promise<void> {
+  const el = scope.querySelector<HTMLElement>(`#${id}`);
+  if (!el || el.dataset.shareWired) return;
+  el.dataset.shareWired = "1";
+  bindCopyLink(scope, id);
+  const status = el.querySelector<HTMLElement>("[data-copy-status]")!;
+  const link = el.querySelector<HTMLTextAreaElement>("[data-copy-text]")!.value;
+  let file: File | null = null;
+  if (qr) {
+    try { file = await qrPng(qr, caption); } catch (e) { status.textContent = `The QR picture could not be made: ${(e as Error).message}`; }
+  }
+
+  const canShare = typeof navigator.share === "function";
+  let canShareFiles = false;
+  if (canShare && file && typeof navigator.canShare === "function") {
+    try { canShareFiles = navigator.canShare({ files: [file] }); } catch { canShareFiles = false; }
+  }
+  const canCopyImage = !!file && typeof ClipboardItem !== "undefined" && typeof navigator.clipboard?.write === "function"
+    && (typeof (ClipboardItem as any).supports !== "function" || (ClipboardItem as any).supports("image/png"));
+
+  const save = el.querySelector<HTMLButtonElement>("[data-save]")!;
+  const copyImg = el.querySelector<HTMLButtonElement>("[data-copy-img]")!;
+  save.hidden = !file;
+  copyImg.hidden = !canCopyImage;
+  el.dataset.shareMode = canShareFiles ? "files" : canShare ? "link" : "none";
+
+  save.addEventListener("click", () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(file!);
+    a.download = FILE_NAME;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    status.textContent = `Saved as ${FILE_NAME}.`;
+  });
+  copyImg.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": file! })]);
+      status.textContent = "Copied the QR image.";
+    } catch (e) { status.textContent = `The QR image could not be copied: ${(e as Error).message}`; }
+  });
+
+  if (!canShare) return;
+  const native = el.querySelector<HTMLElement>("[data-share-native]")!;
+  const choices = el.querySelector<HTMLElement>("[data-share-choices]")!;
+  const go = el.querySelector<HTMLButtonElement>("[data-share]")!;
+  const bothNote = el.querySelector<HTMLElement>("[data-share-both-note]")!;
+  native.hidden = false;
+  let choice: ShareChoice = canShareFiles ? readChoice() : "link";
+  const show = () => {
+    go.textContent = canShareFiles ? "Share" : "Share link";
+    bothNote.hidden = choice !== "both";
+  };
+  if (canShareFiles) {
+    for (const r of choices.querySelectorAll<HTMLInputElement>("input[type=radio]")) {
+      r.checked = r.value === choice;
+      r.addEventListener("change", () => { if (r.checked) { choice = r.value as ShareChoice; saveChoice(choice); show(); } });
+    }
+  } else choices.hidden = true;
+  show();
+
+  go.addEventListener("click", () => {
+    const data: ShareData = choice === "link" ? { text: link } : choice === "qr" ? { files: [file!] } : { files: [file!], text: link };
+    status.textContent = "";
+    // called straight from the click, with the picture already made, so the browser still counts it as the person's action
+    navigator.share(data).then(
+      () => { status.textContent = choice === "link" ? "Link shared." : "Shared."; },
+      (e: unknown) => {
+        if ((e as DOMException)?.name === "AbortError") return; // the person closed the share sheet
+        status.textContent = `Could not share: ${(e as Error)?.message || String(e)}`;
+      },
+    );
+  });
+}
