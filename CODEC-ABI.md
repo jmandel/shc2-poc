@@ -77,5 +77,5 @@ A registry id always names the same module bytes; a changed codec gets a new id.
 
 ## Not decided
 
-- How a host finds the module for a hash that is not published at `https://codex-poc.smarthealth.cards/codecs/sha256/<hex>.wasm`.
+- How a host finds the module for a hash that is not published at `https://shc2-poc.smarthealth.cards/codecs/sha256/<hex>.wasm`.
 - Whether the instruction budget should be lower, and how registration measures it.

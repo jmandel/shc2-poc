@@ -1,10 +1,10 @@
-# shc-codex-poc
+# shc2-poc
 
-Proof of concept: dense, self-contained health data in a single QR code.
+Proof of concept for the QR form of SMART Health Cards vNext: dense, self-contained health data in a single QR code.
 
 A QR code carries a few dozen to a few hundred bytes in a compact, purpose-built encoding. A small WebAssembly module, the codec, turns those bytes into an ordinary FHIR Bundle on the receiving device. The first target is a year of menstrual-cycle tracking.
 
-This is an experiment. Nothing here is a standard, and identifiers under `codex-poc.smarthealth.cards` are provisional.
+This is an experiment. Nothing here is a standard, and identifiers under `shc2-poc.smarthealth.cards` and the `shc2:/` prefix are provisional.
 
 ## Start here
 

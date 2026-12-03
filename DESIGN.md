@@ -1,4 +1,4 @@
-# Dense QR codes with codecs: design explainer
+# SMART Health Cards vNext, QR form: dense cards with codecs
 
 Status: experiment, 2026-12-03. Unsigned only. Independent of the Health Cards vNext draft and of its open decisions. A working prototype is in this folder: `bun demo.ts`.
 
@@ -7,7 +7,7 @@ Status: experiment, 2026-12-03. Unsigned only. Independent of the Health Cards v
 A QR code carries a few dozen bytes in a compact, purpose-built encoding. A small WebAssembly module, the codec, turns those bytes into an ordinary FHIR Bundle. Whoever scans the code gets FHIR; whoever prints it needs very little space.
 
 ```
-shcd:/00282727709820686...        text in the QR: a prefix and decimal digits
+shc2:/00282727709820686...        text in the QR: a prefix and decimal digits
         │  digits → bytes (17 digits per 7 bytes)
         ▼
 [ codec id ][ codec input ]       1 byte + 44 bytes for a year of menstrual history
@@ -78,20 +78,24 @@ The custom format is 22 to 35 times smaller than DEFLATE on the same Bundle. It 
 
 ## Android scanning, tested on an emulator (API 37, Google Play image)
 
-- The system "Scan QR code" scanner decoded a Version 22 code holding `shcd:/` and 2,389 digits, and delivered all 2,395 characters to the registered app in a VIEW intent; the SHA-256 matched. Version 30 (4,144 characters) also worked live. Version 40 worked from a photo but not from the emulated camera.
+- The system "Scan QR code" scanner decoded a Version 22 code holding `shc2:/` and 2,389 digits, and delivered all 2,395 characters to the registered app in a VIEW intent; the SHA-256 matched. Version 30 (4,144 characters) also worked live. Version 40 worked from a photo but not from the emulated camera.
 - ML Kit and ZXing inside an app returned exact text for every size up to Version 40. ML Kit's raw bytes are the decoded text; ZXing's are the codewords with segment headers.
 - Intent delivery had no length problem up to 7,074 characters.
-- Google Lens does not hand custom-scheme codes to the registered app. It rewrote `shcd:/…` to `http://shcd/…` and opened Chrome, and did the same to `shc:/`. An `https://` viewer prefix avoids this.
+- Google Lens does not hand custom-scheme codes to the registered app. It rewrote `shc2:/…` to `http://shcd/…` and opened Chrome, and did the same to `shc:/`. An `https://` viewer prefix avoids this.
 - `shc:/` codes are claimed by Google Wallet through Play services. A new scheme is not, so it reaches the app that registers it.
 - Not checked on a physical phone. Scratch files and the test app are in `~/hobby/.agent-scratch/android-qr/`.
 
-## One home: codex-poc.smarthealth.cards
+## Naming
+
+This is the QR form of SMART Health Cards vNext, not a separately named format. The WebAssembly modules are codecs, listed in a codec registry. The experiment stays unsigned, so vNext would need to say that a card presented this way may be unverified patient-reported data until a signature small enough for a QR is available.
+
+## One home: shc2-poc.smarthealth.cards
 
 Planned layout, agreed 2026-12-03. Nothing is published yet.
 
 | URL | What is there |
 |---|---|
-| `https://codex-poc.smarthealth.cards/` | The default viewer. With `#shcd:/digits` it decodes and renders locally; with nothing it explains what this is. |
+| `https://shc2-poc.smarthealth.cards/` | The default viewer. With `#shc2:/digits` it decodes and renders locally; with nothing it explains what this is. |
 | `/registry.json` | The codec registry: id, name, SHA-256, summary, links to the model and format. |
 | `/codecs/<id>.wasm` | A registered module by id. |
 | `/codecs/sha256/<hex>.wasm` | A module by hash, for any codec published here, registered or not. |
@@ -99,13 +103,13 @@ Planned layout, agreed 2026-12-03. Nothing is published yet.
 | `/CodeSystem/cycle-year` | The proposed concepts used by the cycle-year codec. |
 | `/lab/`, `/explain/` | The squeeze lab and the bit-level explainer. |
 
-A viewer-prefixed code is `https://codex-poc.smarthealth.cards/#shcd:/digits`: 42 characters of prefix in byte mode before the digits. The viewer ships the registered codecs with the page, so opening a card fetches nothing that reveals what kind of data it holds.
+A viewer-prefixed code is `https://shc2-poc.smarthealth.cards/#shc2:/digits`: 42 characters of prefix in byte mode before the digits. The viewer ships the registered codecs with the page, so opening a card fetches nothing that reveals what kind of data it holds.
 
 ## Open choices
 
 1. **Scan target.** Level L is what Health Cards 1.x assumes; the EU certificate recommends Q and the Swiss QR-bill requires M. Small cards make this cheap: the regular year is Version 4 at L and M and Version 5 at Q.
-2. **Prefix.** `shcd:/` is a placeholder. A new scheme avoids handing these codes to wallets registered for `shc:/`.
-3. **Finding an unregistered codec.** A hash names a module but does not say where to get it. Modules published at `codex-poc.smarthealth.cards/codecs/sha256/` are found there; others are not yet addressed.
+2. **Prefix.** `shc2:/` is the working choice: it reads as the second generation of `shc:/`, and a new scheme avoids handing these codes to wallets registered for `shc:/` (on Android, Google Wallet claims `shc:`).
+3. **Finding an unregistered codec.** A hash names a module but does not say where to get it. Modules published at `shc2-poc.smarthealth.cards/codecs/sha256/` are found there; others are not yet addressed.
 4. **Registry admission.** Who reviews a codec, and what is checked: the budgets, no floating point, canonical encoding, and whether the FHIR it emits is good.
 5. **`encode` in the module.** Optional export so that a host can check canonical form or an issuer needs no other tooling.
 

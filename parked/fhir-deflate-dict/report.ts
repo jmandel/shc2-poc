@@ -1,7 +1,7 @@
 // Size report for fhir-deflate and fhir-deflate-dict over the corpus.
 //   bun report.ts
 // QR versions assume the carried bytes are [1-byte codec id][format byte 0x01][DEFLATE stream],
-// in numeric mode (7 bytes -> 17 digits) behind the 6-character byte-mode prefix "shcd:/".
+// in numeric mode (7 bytes -> 17 digits) behind the 6-character byte-mode prefix "shc2:/".
 
 import { toQr } from "../../src/transport.ts";
 import { loadCorpus } from "../fhir-deflate/corpus.ts";

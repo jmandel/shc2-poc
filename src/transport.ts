@@ -37,10 +37,10 @@ export function digitsToBytes(digits: string): Uint8Array {
   return out;
 }
 
-/** Placeholder URI scheme for this exploration. Lower case, because Android matches schemes case-sensitively. */
-export const SCHEME = "shcd:/";
+/** Working URI scheme: the second generation of shc:/. Lower case, because Android matches schemes case-sensitively. */
+export const SCHEME = "shc2:/";
 /** The default viewer. A prefixed code is VIEWER + SCHEME + digits; the part after "#" never reaches the server. */
-export const VIEWER = "https://codex-poc.smarthealth.cards/#";
+export const VIEWER = "https://shc2-poc.smarthealth.cards/#";
 
 export const toQrText = (bytes: Uint8Array) => SCHEME + bytesToDigits(bytes);
 export function fromQrText(text: string): Uint8Array {
