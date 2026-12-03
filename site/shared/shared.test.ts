@@ -8,7 +8,7 @@ import { editModel, FULL_RESOLUTION, hasData, lastDays, spans, TOGGLES, applyRes
 import { capacity, digitCount, qrFor, versionFor } from "./qrfit.ts";
 import { categoryRows, cycleRows, cycleSpans, moments, onsets, parseTrace, reconcile, symbolsForDay } from "./trace.ts";
 import { MODULE, TOOLS } from "../../codecs/cycle-year/codec-host.ts";
-import { pack } from "../../src/card.ts";
+import { CHECK_BYTES, pack } from "../../src/card.ts";
 
 const sample = (name: string) => structuredClone(SAMPLES.find((s) => s.name === name)!.model);
 const codec = await compile(new Uint8Array(await Bun.file(MODULE).arrayBuffer()));
@@ -27,7 +27,7 @@ describe("time span", () => {
     expect(pcos.at(-1)).toEqual({ key: "all", label: "whole window (400 days)", days: 400 });
   });
 
-  test("lastDays keeps the end of every series, clips intervals and drops earlier procedures", () => {
+  test("lastDays keeps the end of every series, clips intervals, and keeps procedures as dated history", () => {
     const m = sample("copper-iud");
     const cut = lastDays(m, 91);
     valid(cut);
@@ -36,10 +36,24 @@ describe("time span", () => {
     expect(cut.bleeding).toEqual(m.bleeding.slice(-91));
     expect(cut.symptoms).toEqual(m.symptoms.slice(-91));
     expect(cut.bbt?.values ?? null).toEqual(m.bbt && m.bbt.values.slice(-91).some((v) => v != null) ? m.bbt.values.slice(-91) : null);
-    // copper IUD interval days 100–364 becomes 0–90; the condom interval and the insertion on day 100 are gone.
+    // copper IUD interval days 100–364 becomes 0–90; the condom interval is gone; the insertion keeps its date, now before the window.
     expect(cut.intervals).toEqual([{ kind: "copper-iud", start: 0, end: 90 }]);
-    expect(cut.procedures).toEqual([]);
+    expect(cut.procedures).toEqual(m.procedures);
+    expect(cut.procedures[0]!.date < cut.start).toBe(true);
     expect(cut.patient).toEqual(m.patient);
+  });
+
+  test("completeness statements are clipped and answers shifted with the window", () => {
+    const m = sample("calendar-only");
+    const cut = lastDays(m, 120); // 2026-09-03 .. 2026-12-31
+    valid(cut);
+    expect(cut.coverage).toEqual([{ series: "bleeding", start: 0, end: 119, status: "complete" }]);
+    expect(cut.answers).toEqual([]); // answered on day 0, before the new window
+    const half = lastDays(m, 250); // from 2026-04-26: the incomplete summer is inside
+    valid(half);
+    expect(half.coverage.map((c) => c.status)).toEqual(["complete", "incomplete", "complete"]);
+    expect(half.coverage[0]!.start).toBe(0);
+    expect(lastDays(sample("smart-cup-hmb"), 91).volume).toEqual(sample("smart-cup-hmb").volume.slice(-91));
   });
 
   test("every persona and span is a valid model the codec accepts, and decodes to its Bundle", async () => {
@@ -62,6 +76,19 @@ describe("categories", () => {
       valid(off);
       expect(hasData(off, t.id)).toBe(false);
       for (const other of TOGGLES) if (other.id !== t.id) expect(hasData(off, other.id)).toBe(hasData(m, other.id));
+    }
+  });
+
+  test("the new categories switch off cleanly", () => {
+    for (const name of ["smart-cup-hmb", "wearable", "calendar-only", "post-ablation", "pcos"]) {
+      const m = sample(name);
+      for (const t of TOGGLES) {
+        if (!hasData(m, t.id)) continue;
+        const off = editModel(m, { spanDays: m.days, off: [t.id], resolution: FULL_RESOLUTION });
+        valid(off);
+        expect(hasData(off, t.id)).toBe(false);
+        for (const other of TOGGLES) if (other.id !== t.id) expect(hasData(off, other.id)).toBe(hasData(m, other.id));
+      }
     }
   });
 
@@ -89,6 +116,10 @@ describe("resolution", () => {
     const t10 = applyResolution(p, { ...FULL_RESOLUTION, bbtStep: 10 });
     expect(t10.bbt!.values.every((v) => v == null || v % 10 === 0)).toBe(true);
     expect(applyResolution(p, FULL_RESOLUTION)).toEqual(p);
+    const w = applyResolution(sample("wearable"), { ...FULL_RESOLUTION, skinTempStep: 10 });
+    expect(w.skinTemp!.values.every((v) => v == null || v % 10 === 0)).toBe(true);
+    const v = applyResolution(sample("smart-cup-hmb"), { ...FULL_RESOLUTION, volumeStep: 5 });
+    expect(v.volume.every((x) => x == null || x % 5 === 0)).toBe(true);
   });
 });
 
@@ -118,7 +149,7 @@ describe("byte accounting from the trace", () => {
       expect(r.ok).toBe(true);
       expect(r.cardBytes).toBe(pack({ codec: { id: 1 }, input: e.bytes }).length);
       const rows = categoryRows(t);
-      expect(rows.reduce((a, x) => a + x.cost, 0) + t.terminationBits256 + 2048).toBe(r.cardBytes * 2048);
+      expect(rows.reduce((a, x) => a + x.cost, 0) + t.terminationBits256 + 2048 + CHECK_BYTES * 2048).toBe(r.cardBytes * 2048);
       expect(rows.reduce((a, x) => a + x.symbols, 0)).toBe(t.symbols.length);
       // cycles: every day-level symbol lands in exactly one span
       const spans = cycleSpans(s.model);
@@ -155,5 +186,34 @@ describe("byte accounting from the trace", () => {
     expect(decl.length).toBeGreaterThan(0);
     for (const s of decl) { expect(s.day).toBe(-1); expect(s.what).toMatch(/^new concept /); }
     expect(t.symbols.filter((s) => s.cat !== "declarations").some((s) => s.what.includes("new concept"))).toBe(false);
+  });
+});
+
+import { byteMap, shareLines, valueOf } from "./bytemap.ts";
+describe("byte map", () => {
+  test("every symbol's cost is spread over the bytes exactly once, and runs tile the card", async () => {
+    for (const name of ["near-empty", "copper-iud", "combined-pill", "wellness-diary"]) {
+      const e = await encodeModelJson(codec, JSON.stringify(sample(name)));
+      const t = parseTrace((await traceInput(tools, e.bytes)).text);
+      const m = byteMap(t, e.bytes.length);
+      expect(m.bytes.length).toBe(e.bytes.length + 1);
+      expect(m.bytes[0]!.cat).toBe("reference");
+      const per = new Map<number, number>();
+      for (const b of m.bytes) for (const sh of b.shares) per.set(sh.i, (per.get(sh.i) ?? 0) + sh.cost256);
+      t.symbols.forEach((s, i) => expect(Math.abs((per.get(i) ?? 0) - s.cost)).toBeLessThan(1e-6 * Math.max(1, s.cost) + 1e-6));
+      expect(m.runs[0]!.from).toBe(0);
+      expect(m.runs.at(-1)!.to).toBe(e.bytes.length);
+      for (let k = 1; k < m.runs.length; k++) { expect(m.runs[k]!.from).toBe(m.runs[k - 1]!.to + 1); expect(m.runs[k]!.cat).not.toBe(m.runs[k - 1]!.cat); }
+    }
+  });
+  test("long stretches of cheap symbols fold into one line", async () => {
+    const e = await encodeModelJson(codec, JSON.stringify(sample("combined-pill")));
+    const t = parseTrace((await traceInput(tools, e.bytes)).text);
+    const m = byteMap(t, e.bytes.length);
+    const lines = m.bytes.flatMap((b) => shareLines(t, b.shares));
+    const run = lines.find((l) => l.kind === "run" && l.label === "pill: taken");
+    expect(run).toBeDefined();
+    if (run?.kind === "run") expect(run.count).toBeGreaterThanOrEqual(3);
+    expect(valueOf("day 207 bleeding: no-bleeding (period day 11, yesterday no-bleeding)")).toBe("bleeding: no-bleeding");
   });
 });

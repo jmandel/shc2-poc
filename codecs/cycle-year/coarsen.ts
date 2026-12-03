@@ -1,6 +1,6 @@
 /**
  * coarsen.ts — what an exporting app could choose to send: a coarser grid for
- * sleep, mood and BBT. Self-contained (imports only the model), so a browser page
+ * sleep, mood, BBT, wearable skin temperature and measured volume. Self-contained (imports only the model), so a browser page
  * can use it without generating the sample personas. Re-exported by sample.ts.
  */
 import { MOOD, normalize, type CycleYear } from "./model.ts";
@@ -12,6 +12,10 @@ export interface CoarsenOptions {
   moodPoints?: 7 | 5 | 3;
   /** BBT grid in hundredths of the series unit: 1 (unchanged), 5 (0.05) or 10 (0.1). */
   bbtStep?: 1 | 5 | 10;
+  /** Wearable skin temperature grid in hundredths: 1 (unchanged), 5 (0.05) or 10 (0.1). */
+  skinTempStep?: 1 | 5 | 10;
+  /** Measured volume grid in mL: 1 (unchanged), 5 or 10. */
+  volumeStep?: 1 | 5 | 10;
 }
 
 /**
@@ -35,5 +39,7 @@ export function coarsen(model: CycleYear, opt: CoarsenOptions): CycleYear {
     });
   }
   if (m.bbt && opt.bbtStep && opt.bbtStep !== 1) m.bbt = { ...m.bbt, values: m.bbt.values.map((v) => (v == null ? null : round(v, opt.bbtStep!))) };
+  if (m.skinTemp && opt.skinTempStep && opt.skinTempStep !== 1) m.skinTemp = { ...m.skinTemp, values: m.skinTemp.values.map((v) => (v == null ? null : round(v, opt.skinTempStep!))) };
+  if (opt.volumeStep && opt.volumeStep !== 1) m.volume = m.volume.map((v) => (v == null ? null : Math.min(500, round(v, opt.volumeStep!))));
   return normalize(m);
 }

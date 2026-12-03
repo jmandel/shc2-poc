@@ -13,12 +13,20 @@
  *  - malformed entries (no date, no value) are kept in `otherEntries` too.
  *
  * Tolerant by design: a Patient and `subject` references may or may not be
- * present. Medications are MedicationStatements and procedures are Procedures (MAPPING.md §1).
+ * present. Medications are MedicationStatements, procedures Procedures, reported
+ * conditions Conditions and the source app a Device (MAPPING.md §1). Procedures dated
+ * before the tracking window are surgical history, not facts in the window.
+ *
+ * Logging-completeness statements are kept as statements. A "complete" bleeding
+ * statement marks unlogged days in its range as `bleedInferred` (no bleeding inferred
+ * from the person's statement); `bleeding` itself stays null, so nothing inferred is
+ * ever taken for a recorded fact.
  */
 import {
-  ENERGY_OF, FLOW_LEVEL, INTERVAL_GROUP_OF_CODE, INTERVAL_OF, MOOD_OF, MUCUS_OF, OBS, OVTEST_OF, PROCEDURE_OF, SEX_OF, TEST_OF,
+  COMPONENT_LOGGED_SERIES, CONDITION_LABELS, COVERAGE_SERIES_OF, COVERAGE_STATUS_OF, ENERGY_OF, FLOW_LEVEL, INTERVAL_GROUP_OF_CODE, INTERVAL_OF,
+  MOOD_OF, MUCUS_OF, OBS, OVTEST_OF, PROCEDURE_OF, QUESTION_OF, SEX_OF, TEST_OF,
   key, labelOf, systemName, unknownLabel,
-  type IntervalGroup, type Mucus, type OvTest, type Sex, type TestResult,
+  type CoverageStatus, type IntervalGroup, type Mucus, type OvTest, type Sex, type TestResult,
 } from "./vocab.ts";
 import { addDays, dayDiff } from "./dates.ts";
 
@@ -34,6 +42,12 @@ export interface DayRec {
   symptoms: string[];
   bbt: number | null;
   bbtTime: string | null;
+  /** measured menstrual fluid, mL */
+  volume: number | null;
+  /** wearable nightly skin temperature (deviation or absolute; see ViewModel.skinTemp) */
+  skinTemp: number | null;
+  /** no bleeding entry, but inside a range where the person states the bleeding log is complete */
+  bleedInferred: boolean;
   mucus: Mucus | null;
   ovTest: OvTest | null;
   pdgTest: TestResult | null;
@@ -52,7 +66,11 @@ export interface DayRec {
 }
 
 export interface Interval { kind: string; group: IntervalGroup; label: string; start: string; end: string; hormonalWithdrawal: boolean }
+/** `date` is a full date inside the window; in surgical history it may be YYYY or YYYY-MM. */
 export interface ProcedureFact { kind: string; label: string; date: string }
+export interface ConditionFact { key: string; label: string; known: boolean; status: string | null; onset: string | null }
+export interface CoverageFact { series: string; label: string; start: string; end: string; status: CoverageStatus }
+export interface AnswerFact { question: string; code: string; label: string; date: string; answer: string; text: string; num: number | null }
 export interface OtherEntry { date: string | null; text: string }
 /** An Observation code this viewer does not know, with every value recorded under it. */
 export interface OtherSeries {
@@ -69,8 +87,17 @@ export interface ViewModel {
   days: DayRec[];
   index: (date: string) => number;
   bbtUnit: string | null;
+  /** wearable skin temperature: deviation from the device's baseline or absolute, and its unit */
+  skinTemp: { kind: "deviation" | "absolute"; unit: string } | null;
   intervals: Interval[];
   procedures: ProcedureFact[];
+  /** procedures dated before the tracking window (year, month or day precision) */
+  surgicalHistory: ProcedureFact[];
+  conditions: ConditionFact[];
+  coverage: CoverageFact[];
+  answers: AnswerFact[];
+  /** the app the record was exported from (a Device) */
+  source: { name: string; version: string | null } | null;
   /** label for every symptom / value key seen: { label, known } (known = in this viewer's table or labelled by the Bundle) */
   labels: Map<string, { label: string; known: boolean }>;
   otherSeries: OtherSeries[];
@@ -104,7 +131,7 @@ function valueText(r: any): string {
 
 function emptyDay(date: string): DayRec {
   return {
-    date, bleeding: null, flow: null, pain: null, symptoms: [], bbt: null, bbtTime: null, mucus: null, ovTest: null, pdgTest: null,
+    date, bleeding: null, flow: null, pain: null, symptoms: [], bbt: null, bbtTime: null, volume: null, skinTemp: null, bleedInferred: false, mucus: null, ovTest: null, pdgTest: null,
     pregTest: null, sex: null, mood: null, energy: null, sleep: null, pill: null, meds: [], other: [], n: 0,
   };
 }
@@ -128,6 +155,12 @@ export function transformBundle(bundle: any): ViewModel {
   const issues: string[] = [];
   const intervals: Interval[] = [];
   const procedures: ProcedureFact[] = [];
+  const conditions: ConditionFact[] = [];
+  const coverageRaw: { series: string; label: string; start: string; end: string; status: CoverageStatus }[] = [];
+  const answers: AnswerFact[] = [];
+  let source: ViewModel["source"] = null;
+  let skinTemp: ViewModel["skinTemp"] = null;
+  const deviceRefs = new Set<string>();
   const labels = new Map<string, { label: string; known: boolean }>();
   const flowSeen = new Map<string, number>();
   const units = new Map<string, number>(); // bbt unit -> count
@@ -138,6 +171,10 @@ export function transformBundle(bundle: any): ViewModel {
   for (const e of Array.isArray(bundle.entry) ? bundle.entry : []) if (e?.resource?.resourceType === "Patient") {
     if (e.fullUrl) patientRefs.add(e.fullUrl);
     if (e.resource.id) patientRefs.add(`Patient/${e.resource.id}`);
+  }
+  for (const e of Array.isArray(bundle.entry) ? bundle.entry : []) if (e?.resource?.resourceType === "Device") {
+    if (e.fullUrl) deviceRefs.add(e.fullUrl);
+    if (e.resource.id) deviceRefs.add(`Device/${e.resource.id}`);
   }
   const otherRefs = new Map<string, number>();
   let otherSubjects = 0;
@@ -163,15 +200,34 @@ export function transformBundle(bundle: any): ViewModel {
       patient.gender = typeof r.gender === "string" ? r.gender : null;
       continue;
     }
+    if (rt === "Device") {
+      if (source) { other(null, "A second Device (source app); the first is shown"); continue; }
+      const n = Array.isArray(r.deviceName) ? r.deviceName[0]?.name : null;
+      const v = Array.isArray(r.version) ? r.version[0]?.value : null;
+      source = { name: typeof n === "string" && n ? n : "an unnamed device", version: typeof v === "string" ? v : null };
+      continue;
+    }
     // A subject reference must name the record's Patient (a display-only subject names no one and is fine).
     const ref = r.subject?.reference;
+    const devRef = r.device?.reference;
+    if (typeof devRef === "string" && !deviceRefs.has(devRef)) issues.push(`An entry refers to a device (${devRef}) that is not in the record.`);
+    if (rt === "Condition") {
+      const l = ccLabel(r.code);
+      const cl = CONDITION_LABELS.get(l.key);
+      const status = codings(r.clinicalStatus)[0]?.code ?? null;
+      const onset = typeof r.onsetDateTime === "string" ? r.onsetDateTime : typeof r.onsetString === "string" ? r.onsetString : null;
+      remember({ key: l.key, label: cl ?? l.label, known: !!cl || l.known });
+      conditions.push({ key: l.key, label: cl ?? l.label, known: !!cl || l.known, status: typeof status === "string" ? status : null, onset });
+      continue;
+    }
     if (typeof ref === "string" && (!patientRefs.has(ref) || patient.count > 1)) { otherSubjects++; otherRefs.set(ref, (otherRefs.get(ref) ?? 0) + 1); }
     if (rt === "Procedure") {
-      const date = dayOf(r.performedDateTime) ?? dayOf(r.performedPeriod?.start);
+      const raw = typeof r.performedDateTime === "string" ? r.performedDateTime : typeof r.performedPeriod?.start === "string" ? r.performedPeriod.start : null;
+      const date = dayOf(raw) ?? (raw && /^\d{4}(-\d{2})?$/.test(raw) ? raw : null);
       const l = ccLabel(r.code);
       const p = PROCEDURE_OF.get(l.key);
-      if (r.status && r.status !== "completed") other(date, `Procedure ${l.label} with status "${r.status}"`);
-      else if (date) { procedures.push({ kind: p?.kind ?? "other", label: p?.label ?? l.label, date }); day(date); }
+      if (r.status && r.status !== "completed") other(dayOf(raw), `Procedure ${l.label} with status "${r.status}"`);
+      else if (date) procedures.push({ kind: p?.kind ?? "other", label: p?.label ?? l.label, date });
       else other(null, `Procedure without a date: ${l.label}`);
       continue;
     }
@@ -190,6 +246,30 @@ export function transformBundle(bundle: any): ViewModel {
     if (ck === OBS.window) {
       const s = dayOf(r.effectivePeriod?.start), e = dayOf(r.effectivePeriod?.end);
       if (s && e) declared = { start: s, end: e }; else other(null, "Tracking window without a start and end");
+      continue;
+    }
+    if (ck === OBS.coverage) {
+      const s = dayOf(r.effectivePeriod?.start), e = dayOf(r.effectivePeriod?.end);
+      const status = r.valueCodeableConcept ? COVERAGE_STATUS_OF.get(ccLabel(r.valueCodeableConcept).key) : undefined;
+      const comp = (Array.isArray(r.component) ? r.component : []).find((c: any) => ccLabel(c.code).key === COMPONENT_LOGGED_SERIES);
+      const sl = comp?.valueCodeableConcept ? ccLabel(comp.valueCodeableConcept) : null;
+      if (!s || !e || !status || !sl) { other(s, `Logging-completeness statement that this viewer cannot read (${valueText(r)})`); continue; }
+      const known = COVERAGE_SERIES_OF.get(sl.key);
+      coverageRaw.push({ series: known?.series ?? sl.key, label: known?.label ?? sl.label, start: s, end: e, status });
+      continue;
+    }
+    const question = QUESTION_OF.get(ck);
+    if (question) {
+      const date = dayOf(r.effectiveDateTime);
+      if (!date) { other(null, `${question.label} without a date`); continue; }
+      if (question.answers) {
+        const vl = r.valueCodeableConcept ? ccLabel(r.valueCodeableConcept) : null;
+        const a = vl ? question.answers.get(vl.key) : undefined;
+        answers.push({ question: question.id, code: question.code, label: question.label, date, answer: a?.id ?? vl?.key ?? "", text: a?.label ?? (vl ? vl.label : valueText(r)), num: null });
+      } else {
+        const v = numberOf(r);
+        answers.push({ question: question.id, code: question.code, label: question.label, date, answer: String(v ?? ""), text: v == null ? valueText(r) : `${v}${question.unit ? ` ${question.unit}` : ""}`, num: v });
+      }
       continue;
     }
     // A state that holds over a span (contraception, pregnancy, breastfeeding, or any other coded span).
@@ -251,6 +331,23 @@ export function transformBundle(bundle: any): ViewModel {
       (d as any)._unit = unit;
       continue;
     }
+    if (ck === OBS.volume) {
+      const v = numberOf(r);
+      const u = r.valueQuantity?.code ?? r.valueQuantity?.unit;
+      if (v == null || u !== "mL") other(date, `Menstrual fluid volume: ${valueText(r)}`);
+      else { const d = day(date); d.volume = (d.volume ?? 0) + v; }
+      continue;
+    }
+    if (ck === OBS.skinTempDeviation || ck === OBS.skinTempAbsolute) {
+      const v = numberOf(r);
+      const kind = ck === OBS.skinTempDeviation ? "deviation" : "absolute";
+      const unit = r.valueQuantity?.code ?? r.valueQuantity?.unit;
+      if (v == null || (unit !== "Cel" && unit !== "[degF]")) { other(date, `Skin temperature: ${valueText(r)}`); continue; }
+      if (skinTemp && (skinTemp.kind !== kind || skinTemp.unit !== unit)) { other(date, `Skin temperature (${kind}, ${unit}): ${valueText(r)}`); continue; }
+      skinTemp ??= { kind, unit };
+      day(date).skinTemp = v;
+      continue;
+    }
     if (CODED[ck]) {
       const def = CODED[ck];
       const vl = ccLabel(r.valueCodeableConcept);
@@ -302,6 +399,12 @@ export function transformBundle(bundle: any): ViewModel {
     }
   }
 
+  // Procedures dated before the declared window (any precision) are surgical history.
+  const surgicalHistory = declared ? procedures.filter((p) => p.date < declared!.start || p.date.length < 10) : procedures.filter((p) => p.date.length < 10);
+  const inWindow = procedures.filter((p) => !surgicalHistory.includes(p));
+  procedures.length = 0;
+  procedures.push(...inWindow);
+  for (const p of procedures) day(p.date);
   // The window: the declared tracking window, widened if any fact falls outside it.
   const allDates = [...facts.keys(), ...intervals.flatMap((i) => [i.start, i.end]), ...procedures.map((p) => p.date)].sort();
   let start = declared?.start ?? allDates[0] ?? null;
@@ -314,6 +417,16 @@ export function transformBundle(bundle: any): ViewModel {
   const s0 = start;
   const days: DayRec[] = Array.from({ length: n }, (_, i) => facts.get(addDays(s0, i)) ?? emptyDay(addDays(s0, i)));
   intervals.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : a.label.localeCompare(b.label)));
+  surgicalHistory.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  answers.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  // Logging completeness: a series' own statement overrides "all" where both apply.
+  const coverage = coverageRaw.sort((a, b) => (a.start < b.start ? -1 : 1));
+  const statusOn = (series: string, date: string): CoverageStatus | null => {
+    const own = coverage.find((c) => c.series === series && c.start <= date && date <= c.end);
+    if (own) return own.status;
+    return coverage.find((c) => c.series === "all" && c.start <= date && date <= c.end)?.status ?? null;
+  };
+  for (const d of days) if (d.bleeding == null && statusOn("bleeding", d.date) === "complete") d.bleedInferred = true;
   procedures.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   otherEntries.sort((a, b) => ((a.date ?? "") < (b.date ?? "") ? -1 : (a.date ?? "") > (b.date ?? "") ? 1 : 0));
 
@@ -322,11 +435,18 @@ export function transformBundle(bundle: any): ViewModel {
     patient, days,
     subjectProblems: { count: otherSubjects, refs: [...otherRefs.keys()].slice(0, 5) },
     index: (date: string) => dayDiff(s0, date),
-    bbtUnit, intervals, procedures, labels,
+    bbtUnit, skinTemp, intervals, procedures, surgicalHistory, conditions, coverage, answers, source, labels,
     otherSeries: [...otherSeries.values()],
     otherEntries, issues,
     entryCount: resources.length,
   };
+}
+
+/** The person's stated logging completeness for a series on a date ("all" applies where the series has no statement of its own). */
+export function coverageOn(vm: ViewModel, series: string, date: string): CoverageStatus | null {
+  const own = vm.coverage.find((c) => c.series === series && c.start <= date && date <= c.end);
+  if (own) return own.status;
+  return vm.coverage.find((c) => c.series === "all" && c.start <= date && date <= c.end)?.status ?? null;
 }
 
 export { systemName };

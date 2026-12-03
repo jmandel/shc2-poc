@@ -5,7 +5,9 @@
  *   bun sizes.ts --no-sensitivity
  *
  * Tuning samples (looked at while designing the model): power-tracker,
- * copper-iud, combined-pill. Every other sample is held out.
+ * copper-iud, combined-pill. Every other sample is held out, including the four
+ * personas added with the wave-2 fields (calendar-only, smart-cup-hmb, wearable,
+ * post-ablation), which were not looked at while modelling those fields.
  */
 import { createHash } from "node:crypto";
 import { normalize, type CycleYear } from "./model.ts";
@@ -23,12 +25,12 @@ const enc = new TextEncoder();
 const json = (m: CycleYear) => JSON.stringify(normalize(m));
 const fmt = (n: number) => n.toLocaleString("en-US");
 
-/** QR version for "1 byte codec reference + card" (null: does not fit version 40). */
+/** QR version for the codec input plus 3 bytes: the codec reference and the 2-byte check (null: does not fit version 40). */
 export function qr(cardBytes: number, ecLevel: "L" | "M"): number | null {
-  try { return toQr(new Uint8Array(1 + cardBytes).fill(0x55), { ecLevel, maxVersion: 40 }).version; } catch { return null; }
+  try { return toQr(new Uint8Array(3 + cardBytes).fill(0x55), { ecLevel, maxVersion: 40 }).version; } catch { return null; }
 }
-/** Lines from the owner: Version 25-L holds 1,250 bytes with the codec reference, 30-L 1,703. */
-const line = (card: number) => (card + 1 <= 1250 ? "≤ 25-L" : card + 1 <= 1703 ? "≤ 30-L" : "over 30-L");
+/** Lines from the owner: Version 25-L holds 1,250 bytes of card, 30-L 1,703. */
+const line = (card: number) => (card + 3 <= 1250 ? "≤ 25-L" : card + 3 <= 1703 ? "≤ 30-L" : "over 30-L");
 
 function median(xs: number[]) { const s = [...xs].sort((a, b) => a - b); return s[s.length >> 1]; }
 
@@ -60,7 +62,7 @@ for (const s of SAMPLES) rows.push({ ...(await row(s.name, s.model)), held: !TUN
 for (const c of COARSENINGS) rows.push({ ...(await row(`power-tracker, ${c.label}`, coarsen(SAMPLES[0].model, c.opt))), held: false });
 
 p("\n## Samples\n");
-p("Card = codec input bytes (the QR also carries 1 codec-reference byte). Estimate = report.ts entropy estimate. QR = version at L / M via `toQr(1 + card, {maxVersion: 40})`.\n");
+p("Card = codec input bytes (the card adds 3 bytes: a codec reference and a 2-byte check). Estimate = report.ts entropy estimate. QR = version at L / M via `toQr(3 + card, {maxVersion: 40})`.\n");
 p("| sample | set | Bundle entries | Bundle B | deflate-raw B | estimate B | **card B** | card / estimate | QR L / M | owner's lines | mode | encode ms | decode ms | peak memory MiB |");
 p("|---|---|---:|---:|---:|---:|---:|---:|---|---|---|---:|---:|---:|");
 for (const r of rows) {
@@ -119,7 +121,7 @@ if (!Bun.argv.includes("--no-sensitivity")) {
     ["phase features coarse (4)", { phases: 1 }], ["no phase features", { phases: 2 }],
     ["scan 8 items", { scan: 8 }], ["scan 48 items", { scan: 48 }],
   ];
-  p(`| variant | tuning (3) | held out (6) | ${SAMPLES.map((s) => s.name).join(" | ")} |`);
+  p(`| variant | tuning (${TUNING.length}) | held out (${SAMPLES.length - TUNING.length}) | ${SAMPLES.map((s) => s.name).join(" | ")} |`);
   p(`|---|---:|---:|${SAMPLES.map(() => "---:").join("|")}|`);
   for (const [label, ps] of variants) {
     const per: Record<string, number> = {};

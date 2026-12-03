@@ -1,18 +1,22 @@
 /**
- * Bundle -> view model -> derived summary. Runs on the sample Bundles that build.ts
- * embeds (run `bun build.ts` first; `bun run test` does both) and on small hand-made Bundles.
+ * Bundle -> view model -> derived summary. Runs on the sample Bundles built here from
+ * codecs/cycle-year/sample.ts and toBundle (the same Bundles the codec must emit; the
+ * build checks that) and on small hand-made Bundles. Needs no build and no codec.
  */
 import { describe, expect, test } from "bun:test";
-import { SAMPLES } from "../src/generated/samples.ts";
+import { SAMPLES } from "../../codecs/cycle-year/sample.ts";
+import { stringify, toBundle } from "../../codecs/cycle-year/to-bundle.ts";
 import { transformBundle } from "../src/transform.ts";
 import { analyse } from "../src/derive.ts";
 import { bleedClass, renderRecord } from "../src/render.ts";
 import { CYCLE_YEAR_CS } from "../src/vocab.ts";
 
+const cache = new Map<string, string>();
 const sample = (name: string) => {
   const s = SAMPLES.find((x) => x.name === name);
   if (!s) throw new Error(`no sample ${name}`);
-  return JSON.parse(new TextDecoder().decode(Bun.gunzipSync(Buffer.from(s.gz, "base64"))));
+  if (!cache.has(name)) cache.set(name, stringify(toBundle(s.model)));
+  return JSON.parse(cache.get(name)!);
 };
 const view = (bundle: any) => { const vm = transformBundle(bundle); return { vm, a: analyse(vm) }; };
 const lengths = (a: ReturnType<typeof analyse>) =>
@@ -28,13 +32,14 @@ const window = (start: string, end: string) => ({ resourceType: "Observation", s
 const bundle = (...resources: any[]) => ({ resourceType: "Bundle", type: "collection", entry: resources.map((resource, i) => ({ fullUrl: `resource:${i}`, resource })) });
 
 describe("sample Bundles", () => {
-  test("all nine samples are present", () => {
-    expect(SAMPLES.map((s) => s.name)).toEqual(["power-tracker", "copper-iud", "pcos", "minimal", "perimenopause", "combined-pill", "near-empty", "own-vocabulary", "wellness-diary"]);
+  test("all thirteen samples are present", () => {
+    expect(SAMPLES.map((s) => s.name)).toEqual(["power-tracker", "copper-iud", "pcos", "minimal", "perimenopause", "combined-pill", "near-empty", "own-vocabulary", "wellness-diary",
+      "calendar-only", "smart-cup-hmb", "wearable", "post-ablation"]);
   });
 
   // Drift check between this viewer's code table and the cycle-year mapping: built-in-only samples
   // must be read with nothing left over and no inconsistencies.
-  for (const name of ["power-tracker", "copper-iud", "pcos", "minimal", "perimenopause", "combined-pill", "near-empty"]) {
+  for (const name of ["power-tracker", "copper-iud", "pcos", "minimal", "perimenopause", "combined-pill", "near-empty", "calendar-only", "smart-cup-hmb", "wearable", "post-ablation"]) {
     test(`${name}: every entry is understood`, () => {
       const b = sample(name);
       const { vm } = view(b);
@@ -48,17 +53,18 @@ describe("sample Bundles", () => {
 
   test("own-vocabulary: custom series and the one out-of-list value are kept, labelled from the Bundle", () => {
     const { vm } = view(sample("own-vocabulary"));
-    expect(vm.otherSeries.map((s) => s.label).sort()).toEqual(["Cervix position", "Emotions", "Energy (5-point)", "Headache", "Menstrual cramp", "Wrist temperature deviation from baseline"]);
+    expect(vm.otherSeries.map((s) => s.label).sort()).toEqual(["Cervix position", "Emotions", "Energy (5-point)", "Headache", "Menstrual cramp"]);
+    expect(vm.skinTemp).toEqual({ kind: "deviation", unit: "Cel" });
     expect(new Set(vm.otherEntries.map((e) => e.text))).toEqual(new Set(["Sexual activity: Solo sex / masturbation"]));
     expect(vm.intervals.map((i) => i.label)).toEqual(["Diaphragm or cervical cap"]);
   });
 
-  test("identity: the two named samples carry a name and birth date; the others have an identity-free Patient", () => {
+  test("identity: two samples carry a name and birth date, two a birth year only; the others have an identity-free Patient", () => {
     for (const s of SAMPLES) {
       const { vm } = view(sample(s.name));
       expect(vm.patient.present).toBe(true);
       expect(vm.subjectProblems.count).toBe(0);
-      const exp = s.name === "copper-iud" ? ["Sam Rivera", "1994-02-09"] : s.name === "own-vocabulary" ? ["Jordan Lee Testperson", "1988-11"] : [null, null];
+      const exp = ({ "copper-iud": ["Sam Rivera", "1994-02-09"], "own-vocabulary": ["Jordan Lee Testperson", "1988-11"], "calendar-only": [null, "1995"], "post-ablation": [null, "1984"] } as Record<string, [string | null, string | null]>)[s.name] ?? [null, null];
       expect([vm.patient.name, vm.patient.birthDate]).toEqual(exp);
     }
   });
@@ -106,6 +112,10 @@ describe("cycle detection", () => {
     "near-empty": ["open107"],
     "own-vocabulary": ["27", "32", "32", "32", "34", "28", "33", "26", "34", "33", "28", "open3"],
     "wellness-diary": ["27", "28", "29", "28", "25", "33", "61!", "28", "29", "29", "29", "open9"],
+    "calendar-only": ["28", "29", "29", "29", "29", "94!", "29", "29", "29", "29", "open9"],
+    "smart-cup-hmb": ["27", "28", "27", "28", "28", "29", "28", "27", "28", "28", "30", "26", "open14"],
+    wearable: ["24", "30", "33", "30", "33", "32", "30", "29", "31", "31", "31", "open15"],
+    "post-ablation": [],
   };
   for (const [name, exp] of Object.entries(expected)) test(name, () => expect(lengths(view(sample(name)).a)).toEqual(exp));
 
@@ -203,7 +213,7 @@ describe("unknown codes are shown as unknown, not dropped", () => {
     obs(cc(PROP, "cervical-mucus"), "2026-01-04", { valueCodeableConcept: cc(PROP, "mucus-spinnbarkeit") }), // outside the scale
     obs(cc("http://example.com/app", "hydration"), "2026-01-05", { valueQuantity: { value: 2, unit: "L", code: "L" } }), // unknown series
     { resourceType: "MedicationStatement", status: "not-taken", medicationCodeableConcept: cc("http://www.nlm.nih.gov/research/umls/rxnorm", "000000"), effectiveDateTime: "2026-01-06" },
-    { resourceType: "Condition", code: cc(SCT, "237055002") }, // a resource type this viewer does not show
+    { resourceType: "Encounter", status: "finished" }, // a resource type this viewer does not show
     obs(cc("http://loinc.org", "8659-5"), "2026-01-01", { effectivePeriod: { start: "2026-01-01", end: "2026-01-31" }, valueCodeableConcept: cc(LOINC, "LA99999-9") }),
   );
   const { vm, a } = view(b);
@@ -217,7 +227,7 @@ describe("unknown codes are shown as unknown, not dropped", () => {
   });
   test("value outside a scale, unknown series, unknown medication, unknown resource, unknown method are all kept", () => {
     expect(vm.otherEntries.map((e) => e.text)).toContain("Cervical mucus: Unrecognised code cycle-year mucus-spinnbarkeit");
-    expect(vm.otherEntries.some((e) => e.text.startsWith("Condition"))).toBe(true);
+    expect(vm.otherEntries.some((e) => e.text.startsWith("Encounter"))).toBe(true);
     expect(vm.otherSeries).toHaveLength(1);
     expect(vm.otherSeries[0]).toMatchObject({ label: "Unrecognised code http://example.com/app hydration", labelled: false });
     expect(vm.days[5].meds[0]).toMatchObject({ label: "Unrecognised code RxNorm 000000", known: false, taken: false });
@@ -225,7 +235,7 @@ describe("unknown codes are shown as unknown, not dropped", () => {
   });
   test("they appear on the rendered page", () => {
     const { html } = renderRecord(vm, a, "test");
-    for (const t of ["Unrecognised code SNOMED CT 999999001", "Jaw pain", "mucus-spinnbarkeit", "hydration", "Unrecognised code RxNorm 000000", "Condition"]) expect(html).toContain(t);
+    for (const t of ["Unrecognised code SNOMED CT 999999001", "Jaw pain", "mucus-spinnbarkeit", "hydration", "Unrecognised code RxNorm 000000", "Encounter"]) expect(html).toContain(t);
   });
 });
 
@@ -235,7 +245,7 @@ describe("rendering", () => {
       const { vm, a } = view(sample(s.name));
       const { html } = renderRecord(vm, a, s.name);
       expect(html).toContain('id="summary"');
-      if (!a.present.bbt && !a.present.mucus && !a.present.ovTest) expect(html).not.toContain('id="fertility"');
+      if (!a.present.bbt && !a.present.mucus && !a.present.ovTest && !a.present.skinTemp) expect(html).not.toContain('id="fertility"');
       if (!a.present.mood && !a.present.energy && !a.present.sleep) expect(html).not.toContain('id="wellbeing"');
     }
     const near = view(sample("near-empty"));
@@ -253,5 +263,162 @@ describe("birth date and age", () => {
     expect(ageOn("1988-01", "2027-01-31")).toBe(null);
     expect(ageOn("1988", "2027-01-31")).toBe(null);
     expect([fmtBirth("1994-02-09"), fmtBirth("1988-11"), fmtBirth("1990")]).toEqual(["Feb 9, 1994", "Nov 1988", "1990"]);
+  });
+});
+
+/* ---------- the clinical-context features ---------- */
+
+const texts = (a: ReturnType<typeof analyse>) => a.statements.map((s) => s.text).join(" \n");
+
+describe("post-ablation: absent bleeding is expected", () => {
+  const { vm, a } = view(sample("post-ablation"));
+  test("the ablation before the window is surgical history, not a fact in the window", () => {
+    expect(vm.surgicalHistory).toEqual([{ kind: "endometrial-ablation", label: "Endometrial ablation", date: "2023-05" }]);
+    expect(vm.procedures).toEqual([]);
+    expect(vm.window.start).toBe("2026-02-01");
+    expect(a.noBleedingExpected?.kind).toBe("endometrial-ablation");
+  });
+  test("the summary says bleeding is not expected, and never calls it amenorrhoea, menopause needing explanation, or long cycles", () => {
+    const t = texts(a);
+    expect(t).toMatch(/Endometrial ablation in May 2023, before this record: bleeding is not expected after it, so its absence is not amenorrhoea and not menopause/);
+    expect(t).not.toMatch(/No bleeding recorded for \d+ days/);
+    expect(t).not.toMatch(/infrequent|oligo|long cycle|cycles? measured/i);
+    expect(a.figo.applicable).toBe(false);
+    expect(a.figo.why).toMatch(/not expected after the endometrial ablation/);
+    expect(a.figo.pcos).toBeNull();
+  });
+  test("ovarian cycles are seen in the temperatures", () => {
+    expect(a.tempRises.bbt.length).toBeGreaterThanOrEqual(8);
+    expect(t2()).toMatch(/sustained rises .* consistent with ovarian cycles continuing/);
+    function t2() { return texts(a); }
+  });
+  test("conditions keep the stated status and onset", () => {
+    expect(vm.conditions).toEqual([{ key: `${SCT}|784314006`, label: "Adenomyosis", known: true, status: "resolved", onset: "2021" }]);
+  });
+  test("the screening answers agree with the log, and are shown as answered", () => {
+    expect(a.answers.map((x) => [x.label, x.text, x.differs])).toEqual([["Number of menstrual periods per year", "0 a year", false], ["A menstrual period within the last year", "No", false]]);
+    const html = renderRecord(vm, a, "").html;
+    expect(html).toContain('id="answers"');
+    expect(html).toContain("Surgery before this record");
+    expect(html).toContain("Reported by the person");
+    expect(html).toContain('id="fertility"'); // the whole-window temperature chart
+  });
+});
+
+describe("calendar-only: completeness statements", () => {
+  const { vm, a } = view(sample("calendar-only"));
+  test("statements are read with their ranges", () => {
+    expect(vm.coverage.map((c) => `${c.series} ${c.start} ${c.end} ${c.status}`)).toEqual([
+      "bleeding 2026-01-01 2026-06-11 complete", "bleeding 2026-06-12 2026-08-27 incomplete", "bleeding 2026-08-28 2026-12-31 complete"]);
+    expect(vm.source).toEqual({ name: "Google Calendar", version: null });
+  });
+  test("unlogged days in complete ranges are inferred, never recorded; the incomplete range is left unknown", () => {
+    const d = (date: string) => vm.days[vm.index(date)];
+    expect(d("2026-01-20")).toMatchObject({ bleeding: null, bleedInferred: true });
+    expect(bleedClass(d("2026-01-20"))).toBe("fi");
+    expect(d("2026-07-15")).toMatchObject({ bleeding: null, bleedInferred: false });
+    expect(bleedClass(d("2026-07-15"))).toBe("nr");
+    expect(vm.days.some((x) => x.bleeding === false)).toBe(false); // the calendar has no recorded negatives
+  });
+  test("the cycle across the summer gap is not counted, because that log is stated to be incomplete", () => {
+    const c = a.cycles.find((x) => x.length === 94)!;
+    expect(c).toMatchObject({ suspect: true, suspectWhy: "stated", used: false });
+    expect(texts(a)).toMatch(/measured 94 days, but the bleeding log for Jun 12 – Aug 27, 2026 is stated to be incomplete/);
+    expect(texts(a)).toMatch(/whether there was bleeding then is unknown/);
+    expect(a.figo.pcos).toBeNull(); // the 94-day cycle is not a cycle over 90 days
+  });
+  test("cycles inside complete ranges are counted without the usual guesses", () => {
+    expect(a.cycleStats).toMatchObject({ n: 9, min: 28, max: 29 });
+    expect(a.figo.findings.find((f) => f.parameter === "Frequency")!.value).toMatch(/^normal \(median 29 days/);
+  });
+  test("the inferred days are not in the exported Bundle", () => {
+    const b = sample("calendar-only");
+    transformBundle(b);
+    expect(JSON.stringify(b)).not.toContain("inferred");
+    expect(b.entry.filter((e: any) => e.resource.valueBoolean === false)).toHaveLength(0);
+  });
+});
+
+describe("smart-cup-hmb: measured fluid volume", () => {
+  const { vm, a } = view(sample("smart-cup-hmb"));
+  test("per-period totals add the measured days", () => {
+    expect(a.volume.length).toBe(13);
+    for (const r of a.volume) expect(r.total).toBe(r.perDay.reduce((s, x) => s + (x.ml ?? 0), 0));
+    expect(vm.conditions.map((c) => c.label)).toEqual(["Uterine fibroids (leiomyoma)", "Iron deficiency anaemia"]);
+  });
+  test("the page explains fluid is not blood, and does not apply 80 mL of blood to fluid", () => {
+    const html = renderRecord(vm, a, "").html;
+    expect(html).toContain("Fluid is not blood.");
+    expect(html).toContain("Creinin 2023");
+    expect(html).toContain("PMID 3969232");
+    expect(html).toMatch(/does not say whether 80 mL of blood was exceeded/);
+    expect(texts(a)).not.toMatch(/heavy menstrual bleeding|over 80 mL|exceeds 80/i);
+  });
+  test("the myomectomy inside the window is a change point", () => {
+    expect(texts(a)).toMatch(/Since myomectomy on Jul 30, 2026: period length median/);
+  });
+});
+
+describe("wearable: nightly skin temperature", () => {
+  const { vm, a } = view(sample("wearable"));
+  test("it is its own series, never pooled with basal temperature", () => {
+    expect(vm.skinTemp).toEqual({ kind: "deviation", unit: "Cel" });
+    expect(vm.days.some((d) => d.bbt != null)).toBe(false);
+    expect(vm.days.filter((d) => d.skinTemp != null).length).toBeGreaterThan(300);
+  });
+  test("charted per cycle, labelled as a deviation", () => {
+    const { html, charts } = renderRecord(vm, a, "");
+    expect(html).toContain('id="fertility"');
+    const svg = charts.find((c) => c.id.startsWith("fc"))!.draw(600, 16);
+    expect(svg).toContain("difference from the device&#39;s baseline".replace("&#39;", "'"));
+    expect(svg).not.toContain("Basal temperature");
+  });
+});
+
+import { CRITERIA, figoPattern } from "../src/figo.ts";
+describe("FIGO terms and the PCOS-guideline criteria", () => {
+  test("every threshold lives in CRITERIA", () => {
+    expect(CRITERIA.figo).toMatchObject({ frequencyLow: 24, frequencyHigh: 38, durationMax: 8, absentDays: 90 });
+    expect(CRITERIA.pcosGuideline).toMatchObject({ shortCycle: 21, longCycle: 35, cyclesPerYear: 8, veryLongCycle: 90 });
+  });
+  test("few cycles carry a caveat, irregular cycles need more", () => {
+    const base = { periodLengths: [5, 5], spotting: [], cyclesWithSpotting: 0, cyclesExamined: 2, longestNoBleed: 0, age: 30, periods: 3, windowDays: 365 };
+    const two = figoPattern({ ...base, cycleLengths: [28, 29] });
+    expect(two.findings[0]).toMatchObject({ value: "normal (median 28.5 days; normal 24–38)", evidence: "2 cycles" });
+    expect(two.findings[0].caveat).toMatch(/at least 3 cycles are needed/);
+    const irr = figoPattern({ ...base, cycleLengths: [24, 45, 30, 50, 28] });
+    expect(irr.irregular).toBe(true);
+    expect(irr.findings[0].caveat).toMatch(/at least 6 cycles are needed when cycles vary/);
+  });
+  test("pcos: consistent with irregular cycles, worded as such", () => {
+    const { vm, a } = view(sample("pcos"));
+    expect(a.figo.pcos!.met).toContain("4 cycles over 35 days");
+    const html = renderRecord(vm, a, "").html;
+    expect(html).toContain("Consistent with irregular cycles");
+    expect(html).toContain("not a diagnosis");
+    expect(html).toContain("doi:10.1002/ijgo.12666");
+  });
+  test("perimenopause: the PCOS guideline's criteria are not applied", () => {
+    const { a } = view(sample("perimenopause"));
+    expect(a.figo.pcos).toBeNull();
+    expect(a.figo.pcosNote).toMatch(/perimenopause is reported/);
+  });
+  test("age only from a birth date that gives it", () => {
+    expect(view(sample("copper-iud")).a.age).toBe(32);
+    expect(view(sample("calendar-only")).a.age).toBeNull(); // a birth year alone
+  });
+});
+
+describe("screening answers beside the log", () => {
+  test("an answer that differs from the log is marked, neither taken as wrong", () => {
+    const LA = (c: string) => cc(LOINC, c);
+    const days: any[] = [];
+    for (let m = 0; m < 12; m++) for (let k = 0; k < 4; k++) days.push(bleed(`2026-${String(m + 1).padStart(2, "0")}-${String(3 + k).padStart(2, "0")}`, true));
+    const b = bundle(window("2026-01-01", "2026-12-31"), ...days,
+      obs(LA("92656-8"), "2026-01-01", { valueQuantity: { value: 5, unit: "/a", system: "http://unitsofmeasure.org", code: "/a" } }));
+    const { vm, a } = view(b);
+    expect(vm.answers).toEqual([{ question: "periods-per-year", code: "92656-8", label: "Number of menstrual periods per year", date: "2026-01-01", answer: "5", text: "5 a year", num: 5 }]);
+    expect(a.answers[0]).toMatchObject({ differs: true });
+    expect(renderRecord(vm, a, "").html).toContain("Neither is taken to be wrong.");
   });
 });

@@ -28,9 +28,9 @@ There are four mechanisms, all defined in `model.ts` and `vocab.ts`.
    Every fact has the Period Tracking Fact base shape: `status` final, `effectiveDateTime` at day precision, exactly one value. The custom code becomes `Observation.code`, carrying its label as display if it has one.
 4. **Custom intervals and procedures.**
    - An interval is `{code, value, start, end}`, emitted as an Observation with `effectivePeriod`. Example: contraception LOINC 8659-5 = "Diaphragm or cervical cap", which is not a built-in kind.
-   - A procedure is `{code, day}`, emitted as a Procedure resource with any procedure concept as `code`. Any medication concept goes into a MedicationStatement.
+   - A procedure is `{code, date}`, emitted as a Procedure resource with any procedure concept as `code`, dated inside the window or (to any precision) before it. Any medication concept goes into a MedicationStatement; any condition concept into a Condition.
 
-**Built-ins are cheaper spellings of the same thing.** Pain and sleep are quantity series. Symptoms, mucus, the tests, sex, mood and energy are coded series. The pill log is a boolean series. Each is rendered by the same three renderers as a custom series, so its facts are identical apart from `Observation.code`. A test checks this for pain, sleep, mood, mucus, symptoms and the pill log.
+**Built-ins are cheaper spellings of the same thing.** Pain, sleep and measured volume are quantity series. Symptoms, mucus, the tests, sex, mood and energy are coded series. The pill log is a boolean series. Each is rendered by the same three renderers as a custom series, so its facts are identical apart from `Observation.code`. A test checks this for pain, sleep, mood, mucus, symptoms and the pill log.
 
 These built-ins are special and cannot be spelled as custom series:
 
@@ -38,6 +38,8 @@ These built-ins are special and cannot be spelled as custom series:
 |---|---|
 | bleeding/flow | The guide pairs two facts (Layer 0 boolean + Layer 1 flow) with consistency rules. |
 | BBT | It needs `category` vital-signs and an optional time of day. |
+| wearable skin temperature | One series whose code says deviation or absolute; it could be spelled as a custom quantity, but its kind is part of the built-in. |
+| conditions, coverage statements, screening answers, the source Device | Not per-day series: a Condition resource, a dated-range statement with a component, question-coded answers, one Device. |
 | medications, procedures | They are MedicationStatement and Procedure resources, not Observations. They are open to any concept, so they never need a custom series. |
 | tracking window | It carries the card's coverage. |
 | the three built-in interval codes | Each is a `(code, value)` pair. |
@@ -66,7 +68,7 @@ Legend:
 - **C** — custom series, interval or procedure.
 - **X** — not representable.
 
-The cost column is the extra declaration cost per card, not per day; per-day data costs are in MODEL.md §9.
+The cost column is the extra declaration cost per card, not per day; per-day data costs are in MODEL.md §13.
 
 ### 2.1 Apple HealthKit
 
@@ -83,10 +85,10 @@ Source: Apple's HealthKit documentation (`developer.apple.com/documentation/heal
 | `sexualActivity` + `HKMetadataKeySexualActivityProtectionUsed` (true / false / absent) | B | `protected` / `unprotected` / `unspecified`. |
 | `contraceptive`: implant / injection / intrauterineDevice / intravaginalRing / oral / patch / unspecified | B, E | `implant`, `injection`, `iud-unspecified`, `ring`, `combined-pill` or `progestin-pill`, `patch`. `oral` without the pill type → custom interval 8659-5 = LA6524-8 "Oral contraceptive pill" (≈ 9 B). `unspecified` → SNOMED 13197004 "Uses contraception" as a custom interval value (≈ 4.5 B). |
 | `pregnancy`, `lactation` (intervals) | B | |
-| `menopausalState`: none / perimenopause / menopause | C | Custom interval with a SNOMED value (161541000119104 Perimenopausal state, 76498008 Postmenopausal state), ≈ 10 B. It needs an Observation code; no LOINC question exists, so an app code is used (≈ 57 B the first time). |
+| `menopausalState`: none / perimenopause / menopause | B | Built-in conditions 161541000119104 Perimenopausal state and 76498008 Postmenopausal state (about 2 B each). `none` is not stated. |
 | `bleedingDuringPregnancy`, `bleedingAfterPregnancy`, `bleedingAfterMenopause` (unspecified / none / light / medium / heavy) | B or C | Normally reported as ordinary bleeding facts. To keep the distinction, use a custom coded series with an app code (≈ 60 B). |
 | `basalBodyTemperature` (timestamped) | B | One per day, with one time of day for the series. Sub-day readings: X (§3). |
-| `appleSleepingWristTemperature` | C | Custom quantity series (Cel, scale 2) with an app or LOINC code that is not 8310-5 (persona h). |
+| `appleSleepingWristTemperature` | B | Built-in `skinTemp`, kind `absolute`, Cel. Oura `temperature_deviation` and Fitbit `nightlyRelative` are kind `deviation`. |
 | 40 symptom types with `HKCategoryValueSeverity` (notPresent / mild / moderate / severe / unspecified) | B or E for presence; C for severity | Presence: 18 of the 40 are built-in symptoms, the others are SNOMED escapes (≈ 4.5 B each). Severity: one custom coded series per symptom, with the symptom as code and SNOMED Mild / Moderate / Severe as values (persona h). Explicit `notPresent`: a custom boolean series per symptom (`false`), ≈ 1 B each plus data. |
 | `moodChanges`, `sleepChanges` (present / notPresent) | B or C | Present → Mood swings / Insomnia (or an escape). notPresent → custom boolean. |
 | `appetiteChanges`: noChange / decreased / increased | C | Custom coded series with SNOMED values (increased appetite 72405004; decreased 64379006 or app codes). |
@@ -163,10 +165,11 @@ Sources: the README inside Fitbit's export (copy at github.com/vic-goncalves/t1d
 |---|---|---|
 | Fitbit `fluids`, `flow`, `conditions` (multi), `sex` (protected / unprotected), `ovulation_test`, `mood` (multi) | B, E, C | |
 | Fitbit `cycle_altering_event` (morning-after pill, pregnancy) | B | `emergency-contraception` procedure, `pregnant` interval. |
+| Fitbit `menstrual_health_settings` (pregnancy_history, birth_control_history, avg_cycle_days) | B / X | Histories → conditions, prior procedures and intervals where dated. Average cycle length is computed, so X; the person's own statement → the `usual-cycle-length` answer. |
 | Fitbit `birth_control` (type, event_date, has_started) | B, C | Intervals. |
 | Fitbit `cycles.csv` fertile window / ovulation, `source` Computed | X | Predictions. Manual ovulation entries → custom boolean. |
 | Samsung `cycle.flow` (spotting 0/1, amount) | B | |
-| Samsung `cycle.daily_temperature.raw` (per-minute skin temperature) | X / C | A daily aggregate can be a custom quantity. The per-minute series cannot. |
+| Samsung `cycle.daily_temperature.raw` (per-minute skin temperature) | X / B | The nightly aggregate → built-in `skinTemp` (absolute). The per-minute series cannot be carried. |
 | Samsung `cycle.prediction` | X | Predictions. |
 
 ### 2.6 drip (open source; `src/db/schemas/4.js`)
@@ -188,15 +191,15 @@ These are the only things a card cannot say. For each, the table gives what an e
 |---|---|---|
 | **Free text** (notes, free-text medication or symptom names, "other" with a typed explanation) | Privacy, since the guide forbids source free text in shares. Also size, and a receiver cannot interpret it. | Drop it, with the user's knowledge, or map typed items to coded concepts with labels. A user-defined *tag* is fine as a labelled app concept; a sentence is not. If the text must travel, use a SMART Health Link with the full record. |
 | **More than one value per day** in a single-valued series (two BBT readings, two moods, morning and evening pain), and **timestamps** other than one fixed BBT time | Facts are calendar-day precise by decision. | Keep one value per day by an app-documented rule (first, maximum or mean), or move the extra values into separate custom series (e.g. "evening pain"). Sub-day timing: SMART Health Link. |
-| **Sub-daily streams** (per-minute skin temperature, heart rate, sleep stages as intervals) | They are timestamped series, not day facts. | Send daily aggregates as custom quantity series. |
+| **Sub-daily streams** (per-minute skin temperature, heart rate, sleep stages as intervals) | They are timestamped series, not day facts. | Send nightly or daily aggregates: `skinTemp` for skin temperature, custom quantity series for the rest. |
 | **Predictions and derived values** (fertile window, predicted period, cycle-deviation flags, "cycle start" marks the app inferred) | The guide forbids exporting predictions as facts. | Omit them. Viewers recompute. |
 | **Attributes attached to one fact** (BBT "excluded", per-reading device or source, a note on a reading) | A fact is one value. The model has no per-fact modifiers, and adding them would turn it into a second FHIR. | Drop them, or carry a parallel custom series (e.g. a boolean "BBT excluded" on the same days). |
 | **Values outside a built-in's definition** (pain on a 0–5 or 0–100 scale under LOINC 72514-3, which is 0–10; flow levels beyond the guide's five, e.g. Clue very_heavy) | The guide's codes and ValueSets are fixed and required. | Use a custom series with a different code (e.g. a 0–5 pain score as a custom quantity, or "very heavy" as a custom coded series). Never rescale silently. |
 | **The order of an ordinal scale** | FHIR has no element for the order of codes in a value without a CodeSystem or an extension. The card carries the levels, not their ranking. | Choose codes and labels that state the rank ("3 of 5"), as persona h does. |
 | **Vital-sign LOINC codes in custom series** (heart rate 8867-4, weight 29463-7, BMI, blood pressure…) | R4 binds them to the vital-signs profile, which needs a subject and `category`; custom series emit neither. | Use a non-vital-sign code. Examples: LOINC 40443-4 "Heart rate --resting" (validated without vital-signs errors, persona i), or an app code for weight. |
-| **More than 32 custom series, 64 concepts per day per set, 512 labels, 256 intervals, 512 procedures, 20,000 facts, a 4 MiB Bundle**; and finally the QR | These are limits of the format. The QR itself holds at most about 2.9 KB at version 40-L. | Coarsen or drop low-value series. Persona (h) needs about 2 KB (QR 33-L) and (i) about 2.5 KB (QR 37-L, does not fit at M). |
+| **More than 32 custom series, 64 concepts per day per set, 512 labels, 256 intervals, 512 procedures, 20,000 facts (a bound on work)**; and finally the QR | These are limits of the format. The QR itself holds at most about 2.9 KB at version 40-L. | Coarsen or drop low-value series. Persona (h) needs about 2 KB (QR 33-L) and (i) about 2.5 KB (QR 37-L, does not fit at M). |
 | **Codes in a system with `|` in its URI, or with control characters or non-FHIR whitespace** | Syntax. | Percent-encode the URI or fix the code. |
-| **Patient identifiers, address, contact, gender, source app and device** | Only a name and a birth date are carried (optional). | The host supplies further identity. Source app: X. |
+| **Patient identifiers, address, contact and gender; more than one source device** | Only a name and a birth date are carried (optional), and one source application (Device). | The host supplies further identity. With several apps, name the exporting one. |
 | **Anything at a finer date resolution than a day, or outside the window** | Window semantics. | Choose a window that covers the data. |
 
 ## 4. The cost of leaving the built-ins
@@ -207,8 +210,8 @@ From `bun report.ts`. "Declarations" are bytes spent on escape concepts, labels 
 |---|---:|---:|---|
 | (a) power-tracker (built-ins only) | 1,231 | 6 | 25 / 29 |
 | (e) perimenopause (one proposed-code symptom, one SNOMED escape) | 675 | 6 | 18 / 21 |
-| (h) own-vocabulary: 6 custom series, about 30 app concepts with labels, RxNorm meds, SNOMED escapes, a custom interval, minute-precision sleep | 2,010 (incl. 25 B identity) | **659** | 33 / 38 |
-| (i) wellness-diary: 5 custom series (migraine yes/no, triggers, caffeine, steps, resting HR), RxNorm meds | 2,497 | **366** | 37 / – |
+| (h) own-vocabulary: 5 custom series, about 30 app concepts with labels, RxNorm meds, SNOMED escapes, a custom interval, minute-precision sleep (its wrist temperature now uses the built-in `skinTemp`) | 1,943 (incl. 25 B identity) | **591** | 33 / 37 |
+| (i) wellness-diary: 5 custom series (migraine yes/no, triggers, caffeine, steps, resting HR), RxNorm meds | 2,498 | **366** | 37 / – |
 
 What that shows:
 

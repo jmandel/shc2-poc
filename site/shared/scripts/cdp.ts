@@ -8,7 +8,7 @@ export interface Page {
   goto(url: string, readyExpr?: string, timeoutMs?: number): Promise<void>;
   waitFor(expr: string, timeoutMs?: number): Promise<void>;
   viewport(width: number, fontPx: number, height?: number): Promise<void>;
-  shot(path: string, opts?: { selector?: string; full?: boolean; scale?: number }): Promise<void>;
+  shot(path: string, opts?: { selector?: string; full?: boolean; scale?: number; viewport?: boolean }): Promise<void>;
   close(): void;
 }
 
@@ -79,7 +79,8 @@ export async function launch(profileDir: string): Promise<Page> {
         await send("Emulation.setDeviceMetricsOverride", { width: vp.width, height: vp.height, deviceScaleFactor: 1, mobile: false });
         return;
       }
-      const r = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, ...(clip ? { clip } : {}) });
+      // opts.viewport: capture exactly what is on screen, leaving layout and scroll untouched
+      const r = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: !opts.viewport, ...(clip ? { clip } : {}) });
       await Bun.write(path, Buffer.from(r.data, "base64"));
     },
     close() { ws.close(); chrome.kill(); },

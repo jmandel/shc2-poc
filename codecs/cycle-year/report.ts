@@ -18,6 +18,7 @@
  */
 import {
   BLEEDING, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, CODED_SERIES, INTERVAL_KIND, LEVEL_NAMES, PILL_LOG, PROCEDURE, MAX_DAYS,
+  BUILTIN_CONDITIONS, CONDITION_INDEX, COVERAGE_SERIES, QUESTION_NAMES, isCodedQuestion, answerNames,
   WELL_KNOWN_SYSTEMS, mentionedEscapes, normalize, parseConcept, type CycleYear,
 } from "./model.ts";
 import { stringify, toBundle } from "./to-bundle.ts";
@@ -129,7 +130,19 @@ export function entropyBits(model: CycleYear): Breakdown {
   out.medications = meds.length ? BUILTIN_MEDICATIONS.length + meds.reduce((a, code) => a + bestKt(m.medications.map((d) => { const e = d.find((x) => x.code === code); return e ? (e.status === "taken" ? 1 : 2) : 0; }), 3), 0) : 1;
   const gamma = (x: number) => 2 * Math.floor(log2(x + 1)) + 1;
   out.intervals = gamma(m.intervals.length) + m.intervals.reduce((a, iv) => a + log2(INTERVAL_KIND.length + 1) + log2(n) + log2(n - iv.start), 0);
-  out.procedures = gamma(m.procedures.length) + m.procedures.length * (log2(PROCEDURE.length + 1) + log2(n));
+  // procedures: kind, then the date — a day offset inside the window, or year (+ optional month, day) before it
+  out.procedures = gamma(m.procedures.length) + m.procedures.reduce((a, p) => a + log2(PROCEDURE.length + 1) + 1
+    + (p.date >= m.start ? log2(n) : 7 + 2 + (p.date.length >= 7 ? 4 : 0) + (p.date.length === 10 ? 5 : 0)), 0);
+  out.source = 1 + (m.source ? 8 + 8 * utf8(m.source.name) + 1 + (m.source.version != null ? 8 + 8 * utf8(m.source.version) : 0) : 0);
+  // conditions: built-in index (escapes are declared), status (3 values), onset (none / year / +month / +day)
+  out.conditions = gamma(m.conditions.length) + m.conditions.reduce((a, c) => a + log2(BUILTIN_CONDITIONS.length + 1) + log2(3)
+    + 2 + (c.onset ? 7 + (c.onset.length >= 7 ? 4 : 0) + (c.onset.length === 10 ? 5 : 0) : 0), 0);
+  out.coverage = gamma(m.coverage.length) + m.coverage.reduce((a, c) => a + log2(COVERAGE_SERIES.length + 1) + log2(n) + log2(n - c.start) + log2(3), 0);
+  out.answers = gamma(m.answers.length) + m.answers.reduce((a, x) => a + log2(QUESTION_NAMES.length) + log2(n)
+    + (isCodedQuestion(x.question) ? log2(answerNames(x.question).length + 1) : 7), 0);
+  out.volume = numberSeriesBits(m.volume);
+  out.skinTemp = m.skinTemp ? 2 + numberSeriesBits(m.skinTemp.values) : 1;
+  void CONDITION_INDEX;
   out.custom = gamma(m.custom.length) + m.custom.reduce((a, c) => a + (c.shape === "boolean"
     ? bestKt(c.values.map((v) => (v == null ? 0 : v ? 1 : 2)), 3)
     : c.shape === "coded" ? setBits(c.values) : numberSeriesBits(c.values)), 0);
@@ -154,6 +167,7 @@ export function factCounts(model: CycleYear) {
     bbt: m.bbt ? nn(m.bbt.values) : 0, mucus: nn(m.mucus), ovulationTest: nn(m.ovulationTest), pdgTest: nn(m.progesteroneTest),
     pregnancyTest: nn(m.pregnancyTest), sex: nn(m.sex), mood: nn(m.mood), energy: nn(m.energy), sleep: nn(m.sleep),
     medications: m.medications.flat().length, pill: nn(m.pill), intervals: m.intervals.length, procedures: m.procedures.length,
+    volume: nn(m.volume), skinTemp: m.skinTemp ? nn(m.skinTemp.values) : 0, conditions: m.conditions.length, coverage: m.coverage.length, answers: m.answers.length,
     custom: m.custom.reduce((a, c) => a + (c.shape === "coded" ? (c.values as string[][]).flat().length : (c.values as any[]).filter((v) => v != null).length), 0),
   };
 }
@@ -173,6 +187,9 @@ if (import.meta.main) {
   const power = SAMPLES.find((s) => s.name === "power-tracker")!;
   const coarse = [];
   for (const c of COARSENINGS) coarse.push({ name: `power-tracker, ${c.label}`, title: c.label, ...(await measure(coarsen(power.model, c.opt))) });
+  const ring = SAMPLES.find((s) => s.name === "wearable")!;
+  for (const [label, opt] of [["skin temp 0.05", { skinTempStep: 5 }], ["skin temp 0.1, sleep 15 min", { skinTempStep: 10, sleepStep: 15 }]] as [string, CoarsenOptions][])
+    coarse.push({ name: `wearable, ${label}`, title: label, ...(await measure(coarsen(ring.model, opt))) });
   if (Bun.argv.includes("--json")) { console.log(JSON.stringify([...rows, ...coarse], null, 1)); process.exit(0); }
   const fmt = (n: number) => n.toLocaleString("en-US");
   console.log("## Sizes\n");

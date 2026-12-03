@@ -10,7 +10,7 @@ A QR code carries a compact, purpose-built encoding of a dataset. A small WebAss
 https://joshuamandel.com/shc2-poc/#shc2:/0059945165226113...     text in the QR
         │  digits → bytes (17 digits per 7 bytes)
         ▼
-[ codec reference ][ codec input ]                                1 byte + 289 bytes
+[ codec reference ][ codec input ][ check ]                       1 + 288 + 2 bytes
         │  look the codec up; run it in a sandbox
         ▼
 FHIR Bundle                                                       695 entries, 248 KB of JSON
@@ -39,16 +39,19 @@ Two forms of the text:
 - `shc2:/` followed by the digits, for a receiver with its own scanner.
 - `https://joshuamandel.com/shc2-poc/#shc2:/` followed by the digits. Any phone camera opens this as a web page, which decodes the card on the device. The part after `#` is never sent to a server. A receiver that knows the format ignores everything before `shc2:/`.
 
-A third form is for links that are pasted or sent, not scanned: `shc2:/b/` followed by the card in base64url. Digits are the densest thing a QR can hold but a poor way to write bytes as text, at 2.43 characters per byte; base64url takes 1.33. A 290-byte card is 746 characters as a digit link and 430 as a base64url link. What follows `shc2:/` starts with a digit in the QR form and with `b/` in the link form, so a receiver tells them apart by the first character. A QR code always uses digits.
+A third form is for links that are pasted or sent, not scanned: `shc2:/b/` followed by the card in base64url. Digits are the densest thing a QR can hold but a poor way to write bytes as text, at 2.43 characters per byte; base64url takes 1.33. A 291-byte card is 748 characters as a digit link and 430 as a base64url link. What follows `shc2:/` starts with a digit in the QR form and with `b/` in the link form, so a receiver tells them apart by the first character. A QR code always uses digits.
 
 A link that is emailed or messaged stays wherever it is stored and cannot be taken back.
 
-## Layer 2: the card is a codec reference and the codec's input
+## Layer 2: the card is a codec reference, the codec's input, and a 2-byte check
 
-Nothing else: no version byte, no envelope.
+Nothing else: no version byte, no length field.
 
 - A registered codec is named by its id, written as a variable-length integer. Ids 1 to 127 take one byte, ids up to 16,383 take two, and so on without limit.
 - An unregistered codec is named by a zero byte and the 32-byte SHA-256 of its module. Anyone can do this without asking.
+- The check is the first 2 bytes of the SHA-256 of everything before it. A reader verifies it before running any codec.
+
+The check exists because a codec's input is not self-checking. The cycle-year input is one arithmetic-coded stream with no length field, and a card with its last byte missing can be the complete, valid input for a slightly different record. A scanner returns the whole text of a QR symbol or nothing, but a pasted or forwarded link can lose its tail. With the check, a cut or altered card is refused, except for 1 in 65,536 that slips through.
 
 ## Layer 3: the codec turns bytes into FHIR
 
@@ -74,8 +77,15 @@ Codec 1 carries up to 400 days of menstrual-cycle tracking. Its model follows th
 - sexual activity, mood, energy, sleep;
 - pill log, medications taken or missed;
 - contraception, pregnancy and lactation intervals; IUD, implant and emergency-contraception events;
+- measured menstrual fluid volume, and skin temperature from a wearable (absolute or as a deviation from baseline);
+- reported conditions, and procedures from before the tracking window with dates as precise as the person knows them;
+- answers to seven screening questions, kept apart from anything computed from the log;
+- the person's statements about how completely a series was logged, so a reader can tell "no bleeding" from "nothing written down";
+- the app or device the data came from;
 - custom series declared by the card;
 - an optional name and birth date.
+
+The input model is defined by TypeScript types (`codecs/cycle-year/model.d.ts`); a JSON Schema is derived from them. Both are published on the site with example models.
 
 It is written in Rust with no dependencies. An adaptive range coder predicts each value from its position in the cycle, the previous day, and the same day of the previous cycle, and learns the person's pattern as it goes. Encoder and decoder ship in one module. A decoder accepts a card only if encoding its result again reproduces the same bytes.
 
@@ -85,20 +95,25 @@ Every card emits a Patient as the first entry, and every fact refers to it. With
 
 | Synthetic persona | FHIR Bundle | DEFLATE of the Bundle | Card | QR version at level L |
 |---|---|---|---|---|
-| bleeding only | 19 KB | 786 bytes | 33 bytes | 3 |
-| combined pill with pill log | 214 KB | 6,459 | 233 | 10 |
-| irregular, PCOS-like | 162 KB | 5,518 | 272 | 11 |
-| copper IUD, named patient | 248 KB | 7,366 | 290 | 11 |
-| perimenopause | 488 KB | 14,433 | 688 | 18 |
-| power tracker, everything daily | 1.06 MB | 31,128 | 1,128 | 24 |
-| app with its own vocabulary | 850 KB | 26,557 | 1,625 | 30 |
-| wellness diary, mostly custom series | 763 KB | 27,506 | 1,871 | 32 |
+| near-empty | 3 KB | 503 bytes | 18 bytes | 2 |
+| bleeding only | 19 KB | 786 | 34 | 3 |
+| calendar export with logging statements | 26 KB | 1,192 | 49 | 4 |
+| combined pill with pill log | 213 KB | 6,456 | 236 | 10 |
+| irregular, PCOS-like | 163 KB | 5,680 | 280 | 11 |
+| copper IUD, named patient | 248 KB | 7,369 | 291 | 11 |
+| heavy bleeding with measured volume | 278 KB | 8,241 | 308 | 11 |
+| after endometrial ablation | 261 KB | 7,580 | 458 | 15 |
+| wearable: sleep and skin temperature | 282 KB | 8,063 | 676 | 18 |
+| perimenopause | 488 KB | 14,547 | 693 | 18 |
+| power tracker, everything daily | 1.15 MB | 31,605 | 1,154 | 25 |
+| app with its own vocabulary | 838 KB | 25,744 | 1,573 | 29 |
+| wellness diary, mostly custom series | 763 KB | 27,506 | 1,862 | 32 |
 
-Card sizes include the one-byte codec reference. QR versions are for the bare `shc2:/` form; with the site's link in front, a code is about one version larger. DEFLATE is the browser's default level. `bun demo.ts` reproduces the card sizes end to end: encode, draw, scan with `zbarimg`, decode, compare. The site's home page shows the same records with the link in front.
+Card sizes include the one-byte codec reference and the 2-byte check. QR versions are for the bare `shc2:/` form; with the site's link in front, a code is about one version larger. DEFLATE is the browser's default level. `bun demo.ts` reproduces the card sizes end to end: encode, draw, scan with `zbarimg`, decode, compare. The site's home page shows the same records with the link in front.
 
-- The codec's constants were tuned on three personas; the others were held out. Held-out cards came to 82% of an independent per-category entropy estimate, tuned ones to 91%. One held-out persona is 2% over its estimate.
-- Removing the cycle-phase modelling costs about 7%. Most of a heavy tracker's bytes are day-to-day variation in numeric series, which no model removes. Resolution is the lever: the power tracker with sleep to the hour, a 3-point mood scale and temperature to 0.1 is about 900 bytes.
-- Leaving the built-in vocabulary costs text. The own-vocabulary persona spends about 350 bytes declaring codes and labels.
+- The codec's constants were tuned on three personas. Three were tuned on and ten held out. Held-out cards came to 84% of an independent per-category entropy estimate, tuned ones to 91%. One held-out persona is 2% over its estimate.
+- Removing the cycle-phase modelling costs about 7%. Most of a heavy tracker's bytes are day-to-day variation in numeric series, which no model removes. Resolution is the lever: the power tracker with sleep to the hour, a 3-point mood scale and temperature to 0.1 is about 920 bytes.
+- Leaving the built-in vocabulary costs text. The own-vocabulary persona spends about 300 bytes declaring codes and labels.
 - A card is never larger than a plain fixed-width coding of the same model.
 
 ## How large a QR is practical
@@ -120,9 +135,19 @@ What has been observed, on an Android emulator with a Google Play image:
 - Google Lens does not hand custom-scheme codes to the registered app: it rewrites the scheme into a web address. An `https://` prefix avoids this.
 - `shc:/` codes are claimed by Google Wallet. A new prefix is not.
 
-The emulator's camera shows a clean image, so this is not evidence about focus, hand shake or screen moiré. The scan test on the site collects real results; `research/` has the scanner survey and prior art.
+The emulator's camera shows a clean image, so this is not evidence about focus, hand shake or screen moiré.
 
-Working lines for the lab: up to Version 25 comfortable, up to Version 30 a stretch.
+A simulation study (`research/scan-density.md`) rendered 15,261 synthetic camera frames with blur, noise, tilt, moiré and glare and ran them through ML Kit, ZXing and zbar:
+
+- With mild blur, ML Kit decoded Version 20 to 22 in at least 95% of frames at the resolution the Android system scanner uses (1280×960), held about 10 cm from the screen.
+- Version 27 to 30 needed 1920×1080 frames, the code filling most of the frame, and sharp focus.
+- Above Version 32, no setting reached 95% of frames with mild blur.
+- At equal payload, level M never needed fewer camera pixels than level L.
+- No decoder ever returned a wrong text.
+
+These are per-frame rates from a model of the camera, not measurements on phones. A scanner sees many frames a second, so time to a successful scan is better than the per-frame rate suggests. The scan test on the site collects real results; `research/` also has the scanner survey and prior art.
+
+Working lines for the lab: up to Version 25 comfortable, up to Version 30 a stretch. The simulation suggests the comfortable line belongs nearer Version 22; the lines will be set from phone tests.
 
 ## Linking a card to remote data
 
@@ -138,7 +163,9 @@ Out of scope. The experiment is unsigned, which fits patient-reported data. No a
 |---|---|
 | `/` | The site. Opened with `#shc2:/…`, it sends the browser to the viewer, which decodes and shows the record. |
 | `view/`, `lab/`, `explain/`, `scan-test/` | The viewer, the squeeze lab, the bit-level explainer, the scanning test |
+| `import/` | Make a card from a calendar export |
 | `developers/`, `reference/` | How to make and read a code; the documents, rendered |
+| `codecs/cycle-year/input-model/` | The cycle-year input model: types, schema, example models |
 | `registry.json` | The codec registry |
 | `codecs/<id>.wasm`, `codecs/sha256/<hex>.wasm` | Modules by id and by hash |
 | `CodeSystem/cycle-year` | The proposed concepts the cycle-year codec uses where no standard code exists |
@@ -147,7 +174,7 @@ Out of scope. The experiment is unsigned, which fits patient-reported data. No a
 
 1. **Scan limits on real phones.** Which QR versions are reliable from a phone screen, and at which error-correction level.
 2. **Finding an unregistered codec.** A hash names a module but does not say where to get it.
-3. **Registry admission.** Who reviews a codec, and what is checked: the budgets, determinism, one encoding per dataset, and the quality of the FHIR it emits.
+3. **Registry admission.** Who reviews a codec, and what is checked: determinism, one encoding per dataset, and the quality of the FHIR it emits.
 4. **Clinical review** of the cycle-year model and of the viewer's derived summaries.
 5. **Real data.** Every measurement here is on synthetic personas.
 6. **Proposed codes.** About 25 concepts have no standard code and live in an experimental code system.

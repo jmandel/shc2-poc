@@ -41,7 +41,20 @@ pub const INTERVAL_KIND: [&[u8]; 15] = [
     b"none", b"combined-pill", b"progestin-pill", b"patch", b"ring", b"injection", b"implant", b"hormonal-iud",
     b"copper-iud", b"iud-unspecified", b"condom", b"fertility-awareness", b"lactational-amenorrhea", b"pregnant", b"lactating",
 ];
-pub const PROCEDURE: [&[u8]; 5] = [b"iud-insertion", b"iud-removal", b"implant-insertion", b"implant-removal", b"emergency-contraception"];
+pub const PROCEDURE: [&[u8]; 13] = [
+    b"iud-insertion", b"iud-removal", b"implant-insertion", b"implant-removal", b"emergency-contraception",
+    b"hysterectomy", b"endometrial-ablation", b"oophorectomy", b"bilateral-oophorectomy", b"myomectomy", b"d-and-c", b"polypectomy",
+    b"uterine-artery-embolization",
+];
+pub const CONDITION_STATUS: [&[u8]; 2] = [b"active", b"resolved"];
+pub const COVERAGE_STATUS: [&[u8]; 3] = [b"complete", b"incomplete", b"unsure"];
+/// Series a completeness statement can name (`COVERAGE_SERIES`); a custom series is named by its code.
+pub const COVERAGE_SERIES: [&[u8]; 17] = [
+    b"all", b"bleeding", b"pain", b"symptoms", b"bbt", b"skinTemp", b"volume", b"mucus", b"ovulationTest", b"progesteroneTest",
+    b"pregnancyTest", b"sex", b"mood", b"energy", b"sleep", b"pill", b"medications",
+];
+pub const COV_SKINTEMP: usize = 5;
+pub const SKIN_TEMP_KIND: [&[u8]; 2] = [b"deviation", b"absolute"];
 
 /// The seven built-in coded series (`CODED_SERIES`), in model / rank order.
 pub const CODED_NAMES: [&[u8]; 7] = [b"mucus", b"ovulationTest", b"progesteroneTest", b"pregnancyTest", b"sex", b"mood", b"energy"];
@@ -59,8 +72,8 @@ pub fn coded_levels(s: usize) -> &'static [&'static [u8]] {
 /// A concept as (system index into WELL_KNOWN, code).
 pub type Bc = (u16, &'static [u8]);
 
-/// Observation codes of the built-ins (`OBS`), in this order.
-pub const OBS: [Bc; 18] = [
+/// Observation codes of the built-ins (`OBS`), in this order (the wave-2 codes appended).
+pub const OBS: [Bc; 22] = [
     (PROPOSED, b"tracking-window"),
     (CYCLE, b"menstrual-bleeding"),
     (CYCLE, b"menstrual-flow"),
@@ -79,6 +92,10 @@ pub const OBS: [Bc; 18] = [
     (LOINC, b"8659-5"),
     (LOINC, b"82810-3"),
     (LOINC, b"63895-7"),
+    (PROPOSED, b"menstrual-fluid-volume"),
+    (PROPOSED, b"skin-temperature-deviation"),
+    (PROPOSED, b"nightly-skin-temperature"),
+    (PROPOSED, b"logging-completeness"),
 ];
 pub const O_WINDOW: usize = 0;
 pub const O_BLEEDING: usize = 1;
@@ -92,6 +109,96 @@ pub const O_PILL: usize = 14;
 pub const O_CONTRACEPTION: usize = 15;
 pub const O_PREGNANCY: usize = 16;
 pub const O_LACTATION: usize = 17;
+pub const O_VOLUME: usize = 18;
+pub const O_SKIN_DEV: usize = 19;
+pub const O_SKIN_ABS: usize = 20;
+pub const O_COVERAGE: usize = 21;
+
+/// The concept naming each COVERAGE_SERIES entry (`coverageSeriesKey`); skinTemp is
+/// the deviation code (the absolute one when the card's skin temperature is absolute).
+pub const COVERAGE_SERIES_KEY: [Bc; 17] = [
+    (PROPOSED, b"all-series"),
+    OBS[O_BLEEDING],
+    OBS[O_PAIN],
+    OBS[O_SYMPTOM],
+    OBS[O_BBT],
+    OBS[O_SKIN_DEV],
+    OBS[O_VOLUME],
+    OBS[O_CODED0],
+    OBS[O_CODED0 + 1],
+    OBS[O_CODED0 + 2],
+    OBS[O_CODED0 + 3],
+    OBS[O_CODED0 + 4],
+    OBS[O_CODED0 + 5],
+    OBS[O_CODED0 + 6],
+    OBS[O_SLEEP],
+    OBS[O_PILL],
+    (PROPOSED, b"medication-log"),
+];
+pub const COVERAGE_COMPONENT: Bc = (PROPOSED, b"logged-series");
+pub const COVERAGE_VALUE: [Bc; 3] = [(PROPOSED, b"logging-complete"), (PROPOSED, b"logging-incomplete"), (PROPOSED, b"logging-unsure")];
+pub const CONDITION_CLINICAL: &[u8] = b"http://terminology.hl7.org/CodeSystem/condition-clinical";
+
+/// Screening questions (`QUESTIONS`), in table order: the LOINC code, then either
+/// the coded answers (name, LOINC answer code) or the integer range and UCUM unit.
+pub struct Question {
+    pub name: &'static [u8],
+    pub code: &'static [u8],
+    pub answers: &'static [(&'static [u8], &'static [u8])],
+    pub range: (i64, i64),
+    pub unit: &'static [u8],
+}
+pub static QUESTIONS: [Question; 7] = [
+    Question {
+        name: b"usual-cycle-length",
+        code: b"64700-8",
+        answers: &[
+            (b"<21", b"LA14649-0"),
+            (b"21-25", b"LA14650-8"),
+            (b"26-32", b"LA14651-6"),
+            (b"33-35", b"LA14652-4"),
+            (b"36-90", b"LA14653-2"),
+            (b">90", b"LA14654-0"),
+            (b"too-variable", b"LA14655-7"),
+            (b"dont-know", b"LA12688-0"),
+        ],
+        range: (0, 0),
+        unit: b"",
+    },
+    Question { name: b"periods-per-year", code: b"92656-8", answers: &[], range: (0, 100), unit: b"/a" },
+    Question { name: b"missed-periods-3-months", code: b"65930-0", answers: &[], range: (0, 3), unit: b"{#}/(3.mo)" },
+    Question { name: b"period-in-last-year", code: b"63889-0", answers: &[(b"yes", b"LA33-6"), (b"no", b"LA32-8")], range: (0, 0), unit: b"" },
+    Question {
+        name: b"periods-stopped",
+        code: b"64701-6",
+        answers: &[(b"yes-no-periods", b"LA14656-5"), (b"yes-hormones", b"LA14657-3"), (b"no", b"LA32-8"), (b"not-sure", b"LA12693-0")],
+        range: (0, 0),
+        unit: b"",
+    },
+    Question { name: b"age-periods-stopped", code: b"64702-4", answers: &[], range: (0, 100), unit: b"a" },
+    Question { name: b"age-at-menarche", code: b"63888-2", answers: &[], range: (0, 100), unit: b"a" },
+];
+/// The largest number of coded answers of any question.
+pub const MAX_ANSWERS: usize = 8;
+
+/// Built-in conditions (`BUILTIN_CONDITIONS`).
+pub const CONDITIONS: [Bc; 15] = [
+    (SCT, b"237055002"),
+    (SCT, b"95315005"),
+    (SCT, b"784314006"),
+    (SCT, b"1237359009"),
+    (SCT, b"129103003"),
+    (SCT, b"128105004"),
+    (SCT, b"64779008"),
+    (SCT, b"87522002"),
+    (SCT, b"40930008"),
+    (SCT, b"34486009"),
+    (SCT, b"237662005"),
+    (SCT, b"237788002"),
+    (SCT, b"237120002"),
+    (SCT, b"161541000119104"),
+    (SCT, b"76498008"),
+];
 
 /// Guide-fixed displays (only these Observation codes carry one).
 pub fn obs_display(o: usize) -> Option<&'static [u8]> {
@@ -228,8 +335,21 @@ pub const INTERVAL_CODE: [(usize, Bc); 15] = [
     (O_PREGNANCY, (LOINC, b"LA15173-0")),
     (O_LACTATION, (LOINC, b"LA29252-6")),
 ];
-pub const PROCEDURE_CODE: [Bc; 5] =
-    [(SCT, b"65200003"), (SCT, b"1263416007"), (SCT, b"169553002"), (SCT, b"301807007"), (SCT, b"1372819003")];
+pub const PROCEDURE_CODE: [Bc; 13] = [
+    (SCT, b"65200003"),
+    (SCT, b"1263416007"),
+    (SCT, b"169553002"),
+    (SCT, b"301807007"),
+    (SCT, b"1372819003"),
+    (SCT, b"236886002"),
+    (SCT, b"265060005"),
+    (SCT, b"83152002"),
+    (SCT, b"76876009"),
+    (SCT, b"42010004"),
+    (SCT, b"11401008"),
+    (SCT, b"236884004"),
+    (SCT, b"312138002"),
+];
 
 /// LOINC codes the HL7 validator binds to an R4 vital-signs profile (`R4_VITAL_SIGN_CODES`).
 pub const R4_VITAL_SIGN_CODES: &[&[u8]] = &[
@@ -263,6 +383,17 @@ pub fn all_builtins() -> impl Iterator<Item = Bc> {
         .chain(MEDICATIONS.iter().copied())
         .chain(INTERVAL_CODE.iter().map(|x| x.1))
         .chain(PROCEDURE_CODE.iter().copied())
+        .chain(CONDITIONS.iter().copied())
+        .chain(COVERAGE_SERIES_KEY.iter().copied())
+        .chain(core::iter::once(COVERAGE_COMPONENT))
+        .chain(COVERAGE_VALUE.iter().copied())
+        .chain(QUESTIONS.iter().flat_map(|q| core::iter::once((LOINC, q.code)).chain(q.answers.iter().map(|a| (LOINC, a.1)))))
 }
 
-pub const BBT_SUBJECT_DISPLAY: &[u8] = b"Person sharing this card";
+/// A code a custom series may not use, and (unless contraception, pregnancy or
+/// lactation) an interval may not use: every built-in Observation code
+/// (`RESERVED_SERIES_CODES`). `interval`: the three interval codes are allowed.
+pub fn is_reserved_code(sys: u16, code: &[u8], interval: bool) -> bool {
+    let obs = OBS.iter().enumerate().any(|(i, o)| o.0 == sys && o.1 == code && !(interval && (O_CONTRACEPTION..=O_LACTATION).contains(&i)));
+    obs || (sys == LOINC && QUESTIONS.iter().any(|q| q.code == code))
+}

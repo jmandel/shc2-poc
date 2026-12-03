@@ -70,7 +70,7 @@ for (const fontPx of [...new Set(sizes.map((s) => s.f))]) {
       o.external = requests.filter((u) => !u.startsWith(site) && !u.startsWith("data:") && u !== "about:blank");
       o.logs = logs;
       // dense day panel check: open one day
-      o.dayPanel = await ev(`(() => { const c = document.querySelector('.cal [data-i]'); if (!c) return 'no cells'; c.dispatchEvent(new MouseEvent('click', { bubbles: true })); const p = document.getElementById('day'); const ok = !p.hidden && p.querySelector('h2')?.textContent; p.hidden = true; return ok || 'not shown'; })()`);
+      o.dayPanel = await ev(`(() => { const c = document.querySelector('.cal [data-i]'); if (!c) return 'no cells'; c.dispatchEvent(new MouseEvent('click', { bubbles: true })); const p = document.getElementById('day'); const ok = !p.hidden && p.querySelector('h2')?.textContent; p.querySelector('[data-dp=close]')?.dispatchEvent(new MouseEvent('click', { bubbles: true })); return ok || 'not shown'; })()`);
       results.push(o);
       const h = await ev("document.documentElement.scrollHeight");
       const tag = `${name}-${w}-${fontPx}`;

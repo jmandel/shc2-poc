@@ -1,0 +1,15 @@
+{
+  "start": "2026-01-05",
+  "days": 90,
+  "bleeding": [
+    "moderate", "heavy", "moderate", "light", "spotting", null, null,
+    null, null, null, null, null, null, null,
+    null, null, null, null, null, null, null,
+    null, null, null, null, null, null, null,
+    "light", "heavy", "moderate", "light", "spotting", null, null,
+    null, null, null, null, null, null, null,
+    null, null, null, null, null, null, null,
+    null, null, null, null, null, null, null,
+    null, "moderate", "heavy", "moderate", "light", "spotting"
+  ]
+}

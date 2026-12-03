@@ -12,7 +12,8 @@
     "sample pcos",
     "sample perimenopause",
     "sample combined-pill",
-    "sample wellness-diary"
+    "sample wellness-diary",
+    "sample smart-cup-hmb"
    ],
    "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=72514-3",
    "ok": true,
@@ -33,7 +34,8 @@
     "Observation.code (bbt)",
     "sample power-tracker",
     "sample copper-iud",
-    "sample pcos"
+    "sample pcos",
+    "sample post-ablation"
    ],
    "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=8310-5",
    "ok": true,
@@ -92,7 +94,8 @@
     "sample power-tracker",
     "sample perimenopause",
     "sample own-vocabulary",
-    "sample wellness-diary"
+    "sample wellness-diary",
+    "sample wearable"
    ],
    "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=93832-4",
    "ok": true,
@@ -293,7 +296,8 @@
     "sample power-tracker",
     "sample perimenopause",
     "sample combined-pill",
-    "sample own-vocabulary"
+    "sample own-vocabulary",
+    "sample wearable"
    ],
    "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=431416001",
    "ok": true,
@@ -400,7 +404,8 @@
    "code": "55222007",
    "uses": [
     "symptom 6: Breast tenderness",
-    "sample power-tracker"
+    "sample power-tracker",
+    "sample post-ablation"
    ],
    "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=55222007",
    "ok": true,
@@ -418,7 +423,8 @@
    "code": "43548008",
    "uses": [
     "symptom 7: Ovulation pain",
-    "sample power-tracker"
+    "sample power-tracker",
+    "sample post-ablation"
    ],
    "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=43548008",
    "ok": true,
@@ -438,7 +444,8 @@
     "symptom 8: Fatigue",
     "sample power-tracker",
     "sample copper-iud",
-    "sample pcos"
+    "sample pcos",
+    "sample smart-cup-hmb"
    ],
    "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=84229001",
    "ok": true,
@@ -458,7 +465,8 @@
     "symptom 9: Abdominal bloating",
     "sample power-tracker",
     "sample copper-iud",
-    "sample own-vocabulary"
+    "sample own-vocabulary",
+    "sample post-ablation"
    ],
    "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=116289008",
    "ok": true,
@@ -494,7 +502,8 @@
    "uses": [
     "symptom 11: Feeling irritable",
     "sample power-tracker",
-    "sample copper-iud"
+    "sample copper-iud",
+    "sample post-ablation"
    ],
    "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=55929007",
    "ok": true,
@@ -719,7 +728,8 @@
    "uses": [
     "symptom 24: Passing clots vaginally",
     "sample copper-iud",
-    "sample perimenopause"
+    "sample perimenopause",
+    "sample smart-cup-hmb"
    ],
    "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=289532003",
    "ok": true,
@@ -962,7 +972,8 @@
    "code": "109006003",
    "uses": [
     "medication 4: Tranexamic acid-containing product",
-    "sample perimenopause"
+    "sample perimenopause",
+    "sample smart-cup-hmb"
    ],
    "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=109006003",
    "ok": true,
@@ -979,7 +990,8 @@
    "code": "30729008",
    "uses": [
     "medication 5: Iron-containing product",
-    "sample perimenopause"
+    "sample perimenopause",
+    "sample smart-cup-hmb"
    ],
    "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=30729008",
    "ok": true,
@@ -1543,6 +1555,1447 @@
    ]
   },
   {
+   "system": "http://snomed.info/sct",
+   "code": "236886002",
+   "uses": [
+    "procedure: hysterectomy"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=236886002",
+   "ok": true,
+   "display": "Hysterectomy",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "108189003 Abdomen excision",
+    "79876008 Operation on uterus",
+    "123014005 Excision of pelvis"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "265060005",
+   "uses": [
+    "procedure: endometrial-ablation",
+    "sample post-ablation"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=265060005",
+   "ok": true,
+   "display": "Endometrial ablation",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "120048007 Uterus destructive procedure",
+    "176757001 Upper female genital tract operation"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "83152002",
+   "uses": [
+    "procedure: oophorectomy"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=83152002",
+   "ok": true,
+   "display": "Oophorectomy",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "64887002 Operation on ovary",
+    "450669005 Excision of adnexa of uterus",
+    "107983004 Endocrine system excision"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "76876009",
+   "uses": [
+    "procedure: bilateral-oophorectomy"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=76876009",
+   "ok": true,
+   "display": "Excision of bilateral ovaries",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "176901003 Excision of bilateral adnexa of uterus",
+    "302376006 Right oophorectomy",
+    "302377002 Left oophorectomy"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "42010004",
+   "uses": [
+    "procedure: myomectomy",
+    "sample smart-cup-hmb"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=42010004",
+   "ok": true,
+   "display": "Uterine myomectomy",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "88218008 Excision of lesion of uterus",
+    "118445002 Excision of benign neoplasm",
+    "11550001000004102 Excision of mass of pelvic region"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "11401008",
+   "uses": [
+    "procedure: d-and-c"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=11401008",
+   "ok": true,
+   "display": "Dilation and curettage of uterus",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "13091001 Dilation and curettage",
+    "112916000 Operation on cervix",
+    "363083009 Dilation of genitourinary system",
+    "176820000 Curettage of uterus"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "236884004",
+   "uses": [
+    "procedure: polypectomy"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=236884004",
+   "ok": true,
+   "display": "Excision of uterine polyp",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "88218008 Excision of lesion of uterus",
+    "82035006 Resection of polyp",
+    "11550001000004102 Excision of mass of pelvic region"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "312138002",
+   "uses": [
+    "procedure: uterine-artery-embolization"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=312138002",
+   "ok": true,
+   "display": "Embolization of uterine artery",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "609637006 Procedure on pelvic region of trunk",
+    "118698009 Procedure on abdomen",
+    "233316005 Embolization of artery"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "237055002",
+   "uses": [
+    "condition 0: Polycystic ovary syndrome",
+    "sample pcos"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=237055002",
+   "ok": true,
+   "display": "Polycystic ovary syndrome",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "37102008 Disorder of endocrine ovary",
+    "781067001 Polycystic ovary",
+    "237793004 Hyperandrogenization syndrome"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "95315005",
+   "uses": [
+    "condition 1: Uterine leiomyoma (fibroids)",
+    "sample smart-cup-hmb"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=95315005",
+   "ok": true,
+   "display": "Uterine leiomyoma",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "92470003 Benign neoplasm of uterus",
+    "146801000119103 Leiomyoma"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "784314006",
+   "uses": [
+    "condition 2: Uterine adenomyosis",
+    "sample post-ablation"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=784314006",
+   "ok": true,
+   "display": "Uterine adenomyosis",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "289662001 Lesion of uterus",
+    "248941007 Body of uterus finding"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "1237359009",
+   "uses": [
+    "condition 3: Endometrial polyp"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=1237359009",
+   "ok": true,
+   "display": "Endometrial polyp",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "11314008 Polyp of corpus uteri",
+    "92461000119101 Lesion of endometrium"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "129103003",
+   "uses": [
+    "condition 4: Endometriosis"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=129103003",
+   "ok": true,
+   "display": "Endometriosis",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "64572001 Disease"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "128105004",
+   "uses": [
+    "condition 5: von Willebrand disorder"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=128105004",
+   "ok": true,
+   "display": "von Willebrand disorder",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "64779008 Blood coagulation disorder"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "64779008",
+   "uses": [
+    "condition 6: Blood coagulation disorder"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=64779008",
+   "ok": true,
+   "display": "Blood coagulation disorder",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "362970003 Disorder of hemostatic system"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "87522002",
+   "uses": [
+    "condition 7: Iron deficiency anemia",
+    "sample smart-cup-hmb"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=87522002",
+   "ok": true,
+   "display": "Iron deficiency anemia",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "66612000 Nutritional anemia",
+    "363246002 Nutritional deficiency associated condition",
+    "165397008 Hemoglobin below reference range",
+    "165423001 Red blood cell count below reference range"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "40930008",
+   "uses": [
+    "condition 8: Hypothyroidism"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=40930008",
+   "ok": true,
+   "display": "Hypothyroidism",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "14304000 Disorder of thyroid gland"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "34486009",
+   "uses": [
+    "condition 9: Hyperthyroidism"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=34486009",
+   "ok": true,
+   "display": "Hyperthyroidism",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "14304000 Disorder of thyroid gland"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "237662005",
+   "uses": [
+    "condition 10: Hyperprolactinemia"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=237662005",
+   "ok": true,
+   "display": "Hyperprolactinemia",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "10649000 Hyperpituitarism"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "237788002",
+   "uses": [
+    "condition 11: Premature ovarian insufficiency"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=237788002",
+   "ok": true,
+   "display": "Premature ovarian insufficiency",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "65846009 Primary ovarian failure"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "237120002",
+   "uses": [
+    "condition 12: Hypothalamic amenorrhea"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=237120002",
+   "ok": true,
+   "display": "Hypothalamic amenorrhea",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "237799000 Endocrine menstrual disturbance",
+    "399100005 Disorder of hypothalamus",
+    "156036003 Secondary amenorrhea"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "161541000119104",
+   "uses": [
+    "condition 13: Perimenopausal state",
+    "sample perimenopause"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=161541000119104",
+   "ok": true,
+   "display": "Perimenopausal state",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "276477006 Menopause finding"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "76498008",
+   "uses": [
+    "condition 14: Postmenopausal state"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=76498008",
+   "ok": true,
+   "display": "Postmenopausal state",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "276477006 Menopause finding"
+   ]
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "64700-8",
+   "uses": [
+    "question: usual-cycle-length",
+    "sample pcos",
+    "sample calendar-only",
+    "sample smart-cup-hmb"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=64700-8",
+   "ok": true,
+   "display": "On average, during the last year, how many day were there in a typical menstrual cycle, that is, from the beginning of bleeding of one menstrual period to the beginning of bleeding of the next period [PhenX]",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL1227-9"
+   ],
+   "parents": [
+    "LP248771-0 Clinical terms not yet categorized"
+   ]
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA14649-0",
+   "uses": [
+    "answer to usual-cycle-length: <21"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA14649-0",
+   "ok": true,
+   "display": "Less than 21 days",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL1227-9"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA14650-8",
+   "uses": [
+    "answer to usual-cycle-length: 21-25"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA14650-8",
+   "ok": true,
+   "display": "21-25 days",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL1227-9"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA14651-6",
+   "uses": [
+    "answer to usual-cycle-length: 26-32",
+    "sample calendar-only",
+    "sample smart-cup-hmb"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA14651-6",
+   "ok": true,
+   "display": "26-32 days",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL1227-9"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA14652-4",
+   "uses": [
+    "answer to usual-cycle-length: 33-35"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA14652-4",
+   "ok": true,
+   "display": "33-35 days",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL1227-9"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA14653-2",
+   "uses": [
+    "answer to usual-cycle-length: 36-90",
+    "sample pcos"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA14653-2",
+   "ok": true,
+   "display": "36-90 days",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL1227-9"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA14654-0",
+   "uses": [
+    "answer to usual-cycle-length: >90"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA14654-0",
+   "ok": true,
+   "display": "More than 90 days",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL1227-9"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA14655-7",
+   "uses": [
+    "answer to usual-cycle-length: too-variable"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA14655-7",
+   "ok": true,
+   "display": "Too variable to say",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL1227-9"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA12688-0",
+   "uses": [
+    "answer to usual-cycle-length: dont-know"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA12688-0",
+   "ok": true,
+   "display": "Don't know",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL1001-8",
+    "LL1002-6",
+    "LL1028-1",
+    "LL1044-8",
+    "LL1045-5",
+    "LL1067-9",
+    "LL1068-7",
+    "LL1069-5",
+    "LL1070-3",
+    "LL1071-1",
+    "LL1072-9",
+    "LL1073-7",
+    "LL1074-5",
+    "LL1075-2",
+    "LL1076-0",
+    "LL1081-0",
+    "LL1082-8",
+    "LL1084-4",
+    "LL1085-1",
+    "LL1086-9",
+    "LL1091-9",
+    "LL1118-0",
+    "LL1152-9",
+    "LL1153-7",
+    "LL1197-4",
+    "LL1199-0",
+    "LL1211-3",
+    "LL1214-7",
+    "LL1225-3",
+    "LL1227-9",
+    "LL1230-3",
+    "LL1231-1",
+    "LL1239-4",
+    "LL1241-0",
+    "LL1242-8",
+    "LL1243-6",
+    "LL1245-1",
+    "LL1246-9",
+    "LL1249-3",
+    "LL1251-9",
+    "LL1252-7",
+    "LL1262-6",
+    "LL1341-8",
+    "LL1342-6",
+    "LL1343-4",
+    "LL1344-2",
+    "LL1345-9",
+    "LL1346-7",
+    "LL1347-5",
+    "LL1350-9",
+    "LL1357-4",
+    "LL1390-5",
+    "LL1391-3",
+    "LL1403-6",
+    "LL1434-1",
+    "LL1454-9",
+    "LL1522-3",
+    "LL1599-1",
+    "LL1618-9",
+    "LL1629-6",
+    "LL1643-7",
+    "LL1657-7",
+    "LL1659-3",
+    "LL1697-3",
+    "LL1698-1",
+    "LL1699-9",
+    "LL1710-4",
+    "LL1726-0",
+    "LL1727-8",
+    "LL1751-8",
+    "LL1764-1",
+    "LL1765-8",
+    "LL1960-5",
+    "LL1964-7",
+    "LL3270-7",
+    "LL3718-5",
+    "LL5076-6",
+    "LL5230-9",
+    "LL5306-7",
+    "LL5644-1",
+    "LL5981-7",
+    "LL6065-8",
+    "LL6249-8",
+    "LL6250-6",
+    "LL6252-2",
+    "LL6497-3",
+    "LL6556-6",
+    "LL6557-4",
+    "LL6567-3",
+    "LL6568-1",
+    "LL7295-0",
+    "LL7307-3",
+    "LL7601-9",
+    "LL863-2",
+    "LL868-1",
+    "LL988-7",
+    "LL989-5",
+    "LL991-1",
+    "LL994-5"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "92656-8",
+   "uses": [
+    "question: periods-per-year",
+    "sample pcos",
+    "sample calendar-only",
+    "sample smart-cup-hmb",
+    "sample post-ablation"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=92656-8",
+   "ok": true,
+   "display": "Number of menstrual periods per year",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "LP248771-0 Clinical terms not yet categorized"
+   ]
+  },
+  {
+   "system": "http://unitsofmeasure.org",
+   "code": "/a",
+   "uses": [
+    "unit of periods-per-year",
+    "sample pcos",
+    "sample calendar-only",
+    "sample smart-cup-hmb",
+    "sample post-ablation"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=%2Fa",
+   "ok": true,
+   "display": "/a",
+   "version": "2.2",
+   "inactive": false,
+   "answerLists": [],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "65930-0",
+   "uses": [
+    "question: missed-periods-3-months"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=65930-0",
+   "ok": true,
+   "display": "Over the past 3 months, how many menstrual periods have you missed [EDDS]",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL1304-6"
+   ],
+   "parents": [
+    "LP248771-0 Clinical terms not yet categorized"
+   ]
+  },
+  {
+   "system": "http://unitsofmeasure.org",
+   "code": "{#}/(3.mo)",
+   "uses": [
+    "unit of missed-periods-3-months"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=%7B%23%7D%2F(3.mo)",
+   "ok": true,
+   "display": "{#}/(3.mo)",
+   "version": "2.2",
+   "inactive": false,
+   "answerLists": [],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "63889-0",
+   "uses": [
+    "question: period-in-last-year",
+    "sample post-ablation"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=63889-0",
+   "ok": true,
+   "display": "Have you had a menstrual period within the last year [PhenX]",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL361-7"
+   ],
+   "parents": [
+    "LP248771-0 Clinical terms not yet categorized"
+   ]
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA33-6",
+   "uses": [
+    "answer to period-in-last-year: yes"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA33-6",
+   "ok": true,
+   "display": "Yes",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL1005-9",
+    "LL106-6",
+    "LL1091-9",
+    "LL1098-4",
+    "LL1110-7",
+    "LL1111-5",
+    "LL1122-2",
+    "LL1129-7",
+    "LL1144-6",
+    "LL1155-2",
+    "LL1192-5",
+    "LL1209-7",
+    "LL1211-3",
+    "LL1231-1",
+    "LL1239-4",
+    "LL1241-0",
+    "LL1246-9",
+    "LL1247-7",
+    "LL1270-9",
+    "LL1353-3",
+    "LL1362-4",
+    "LL1391-3",
+    "LL1404-4",
+    "LL1433-3",
+    "LL1491-1",
+    "LL1500-9",
+    "LL1502-5",
+    "LL1503-3",
+    "LL1555-3",
+    "LL1557-9",
+    "LL1599-1",
+    "LL1643-7",
+    "LL1645-2",
+    "LL1646-0",
+    "LL1650-2",
+    "LL1659-3",
+    "LL1665-0",
+    "LL1667-6",
+    "LL1710-4",
+    "LL1711-2",
+    "LL1714-6",
+    "LL1724-5",
+    "LL1727-8",
+    "LL1745-0",
+    "LL1942-3",
+    "LL1959-7",
+    "LL1964-7",
+    "LL2070-2",
+    "LL208-0",
+    "LL2438-1",
+    "LL251-0",
+    "LL2514-9",
+    "LL2533-9",
+    "LL276-7",
+    "LL2817-6",
+    "LL2822-6",
+    "LL2828-3",
+    "LL2850-7",
+    "LL2916-6",
+    "LL2928-1",
+    "LL2939-8",
+    "LL2952-1",
+    "LL3009-9",
+    "LL3044-6",
+    "LL3139-4",
+    "LL323-7",
+    "LL342-7",
+    "LL3570-0",
+    "LL361-7",
+    "LL3620-3",
+    "LL365-8",
+    "LL3718-5",
+    "LL3737-5",
+    "LL376-5",
+    "LL3789-6",
+    "LL4012-2",
+    "LL4027-0",
+    "LL4029-6",
+    "LL4122-9",
+    "LL4128-6",
+    "LL4140-1",
+    "LL4175-7",
+    "LL4183-1",
+    "LL4184-9",
+    "LL4185-6",
+    "LL42-3",
+    "LL4256-5",
+    "LL43-1",
+    "LL4435-5",
+    "LL4485-0",
+    "LL4500-6",
+    "LL4502-2",
+    "LL4506-3",
+    "LL4507-1",
+    "LL4508-9",
+    "LL4509-7",
+    "LL4510-5",
+    "LL4520-4",
+    "LL4522-0",
+    "LL4523-8",
+    "LL4524-6",
+    "LL4525-3",
+    "LL4528-7",
+    "LL4587-3",
+    "LL4588-1",
+    "LL4698-8",
+    "LL485-4",
+    "LL4866-1",
+    "LL4951-1",
+    "LL4996-6",
+    "LL5053-5",
+    "LL50-6",
+    "LL518-2",
+    "LL519-0",
+    "LL5219-2",
+    "LL5283-8",
+    "LL5332-3",
+    "LL5333-1",
+    "LL5384-4",
+    "LL5404-0",
+    "LL5521-1",
+    "LL553-9",
+    "LL5547-6",
+    "LL556-2",
+    "LL5584-9",
+    "LL5597-1",
+    "LL5605-2",
+    "LL5619-3",
+    "LL569-5",
+    "LL5726-6",
+    "LL5730-8",
+    "LL5856-1",
+    "LL5858-7",
+    "LL5878-5",
+    "LL588-5",
+    "LL5887-6",
+    "LL5949-4",
+    "LL5954-4",
+    "LL5955-1",
+    "LL5981-7",
+    "LL5991-6",
+    "LL6004-7",
+    "LL6059-1",
+    "LL6161-5",
+    "LL6197-9",
+    "LL624-8",
+    "LL633-9",
+    "LL634-7",
+    "LL6359-5",
+    "LL6384-3",
+    "LL6385-0",
+    "LL6490-8",
+    "LL6491-6",
+    "LL6492-4",
+    "LL6496-5",
+    "LL6497-3",
+    "LL6535-0",
+    "LL653-7",
+    "LL6567-3",
+    "LL6611-9",
+    "LL6617-6",
+    "LL665-1",
+    "LL6668-9",
+    "LL6670-5",
+    "LL6671-3",
+    "LL6672-1",
+    "LL6679-6",
+    "LL6683-8",
+    "LL6685-3",
+    "LL6686-1",
+    "LL6687-9",
+    "LL6689-5",
+    "LL6690-3",
+    "LL6691-1",
+    "LL6695-2",
+    "LL6696-0",
+    "LL6697-8",
+    "LL6699-4",
+    "LL6700-0",
+    "LL6701-8",
+    "LL6702-6",
+    "LL6705-9",
+    "LL679-2",
+    "LL6-8",
+    "LL680-0",
+    "LL6826-3",
+    "LL691-7",
+    "LL6950-1",
+    "LL6961-8",
+    "LL6966-7",
+    "LL7005-3",
+    "LL7091-3",
+    "LL7175-4",
+    "LL7238-0",
+    "LL7289-3",
+    "LL7294-3",
+    "LL7318-0",
+    "LL7319-8",
+    "LL7320-6",
+    "LL7323-0",
+    "LL7345-3",
+    "LL7578-9",
+    "LL7601-9",
+    "LL780-8",
+    "LL799-8",
+    "LL815-2",
+    "LL816-0",
+    "LL817-8",
+    "LL823-6",
+    "LL860-8",
+    "LL863-2",
+    "LL865-7",
+    "LL867-3",
+    "LL868-1",
+    "LL872-3",
+    "LL873-1",
+    "LL874-9",
+    "LL899-6",
+    "LL900-2",
+    "LL902-8",
+    "LL963-0",
+    "LL988-7"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA32-8",
+   "uses": [
+    "answer to period-in-last-year: no",
+    "answer to periods-stopped: no",
+    "sample post-ablation"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA32-8",
+   "ok": true,
+   "display": "No",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL1005-9",
+    "LL106-6",
+    "LL1088-5",
+    "LL1098-4",
+    "LL1104-0",
+    "LL1109-9",
+    "LL1110-7",
+    "LL1111-5",
+    "LL1118-0",
+    "LL1133-9",
+    "LL1144-6",
+    "LL1145-3",
+    "LL1150-3",
+    "LL1155-2",
+    "LL1192-5",
+    "LL1198-2",
+    "LL1209-7",
+    "LL1211-3",
+    "LL1225-3",
+    "LL1228-7",
+    "LL1231-1",
+    "LL1239-4",
+    "LL1241-0",
+    "LL1246-9",
+    "LL1247-7",
+    "LL1252-7",
+    "LL1260-0",
+    "LL1270-9",
+    "LL1353-3",
+    "LL1362-4",
+    "LL1391-3",
+    "LL1404-4",
+    "LL1469-7",
+    "LL1491-1",
+    "LL1497-8",
+    "LL1500-9",
+    "LL1502-5",
+    "LL1522-3",
+    "LL1545-4",
+    "LL1555-3",
+    "LL1557-9",
+    "LL1599-1",
+    "LL1643-7",
+    "LL1646-0",
+    "LL1650-2",
+    "LL1659-3",
+    "LL1667-6",
+    "LL1697-3",
+    "LL1699-9",
+    "LL1710-4",
+    "LL1711-2",
+    "LL1714-6",
+    "LL1716-1",
+    "LL1725-2",
+    "LL1726-0",
+    "LL1727-8",
+    "LL1745-0",
+    "LL1763-3",
+    "LL1788-0",
+    "LL1791-4",
+    "LL1793-0",
+    "LL1797-1",
+    "LL1820-1",
+    "LL1872-2",
+    "LL1942-3",
+    "LL1951-4",
+    "LL1959-7",
+    "LL1964-7",
+    "LL2070-2",
+    "LL208-0",
+    "LL2349-0",
+    "LL2438-1",
+    "LL251-0",
+    "LL2514-9",
+    "LL2533-9",
+    "LL276-7",
+    "LL2817-6",
+    "LL2828-3",
+    "LL2850-7",
+    "LL2916-6",
+    "LL2928-1",
+    "LL2952-1",
+    "LL3009-9",
+    "LL3044-6",
+    "LL3139-4",
+    "LL323-7",
+    "LL3570-0",
+    "LL361-7",
+    "LL3620-3",
+    "LL365-8",
+    "LL369-0",
+    "LL3718-5",
+    "LL3737-5",
+    "LL376-5",
+    "LL3789-6",
+    "LL4027-0",
+    "LL4029-6",
+    "LL4122-9",
+    "LL4128-6",
+    "LL4139-3",
+    "LL4140-1",
+    "LL4175-7",
+    "LL4184-9",
+    "LL4185-6",
+    "LL42-3",
+    "LL4256-5",
+    "LL43-1",
+    "LL4435-5",
+    "LL4498-3",
+    "LL4500-6",
+    "LL4502-2",
+    "LL4506-3",
+    "LL4507-1",
+    "LL4508-9",
+    "LL4509-7",
+    "LL4510-5",
+    "LL4512-1",
+    "LL4520-4",
+    "LL4522-0",
+    "LL4523-8",
+    "LL4524-6",
+    "LL4525-3",
+    "LL4528-7",
+    "LL4587-3",
+    "LL4588-1",
+    "LL4698-8",
+    "LL4866-1",
+    "LL4951-1",
+    "LL4996-6",
+    "LL5053-5",
+    "LL5056-8",
+    "LL50-6",
+    "LL518-2",
+    "LL519-0",
+    "LL5249-9",
+    "LL5332-3",
+    "LL5333-1",
+    "LL5336-4",
+    "LL5384-4",
+    "LL5404-0",
+    "LL5521-1",
+    "LL5540-1",
+    "LL5547-6",
+    "LL556-2",
+    "LL5584-9",
+    "LL5605-2",
+    "LL5619-3",
+    "LL5654-0",
+    "LL569-5",
+    "LL5726-6",
+    "LL5730-8",
+    "LL5818-1",
+    "LL5820-7",
+    "LL584-4",
+    "LL5856-1",
+    "LL5858-7",
+    "LL5859-5",
+    "LL5878-5",
+    "LL5884-3",
+    "LL5885-0",
+    "LL5886-8",
+    "LL5887-6",
+    "LL593-5",
+    "LL5944-5",
+    "LL5949-4",
+    "LL5954-4",
+    "LL5955-1",
+    "LL5981-7",
+    "LL6004-7",
+    "LL6048-4",
+    "LL6052-6",
+    "LL6059-1",
+    "LL6098-9",
+    "LL6127-6",
+    "LL6128-4",
+    "LL6131-8",
+    "LL6155-7",
+    "LL6161-5",
+    "LL6185-4",
+    "LL6190-4",
+    "LL6197-9",
+    "LL623-0",
+    "LL624-8",
+    "LL6250-6",
+    "LL6329-8",
+    "LL633-9",
+    "LL634-7",
+    "LL6359-5",
+    "LL6384-3",
+    "LL6385-0",
+    "LL6490-8",
+    "LL6491-6",
+    "LL6492-4",
+    "LL6496-5",
+    "LL6497-3",
+    "LL6509-5",
+    "LL653-7",
+    "LL6567-3",
+    "LL6611-9",
+    "LL6617-6",
+    "LL665-1",
+    "LL6668-9",
+    "LL6669-7",
+    "LL6670-5",
+    "LL6671-3",
+    "LL6672-1",
+    "LL6679-6",
+    "LL6683-8",
+    "LL6685-3",
+    "LL6686-1",
+    "LL6687-9",
+    "LL6689-5",
+    "LL6690-3",
+    "LL6691-1",
+    "LL6695-2",
+    "LL6696-0",
+    "LL6697-8",
+    "LL6699-4",
+    "LL6700-0",
+    "LL6701-8",
+    "LL6702-6",
+    "LL6705-9",
+    "LL679-2",
+    "LL6-8",
+    "LL680-0",
+    "LL6826-3",
+    "LL6950-1",
+    "LL6956-8",
+    "LL6961-8",
+    "LL6966-7",
+    "LL7005-3",
+    "LL7007-9",
+    "LL7008-7",
+    "LL7091-3",
+    "LL7175-4",
+    "LL723-8",
+    "LL7238-0",
+    "LL7289-3",
+    "LL7294-3",
+    "LL7318-0",
+    "LL7319-8",
+    "LL7320-6",
+    "LL7323-0",
+    "LL7345-3",
+    "LL7368-5",
+    "LL7578-9",
+    "LL7601-9",
+    "LL780-8",
+    "LL794-9",
+    "LL799-8",
+    "LL803-8",
+    "LL815-2",
+    "LL816-0",
+    "LL817-8",
+    "LL823-6",
+    "LL824-4",
+    "LL843-4",
+    "LL849-1",
+    "LL857-4",
+    "LL860-8",
+    "LL863-2",
+    "LL864-0",
+    "LL865-7",
+    "LL866-5",
+    "LL867-3",
+    "LL868-1",
+    "LL869-9",
+    "LL870-7",
+    "LL872-3",
+    "LL873-1",
+    "LL874-9",
+    "LL890-5",
+    "LL899-6",
+    "LL900-2",
+    "LL902-8",
+    "LL963-0",
+    "LL988-7"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "64701-6",
+   "uses": [
+    "question: periods-stopped"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=64701-6",
+   "ok": true,
+   "display": "Have your menstrual periods stopped permanently [PhenX]",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL1228-7"
+   ],
+   "parents": [
+    "LP248771-0 Clinical terms not yet categorized"
+   ]
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA14656-5",
+   "uses": [
+    "answer to periods-stopped: yes-no-periods"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA14656-5",
+   "ok": true,
+   "display": "Yes, no menstrual periods",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL1228-7"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA14657-3",
+   "uses": [
+    "answer to periods-stopped: yes-hormones"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA14657-3",
+   "ok": true,
+   "display": "Yes, but have periods now due to female hormones",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL1228-7"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA12693-0",
+   "uses": [
+    "answer to periods-stopped: not-sure"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA12693-0",
+   "ok": true,
+   "display": "Not sure",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL1144-6",
+    "LL1228-7",
+    "LL1258-4",
+    "LL6668-9",
+    "LL6826-3",
+    "LL6857-8",
+    "LL865-7"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "64702-4",
+   "uses": [
+    "question: age-periods-stopped"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=64702-4",
+   "ok": true,
+   "display": "How old were you when your periods stopped [PhenX]",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL1229-5"
+   ],
+   "parents": [
+    "LP248771-0 Clinical terms not yet categorized"
+   ]
+  },
+  {
+   "system": "http://unitsofmeasure.org",
+   "code": "a",
+   "uses": [
+    "unit of age-periods-stopped",
+    "unit of age-at-menarche"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=a",
+   "ok": true,
+   "display": "a",
+   "version": "2.2",
+   "inactive": false,
+   "answerLists": [],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "63888-2",
+   "uses": [
+    "question: age-at-menarche"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=63888-2",
+   "ok": true,
+   "display": "Age at first menstrual period",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "LP248771-0 Clinical terms not yet categorized"
+   ]
+  },
+  {
+   "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+   "code": "active",
+   "uses": [
+    "Condition.clinicalStatus",
+    "sample pcos",
+    "sample perimenopause",
+    "sample smart-cup-hmb"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fterminology.hl7.org%2FCodeSystem%2Fcondition-clinical&code=active",
+   "ok": true,
+   "display": "Active",
+   "version": "3.0.0",
+   "inactive": false,
+   "answerLists": [],
+   "parents": []
+  },
+  {
+   "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+   "code": "resolved",
+   "uses": [
+    "Condition.clinicalStatus",
+    "sample post-ablation"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fterminology.hl7.org%2FCodeSystem%2Fcondition-clinical&code=resolved",
+   "ok": true,
+   "display": "Resolved",
+   "version": "3.0.0",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "inactive Inactive"
+   ]
+  },
+  {
+   "system": "http://unitsofmeasure.org",
+   "code": "mL",
+   "uses": [
+    "volume unit",
+    "sample smart-cup-hmb"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=mL",
+   "ok": true,
+   "display": "mL",
+   "version": "2.2",
+   "inactive": false,
+   "answerLists": [],
+   "parents": []
+  },
+  {
    "system": "http://unitsofmeasure.org",
    "code": "{score}",
    "uses": [
@@ -1552,7 +3005,8 @@
     "sample pcos",
     "sample perimenopause",
     "sample combined-pill",
-    "sample wellness-diary"
+    "sample wellness-diary",
+    "sample smart-cup-hmb"
    ],
    "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=%7Bscore%7D",
    "ok": true,
@@ -1569,7 +3023,9 @@
     "built-in Quantity unit",
     "sample power-tracker",
     "sample copper-iud",
-    "sample own-vocabulary"
+    "sample own-vocabulary",
+    "sample wearable",
+    "sample post-ablation"
    ],
    "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=Cel",
    "ok": true,
@@ -1602,7 +3058,8 @@
     "sample power-tracker",
     "sample perimenopause",
     "sample own-vocabulary",
-    "sample wellness-diary"
+    "sample wellness-diary",
+    "sample wearable"
    ],
    "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=min",
    "ok": true,

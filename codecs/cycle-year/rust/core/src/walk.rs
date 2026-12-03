@@ -24,11 +24,17 @@ pub const C_CUSTOM: u8 = 17;
 pub const C_DECL: u8 = 18;
 pub const C_END: u8 = 19;
 pub const C_PATIENT: u8 = 20;
-pub const NCAT: usize = 21;
+pub const C_SOURCE: u8 = 21;
+pub const C_CONDITIONS: u8 = 22;
+pub const C_COVERAGE: u8 = 23;
+pub const C_ANSWERS: u8 = 24;
+pub const C_VOLUME: u8 = 25;
+pub const C_SKINTEMP: u8 = 26;
+pub const NCAT: usize = 27;
 pub const CAT_NAMES: [&[u8]; NCAT] = [
     b"header", b"intervals", b"procedures", b"bleeding", b"pain", b"symptoms", b"bbt", b"mucus", b"ovulationTest", b"progesteroneTest",
     b"pregnancyTest", b"sex", b"mood", b"energy", b"sleep", b"pill", b"medications", b"custom", b"declarations", b"termination",
-    b"patient",
+    b"patient", b"source", b"conditions", b"coverage", b"answers", b"volume", b"skinTemp",
 ];
 
 /// Trace sink (the tools module implements it; the codec uses `NoTr`).
@@ -50,7 +56,10 @@ const CK_CUSTOM_CODE: u32 = 3;
 const CK_CUSTOM_VALUE: u32 = 4;
 const CK_IV: u32 = 5;
 const CK_PROC: u32 = 6;
-const NCK: u32 = 7;
+const CK_COND: u32 = 7;
+const CK_COVSER: u32 = 8;
+const CK_ANSWER: u32 = 9;
+const NCK: u32 = 10;
 
 /* contexts of the shared integer model */
 const IC_ONSET0: u32 = 0;
@@ -62,13 +71,21 @@ const IC_IV_COUNT: u32 = 8;
 const IC_IV_START: u32 = 9;
 const IC_IV_LEN: u32 = 10;
 const IC_PR_COUNT: u32 = 11;
-const IC_PR_DAY: u32 = 12;
 const IC_CUSTOM_COUNT: u32 = 13;
 const IC_GRID: u32 = 14;
 const IC_V0: u32 = 15;
 const IC_LCP: u32 = 16;
 const IC_RESID0: u32 = 20; // ..=23 cycle-length residual by history depth
-const NIC: u32 = 24;
+const IC_COND_COUNT: u32 = 24;
+const IC_COND_YEAR: u32 = 25;
+const IC_COV_COUNT: u32 = 26;
+const IC_COV_START: u32 = 27;
+const IC_COV_LEN: u32 = 28;
+const IC_PR_PRIOR: u32 = 29;
+const IC_PR_YEAR: u32 = 30;
+const IC_ANS_COUNT: u32 = 31;
+const IC_COV_GAP: u32 = 32;
+const NIC: u32 = 33;
 
 const TEXT_CODE: usize = 0;
 const TEXT_URI: usize = 1;
@@ -76,6 +93,8 @@ const TEXT_LABEL: usize = 2;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Sid {
+    Volume,
+    SkinTemp,
     Pain,
     Coded(usize),
     Pill,
@@ -141,14 +160,15 @@ struct TextCm {
     byte: Option<Cm>,
 }
 
-/// State of the numeric predictor of one series (FORMAT.md 4.7).
+/// State of the numeric predictor of one series (FORMAT.md 4.8): the last value,
+/// a running level, and running levels by two day keys (`Walk::pkeys`).
 struct Pred {
     last: i64,
     all: i64,
-    cls: [i64; 4],
-    cls_on: [bool; 4],
-    wd: [i64; 7],
-    wd_on: [bool; 7],
+    k1: [i64; 8],
+    k1_on: [bool; 8],
+    k2: [i64; 32],
+    k2_on: [bool; 32],
     err: [i64; 4],
     act: i64,
 }
@@ -297,16 +317,63 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
         self.cx.sint(&mut self.zs, &mut self.ints, &c, maxbits, v)
     }
 
+    /// Whether an optional part of the card is present: one adaptive context shared
+    /// by every such decision (counts, flags, series used), FORMAT.md 4.1.
+    fn present(&mut self, b: &mut bool) -> R<()> {
+        self.cx.bit(&mut self.used, &[0], 0, b)
+    }
+    /// A count: present (n > 0), then n - 1 in the integer context `ctx`.
+    fn count(&mut self, ctx: u32, maxbits: u32, n: &mut u64) -> R<()> {
+        let mut nz = *n > 0;
+        self.present(&mut nz)?;
+        if !nz {
+            *n = 0;
+            return Ok(());
+        }
+        let mut v = n.wrapping_sub(1);
+        self.ui(ctx, maxbits, &mut v)?;
+        *n = v.wrapping_add(1);
+        Ok(())
+    }
+    /// The day of a dated event in a list sorted by day: the same day as the previous
+    /// event (an adaptive flag), else uniform over the rest of the window.
+    fn event_day(&mut self, cm: &mut Cm, first: bool, prev: u64, days: u64, day: &mut u64) -> R<()> {
+        let lo = if first {
+            0
+        } else {
+            let mut same = *day == prev;
+            self.cx.bit(cm, &[0], 0, &mut same)?;
+            if same {
+                *day = prev;
+                return Ok(());
+            }
+            prev + 1
+        };
+        if lo >= days {
+            return Err(malformed("an event after the window"));
+        }
+        let mut x = day.wrapping_sub(lo);
+        self.cx.uni(days - lo, &mut x)?;
+        *day = lo + x;
+        Ok(())
+    }
+
     pub fn run(&mut self) -> R<()> {
         self.header()?;
         self.patient()?;
+        self.source()?;
+        self.conditions()?;
+        self.coverage()?;
         self.intervals()?;
         self.procedures()?;
+        self.answers()?;
         self.bleeding()?;
         self.features();
+        self.num_series(Sid::Volume, C_VOLUME, true)?;
         self.cat_series(Sid::Pain, C_PAIN, 11, false, true)?;
         self.set_series(Sid::Symptoms, C_SYMPTOMS, true)?;
         self.bbt()?;
+        self.skin_temp()?;
         for s in 0..7 {
             let k = vocab::coded_levels(s).len() as u32;
             self.cat_series(Sid::Coded(s), C_CODED0 + s as u8, k, true, true)?;
@@ -373,7 +440,7 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
         self.tb(C_PATIENT, -1);
         let mut p = self.m.patient;
         let mut on = p.on;
-        self.cx.flag(&mut on)?;
+        self.present(&mut on)?;
         if on {
             let mut hasf = p.family.is_some();
             self.cx.flag(&mut hasf)?;
@@ -442,6 +509,322 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
             }
         }
         self.te(false);
+        Ok(())
+    }
+
+    /* ---------------- 4.1c source, conditions, completeness ---------------- */
+    /// A short text with no front coding (the label text model), at most `max` bytes.
+    fn plain_text(&mut self, r: &mut Sref, max: usize) -> R<()> {
+        self.sbuf.clear();
+        if I::ENC {
+            let s = self.cs.st.get(*r);
+            self.sbuf.s(s);
+        }
+        self.text(TEXT_LABEL, Sref::default(), max)?;
+        if !I::ENC {
+            if self.sbuf.over {
+                return Err(malformed("a text is too long"));
+            }
+            let s: &[u8] = self.sbuf.as_slice();
+            *r = self.cs.st.add(self.mem, s)?;
+        }
+        Ok(())
+    }
+    fn desc_text(&mut self, r: Sref) {
+        if T::ON {
+            self.desc.byte(b'"');
+            let s = self.cs.st.get(r);
+            self.desc.s(trunc_utf8(s, 64));
+            self.desc.byte(b'"');
+        }
+    }
+    fn source(&mut self) -> R<()> {
+        self.tb(C_SOURCE, -1);
+        let mut on = self.m.src_on;
+        self.present(&mut on)?;
+        if on {
+            let mut name = self.m.src_name;
+            self.plain_text(&mut name, 256)?;
+            let mut hv = self.m.src_ver.is_some();
+            self.cx.flag(&mut hv)?;
+            let mut ver = self.m.src_ver.unwrap_or_default();
+            if hv {
+                self.plain_text(&mut ver, 128)?;
+            }
+            if !I::ENC {
+                self.m.src_on = true;
+                self.m.src_name = name;
+                self.m.src_ver = if hv { Some(ver) } else { None };
+            }
+            if T::ON {
+                self.desc.s(b"source application ");
+                self.desc_text(name);
+                if hv {
+                    self.desc.s(b", version ");
+                    self.desc_text(ver);
+                }
+            }
+        } else if T::ON {
+            self.desc.s(b"no source application");
+        }
+        self.te(false);
+        Ok(())
+    }
+
+    /// A date of some precision: its form (`optional`: none first), the year as a
+    /// distance back from `ref_year`, then month and day uniformly (FORMAT.md 4.4).
+    fn pdate(&mut self, fcm: &mut Cm, ctx: u32, ref_year: i64, optional: bool, k: &mut u32) -> R<()> {
+        let kk = *k;
+        let full = if kk == 0 {
+            0
+        } else if kk % 10000 == 0 {
+            1
+        } else if kk % 100 == 0 {
+            2
+        } else {
+            3
+        };
+        let mut form = if optional { full } else { full.max(1) - 1 };
+        self.cx.sym(fcm, &[0], if optional { 4 } else { 3 }, &mut form)?;
+        let form = if optional { form } else { form + 1 };
+        if form == 0 {
+            *k = 0;
+            return Ok(());
+        }
+        let mut back = (ref_year - (kk / 10000) as i64).max(0) as u64;
+        self.ui(ctx, 14, &mut back)?;
+        let y = ref_year - back as i64;
+        if y < 0 {
+            return Err(malformed("a date before year 0"));
+        }
+        let mut mo = ((kk / 100 % 100) as u64).max(1) - 1;
+        let mut da = ((kk % 100) as u64).max(1) - 1;
+        if form >= 2 {
+            self.cx.uni(12, &mut mo)?;
+        }
+        if form == 3 {
+            self.cx.uni(31, &mut da)?;
+        }
+        *k = y as u32 * 10000 + if form >= 2 { (mo as u32 + 1) * 100 } else { 0 } + if form == 3 { da as u32 + 1 } else { 0 };
+        Ok(())
+    }
+    fn desc_pdate(&mut self, k: u32) {
+        if T::ON {
+            let mut t = [0u8; 10];
+            let n = pdate_text(k, &mut t);
+            self.desc.s(t.get(..n).unwrap_or(&[]));
+        }
+    }
+    fn window_years(&self) -> (i64, i64) {
+        let s = self.m.start as i64;
+        let (sy, _, _) = civil_from_days(s + EPOCH2000);
+        let (ey, _, _) = civil_from_days(s + self.days() as i64 - 1 + EPOCH2000);
+        (sy, ey)
+    }
+
+    fn conditions(&mut self) -> R<()> {
+        self.tb(C_CONDITIONS, -1);
+        let mut n = self.m.cond.n as u64;
+        self.count(IC_COND_COUNT, 16, &mut n)?;
+        if n as usize > MAX_FACTS {
+            return Err(malformed("more conditions than facts"));
+        }
+        if T::ON {
+            self.desc.s(b"number of reported conditions: ");
+            self.desc.u(n);
+        }
+        self.te(false);
+        if n == 0 {
+            return Ok(());
+        }
+        let mut stcm = self.cm(tree_nodes(3), &[1])?;
+        let mut fcm = self.cm(tree_nodes(4), &[1])?;
+        let tab = self.cs.cond_g;
+        let (_, ey) = self.window_years();
+        for i in 0..n as usize {
+            self.tb(C_CONDITIONS, -1);
+            let mut g = self.m.cond.get(i);
+            self.concept(CK_COND, &tab, &mut g)?;
+            let mut st = self.m.cond_status.get(i) as u32;
+            self.cx.sym(&mut stcm, &[0], 3, &mut st)?;
+            let mut k = self.m.cond_onset.get(i);
+            self.pdate(&mut fcm, IC_COND_YEAR, ey, true, &mut k)?;
+            if !I::ENC {
+                self.m.cond.push(self.mem, g)?;
+                self.m.cond_status.push(self.mem, st as u8)?;
+                self.m.cond_onset.push(self.mem, k)?;
+            }
+            if T::ON {
+                self.desc.s(b"condition ");
+                self.describe_concept(g);
+                if st > 0 {
+                    self.desc.s(b", ");
+                    self.desc.s(at(&vocab::CONDITION_STATUS, st as usize - 1));
+                }
+                if k != 0 {
+                    self.desc.s(b", onset ");
+                    self.desc_pdate(k);
+                }
+            }
+            self.te(false);
+        }
+        Ok(())
+    }
+
+    fn coverage(&mut self) -> R<()> {
+        self.tb(C_COVERAGE, -1);
+        let mut n = self.m.cov_series.n as u64;
+        self.count(IC_COV_COUNT, 16, &mut n)?;
+        if n as usize > MAX_FACTS {
+            return Err(malformed("more completeness statements than facts"));
+        }
+        if T::ON {
+            self.desc.s(b"number of logging-completeness statements: ");
+            self.desc.u(n);
+        }
+        self.te(false);
+        if n == 0 {
+            return Ok(());
+        }
+        let mut scm = self.cm(tree_nodes(NCOV + 1), &[1, NCOV + 2])?;
+        let mut stcm = self.cm(tree_nodes(3), &[1, 4])?;
+        let mut endcm = self.cm(1, &[1])?;
+        let days = self.days() as u64;
+        let (mut ps, mut pst) = (NCOV + 1, 3u32);
+        let (mut prev_series, mut prev_end) = (u32::MAX, 0u64);
+        for i in 0..n as usize {
+            self.tb(C_COVERAGE, -1);
+            let s = self.m.cov_series.get(i);
+            let mut sym = if s & ESC != 0 { NCOV } else { s };
+            self.cx.sym(&mut scm, &[0, ps], NCOV + 1, &mut sym)?;
+            let mut g = s & !ESC;
+            let series = if sym == NCOV {
+                self.concept(CK_COVSER, &[], &mut g)?;
+                ESC | g
+            } else {
+                sym
+            };
+            // after a statement for the same series, the start as the gap after its end
+            let base = if i > 0 && series == prev_series { prev_end + 1 } else { 0 };
+            let mut gap = (self.m.cov_start.get(i) as u64).wrapping_sub(base);
+            self.ui(if base > 0 { IC_COV_GAP } else { IC_COV_START }, 10, &mut gap)?;
+            let st = base + gap;
+            if st >= days {
+                return Err(malformed("completeness statement outside the window"));
+            }
+            let e0 = self.m.cov_end.get(i) as u64;
+            let mut to_end = e0 == days - 1;
+            self.cx.bit(&mut endcm, &[0], 0, &mut to_end)?;
+            let mut len = e0.wrapping_sub(st);
+            if !to_end {
+                self.ui(IC_COV_LEN, 10, &mut len)?;
+            } else {
+                len = days - 1 - st;
+            }
+            let end = st + len;
+            if end >= days {
+                return Err(malformed("completeness statement outside the window"));
+            }
+            let mut status = self.m.cov_status.get(i) as u32;
+            self.cx.sym(&mut stcm, &[0, pst], 3, &mut status)?;
+            if !I::ENC {
+                self.m.cov_series.push(self.mem, series)?;
+                self.m.cov_start.push(self.mem, st as u16)?;
+                self.m.cov_end.push(self.mem, end as u16)?;
+                self.m.cov_status.push(self.mem, status as u8)?;
+            }
+            if T::ON {
+                if sym == NCOV {
+                    self.describe_concept(g);
+                } else {
+                    self.desc.s(at(&vocab::COVERAGE_SERIES, sym as usize));
+                }
+                self.desc.s(b" logged ");
+                self.desc.s(at(&vocab::COVERAGE_STATUS, status as usize));
+                self.desc.s(b", days ");
+                self.desc.u(st);
+                self.desc.s(b"\xE2\x80\x93");
+                self.desc.u(end);
+            }
+            self.te(false);
+            ps = sym;
+            pst = status;
+            prev_series = series;
+            prev_end = end;
+        }
+        Ok(())
+    }
+
+    fn answers(&mut self) -> R<()> {
+        self.tb(C_ANSWERS, -1);
+        let mut n = self.m.ans_q.n as u64;
+        self.count(IC_ANS_COUNT, 13, &mut n)?;
+        if n as usize > 7 * MAXD {
+            return Err(malformed("more answers than questions and days"));
+        }
+        if T::ON {
+            self.desc.s(b"number of screening answers: ");
+            self.desc.u(n);
+        }
+        self.te(false);
+        if n == 0 {
+            return Ok(());
+        }
+        let mut qcm = self.cm(tree_nodes(7), &[1, 8])?;
+        let mut acm = self.cm(tree_nodes(vocab::MAX_ANSWERS as u32 + 1), &[1, 7])?;
+        let mut samecm = self.cm(1, &[1])?;
+        let days = self.days() as u64;
+        let (mut prevd, mut prevq) = (0u64, 0u32);
+        for i in 0..n as usize {
+            let mut day = self.m.ans_day.get(i) as u64;
+            self.tb(C_ANSWERS, -1);
+            self.event_day(&mut samecm, i == 0, prevd, days, &mut day)?;
+            let qctx = if i > 0 && day == prevd { prevq + 1 } else { 0 };
+            let mut q = self.m.ans_q.get(i) as u32;
+            self.cx.sym(&mut qcm, &[0, qctx], 7, &mut q)?;
+            let qq = vocab::QUESTIONS.get(q as usize).unwrap_or(&vocab::QUESTIONS[0]);
+            let na = qq.answers.len() as u32;
+            let mut v = self.m.ans_val.get(i);
+            if na > 0 {
+                let mut sy = if v & ESC != 0 { na } else { v.max(1) - 1 };
+                self.cx.sym(&mut acm, &[0, q], na + 1, &mut sy)?;
+                if sy == na {
+                    let mut g = v & !ESC;
+                    self.concept(CK_ANSWER, &[], &mut g)?;
+                    v = ESC | g;
+                } else {
+                    v = sy + 1;
+                }
+            } else {
+                let mut x = v as u64;
+                self.cx.uni((qq.range.1 - qq.range.0 + 1) as u64, &mut x)?;
+                v = x as u32;
+            }
+            if !I::ENC {
+                self.m.ans_day.push(self.mem, day as u16)?;
+                self.m.ans_q.push(self.mem, q as u8)?;
+                self.m.ans_val.push(self.mem, v)?;
+            }
+            if T::ON {
+                self.desc.s(b"day ");
+                self.desc.u(day);
+                self.desc.s(b" answer: ");
+                self.desc.s(qq.name);
+                self.desc.s(b" = ");
+                if na == 0 {
+                    self.desc.u(v as u64);
+                    self.desc.byte(b' ');
+                    self.desc.s(qq.unit);
+                } else if v & ESC != 0 {
+                    self.describe_concept(v & !ESC);
+                } else {
+                    self.desc.s(qq.answers.get(v as usize - 1).map(|a| a.0).unwrap_or(b""));
+                }
+            }
+            self.te(false);
+            prevd = day;
+            prevq = q;
+        }
         Ok(())
     }
 
@@ -783,7 +1166,7 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
                 break;
             }
             let mut b = if I::ENC { at(self.sbuf.b, pos) as u32 } else { 0 };
-            self.cx.sym(bytem, &[0, cl, prevc.unwrap_or(0) as u32], 256, &mut b)?;
+            self.cx.byte_sym(bytem, &[0, cl, prevc.unwrap_or(0) as u32], &mut b)?;
             if !I::ENC {
                 self.sbuf.byte(b as u8);
             }
@@ -796,7 +1179,7 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
     fn intervals(&mut self) -> R<()> {
         self.tb(C_INTERVALS, -1);
         let mut n = self.m.niv as u64;
-        self.ui(IC_IV_COUNT, 9, &mut n)?;
+        self.count(IC_IV_COUNT, 9, &mut n)?;
         if n as usize > MAX_IV {
             return Err(malformed("more than 256 intervals"));
         }
@@ -868,31 +1251,50 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
         Ok(())
     }
 
+    /// Procedures: those before the window (dates of any precision), then those in it (days).
     fn procedures(&mut self) -> R<()> {
+        let start = self.m.start as i64;
+        let sk = day_key(start);
+        let np = self.m.npr.min(MAX_PR);
+        let mut a = if I::ENC { (0..np).take_while(|&i| at(self.m.pr_date, i) < sk).count() as u64 } else { 0 };
+        let mut b = np as u64 - a.min(np as u64);
         self.tb(C_PROCEDURES, -1);
-        let mut n = self.m.npr as u64;
-        self.ui(IC_PR_COUNT, 10, &mut n)?;
-        if n as usize > MAX_PR {
+        self.count(IC_PR_PRIOR, 10, &mut a)?;
+        self.count(IC_PR_COUNT, 10, &mut b)?;
+        if (a + b) as usize > MAX_PR {
             return Err(malformed("more than 512 procedures"));
         }
         if T::ON {
             self.desc.s(b"number of procedures: ");
-            self.desc.u(n);
+            self.desc.u(a);
+            self.desc.s(b" before the window, ");
+            self.desc.u(b);
+            self.desc.s(b" in it");
         }
         self.te(false);
-        let mut kcm = self.cm(tree_nodes(6), &[1])?;
+        if a + b == 0 {
+            return Ok(());
+        }
+        let mut kcm = self.cm(tree_nodes(PR_CUSTOM as u32 + 1), &[1])?;
+        let mut fcm = self.cm(tree_nodes(3), &[1])?;
+        let mut samecm = self.cm(1, &[1])?;
+        let (sy, _) = self.window_years();
         let days = self.days() as u64;
         let mut prev = 0u64;
-        for i in 0..n as usize {
+        for i in 0..(a + b) as usize {
             self.tb(C_PROCEDURES, -1);
-            let mut delta = (at(self.m.pr_day, i) as u64).wrapping_sub(prev);
-            self.ui(IC_PR_DAY, 10, &mut delta)?;
-            let day = prev + delta;
-            if day >= days {
-                return Err(malformed("procedure outside the window"));
+            let prior = (i as u64) < a;
+            let mut k = at(self.m.pr_date, i);
+            if prior {
+                self.pdate(&mut fcm, IC_PR_YEAR, sy, false, &mut k)?;
+            } else {
+                let mut day = if I::ENC { (pdate_first(k) - start).max(0) as u64 } else { 0 };
+                self.event_day(&mut samecm, i as u64 == a, prev, days, &mut day)?;
+                prev = day;
+                k = day_key(start + day as i64);
             }
             let mut kind = at(self.m.pr_kind, i) as u32;
-            self.cx.sym(&mut kcm, &[0], 6, &mut kind)?;
+            self.cx.sym(&mut kcm, &[0], PR_CUSTOM as u32 + 1, &mut kind)?;
             let mut code = at(self.m.pr_code, i);
             if kind == PR_CUSTOM as u32 {
                 self.concept(CK_PROC, &[], &mut code)?;
@@ -900,23 +1302,21 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
                 code = at(&self.cs.proc_g, kind as usize);
             }
             if !I::ENC {
-                put(self.m.pr_day, i, day as u16);
+                put(self.m.pr_date, i, k);
                 put(self.m.pr_kind, i, kind as u8);
                 put(self.m.pr_code, i, code);
                 self.m.npr = i + 1;
             }
             if T::ON {
-                self.desc.s(b"day ");
-                self.desc.u(day);
-                self.desc.s(b" procedure: ");
-                if kind < 5 {
+                self.desc_pdate(k);
+                self.desc.s(if prior { b" (before the window) procedure: " as &[u8] } else { b" procedure: " });
+                if kind < PR_CUSTOM as u32 {
                     self.desc.s(at(&vocab::PROCEDURE, kind as usize));
                 } else {
                     self.describe_concept(code);
                 }
             }
             self.te(false);
-            prev = day;
         }
         Ok(())
     }
@@ -1249,16 +1649,23 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
     /* ---------------- 4.7 per-day series ---------------- */
     /// Adherence ("recorded today?") mixture: four candidate context sets (FORMAT.md 4.7).
     fn rec_mix(&mut self) -> R<RecMix> {
+        self.rec_mix_k(3)
+    }
+    /// `k`: number of values of the day's second context (activity, or for measured
+    /// volume the day's bleeding state).
+    fn rec_mix_k(&mut self, k: u32) -> R<RecMix> {
         let nph = self.nph;
-        Mix::new(self.mem, self.cx.plain, 1, [1, 2, 6, 2 * nph, 4, 12, 12 * nph])
+        Mix::new(self.mem, self.cx.plain, 1, [1, 2, 2 * k, 2 * nph, 4, 4 * k, 4 * k * nph])
     }
     fn rec_ctx(&self, prev: bool, prev2: bool, d: usize) -> [u32; 7] {
+        self.rec_ctx_a(prev, prev2, d, at(&self.act, d).min(2) as u32, 3)
+    }
+    fn rec_ctx_a(&self, prev: bool, prev2: bool, d: usize, a: u32, k: u32) -> [u32; 7] {
         let (p, p2) = (prev as u32, prev2 as u32);
-        let a = at(&self.act, d).min(2) as u32;
         let ph = at(&self.phase, d) as u32;
         let l1 = p * 2 + p2;
         let nph = self.nph;
-        [0, p, p * 3 + a, p * nph + ph, l1, l1 * 3 + a, (l1 * 3 + a) * nph + ph]
+        [0, p, p * k + a, p * nph + ph, l1, l1 * k + a, (l1 * k + a) * nph + ph]
     }
 
     fn used_flag(&mut self, cat: u8, used: &mut bool) -> R<()> {
@@ -1414,6 +1821,22 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
     /* ---------------- 4.8 numbers ---------------- */
     fn num_get(&self, sid: Sid, d: usize) -> Option<i64> {
         match sid {
+            Sid::Volume => {
+                let v = at(self.m.volume, d);
+                if v == NONE16 {
+                    None
+                } else {
+                    Some(v as i64)
+                }
+            }
+            Sid::SkinTemp => {
+                let v = at(self.m.st, d);
+                if v == STNONE || !self.m.st_on {
+                    None
+                } else {
+                    Some(v as i64)
+                }
+            }
             Sid::Bbt => {
                 let v = at(self.m.bbt, d);
                 if v == 0 {
@@ -1443,6 +1866,8 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
     }
     fn num_set(&mut self, sid: Sid, d: usize, v: i64) {
         match sid {
+            Sid::Volume => put(self.m.volume, d, v as u16),
+            Sid::SkinTemp => put(self.m.st, d, v as i32),
             Sid::Bbt => put(self.m.bbt, d, v as u16),
             Sid::Sleep => put(self.m.sleep, d, v as u16),
             Sid::Custom(ci) => {
@@ -1463,6 +1888,11 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
                 }
             }
             Sid::Sleep => (0, 1440, true),
+            Sid::Volume => (0, 500, true),
+            Sid::SkinTemp => {
+                let (lo, hi) = skin_range(self.m.st_kind, self.m.st_unit);
+                (lo, hi, true)
+            }
             _ => (-2147483647, 2147483647, false),
         }
     }
@@ -1475,6 +1905,14 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
             Sid::Sleep => {
                 self.desc.i(v);
                 self.desc.s(b" min");
+            }
+            Sid::Volume => {
+                self.desc.i(v);
+                self.desc.s(b" mL");
+            }
+            Sid::SkinTemp => {
+                fmt_scaled(v, 2, |c| self.desc.byte(c));
+                self.desc.s(if self.m.st_unit == 0 { b" \xC2\xB0C" as &[u8] } else { b" \xC2\xB0F" });
             }
             Sid::Custom(ci) => {
                 let sc = self.m.custom.get(ci).map(|c| c.scale).unwrap_or(0);
@@ -1514,18 +1952,20 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
             }
             v0 = first.unwrap_or(0);
         }
-        let mut rec = self.rec_mix()?;
+        // measured volume: whether it is recorded depends on the day's bleeding state
+        let vol = sid == Sid::Volume;
+        let mut rec = if vol { self.rec_mix_k(8)? } else { self.rec_mix()? };
         let mut rz = self.cm(2, &[1, 16])?;
         let mut ri = IntCm::new(self.mem, self.cx.plain, &[1, 16])?;
         let ema = self.cx.p.ema.clamp(1, 16);
         let decay = self.cx.p.decay.clamp(1, 16);
-        let mut st = Pred { last: 0, all: 0, cls: [0; 4], cls_on: [false; 4], wd: [0; 7], wd_on: [false; 7], err: [0; 4], act: 0 };
+        let mut st = Pred { last: 0, all: 0, k1: [0; 8], k1_on: [false; 8], k2: [0; 32], k2_on: [false; 32], err: [0; 4], act: 0 };
         let (mut prev, mut prev2, mut have) = (false, false, false);
         for d in 0..n {
             self.tb(cat, d as i32);
             let cur = if I::ENC { self.num_get(sid, d) } else { None };
             let mut r = cur.is_some();
-            let c = self.rec_ctx(prev, prev2, d);
+            let c = if vol { self.rec_ctx_a(prev, prev2, d, at(self.m.bleeding, d).min(7) as u32, 8) } else { self.rec_ctx(prev, prev2, d) };
             self.cx.mbit::<7, REC_PAR, REC_CAND, 4>(&mut rec, &c, 0, &mut r)?;
             if r {
                 let value: i64;
@@ -1559,7 +1999,7 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
                             self.desc.u(gstep);
                         }
                     }
-                    self.pred_update(&mut st, 0, d, ema, decay, true);
+                    self.pred_update(sid, &mut st, 0, d, ema, decay, true);
                 } else if gstep == 0 {
                     value = v0;
                     if T::ON {
@@ -1569,7 +2009,7 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
                     }
                 } else {
                     let g = gstep as i64;
-                    let (pfx, which) = self.pred_choose(&st, d);
+                    let (pfx, which) = self.pred_choose(sid, &st, d);
                     let pred = (pfx + 128) >> 8;
                     let q = if I::ENC { (cur.unwrap_or(v0) - v0).checked_div(g).unwrap_or(0) } else { 0 };
                     let mut res = q - pred;
@@ -1590,14 +2030,16 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
                         self.num_print(sid, value);
                         self.desc.s(b", predicted ");
                         self.num_print(sid, v0 + pred * g);
-                        self.desc.s(match which {
-                            0 => b" (last value)" as &[u8],
-                            1 => b" (running level)",
-                            2 => b" (level of this cycle phase)",
-                            _ => b" (level of this weekday)",
+                        self.desc.s(match (which, vol) {
+                            (0, _) => b" (last value)" as &[u8],
+                            (1, _) => b" (running level)",
+                            (2, false) => b" (level of this cycle phase)",
+                            (3, false) => b" (level of this weekday)",
+                            (2, true) => b" (level for this bleeding state)",
+                            _ => b" (level for this bleeding state and period day)",
                         });
                     }
-                    self.pred_update(&mut st, q, d, ema, decay, false);
+                    self.pred_update(sid, &mut st, q, d, ema, decay, false);
                     st.act += ((res.unsigned_abs().min(1 << 40) as i64) * 16 - st.act) >> 3;
                 }
                 if !I::ENC {
@@ -1620,18 +2062,26 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
     fn wday(&self, d: usize) -> usize {
         ((self.m.start as usize + d) % 7).min(6)
     }
-    fn pred_cands(&self, st: &Pred, d: usize) -> [i64; 4] {
-        let cl = (at(&self.cls, d) as usize).min(3);
-        let wd = self.wday(d);
-        [
-            st.last << 8,
-            st.all,
-            if at(&st.cls_on, cl) { at(&st.cls, cl) } else { st.all },
-            if at(&st.wd_on, wd) { at(&st.wd, wd) } else { st.all },
-        ]
+    /// The two day keys of the level predictors: the cycle class and the weekday,
+    /// or for measured volume the bleeding state and (bleeding state, period day).
+    fn pkeys(&self, sid: Sid, d: usize) -> (usize, usize) {
+        if sid == Sid::Volume {
+            let b = (at(self.m.bleeding, d) as usize).min(7);
+            let ph = (at(&self.phase, d) as usize).min(3);
+            (b, b * 4 + ph)
+        } else {
+            ((at(&self.cls, d) as usize).min(3), self.wday(d))
+        }
     }
-    fn pred_choose(&self, st: &Pred, d: usize) -> (i64, usize) {
-        let c = self.pred_cands(st, d);
+    fn pred_cands(&self, sid: Sid, st: &Pred, d: usize) -> [i64; 4] {
+        let (k1, k2) = self.pkeys(sid, d);
+        let l1 = if at(&st.k1_on, k1) { at(&st.k1, k1) } else { st.all };
+        // volume's second key refines its first, so an unseen one falls back to it
+        let fb2 = if sid == Sid::Volume { l1 } else { st.all };
+        [st.last << 8, st.all, l1, if at(&st.k2_on, k2) { at(&st.k2, k2) } else { fb2 }]
+    }
+    fn pred_choose(&self, sid: Sid, st: &Pred, d: usize) -> (i64, usize) {
+        let c = self.pred_cands(sid, st, d);
         let mut best = 0usize;
         for i in 1..4 {
             if at(&st.err, i) < at(&st.err, best) {
@@ -1640,12 +2090,11 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
         }
         (at(&c, best), best)
     }
-    fn pred_update(&self, st: &mut Pred, q: i64, d: usize, ema: u32, decay: u32, first: bool) {
+    fn pred_update(&self, sid: Sid, st: &mut Pred, q: i64, d: usize, ema: u32, decay: u32, first: bool) {
         let qf = q << 8;
-        let cl = (at(&self.cls, d) as usize).min(3);
-        let wd = self.wday(d);
+        let (k1, k2) = self.pkeys(sid, d);
         if !first {
-            let c = self.pred_cands(st, d);
+            let c = self.pred_cands(sid, st, d);
             for i in 0..4 {
                 let e = at(&st.err, i);
                 put(&mut st.err, i, e - (e >> decay) + (qf - at(&c, i)).abs());
@@ -1653,19 +2102,19 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
         }
         st.last = q;
         st.all = if first { qf } else { st.all + ((qf - st.all) >> ema) };
-        if at(&st.cls_on, cl) {
-            let x = at(&st.cls, cl);
-            put(&mut st.cls, cl, x + ((qf - x) >> ema));
+        if at(&st.k1_on, k1) {
+            let x = at(&st.k1, k1);
+            put(&mut st.k1, k1, x + ((qf - x) >> ema));
         } else {
-            put(&mut st.cls, cl, qf);
-            put(&mut st.cls_on, cl, true);
+            put(&mut st.k1, k1, qf);
+            put(&mut st.k1_on, k1, true);
         }
-        if at(&st.wd_on, wd) {
-            let x = at(&st.wd, wd);
-            put(&mut st.wd, wd, x + ((qf - x) >> ema));
+        if at(&st.k2_on, k2) {
+            let x = at(&st.k2, k2);
+            put(&mut st.k2, k2, x + ((qf - x) >> ema));
         } else {
-            put(&mut st.wd, wd, qf);
-            put(&mut st.wd_on, wd, true);
+            put(&mut st.k2, k2, qf);
+            put(&mut st.k2_on, k2, true);
         }
     }
 
@@ -1710,6 +2159,32 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
         }
         self.te(false);
         self.num_series(Sid::Bbt, C_BBT, false)
+    }
+
+    /// Wearable nightly temperature: kind and unit, then a numeric series (FORMAT.md 4.8).
+    fn skin_temp(&mut self) -> R<()> {
+        let n = self.days();
+        let mut used = I::ENC && self.m.st_on && (0..n).any(|d| at(self.m.st, d) != STNONE);
+        self.used_flag(C_SKINTEMP, &mut used)?;
+        if !used {
+            return Ok(());
+        }
+        self.tb(C_SKINTEMP, -1);
+        let mut absolute = self.m.st_kind == 1;
+        self.cx.flag(&mut absolute)?;
+        let mut f = self.m.st_unit == 1;
+        self.cx.flag(&mut f)?;
+        if !I::ENC {
+            self.m.st_on = true;
+            self.m.st_kind = absolute as u8;
+            self.m.st_unit = f as u8;
+        }
+        if T::ON {
+            self.desc.s(if absolute { b"skin temperature: absolute, unit " as &[u8] } else { b"skin temperature: deviation from baseline, unit " });
+            self.desc.s(if f { b"[degF]" as &[u8] } else { b"Cel" });
+        }
+        self.te(false);
+        self.num_series(Sid::SkinTemp, C_SKINTEMP, false)
     }
 
     /* ---------------- 4.9 sets ---------------- */
@@ -1984,7 +2459,7 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
     fn customs(&mut self) -> R<()> {
         self.tb(C_CUSTOM, -1);
         let mut n = self.m.ncustom as u64;
-        self.ui(IC_CUSTOM_COUNT, 6, &mut n)?;
+        self.count(IC_CUSTOM_COUNT, 6, &mut n)?;
         if n as usize > MAX_CUSTOM {
             return Err(malformed("more than 32 custom series"));
         }

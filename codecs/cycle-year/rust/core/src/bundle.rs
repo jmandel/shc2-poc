@@ -11,8 +11,6 @@ use crate::model::*;
 use crate::util::*;
 use crate::vocab;
 
-pub const MAX_BUNDLE: usize = 4 * 1024 * 1024;
-
 /* ---- fixed fragments: the resource shapes of MAPPING.md section 1 ---- */
 const BUNDLE_OPEN: &[u8] = b"{\"resourceType\":\"Bundle\",\"type\":\"collection\",\"entry\":[";
 const BUNDLE_CLOSE: &[u8] = b"]}";
@@ -39,6 +37,9 @@ const V_QTY: &[u8] = b"\",\"valueQuantity\":{\"value\":";
 const Q_UNIT: &[u8] = b",\"unit\":\"";
 const Q_SYS: &[u8] = b"\",\"system\":\"http://unitsofmeasure.org\",\"code\":\"";
 const Q_END: &[u8] = b"\"}";
+const DEVICE_REF: &[u8] = b",\"device\":{\"reference\":\"resource:1\"}";
+const CONDITION_HEAD: &[u8] = b"Condition\"";
+const ASSERTER: &[u8] = b",\"asserter\":{\"reference\":\"resource:0\"}";
 
 pub struct Sink {
     pub out: &'static mut [u8],
@@ -81,7 +82,7 @@ fn esc_buf(b: &mut Buf, s: &[u8]) {
 pub struct Cache {
     st: Strings,
     cc: &'static mut [u64],
-    obs: [Sref; 18],
+    obs: [Sref; 22],
 }
 fn pack(r: Sref) -> u64 {
     ((r.at as u64) << 32) | r.len as u64
@@ -131,7 +132,7 @@ fn render_cc(b: &mut Buf, cs: &Concepts, sys_prefix: &[u8], g: u32, fixed: Optio
 }
 impl Cache {
     pub fn new<M: Mem>(m: &mut M, cs: &Concepts) -> R<Cache> {
-        let mut c = Cache { st: Strings::new(), cc: alloc(m, cs.n.max(1))?, obs: [Sref::default(); 18] };
+        let mut c = Cache { st: Strings::new(), cc: alloc(m, cs.n.max(1))?, obs: [Sref::default(); 22] };
         let mut tmp = Buf::new(m, 8192)?;
         // the system prefix of each system, rendered once
         let nsys = vocab::WELL_KNOWN.len() + cs.nsys;
@@ -206,6 +207,8 @@ struct Rd<'a> {
     s: &'a mut Sink,
     k: Counter,
     date: [u8; 10],
+    /// every Observation references the source Device
+    dev: bool,
 }
 impl<'a> Rd<'a> {
     /// `[,]{"fullUrl":"resource:N","resource":{"resourceType":"` + head
@@ -232,14 +235,21 @@ impl<'a> Rd<'a> {
         self.s.s(EFF_DT);
         self.date();
     }
+    /// The end of an Observation: its device reference, if the card has a source.
+    fn obs_end(&mut self) {
+        if self.dev {
+            self.s.s(DEVICE_REF);
+        }
+        self.s.s(ENTRY_CLOSE);
+    }
     fn v_bool(&mut self, b: bool) {
         self.s.s(if b { V_TRUE } else { V_FALSE });
-        self.s.s(ENTRY_CLOSE);
+        self.obs_end();
     }
     fn v_cc(&mut self, cc: &[u8]) {
         self.s.s(V_CC);
         self.s.s(cc);
-        self.s.s(ENTRY_CLOSE);
+        self.obs_end();
     }
     fn v_qty(&mut self, v: i64, scale: u32, unit: &[u8]) {
         self.s.s(V_QTY);
@@ -255,7 +265,7 @@ impl<'a> Rd<'a> {
         self.s.s(Q_SYS);
         self.s.esc(unit);
         self.s.s(Q_END);
-        self.s.s(ENTRY_CLOSE);
+        self.obs_end();
     }
 }
 
@@ -274,7 +284,7 @@ fn date_of(start: u32, d: usize) -> [u8; 10] {
 pub fn render(m: &Model, cs: &Concepts, cache: &Cache, s: &mut Sink) -> usize {
     let n = (m.days as usize).clamp(1, MAXD);
     s.s(BUNDLE_OPEN);
-    let mut r = Rd { s, k: Counter { d: [b'0'; 8], n: 1, first: true }, date: date_of(m.start, 0) };
+    let mut r = Rd { s, k: Counter { d: [b'0'; 8], n: 1, first: true }, date: date_of(m.start, 0), dev: m.src_on };
     // resource:0, the Patient
     let p = &m.patient;
     if !p.on {
@@ -310,7 +320,19 @@ pub fn render(m: &Model, cs: &Concepts, cache: &Cache, s: &mut Sink) -> usize {
         }
     }
     r.s.s(ENTRY_CLOSE);
-    // resource:1, the tracking window
+    // resource:1, the source application's Device
+    if m.src_on {
+        r.open(b"Device\",\"deviceName\":[{\"name\":\"");
+        r.s.esc(cs.st.get(m.src_name));
+        r.s.s(b"\",\"type\":\"user-friendly-name\"}]");
+        if let Some(v) = m.src_ver {
+            r.s.s(b",\"version\":[{\"value\":\"");
+            r.s.esc(cs.st.get(v));
+            r.s.s(b"\"}]");
+        }
+        r.s.s(ENTRY_CLOSE);
+    }
+    // the tracking window
     r.open(OBS_HEAD);
     r.s.s(cache.obs(vocab::O_WINDOW));
     r.s.s(SUBJECT);
@@ -319,13 +341,82 @@ pub fn render(m: &Model, cs: &Concepts, cache: &Cache, s: &mut Sink) -> usize {
     r.s.s(PERIOD_END);
     r.s.s(&date_of(m.start, n - 1));
     r.s.s(b"\"}");
-    r.s.s(ENTRY_CLOSE);
+    r.obs_end();
+    // reported conditions
+    let mut t = [0u8; 10];
+    for i in 0..m.cond.n {
+        r.open(CONDITION_HEAD);
+        let st = m.cond_status.get(i) as usize;
+        if st > 0 {
+            r.s.s(b",\"clinicalStatus\":{\"coding\":[{\"system\":\"");
+            r.s.s(vocab::CONDITION_CLINICAL);
+            r.s.s(b"\",\"code\":\"");
+            r.s.s(at(&vocab::CONDITION_STATUS, st - 1));
+            r.s.s(b"\"}]}");
+        }
+        r.s.s(b",\"code\":");
+        r.s.s(cache.cc(m.cond.get(i)));
+        r.s.s(SUBJECT);
+        let k = m.cond_onset.get(i);
+        if k != 0 {
+            let l = pdate_text(k, &mut t);
+            r.s.s(b",\"onsetDateTime\":\"");
+            r.s.s(t.get(..l).unwrap_or(&[]));
+            r.s.s(b"\"");
+        }
+        r.s.s(ASSERTER);
+        r.s.s(ENTRY_CLOSE);
+    }
+    // logging-completeness statements
+    for i in 0..m.cov_series.n {
+        r.open(OBS_HEAD);
+        r.s.s(cache.obs(vocab::O_COVERAGE));
+        r.s.s(SUBJECT);
+        r.s.s(EFF_PERIOD);
+        r.s.s(&date_of(m.start, m.cov_start.get(i) as usize));
+        r.s.s(PERIOD_END);
+        r.s.s(&date_of(m.start, m.cov_end.get(i) as usize));
+        r.s.s(b"\"},\"valueCodeableConcept\":");
+        r.s.s(cache.cc(at(&cs.covval_g, m.cov_status.get(i) as usize)));
+        if r.dev {
+            r.s.s(DEVICE_REF);
+        }
+        r.s.s(b",\"component\":[{\"code\":");
+        r.s.s(cache.cc(cs.covcomp_g));
+        r.s.s(b",\"valueCodeableConcept\":");
+        let sr = m.cov_series.get(i);
+        let g = if sr & ESC != 0 {
+            sr & !ESC
+        } else if sr as usize == vocab::COV_SKINTEMP && m.st_on && m.st_kind == 1 {
+            at(&cs.obs_g, vocab::O_SKIN_ABS)
+        } else {
+            at(&cs.cov_g, sr as usize)
+        };
+        r.s.s(cache.cc(g));
+        r.s.s(b"}]");
+        r.s.s(ENTRY_CLOSE);
+    }
+    // procedures before the window, then everything dated inside it
+    let sk = day_key(m.start as i64);
+    let mut pi = 0usize;
+    while pi < m.npr && at(m.pr_date, pi) < sk {
+        let l = pdate_text(at(m.pr_date, pi), &mut t);
+        r.open(PROC_HEAD);
+        r.s.s(cache.cc(at(m.pr_code, pi)));
+        r.s.s(SUBJECT);
+        r.s.s(PERF_DT);
+        r.s.s(t.get(..l).unwrap_or(&[]));
+        r.s.s(b"\"");
+        r.s.s(ENTRY_CLOSE);
+        pi += 1;
+    }
 
-    let (mut pi, mut ii) = (0usize, 0usize);
+    let (mut ii, mut ai) = (0usize, 0usize);
     for d in 0..n {
         r.date = date_of(m.start, d);
+        let dk = day_key(m.start as i64 + d as i64);
         // rank 1: procedures
-        while pi < m.npr && at(m.pr_day, pi) as usize == d {
+        while pi < m.npr && at(m.pr_date, pi) == dk {
             r.open(PROC_HEAD);
             r.s.s(cache.cc(at(m.pr_code, pi)));
             r.s.s(SUBJECT);
@@ -346,10 +437,26 @@ pub fn render(m: &Model, cs: &Concepts, cache: &Cache, s: &mut Sink) -> usize {
             r.s.s(&date_of(m.start, at(m.iv_end, ii) as usize));
             r.s.s(b"\"},\"valueCodeableConcept\":");
             r.s.s(cache.cc(at(m.iv_val, ii)));
-            r.s.s(ENTRY_CLOSE);
+            r.obs_end();
             ii += 1;
         }
-        // ranks 3, 4: bleeding and flow
+        // rank 3: screening answers
+        while ai < m.ans_q.n && m.ans_day.get(ai) as usize == d {
+            let q = m.ans_q.get(ai) as usize;
+            let v = m.ans_val.get(ai);
+            r.day_obs(cache.cc(at(&cs.q_g, q)));
+            let qq = vocab::QUESTIONS.get(q).unwrap_or(&vocab::QUESTIONS[0]);
+            if qq.answers.is_empty() {
+                r.v_qty(v as i64, 0, qq.unit);
+            } else if v & ESC != 0 {
+                r.v_cc(cache.cc(v & !ESC));
+            } else {
+                let g = cs.ans_g.get(q).map(|row| at(row, (v as usize).max(1) - 1)).unwrap_or(0);
+                r.v_cc(cache.cc(g));
+            }
+            ai += 1;
+        }
+        // ranks 4, 5: bleeding and flow
         let b = at(m.bleeding, d) as usize;
         if b != 0 {
             r.day_obs(cache.obs(vocab::O_BLEEDING));
@@ -359,18 +466,24 @@ pub fn render(m: &Model, cs: &Concepts, cache: &Cache, s: &mut Sink) -> usize {
                 r.v_cc(cache.cc(at(&cs.flow_g, f)));
             }
         }
-        // rank 5: pain
+        // rank 6: measured volume
+        let vo = at(m.volume, d);
+        if vo != NONE16 {
+            r.day_obs(cache.obs(vocab::O_VOLUME));
+            r.v_qty(vo as i64, 0, b"mL");
+        }
+        // rank 7: pain
         let pn = at(m.pain, d);
         if pn != 0 {
             r.day_obs(cache.obs(vocab::O_PAIN));
             r.v_qty(pn as i64 - 1, 0, b"{score}");
         }
-        // rank 6: symptoms
+        // rank 8: symptoms
         for &g in m.day_items(&m.symptoms, d) {
             r.day_obs(cache.obs(vocab::O_SYMPTOM));
             r.v_cc(cache.cc(g));
         }
-        // rank 7: BBT
+        // rank 9: BBT
         let t = at(m.bbt, d);
         if m.bbt_on && t != 0 {
             r.open(OBS_BBT_HEAD);
@@ -396,7 +509,13 @@ pub fn render(m: &Model, cs: &Concepts, cache: &Cache, s: &mut Sink) -> usize {
             }
             r.v_qty(t as i64, 2, if m.bbt_unit == 0 { b"Cel" } else { b"[degF]" });
         }
-        // ranks 8-14: coded series
+        // rank 10: skin temperature
+        let sv = at(m.st, d);
+        if m.st_on && sv != STNONE {
+            r.day_obs(cache.obs(if m.st_kind == 1 { vocab::O_SKIN_ABS } else { vocab::O_SKIN_DEV }));
+            r.v_qty(sv as i64, 2, if m.st_unit == 0 { b"Cel" } else { b"[degF]" });
+        }
+        // ranks 11-17: coded series
         for (si, series) in m.coded.iter().enumerate() {
             let v = at(series, d);
             if v == 0 {
@@ -406,19 +525,19 @@ pub fn render(m: &Model, cs: &Concepts, cache: &Cache, s: &mut Sink) -> usize {
             r.day_obs(cache.obs(vocab::O_CODED0 + si));
             r.v_cc(cache.cc(g));
         }
-        // rank 15: sleep
+        // rank 18: sleep
         let sl = at(m.sleep, d);
         if sl != NONE16 {
             r.day_obs(cache.obs(vocab::O_SLEEP));
             r.v_qty(sl as i64, 0, b"min");
         }
-        // rank 16: pill
+        // rank 19: pill
         let pl = at(m.pill, d);
         if pl != 0 {
             r.day_obs(cache.obs(vocab::O_PILL));
             r.v_bool(pl == 1);
         }
-        // rank 17: medications
+        // rank 20: medications
         for &x in m.day_items(&m.meds, d) {
             r.open(if x & MISSED != 0 { MED_MISSED_HEAD } else { MED_TAKEN_HEAD });
             r.s.s(cache.cc(x & !MISSED));
@@ -428,7 +547,7 @@ pub fn render(m: &Model, cs: &Concepts, cache: &Cache, s: &mut Sink) -> usize {
             r.s.s(b"\"");
             r.s.s(ENTRY_CLOSE);
         }
-        // rank 18: custom series
+        // rank 21: custom series
         for cu in m.custom.iter().take(m.ncustom) {
             match cu.shape {
                 SH_BOOL => {

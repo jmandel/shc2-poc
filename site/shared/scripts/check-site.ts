@@ -16,7 +16,9 @@
  * 5. "Open the FHIR Bundle (JSON)" and "Download" give exactly the Bundle on the page, in the
  *    viewer (sample and card), the lab and the explainer, also when the new tab is blocked.
  * 6. The developer example runs and makes the same card as the codec does here.
- * 7. The link form (shc2:/b/…): it opens the same record as the digits, from the root and pasted;
+ * 7. The calendar import: the sample calendar with its statements makes the card the codec makes
+ *    here from importIcs, and the viewer opens it with the completeness statements.
+ * 8. The link form (shc2:/b/…): it opens the same record as the digits, from the root and pasted;
  *    "Copy link" copies exactly that link in the viewer and the lab; malformed link text says why.
  * Fails fast: 30 s per page, 15 min overall.
  */
@@ -92,6 +94,15 @@ for (const f of htmlFiles) {
 check(`links in the built pages (${linkCount} links, ${htmlFiles.length} pages)`, linkProblems.length === 0, linkProblems.slice(0, 12).join("; "));
 check("the CodeSystem is at CodeSystem/cycle-year and CodeSystem/cycle-year.json", existsSync(join(dist, "CodeSystem/cycle-year")) && readFileSync(join(dist, "CodeSystem/cycle-year"), "utf8") === readFileSync(join(dist, "CodeSystem/cycle-year.json"), "utf8"));
 const registry = JSON.parse(readFileSync(join(dist, "registry.json"), "utf8"));
+{
+  const schemaText = readFileSync(join(import.meta.dir, "../../../codecs/cycle-year/model.schema.json"), "utf8");
+  const id = JSON.parse(schemaText).$id as string;
+  const served = join(dist, id.replace("https://joshuamandel.com/shc2-poc/", ""));
+  let parses = false;
+  try { parses = JSON.parse(readFileSync(served, "utf8")).$id === id; } catch { /* reported below */ }
+  check("the input-model schema is published at its $id path and parses", parses, served.replace(dist, ""));
+  check("model.d.ts is published, with a text copy", existsSync(join(dist, "codecs/cycle-year/model.d.ts")) && existsSync(join(dist, "codecs/cycle-year/model.d.ts.txt")));
+}
 check("registry.json lists each module by id and by hash", registry.codecs.every((c: any) => existsSync(join(dist, c.module)) && existsSync(join(dist, c.moduleBySha256))));
 
 /* ---------------- 2. every page at every size ---------------- */
@@ -107,7 +118,7 @@ const cards = new Map(SAMPLES.map((s) => {
 
 const READY = `(document.body.dataset.ready || document.querySelector('#summary, .error, #samples, [role=alert]') || !document.querySelector('#app') || (document.querySelector('#app') && !/Loading/.test(document.querySelector('#app').textContent) && document.querySelector('#app').textContent.length > 50))`;
 const pages = [
-  "", "view/", "view/#sample=copper-iud", `view/#shc2:/${cards.get("minimal")!.digits}`, "lab/", "explain/", "scan-test/",
+  "", "view/", ...SAMPLES.map((x) => `view/#sample=${x.name}`), `view/#shc2:/${cards.get("minimal")!.digits}`, "import/", "import/#sample", "lab/", "explain/", "scan-test/",
   "developers/", "developers/example/",
   ...htmlFiles.filter((f) => /^(reference|codecs)\//.test(f)).map((f) => f.replace(/index\.html$/, "")),
 ];
@@ -161,7 +172,8 @@ for (const [label, frag] of [["sample", "#sample=copper-iud"], ["card", `#shc2:/
 }
 
 /* ---------------- 4. the viewer's QR scans to a link that opens the record ---------------- */
-const recordText = async () => (await p.ev<string>("document.querySelector('.rec').innerText")).replace(/Source:.*\n/g, "").slice(0, 4000);
+// the record itself: everything in .rec but the card section, sample list and open form after it
+const recordText = async () => (await p.ev<string>("[...document.querySelector('.rec').children].filter((c) => !c.classList.contains('after')).map((c) => c.innerText).join('\\n')")).replace(/Source:.*\n/g, "").slice(0, 4000);
 for (const name of ["minimal", "copper-iud"]) {
   await p.goto("about:blank");
   await p.goto(`${base}view/#sample=${name}`, "!!document.querySelector('#card .qr svg')", 30000);
@@ -233,7 +245,65 @@ await jsonActions("explainer, copper-iud", `${base}explain/#p=copper-iud`, "docu
   check("developer example runs and makes the codec's card", !!ex && ex.digits === digits && ex.entries === entries && ex.firstEntry === "Patient" && !p.logs.length, JSON.stringify(ex)?.slice(0, 120) + " " + p.logs.join(" "));
 }
 
-/* ---------------- 7. the link form ---------------- */
+/* ---------------- 6b. each example model, served, encodes to the card the site shows ---------------- */
+{
+  const bad: string[] = [];
+  for (const sname of SAMPLES.map((x) => x.name)) {
+    const text = await p.ev<string>(`fetch(${JSON.stringify(`${base}codecs/cycle-year/examples/${sname}.model.json`)}).then(r => r.ok ? r.text() : "")`).catch(() => "");
+    const e = text ? encodeModel(codec, text) : null;
+    const digits = e && e.status === 0 ? bytesToDigits(pack({ codec: { id: 1 }, input: e.bytes })) : "";
+    const shown = await p.ev<string>(`fetch(${JSON.stringify(`${base}codecs/cycle-year/examples/${sname}.card.txt`)}).then(r => r.ok ? r.text() : "")`);
+    if (!digits || digits !== cards.get(sname)!.digits || shown.trim() !== `shc2:/${digits}`) bad.push(sname);
+  }
+  check("every example model is served and encodes to the card the site shows", bad.length === 0, bad.join(", "));
+}
+
+/* ---------------- 6c. the explainer's byte map ---------------- */
+{
+  await p.viewport(390, 16);
+  p.logs.length = 0;
+  await p.goto("about:blank");
+  await p.goto(`${base}explain/#p=copper-iud`, "document.body.dataset.ready", 30000);
+  const e = encodeModel(codec, JSON.stringify(normalize(SAMPLES.find((x) => x.name === "copper-iud")!.model)));
+  const cells = await p.ev<number>("document.querySelectorAll('#bm-map .bm-b').length");
+  await p.ev("document.querySelector('#bm-map .bm-b[data-o=\"0\"]').focus()");
+  for (let k = 0; k < 5; k++) await p.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 }).then(() => p.send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 }));
+  const read = await p.ev<string>("document.getElementById('bm-read').textContent");
+  await p.ev("document.activeElement.click()");
+  const panelText = await p.ev<string>("document.getElementById('bm-panel').hidden ? '' : document.getElementById('bm-panel').textContent");
+  await p.ev("document.querySelector('.bm-key[data-cat=\"bleeding\"]').click()");
+  const linked = await p.ev<boolean>("document.getElementById('bm-map').classList.contains('hl') && document.querySelector('details.cat[data-cat=\"bleeding\"]').classList.contains('sel')");
+  check("explain: the byte map has a cell per byte; arrow keys move, Enter pins the symbols, a category links both ways",
+    cells === pack({ codec: { id: 1 }, input: e.bytes }).length && read.startsWith("Byte 5:") && panelText.startsWith("Byte 5") && linked && !p.logs.length, `${cells} cells; "${read.slice(0, 40)}"; panel ${panelText.length} chars; linked ${linked} ${p.logs.join(" ")}`);
+}
+
+/* ---------------- 7. the calendar import ---------------- */
+{
+  const { importIcs } = await import("../../../codecs/cycle-year/import-ics.ts");
+  const { CALENDAR_YEAR_ICS } = await import("../../../codecs/cycle-year/calendar-sample.ts");
+  const { model } = importIcs(CALENDAR_YEAR_ICS, { window: { start: "2026-01-01", days: 365 } });
+  model.coverage = [
+    { series: "bleeding", start: 0, end: 161, status: "complete" }, { series: "bleeding", start: 162, end: 238, status: "incomplete" },
+    { series: "bleeding", start: 239, end: 364, status: "complete" },
+  ];
+  const e = encodeModel(codec, JSON.stringify(model));
+  const expected = e.status === 0 ? bytesToDigits(pack({ codec: { id: 1 }, input: e.bytes })) : `(refused: ${e.text})`;
+  await p.viewport(390, 16);
+  p.logs.length = 0;
+  await p.goto("about:blank");
+  await p.goto(`${base}import/#sample`, "document.querySelector('#make')", 30000);
+  await p.ev("document.getElementById('make').click()");
+  await p.waitFor("document.getElementById('open')", 20000).catch(() => {});
+  const href = await p.ev<string>("document.getElementById('open')?.getAttribute('href') ?? ''");
+  check("import: the sample calendar with its statements makes the codec's card", href === `../view/#shc2:/${expected}` && !p.logs.length, `${href.slice(0, 60)}… ${p.logs.join(" ")}`);
+  if (shots) await p.shot(`${out}/import-result-390.png`, { full: true });
+  await p.ev("document.getElementById('open').click()");
+  await p.waitFor("location.pathname.endsWith('/view/') && !!document.querySelector('#summary')", 30000).catch(() => {});
+  const t = await p.ev<string>("document.querySelector('#summary')?.innerText ?? ''");
+  check("import: the viewer opens the record with its logging statements", /bleeding complete Jan 1 – Jun 11, 2026/.test(t) && /incomplete/.test(t), t.slice(0, 160));
+}
+
+/* ---------------- 8. the link form ---------------- */
 {
   await p.viewport(390, 16);
   const bytes = digitsToBytes(cards.get("copper-iud")!.digits);
@@ -267,6 +337,15 @@ await jsonActions("explainer, copper-iud", `${base}explain/#p=copper-iud`, "docu
     try { back = cardBytesFromText(copied); } catch { /* reported below */ }
     check(`${label}: Copy link copies the card's link, which reads back to the same card`, copied === link && shown === link && back.length === bytes.length && back.every((b, i) => b === bytes[i]), copied.slice(0, 80));
   }
+  // a card cut short fails its check: the digits without their last 3, and the link form without its last 2 characters
+  for (const [label, frag] of [["digits less 3", `#shc2:/${cards.get("copper-iud")!.digits.slice(0, -3)}`], ["link form less 2 characters", link.slice(link.indexOf("#"), -2)]] as const) {
+    await p.goto("about:blank");
+    await p.goto(`${base}view/${frag}`);
+    await p.waitFor("!!document.querySelector('[role=alert]') || !!document.querySelector('#summary')", 15000).catch(() => {});
+    const alert = await p.ev<string>("document.querySelector('[role=alert]')?.textContent ?? ''");
+    const record = await p.ev<boolean>("!!document.querySelector('#summary')");
+    check(`a card cut short (${label}) is refused with the plain message and no record`, /incomplete or was changed on the way/.test(alert) && !record, alert.slice(0, 120));
+  }
   // malformed link text
   await p.goto("about:blank");
   await p.goto(`${base}view/#shc2:/b/AAAA$$$`);
@@ -274,6 +353,44 @@ await jsonActions("explainer, copper-iud", `${base}explain/#p=copper-iud`, "docu
   const msg = await p.ev<string>("document.querySelector('[role=alert]')?.textContent ?? ''");
   check("malformed link text says plainly what is wrong", /only letters, digits/.test(msg), msg.slice(0, 120));
   if (shots) { await p.goto("about:blank"); await p.goto(`${base}view/#sample=copper-iud`, "!!document.querySelector('#copy-link')", 30000); await p.ev("document.querySelector('#card').scrollIntoView()"); await p.shot(`${out}/viewer-copy-link-390.png`, {}); }
+}
+
+/* ---------------- 9. the day panel, used: pin a day and step 60 days across a cycle boundary ---------------- */
+for (const [w, f] of sizes) {
+  for (const name of ["power-tracker", "near-empty", "wellness-diary"]) {
+    await p.viewport(w, f);
+    p.logs.length = 0;
+    await p.goto("about:blank");
+    await p.goto(`${base}view/#sample=${name}`, "!!document.querySelector('#summary') && !!document.querySelector('#day .dp-body')", 30000);
+    await Bun.sleep(300);
+    // a start 30 days before the end of the first complete cycle (or day 100 when there is none)
+    const day0 = await p.ev<number>(`(() => { const rows = [...document.querySelectorAll('ol.cycles .strip')]; const first = rows[0]?.querySelector('[data-i]'); const second = rows[1]?.querySelector('[data-i]'); if (first && second) return Math.max(0, +second.dataset.i - 30); return 100; })()`);
+    await p.ev(`document.querySelector('.cal [data-i="${day0}"]').click()`);
+    await Bun.sleep(150);
+    const state = () => p.ev<{ box: string; y: number; cellOk: boolean; title: string }>(`(() => {
+      const panel = document.getElementById('day'); const b = panel.getBoundingClientRect();
+      const cell = document.querySelector('.cal .sel-day'); const c = cell ? cell.getBoundingClientRect() : null;
+      const fixed = getComputedStyle(panel).position === 'fixed';
+      const limit = fixed ? b.top : innerHeight;
+      const cellOk = !!c && c.top >= 0 && c.bottom <= limit + 0.5 && (fixed || c.right <= b.left + 0.5);
+      return { box: [b.left, b.top, b.width, b.height].map(Math.round).join(','), y: Math.round(scrollY), cellOk, title: document.getElementById('dp-title')?.textContent ?? '' };
+    })()`);
+    const first = await state();
+    let stable = true, visible = first.cellOk, steps = 0;
+    const titles = new Set<string>();
+    for (let k = 0; k < 60; k++) {
+      await p.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+      await p.send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+      const s2 = await state();
+      if (s2.box !== first.box || s2.y !== first.y) stable = false;
+      if (!s2.cellOk) visible = false;
+      titles.add(s2.title);
+      steps++;
+      if (k === 30 && shots) await p.shot(`${out}/daypanel-${name}-${w}-${f}.png`, { viewport: true });
+    }
+    check(`day panel: ${name} at ${w}px/${f}px keeps its box and the page still over 60 steps, the day stays visible`, stable && visible && titles.size === 60 && !p.logs.length,
+      `box ${first.box}, scroll ${first.y}, stable ${stable}, visible ${visible}, ${titles.size} distinct days ${p.logs.join(" ")}`);
+  }
 }
 
 clearTimeout(overall);

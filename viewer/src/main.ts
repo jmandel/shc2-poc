@@ -5,11 +5,11 @@ import { bindFhirJson, fhirJsonActions } from "../../site/shared/fhir-json.ts";
 import { encodeQr, qrToSvg } from "../../src/qr.ts";
 import { bytesToDigits, digitsToBytes, SCHEME, toLinkText } from "../../src/transport.ts";
 import { bindCopyLink, copyLinkHtml } from "../../site/shared/copy-link.ts";
-import { dayDetail, esc, renderRecord, type Chart } from "./render.ts";
+import { esc, renderRecord, type Chart } from "./render.ts";
+import { attachDayPanel, detachDayPanel, endPreview, isPinned, pin, preview, remark, stepKey, unpin } from "./daypanel.ts";
 import { transformBundle, type ViewModel } from "./transform.ts";
 
 const app = document.getElementById("app")!;
-const panel = document.getElementById("day")!;
 let current: { vm: ViewModel; a: Analysis; charts: Chart[] } | null = null;
 
 const count = new Intl.NumberFormat("en-US");
@@ -46,7 +46,8 @@ function openForm(): string {
   return `<section id="open"><h2>Open a Bundle</h2>
 <p>Paste a FHIR Bundle (JSON) or a card's link or <code>${SCHEME}</code> text, or drop a .json file anywhere on this page. It is read in this browser only.</p>
 <textarea id="paste" rows="5" spellcheck="false" aria-label="Bundle JSON, or a card's link"></textarea>
-<p class="actions"><button type="button" id="show">Show</button></p></section>`;
+<p class="actions"><button type="button" id="show">Show</button></p>
+<p>Keep your periods in a calendar? <a href="../import/">Import a calendar file (.ics)</a>.</p></section>`;
 }
 
 function landing(): string {
@@ -59,7 +60,7 @@ function landing(): string {
 <p>It opens a record from a scanned QR code (the part of the link after <code>#${SCHEME}</code>), from one of the synthetic samples below, or from a Bundle you paste. Everything is decoded and drawn in this browser.</p></div>
 <section id="samples"><h2>Synthetic sample records</h2>
 <div class="tablewrap"><table><thead><tr><th>Record</th><th>What it is</th><th class="n">Card, bytes</th><th class="n">FHIR JSON, bytes</th></tr></thead><tbody>${rows}</tbody></table></div>
-<p class="note">Each record page shows the record as a QR code and can reopen it from that code.</p></section>${openForm()}`;
+<p class="note">Each record page shows the record as a QR code and can reopen it from that code. Each record's input model, card and FHIR Bundle are also published as <a href="../reference/#sample-files">sample files</a>.</p></section>${openForm()}`;
 }
 
 function drawCharts() {
@@ -74,6 +75,7 @@ function drawCharts() {
     el.dataset.w = String(w);
     el.innerHTML = c.draw(w, fontPx);
   }
+  remark();
 }
 
 function showError(msg: string, heading = "") {
@@ -81,7 +83,8 @@ function showError(msg: string, heading = "") {
 }
 
 async function show(source: Source) {
-  panel.hidden = true;
+  detachDayPanel();
+  document.body.classList.remove("has-day");
   let bundle: any;
   try {
     bundle = await loadBundle(source);
@@ -109,12 +112,17 @@ async function show(source: Source) {
     const text = lastText;
     const bytes = new TextEncoder().encode(text).length;
     const json = fhirJsonActions("fhir-json", vm.entryCount, bytes);
-    app.innerHTML = `<div class="vw"><div class="rec">${html.replace("</header>", json + "</header>")}</div>` +
-      `<div class="side">${card}${sampleNav(source.kind === "sample" ? source.name : undefined)}${openForm()}</div></div>`;
+    // The record is the main column; the day panel docks beside it (a sheet on narrow screens); the
+    // card, the other records and the paste box follow the record.
+    app.innerHTML = `<div class="vw"><div class="rec">${html.replace("</header>", json + "</header>")}` +
+      `<div class="after">${card}${sampleNav(source.kind === "sample" ? source.name : undefined)}${openForm()}</div></div>` +
+      `<aside id="day" class="daypanel" aria-label="One day" hidden></aside></div>`;
+    document.body.classList.add("has-day");
     bindCopyLink(app, "copy-link");
     bindFhirJson(app, "fhir-json", text, `cycle-year-${source.kind === "sample" ? source.name : source.kind === "shc2" ? "card" : "pasted"}.fhir.json`);
     window.scrollTo(0, 0);
     drawCharts();
+    attachDayPanel(vm, a);
   } catch (e) {
     current = null;
     console.error(e);
@@ -129,7 +137,13 @@ window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer
 document.addEventListener("toggle", () => drawCharts(), true);
 document.addEventListener("click", (ev) => {
   const t = ev.target as Element;
-  if (t.closest("[data-close]")) { panel.hidden = true; return; }
+  const dp = t.closest<HTMLElement>("[data-dp]");
+  if (dp) {
+    const k = dp.dataset.dp;
+    if (k === "close") unpin();
+    else { const n = stepKey(k === "prev" ? "ArrowLeft" : "ArrowRight"); if (n != null) pin(n); }
+    return;
+  }
   if (t.closest("#show")) {
     const text = (document.getElementById("paste") as HTMLTextAreaElement).value.trim();
     const at = text.indexOf(SCHEME);
@@ -138,13 +152,29 @@ document.addEventListener("click", (ev) => {
     show({ kind: "json", text });
     return;
   }
-  const hit = t.closest("[data-i]");
-  if (hit && current && !hit.closest("#day")) {
-    panel.innerHTML = dayDetail(current.vm, current.a, +hit.getAttribute("data-i")!);
-    panel.hidden = false;
-  }
+  const hit = t.closest<HTMLElement>("[data-i]");
+  if (hit && current && !hit.closest("#day")) pin(+hit.getAttribute("data-i")!, hit);
 });
-document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") panel.hidden = true; });
+// Hover previews a day on devices with a pointer that hovers.
+const canHover = matchMedia("(hover: hover)").matches;
+document.addEventListener("mouseover", (ev) => {
+  if (!canHover || !current) return;
+  const t = ev.target as Element;
+  if (t.closest("#day")) return;
+  const hit = t.closest<HTMLElement>("[data-i]");
+  if (hit) preview(+hit.getAttribute("data-i")!);
+  else endPreview();
+});
+document.addEventListener("keydown", (ev) => {
+  if (!current) return;
+  const t = ev.target as HTMLElement;
+  const onCell = !!t.closest?.("[data-i]") && !t.closest("#day");
+  if (ev.key === "Escape" && isPinned()) { ev.preventDefault(); unpin(); return; }
+  if ((ev.key === "Enter" || ev.key === " ") && onCell) { ev.preventDefault(); pin(+t.closest<HTMLElement>("[data-i]")!.getAttribute("data-i")!, t); return; }
+  if (!isPinned() || (!onCell && !t.closest("#day"))) return;
+  const n = stepKey(ev.key);
+  if (n != null) { ev.preventDefault(); pin(n, onCell ? t : null); }
+});
 document.addEventListener("dragover", (ev) => ev.preventDefault());
 document.addEventListener("drop", async (ev) => {
   ev.preventDefault();

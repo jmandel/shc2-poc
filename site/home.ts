@@ -9,8 +9,8 @@ import { SAMPLES } from "../codecs/cycle-year/sample.ts";
 import { normalize } from "../codecs/cycle-year/model.ts";
 import { stringify, toBundle } from "../codecs/cycle-year/to-bundle.ts";
 import { decodeCard, encodeModel, load, MODULE } from "../codecs/cycle-year/codec-host.ts";
-import { pack } from "../src/card.ts";
-import { qrToSvg } from "../src/qr.ts";
+import { CHECK_BYTES, pack } from "../src/card.ts";
+import { qrDataCapacityBits, qrToSvg } from "../src/qr.ts";
 import { bytesToDigits, SCHEME, toLinkText, toViewerQr, VIEWER } from "../src/transport.ts";
 import { capacity, versionFor } from "./shared/qrfit.ts";
 import { OUT_OF_VOCABULARY } from "./shared/build-page.ts";
@@ -74,6 +74,9 @@ export async function measure(): Promise<{ rows: PersonaRow[]; codecId: number; 
 
 /* ---------------------------------------------------------------- */
 
+const WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen"];
+const words = (n: number) => WORDS[n] ?? String(n);
+const listJoin = (xs: string[]) => (xs.length <= 2 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 const kb = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)} MB` : n >= 10_000 ? `${Math.round(n / 1000)} kB` : `${num.format(n)} bytes`);
 const hex2 = (b: number) => b.toString(16).padStart(2, "0");
 const qrText = (v: number | null) => (v ? `Version ${v}` : "none");
@@ -143,8 +146,8 @@ export async function homePage(): Promise<{ html: string; rows: PersonaRow[]; su
 <div class="hero-facts">
 <p class="hero-who">The <b>${HERO}</b> sample: ${esc(hero.title)}.</p>
 <ol class="stages">
-<li><span class="k">In the QR code</span><span class="v">${num.format(hero.digits.length)} digits</span><span class="d">after a ${prefix.length}-character link; QR Version ${qr.version}, ${qr.size} modules a side</span></li>
-<li><span class="k">The card</span><span class="v">${num.format(hero.cardBytes)} bytes</span><span class="d">1 byte naming the codec, ${num.format(hero.cardBytes - 1)} bytes of codec input</span></li>
+<li><span class="k">The QR code</span><span class="v">Version ${qr.version}-${qr.ecLevel}</span><span class="d">${qr.size} modules a side; a symbol of this version and level holds ${num.format(qrDataCapacityBits(qr.version, qr.ecLevel) / 8)} bytes of data</span></li>
+<li><span class="k">The card</span><span class="v">${num.format(hero.cardBytes)} bytes</span><span class="d">1 byte naming the codec, ${num.format(hero.cardBytes - 1 - CHECK_BYTES)} bytes of codec input, ${CHECK_BYTES} bytes of check</span></li>
 <li><span class="k">Expanded on the phone</span><span class="v">${num.format(hero.bundleBytes)} bytes</span><span class="d">of FHIR JSON, ${num.format(hero.entries)} entries, ${num.format(ratio)} times the card</span></li>
 </ol>
 <p class="actions"><a class="button primary" href="${viewLink}">Open this record from its card</a><a class="button" href="view/#sample=${HERO}">View the sample</a></p>
@@ -163,9 +166,9 @@ export async function homePage(): Promise<{ html: string; rows: PersonaRow[]; su
 <p>For a link that is pasted or sent rather than scanned, the same card has a shorter text form: <code>${SCHEME}b/</code> followed by base64url. For this record the link is ${num.format(linkText.length)} characters against ${num.format(prefix.length + hero.digits.length)} with digits. A QR code always uses the digits.</p>
 </li>
 <li>
-<h3>The digits are a card: a codec reference, then the codec's input</h3>
-<p>The first byte names the codec by its registry number: <code>${hex2(hero.firstBytes[0]!)}</code> is codec ${codecId}, cycle-year. The other ${num.format(hero.cardBytes - 1)} bytes are that codec's input. There is no other header. A codec that is not registered is named instead by a zero byte and the SHA-256 of its module.</p>
-<p class="digits hexbytes" aria-label="The first 24 bytes of the card, in hexadecimal"><span class="ref">${hex2(hero.firstBytes[0]!)}</span> ${[...hero.firstBytes.slice(1, 24)].map(hex2).join(" ")} <span class="more">… ${num.format(hero.cardBytes - 24)} more bytes</span></p>
+<h3>The digits are a card: a codec reference, the codec's input, a check</h3>
+<p>The first byte names the codec by its registry number: <code>${hex2(hero.firstBytes[0]!)}</code> is codec ${codecId}, cycle-year. The next ${num.format(hero.cardBytes - 1 - CHECK_BYTES)} bytes are that codec's input. The last ${CHECK_BYTES} are a check, the first ${CHECK_BYTES} bytes of the SHA-256 of everything before them: a card that was cut short or altered is refused before any codec runs (it slips through about 1 time in 65,536). There is no other header. A codec that is not registered is named instead by a zero byte and the SHA-256 of its module.</p>
+<p class="digits hexbytes" aria-label="The first 20 bytes of the card and its last ${CHECK_BYTES}, the check, in hexadecimal"><span class="ref">${hex2(hero.firstBytes[0]!)}</span> ${[...hero.firstBytes.slice(1, 20)].map(hex2).join(" ")} <span class="more">… ${num.format(hero.cardBytes - 20 - CHECK_BYTES)} more bytes …</span> <span class="ref">${[...hero.firstBytes.slice(-CHECK_BYTES)].map(hex2).join(" ")}</span></p>
 </li>
 <li>
 <h3>The codec is a sandboxed WebAssembly module that emits FHIR</h3>
@@ -202,22 +205,23 @@ export async function homePage(): Promise<{ html: string; rows: PersonaRow[]; su
 <section id="try">
 <h2>What you can do here</h2>
 <dl class="facts todo">
-<div><dt><a href="view/">Open a sample record</a></dt><dd>Nine synthetic years in the clinician's viewer: ${rows.map((r) => `<a href="view/#sample=${r.name}">${esc(r.name)}</a>`).join(", ")}. Each shows its own QR code and the FHIR Bundle behind it.</dd></div>
+<div><dt><a href="view/">Open a sample record</a></dt><dd>${words(rows.length)} synthetic years in the clinician's viewer: ${rows.map((r) => `<a href="view/#sample=${r.name}">${esc(r.name)}</a>`).join(", ")}. Each shows its own QR code and the FHIR Bundle behind it.</dd></div>
 <div><dt>Scan a code with your phone</dt><dd>Point a phone camera at the code above, or at the code on any record page. The phone opens the viewer, which decodes the card on the phone.</dd></div>
+<div><dt><a href="import/">Import a calendar</a></dt><dd>Turn the period days in a calendar export (.ics) into a record, with its card and QR code. The file is read in the browser and never leaves it.</dd></div>
 <div><dt><a href="lab/">Squeeze a year</a></dt><dd>The squeeze lab: shorten the span, drop categories, coarsen sleep, mood or temperature, and watch the real card size, QR version and byte breakdown change.</dd></div>
 <div><dt><a href="explain/">See where the bits go</a></dt><dd>How a card is packed: one real card taken apart, from the digits to the cost of each day's facts.</dd></div>
 <div><dt><a href="scan-test/">Test what your phone can scan</a></dt><dd>Test codes from Version 15 to 40 that link back to a page which checks every digit arrived.</dd></div>
 <div><dt><a href="developers/">Build it into an app</a></dt><dd>For developers: fill in the input model, call the encoder, draw the code; and how a receiving app reads one. With an example that runs in the browser.</dd></div>
-<div><dt><a href="reference/">Read the reference</a></dt><dd><a href="reference/design/">Design</a>, the <a href="codecs/cycle-year/model/">input model</a>, the <a href="codecs/cycle-year/mapping/">FHIR mapping</a>, the <a href="codecs/cycle-year/format/">wire format</a>, the <a href="reference/codec-abi/">codec interface</a> and the <a href="reference/registry/">codec registry</a>.</dd></div>
+<div><dt><a href="reference/">Read the reference</a></dt><dd><a href="reference/design/">Design</a>, the <a href="codecs/cycle-year/input-model/">input model</a>, the <a href="codecs/cycle-year/mapping/">FHIR mapping</a>, the <a href="codecs/cycle-year/format/">wire format</a>, the <a href="reference/codec-abi/">codec interface</a> and the <a href="reference/registry/">codec registry</a>.</dd></div>
 <div><dt><a href="https://github.com/jmandel/shc2-poc">Get the source</a></dt><dd>Everything on this site, the codec's Rust source and the tests, under the MIT licence.</dd></div>
 </dl>
 </section>
 
 <section id="results">
-<h2>Nine synthetic records, measured</h2>
+<h2>${words(rows.length)} synthetic records, measured</h2>
 <div class="prose">
 <p>Each record below was encoded by the codec, decoded back, and checked byte for byte against a FHIR Bundle built independently from the same data. QR versions are for the full text, this site's link and the digits, at error correction level L (the level SMART Health Cards 1.x uses) and M. SMART Health Cards 1.x treats Version 22 (${num.format(v22)} bytes in this form) as the practical limit; Version 40, the largest QR code, holds ${num.format(v40)} bytes.</p>
-<p>${overV22.length ? `${overV22.length} of the ${rows.length} records need more than Version 22 at level L: ${overV22.map((r) => `${esc(r.name)} (Version ${r.qrL})`).join(", ")}.` : `Every record fits within Version 22 at level L.`} ${overV30.length ? `${overV30.map((r) => esc(r.name)).join(" and ")} ${overV30.length > 1 ? "need" : "needs"} more than Version 30.` : ""} The ${["no", "one", "two", "three", "four"][rows.filter((r) => r.outOfVocabulary).length] ?? rows.filter((r) => r.outOfVocabulary).length} records marked “own vocabulary” keep most of their data in an app's own codes and scales, which a card can carry but must spell out once. DEFLATE, the usual general-purpose compression, fits ${deflateFits.length ? deflateFits.map((r) => `${esc(r.name)} (Version ${r.deflateQr})`).join(" and ") : "none of them"} into a QR code${deflateFits.length ? " and none of the others" : ""}.</p>
+<p>${overV22.length ? `${overV22.length} of the ${rows.length} records need more than Version 22 at level L: ${overV22.map((r) => `${esc(r.name)} (Version ${r.qrL})`).join(", ")}.` : `Every record fits within Version 22 at level L.`} ${overV30.length ? `${listJoin(overV30.map((r) => esc(r.name)))} ${overV30.length > 1 ? "need" : "needs"} more than Version 30.` : ""} The ${["no", "one", "two", "three", "four"][rows.filter((r) => r.outOfVocabulary).length] ?? rows.filter((r) => r.outOfVocabulary).length} records marked “own vocabulary” keep most of their data in an app's own codes and scales, which a card can carry but must spell out once. DEFLATE, the usual general-purpose compression, fits ${deflateFits.length ? listJoin(deflateFits.map((r) => `${esc(r.name)} (Version ${r.deflateQr})`)) : "none of them"} into a QR code${deflateFits.length ? " and none of the others" : ""}.</p>
 </div>
 ${sizePlot(rows, v22, v40)}
 <div class="tablewrap" tabindex="0" role="region" aria-labelledby="results-cap">
@@ -227,7 +231,7 @@ ${sizePlot(rows, v22, v40)}
 <tbody>${tableRows}</tbody>
 </table>
 </div>
-<p class="note prose">DEFLATE is zlib's raw DEFLATE at its highest level (9) on the minified FHIR JSON, written into the QR code the same way as a card. Card bytes include the 1-byte codec reference. Version 25 holds ${num.format(v25)} bytes and Version 30 holds ${num.format(v30)} in this form.</p>
+<p class="note prose">DEFLATE is zlib's raw DEFLATE at its highest level (9) on the minified FHIR JSON, written into the QR code the same way as a card. Card bytes include the 1-byte codec reference and the ${CHECK_BYTES}-byte check. Version 25 holds ${num.format(v25)} bytes and Version 30 holds ${num.format(v30)} in this form.</p>
 </section>
 
 <section id="status">
@@ -235,7 +239,7 @@ ${sizePlot(rows, v22, v40)}
 <ul class="dense prose">
 <li><b>An experiment.</b> Not a standard and not a published SMART specification. The <code>${SCHEME}</code> prefix, the registry numbers and the proposed codes in the <a href="CodeSystem/cycle-year.json">cycle-year CodeSystem</a> are provisional.</li>
 <li><b>Unsigned, patient-reported data.</b> A card carries no signature, so a receiver cannot tell who made it. That suits data a person reports about themselves; it is not a verified record.</li>
-<li><b>Synthetic samples only.</b> All nine records come from a simulator. Sizes on real tracking data are not yet known.</li>
+<li><b>Synthetic samples only.</b> Every record here is synthetic: generated by a simulator, or imported from a synthetic calendar. Sizes on real tracking data are not yet known.</li>
 <li><b>Day precision.</b> Facts are per calendar day, one value per day for each series; several readings a day or a wearable's stream do not fit.</li>
 <li><b>Scanning.</b> Not yet tested systematically on physical phones. The <a href="scan-test/">scan test</a> checks your own phone; its results stay on that phone.</li>
 <li><b>The receiving side.</b> The viewer here ships the registered codec with the page. An app that receives cards needs the module too, from the <a href="reference/registry/">registry</a> or bundled.</li>

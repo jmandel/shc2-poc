@@ -12,13 +12,8 @@ header.top .meta { max-width: var(--measure); }
 .caution-line { color: var(--fg-1); border-left: 4px solid var(--fg-1); padding-left: var(--space-2); }
 nav.samples { border-top: 1px solid var(--border); padding: var(--space-5) 0 var(--space-3); }
 nav.samples h2 { font-size: var(--fs-lg); }
-.side h2 { font-size: var(--fs-lg); }
+.after h2 { font-size: var(--fs-lg); }
 .rec > section { max-width: 52rem; }
-@media (min-width: 68rem) {
-  .vw { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; gap: 0 var(--space-6); align-items: start; }
-  .side { position: sticky; top: 0; max-height: 100vh; overflow-y: auto; padding-bottom: var(--space-4); }
-  .side > :first-child { border-top: 0; padding-top: var(--space-4); }
-}
 
 /* summary */
 ul.statements { margin: 0.4rem 0 0; padding-left: 1.2rem; }
@@ -87,16 +82,71 @@ details > summary { font-size: var(--fs-sm); }
 .chart svg { display: block; max-width: 100%; }
 .chart svg [data-i] { cursor: pointer; }
 
-/* one-day panel */
-.daypanel { position: fixed; left: 0; right: 0; bottom: 0; max-height: 55vh; overflow: auto; background: var(--bg); border-top: 3px solid var(--fg-1);
-  box-shadow: 0 -6px 20px rgba(24, 33, 44, 0.18); padding: var(--space-3) var(--rail) var(--space-4); z-index: 10; }
+/* the day panel (daypanel.ts): docked beside the record on wide screens, a fixed-height sheet on
+   narrow ones; its rows are the same for every day of a record, so its size never changes */
+.daypanel { background: var(--bg); }
 .daypanel[hidden] { display: none; }
-.dp-h { display: flex; justify-content: space-between; align-items: center; gap: 1rem; max-width: 52rem; margin: 0 auto; }
-.daypanel dl, .daypanel > p { max-width: 52rem; margin: 0.3rem auto; }
-.daypanel dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.15rem 0.8rem; }
-.daypanel dt { color: var(--fg-2); }
-.daypanel dd { margin: 0; }
-@media (max-width: 30em) { .daypanel dl { grid-template-columns: minmax(0, 1fr); } .daypanel dd { margin-bottom: 0.25rem; } }
+@media (min-width: 68rem) {
+  .vw { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 0 var(--space-6); align-items: start; }
+  .daypanel { position: sticky; top: var(--space-3); height: calc(100vh - 2 * var(--space-3)); margin-top: var(--space-5); overflow-y: auto;
+    border: 1px solid var(--border); border-top: 3px solid var(--fg-1); border-radius: var(--radius-md); padding: 0 var(--space-4) var(--space-3); }
+}
+@media (max-width: 67.99rem) {
+  .daypanel { position: fixed; left: 0; right: 0; bottom: 0; height: min(40vh, 24rem); overflow-y: auto; z-index: 10;
+    border-top: 3px solid var(--fg-1); box-shadow: 0 -6px 20px rgba(24, 33, 44, 0.16); padding: 0 var(--rail) var(--space-3); }
+  body.has-day footer.site { padding-bottom: calc(min(40vh, 24rem) + 1.75rem); }
+}
+.dp-top { position: sticky; top: 0; background: var(--bg); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-1) var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--border); margin-bottom: var(--space-2); z-index: 1; }
+.dp-top h2 { margin: 0; font-size: var(--fs-lg); }
+.dp-wd { font-weight: 400; color: var(--fg-2); font-size: var(--fs-sm); }
+.dp-nav { display: flex; gap: var(--space-1); }
+.dp-nav button { min-width: 2.75rem; }
+dl.dp-rows { margin: 0; display: grid; grid-template-columns: minmax(7em, max-content) minmax(0, 1fr); column-gap: var(--space-3); font-size: var(--fs-sm); }
+dl.dp-rows > div { display: contents; }
+dl.dp-rows dt, dl.dp-rows dd { margin: 0; padding: 3px 0; border-top: 1px solid var(--border-subtle); }
+dl.dp-rows dt { color: var(--fg-2); }
+dl.dp-rows dd.nr { color: var(--fg-3); font-style: italic; }
+/* very narrow screens or large text: label above value, so values never break inside a word */
+@media (max-width: 22rem) {
+  dl.dp-rows { grid-template-columns: minmax(0, 1fr); }
+  dl.dp-rows dd { border-top: 0; padding-top: 0; }
+}
+.daypanel > .dp-body > p { font-size: var(--fs-sm); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* the selected day, outlined wherever it appears; never by colour alone */
+.c.sel-day { outline: 2px solid var(--fg-1); outline-offset: 1px; position: relative; z-index: 2; }
+.c[data-i]:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; position: relative; z-index: 3; }
+svg .sel-day { fill: rgba(31, 41, 51, 0.12); stroke: #1F2933; stroke-width: 1.5; }
 
 .cardqr .qr { margin: var(--space-3) 0; }
 .cardqr .qr svg { display: block; width: min(100%, 24rem); height: auto; background: #fff; border: 1px solid var(--border); }
+
+/* inferred "no bleeding": the log is stated to be complete; a dash, where a recorded "no" has a dot */
+.c.fi { background: #fff; box-shadow: inset 0 0 0 1px #d2d8de; position: relative; }
+.c.fi::after { content: ""; position: absolute; left: 30%; right: 30%; top: 50%; height: 2px; margin-top: -1px; background: #9aa4af; }
+
+/* summary: what the person reports, the FIGO findings, the log */
+dl.context { margin-top: var(--space-2); }
+.caveat { display: block; font-size: var(--fs-xs); color: var(--fg-2); margin-top: 2px; }
+.caveat::before { content: "Too few: "; font-weight: 650; }
+p.pcos { border-left: 3px solid var(--fg-1); padding-left: var(--space-3); max-width: var(--measure); }
+details.sources > summary { font-size: var(--fs-sm); font-weight: 600; }
+details.sources li { font-size: var(--fs-sm); }
+
+/* screening answers, set apart from anything computed */
+ul.answers { list-style: none; padding: 0; margin: var(--space-2) 0; max-width: var(--measure); }
+ul.answers > li { padding: var(--space-2) var(--space-3); margin: 0 0 var(--space-2); border: 1px dashed var(--border-strong); border-radius: var(--radius-md); }
+.logside { display: block; font-size: var(--fs-sm); color: var(--fg-2); margin-top: var(--space-1); }
+.logside.differs { color: var(--fg-1); font-weight: 600; }
+.logside.differs::before { content: "≠ "; }
+
+/* measured fluid: one row per period, each day's value with its flow category */
+ul.volumes { list-style: none; padding: 0; margin: var(--space-3) 0; border-top: 1px solid var(--border); max-width: 52rem; }
+ul.volumes > li { padding: var(--space-2) 0; border-bottom: 1px solid var(--border); margin: 0; }
+.vol-h { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); align-items: baseline; }
+.vol-t { font-weight: 650; font-variant-numeric: tabular-nums; }
+.perday { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: var(--space-1); }
+.perday span { display: inline-flex; flex-direction: column; align-items: center; font-variant-numeric: tabular-nums; min-width: 2.4em; }
+.perday small { font-size: 0.7rem; color: var(--fg-2); }
+dl.figo dd .finding { font-weight: 600; }
+dl.figo dd .rests { color: var(--fg-2); font-size: var(--fs-sm); }

@@ -21,7 +21,55 @@ pub const SH_BOOL: u8 = 0;
 pub const SH_CODED: u8 = 1;
 pub const SH_QTY: u8 = 2;
 pub const IV_CUSTOM: u8 = 15;
-pub const PR_CUSTOM: u8 = 5;
+pub const PR_CUSTOM: u8 = 13;
+/// Skin temperature not recorded.
+pub const STNONE: i32 = i32::MIN;
+/// Number of coverage series names; a coverage entry's series is a name index below
+/// this, or ESC | concept id.
+pub const NCOV: u32 = 17;
+/// Skin temperature ranges in hundredths by (kind, unit) (`SKIN_TEMP_RANGE`).
+pub fn skin_range(kind: u8, unit: u8) -> (i64, i64) {
+    match (kind, unit) {
+        (0, 0) => (-500, 500),
+        (0, _) => (-900, 900),
+        (_, 0) => (2500, 4000),
+        _ => (7700, 10400),
+    }
+}
+
+/// A list that grows (doubling) in the arena.
+pub struct Grow<T: Pod> {
+    pub v: &'static mut [T],
+    pub n: usize,
+}
+impl<T: Pod> Grow<T> {
+    pub fn new() -> Self {
+        Grow { v: <&mut [T]>::default(), n: 0 }
+    }
+    pub fn push<M: Mem>(&mut self, m: &mut M, x: T) -> R<()> {
+        if self.n >= self.v.len() {
+            let nv: &'static mut [T] = alloc(m, (self.v.len() * 2).max(16))?;
+            for (d, s) in nv.iter_mut().zip(self.v.iter()) {
+                *d = *s;
+            }
+            self.v = nv;
+        }
+        put(self.v, self.n, x);
+        self.n += 1;
+        Ok(())
+    }
+    #[inline]
+    pub fn get(&self, i: usize) -> T {
+        at(self.v, i)
+    }
+    #[inline]
+    pub fn set(&mut self, i: usize, x: T) {
+        put(self.v, i, x)
+    }
+    pub fn as_slice(&self) -> &[T] {
+        self.v.get(..self.n).unwrap_or(&[])
+    }
+}
 
 /// A per-day set series: day d's items are items[off[d]..off[d+1]].
 pub struct SetS {
@@ -87,6 +135,30 @@ impl Patient {
 
 pub struct Model {
     pub patient: Patient,
+    /// the source application (a Device): name, optional version
+    pub src_on: bool,
+    pub src_name: Sref,
+    pub src_ver: Option<Sref>,
+    /// conditions: concept, status (0 not stated, 1 active, 2 resolved), onset date key (0 none)
+    pub cond: Grow<u32>,
+    pub cond_status: Grow<u8>,
+    pub cond_onset: Grow<u32>,
+    /// coverage: series (name index < NCOV, or ESC | concept), day range, status index
+    pub cov_series: Grow<u32>,
+    pub cov_start: Grow<u16>,
+    pub cov_end: Grow<u16>,
+    pub cov_status: Grow<u8>,
+    /// answers: day, question index, value (coded: answer index + 1 or ESC | concept; else the integer)
+    pub ans_day: Grow<u16>,
+    pub ans_q: Grow<u8>,
+    pub ans_val: Grow<u32>,
+    /// whole mL or NONE16
+    pub volume: &'static mut [u16],
+    /// skin temperature: kind (0 deviation, 1 absolute), unit (0 Cel, 1 [degF]), hundredths or STNONE
+    pub st_on: bool,
+    pub st_kind: u8,
+    pub st_unit: u8,
+    pub st: &'static mut [i32],
     pub start: u32,
     pub days: u32,
     /// 0 not recorded, 1..=7 index into BLEEDING + 1
@@ -119,7 +191,8 @@ pub struct Model {
     pub iv_code: &'static mut [u32],
     pub iv_val: &'static mut [u32],
     pub npr: usize,
-    pub pr_day: &'static mut [u16],
+    /// date key (util::pdate_*): a full date inside the window, any precision before it
+    pub pr_date: &'static mut [u32],
     pub pr_kind: &'static mut [u8],
     pub pr_code: &'static mut [u32],
     pub ncustom: usize,
@@ -134,8 +207,30 @@ impl Model {
         }
         let sleep: &'static mut [u16] = alloc(m, MAXD)?;
         sleep.fill(NONE16);
+        let volume: &'static mut [u16] = alloc(m, MAXD)?;
+        volume.fill(NONE16);
+        let st: &'static mut [i32] = alloc(m, MAXD)?;
+        st.fill(STNONE);
         Ok(Model {
             patient: Patient::default(),
+            src_on: false,
+            src_name: Sref::default(),
+            src_ver: None,
+            cond: Grow::new(),
+            cond_status: Grow::new(),
+            cond_onset: Grow::new(),
+            cov_series: Grow::new(),
+            cov_start: Grow::new(),
+            cov_end: Grow::new(),
+            cov_status: Grow::new(),
+            ans_day: Grow::new(),
+            ans_q: Grow::new(),
+            ans_val: Grow::new(),
+            volume,
+            st_on: false,
+            st_kind: 0,
+            st_unit: 0,
+            st,
             start: 0,
             days: 1,
             bleeding: alloc(m, MAXD)?,
@@ -159,7 +254,7 @@ impl Model {
             iv_code: alloc(m, MAX_IV)?,
             iv_val: alloc(m, MAX_IV)?,
             npr: 0,
-            pr_day: alloc(m, MAX_PR)?,
+            pr_date: alloc(m, MAX_PR)?,
             pr_kind: alloc(m, MAX_PR)?,
             pr_code: alloc(m, MAX_PR)?,
             ncustom: 0,
@@ -219,12 +314,14 @@ impl Model {
             c += (self.bbt_on && at(self.bbt, d) != 0) as usize;
             c += (at(self.sleep, d) != NONE16) as usize;
             c += (at(self.pill, d) != 0) as usize;
+            c += (at(self.volume, d) != NONE16) as usize;
+            c += (self.st_on && at(self.st, d) != STNONE) as usize;
             for s in self.coded.iter() {
                 c += (at(s, d) != 0) as usize;
             }
         }
         c += self.nitems; // symptoms, medications and custom coded sets
-        c += self.niv + self.npr;
+        c += self.niv + self.npr + self.cond.n + self.cov_series.n + self.ans_q.n;
         for cs in self.custom.iter().take(self.ncustom) {
             if cs.shape != SH_CODED {
                 for d in 0..n {

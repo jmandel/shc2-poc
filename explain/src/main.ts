@@ -7,7 +7,7 @@
  *   #p=<persona>&day=<n>
  */
 import { addDays, type CycleYear } from "../../codecs/cycle-year/model.ts";
-import { pack } from "../../src/card.ts";
+import { CHECK_BYTES, pack, parse } from "../../src/card.ts";
 import { bytesToDigits, SCHEME, VIEWER } from "../../src/transport.ts";
 import { qrToSvg } from "../../src/qr.ts";
 import { decodeInput, encodeModelJson, traceInput } from "../../site/shared/codec.ts";
@@ -17,6 +17,7 @@ import {
   type CycleSpan, type Trace, type TraceSymbol,
 } from "../../site/shared/trace.ts";
 import { bindFhirJson, fhirJsonActions } from "../../site/shared/fhir-json.ts";
+import { bindByteMap, byteMapSection, highlight } from "./bytemap-view.ts";
 import { CODEC_ID, esc, loadModules, missingFeatures, num, PERSONA_LIST, personaModel, type Modules } from "../../site/shared/runtime.ts";
 
 const app = document.getElementById("app")!;
@@ -133,14 +134,11 @@ function secDigits(): string {
 }
 
 function secBytes(): string {
-  const cells = [...cur.card].map((b, i) => `<span${i === 0 ? ' class="ref"' : ""}>${hex2(b)}</span>`).join(" ");
-  return `<h2>3. The card</h2>
-<p class="mono hex">${cells}</p>
-<p><span class="refmark">${hex2(cur.card[0]!)}</span> is the codec reference: registry id ${CODEC_ID}, written as a variable-length integer (ids up to 127 take one byte). It names the module <b>cycle-year</b>. Everything after it, ${num.format(cur.input.length)} bytes, is the codec's input. There is no header, version or length field: the input is the output of one range coder, and the first thing it codes is the coding mode (here “${esc(cur.trace.mode)}”).</p>`;
+  return byteMapSection({ card: cur.card, trace: cur.trace, spans: cur.spans, dateOf, gloss, codecId: CODEC_ID });
 }
 
 const SERIES_LABELS: [keyof CycleYear, string][] = [
-  ["bleeding", "Bleeding"], ["pain", "Pain"], ["mucus", "Cervical mucus"], ["ovulationTest", "Ovulation test"], ["progesteroneTest", "Progesterone test"],
+  ["bleeding", "Bleeding"], ["volume", "Measured volume (mL)"], ["pain", "Pain"], ["mucus", "Cervical mucus"], ["ovulationTest", "Ovulation test"], ["progesteroneTest", "Progesterone test"],
   ["pregnancyTest", "Pregnancy test"], ["sex", "Sexual activity"], ["mood", "Mood"], ["energy", "Energy"], ["sleep", "Sleep"], ["pill", "Pill log"],
 ];
 
@@ -154,11 +152,16 @@ function secInput(): string {
   const symDays = m.symptoms.filter((s) => s.length).length;
   if (symDays) counts.push(`Symptoms: ${num.format(m.symptoms.flat().length)} on ${num.format(symDays)} days`);
   if (m.bbt) counts.push(`Basal temperature: ${num.format(m.bbt.values.filter((v) => v != null).length)} readings`);
+  if (m.skinTemp) counts.push(`Skin temperature (${m.skinTemp.kind}): ${num.format(m.skinTemp.values.filter((v) => v != null).length)} nights`);
   const medDays = m.medications.filter((s) => s.length).length;
   if (medDays) counts.push(`Medications: ${num.format(m.medications.flat().length)} on ${num.format(medDays)} days`);
   if (m.intervals.length) counts.push(`Intervals: ${m.intervals.length}`);
   if (m.procedures.length) counts.push(`Procedures: ${m.procedures.length}`);
   if (m.custom.length) counts.push(`Custom series: ${m.custom.length}`);
+  if (m.conditions.length) counts.push(`Reported conditions: ${m.conditions.length}`);
+  if (m.coverage.length) counts.push(`Logging-completeness statements: ${m.coverage.length}`);
+  if (m.answers.length) counts.push(`Screening answers: ${m.answers.length}`);
+  if (m.source) counts.push(`Source app: ${m.source.name}`);
   if (m.patient) counts.push("Identity: name and/or birth date");
   return `<h2>4. What the codec input says</h2>
 <p>Developers never build the bytes by hand. They fill in a small input model, one value per day per series, and call the codec's encoder. For this persona the model is ${num.format(cur.modelJsonBytes)} bytes of JSON covering ${num.format(m.days)} days from ${m.start}:</p>
@@ -183,7 +186,7 @@ function secBits(): string {
     : "");
   const term = rec.terminationBits256;
   const ok = rec.ok
-    ? `<p id="reconcile">Check: the ${num.format(t.symbols.length)} symbols cost ${fmtBits(rec.symbolBits256)} bits; the per-category totals sum to the same. The range coder's termination ${term <= 0 ? `saves ${fmtBits(-term)}` : `adds ${fmtBits(term)}`} bits, giving ${num.format(rec.inputBytes * 8)} bits = ${num.format(rec.inputBytes)} bytes of input; with the 1-byte codec reference, <b>${num.format(rec.cardBytes)} bytes</b>, the card above.</p>`
+    ? `<p id="reconcile">The sum: the ${num.format(t.symbols.length)} symbols cost ${fmtBits(rec.symbolBits256)} bits; the per-category totals sum to the same. The range coder's termination ${term <= 0 ? `saves ${fmtBits(-term)}` : `adds ${fmtBits(term)}`} bits, giving ${num.format(rec.inputBytes * 8)} bits = ${num.format(rec.inputBytes)} bytes of input; + 1-byte codec reference + ${rec.checkBytes}-byte check = <b>${num.format(rec.cardBytes)} bytes</b>, the card above.</p>`
     : `<p class="error" id="reconcile">The trace does not add up: ${esc(rec.problems.join("; "))}</p>`;
   const learn = bestLearning();
   return `<h2>5. Where the bits go</h2>
@@ -267,9 +270,12 @@ function dayFacts(d: number): [string, string][] {
   }
   if (m.symptoms[d]?.length) out.push(["Symptoms", m.symptoms[d]!.map(name).join(", ")]);
   if (m.bbt?.values[d] != null) out.push(["Basal temperature", `${(m.bbt.values[d]! / 100).toFixed(2)} ${m.bbt.unit === "Cel" ? "°C" : "°F"}`]);
+  if (m.skinTemp?.values[d] != null) out.push([m.skinTemp.kind === "deviation" ? "Skin temperature, from baseline" : "Skin temperature", `${(m.skinTemp.values[d]! / 100).toFixed(2)} ${m.skinTemp.unit === "Cel" ? "°C" : "°F"}`]);
+  for (const x of m.answers) if (x.day === d) out.push([`Answer: ${x.question}`, String(x.value)]);
+  for (const c of m.coverage) if (d >= c.start && d <= c.end) out.push(["Logging statement", `${c.series} ${c.status}, days ${c.start}–${c.end}`]);
   if (m.medications[d]?.length) out.push(["Medications", m.medications[d]!.map((e) => `${name(e.code)} (${e.status})`).join(", ")]);
   for (const iv of m.intervals) if (d >= iv.start && d <= iv.end) out.push(["Interval", `${"kind" in iv ? iv.kind : `${name(iv.code)}: ${name(iv.value)}`}, days ${iv.start}–${iv.end}`]);
-  for (const p of m.procedures) if (p.day === d) out.push(["Procedure", "kind" in p ? p.kind : name(p.code)]);
+  for (const p of m.procedures) if (p.date === addDays(m.start, d)) out.push(["Procedure", "kind" in p ? p.kind : name(p.code)]);
   for (const c of m.custom) {
     const v = c.values[d];
     if (v == null || (Array.isArray(v) && !v.length)) continue;
@@ -301,7 +307,7 @@ function secDay(day: number): string {
 }
 
 function secNumbers(): string {
-  const numeric = ["bbt", "sleep"].filter((c) => (cur.trace.categories[c] ?? 0) > 2048);
+  const numeric = ["bbt", "skinTemp", "volume", "sleep"].filter((c) => (cur.trace.categories[c] ?? 0) > 2048);
   const rows = numeric.map((cat) => {
     const facts = cur.trace.symbols.filter((s) => s.cat === cat && s.day >= 0 && !s.days && !/not recorded/.test(s.what));
     const total = facts.reduce((a, s) => a + s.cost, 0);
@@ -311,6 +317,17 @@ function secNumbers(): string {
   return `<h2>9. Daily numbers</h2>
 <p>Temperature, sleep and other daily measurements are where most of a heavy tracker's bytes go. Each value is coded as its difference from a prediction (yesterday's value, a running level, the level for this part of the cycle, or for this weekday, whichever has been closest lately), on the coarsest grid all the values share. The prediction removes the trend, but not the day-to-day noise: a thermometer that reads to 0.01 °C with noise of several hundredths needs a few bits for every reading, however good the model.</p>
 ${rows.length ? `<ul class="dense">${rows.join("")}</ul>` : `<p>This card has no basal temperature or sleep series${custom ? "; its custom quantity series are coded the same way, in the custom category" : ""}. The power-tracker persona has both.</p>`}`;
+}
+
+/** The bedrock case: bleeding days only, from a calendar, with the person's completeness statements. */
+let quick: string | null = null;
+async function quickExample(): Promise<string> {
+  if (quick != null) return quick;
+  if (!PERSONA_LIST.some((p) => p.name === "calendar-only")) return (quick = "");
+  const c = cur.persona === "calendar-only" ? cur : await makeCard("calendar-only");
+  const bleedDays = c.model.bleeding.filter((v) => v != null).length;
+  quick = `The smallest useful record: <a href="#p=calendar-only" data-persona="calendar-only">calendar-only</a>, ${num.format(bleedDays)} bleeding days from a calendar with ${c.model.coverage.length} statement${c.model.coverage.length === 1 ? "" : "s"} about how completely they were logged, is a card of ${num.format(c.card.length)} bytes.`;
+  return quick;
 }
 
 let ownVocabDecl: string | null = null;
@@ -374,7 +391,8 @@ function header(): string {
   return `<div class="pagehead"><h1>How a card is packed</h1>
 <p class="lede">One real card taken apart, from the text in the QR code down to the bits of each day.</p>
 <p>Every number on this page is computed in this page from the card and from the codec's own trace of it.</p>
-<p class="persona-pick"><label>Record <select id="persona">${opts}</select></label> <span class="note" id="ptitle"></span></p></div>`;
+<p class="persona-pick"><label>Record <select id="persona">${opts}</select></label> <span class="note" id="ptitle"></span></p>
+<p class="note" id="quick"></p></div>`;
 }
 
 async function show(persona: string, day: number | null) {
@@ -390,8 +408,28 @@ async function show(persona: string, day: number | null) {
     .filter(Boolean).map((s) => `<section>${s}</section>`).join("");
   setHash(d);
   bindFhirJson(document.getElementById("body")!, "fhir-json", cur.bundleText, `cycle-year-${persona}.fhir.json`);
+  bindByteMap(document.getElementById("body")!);
+  // Shown on this card: what the codec alone makes of its input without the last byte, and what the
+  // card check makes of the card cut by one byte and by three (the check and one input byte).
+  decodeInput(mods.codec, cur.input.slice(0, -1)).then((r) => {
+    if (gen !== generation) return;
+    const el = document.getElementById("bm-prefix");
+    if (!el) return;
+    const items: string[] = [];
+    items.push(r.status === 0
+      ? `The codec alone, given this card's input without its last byte (${num.format(cur.input.length - 1)} bytes), decodes it without complaint ${r.text === cur.bundleText ? "to the same Bundle" : `to a different Bundle: ${num.format((JSON.parse(r.text).entry as unknown[]).length)} entries and ${num.format(utf8.encode(r.text).length)} bytes, against ${num.format(cur.entries)} entries and ${num.format(cur.bundleBytes)} bytes`}.`
+      : `The codec alone, given this card's input without its last byte (${num.format(cur.input.length - 1)} bytes), refuses it (${r.statusName}); not every input is a prefix of another.`);
+    for (const cut of [1, 1 + CHECK_BYTES]) {
+      let outcome: string;
+      try { parse(cur.card.slice(0, -cut)); outcome = "accepted: the check matched by chance"; }
+      catch (e) { outcome = `refused before any codec runs: “${(e as Error).message}”`; }
+      items.push(`The card without its last ${cut === 1 ? "byte" : `${cut} bytes (the check and one input byte)`}, ${num.format(cur.card.length - cut)} bytes: ${outcome}.`);
+    }
+    el.innerHTML = items.map((t) => `<li>${esc(t)}</li>`).join("");
+  });
   document.body.dataset.ready = String(gen);
   declarationSummary().then((s) => { if (gen === generation) document.getElementById("ownvocab")!.textContent = s; });
+  quickExample().then((html) => { if (gen === generation) document.getElementById("quick")!.innerHTML = html; });
 }
 
 function setHash(day: number) {
@@ -420,11 +458,18 @@ async function boot() {
     if (t.id === "daynum") showDay(Number((t as HTMLInputElement).value));
   });
   app.addEventListener("click", (ev) => {
+    const link = (ev.target as HTMLElement).closest<HTMLElement>("a[data-persona]");
+    if (link) { ev.preventDefault(); void show(link.dataset.persona!, null); return; }
     const t = (ev.target as HTMLElement).closest<HTMLElement>("button");
     if (!t) return;
     if (t.dataset.day) showDay(Number(t.dataset.day), true);
     else if (t.id === "prev" || t.id === "next") showDay(Number((document.getElementById("daynum") as HTMLInputElement).value) + (t.id === "next" ? 1 : -1));
     else if (t.id === "more") appendAll();
+  });
+  // A byte or a legend key selected in the byte map marks its category in the breakdown.
+  document.addEventListener("bytemap:select", (ev) => {
+    const cat = (ev as CustomEvent<{ cat: string | null }>).detail.cat;
+    for (const d of app.querySelectorAll<HTMLElement>("details.cat[data-cat]")) d.classList.toggle("sel", d.dataset.cat === cat);
   });
   app.addEventListener("toggle", (ev) => {
     const det = ev.target as HTMLDetailsElement;
@@ -436,6 +481,7 @@ async function boot() {
       if (lazy.dataset.lazy === "json") lazy.textContent = JSON.stringify(cur.model);
     }
     if (det.id === "all" && !document.getElementById("all-list")!.children.length) appendAll();
+    if (det.classList.contains("cat") && det.dataset.cat && det.open) highlight(det.dataset.cat, false);
   }, true);
 }
 

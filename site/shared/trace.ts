@@ -2,6 +2,7 @@
 // trace.test.ts. Costs in the trace are in 1/256 bit.
 
 import { BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, type CycleYear } from "../../codecs/cycle-year/model.ts";
+import { CHECK_BYTES } from "../../src/card.ts";
 
 export interface TraceSymbol { cat: string; day: number; days?: number; what: string; cost: number }
 export interface Trace {
@@ -14,7 +15,10 @@ export interface Trace {
   mode: string;
 }
 
-/** Display names for the trace's categories, in coding order (FORMAT.md section 4). */
+/**
+ * Display names for the trace's categories. The pages take the list of categories from the trace
+ * itself; a category not named here is shown by its trace name, spelled out (see categoryName).
+ */
 export const CATEGORY_NAMES: Record<string, string> = {
   header: "Header (coding mode, window)",
   patient: "Identity",
@@ -24,6 +28,12 @@ export const CATEGORY_NAMES: Record<string, string> = {
   pain: "Pain",
   symptoms: "Symptoms",
   bbt: "Basal temperature",
+  skinTemp: "Skin temperature",
+  volume: "Measured volume",
+  source: "Source app",
+  conditions: "Reported conditions",
+  coverage: "Logging-completeness statements",
+  answers: "Screening answers",
   mucus: "Cervical mucus",
   ovulationTest: "Ovulation test",
   progesteroneTest: "Progesterone test",
@@ -38,7 +48,9 @@ export const CATEGORY_NAMES: Record<string, string> = {
   declarations: "Declarations (new concepts, systems, labels)",
   termination: "Termination",
 };
-export const categoryName = (cat: string) => CATEGORY_NAMES[cat] ?? cat;
+/** "skinTemp" -> "Skin temp", "prior-procedures" -> "Prior procedures". */
+export const categoryName = (cat: string) =>
+  CATEGORY_NAMES[cat] ?? cat.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[-_]/g, " ").replace(/^./, (c) => c.toUpperCase()).replace(/ ([A-Z])(?=[a-z])/g, (_m, c: string) => ` ${c.toLowerCase()}`);
 
 export const bits = (cost256: number) => cost256 / 256;
 export const bytes = (cost256: number) => cost256 / 2048;
@@ -66,10 +78,12 @@ export function categoryRows(t: Trace): CategoryRow[] {
 
 /**
  * How the card's bytes add up: one codec-reference byte, the ideal cost of every coded symbol,
- * and the range coder's termination (usually a few bits saved by dropping trailing zero bytes).
+ * the range coder's termination (usually a few bits saved by dropping trailing zero bytes), and the
+ * card's 2-byte check (src/card.ts).
  */
 export interface Reconciliation {
   codecRefBits: number;
+  checkBytes: number;
   symbolBits256: number;
   categoryBits256: number;
   terminationBits256: number;
@@ -80,7 +94,7 @@ export interface Reconciliation {
   problems: string[];
 }
 
-export function reconcile(t: Trace, inputBytes: number, codecRefBytes = 1): Reconciliation {
+export function reconcile(t: Trace, inputBytes: number, codecRefBytes = 1, checkBytes = CHECK_BYTES): Reconciliation {
   const symbolBits256 = t.symbols.reduce((a, s) => a + s.cost, 0);
   const categoryBits256 = Object.values(t.categories).reduce((a, b) => a + b, 0);
   const problems: string[] = [];
@@ -93,7 +107,7 @@ export function reconcile(t: Trace, inputBytes: number, codecRefBytes = 1): Reco
     const sum = t.symbols.filter((s) => s.cat === cat).reduce((a, s) => a + s.cost, 0);
     if (sum !== total) problems.push(`${cat}: symbols ${sum} vs category ${total}`);
   }
-  return { codecRefBits: codecRefBytes * 8, symbolBits256, categoryBits256, terminationBits256: t.terminationBits256, inputBytes, cardBytes: inputBytes + codecRefBytes, ok: problems.length === 0, problems };
+  return { codecRefBits: codecRefBytes * 8, checkBytes, symbolBits256, categoryBits256, terminationBits256: t.terminationBits256, inputBytes, cardBytes: inputBytes + codecRefBytes + checkBytes, ok: problems.length === 0, problems };
 }
 
 /* ------------------------------------------------------------------ */

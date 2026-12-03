@@ -2,11 +2,13 @@
  * sample.ts — seeded, deterministic synthetic tracking years (no real person's data).
  *
  *   generate({ persona, seed?, start?, days? }) → CycleYear (normalized)
- *   SAMPLES: the seven reference personas, each a full year.
+ *   SAMPLES: the thirteen reference personas, each a full year.
  *
  * The physiology engine (cycles, ovulation, BBT, LH, mucus, phase-linked
  * symptoms) and its parameter sources are described in MODEL.md §Samples.
  */
+import { importIcs } from "./import-ics.ts";
+import { CALENDAR_YEAR_ICS } from "./calendar-sample.ts";
 import {
   SYS, addDays, emptyModel, normalize,
   type Bleeding, type CycleYear, type Energy, type Interval, type Mood, type Mucus, type OvulationTest, type TestResult,
@@ -203,7 +205,10 @@ function ovulatory(r: Rng, p: { meanLen: number; sdFollicular: number; flow: Ble
 /* Personas                                                            */
 /* ------------------------------------------------------------------ */
 
-export const PERSONAS = ["power-tracker", "copper-iud", "pcos", "minimal", "perimenopause", "combined-pill", "near-empty", "own-vocabulary", "wellness-diary"] as const;
+export const PERSONAS = [
+  "power-tracker", "copper-iud", "pcos", "minimal", "perimenopause", "combined-pill", "near-empty", "own-vocabulary", "wellness-diary",
+  "calendar-only", "smart-cup-hmb", "wearable", "post-ablation",
+] as const;
 export type Persona = (typeof PERSONAS)[number];
 
 export interface GenerateOptions { persona: Persona; seed?: number; start?: string; days?: number }
@@ -218,6 +223,10 @@ export const DEFAULTS: Record<Persona, { start: string; days: number; seed: numb
   "near-empty": { start: "2026-01-01", days: 365, seed: 707, title: "(g) near-empty: breastfeeding, one bleed logged" },
   "own-vocabulary": { start: "2026-02-01", days: 365, seed: 808, title: "(h) app with its own scales and codes throughout" },
   "wellness-diary": { start: "2026-01-10", days: 365, seed: 909, title: "(i) migraine and wellness diary, few bleeding facts" },
+  "calendar-only": { start: "2026-01-01", days: 365, seed: 1010, title: "(j) bleeding days from a calendar export, with completeness statements" },
+  "smart-cup-hmb": { start: "2026-01-15", days: 365, seed: 1111, title: "(k) heavy menstrual bleeding measured with a smart cup, fibroids, myomectomy" },
+  "wearable": { start: "2026-03-01", days: 365, seed: 1212, title: "(l) wearable-centric: nightly skin temperature deviation and sleep" },
+  "post-ablation": { start: "2026-02-01", days: 365, seed: 1313, title: "(m) after endometrial ablation: no bleeding, ovarian cycles continue" },
 };
 
 const SCT = {
@@ -333,6 +342,8 @@ function powerTracker(r: Rng, start: string, days: number): CycleYear {
   ];
   if (posTestDay != null && posTestDay < days) intervals.push({ kind: "pregnant", start: posTestDay, end: days - 1 });
   m.intervals = intervals;
+  m.source = { name: "FertilityApp (synthetic)", version: "3.2" };
+  m.coverage = [{ series: "bleeding", start: 0, end: days - 1, status: "complete" }];
   return m;
 }
 
@@ -386,7 +397,7 @@ function copperIud(r: Rng, start: string, days: number): CycleYear {
       if (info.rel === -1) m.ovulationTest[d] = "lh-surge";
     }
   }
-  m.procedures = [{ kind: "iud-insertion", day: IUD }];
+  m.procedures = [{ kind: "iud-insertion", date: addDays(start, IUD) }];
   m.patient = { family: "Rivera", given: ["Sam"], birthDate: "1994-02-09" }; // the guide's own synthetic example patient
   m.intervals = [{ kind: "condom", start: 0, end: IUD - 1 }, { kind: "copper-iud", start: IUD, end: days - 1 }];
   return m;
@@ -434,7 +445,9 @@ function pcos(r: Rng, start: string, days: number): CycleYear {
   }
   // A condom failure logged as protected sex, then emergency contraception the next morning.
   m.sex[175] = "protected";
-  m.procedures = [{ kind: "emergency-contraception", day: 176 }];
+  m.procedures = [{ kind: "emergency-contraception", date: addDays(start, 176) }];
+  m.conditions = [{ code: "237055002", status: "active", onset: "2019" }];
+  m.answers = [{ question: "periods-per-year", day: 30, value: 5 }, { question: "usual-cycle-length", day: 30, value: "36-90" }];
   return m;
 }
 
@@ -490,6 +503,7 @@ function perimenopause(r: Rng, start: string, days: number): CycleYear {
     if (r.chance(0.05)) m.medications[d].push({ code: MED.acetaminophen, status: "taken" });
     if (d >= 150 && r.chance(0.85)) m.medications[d].push({ code: MED.iron, status: "taken" });
   }
+  m.conditions = [{ code: "161541000119104", status: "active", onset: "2025" }];
   return m;
 }
 
@@ -571,7 +585,7 @@ function ownVocabulary(r: Rng, start: string, days: number): CycleYear {
   const crampSev = { code: "431416001", shape: "coded" as const, values: Array.from({ length: days }, () => [] as string[]) };
   const headSev = { code: "25064002", shape: "coded" as const, values: Array.from({ length: days }, () => [] as string[]) };
   const cervix = { code: `${APP}|cervix-position`, shape: "coded" as const, values: Array.from({ length: days }, () => [] as string[]) };
-  const wrist = { code: `${APP}|wrist-temp-deviation`, shape: "quantity" as const, unit: "Cel", scale: 2, values: Array(days).fill(null) as (number | null)[] };
+  const wrist = { kind: "deviation" as const, unit: "Cel" as const, values: Array(days).fill(null) as (number | null)[] };
   for (let d = 0; d < days; d++) {
     const info = tl[d];
     const pre = info.cycle != null && info.toNext <= 5;
@@ -602,12 +616,13 @@ function ownVocabulary(r: Rng, start: string, days: number): CycleYear {
     if (crampSev.values[d].length && crampSev.values[d][0] !== SEVERITY[0]) m.medications[d].push({ code: `${RXN}|197805`, status: r.chance(0.9) ? "taken" : "not-taken" }); // ibuprofen 400 MG
     if (headSev.values[d].length && r.chance(0.6)) m.medications[d].push({ code: `${RXN}|849574`, status: "taken" }); // naproxen sodium 220 MG
   }
-  m.custom = [energy, emotions, crampSev, headSev, cervix, wrist];
+  m.custom = [energy, emotions, crampSev, headSev, cervix];
+  m.skinTemp = wrist;
   m.patient = { family: "Testperson", given: ["Jordan", "Lee"], birthDate: "1988-11" }; // synthetic; month-precision birth date
   m.intervals = [{ code: "http://loinc.org|8659-5", value: "http://loinc.org|LA27913-5", start: 0, end: days - 1 }]; // diaphragm or cervical cap
   const labels: Record<string, string> = {
     [`${APP}|energy`]: "Energy (5-point)", [`${APP}|emotions`]: "Emotions", [`${APP}|cervix-position`]: "Cervix position",
-    [`${APP}|wrist-temp-deviation`]: "Wrist temperature deviation from baseline", [`${APP}|brain-fog`]: "Brain fog",
+    [`${APP}|brain-fog`]: "Brain fog",
     [`${APP}|sex-solo`]: "Solo sex / masturbation",
     [`${APP}|cervix-low`]: "Low", [`${APP}|cervix-medium`]: "Medium", [`${APP}|cervix-high`]: "High",
   };
@@ -662,9 +677,126 @@ function wellnessDiary(r: Rng, start: string, days: number): CycleYear {
   return m;
 }
 
+/* ---- personas for the clinical-context features -------------------- */
+
+/**
+ * (j) A calendar is all the person has: bleeding days imported from a Google
+ * Calendar-style export (import-ics.ts) with no explicit negatives, plus the
+ * person's statements that they logged every bleeding day except over the summer, two
+ * screening answers and a birth year.
+ */
+function calendarOnly(_r: Rng, start: string, days: number): CycleYear {
+  const { model } = importIcs(CALENDAR_YEAR_ICS, { window: { start, days } });
+  const gapStart = 162, gapEnd = 238; // 2026-06-12 .. 2026-08-27 for the default window
+  model.coverage = [
+    { series: "bleeding", start: 0, end: Math.min(gapStart - 1, days - 1), status: "complete" },
+    ...(days > gapStart ? [{ series: "bleeding", start: gapStart, end: Math.min(gapEnd, days - 1), status: "incomplete" as const }] : []),
+    ...(days > gapEnd + 1 ? [{ series: "bleeding", start: gapEnd + 1, end: days - 1, status: "complete" as const }] : []),
+  ];
+  model.answers = [{ question: "usual-cycle-length", day: 0, value: "26-32" }, { question: "periods-per-year", day: 0, value: 12 }];
+  model.patient = { birthDate: "1995" };
+  model.source = { name: "Google Calendar" };
+  return model;
+}
+
+/**
+ * (k) Heavy menstrual bleeding measured with a smart cup: fluid volume per day
+ * (whole mL), clots, fatigue, fibroids and iron-deficiency anaemia reported,
+ * tranexamic acid on heavy days, daily iron; a myomectomy part-way through the
+ * window after which bleeding and volumes fall.
+ */
+function smartCupHmb(r: Rng, start: string, days: number): CycleYear {
+  const m = emptyModel(start, days);
+  const MYO = 196;
+  const cycles = buildCycles(r, days, -r.int(5, 12), (_k, s) => ovulatory(r, { meanLen: 28, sdFollicular: 1.4, flow: s < MYO ? FLOWS.veryHeavy : FLOWS.typicalLong, painPeak: s < MYO ? 7 : 4 }));
+  const tl = timeline(cycles, days);
+  const before = [38, 62, 55, 34, 18, 9, 5, 3], after = [22, 30, 20, 10, 5, 3, 2];
+  for (let d = 0; d < days; d++) {
+    const info = tl[d];
+    const pre = d < MYO;
+    if (info.menses) {
+      const f = info.cycle!.flow[info.cd];
+      m.bleeding[d] = f;
+      const base = (pre ? before : after)[info.cd] ?? 2;
+      if (r.chance(0.9)) m.volume[d] = Math.max(0, Math.round(base * (0.8 + 0.4 * r.next())));
+      if (info.cd <= 2 && f === "heavy" && r.chance(0.7)) m.symptoms[d].push(SCT.clots);
+      if (info.cd <= 3 && r.chance(0.6)) m.symptoms[d].push(SCT.fatigue);
+      if (info.cd <= 2) m.pain[d] = Math.round(r.clamp(info.cycle!.painPeak - info.cd * 2 + r.normal(0, 1), 0, 10));
+      if (pre && info.cd <= 2 && r.chance(0.9)) m.medications[d].push({ code: MED.tranexamic, status: "taken" });
+    } else if (r.chance(0.4)) m.bleeding[d] = "no-bleeding";
+    if (r.chance(0.85)) m.medications[d].push({ code: MED.iron, status: r.chance(0.92) ? "taken" : "not-taken" });
+    if (!info.menses && r.chance(0.12)) m.symptoms[d].push(SCT.fatigue);
+  }
+  m.conditions = [{ code: "95315005", status: "active", onset: "2023" }, { code: "87522002", status: "active", onset: "2025-11" }];
+  m.procedures = [{ kind: "myomectomy", date: addDays(start, MYO) }];
+  m.coverage = [{ series: "volume", start: 0, end: days - 1, status: "complete" }];
+  m.answers = [{ question: "periods-per-year", day: 0, value: 13 }, { question: "usual-cycle-length", day: 0, value: "26-32" }];
+  m.source = { name: "SmartCup (synthetic)", version: "1.4" };
+  return m;
+}
+
+/**
+ * (l) Wearable-centric: nightly skin temperature deviation from a ring (biphasic,
+ * +0.3–0.4 °C luteal rise), minute-precision sleep, and light manual logging
+ * (bleeding days without flow detail, occasional cramps).
+ */
+function wearable(r: Rng, start: string, days: number): CycleYear {
+  const m = emptyModel(start, days);
+  const cycles = buildCycles(r, days, -r.int(3, 20), () => ovulatory(r, { meanLen: 30, sdFollicular: 2.2, flow: FLOWS.typical, painPeak: 4 }));
+  const tl = timeline(cycles, days);
+  const values: (number | null)[] = Array(days).fill(null);
+  let drift = 0;
+  for (let d = 0; d < days; d++) {
+    const info = tl[d];
+    drift = r.clamp(drift + r.normal(0, 0.01), -0.1, 0.1);
+    const luteal = info.rel != null && info.rel >= 2 && info.toNext > 1 ? 0.33 : info.rel === 1 ? 0.15 : 0;
+    if (r.chance(0.93)) values[d] = Math.round((-0.12 + luteal + drift + r.normal(0, 0.08)) * 100);
+    if (r.chance(0.94)) m.sleep[d] = Math.round(r.clamp(r.normal(isWeekend(start, d) ? 470 : 425, 40), 200, 640));
+    if (info.menses && r.chance(0.85)) m.bleeding[d] = "bleeding";
+    if (info.menses && info.cd <= 1 && r.chance(0.5)) m.symptoms[d].push(SCT.cramp);
+  }
+  m.skinTemp = { kind: "deviation", unit: "Cel", values };
+  m.source = { name: "RingApp (synthetic)", version: "5.1" };
+  return m;
+}
+
+/**
+ * (m) After an endometrial ablation (2023, before the window) with the ovaries
+ * intact: no menstrual bleeding (rare spotting), but ovarian cycles continue —
+ * biphasic BBT, cyclic breast tenderness, bloating and mood. Adenomyosis reported
+ * as resolved. The person states they logged bleeding completely all year.
+ */
+function postAblation(r: Rng, start: string, days: number): CycleYear {
+  const m = emptyModel(start, days);
+  const cycles = buildCycles(r, days, -r.int(3, 20), () => ovulatory(r, { meanLen: 28, sdFollicular: 1.8, flow: ["spotting"], painPeak: 0 }));
+  const tl = timeline(cycles, days);
+  for (let d = 0; d < days; d++) {
+    const info = tl[d];
+    if (info.menses && r.chance(0.25)) m.bleeding[d] = "spotting";
+    else if (r.chance(0.15)) m.bleeding[d] = "no-bleeding";
+    const pre = info.cycle != null && info.toNext <= 6;
+    if (pre && r.chance(0.55)) m.symptoms[d].push(SCT.breastTender);
+    if (pre && r.chance(0.45)) m.symptoms[d].push(SCT.bloating);
+    if (pre && r.chance(0.3)) m.symptoms[d].push(SCT.irritable);
+    if (info.rel != null && Math.abs(info.rel) <= 0 && r.chance(0.4)) m.symptoms[d].push(SCT.ovulationPain);
+    if (r.chance(0.8)) {
+      m.bbt ??= { unit: "Cel", time: null, offset: null, values: Array(days).fill(null) };
+      m.bbt.values[d] = quantize(bbtCelsius(r, info, { base: 36.38, rise: 0.36, noise: 0.07, d }), "Cel", 1);
+    }
+    if (r.chance(0.4)) m.mood[d] = moodFor(r, info, 1 + (pre ? 0.15 : 0));
+  }
+  m.procedures = [{ kind: "endometrial-ablation", date: "2023-05" }];
+  m.conditions = [{ code: "784314006", status: "resolved", onset: "2021" }];
+  m.coverage = [{ series: "bleeding", start: 0, end: days - 1, status: "complete" }];
+  m.answers = [{ question: "periods-per-year", day: 10, value: 0 }, { question: "period-in-last-year", day: 10, value: "no" }];
+  m.patient = { birthDate: "1984" };
+  return m;
+}
+
 const BUILDERS: Record<Persona, (r: Rng, start: string, days: number) => CycleYear> = {
   "power-tracker": powerTracker, "copper-iud": copperIud, pcos, minimal, perimenopause, "combined-pill": combinedPill, "near-empty": nearEmpty,
   "own-vocabulary": ownVocabulary, "wellness-diary": wellnessDiary,
+  "calendar-only": calendarOnly, "smart-cup-hmb": smartCupHmb, wearable, "post-ablation": postAblation,
 };
 
 export function generate(opts: GenerateOptions): CycleYear {
@@ -674,7 +806,9 @@ export function generate(opts: GenerateOptions): CycleYear {
   const m = BUILDERS[opts.persona](rng(opts.seed ?? d.seed), start, days);
   // Personas generate within the window; clip anything a smaller `days` cut off.
   m.intervals = m.intervals.filter((x) => x.start < days).map((x) => ({ ...x, end: Math.min(x.end, days - 1) }));
-  m.procedures = m.procedures.filter((x) => x.day < days);
+  m.procedures = m.procedures.filter((x) => x.date <= addDays(start, days - 1));
+  m.coverage = m.coverage.filter((x) => x.start < days).map((x) => ({ ...x, end: Math.min(x.end, days - 1) }));
+  m.answers = m.answers.filter((x) => x.day < days);
   return normalize(m);
 }
 

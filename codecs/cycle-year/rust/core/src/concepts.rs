@@ -5,8 +5,9 @@
 use crate::util::*;
 use crate::vocab;
 
-/// A valid model has at most 20,000 facts (one concept each) plus 512 interval
-/// values, 512 label keys and 32 custom codes, so 21,504 always suffices.
+/// A valid model has at most 20,000 facts (one concept each, two for an interval:
+/// at most 256 more), 32 custom codes and 512 label keys, besides fewer than 200
+/// built-in concepts, so 21,504 always suffices.
 pub const MAX_CONCEPTS: usize = 21_504;
 /// Every declared system belongs to at least one concept.
 pub const MAX_SYSTEMS: usize = MAX_CONCEPTS;
@@ -80,14 +81,20 @@ pub struct Concepts {
     esc: &'static mut [u8],
     sys_esc: &'static mut [u8],
     /// ids of the built-in tables, fixed at construction
-    pub obs_g: [u32; 18],
+    pub obs_g: [u32; 22],
     pub flow_g: [u32; 5],
     pub level_g: [[u32; 7]; 7],
     pub sym_g: [u32; 35],
     pub med_g: [u32; 7],
     pub iv_code_g: [u32; 15],
     pub iv_val_g: [u32; 15],
-    pub proc_g: [u32; 5],
+    pub proc_g: [u32; 13],
+    pub cond_g: [u32; 15],
+    pub cov_g: [u32; 17],
+    pub covval_g: [u32; 3],
+    pub covcomp_g: u32,
+    pub q_g: [u32; 7],
+    pub ans_g: [[u32; vocab::MAX_ANSWERS]; 7],
 }
 fn needs_esc(s: &[u8]) -> bool {
     s.iter().any(|&c| c == b'"' || c == b'\\')
@@ -122,14 +129,20 @@ impl Concepts {
             nbuiltin: 0,
             esc: alloc(m, MAX_CONCEPTS)?,
             sys_esc: alloc(m, MAX_SYSTEMS)?,
-            obs_g: [0; 18],
+            obs_g: [0; 22],
             flow_g: [0; 5],
             level_g: [[0; 7]; 7],
             sym_g: [0; 35],
             med_g: [0; 7],
             iv_code_g: [0; 15],
             iv_val_g: [0; 15],
-            proc_g: [0; 5],
+            proc_g: [0; 13],
+            cond_g: [0; 15],
+            cov_g: [0; 17],
+            covval_g: [0; 3],
+            covcomp_g: 0,
+            q_g: [0; 7],
+            ans_g: [[u32::MAX; vocab::MAX_ANSWERS]; 7],
         };
         for (s, code) in vocab::all_builtins() {
             c.intern(m, s, code)?;
@@ -169,6 +182,29 @@ impl Concepts {
         for (i, b) in vocab::PROCEDURE_CODE.iter().enumerate() {
             let g = c.find(b.0, b.1).unwrap_or(0);
             put(&mut c.proc_g, i, g);
+        }
+        for (i, b) in vocab::CONDITIONS.iter().enumerate() {
+            let g = c.find(b.0, b.1).unwrap_or(0);
+            put(&mut c.cond_g, i, g);
+        }
+        for (i, b) in vocab::COVERAGE_SERIES_KEY.iter().enumerate() {
+            let g = c.find(b.0, b.1).unwrap_or(0);
+            put(&mut c.cov_g, i, g);
+        }
+        for (i, b) in vocab::COVERAGE_VALUE.iter().enumerate() {
+            let g = c.find(b.0, b.1).unwrap_or(0);
+            put(&mut c.covval_g, i, g);
+        }
+        c.covcomp_g = c.find(vocab::COVERAGE_COMPONENT.0, vocab::COVERAGE_COMPONENT.1).unwrap_or(0);
+        for (i, q) in vocab::QUESTIONS.iter().enumerate() {
+            let g = c.find(vocab::LOINC, q.code).unwrap_or(0);
+            put(&mut c.q_g, i, g);
+            for (j, a) in q.answers.iter().enumerate() {
+                let g = c.find(vocab::LOINC, a.1).unwrap_or(0);
+                if let Some(row) = c.ans_g.get_mut(i) {
+                    put(row, j, g);
+                }
+            }
         }
         Ok(c)
     }

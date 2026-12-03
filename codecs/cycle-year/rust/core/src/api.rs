@@ -60,7 +60,9 @@ fn prepare<'a, M: Mem>(mem: &'a mut M, input: &'a [u8]) -> Result<parse::P<'a, M
         Err(e) => return Err(Out { status: e.st as u32, data: e.msg.as_bytes() }),
     };
     if !pr.e.any() {
-        check::validate(&pr.card.m, &pr.card.cs, &mut pr.e, false);
+        if let Err(e) = check::validate(pr.mem, &pr.card.m, &pr.card.cs, &mut pr.e, false) {
+            return Err(fail(pr.mem, e, b""));
+        }
     }
     if pr.e.any() {
         let msg = pr.e.finish();
@@ -75,7 +77,9 @@ fn prepare<'a, M: Mem>(mem: &'a mut M, input: &'a [u8]) -> Result<parse::P<'a, M
         Ok(r) => r,
         Err(e) => return Err(fail(pr.mem, e, b"")),
     };
-    check::normalize(&mut pr.card.m, &mut pr.card.cs, rank);
+    if let Err(e) = check::normalize(pr.mem, &mut pr.card.m, &mut pr.card.cs, rank) {
+        return Err(fail(pr.mem, e, b""));
+    }
     Ok(pr)
 }
 
@@ -202,13 +206,13 @@ fn decode_checked<M: Mem, T: Trace>(mem: &mut M, card: &[u8], p: Params, tr: T) 
 fn decode_checked_w<M: Mem, T: Trace>(mem: &mut M, card: &[u8], p: Params, tr: T) -> R<(Model, Concepts, T, bool, Option<Errs>, Work)> {
     let (mut m, mut cs, tr, mode, rec, wk) = decode_model(mem, card, p, tr)?;
     let mut e = Errs::new(mem)?;
-    check::validate(&m, &cs, &mut e, true);
+    check::validate(mem, &m, &cs, &mut e, true)?;
     if e.any() {
         return Ok((m, cs, tr, mode, Some(e), wk));
     }
     let rank = cs.ranks(mem)?;
     check::sort_sets(&mut m, &cs, rank);
-    check::normalize(&mut m, &mut cs, rank);
+    check::normalize(mem, &mut m, &mut cs, rank)?;
     // Re-encode the decoded model in the card's mode (FORMAT.md 2.5): the walk derives
     // every coded quantity from the model as the encoder does and codes it with the
     // probabilities the decoder recorded. If any decision differs, the arithmetic code
@@ -369,7 +373,7 @@ pub fn trace<M: Mem>(mem: &mut M, card: &[u8], p: Params) -> Out {
             head.s(b",");
             let body = tr.finish(bits, mode);
             if body.is_empty() {
-                return fail(mem, limit("the trace is longer than 4 MiB"), b"");
+                return fail(mem, limit("out of memory (trace)"), b"");
             }
             let total = head.n + body.len();
             let out: &'static mut [u8] = match alloc(mem, total) {

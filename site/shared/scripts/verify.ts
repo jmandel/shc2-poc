@@ -171,8 +171,8 @@ for (const s of SAMPLES) {
   const catSum = await p.ev<number>("[...document.querySelectorAll('details.cat[data-cat] > summary .v')].reduce((a, el) => a + parseFloat(el.textContent.replace(/,/g, '')), 0)");
   const fmt = (n: number) => n.toLocaleString("en-US");
   const okRec = rec.ok && recText.includes(`${fmt(rec.cardBytes)} bytes`) && recText.includes(`${fmt(t.symbols.length)} symbols`) && recText.includes(fmtBits(rec.symbolBits256));
-  check(`explain ${s.name}: totals and symbol count`, okRec && allText.includes(`All ${fmt(t.symbols.length)} symbols`) && Math.abs(catSum + (t.terminationBits256 / 2048) + 1 - rec.cardBytes) < 0.05 * 21,
-    `card ${rec.cardBytes} B, ${t.symbols.length} symbols, shown category sum ${catSum.toFixed(1)} B + termination ${(t.terminationBits256 / 2048).toFixed(1)} + 1`);
+  check(`explain ${s.name}: totals and symbol count`, okRec && allText.includes(`All ${fmt(t.symbols.length)} symbols`) && Math.abs(catSum + (t.terminationBits256 / 2048) + 1 + rec.checkBytes - rec.cardBytes) < 0.05 * 21,
+    `card ${rec.cardBytes} B, ${t.symbols.length} symbols, shown category sum ${catSum.toFixed(1)} B + termination ${(t.terminationBits256 / 2048).toFixed(1)} + 1 + ${rec.checkBytes}`);
 }
 
 /* explainer interactions */

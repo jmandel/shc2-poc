@@ -42,3 +42,48 @@ pre.json { white-space: pre-wrap; word-break: break-all; font-size: var(--fs-xs)
   details.cat.small details.cat { margin-left: var(--space-2); }
   details.cat .bar-h .v { white-space: normal; }
 }
+
+/* ---------- the byte map (bytemap-view.ts) ----------
+   Categories are told apart by their labels and by the band under each cell: solid dark, solid mid,
+   solid light, diagonal hatch, dots, double rule, vertical hatch, checks. Never by hue alone. */
+.bm-legend { list-style: none; padding: 0; margin: var(--space-3) 0; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); }
+.bm-legend li { margin: 0; }
+.bm-key { min-height: 2.25rem; padding: 4px 10px; font-weight: 500; gap: 0.45em; }
+.bm-key i { display: inline-block; width: 1.4em; height: 0.7em; border: 1px solid var(--border-strong); }
+.bm-key .n { color: var(--fg-2); font-variant-numeric: tabular-nums; }
+.bm-key[aria-pressed="true"] { border-color: var(--fg-1); box-shadow: inset 0 0 0 1px var(--fg-1); background: var(--bg-alt); }
+.bm-jump { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: var(--fs-sm); font-weight: 600; max-width: 100%; }
+.bm-jump select { max-width: 100%; }
+.bm-read { min-height: 3em; margin: 0 0 var(--space-2); padding: var(--space-2) var(--space-3); background: var(--bg-alt); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.bm-map { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: flex-start; padding: var(--space-1); }
+.bm-map.tall { max-height: 32rem; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-2); }
+.bm-run { display: flex; flex-direction: column; gap: 2px; max-width: 100%; }
+.bm-run.wide { flex-basis: 100%; }
+.bm-rl { font-size: var(--fs-xs); font-weight: 650; color: var(--fg-2); }
+.bm-cells { display: flex; flex-wrap: wrap; gap: 2px; border-left: 3px solid var(--fg-1); padding-left: 4px; }
+.bm-b { font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: 500; min-height: 0; min-width: 0; width: 2.3em; height: 2.1em; padding: 0 0 4px; border: 1px solid var(--border-strong); border-radius: 2px; background: var(--bg); color: var(--fg-1); position: relative; line-height: 1; }
+.bm-b::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 5px; }
+.bm-b:hover { border-color: var(--fg-1); color: var(--fg-1); }
+.bm-b[aria-pressed="true"] { background: var(--fg-1); color: var(--bg); border-color: var(--fg-1); }
+.bm-b.cy { border-left: 2px dashed var(--fg-1); }
+.bm-b:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; z-index: 2; }
+@media (pointer: coarse) { .bm-b { width: 2.6em; height: 2.4em; } }
+.s0 .bm-b::after, .bm-key.s0 i { background: #1F2933; }
+.s1 .bm-b::after, .bm-key.s1 i { background: #7B8794; }
+.s2 .bm-b::after, .bm-key.s2 i { background: #CBD2D9; }
+.s3 .bm-b::after, .bm-key.s3 i { background: repeating-linear-gradient(135deg, #1F2933 0 2px, #fff 2px 4px); }
+.s4 .bm-b::after, .bm-key.s4 i { background: radial-gradient(#1F2933 0.9px, #fff 1.1px) 0 0 / 4px 4px; }
+.s5 .bm-b::after, .bm-key.s5 i { background: linear-gradient(#1F2933 0 1px, #fff 1px 3px, #1F2933 3px 4px, #fff 4px); }
+.s6 .bm-b::after, .bm-key.s6 i { background: repeating-linear-gradient(90deg, #1F2933 0 1px, #fff 1px 3px); }
+.s7 .bm-b::after, .bm-key.s7 i { background: repeating-conic-gradient(#1F2933 0 25%, #fff 0 50%) 0 0 / 4px 4px; }
+.s8 .bm-b::after, .bm-key.s8 i { background: linear-gradient(90deg, #1F2933 0 60%, #fff 60%); }
+.s9 .bm-b::after, .bm-key.s9 i { background: repeating-linear-gradient(45deg, #7B8794 0 2px, #fff 2px 4px); }
+.s10 .bm-b::after, .bm-key.s10 i { background: linear-gradient(#fff 0 2px, #1F2933 2px); }
+.s11 .bm-b::after, .bm-key.s11 i { background: radial-gradient(#7B8794 1.3px, #fff 1.5px) 0 0 / 5px 5px; }
+.bm-map.hl .bm-run:not(.on) { opacity: 0.5; }
+.bm-map.hl .bm-run.on .bm-cells { border-left-width: 6px; }
+.bm-panel { margin: var(--space-3) 0; padding: var(--space-3) var(--space-4); border: 2px solid var(--fg-1); border-radius: var(--radius-md); max-height: 28rem; overflow-y: auto; }
+.bm-ph { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
+.bm-ph h3 { margin: 0; }
+.bm-panel ol.syms li.streak { background: var(--bg-alt); }
+details.cat.sel > summary { box-shadow: inset 4px 0 0 var(--fg-1); padding-left: var(--space-2); }

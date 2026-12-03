@@ -1,0 +1,14 @@
+/* calendar import */
+main { max-width: 60rem; }
+.drop { border: 2px dashed var(--border-strong); border-radius: var(--radius-md); padding: var(--space-4); margin: var(--space-3) 0; max-width: var(--measure); }
+.drop.over { border-color: var(--brand); background: var(--brand-wash); }
+.drop textarea { margin-top: var(--space-2); }
+.step { counter-increment: step; }
+ol.report { padding-left: 1.2rem; }
+table.skipped td:first-child { max-width: 16rem; overflow-wrap: anywhere; }
+.window-row { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: end; }
+.window-row label { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--fs-sm); font-weight: 600; }
+.window-row input[type="date"] { font: inherit; font-size: var(--fs-sm); min-height: 2.75rem; padding: 7px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
+.result .big { font-size: var(--fs-lg); }
+.result .qr svg { width: min(100%, 18rem); border: 1px solid var(--border); }
+fieldset, .window-row { max-width: var(--measure); }

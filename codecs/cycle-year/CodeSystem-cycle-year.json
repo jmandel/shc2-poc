@@ -12,7 +12,7 @@
   "description": "Proposed concepts for the cycle-year dense-card codec (SMART Health Cards dense QR experiment), used where no exact LOINC or SNOMED CT concept was found (checked on tx.fhir.org, LOINC 2.83, SNOMED CT International 20260701). Each code is a candidate for submission to LOINC/SNOMED CT or for adoption by the Period Tracking guide's CodeSystem. Not for production use.",
   "caseSensitive": true,
   "content": "complete",
-  "count": 26,
+  "count": 36,
   "concept": [
     {
       "code": "tracking-window",
@@ -138,6 +138,56 @@
       "code": "energy-energized",
       "display": "Energized",
       "definition": "Energy level 4 of 4."
+    },
+    {
+      "code": "menstrual-fluid-volume",
+      "display": "Menstrual fluid volume collected (measured)",
+      "definition": "Total menstrual fluid collected on a day, in mL, as measured by a smart cup or read from a graduated cup. Collected fluid includes non-blood components: blood averaged 36% of menstrual fluid (range 2–82%; Fraser 1985, PMID 3969232) and about 50% in heavy losses (Fraser 2001, PMID 11704173). Not the same as SNOMED CT 364308001 Quantity of menstrual blood loss."
+    },
+    {
+      "code": "skin-temperature-deviation",
+      "display": "Nightly skin temperature deviation from personal baseline (wearable)",
+      "definition": "A wearable's nightly skin or wrist temperature expressed as the difference from the wearer's own baseline as the device computes it (e.g. Oura temperature_deviation, Fitbit nightlyRelative), attributed to the wake day. Signed; a positive value is warmer than baseline. The value is a temperature difference, carried in Cel (or [degF] for a Fahrenheit device). Not a basal body temperature."
+    },
+    {
+      "code": "nightly-skin-temperature",
+      "display": "Nightly skin temperature (wearable, absolute)",
+      "definition": "A wearable's absolute nightly skin or wrist temperature aggregated over sleep (e.g. Apple appleSleepingWristTemperature, Google Health nightlyTemperatureCelsius), attributed to the wake day. Not a basal body temperature."
+    },
+    {
+      "code": "logging-completeness",
+      "display": "Logging completeness (self-stated)",
+      "definition": "The person's statement about how completely they logged a series over the period in effectivePeriod. The series is named in the component logged-series; the value is logging-complete, logging-incomplete or logging-unsure. A statement about logging, not about the person's health: absence of facts is never a negative by itself."
+    },
+    {
+      "code": "logged-series",
+      "display": "Logged series",
+      "definition": "Component of a logging-completeness statement naming the series by its Observation.code (or all-series, medication-log)."
+    },
+    {
+      "code": "logging-complete",
+      "display": "Logged completely",
+      "definition": "Every day in the period on which the logged thing occurred was logged."
+    },
+    {
+      "code": "logging-incomplete",
+      "display": "Not logged completely",
+      "definition": "The person did not log everything in the period."
+    },
+    {
+      "code": "logging-unsure",
+      "display": "Unsure whether logged completely",
+      "definition": "The person is unsure whether the period was logged completely."
+    },
+    {
+      "code": "all-series",
+      "display": "All logged series",
+      "definition": "Every series on the card (as the series of a logging-completeness statement)."
+    },
+    {
+      "code": "medication-log",
+      "display": "Medication log",
+      "definition": "The medications taken or missed (MedicationStatement), as the series of a logging-completeness statement."
     },
     {
       "code": "hot-flash",

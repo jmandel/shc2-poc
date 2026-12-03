@@ -27,6 +27,16 @@ const concepts = [
   C("energy-low", "Low energy", "Energy level 2 of 4."),
   C("energy-high", "High energy", "Energy level 3 of 4."),
   C("energy-energized", "Energized", "Energy level 4 of 4."),
+  C("menstrual-fluid-volume", "Menstrual fluid volume collected (measured)", "Total menstrual fluid collected on a day, in mL, as measured by a smart cup or read from a graduated cup. Collected fluid includes non-blood components: blood averaged 36% of menstrual fluid (range 2–82%; Fraser 1985, PMID 3969232) and about 50% in heavy losses (Fraser 2001, PMID 11704173). Not the same as SNOMED CT 364308001 Quantity of menstrual blood loss."),
+  C("skin-temperature-deviation", "Nightly skin temperature deviation from personal baseline (wearable)", "A wearable's nightly skin or wrist temperature expressed as the difference from the wearer's own baseline as the device computes it (e.g. Oura temperature_deviation, Fitbit nightlyRelative), attributed to the wake day. Signed; a positive value is warmer than baseline. The value is a temperature difference, carried in Cel (or [degF] for a Fahrenheit device). Not a basal body temperature."),
+  C("nightly-skin-temperature", "Nightly skin temperature (wearable, absolute)", "A wearable's absolute nightly skin or wrist temperature aggregated over sleep (e.g. Apple appleSleepingWristTemperature, Google Health nightlyTemperatureCelsius), attributed to the wake day. Not a basal body temperature."),
+  C("logging-completeness", "Logging completeness (self-stated)", "The person's statement about how completely they logged a series over the period in effectivePeriod. The series is named in the component logged-series; the value is logging-complete, logging-incomplete or logging-unsure. A statement about logging, not about the person's health: absence of facts is never a negative by itself."),
+  C("logged-series", "Logged series", "Component of a logging-completeness statement naming the series by its Observation.code (or all-series, medication-log)."),
+  C("logging-complete", "Logged completely", "Every day in the period on which the logged thing occurred was logged."),
+  C("logging-incomplete", "Not logged completely", "The person did not log everything in the period."),
+  C("logging-unsure", "Unsure whether logged completely", "The person is unsure whether the period was logged completely."),
+  C("all-series", "All logged series", "Every series on the card (as the series of a logging-completeness statement)."),
+  C("medication-log", "Medication log", "The medications taken or missed (MedicationStatement), as the series of a logging-completeness statement."),
   C("hot-flash", "Hot flash", "A sudden feeling of heat, typically over the face, neck and chest, often with flushing and sweating, recorded as a symptom without asserting its cause. SNOMED CT International has only cause-specific concepts (198436008 Menopausal flushing, 427368007 Climacteric flushing, 143661000119109 Non-menopausal hot flash, 439407002 Hot flash caused by medication)."),
 ];
 const cs = {

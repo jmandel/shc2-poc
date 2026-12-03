@@ -1,13 +1,14 @@
 /** The shc2:/ branch of loadBundle: cards decode to the same view model as their samples, and every
  *  way a card can be wrong produces a CardError with a plain message (never another exception). */
 import { describe, expect, test } from "bun:test";
-import { CardError, lastCard, loadBundle, SAMPLE_CARDS } from "../src/load.ts";
+import { CardError, CHECK_FAILED, lastCard, loadBundle, SAMPLE_CARDS } from "../src/load.ts";
+import { sha256Sync } from "../../src/sha256.ts";
 import { SAMPLES } from "../src/generated/samples.ts";
 import { CODECS } from "../src/generated/codecs.ts";
 const CYCLE_YEAR_ID = CODECS.find((c) => c.name === "cycle-year")!.id;
 import { transformBundle } from "../src/transform.ts";
 import { analyse } from "../src/derive.ts";
-import { pack, parse } from "../../src/card.ts";
+import { CHECK_BYTES, pack, parse } from "../../src/card.ts";
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toLinkText } from "../../src/transport.ts";
 
 const sampleBundle = (name: string) => JSON.parse(new TextDecoder().decode(Bun.gunzipSync(Buffer.from(SAMPLES.find((s) => s.name === name)!.gz, "base64"))));
@@ -44,8 +45,8 @@ describe("the link form", () => {
   test("malformed link text gives a plain message", async () => {
     expect(await failure("b/")).toMatch(/nothing after "shc2:\/b\/"/);
     expect(await failure("b/abc$def")).toMatch(/only letters, digits, "-" and "_"/);
-    expect(await failure("b/abcde")).toMatch(/a length no card can have/);
-    expect(await failure("b/AB")).toMatch(/does not spell a valid card|cut off|could not read/);
+    expect(await failure("b/abcde")).toBe(CHECK_FAILED);
+    expect(await failure("b/AB")).toMatch(/does not spell a valid card|cut off|could not read|incomplete/);
   });
 });
 
@@ -53,13 +54,25 @@ describe("cards that do not open say why", () => {
   const digits = SAMPLE_CARDS.get("copper-iud")!.digits;
   const input = parse(digitsToBytes(digits)).input;
 
-  test("truncated by whole blocks: the codec reports a damaged card", async () => {
-    const m = await failure(digits.slice(0, digits.length - 17 * 20));
-    expect(m).toMatch(/^The cycle-year codec could not read this card: it is damaged, cut off, or was not made for this codec/);
+  test("truncated by whole blocks: the check refuses it", async () => {
+    const whole = Math.floor(digits.length / 17) * 17; // the full 7-byte blocks, before the shorter last group
+    expect(await failure(digits.slice(0, whole - 17 * 20))).toBe(CHECK_FAILED);
     expect(lastCard).toBeNull();
   });
+  test("every proper prefix of a card, and a flipped bit, fail the check with the plain message", async () => {
+    const card = digitsToBytes(digits);
+    for (let n = 1; n < card.length; n++) expect(await failure(bytesToDigits(card.slice(0, n)))).toBe(CHECK_FAILED);
+    const flipped = card.slice();
+    flipped[100] ^= 0b0000_1000;
+    expect(await failure(bytesToDigits(flipped))).toBe(CHECK_FAILED);
+    expect(CHECK_FAILED).not.toMatch(/codec/);
+  });
+  test("a card with a valid check whose input the codec cannot read: the codec says so", async () => {
+    const m = await failure(bytesToDigits(pack({ codec: { id: CYCLE_YEAR_ID }, input: input.slice(0, 40) })));
+    expect(m).toMatch(/^The cycle-year codec could not read this card: it is damaged, cut off, or was not made for this codec/);
+  });
   test("truncated mid-block: an impossible number of digits", async () => {
-    expect(await failure(digits.slice(0, digits.length - 1))).toMatch(/digits, a length no card can have\. It is probably cut off/);
+    expect(await failure(digits.slice(0, digits.length - 1))).toBe(CHECK_FAILED);
   });
   test("a card naming an unregistered codec id", async () => {
     expect(await failure(bytesToDigits(pack({ codec: { id: 99 }, input })))).toBe(`This card needs codec number 99, which is not registered with this viewer (it has ${CODECS.map((c) => `number ${c.id}, ${c.name}`).join("; ")}).`);
@@ -68,7 +81,9 @@ describe("cards that do not open say why", () => {
     expect(await failure(bytesToDigits(pack({ codec: { sha256: new Uint8Array(32).fill(7) }, input })))).toMatch(/names its codec by a SHA-256 hash/);
   });
   test("a hash that is cut off", async () => {
-    expect(await failure(bytesToDigits(new Uint8Array([0, 1, 2, 3])))).toMatch(/hash is cut off/);
+    const head = new Uint8Array([0, 1, 2, 3]);
+    const card = new Uint8Array([...head, ...sha256Sync(head).subarray(0, CHECK_BYTES)]);
+    expect(await failure(bytesToDigits(card))).toMatch(/hash is cut off/);
   });
   test("nothing after the scheme, and characters that are not digits", async () => {
     expect(await failure("")).toMatch(/nothing after "shc2:\/"/);
@@ -84,9 +99,10 @@ describe("cards that do not open say why", () => {
       for (let i = 0; i < len; i++) d += Math.floor(rand() * 10);
       const m = await failure(d);
       expect(m.length).toBeGreaterThan(20);
-      seen.add(m.replace(/\d+/g, "N").replace(/\(codec message:.*\)/, "").slice(0, 60));
+      seen.add(m);
     }
-    // several distinct, plain explanations occur
-    expect(seen.size).toBeGreaterThanOrEqual(3);
+    // random digits are a cut or changed card: the wrong length, or a failed 2-byte check
+    // (a random card passes the check 1 time in 65,536, so none of these 200 should)
+    expect([...seen]).toEqual([CHECK_FAILED]);
   });
 });

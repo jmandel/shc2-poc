@@ -4,12 +4,14 @@
 // Needs only Bun: no network, no Rust (the codec modules are committed). Layout:
 //   index.html, home.css         the home page (site/home.ts); a scanned "#shc2:/…" link is sent on to view/
 //   view/                        the viewer (viewer/build.ts)
-//   lab/, explain/               the squeeze lab and the explainer (their build.ts)
+//   lab/, explain/, import/      the squeeze lab, the explainer and the calendar import (their build.ts)
 //   scan-test/                   the QR scanning test
 //   developers/, developers/example/   for developers, and its example running (site/developers.ts)
 //   reference/                   the documents, rendered (site/docs.ts), the registry and research notes
 //   codecs/cycle-year/…          that codec's documents, rendered
 //   registry.json, codecs/<id>.wasm, codecs/sha256/<hex>.wasm, CodeSystem/cycle-year(.json)
+//   codecs/cycle-year/model.d.ts (+ .txt), model.schema.json, input-model/   the input model
+//   codecs/cycle-year/examples/<persona>.{model.json,card.txt,fhir.json}    each sample's three artifacts
 //   lib/shc2.js                  the browser library the developer example uses
 //   common.css, fonts/           the shared stylesheet and its fonts
 
@@ -21,6 +23,10 @@ import { esc, num, page } from "./layout.ts";
 import { homePage } from "./home.ts";
 import { docList, rel, renderDocs, tocHtml, type Rendered } from "./docs.ts";
 import { developerPages } from "./developers.ts";
+import { inputModelPage, MODEL_FILES, modelFilesPresent } from "./model-page.ts";
+import { bytesToDigits, toLinkText } from "../src/transport.ts";
+import { encodeModel, load } from "../codecs/cycle-year/codec-host.ts";
+import { pack } from "../src/card.ts";
 
 const root = join(import.meta.dir, "..");
 const out = join(import.meta.dir, "dist");
@@ -28,7 +34,7 @@ const REPO = "https://github.com/jmandel/shc2-poc";
 
 const write = (path: string, data: string | Uint8Array) => { mkdirSync(dirname(join(out, path)), { recursive: true }); writeFileSync(join(out, path), data); };
 
-for (const pkg of ["viewer", "lab", "explain"]) {
+for (const pkg of ["viewer", "lab", "explain", "import"]) {
   const built = Bun.spawnSync(["bun", "build.ts"], { cwd: join(root, pkg), stdout: "inherit", stderr: "inherit" });
   if (built.exitCode !== 0) throw new Error(`${pkg} build failed`);
 }
@@ -39,6 +45,7 @@ writeFileSync(join(out, ".nojekyll"), "");
 cpSync(join(root, "viewer/dist"), join(out, "view"), { recursive: true });
 cpSync(join(root, "lab/dist"), join(out, "lab"), { recursive: true });
 cpSync(join(root, "explain/dist"), join(out, "explain"), { recursive: true });
+cpSync(join(root, "import/dist"), join(out, "import"), { recursive: true });
 cpSync(join(import.meta.dir, "common.css"), join(out, "common.css"));
 cpSync(join(import.meta.dir, "fonts"), join(out, "fonts"), { recursive: true });
 cpSync(join(root, "LICENSE"), join(out, "LICENSE"));
@@ -58,6 +65,21 @@ const codeSystemText = readFileSync(join(root, "codecs/cycle-year/CodeSystem-cyc
 write("CodeSystem/cycle-year.json", codeSystemText);
 write("CodeSystem/cycle-year", codeSystemText); // the exact path of its canonical URL
 
+/* ---- the input model: the normative types, the derived schema at its $id path, the examples ---- */
+if (!modelFilesPresent()) throw new Error("codecs/cycle-year needs model.d.ts, model.schema.json and examples/minimal-teaching.model.json");
+{
+  const types = readFileSync(MODEL_FILES.types, "utf8");
+  write("codecs/cycle-year/model.d.ts", types);
+  write("codecs/cycle-year/model.d.ts.txt", types); // GitHub Pages serves .ts as video/mp2t; this one a browser shows
+  const schemaText = readFileSync(MODEL_FILES.schema, "utf8");
+  const id = JSON.parse(schemaText).$id as string;
+  const prefix = "https://joshuamandel.com/shc2-poc/";
+  if (!id.startsWith(prefix)) throw new Error(`the schema's $id ${id} is not under ${prefix}`);
+  write(id.slice(prefix.length), schemaText);
+  for (const f of readdirSync(MODEL_FILES.examples)) if (f.endsWith(".json") || f.endsWith(".md")) write(`codecs/cycle-year/examples/${f}`, readFileSync(join(MODEL_FILES.examples, f)));
+  write("codecs/cycle-year/input-model/index.html", inputModelPage());
+}
+
 /* ---- the browser library ---- */
 const lib = await Bun.build({ entrypoints: [join(import.meta.dir, "lib.ts")], target: "browser", format: "esm", minify: false });
 if (!lib.success) throw new AggregateError(lib.logs, "lib build failed");
@@ -73,6 +95,20 @@ cpSync(join(root, "scan-test/style.css"), join(out, "scan-test/style.css"));
 /* ---- home ---- */
 const home = await homePage();
 write("index.html", home.html);
+
+/* ---- each sample's three artifacts: the model, the card, the FHIR Bundle ---- */
+{
+  const codec = await load();
+  for (const r of home.rows) {
+    const file = join(MODEL_FILES.examples, `${r.name}.model.json`);
+    if (!existsSync(file)) throw new Error(`no published example model for ${r.name}`);
+    const e = encodeModel(codec, readFileSync(file, "utf8"));
+    const card = e.status === 0 ? bytesToDigits(pack({ codec: { id: 1 }, input: e.bytes })) : null;
+    if (card !== r.digits) throw new Error(`examples/${r.name}.model.json does not encode to the ${r.name} sample's card`);
+    write(`codecs/cycle-year/examples/${r.name}.card.txt`, `shc2:/${r.digits}\n`);
+    write(`codecs/cycle-year/examples/${r.name}.fhir.json`, r.bundleText);
+  }
+}
 cpSync(join(import.meta.dir, "home.css"), join(out, "home.css"));
 
 /* ---- for developers ---- */
@@ -117,7 +153,7 @@ const codeSystem = JSON.parse(codeSystemText);
 <div><dt>SHA-256</dt><dd><code>${c.sha256}</code></dd></div>
 <div><dt>Module by hash</dt><dd><a href="../../${c.moduleBySha256}"><code>codecs/sha256/…</code></a></dd></div>
 <div><dt>Canonical</dt><dd>${c.canonical ? "Yes: one encoding per dataset" : "No"}</dd></div>
-<div><dt>Documents</dt><dd><a href="../../codecs/${c.name}/">${esc(c.name)}</a>: <a href="../../codecs/${c.name}/model/">input model</a>, <a href="../../codecs/${c.name}/mapping/">FHIR mapping</a>, <a href="../../codecs/${c.name}/format/">wire format</a></dd></div>
+<div><dt>Documents</dt><dd><a href="../../codecs/${c.name}/">${esc(c.name)}</a>: <a href="../../codecs/${c.name}/input-model/">input model</a>, <a href="../../codecs/${c.name}/mapping/">FHIR mapping</a>, <a href="../../codecs/${c.name}/format/">wire format</a></dd></div>
 </dl>`).join("");
   const concepts = (codeSystem.concept as { code: string; display: string; definition?: string }[]).map((c) => `<tr><td><code>${esc(c.code)}</code></td><td>${esc(c.display)}</td><td>${esc(c.definition ?? "")}</td></tr>`).join("");
   const body = `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../">Reference</a></li><li aria-current="page">Codec registry</li></ol></nav>
@@ -142,11 +178,19 @@ const codeSystem = JSON.parse(codeSystemText);
   const body = `<div class="pagehead"><h1>Reference</h1>
 <p class="lede">The design documents, the codec's model, mapping and format, the registry, and the raw files this site publishes.</p></div>
 <section id="design"><h2>Design</h2><dl class="facts">${group("project")}${item("registry/", "Codec registry", "The registered codecs with their module hashes, and the proposed codes cycle-year uses.")}</dl></section>
-<section id="codec"><h2>The cycle-year codec</h2><dl class="facts">${group("codec")}</dl></section>
+<section id="codec"><h2>The cycle-year codec</h2><dl class="facts">${item("../codecs/cycle-year/input-model/", "Input model", "The JSON an app writes: the normative TypeScript definition, the derived JSON Schema, the smallest valid model and a field reference.")}${group("codec")}</dl></section>
+<section id="sample-files"><h2>Sample files</h2>
+<p class="prose">Each synthetic record three ways: the input model an app would write, the card the codec makes from it, and the FHIR Bundle the card expands to.</p>
+<div class="tablewrap"><table class="samplefiles"><thead><tr><th>Record</th><th>Input model</th><th>Card</th><th>FHIR Bundle</th></tr></thead><tbody>
+${home.rows.map((r) => `<tr><th scope="row"><a href="../view/#sample=${r.name}">${esc(r.name)}</a></th><td><a href="../codecs/cycle-year/examples/${r.name}.model.json">${esc(r.name)}.model.json</a> <span class="note">${num.format(r.modelBytes)} bytes</span></td><td><a href="../codecs/cycle-year/examples/${r.name}.card.txt">digits</a> · <a href="../${toLinkText(r.firstBytes, "#").replace(/^#/, "#")}">link form</a> <span class="note">${num.format(r.cardBytes)} bytes</span></td><td><a href="../codecs/cycle-year/examples/${r.name}.fhir.json">${esc(r.name)}.fhir.json</a> <span class="note">${num.format(r.bundleBytes)} bytes</span></td></tr>`).join("")}
+</tbody></table></div>
+<p class="note">The input models are also in the repository under <code>codecs/cycle-year/examples/</code>, with <a href="../codecs/cycle-year/examples/minimal-teaching.model.json">minimal-teaching.model.json</a>, the smallest useful one.</p></section>
 <section id="research"><h2>Research</h2><dl class="facts">${group("research")}</dl></section>
 <section id="files"><h2>Files</h2><dl class="facts">
 ${item("../registry.json", "registry.json", "The codec registry as JSON: id, name, SHA-256, size, summary and where to get each module.")}
 ${published.map((c) => item(`../${c.module}`, c.module, `The ${c.name} module by registry id, ${num.format(c.bytes)} bytes. The same bytes are at ${c.moduleBySha256}.`)).join("")}
+${item("../codecs/cycle-year/model.d.ts.txt", "codecs/cycle-year/model.d.ts", "The input model's normative definition, TypeScript types with their documentation.")}
+${item("../codecs/cycle-year/model.schema.json", "codecs/cycle-year/model.schema.json", "The input model as JSON Schema 2020-12, derived from the types, served at its $id.")}
 ${item("../CodeSystem/cycle-year.json", "CodeSystem/cycle-year.json", `The proposed concepts as a FHIR CodeSystem (${codeSystem.concept.length} concepts); also served at CodeSystem/cycle-year, its canonical address.`)}
 ${item("../lib/shc2.js", "lib/shc2.js", "A JavaScript module with digits and bytes, card framing, a codec host and a QR encoder, used by the developer example.")}
 ${item(REPO, "Source on GitHub", "Everything on this site, the codec's Rust source and the tests, under the MIT licence.")}
@@ -158,7 +202,7 @@ ${item(REPO, "Source on GitHub", "Everything on this site, the codec's Rust sour
 }
 
 /* ---- every page has its header and footer ---- */
-for (const f of ["index.html", "view/index.html", "lab/index.html", "explain/index.html", "scan-test/index.html", "developers/index.html", "reference/index.html"]) {
+for (const f of ["index.html", "view/index.html", "import/index.html", "codecs/cycle-year/input-model/index.html", "lab/index.html", "explain/index.html", "scan-test/index.html", "developers/index.html", "reference/index.html"]) {
   const html = readFileSync(join(out, f), "utf8");
   if (html.includes("<!--site-")) throw new Error(`${f}: an unfilled header or footer marker`);
 }

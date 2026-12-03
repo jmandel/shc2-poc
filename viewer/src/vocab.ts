@@ -58,6 +58,10 @@ export const OBS = {
   energy: prop("energy-level"),
   sleep: loinc("93832-4"),
   pill: prop("contraceptive-pill-taken"),
+  volume: prop("menstrual-fluid-volume"),
+  skinTempDeviation: prop("skin-temperature-deviation"),
+  skinTempAbsolute: prop("nightly-skin-temperature"),
+  coverage: prop("logging-completeness"),
   contraception: loinc("8659-5"),
   pregnancy: loinc("82810-3"),
   lactation: loinc("63895-7"),
@@ -157,4 +161,69 @@ export const PROCEDURE_OF = new Map<string, { kind: string; label: string }>([
   [sct("169553002"), { kind: "implant-insertion", label: "Implant inserted" }],
   [sct("301807007"), { kind: "implant-removal", label: "Implant removed" }],
   [sct("1372819003"), { kind: "emergency-contraception", label: "Emergency contraception" }],
+  [sct("236886002"), { kind: "hysterectomy", label: "Hysterectomy" }],
+  [sct("265060005"), { kind: "endometrial-ablation", label: "Endometrial ablation" }],
+  [sct("83152002"), { kind: "oophorectomy", label: "Oophorectomy" }],
+  [sct("76876009"), { kind: "bilateral-oophorectomy", label: "Bilateral oophorectomy" }],
+  [sct("42010004"), { kind: "myomectomy", label: "Myomectomy" }],
+  [sct("11401008"), { kind: "d-and-c", label: "Dilation and curettage" }],
+  [sct("236884004"), { kind: "polypectomy", label: "Hysteroscopic polypectomy" }],
+  [sct("312138002"), { kind: "uterine-artery-embolization", label: "Uterine artery embolization" }],
+]);
+/** After these, absent menstrual bleeding is expected and is not amenorrhoea or menopause (MODEL.md, surgical history). */
+export const BLEEDING_ENDS_AFTER = new Set(["hysterectomy", "endometrial-ablation"]);
+/** After this, absent bleeding is surgical menopause. */
+export const SURGICAL_MENOPAUSE_AFTER = new Set(["bilateral-oophorectomy"]);
+
+/* ---------- reported conditions ---------- */
+
+export const CONDITION_LABELS = new Map<string, string>([
+  [sct("237055002"), "Polycystic ovary syndrome"], [sct("95315005"), "Uterine fibroids (leiomyoma)"], [sct("784314006"), "Adenomyosis"],
+  [sct("1237359009"), "Endometrial polyp"], [sct("129103003"), "Endometriosis"], [sct("128105004"), "von Willebrand disease"],
+  [sct("64779008"), "Blood coagulation disorder"], [sct("87522002"), "Iron deficiency anaemia"], [sct("40930008"), "Hypothyroidism"],
+  [sct("34486009"), "Hyperthyroidism"], [sct("237662005"), "Hyperprolactinaemia"], [sct("237788002"), "Premature ovarian insufficiency"],
+  [sct("237120002"), "Hypothalamic amenorrhoea"], [sct("161541000119104"), "Perimenopause"], [sct("76498008"), "Postmenopause"],
+]);
+export const PCOS_CONDITION = sct("237055002");
+/** Reported menopausal status: the PCOS guideline's cycle criteria are for the reproductive years before it. */
+export const MENOPAUSAL_CONDITIONS = new Set([sct("161541000119104"), sct("76498008")]);
+
+/* ---------- logging completeness ---------- */
+
+/** Series a completeness statement names: the Observation code of the series (or a proposed concept), and a name for the page. */
+export const COVERAGE_SERIES_OF = new Map<string, { series: string; label: string }>([
+  [prop("all-series"), { series: "all", label: "every series" }],
+  [OBS.bleeding, { series: "bleeding", label: "bleeding" }], [OBS.pain, { series: "pain", label: "pain" }],
+  [OBS.symptom, { series: "symptoms", label: "symptoms" }], [OBS.bbt, { series: "bbt", label: "basal temperature" }],
+  [prop("skin-temperature-deviation"), { series: "skinTemp", label: "skin temperature" }], [prop("nightly-skin-temperature"), { series: "skinTemp", label: "skin temperature" }],
+  [prop("menstrual-fluid-volume"), { series: "volume", label: "measured volume" }], [OBS.mucus, { series: "mucus", label: "cervical mucus" }],
+  [OBS.ovulationTest, { series: "ovulationTest", label: "ovulation tests" }], [OBS.pdgTest, { series: "progesteroneTest", label: "PdG tests" }],
+  [OBS.pregnancyTest, { series: "pregnancyTest", label: "pregnancy tests" }], [OBS.sex, { series: "sex", label: "sexual activity" }],
+  [OBS.mood, { series: "mood", label: "mood" }], [OBS.energy, { series: "energy", label: "energy" }], [OBS.sleep, { series: "sleep", label: "sleep" }],
+  [OBS.pill, { series: "pill", label: "pill log" }], [prop("medication-log"), { series: "medications", label: "medications" }],
+]);
+export type CoverageStatus = "complete" | "incomplete" | "unsure";
+export const COVERAGE_STATUS_OF = new Map<string, CoverageStatus>([[prop("logging-complete"), "complete"], [prop("logging-incomplete"), "incomplete"], [prop("logging-unsure"), "unsure"]]);
+export const COMPONENT_LOGGED_SERIES = prop("logged-series");
+
+/* ---------- screening questions (LOINC) ---------- */
+
+/**
+ * The seven questions. Answer labels are the LOINC answer displays, as looked up on tx.fhir.org and
+ * listed in codecs/cycle-year/codes-verified.json and MAPPING.md (checked 2026-12-03). Question labels
+ * are short forms; the page also gives the LOINC code.
+ */
+export interface QuestionDef { id: string; code: string; label: string; unit?: string; answers?: Map<string, { id: string; label: string }> }
+const la = (pairs: [string, string, string][]) => new Map(pairs.map(([code, id, label]) => [loinc(code), { id, label }]));
+export const QUESTION_OF = new Map<string, QuestionDef>([
+  [loinc("64700-8"), { id: "usual-cycle-length", code: "64700-8", label: "Usual cycle length in the last year", answers: la([
+    ["LA14649-0", "<21", "Less than 21 days"], ["LA14650-8", "21-25", "21-25 days"], ["LA14651-6", "26-32", "26-32 days"], ["LA14652-4", "33-35", "33-35 days"],
+    ["LA14653-2", "36-90", "36-90 days"], ["LA14654-0", ">90", "More than 90 days"], ["LA14655-7", "too-variable", "Too variable to say"], ["LA12688-0", "dont-know", "Don't know"]]) }],
+  [loinc("92656-8"), { id: "periods-per-year", code: "92656-8", label: "Number of menstrual periods per year", unit: "a year" }],
+  [loinc("65930-0"), { id: "missed-periods-3-months", code: "65930-0", label: "Menstrual periods missed over the past 3 months", unit: "" }],
+  [loinc("63889-0"), { id: "period-in-last-year", code: "63889-0", label: "A menstrual period within the last year", answers: la([["LA33-6", "yes", "Yes"], ["LA32-8", "no", "No"]]) }],
+  [loinc("64701-6"), { id: "periods-stopped", code: "64701-6", label: "Menstrual periods stopped permanently", answers: la([
+    ["LA14656-5", "yes-no-periods", "Yes, no menstrual periods"], ["LA14657-3", "yes-hormones", "Yes, but have periods now due to female hormones"], ["LA32-8", "no", "No"], ["LA12693-0", "not-sure", "Not sure"]]) }],
+  [loinc("64702-4"), { id: "age-periods-stopped", code: "64702-4", label: "Age when periods stopped", unit: "years" }],
+  [loinc("63888-2"), { id: "age-at-menarche", code: "63888-2", label: "Age at first menstrual period", unit: "years" }],
 ]);

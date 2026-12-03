@@ -1,0 +1,1384 @@
+{
+  "patient": null,
+  "source": null,
+  "start": "2025-10-15",
+  "days": 400,
+  "conditions": [
+    {
+      "code": "237055002",
+      "status": "active",
+      "onset": "2019"
+    }
+  ],
+  "coverage": [],
+  "bleeding": [null, "no-bleeding", null, null, null, null, "no-bleeding", null, null, null, null, null, null, "no-bleeding", null, "no-bleeding", null, null, null, "no-bleeding", null, null, "no-bleeding", null, null, null, null, null, "no-bleeding", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "no-bleeding", null, "light", "moderate", "light", "spotting", null, null, null, null, "no-bleeding", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "no-bleeding", "no-bleeding", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "heavy", "heavy", "heavy", "heavy", "moderate", "moderate", "light", "spotting", null, "no-bleeding", null, null, null, null, null, null, null, null, null, null, null, null, null, "no-bleeding", null, null, null, null, "no-bleeding", null, null, null, null, null, null, null, null, null, "no-bleeding", null, null, null, null, null, null, null, null, null, null, null, null, null, null, "heavy", "moderate", "heavy", "moderate", "light", "spotting", "spotting", null, null, null, null, null, null, null, null, null, null, "no-bleeding", null, null, null, null, null, "no-bleeding", null, "no-bleeding", null, null, null, "no-bleeding", null, null, null, null, "moderate", "heavy", "heavy", "moderate", "light", null, "no-bleeding", null, null, null, null, null, null, null, null, null, null, "no-bleeding", null, null, null, "no-bleeding", null, null, null, null, null, null, null, null, null, null, null, null, "no-bleeding", null, null, null, null, null, null, null, "no-bleeding", null, null, null, null, null, null, null, null, null, "no-bleeding", null, null, null, null, null, null, "light", "moderate", "light", "spotting", "spotting", "no-bleeding", "no-bleeding", null, null, null, null, null, null, null, null, null, null, "no-bleeding", "no-bleeding", null, null, null, null, null, null, null, null, null, null, null, null, "no-bleeding", null, null, null, null, null, null, null, null, null, "no-bleeding", null, null, null, null, null, null, null, null, null, "no-bleeding", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "no-bleeding", "no-bleeding", null, null, null, null, null, null, null, "no-bleeding", null, null, "no-bleeding", null, null, null, null, null, "heavy", "moderate", "moderate", "heavy", "moderate", "moderate", "light", "spotting", null, null, null, null, null, null, null, null, null, "no-bleeding", null, null, null, null, null, "no-bleeding", null, "no-bleeding", "no-bleeding", null, null, null, null, null, null, null, null, null, "no-bleeding", "no-bleeding", null, null, null, null, null, "no-bleeding", null, null, null, null, "no-bleeding", null, null, null, null, null, null, "no-bleeding", "no-bleeding", null, "no-bleeding", null, null],
+  "volume": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "pain": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 3, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 5, null, 4, 1, 0, 0, 0, 0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 3, 4, null, 2, 0, null, 0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 5, 1, 2, 1, 1, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 6, 5, 3, 0, 0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 5, null, null, 0, null, 0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "symptoms": [[], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["366979004"], [], [], ["366979004"], [], ["84229001"], [], [], [], [], [], [], [], [], [], [], [], ["399939002"], [], [], [], [], [], [], [], [], [], [], [], [], ["399939002"], [], [], ["11381005"], [], [], [], [], [], [], [], [], [], [], [], [], [], ["84229001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["366979004"], [], [], ["366979004"], ["399939002"], ["11381005"], [], [], [], [], [], [], [], [], [], [], ["84229001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["399939002"], [], [], [], ["366979004", "11381005"], [], [], [], ["11381005"], [], [], [], ["84229001", "366979004"], [], [], [], [], [], [], ["11381005"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["84229001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["366979004"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["84229001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["84229001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["84229001"], [], [], [], [], [], [], ["11381005"], [], [], [], [], [], ["84229001"], [], [], ["366979004"], [], [], [], [], [], [], [], [], [], [], ["11381005"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["84229001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["11381005"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["11381005"], [], [], [], ["399939002"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], []],
+  "bbt": {
+    "unit": "[degF]",
+    "time": null,
+    "offset": null,
+    "values": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 9766, 9755, null, null, 9786, 9759, null, null, null, 9723, null, 9776, 9765, 9780, 9767, null, null, 9759, 9763, 9744, 9759, 9741, 9759, 9780, 9745, 9756, null, 9779, 9778, 9776, 9741, 9777, 9795, 9792, 9778, 9773, null, null, null, null, 9770, 9741, null, null, 9766, 9779, 9786, null, null, 9788, null, 9772, 9746, 9750, null, null, 9796, 9773, null, 9748, 9745, 9764, null, 9758, null, 9750, 9763, null, 9759, 9762, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]
+  },
+  "skinTemp": null,
+  "mucus": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "ovulationTest": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "lh-surge", "lh-surge", "negative", null, null, null, "negative", "negative", null, "lh-surge", null, "negative", null, null, "lh-surge", "negative", "negative", null, null, null, null, null, "lh-surge", "indeterminate", "negative", null, null, null, "negative", "negative", null, null, null, "indeterminate", null, null, "negative", null, "indeterminate", null, "negative", null, null, "negative", null, null, null, null, null, null, null, null, "lh-surge", "negative", "indeterminate", null, null, "negative", "negative", null, "negative", null, "negative", null, null, null, "lh-surge", "negative", null, "lh-surge", "lh-surge", "indeterminate", "negative", null, "negative", null, "lh-surge", null, "negative", null, null, null, "negative", null, null, "negative", "negative", "lh-surge", null, "negative", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "progesteroneTest": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "pregnancyTest": [null, null, null, null, null, null, null, null, null, null, "negative", null, null, null, null, null, null, null, null, null, null, null, null, "negative", null, null, null, null, "negative", null, "negative", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "negative", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "negative", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "negative", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "negative", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "negative"],
+  "sex": [null, "unprotected", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "unprotected", null, "unprotected", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "protected", null, null, null, null, null, null, null, null, null, null, null, "unprotected", null, null, null, null, "unprotected", null, "protected", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "protected", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "protected", "unprotected", null, null, null, "unprotected", "protected", null, null, null, null, null, "unprotected", null, "unprotected", "unprotected", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "unprotected", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "unprotected", null, null, null, null, null, null, null, null, null, "unprotected", null, null, null, null, null, null, null, "unprotected", null, null, "protected", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "unprotected", null, null, null, null, "protected", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "unprotected", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "unprotected", null, null, null, null, null, null, null, null, "unprotected", null, null, null, null, null, null, null, null, null, null, "unprotected", null, null, null, null, null, null, null, null, null, null, null, "protected", null, null, null, null, null, null, null, null, null, null, "unprotected", null, null, null],
+  "mood": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "energy": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "sleep": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "pill": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "medications": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "code": "11847009",
+        "status": "taken"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "code": "11847009",
+        "status": "taken"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "11847009",
+        "status": "taken"
+      },
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "11847009",
+        "status": "taken"
+      },
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "11847009",
+        "status": "taken"
+      },
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [],
+    [],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [],
+    [],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "109081006",
+        "status": "taken"
+      }
+    ]
+  ],
+  "intervals": [],
+  "procedures": [
+    {
+      "kind": "emergency-contraception",
+      "date": "2026-04-09"
+    }
+  ],
+  "answers": [
+    {
+      "question": "usual-cycle-length",
+      "day": 30,
+      "value": "36-90"
+    },
+    {
+      "question": "periods-per-year",
+      "day": 30,
+      "value": 5
+    }
+  ],
+  "custom": [],
+  "labels": {}
+}

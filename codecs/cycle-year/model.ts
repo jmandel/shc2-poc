@@ -25,6 +25,8 @@ import {
   MED_STATUS, MEDICATION_INDEX, MOOD, MUCUS, OVULATION_TEST, PILL_LOG, PROCEDURE, PROCEDURE_CODE, R4_VITAL_SIGN_CODES,
   RESERVED_SERIES_CODES, SEX, SYMPTOM_INDEX, TEST_RESULT, compareAnyConcept, compareMedication, compareSymptom, conceptProblem,
   labelProblem, OBS, conceptKey, parseConcept, WELL_KNOWN_SYSTEMS, VITAL_SIGNS, type CodedSeries, type ConceptKey,
+  BUILTIN_CONDITIONS, CONDITION_STATUS, COVERAGE_STATUS, COVERAGE_SERIES, SKIN_TEMP_KIND, QUESTIONS, QUESTION_NAMES, CONDITION_INDEX,
+  compareCondition, coverageSeriesKey, isCodedQuestion, answerNames, answerKey, COVERAGE_VALUE, SYS,
 } from "./vocab.ts";
 
 export * from "./vocab.ts";
@@ -42,95 +44,31 @@ export const MAX_FACTS = 20000;
 export const SLEEP_MAX_MIN = 1440;
 /** BBT bounds in hundredths: a generous physiological range for a waking reading. */
 export const BBT_RANGE: Record<Bbt["unit"], [number, number]> = { Cel: [3400, 4200], "[degF]": [9300, 10760] };
+/** Wearable nightly temperature bounds in hundredths, by kind and unit. */
+export const SKIN_TEMP_RANGE: Record<SkinTempKind, Record<SkinTemp["unit"], [number, number]>> = {
+  deviation: { Cel: [-500, 500], "[degF]": [-900, 900] },
+  absolute: { Cel: [2500, 4000], "[degF]": [7700, 10400] },
+};
+/** Collected menstrual fluid per day, whole mL. */
+export const VOLUME_MAX_ML = 500;
+export const SOURCE_NAME_MAX = 64;
+export const SOURCE_VERSION_MAX = 32;
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */
 /* ------------------------------------------------------------------ */
 
-export type Bleeding = (typeof BLEEDING)[number];
-export type Mucus = (typeof MUCUS)[number];
-export type OvulationTest = (typeof OVULATION_TEST)[number];
-export type TestResult = (typeof TEST_RESULT)[number];
-export type Sex = (typeof SEX)[number];
-export type Mood = (typeof MOOD)[number];
-export type Energy = (typeof ENERGY)[number];
-export type PillLog = (typeof PILL_LOG)[number];
-export type MedStatus = (typeof MED_STATUS)[number];
-export type IntervalKind = (typeof INTERVAL_KIND)[number];
-export type ProcedureKind = (typeof PROCEDURE)[number];
-export type { ConceptKey };
-
-/** A built-in level name, or any concept key as an escape value. */
-export type Coded<T extends string> = T | ConceptKey;
-
-export interface Bbt {
-  unit: "Cel" | "[degF]";
-  /** Optional single local time "HH:MM" shared by every reading, with its UTC offset "±HH:MM". Both or neither. */
-  time: string | null;
-  offset: string | null;
-  /** Per day, hundredths of a degree in `unit` (3652 = 36.52), or null. */
-  values: (number | null)[];
-}
-export interface MedEntry { code: ConceptKey; status: MedStatus }
-export type Interval =
-  | { kind: IntervalKind; start: number; end: number }
-  | { code: ConceptKey; value: ConceptKey; start: number; end: number };
-export type Procedure = { kind: ProcedureKind; day: number } | { code: ConceptKey; day: number };
-
-/**
- * A custom per-day series: an Observation code and one of three value shapes.
- *   boolean  — valueBoolean; true / explicit false / null (also "events": true only)
- *   coded    — valueCodeableConcept; 0..64 concepts per day, one fact each (categorical,
- *              ordinal or multi-select alike; level order is not carried, see MODEL.md)
- *   quantity — valueQuantity; integer v means v × 10^-scale `unit` (UCUM)
- */
-export type CustomSeries =
-  | { code: ConceptKey; shape: "boolean"; values: (boolean | null)[] }
-  | { code: ConceptKey; shape: "coded"; values: ConceptKey[][] }
-  | { code: ConceptKey; shape: "quantity"; unit: string; scale: number; values: (number | null)[] };
-
-/**
- * Optional identity: deliberately small. Absent (null) means the card carries no
- * identity and the Bundle's Patient is the minimal {"resourceType":"Patient","id":"0"}.
- */
-export interface PatientInfo {
-  /** Family name, 1–64 characters. */
-  family?: string;
-  /** Given names, at most 3, each 1–64 characters. */
-  given?: string[];
-  /** FHIR date: YYYY, YYYY-MM or YYYY-MM-DD, from 1900 to the window start. */
-  birthDate?: string;
-}
-
-export interface CycleYear {
-  /** Optional patient identity (name, birth date); null = none. */
-  patient: PatientInfo | null;
-  start: string;
-  days: number;
-  bleeding: (Bleeding | null)[];
-  /** 0..10 integer (0 = explicit "no pain"). */
-  pain: (number | null)[];
-  /** Per day, the symptom concepts present (presence only). */
-  symptoms: ConceptKey[][];
-  bbt: Bbt | null;
-  mucus: (Coded<Mucus> | null)[];
-  ovulationTest: (Coded<OvulationTest> | null)[];
-  progesteroneTest: (Coded<TestResult> | null)[];
-  pregnancyTest: (Coded<TestResult> | null)[];
-  sex: (Coded<Sex> | null)[];
-  mood: (Coded<Mood> | null)[];
-  energy: (Coded<Energy> | null)[];
-  /** Minutes of sleep ending on this day (the wake day), integer 0..1440. */
-  sleep: (number | null)[];
-  /** Contraceptive pill log; the pill itself is named by the contraception interval covering the day. */
-  pill: (PillLog | null)[];
-  medications: MedEntry[][];
-  intervals: Interval[];
-  procedures: Procedure[];
-  custom: CustomSeries[];
-  /** Display labels for concepts outside the built-in vocabularies (keys in canonical order). */
-  labels: Record<ConceptKey, string>;
-}
+// The model's types are defined once, in model.d.ts (the normative, published definition).
+import type {
+  Answer, Bbt, BuiltinInterval, BuiltinProcedure, CodedInterval, CodedProcedure, ConditionEntry, Coverage, CustomBooleanSeries, CustomCodedSeries,
+  CustomQuantitySeries, CustomSeries, CycleYear, Interval, IntervalKind, MedEntry, PatientInfo, Procedure, ProcedureKind, Question, SkinTemp, SkinTempKind, Source,
+} from "./model.d.ts";
+export type {
+  Answer, Bbt, Bleeding, BuiltinCondition, BuiltinInterval, BuiltinMedication, BuiltinProcedure, BuiltinSymptom, Coded, CodedInterval, CodedProcedure,
+  ConceptKey, ConditionEntry, ConditionStatus, Coverage, CoverageSeries, CoverageStatus, CustomBooleanSeries, CustomCodedSeries, CustomQuantitySeries,
+  CustomSeries, CycleYear, DayIndex, Energy, HistoryDate, Interval, IntervalKind, MedEntry, MedStatus, Mood, Mucus, OvulationTest, PatientInfo,
+  PeriodsStopped, PillLog, Procedure, ProcedureKind, Question, Sex, SkinTemp, SkinTempKind, Source, TemperatureUnit, TestResult, UsualCycleLength, YesNo,
+} from "./model.d.ts";
 
 /* ------------------------------------------------------------------ */
 /* Dates                                                               */
@@ -146,6 +84,19 @@ export function isDate(s: string): boolean {
   const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
   return d <= [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
 }
+/** A FHIR date of any precision: YYYY, YYYY-MM or YYYY-MM-DD. */
+export function isPartialDate(s: unknown): s is string {
+  return typeof s === "string" && (/^\d{4}$/.test(s) || (/^\d{4}-\d{2}$/.test(s) && isDate(s + "-01")) || isDate(s));
+}
+/** The last calendar day a partial date covers. */
+export function lastDayOf(s: string): string {
+  if (s.length === 10) return s;
+  if (s.length === 4) return `${s}-12-31`;
+  const [y, m] = s.split("-").map(Number);
+  return addDays(`${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, "0")}-01`, -1);
+}
+/** The first calendar day a partial date covers. */
+export const firstDayOf = (s: string) => (s.length === 10 ? s : s.length === 7 ? `${s}-01` : `${s}-01-01`);
 export function addDays(date: string, n: number): string {
   const d = new Date(date + "T00:00:00Z");
   d.setUTCDate(d.getUTCDate() + n);
@@ -165,6 +116,10 @@ export const BUILTIN_CONCEPTS: Set<ConceptKey> = new Set([
   ...Object.values(LEVELS).flat(), ...Object.values(FLOW_VALUE),
   ...Object.values(INTERVAL_CODE).flatMap((x) => [x.code, x.value]),
   ...Object.values(PROCEDURE_CODE),
+  ...BUILTIN_CONDITIONS.map((e) => e.id),
+  ...Object.values(COVERAGE_VALUE),
+  ...QUESTION_NAMES.flatMap((q) => answerNames(q).map((a) => answerKey(q, a)!)),
+  conceptKey(SYS.proposed, "all-series"), conceptKey(SYS.proposed, "medication-log"), conceptKey(SYS.proposed, "logged-series"),
   ...RESERVED_SERIES_CODES,
   conceptKey(VITAL_SIGNS.system, VITAL_SIGNS.code),
 ]);
@@ -176,6 +131,25 @@ const levelOf = (series: CodedSeries, v: string): string => {
 const isLevelName = (series: CodedSeries, v: string) => (LEVEL_NAMES[series] as readonly string[]).includes(v);
 const intervalKindOf = (code: string, value: string) => INTERVAL_KIND.find((k) => INTERVAL_CODE[k].code === code && INTERVAL_CODE[k].value === value);
 const procedureKindOf = (code: string) => PROCEDURE.find((k) => PROCEDURE_CODE[k] === code);
+/**
+ * A coverage series name for a concept key that names a built-in series (normalizes long spellings).
+ * The two skin-temperature codes name the series "skinTemp" only when they are the code toBundle
+ * writes for it on this card (`absolute`: the card has absolute readings); the other code stays a
+ * concept, a statement about a series the card has no readings of. So the mapping is lossless.
+ */
+const coverageSeriesOf = (series: string, absolute: boolean): string => {
+  if ((COVERAGE_SERIES as readonly string[]).includes(series)) return series;
+  const k = canonKey(series);
+  if (k === conceptKey(OBS.skinTempAbsolute.system, OBS.skinTempAbsolute.code)) return absolute ? "skinTemp" : k;
+  if (k === conceptKey(OBS.skinTempDeviation.system, OBS.skinTempDeviation.code)) return absolute ? k : "skinTemp";
+  return COVERAGE_SERIES.find((s) => coverageSeriesKey(s) === k) ?? k;
+};
+/** Whether the card's skin temperature is absolute with at least one reading (what toBundle names). */
+const absoluteSkinTemp = (t: unknown): boolean =>
+  isObj(t) && t.kind === "absolute" && Array.isArray(t.values) && t.values.some((v: unknown) => v != null);
+/** Answer name for an escape value equal to a built-in answer. */
+const answerOf = (q: Question, v: string | number): string | number =>
+  typeof v !== "string" || !isCodedQuestion(q) ? v : answerNames(q).find((a) => answerKey(q, a) === canonKey(v)) ?? canonKey(v);
 /** SNOMED CT written as "http://snomed.info/sct|<id>" becomes the bare id. */
 const canonKey = (key: string) => (typeof key === "string" && key.startsWith("http://snomed.info/sct|") ? conceptKey("http://snomed.info/sct", key.slice(23)) : key);
 
@@ -188,6 +162,9 @@ export function mentionedEscapes(m: CycleYear): Set<ConceptKey> {
   for (const s of CODED_SERIES) for (const v of m[s]) if (v != null && !isLevelName(s, v)) add(v);
   for (const iv of m.intervals) if ("code" in iv) { add(iv.code); add(iv.value); }
   for (const p of m.procedures) if ("code" in p) add(p.code);
+  for (const c of m.conditions) add(c.code);
+  for (const c of m.coverage) if (!(COVERAGE_SERIES as readonly string[]).includes(c.series)) add(c.series);
+  for (const a of m.answers) if (typeof a.value === "string" && !answerNames(a.question).includes(a.value)) add(a.value);
   for (const c of m.custom) { add(c.code); if (c.shape === "coded") c.values.flat().forEach(add); }
   return out;
 }
@@ -200,10 +177,10 @@ export function emptyModel(start: string, days: number): CycleYear {
   const nul = () => Array.from({ length: days }, () => null);
   const sets = () => Array.from({ length: days }, () => []);
   return {
-    patient: null, start, days,
-    bleeding: nul(), pain: nul(), symptoms: sets(), bbt: null,
+    patient: null, source: null, start, days, conditions: [], coverage: [],
+    bleeding: nul(), volume: nul(), pain: nul(), symptoms: sets(), bbt: null, skinTemp: null,
     mucus: nul(), ovulationTest: nul(), progesteroneTest: nul(), pregnancyTest: nul(), sex: nul(), mood: nul(), energy: nul(),
-    sleep: nul(), pill: nul(), medications: sets(), intervals: [], procedures: [], custom: [], labels: {},
+    sleep: nul(), pill: nul(), medications: sets(), intervals: [], procedures: [], answers: [], custom: [], labels: {},
   };
 }
 
@@ -232,10 +209,18 @@ export function normalize(m: CycleYear): CycleYear {
       ...(p.birthDate ? { birthDate: p.birthDate } : {}),
     };
   }
+  if (m.source) out.source = { name: m.source.name, ...(m.source.version != null ? { version: m.source.version } : {}) };
+  out.conditions = (m.conditions ?? []).map((c): ConditionEntry => ({ code: canonKey(c.code), ...(c.status != null ? { status: c.status } : {}), ...(c.onset != null ? { onset: c.onset } : {}) }))
+    .sort((a, b) => compareCondition(a.code, b.code));
+  const seriesIdx = (s: string) => { const i = (COVERAGE_SERIES as readonly string[]).indexOf(s); return i < 0 ? COVERAGE_SERIES.length : i; };
+  out.coverage = (m.coverage ?? []).map((c): Coverage => ({ series: coverageSeriesOf(c.series, absoluteSkinTemp(m.skinTemp)), start: c.start, end: c.end, status: c.status }))
+    .sort((a, b) => seriesIdx(a.series) - seriesIdx(b.series) || (seriesIdx(a.series) === COVERAGE_SERIES.length ? compareAnyConcept(a.series, b.series) : 0) || a.start - b.start);
   out.bleeding = series(m.bleeding);
+  out.volume = series(m.volume);
   out.pain = series(m.pain);
   out.symptoms = sets(m.symptoms, compareSymptom, canonKey);
   if (m.bbt && m.bbt.values.some((v) => v != null)) out.bbt = { unit: m.bbt.unit, time: m.bbt.time ?? null, offset: m.bbt.offset ?? null, values: series(m.bbt.values) };
+  if (m.skinTemp && m.skinTemp.values.some((v) => v != null)) out.skinTemp = { kind: m.skinTemp.kind, unit: m.skinTemp.unit, values: series(m.skinTemp.values) };
   for (const s of CODED_SERIES) (out as any)[s] = series((m as any)[s], (v: string) => levelOf(s, canonKey(v)));
   out.sleep = series(m.sleep);
   out.pill = series(m.pill);
@@ -250,10 +235,12 @@ export function normalize(m: CycleYear): CycleYear {
     || ("code" in a && "code" in b ? compareAnyConcept(a.code, b.code) || compareAnyConcept(a.value, b.value) : 0) || a.end - b.end);
   const pIdx = (x: Procedure) => ("kind" in x ? PROCEDURE.indexOf(x.kind) : PROCEDURE.length);
   out.procedures = (m.procedures ?? []).map((x): Procedure => {
-    if ("kind" in x) return { kind: x.kind, day: x.day };
+    if ("kind" in x) return { kind: x.kind, date: x.date };
     const code = canonKey(x.code), kind = procedureKindOf(code);
-    return kind ? { kind, day: x.day } : { code, day: x.day };
-  }).sort((a, b) => a.day - b.day || pIdx(a) - pIdx(b) || ("code" in a && "code" in b ? compareAnyConcept(a.code, b.code) : 0));
+    return kind ? { kind, date: x.date } : { code, date: x.date };
+  }).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || pIdx(a) - pIdx(b) || ("code" in a && "code" in b ? compareAnyConcept(a.code, b.code) : 0));
+  out.answers = (m.answers ?? []).map((a): Answer => ({ question: a.question, day: a.day, value: noNegZero(answerOf(a.question, a.value)) }))
+    .sort((a, b) => a.day - b.day || QUESTION_NAMES.indexOf(a.question) - QUESTION_NAMES.indexOf(b.question));
 
   out.custom = (m.custom ?? []).map((c): CustomSeries | null => {
     const code = canonKey(c.code);
@@ -300,8 +287,9 @@ export function validate(m: CycleYear): Problem[] {
 }
 
 /** Fields each object may carry. Anything else is reported, never dropped silently. */
-export const MODEL_FIELDS = ["patient", "start", "days", "bleeding", "pain", "symptoms", "bbt", "mucus", "ovulationTest", "progesteroneTest",
-  "pregnancyTest", "sex", "mood", "energy", "sleep", "pill", "medications", "intervals", "procedures", "custom", "labels"] as const;
+export const MODEL_FIELDS = ["patient", "source", "start", "days", "conditions", "coverage", "bleeding", "volume", "pain", "symptoms", "bbt", "skinTemp",
+  "mucus", "ovulationTest", "progesteroneTest", "pregnancyTest", "sex", "mood", "energy", "sleep", "pill", "medications", "intervals", "procedures",
+  "answers", "custom", "labels"] as const;
 const isObj = (v: unknown): v is Record<string, any> => v !== null && typeof v === "object" && !Array.isArray(v);
 
 function validateUnsafe(m: CycleYear): Problem[] {
@@ -357,6 +345,27 @@ function validateUnsafe(m: CycleYear): Problem[] {
     }
   }
 
+  if (m.source != null) {
+    if (!isObj(m.source)) err("source", "must be an object {name, version?} or null");
+    else {
+      fields(m.source, "source", ["name", "version"]);
+      const t = (v: unknown, path: string, max: number) => {
+        const pl = labelProblem(v);
+        if (pl) err(path, pl);
+        else if ([...(v as string)].length > max) err(path, `has ${[...(v as string)].length} characters (limit ${max})`);
+      };
+      t(m.source.name, "source.name", SOURCE_NAME_MAX);
+      if (m.source.version != null) t(m.source.version, "source.version", SOURCE_VERSION_MAX);
+    }
+  }
+  const windowEnd = startOk ? addDays(m.start, n - 1) : "9999-12-31";
+  const partialDateOk = (v: unknown, what: string): string | null => {
+    if (!isPartialDate(v)) return `${JSON.stringify(v)} is not a FHIR date (YYYY, YYYY-MM or YYYY-MM-DD)`;
+    if (v < "1900") return `${what} ${v} is before 1900`;
+    if (firstDayOf(v) > windowEnd) return `${what} ${v} is after the window`;
+    return null;
+  };
+
   const arr = (name: string, a: unknown, perDay = true): any[] | null => {
     if (a == null) return null;
     if (!Array.isArray(a)) { err(name, "must be an array"); return null; }
@@ -374,6 +383,7 @@ function validateUnsafe(m: CycleYear): Problem[] {
   };
 
   checkSeries("bleeding", m.bleeding, enumOk(BLEEDING));
+  checkSeries("volume", m.volume, (v) => (isInt(v) && v >= 0 && v <= VOLUME_MAX_ML ? null : `${JSON.stringify(v)} is not a whole number of mL in 0..${VOLUME_MAX_ML}`));
   checkSeries("pain", m.pain, (v) => (isInt(v) && v >= 0 && v <= 10 ? null : `${JSON.stringify(v)} is not an integer 0..10 (LOINC 72514-3 is a 0-10 scale; use a custom quantity series for other scales)`));
   for (const s of CODED_SERIES) checkSeries(s, (m as any)[s], codedOk(s));
   checkSeries("sleep", m.sleep, (v) => (isInt(v) && v >= 0 && v <= SLEEP_MAX_MIN ? null : `${JSON.stringify(v)} is not an integer number of minutes 0..${SLEEP_MAX_MIN}`));
@@ -410,6 +420,70 @@ function validateUnsafe(m: CycleYear): Problem[] {
     checkSeries("bbt.values", b.values, (v) => (isInt(v) && v >= r[0] && v <= r[1] ? null : `${JSON.stringify(v)} is not an integer number of hundredths in ${r[0]}..${r[1]}`));
   }
 
+  if (m.skinTemp != null && !isObj(m.skinTemp)) err("skinTemp", "must be an object {kind, unit, values} or null");
+  else if (m.skinTemp != null) {
+    const t = m.skinTemp;
+    fields(t, "skinTemp", ["kind", "unit", "values"]);
+    if (!SKIN_TEMP_KIND.includes(t.kind)) err("skinTemp.kind", `${JSON.stringify(t.kind)} is not ${SKIN_TEMP_KIND.join(" or ")}`);
+    if (t.unit !== "Cel" && t.unit !== "[degF]") err("skinTemp.unit", `${JSON.stringify(t.unit)} is not Cel or [degF]`);
+    const r = SKIN_TEMP_RANGE[t.kind as SkinTempKind]?.[t.unit as SkinTemp["unit"]] ?? [0, -1];
+    checkSeries("skinTemp.values", t.values, (v) => (isInt(v) && v >= r[0] && v <= r[1] ? null : `${JSON.stringify(v)} is not an integer number of hundredths in ${r[0]}..${r[1]}`));
+  }
+
+  // conditions
+  const conditions = arr("conditions", m.conditions, false) ?? [];
+  const seenCond = new Set<string>();
+  conditions.forEach((c: any, i: number) => {
+    const p = `conditions[${i}]`;
+    if (!isObj(c)) return err(p, "must be {code, status?, onset?}");
+    fields(c, p, ["code", "status", "onset"]);
+    const pc = conceptOk(c.code);
+    if (pc) err(`${p}.code`, pc);
+    else { const kk = canonKey(c.code); if (seenCond.has(kk)) err(`${p}.code`, `duplicate condition ${kk}`); seenCond.add(kk); }
+    if (c.status != null && !CONDITION_STATUS.includes(c.status)) err(`${p}.status`, `${JSON.stringify(c.status)} is not ${CONDITION_STATUS.join(" or ")} (omit when not stated)`);
+    if (c.onset != null) { const pd = partialDateOk(c.onset, "onset"); if (pd) err(`${p}.onset`, pd); }
+  });
+
+  // logging completeness
+  const coverage = arr("coverage", m.coverage, false) ?? [];
+  coverage.forEach((c: any, i: number) => {
+    const p = `coverage[${i}]`;
+    if (!isObj(c)) return err(p, "must be {series, start, end, status}");
+    fields(c, p, ["series", "start", "end", "status"]);
+    if (typeof c.series !== "string" || (!(COVERAGE_SERIES as readonly string[]).includes(c.series) && conceptProblem(canonKey(c.series))))
+      err(`${p}.series`, `${JSON.stringify(c.series)} is neither one of ${COVERAGE_SERIES.join(", ")} nor a custom series code`);
+    if (!COVERAGE_STATUS.includes(c.status)) err(`${p}.status`, `${JSON.stringify(c.status)} is not ${COVERAGE_STATUS.join(", ")}`);
+    if (!isInt(c.start) || !isInt(c.end) || c.start < 0 || c.end >= n || c.start > c.end) err(p, `start ${c.start} / end ${c.end} must be integers with 0 ≤ start ≤ end ≤ ${n - 1}`);
+  });
+  const absSt = absoluteSkinTemp(m.skinTemp);
+  for (let i = 0; i < coverage.length; i++) for (let j = i + 1; j < coverage.length; j++) {
+    const a = coverage[i], b = coverage[j];
+    if (isObj(a) && isObj(b) && typeof a.series === "string" && typeof b.series === "string" && coverageSeriesOf(a.series, absSt) === coverageSeriesOf(b.series, absSt) && a.start <= b.end && b.start <= a.end)
+      err(`coverage[${j}]`, `overlaps coverage[${i}] for the same series; a series has one status per day`);
+  }
+
+  // screening answers
+  const answers = arr("answers", m.answers, false) ?? [];
+  const seenA = new Set<string>();
+  answers.forEach((a: any, i: number) => {
+    const p = `answers[${i}]`;
+    if (!isObj(a)) return err(p, "must be {question, day, value}");
+    fields(a, p, ["question", "day", "value"]);
+    if (!QUESTION_NAMES.includes(a.question)) return err(`${p}.question`, `${JSON.stringify(a.question)} is not one of ${QUESTION_NAMES.join(", ")}`);
+    if (!isInt(a.day) || a.day < 0 || a.day >= n) err(`${p}.day`, `${JSON.stringify(a.day)} is not an integer 0..${n - 1}`);
+    const q = a.question as Question;
+    if (isCodedQuestion(q)) {
+      if (typeof a.value !== "string" || (!answerNames(q).includes(a.value) && conceptProblem(canonKey(a.value))))
+        err(`${p}.value`, `${JSON.stringify(a.value)} is neither an answer (${answerNames(q).join(", ")}) nor a valid concept key`);
+    } else {
+      const r = (QUESTIONS[q] as any).range as [number, number];
+      if (!isInt(a.value) || a.value < r[0] || a.value > r[1]) err(`${p}.value`, `${JSON.stringify(a.value)} is not an integer in ${r[0]}..${r[1]}`);
+    }
+    const kk = `${a.question}@${a.day}`;
+    if (seenA.has(kk)) err(p, "the same question answered twice on one day", isInt(a.day) ? a.day : undefined);
+    seenA.add(kk);
+  });
+
   // intervals and procedures
   const intervals = arr("intervals", m.intervals, false) ?? [];
   if (intervals.length > LIMITS.maxIntervals) err("intervals", `has ${intervals.length} intervals (limit ${LIMITS.maxIntervals})`);
@@ -440,15 +514,18 @@ function validateUnsafe(m: CycleYear): Problem[] {
   procedures.forEach((x: any, i: number) => {
     const p = `procedures[${i}]`;
     let key = "";
-    if (!isObj(x)) return err(p, "must be {kind, day} or {code, day}");
+    if (!isObj(x)) return err(p, "must be {kind, date} or {code, date}");
     if ("kind" in x && "code" in x) err(p, "has both kind and code; use one form");
-    fields(x, p, "kind" in x ? ["kind", "day"] : ["code", "day"]);
+    fields(x, p, "kind" in x ? ["kind", "date"] : ["code", "date"]);
     if ("kind" in x) { if (!PROCEDURE.includes(x.kind)) err(p, `kind ${JSON.stringify(x.kind)} is not one of ${PROCEDURE.join(", ")} (use {code} for others)`); key = PROCEDURE_CODE[x.kind as ProcedureKind]; }
     else if ("code" in x) { const pc = conceptProblem(canonKey(x.code)); if (pc) err(`${p}.code`, pc); key = canonKey(x.code); }
-    else err(p, "must be {kind, day} or {code, day}");
-    if (!isInt(x?.day) || x.day < 0 || x.day >= n) err(p, `day ${x?.day} is not an integer 0..${n - 1}`);
-    if (seenP.has(`${key}@${x?.day}`)) err(p, "the same procedure twice on one day", x?.day);
-    seenP.add(`${key}@${x?.day}`);
+    else err(p, "must be {kind, date} or {code, date}");
+    const pd = partialDateOk(x.date, "date");
+    if (pd) err(`${p}.date`, pd);
+    else if (startOk && x.date.length < 10 && lastDayOf(x.date) >= m.start)
+      err(`${p}.date`, `${x.date} overlaps the window; a procedure inside the window needs a full date YYYY-MM-DD (a partial date is only for history before ${m.start})`);
+    if (seenP.has(`${key}@${x.date}`)) err(p, "the same procedure twice on one date");
+    seenP.add(`${key}@${x.date}`);
   });
 
   // custom series
@@ -530,7 +607,7 @@ export function validateJson(text: string): Problem[] {
   return [...out, ...validate(m as CycleYear)];
 }
 
-/** Number of facts (Bundle entries minus the window). */
+/** Number of facts: the Bundle's entries other than the Patient, the Device (when there is a source) and the window. */
 export function countFacts(m: CycleYear): number {
   const nn = (a?: any[]) => (a ?? []).filter((v) => v != null).length;
   let c = 0;
@@ -538,6 +615,7 @@ export function countFacts(m: CycleYear): number {
   c += nn(m.pain) + (m.symptoms ?? []).flat().length + nn(m.bbt?.values) + nn(m.sleep) + nn(m.pill);
   for (const s of CODED_SERIES) c += nn((m as any)[s]);
   c += (m.medications ?? []).flat().length + (m.intervals ?? []).length + (m.procedures ?? []).length;
+  c += nn(m.volume) + nn(m.skinTemp?.values) + (m.conditions ?? []).length + (m.coverage ?? []).length + (m.answers ?? []).length;
   for (const s of m.custom ?? []) c += s.shape === "coded" ? (s.values as any[][]).flat().length : nn(s.values as any[]);
   return c;
 }

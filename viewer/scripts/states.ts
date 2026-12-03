@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 /** states.ts — screenshots of the non-sample states: landing, bad sample, shc2:, day panel, pasted Bundle, desktop width. */
 import { SAMPLES } from "../src/generated/samples.ts";
+import { CARDS } from "../src/generated/cards.ts";
 import { PREFIX, serveSite } from "../../site/shared/scripts/serve.ts";
 const outdir = process.argv[2] ?? "states";
 await Bun.$`mkdir -p ${outdir}`;
@@ -30,7 +31,7 @@ const go = async (hash: string, w = 390) => {
 await go(""); await shot("landing", 390);
 await go("#sample=nope"); await shot("bad-sample", 390);
 await go("#shc2:/0012345678"); await shot("card-unregistered-or-damaged", 390);
-const card = SAMPLES.find((s) => s.name === "copper-iud")!.card;
+const card = CARDS.find((s) => s.name === "copper-iud")!.card;
 await go("#shc2:/" + card); await shot("card-copper-390", 390);
 await go("#shc2:/" + card.slice(0, card.length - 340)); await shot("card-truncated", 390);
 await go("#shc2:/" + card.slice(0, card.length - 1)); await shot("card-cut-mid-block", 390);

@@ -8,30 +8,25 @@ import { pack } from "../src/card.ts";
 import { bytesToDigits, SCHEME, toViewerQr, VIEWER } from "../src/transport.ts";
 import { capacity } from "./shared/qrfit.ts";
 import { esc, num, page } from "./layout.ts";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
-/** A small, real input model: one month, five days of bleeding, pain, a symptom, three nights of sleep. */
-export const EXAMPLE_MODEL = {
-  start: "2026-11-01",
-  days: 30,
-  bleeding: ["heavy", "moderate", "moderate", "light", "spotting"],
-  pain: [6, 4, 2],
-  symptoms: [["431416001"], ["431416001"]],
-  sleep: [430, 455, 410],
-};
-
-/** The model, one field per line; with quoted keys it is the JSON a developer would send. */
-const literal = (json: boolean) => "{\n" + Object.entries(EXAMPLE_MODEL).map(([k, v]) => `  ${json ? JSON.stringify(k) : k}: ${JSON.stringify(v)}`).join(",\n") + "\n}";
+/** The published teaching example: three months of bleeding days (codecs/cycle-year/examples). */
+export const EXAMPLE_PATH = "codecs/cycle-year/examples/minimal-teaching.model.json";
+const exampleText = readFileSync(join(import.meta.dir, "..", EXAMPLE_PATH), "utf8");
+export const EXAMPLE_MODEL = JSON.parse(exampleText);
 
 const PROD = VIEWER.replace(/#$/, ""); // https://joshuamandel.com/shc2-poc/
 
 /** The example's code, with the site's address and the library's address filled in. */
 export function exampleCode(site: string, lib: string): string {
-  return `import { bytesToDigits, digitsToBytes, encodeQr, qrToSvg, parse, runCodec } from "${lib}";
+  return `import { bytesToDigits, digitsToBytes, encodeQr, qrToSvg, pack, parse, runCodec } from "${lib}";
 
 const SITE = "${site}";
 
-// 1. The input model: the facts, one value per day per series (see the model document).
-const model = ${literal(false)};
+// 1. The input model: the facts, one value per day per series (see the Input model page).
+//    Here, the published teaching example; an app builds this object from its own data.
+const model = await (await fetch(SITE + "${EXAMPLE_PATH}")).json();
 
 // 2. Load the codec by its registry id (1, cycle-year) and encode the model.
 const wasm = new Uint8Array(await (await fetch(SITE + "codecs/1.wasm")).arrayBuffer());
@@ -49,8 +44,9 @@ if (status !== 0) {
   throw new Error(\`refused (\${status}): \${new TextDecoder().decode(output)}\`);
 }
 
-// 3. The card: the codec reference (id 1 is the single byte 0x01), then the codec's input.
-const card = new Uint8Array([1, ...output]);
+// 3. The card: the codec reference (id 1 is the single byte 0x01), the codec's input, and a
+//    2-byte check (the first 2 bytes of the SHA-256 of the rest), which pack() appends.
+const card = pack({ codec: { id: 1 }, input: output });
 
 // 4. The QR text: the site's address, "#shc2:/", then 17 digits for every 7 bytes.
 const prefix = SITE + "#shc2:/";
@@ -59,7 +55,7 @@ const qr = encodeQr([{ mode: "byte", data: prefix }, { mode: "numeric", data: di
 const svg = qrToSvg(qr); // an <svg> string: dark modules on white, with the quiet zone
 
 // Receiving: digits -> card -> codec by id -> FHIR Bundle.
-const received = parse(digitsToBytes(digits)); // { codec: { id: 1 }, input }
+const received = parse(digitsToBytes(digits)); // checks the check, then { codec: { id: 1 }, input }
 const { bundle } = await runCodec(wasm, received.input); // checks the module, runs a fresh instance
 `;
 }
@@ -96,16 +92,16 @@ export async function developerPages(): Promise<{ index: string; example: string
 <section id="model">
 <h2>1. Fill in the input model</h2>
 <div class="prose">
-<p>The <a href="../codecs/cycle-year/model/">cycle-year input model</a> has one value per day for each series (bleeding, pain, basal temperature, mucus, tests, mood, energy, sleep, pill), sets per day (symptoms, medications), intervals, procedures, custom series and an optional name and birth date. A series may be shorter than the window or absent; missing days mean “not recorded”. Concepts outside the built-in vocabulary are allowed and cost more.</p>
-<p>A real example, one month:</p>
+<p>The <a href="../codecs/cycle-year/input-model/">input model</a> is defined by a TypeScript file, <a href="../codecs/cycle-year/model.d.ts" download>model.d.ts</a> (<a href="../codecs/cycle-year/model.d.ts.txt">view as text</a>), which is normative; a <a href="../codecs/cycle-year/model.schema.json">JSON Schema</a> is derived from it. Every per-day series is an array with one value per day; a missing day or a <code>null</code> means "not recorded", never "no". Concepts outside the built-in vocabulary are allowed and cost more.</p>
+<p>The smallest useful model, three months of bleeding days, published as <a href="../${EXAMPLE_PATH}"><code>minimal-teaching.model.json</code></a> and explained line by line on the input model page:</p>
 </div>
-<pre tabindex="0"><code>${esc(literal(true))}</code></pre>
-<p class="prose">The codec turns this into a card of ${num.format(facts.cardBytes)} bytes (${num.format(digits.length)} digits, a Version ${facts.qrVersion} QR code with this site's link in front), which decodes to a FHIR Bundle of ${num.format(facts.entries)} entries and ${num.format(facts.bundleBytes)} bytes. <code>431416001</code> is SNOMED CT “Menstrual cramp”, one of the built-in symptoms.</p>
+<pre tabindex="0"><code>${esc(exampleText)}</code></pre>
+<p class="prose">The codec turns this into a card of ${num.format(facts.cardBytes)} bytes (${num.format(digits.length)} digits, a Version ${facts.qrVersion} QR code with this site's link in front), which decodes to a FHIR Bundle of ${num.format(facts.entries)} entries and ${num.format(facts.bundleBytes)} bytes. One model for each sample record is among <a href="../reference/#sample-files">the sample files</a>.</p>
 </section>
 
 <section id="encode">
 <h2>2. Encode it and draw the QR code</h2>
-<p class="prose">This runs in a browser as a JavaScript module. It loads the codec module and the site's small library, <a href="../lib/shc2.js"><code>lib/shc2.js</code></a> (digits, card framing, a codec host and a QR encoder, built from the repository's <code>src/</code>), encodes the model, and draws the code. The last two lines are the receiving side.</p>
+<p class="prose">This runs in a browser as a JavaScript module. It fetches the example model, loads the codec module and the site's small library, <a href="../lib/shc2.js"><code>lib/shc2.js</code></a> (digits, card framing, a codec host and a QR encoder, built from the repository's <code>src/</code>), encodes the model, and draws the code. The last two lines are the receiving side.</p>
 <pre tabindex="0"><code>${esc(exampleCode(PROD, `${PROD}lib/shc2.js`))}</code></pre>
 <p class="prose">For a link to send as text rather than a QR code, <code>toLinkText(card, SITE + "#")</code> writes the same card as <code>${SCHEME}b/</code> and base64url. It is shorter, but once sent it stays wherever the message is stored and cannot be taken back.</p>
 <p class="prose"><a href="example/">Run this example</a>: the same code, loading the module and library from this site, with its result shown on the page.</p>
@@ -127,7 +123,7 @@ ${refusals.map((r) => `<tr><td><code>${esc(r.change)}</code></td><td><code>${esc
 <ol class="dense prose">
 <li>Take the text after <code>${SCHEME}</code>. An app that registers <code>${SCHEME}</code>, or recognises this site's link, ignores everything before it and shows the record in its own viewer, with no browser and nothing from this site: the mapping from card to FHIR is in the codec.</li>
 <li>Turn the text into bytes. From a QR code it is digits: every 17 digits are one 7-byte block, and a shorter last group holds the remaining 1 to 6 bytes (<code>digitsToBytes</code>). From a link that was pasted or sent it is <code>b/</code> and base64url, about 45% shorter; <code>cardBytesFromText</code> reads either form. A QR code must use the digits, which every scanner returns unchanged.</li>
-<li>Read the codec reference: a registry id as a variable-length integer, or a zero byte and the module's SHA-256 (<code>parse</code>).</li>
+<li>Check the card: its last 2 bytes must equal the first 2 bytes of the SHA-256 of the bytes before them. A card that fails was cut short or changed on the way; refuse it and ask for the code or link again (<code>parse</code> does this). Then read the codec reference: a registry id as a variable-length integer, or a zero byte and the module's SHA-256.</li>
 <li>Find the module for that id in the <a href="../reference/registry/">registry</a> (or bundle it with the app) and check its hash.</li>
 <li>Run it as the <a href="../reference/codec-abi/">codec interface</a> describes: no imports, a fresh instance per card, the input through <code>shc_alloc</code>, then <code>shc_decode</code> (<code>runCodec</code>). Status 0 gives a FHIR R4 Bundle; any other status means the card cannot be read.</li>
 <li>Treat the result as unsigned, patient-reported data. The first entry is the Patient; it is empty unless the card carries a name or birth date.</li>

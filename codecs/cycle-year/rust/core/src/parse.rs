@@ -17,20 +17,26 @@ pub mod rank {
     pub const START: u32 = 1;
     pub const DAYS: u32 = 2;
     pub const PATIENT: u32 = 3;
-    pub const BLEEDING: u32 = 4;
-    pub const PAIN: u32 = 5;
-    pub const CODED0: u32 = 6; // ..=12
-    pub const SLEEP: u32 = 13;
-    pub const PILL: u32 = 14;
-    pub const SYMPTOMS: u32 = 15;
-    pub const MEDS: u32 = 16;
-    pub const BBT: u32 = 17;
-    pub const INTERVALS: u32 = 18;
-    pub const PROCEDURES: u32 = 19;
-    pub const CUSTOM: u32 = 20;
-    pub const LABELS: u32 = 21;
-    pub const FACTS: u32 = 22;
-    pub const OTHER: u32 = 23;
+    pub const SOURCE: u32 = 4;
+    pub const BLEEDING: u32 = 5;
+    pub const VOLUME: u32 = 6;
+    pub const PAIN: u32 = 7;
+    pub const CODED0: u32 = 8; // ..=14
+    pub const SLEEP: u32 = 15;
+    pub const PILL: u32 = 16;
+    pub const SYMPTOMS: u32 = 17;
+    pub const MEDS: u32 = 18;
+    pub const BBT: u32 = 19;
+    pub const SKINTEMP: u32 = 20;
+    pub const CONDITIONS: u32 = 21;
+    pub const COVERAGE: u32 = 22;
+    pub const ANSWERS: u32 = 23;
+    pub const INTERVALS: u32 = 24;
+    pub const PROCEDURES: u32 = 25;
+    pub const CUSTOM: u32 = 26;
+    pub const LABELS: u32 = 27;
+    pub const FACTS: u32 = 28;
+    pub const OTHER: u32 = 29;
 }
 
 /// The first error per validate section; reported as "<path>: <message> (day d, date)".
@@ -224,17 +230,17 @@ pub struct P<'a, M: Mem> {
     sv: Buf,
     path: Buf,
     /// lengths of per-day arrays as given (checked against days at the end)
-    lens: [(u32, usize, &'static [u8]); 24],
+    lens: [(u32, usize, &'static [u8]); 64],
     nlens: usize,
     days: Option<i64>,
     /// raw custom values counts per custom series (for length checks)
     labels_seen: bool,
 }
 
-const KEYS: [&[u8]; 21] = [
+const KEYS: [&[u8]; 27] = [
     b"start", b"days", b"bleeding", b"pain", b"symptoms", b"bbt", b"mucus", b"ovulationTest", b"progesteroneTest",
     b"pregnancyTest", b"sex", b"mood", b"energy", b"sleep", b"pill", b"medications", b"intervals", b"procedures", b"custom",
-    b"labels", b"patient",
+    b"labels", b"patient", b"source", b"conditions", b"coverage", b"volume", b"skinTemp", b"answers",
 ];
 
 /// Parses and type-checks a model. Returns the card; errors are in `e`.
@@ -256,7 +262,7 @@ pub fn parse<'a, M: Mem>(mem: &'a mut M, input: &'a [u8]) -> R<P<'a, M>> {
         key,
         sv,
         path,
-        lens: [(0, 0, b""); 24],
+        lens: [(0, 0, b""); 64],
         nlens: 0,
         days: None,
         labels_seen: false,
@@ -368,7 +374,7 @@ impl<'a, M: Mem> P<'a, M> {
         if self.j.kind()? != Kind::Obj {
             return Err(malformed("the model must be a JSON object"));
         }
-        let mut seen = [false; 21];
+        let mut seen = [false; 27];
         let mut more = self.j.obj_first(&mut self.key)?;
         // labels are parsed last (they need every other concept interned first
         // only for the "unused" warning, which is not an error), so remember where they are
@@ -404,6 +410,12 @@ impl<'a, M: Mem> P<'a, M> {
                         17 => self.procedures()?,
                         18 => self.customs()?,
                         20 => self.patient()?,
+                        21 => self.source()?,
+                        22 => self.conditions()?,
+                        23 => self.coverage()?,
+                        24 => self.volume()?,
+                        25 => self.skin_temp()?,
+                        26 => self.answers()?,
                         _ => {
                             labels_at = Some(self.j.i);
                             self.j.skip()?;
@@ -450,7 +462,7 @@ impl<'a, M: Mem> P<'a, M> {
     }
 
     fn note_len(&mut self, rk: u32, len: usize, name: &'static [u8]) {
-        if self.nlens < 24 {
+        if self.nlens < 64 {
             put(&mut self.lens, self.nlens, (rk, len, name));
             self.nlens += 1;
         }
@@ -1191,6 +1203,40 @@ impl<'a, M: Mem> P<'a, M> {
         }
         Ok(())
     }
+    /// A FHIR date of any precision at the current position (`partialDateOk`, the
+    /// window-independent part): its key, or None after recording an error at `self.path`.
+    fn pdate(&mut self, rk: u32, what: &[u8]) -> R<Option<u32>> {
+        let raw = self.j.raw_value()?;
+        let k = if self.j.kind()? == Kind::Str {
+            self.j.string(&mut self.sv)?;
+            if self.sv.over { None } else { pdate_parse(self.sv.as_slice()) }
+        } else {
+            self.j.skip()?;
+            None
+        };
+        let path = self.path.as_slice();
+        match k {
+            None => {
+                self.e.add(rk, -1, |b| {
+                    b.s(path);
+                    b.s(b": ");
+                    raw_short(b, raw);
+                    b.s(b" is not a FHIR date (YYYY, YYYY-MM or YYYY-MM-DD)");
+                });
+                Ok(None)
+            }
+            Some(k) if k < 1900_0000 => {
+                self.e.add(rk, -1, |b| {
+                    b.s(path);
+                    b.s(b": ");
+                    b.s(what);
+                    b.s(b" is before 1900");
+                });
+                Ok(None)
+            }
+            Some(k) => Ok(Some(k)),
+        }
+    }
     fn procedure(&mut self, i: usize) -> R<()> {
         self.ipath(b"procedures", i, b"");
         if self.j.kind()? != Kind::Obj {
@@ -1198,12 +1244,12 @@ impl<'a, M: Mem> P<'a, M> {
             let path = self.path.as_slice();
             self.e.add(rank::PROCEDURES, -1, |b| {
                 b.s(path);
-                b.s(b": must be {kind, day} or {code, day}");
+                b.s(b": must be {kind, date} or {code, date}");
             });
             return Ok(());
         }
-        let (mut kind, mut code, mut day) = (None, None, None);
-        let (mut has_kind, mut has_code, mut ok) = (false, false, true);
+        let (mut kind, mut code, mut date) = (None, None, None);
+        let (mut has_kind, mut has_code, mut has_date, mut ok) = (false, false, false, true);
         let mut more = self.j.obj_first(&mut self.key)?;
         while more {
             let k = self.key.as_slice();
@@ -1222,7 +1268,11 @@ impl<'a, M: Mem> P<'a, M> {
                     self.ipath(b"procedures", i, b".code");
                     code = self.concept(rank::PROCEDURES, -1, true)?;
                 }
-                b"day" => day = self.int_field()?,
+                b"date" => {
+                    has_date = true;
+                    self.ipath(b"procedures", i, b".date");
+                    date = self.pdate(rank::PROCEDURES, b"date")?;
+                }
                 _ => {
                     self.ipath(b"procedures", i, b".");
                     self.path.s(self.key.as_slice());
@@ -1261,21 +1311,17 @@ impl<'a, M: Mem> P<'a, M> {
             let path = self.path.as_slice();
             self.e.add(rank::PROCEDURES, -1, |b| {
                 b.s(path);
-                b.s(b": must be {kind, day} or {code, day}");
+                b.s(b": must be {kind, date} or {code, date}");
             });
             ok = false;
         }
-        let n = self.days.unwrap_or(MAXD as i64);
-        match day {
-            Some(d) if d >= 0 && d < n => {}
-            _ => {
-                let path = self.path.as_slice();
-                self.e.add(rank::PROCEDURES, -1, |b| {
-                    b.s(path);
-                    b.s(b": day is not an integer 0..days-1");
-                });
-                ok = false;
-            }
+        if !has_date {
+            self.ipath(b"procedures", i, b".date");
+            let path = self.path.as_slice();
+            self.e.add(rank::PROCEDURES, -1, |b| {
+                b.s(path);
+                b.s(b": undefined is not a FHIR date (YYYY, YYYY-MM or YYYY-MM-DD)");
+            });
         }
         if ok && i < MAX_PR {
             let g = match kind {
@@ -1283,7 +1329,7 @@ impl<'a, M: Mem> P<'a, M> {
                 None => code.unwrap_or(0),
             };
             let m = &mut self.card.m;
-            put(m.pr_day, i, day.unwrap_or(0) as u16);
+            put(m.pr_date, i, date.unwrap_or(0));
             put(m.pr_kind, i, kind.map(|k| k as u8).unwrap_or(PR_CUSTOM));
             put(m.pr_code, i, g);
             m.npr = m.npr.max(i + 1);
@@ -1669,6 +1715,427 @@ impl<'a, M: Mem> P<'a, M> {
         Ok(())
     }
 
+    /// A short text (source name or version): label rules and at most `max` characters.
+    fn short_text(&mut self, rk: u32, path: &'static [u8], max: usize) -> R<Option<Sref>> {
+        let problem: Option<&'static [u8]> = if self.j.kind()? == Kind::Str {
+            self.j.string(&mut self.sv)?;
+            if self.sv.over {
+                Some(b"is longer than the limit")
+            } else {
+                match label_problem(self.sv.as_slice()) {
+                    Some(p) => Some(p.as_bytes()),
+                    None if count_chars(self.sv.as_slice()) > max => Some(b"is longer than the limit"),
+                    None => None,
+                }
+            }
+        } else {
+            self.j.skip()?;
+            Some(b"must be a non-empty string")
+        };
+        match problem {
+            Some(pr) => {
+                self.e.add(rk, -1, |b| {
+                    b.s(path);
+                    b.s(b": ");
+                    b.s(pr);
+                });
+                Ok(None)
+            }
+            None => Ok(Some(self.card.cs.st.add(self.mem, self.sv.as_slice())?)),
+        }
+    }
+    fn source(&mut self) -> R<()> {
+        match self.j.kind()? {
+            Kind::Null => return self.j.null(),
+            Kind::Obj => {}
+            _ => {
+                self.j.skip()?;
+                self.e.add(rank::SOURCE, -1, |b| b.s(b"source: must be an object {name, version?} or null"));
+                return Ok(());
+            }
+        }
+        let (mut name, mut ver, mut name_seen) = (None, None, false);
+        let mut more = self.j.obj_first(&mut self.key)?;
+        while more {
+            let k = self.key.as_slice();
+            if k == b"name" {
+                name_seen = true;
+                name = self.short_text(rank::SOURCE, b"source.name", 64)?;
+            } else if k == b"version" {
+                if self.j.kind()? == Kind::Null {
+                    self.j.null()?;
+                } else {
+                    ver = self.short_text(rank::SOURCE, b"source.version", 32)?;
+                }
+            } else {
+                let kk = self.key.as_slice();
+                self.e.add(rank::OTHER, -1, |b| {
+                    b.s(b"source.");
+                    b.s(kk);
+                    b.s(b": unknown field (allowed: name, version)");
+                });
+                self.j.skip()?;
+            }
+            more = self.j.obj_next(&mut self.key)?;
+        }
+        if !name_seen {
+            self.e.add(rank::SOURCE, -1, |b| b.s(b"source.name: must be a non-empty string"));
+        }
+        if let Some(n) = name {
+            let m = &mut self.card.m;
+            m.src_on = true;
+            m.src_name = n;
+            m.src_ver = ver;
+        }
+        Ok(())
+    }
+
+    /// An array of entries (or null) at `rk`, each handled by `f(self, index)`.
+    fn entries(&mut self, rk: u32, name: &'static [u8], mut f: impl FnMut(&mut Self, usize) -> R<()>) -> R<()> {
+        match self.j.kind()? {
+            Kind::Null => return self.j.null(),
+            Kind::Arr => {}
+            _ => {
+                self.j.skip()?;
+                self.e.add(rk, -1, |b| {
+                    b.s(name);
+                    b.s(b": must be an array");
+                });
+                return Ok(());
+            }
+        }
+        let mut i = 0usize;
+        let mut more = self.j.arr_first()?;
+        while more {
+            self.ipath(name, i, b"");
+            if self.j.kind()? != Kind::Obj {
+                self.j.skip()?;
+                let path = self.path.as_slice();
+                self.e.add(rk, -1, |b| {
+                    b.s(path);
+                    b.s(b": must be an object");
+                });
+            } else {
+                f(self, i)?;
+            }
+            i += 1;
+            more = self.j.arr_next()?;
+        }
+        Ok(())
+    }
+    fn unknown_field(&mut self, base: &[u8], i: usize) {
+        self.ipath(base, i, b".");
+        self.path.s(self.key.as_slice());
+        let path = self.path.as_slice();
+        self.e.add(rank::OTHER, -1, |b| {
+            b.s(path);
+            b.s(b": unknown field; the encoder refuses rather than drop it");
+        });
+    }
+    fn err_at(&mut self, rk: u32, base: &[u8], i: usize, suffix: &[u8], msg: &[u8]) {
+        self.ipath(base, i, suffix);
+        let path = self.path.as_slice();
+        self.e.add(rk, -1, |b| {
+            b.s(path);
+            b.s(b": ");
+            b.s(msg);
+        });
+    }
+
+    fn conditions(&mut self) -> R<()> {
+        self.entries(rank::CONDITIONS, b"conditions", |p, i| {
+            let rk = rank::CONDITIONS;
+            let (mut code, mut code_seen, mut status, mut onset, mut ok) = (None, false, 0u8, 0u32, true);
+            let mut more = p.j.obj_first(&mut p.key)?;
+            while more {
+                match p.key.as_slice() {
+                    b"code" => {
+                        code_seen = true;
+                        p.ipath(b"conditions", i, b".code");
+                        code = p.concept(rk, -1, true)?;
+                    }
+                    b"status" => match p.j.kind()? {
+                        Kind::Null => p.j.null()?,
+                        Kind::Str => {
+                            p.j.string(&mut p.sv)?;
+                            match vocab::CONDITION_STATUS.iter().position(|x| *x == p.sv.as_slice()) {
+                                Some(k) => status = k as u8 + 1,
+                                None => {
+                                    ok = false;
+                                    p.err_at(rk, b"conditions", i, b".status", b"is not active or resolved (omit when not stated)");
+                                }
+                            }
+                        }
+                        _ => {
+                            p.j.skip()?;
+                            ok = false;
+                            p.err_at(rk, b"conditions", i, b".status", b"is not active or resolved (omit when not stated)");
+                        }
+                    },
+                    b"onset" => {
+                        if p.j.kind()? == Kind::Null {
+                            p.j.null()?;
+                        } else {
+                            p.ipath(b"conditions", i, b".onset");
+                            match p.pdate(rk, b"onset")? {
+                                Some(k) => onset = k,
+                                None => ok = false,
+                            }
+                        }
+                    }
+                    _ => {
+                        p.unknown_field(b"conditions", i);
+                        p.j.skip()?;
+                    }
+                }
+                more = p.j.obj_next(&mut p.key)?;
+            }
+            if !code_seen {
+                p.err_at(rk, b"conditions", i, b".code", b"must be a non-empty string");
+            }
+            match code {
+                Some(g) if ok => {
+                    let m = &mut p.card.m;
+                    m.cond.push(p.mem, g)?;
+                    m.cond_status.push(p.mem, status)?;
+                    m.cond_onset.push(p.mem, onset)?;
+                }
+                _ => {}
+            }
+            Ok(())
+        })
+    }
+
+    fn coverage(&mut self) -> R<()> {
+        self.entries(rank::COVERAGE, b"coverage", |p, i| {
+            let rk = rank::COVERAGE;
+            let (mut series, mut start, mut end, mut status) = (None, None, None, None);
+            let mut more = p.j.obj_first(&mut p.key)?;
+            while more {
+                match p.key.as_slice() {
+                    b"series" => {
+                        p.ipath(b"coverage", i, b".series");
+                        if p.j.kind()? == Kind::Str {
+                            p.j.string(&mut p.sv)?;
+                            series = match vocab::COVERAGE_SERIES.iter().position(|x| *x == p.sv.as_slice()) {
+                                Some(k) => Some(k as u32),
+                                None => p.key_to_concept(rk, -1, true)?.map(|g| ESC | g),
+                            };
+                        } else {
+                            p.j.skip()?;
+                        }
+                        if series.is_none() {
+                            p.err_at(rk, b"coverage", i, b".series", b"is neither a coverage series name nor a custom series code");
+                        }
+                    }
+                    b"start" => start = p.int_field()?,
+                    b"end" => end = p.int_field()?,
+                    b"status" => {
+                        if p.j.kind()? == Kind::Str {
+                            p.j.string(&mut p.sv)?;
+                            status = vocab::COVERAGE_STATUS.iter().position(|x| *x == p.sv.as_slice());
+                        } else {
+                            p.j.skip()?;
+                        }
+                    }
+                    _ => {
+                        p.unknown_field(b"coverage", i);
+                        p.j.skip()?;
+                    }
+                }
+                more = p.j.obj_next(&mut p.key)?;
+            }
+            if series.is_none() {
+                p.err_at(rk, b"coverage", i, b".series", b"is neither a coverage series name nor a custom series code");
+            }
+            if status.is_none() {
+                p.err_at(rk, b"coverage", i, b".status", b"is not complete, incomplete, unsure");
+            }
+            let n = p.days.unwrap_or(MAXD as i64);
+            let range_ok = matches!((start, end), (Some(s), Some(e)) if s >= 0 && e < n && s <= e);
+            if !range_ok {
+                p.err_at(rk, b"coverage", i, b"", b"start / end must be integers with 0 \xE2\x89\xA4 start \xE2\x89\xA4 end \xE2\x89\xA4 days - 1");
+            }
+            if let (Some(sr), Some(st), true) = (series, status, range_ok) {
+                let m = &mut p.card.m;
+                m.cov_series.push(p.mem, sr)?;
+                m.cov_start.push(p.mem, start.unwrap_or(0) as u16)?;
+                m.cov_end.push(p.mem, end.unwrap_or(0) as u16)?;
+                m.cov_status.push(p.mem, st as u8)?;
+            }
+            Ok(())
+        })
+    }
+
+    fn answers(&mut self) -> R<()> {
+        self.entries(rank::ANSWERS, b"answers", |p, i| {
+            let rk = rank::ANSWERS;
+            let (mut q, mut q_seen, mut day, mut value_at) = (None, false, None, None);
+            let mut more = p.j.obj_first(&mut p.key)?;
+            while more {
+                match p.key.as_slice() {
+                    b"question" => {
+                        q_seen = true;
+                        if p.j.kind()? == Kind::Str {
+                            p.j.string(&mut p.sv)?;
+                            q = vocab::QUESTIONS.iter().position(|x| x.name == p.sv.as_slice());
+                        } else {
+                            p.j.skip()?;
+                        }
+                    }
+                    b"day" => day = p.int_field()?,
+                    b"value" => {
+                        value_at = Some(p.j.i);
+                        p.j.skip()?;
+                    }
+                    _ => {
+                        p.unknown_field(b"answers", i);
+                        p.j.skip()?;
+                    }
+                }
+                more = p.j.obj_next(&mut p.key)?;
+            }
+            let _ = q_seen;
+            let Some(qi) = q else {
+                p.err_at(rk, b"answers", i, b".question", b"is not one of the questions");
+                return Ok(());
+            };
+            let n = p.days.unwrap_or(MAXD as i64);
+            let day_ok = matches!(day, Some(d) if d >= 0 && d < n);
+            if !day_ok {
+                p.err_at(rk, b"answers", i, b".day", b"is not an integer 0..days-1");
+            }
+            let qq = at_q(qi);
+            let mut val: Option<u32> = None;
+            if let Some(pos) = value_at {
+                let save = p.j.i;
+                p.j.i = pos;
+                if !qq.answers.is_empty() {
+                    if p.j.kind()? == Kind::Str {
+                        p.j.string(&mut p.sv)?;
+                        val = match qq.answers.iter().position(|a| a.0 == p.sv.as_slice()) {
+                            Some(k) => Some(k as u32 + 1),
+                            None => {
+                                p.ipath(b"answers", i, b".value");
+                                p.key_to_concept(rk, -1, true)?.map(|g| ESC | g)
+                            }
+                        };
+                    } else {
+                        p.j.skip()?;
+                    }
+                } else if p.j.kind()? == Kind::Num {
+                    if let Num::Int(v) = p.j.num()? {
+                        if v >= qq.range.0 && v <= qq.range.1 {
+                            val = Some(v as u32);
+                        }
+                    }
+                } else {
+                    p.j.skip()?;
+                }
+                p.j.i = save;
+            }
+            if val.is_none() {
+                p.err_at(rk, b"answers", i, b".value", b"is not a valid answer to this question");
+            }
+            if let (Some(v), true) = (val, day_ok) {
+                let m = &mut p.card.m;
+                m.ans_day.push(p.mem, day.unwrap_or(0) as u16)?;
+                m.ans_q.push(p.mem, qi as u8)?;
+                m.ans_val.push(p.mem, v)?;
+            }
+            Ok(())
+        })
+    }
+
+    fn volume(&mut self) -> R<()> {
+        self.int_day(rank::VOLUME, b"volume", 0, 500, b" is not a whole number of mL in 0..500", |m, i, v| put(m.volume, i, v as u16))
+    }
+
+    fn skin_temp(&mut self) -> R<()> {
+        match self.j.kind()? {
+            Kind::Null => return self.j.null(),
+            Kind::Obj => {}
+            _ => {
+                self.j.skip()?;
+                self.e.add(rank::SKINTEMP, -1, |b| b.s(b"skinTemp: must be an object {kind, unit, values} or null"));
+                return Ok(());
+            }
+        }
+        let (mut kind, mut unit, mut values_at) = (None, None, None);
+        let mut more = self.j.obj_first(&mut self.key)?;
+        while more {
+            let k = self.key.as_slice();
+            if k == b"kind" || k == b"unit" {
+                let is_kind = k == b"kind";
+                let v = if self.j.kind()? == Kind::Str {
+                    self.j.string(&mut self.sv)?;
+                    let x = self.sv.as_slice();
+                    if is_kind {
+                        vocab::SKIN_TEMP_KIND.iter().position(|t| *t == x).map(|v| v as u8)
+                    } else {
+                        match x {
+                            b"Cel" => Some(0),
+                            b"[degF]" => Some(1),
+                            _ => None,
+                        }
+                    }
+                } else {
+                    self.j.skip()?;
+                    None
+                };
+                if is_kind {
+                    kind = v;
+                } else {
+                    unit = v;
+                }
+            } else if k == b"values" {
+                values_at = Some(self.j.i);
+                self.j.skip()?;
+            } else {
+                let kk = self.key.as_slice();
+                self.e.add(rank::OTHER, -1, |b| {
+                    b.s(b"skinTemp.");
+                    b.s(kk);
+                    b.s(b": unknown field (allowed: kind, unit, values)");
+                });
+                self.j.skip()?;
+            }
+            more = self.j.obj_next(&mut self.key)?;
+        }
+        if kind.is_none() {
+            self.e.add(rank::SKINTEMP, -1, |b| b.s(b"skinTemp.kind: is not deviation or absolute"));
+        }
+        if unit.is_none() {
+            self.e.add(rank::SKINTEMP, -1, |b| b.s(b"skinTemp.unit: is not Cel or [degF]"));
+        }
+        self.card.m.st_on = true;
+        self.card.m.st_kind = kind.unwrap_or(0);
+        self.card.m.st_unit = unit.unwrap_or(0);
+        if let Some(pos) = values_at {
+            let save = self.j.i;
+            self.j.i = pos;
+            let (lo, hi) = match (kind, unit) {
+                (Some(k), Some(u)) => skin_range(k, u),
+                _ => (0, -1),
+            };
+            self.per_day(rank::SKINTEMP, b"skinTemp.values", |p, i| {
+                let raw = p.j.raw_value()?;
+                let v = if p.j.kind()? == Kind::Num { p.j.num()? } else { p.j.skip().map(|_| Num::Other)? };
+                match v {
+                    Num::Int(x) if x >= lo && x <= hi => {
+                        if i < MAXD {
+                            put(p.card.m.st, i, x as i32)
+                        }
+                    }
+                    _ => p.err_day(rank::SKINTEMP, b"skinTemp.values", i, raw, b" is not an integer number of hundredths in the range of its kind and unit"),
+                }
+                Ok(())
+            })?;
+            self.j.i = save;
+        }
+        Ok(())
+    }
+
     fn labels(&mut self) -> R<()> {
         match self.j.kind()? {
             Kind::Null => return self.j.null(),
@@ -1749,6 +2216,10 @@ impl<'a, M: Mem> P<'a, M> {
         }
         Ok(())
     }
+}
+
+fn at_q(i: usize) -> &'static vocab::Question {
+    vocab::QUESTIONS.get(i).unwrap_or(&vocab::QUESTIONS[0])
 }
 
 /// A FHIR date YYYY, YYYY-MM (month 01-12) or YYYY-MM-DD (a calendar date).

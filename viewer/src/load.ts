@@ -12,6 +12,7 @@
  */
 import { SAMPLES } from "./generated/samples.ts";
 import { CODECS } from "./generated/codecs.ts";
+import { CARDS } from "./generated/cards.ts";
 import { cardBytesFromText, digitsToBytes, SCHEME } from "../../src/transport.ts";
 import { parse } from "../../src/card.ts";
 import { CodecError, runCodec } from "../../src/host.ts";
@@ -24,7 +25,7 @@ export let lastCard: CardInfo | null = null;
  *  for a sample, the build's Bundle (which the build checks equals the codec's output); for a pasted Bundle, it re-serialized. */
 export let lastText = "";
 
-export const SAMPLE_CARDS = new Map(SAMPLES.map((s) => [s.name, { digits: s.card, cardBytes: s.cardBytes, bundleBytes: s.bytes }]));
+export const SAMPLE_CARDS = new Map(CARDS.map((c) => [c.name, { digits: c.card, cardBytes: c.cardBytes, bundleBytes: SAMPLES.find((s) => s.name === c.name)!.bytes }]));
 
 async function gunzipBytes(b64: string): Promise<Uint8Array> {
   const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -58,6 +59,9 @@ async function gunzipBase64(b64: string): Promise<string> {
 }
 
 export class NoSource extends Error {}
+/** The message for a card whose check fails: cut short or changed on the way. */
+export const CHECK_FAILED = "This code or link is incomplete or was changed on the way, so the record cannot be trusted and is not shown. Scan the code again, or copy the whole link again.";
+
 /** A QR card that could not be opened; the message says why in plain terms. */
 export class CardError extends Error {}
 
@@ -69,8 +73,8 @@ function cardText(body: string): Uint8Array {
     catch (e) {
       const m = (e as Error).message;
       if (/not base64url/.test(m)) throw new CardError(`The link must contain only letters, digits, "-" and "_" after "${SCHEME}b/", but this one has other characters. It may have been copied incompletely or changed by the program it passed through.`);
-      if (/impossible length/.test(m)) throw new CardError("The link has a length no card can have. It is probably cut off.");
-      throw new CardError("The link's text does not spell a valid card; it is damaged or was edited.");
+      // a wrong length or undecodable text: the link was cut off or changed, as with a failed check
+      throw new CardError(CHECK_FAILED);
     }
   }
   return digitsToBytes(body);
@@ -85,12 +89,13 @@ function readCard(digits: string) {
     if (e instanceof CardError) throw e;
     const m = (e as Error).message;
     if (/not a digit string/.test(m)) throw new CardError("The code must be digits only after \"shc2:/\", but this one contains other characters. It may have been copied incompletely or edited.");
-    if (/impossible length/.test(m)) throw new CardError(`The code has ${digits.length} digits, a length no card can have. It is probably cut off or has extra digits.`);
-    throw new CardError("The digits do not spell a valid card; the code is damaged or mistyped.");
+    // a wrong length or out-of-range digits: the code was cut off or changed, as with a failed check
+    throw new CardError(CHECK_FAILED);
   }
   try { return { ...parse(bytes), bytes }; }
   catch (e) {
     const m = (e as Error).message;
+    if (/card check failed|card is too short/.test(m)) throw new CardError(CHECK_FAILED);
     if (/truncated codec reference/.test(m)) throw new CardError("The card is empty: it does not even say which codec reads it.");
     if (/truncated codec hash/.test(m)) throw new CardError("The card names its codec by a hash, but the hash is cut off. The code is incomplete.");
     throw new CardError("The card's codec number is malformed; the code is damaged.");

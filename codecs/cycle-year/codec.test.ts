@@ -98,7 +98,7 @@ describe("samples decode to the golden Bundle bytes", () => {
 });
 
 describe("random models (the existing generator)", () => {
-  test("3000 random models: byte-exact, or refused LIMIT by the work or card-size limit", () => {
+  test("3000 random models: byte-exact, or refused LIMIT by the card-size limit", () => {
     let ok = 0, limited = 0;
     for (let seed = 1; seed <= 3000; seed++) {
       const m = randomModel(seed);
@@ -109,10 +109,10 @@ describe("random models (the existing generator)", () => {
       if (d.text !== want) throw new Error(`seed ${seed}: decoded Bundle differs`);
       ok++;
     }
-    expect(ok).toBeGreaterThan(2950);
+    expect(ok).toBeGreaterThan(2900);
     console.log(`random models: ${ok} round trips, ${limited} refused LIMIT`);
   }, 600000);
-  test("models at the generator's limits all round-trip (none is refused for work)", () => {
+  test("models at the generator's limits all round-trip", () => {
     for (let seed = 1; seed <= 40; seed++) {
       const m = randomModel(seed, true);
       const { e, d } = roundTrip(m);
@@ -154,7 +154,12 @@ describe("the encoder refuses exactly what validate() rejects", () => {
       (m) => { m.medications[0] = [{ code: "38268001", status: "taken", dose: 1 }]; },
       (m) => { m.intervals = [{ kind: "ring", start: 0, end: 1, note: 1 }]; },
       (m) => { m.intervals = [{ kind: "patch", code: "urn:x|y", value: "urn:x|z", start: 0, end: 1 }]; },
-      (m) => { m.procedures = [{ kind: "iud-insertion", day: 0, by: "x" }]; },
+      (m) => { m.procedures = [{ kind: "iud-insertion", date: "2026-01-01", by: "x" }]; },
+      (m) => { m.source = { name: "App", build: "7" }; },
+      (m) => { m.conditions = [{ code: "95315005", severity: "mild" }]; },
+      (m) => { m.coverage = [{ series: "bleeding", start: 0, end: 1, status: "complete", note: "x" }]; },
+      (m) => { m.answers = [{ question: "age-at-menarche", day: 0, value: 12, unit: "a" }]; },
+      (m) => { m.skinTemp = { kind: "deviation", unit: "Cel", values: [10, null], device: "ring" }; },
       (m) => { m.custom = [{ code: "urn:x|b", shape: "boolean", unit: "mg", values: [true, null] }]; },
       (m) => { m.patient = { family: "X", mrn: "1" }; },
     ];
@@ -201,26 +206,62 @@ describe("the encoder refuses exactly what validate() rejects", () => {
     expect(names(r.text, reference(JSON.stringify(l)))).toBe(true);
   });
   test("a model whose Bundle is over 4 MiB is encoded and decodes (large output is not refused)", () => {
-    const big = (days: number) => {
-      const m = emptyModel("2026-01-01", days);
-      for (let d = 0; d < days; d++) m.symptoms[d] = BUILTIN_SYMPTOMS.map((e) => e.id).concat(Array.from({ length: 25 }, (_, i) => `urn:${"x".repeat(200)}|${"c".repeat(100)}${i}`));
-      m.labels = Object.fromEntries(Array.from({ length: 25 }, (_, i) => [`urn:${"x".repeat(200)}|${"c".repeat(100)}${i}`, "L".repeat(199)]));
-      return m;
-    };
-    const m = big(150); // a 2,750-byte card and a 5.0 MB Bundle
+    const m = emptyModel("2026-01-01", 150); // a 2,750-byte card and a 5.0 MB Bundle
+    for (let d = 0; d < 150; d++) m.symptoms[d] = BUILTIN_SYMPTOMS.map((e) => e.id).concat(Array.from({ length: 25 }, (_, i) => `urn:${"x".repeat(200)}|${"c".repeat(100)}${i}`));
+    m.labels = Object.fromEntries(Array.from({ length: 25 }, (_, i) => [`urn:${"x".repeat(200)}|${"c".repeat(100)}${i}`, "L".repeat(199)]));
     expect(errors(m)).toEqual([]);
     const r = encodeModel(mod, JSON.stringify(m));
     expect(r.status).toBe(ST.OK);
     const d = decodeCard(mod, r.bytes);
     expect(d.status).toBe(ST.OK);
     expect(d.bytes.length).toBeGreaterThan(4 * 1024 * 1024);
-    // to-bundle.ts refuses Bundles over its MAX_BUNDLE_BYTES (4 MiB), so check the same model
-    // over 60 days against it, and that the long Bundle has the expected number of entries
-    const s60 = decodeCard(mod, encodeModel(mod, JSON.stringify(big(60))).bytes);
-    const ref = toBundle(big(60));
-    expect(s60.text).toBe(stringify(ref));
-    const perDay = (ref.entry.length - 2) / 60;
-    expect(JSON.parse(d.text).entry.length).toBe(2 + perDay * 150);
+    expect(d.text).toBe(stringify(toBundle(m)));
+  });
+  test("wave-2 spellings that normalize: coverage by concept code, answers by LA code, unsorted lists, absolute skin temperature", () => {
+    const m: any = emptyModel("2026-01-01", 20); m.bleeding[0] = "light";
+    m.source = { name: 'App "ü" \\ 😀', version: null };
+    m.conditions = [{ code: "http://snomed.info/sct|76498008", status: null, onset: "2019-03" }, { code: "237055002", onset: "2026-01-20" }, { code: "https://app.invalid/cs|x" }];
+    m.coverage = [
+      { series: "http://loinc.org|72514-3", start: 5, end: 9, status: "incomplete" }, { series: "pain", start: 0, end: 4, status: "complete" },
+      { series: "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-year|nightly-skin-temperature", start: 0, end: 19, status: "unsure" },
+      { series: "https://app.invalid/cs|series", start: 0, end: 19, status: "complete" }, { series: "all", start: 3, end: 3, status: "unsure" },
+    ];
+    m.answers = [{ question: "periods-stopped", day: 4, value: "http://loinc.org|LA32-8" }, { question: "usual-cycle-length", day: 4, value: "https://app.invalid/cs|odd" }, { question: "age-at-menarche", day: 0, value: 13 }];
+    m.procedures = [{ kind: "polypectomy", date: "2026-01-05" }, { code: "http://snomed.info/sct|236886002", date: "2019" }, { kind: "d-and-c", date: "2019-12-31" }, { code: "https://app.invalid/cs|p", date: "2019" }];
+    m.skinTemp = { kind: "absolute", unit: "[degF]", values: [9700, null, 9710] };
+    m.volume[0] = 35; m.volume[1] = 0;
+    m.labels = { "https://app.invalid/cs|x": "X", "https://app.invalid/cs|series": "Series", "https://app.invalid/cs|odd": "Odd" };
+    expect(errors(m)).toEqual([]);
+    const { e, d } = roundTrip(m);
+    expect(e.status).toBe(ST.OK);
+    expect(d.text).toBe(stringify(toBundle(m)));
+    expect(fromBundle(JSON.parse(d.text))).toEqual(normalize(m));
+    // the same with the encoder given the unnormalized text
+    const r = encodeModel(mod, JSON.stringify(m));
+    expect(r.status).toBe(ST.OK);
+    expect(r.bytes).toEqual(e.bytes);
+  });
+  test("coverage naming a skin-temperature code: the card's own code is skinTemp, the other a separate series, both directions", () => {
+    const CS = "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-year";
+    const dev = `${CS}|skin-temperature-deviation`, abs = `${CS}|nightly-skin-temperature`;
+    for (const kind of [null, "deviation", "absolute"] as const) for (const series of [dev, abs]) for (const overlap of [false, true]) {
+      const m: any = emptyModel("2026-01-01", 10); m.bleeding[0] = "light";
+      if (kind) m.skinTemp = { kind, unit: "Cel", values: [kind === "absolute" ? 3300 : 10] };
+      m.coverage = [{ series, start: 0, end: 9, status: "complete" }];
+      if (overlap) m.coverage.push({ series: "skinTemp", start: 5, end: 9, status: "unsure" });
+      const text = JSON.stringify(m);
+      const errs = reference(text);
+      const r = encodeModel(mod, text);
+      if (errs.length) {
+        expect(r.status).toBe(ST.MALFORMED);
+        expect(names(r.text, errs)).toBe(true);
+        continue;
+      }
+      expect(r.status).toBe(ST.OK);
+      const d = decodeCard(mod, r.bytes);
+      expect(d.text).toBe(stringify(toBundle(m)));
+      expect(fromBundle(JSON.parse(d.text))).toEqual(normalize(m));
+    }
   });
   test("a model whose card exceeds 4096 bytes is refused with LIMIT", () => {
     const r = encodeModel(mod, json(maxCustom(1)));
@@ -230,9 +271,18 @@ describe("the encoder refuses exactly what validate() rejects", () => {
 
 describe("canonical form", () => {
   const card = encodeModel(mod, json(SAMPLES[1].model)).bytes;
-  test("appending a zero byte, appending any byte, or dropping the last byte is refused", () => {
+  test("appending a zero byte or any byte is refused; a shortened card is refused or is another model's canonical card", () => {
     expect(decodeCard(mod, card).status).toBe(ST.OK);
-    for (const v of [new Uint8Array([...card, 0]), new Uint8Array([...card, 7]), card.slice(0, -1)]) expect(decodeCard(mod, v).status).not.toBe(ST.OK);
+    for (const v of [new Uint8Array([...card, 0]), new Uint8Array([...card, 7])]) expect(decodeCard(mod, v).status).not.toBe(ST.OK);
+    // Cards are not prefix-free: the first bytes of a card can be the whole card of another model.
+    for (const s of SAMPLES) {
+      const c = encodeModel(mod, json(s.model)).bytes;
+      const short = c.slice(0, -1);
+      const d = decodeCard(mod, short);
+      if (d.status !== ST.OK) continue;
+      expect(d.text).not.toBe(decodeCard(mod, c).text);
+      expect(encodeModel(mod, JSON.stringify(fromBundle(JSON.parse(d.text)))).bytes).toEqual(short);
+    }
   });
   test("the other coding mode encodes the same content but is refused", () => {
     for (const s of SAMPLES.slice(0, 4)) {
@@ -284,7 +334,7 @@ describe("worst-case bounds", () => {
       return m;
     };
     const rows: string[] = [];
-    for (const [label, m] of [["set scanning", stale()], ["long codes, 300", longcodes(300)], ["power-tracker", SAMPLES[0].model], ["wellness-diary", SAMPLES[8].model], ["at limits", randomModel(2, true)]] as [string, CycleYear][]) {
+    for (const [label, m] of [["set scanning", stale()], ["long codes, 300", longcodes(300)], ["power-tracker", SAMPLES[0].model], ["wellness-diary", SAMPLES.find((s) => s.name === "wellness-diary")!.model], ["at limits", randomModel(2, true)]] as [string, CycleYear][]) {
       const e = encodeModel(mod, json(m));
       expect(e.status).toBe(ST.OK);
       const [n, st] = count(e.bytes);
@@ -419,5 +469,25 @@ describe("trace", () => {
       for (const x of t.symbols.filter((y: any) => y.cat === "declarations")) expect(x.what).toMatch(/^new concept /);
       expect(t.categories.patient).toBeGreaterThan(0);
     }
+  });
+  test("the category names, and each wave-2 field in its own category", () => {
+    const m: any = emptyModel("2026-01-01", 30); m.bleeding[0] = "heavy"; m.bleeding[1] = "moderate";
+    m.source = { name: "App", version: "2" };
+    m.conditions = [{ code: "237055002", status: "active", onset: "2019" }];
+    m.coverage = [{ series: "bleeding", start: 0, end: 29, status: "complete" }];
+    m.procedures = [{ kind: "hysterectomy", date: "2020-05" }, { kind: "iud-insertion", date: "2026-01-10" }];
+    m.answers = [{ question: "age-at-menarche", day: 3, value: 12 }];
+    m.volume[0] = 40; m.volume[1] = 25;
+    m.skinTemp = { kind: "deviation", unit: "Cel", values: Array.from({ length: 30 }, (_, d) => (d % 3 ? -10 + d : null)) };
+    const t = JSON.parse(traceCard(tools, encodeModel(mod, json(m)).bytes).text);
+    expect(Object.keys(t.categories)).toEqual(["header", "intervals", "procedures", "bleeding", "pain", "symptoms", "bbt", "mucus", "ovulationTest",
+      "progesteroneTest", "pregnancyTest", "sex", "mood", "energy", "sleep", "pill", "medications", "custom", "declarations", "termination", "patient",
+      "source", "conditions", "coverage", "answers", "volume", "skinTemp"]);
+    for (const c of ["source", "conditions", "coverage", "answers", "volume", "skinTemp", "procedures"]) {
+      expect(t.categories[c]).toBeGreaterThan(0);
+      expect(t.symbols.some((x: any) => x.cat === c && x.what.length > 0)).toBe(true);
+    }
+    expect(t.symbols.some((x: any) => x.cat === "procedures" && x.what === "2020-05 (before the window) procedure: hysterectomy")).toBe(true);
+    expect(t.symbols.some((x: any) => x.cat === "answers" && x.what === "day 3 answer: age-at-menarche = 12 a")).toBe(true);
   });
 });

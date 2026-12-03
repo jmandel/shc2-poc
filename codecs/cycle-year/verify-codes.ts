@@ -10,11 +10,11 @@
  * classes considered for pills. Proposed (cycle-year), guide and .invalid app codes are not
  * looked up (they are defined in this directory or by the guide).
  */
-import { BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, INTERVAL_CODE, LEVELS, OBS, PROCEDURE_CODE, SYS, parseConcept } from "./model.ts";
+import { BUILTIN_CONDITIONS, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, INTERVAL_CODE, LEVELS, OBS, PROCEDURE_CODE, QUESTIONS, QUESTION_NAMES, SYS, answerKey, answerNames, parseConcept } from "./model.ts";
 import { SAMPLES } from "./sample.ts";
 import { toBundle } from "./to-bundle.ts";
 
-const LOOKED_UP = new Set<string>([SYS.sct, SYS.loinc, SYS.rxnorm, SYS.atc, SYS.ucum]);
+const LOOKED_UP = new Set<string>([SYS.sct, SYS.loinc, SYS.rxnorm, SYS.atc, SYS.ucum, SYS.conditionClinical]);
 const uniq = new Map<string, Set<string>>();
 const add = (system: string, code: string, use: string) => {
   if (!LOOKED_UP.has(system)) return;
@@ -30,6 +30,14 @@ BUILTIN_SYMPTOMS.forEach((e, i) => addKey(e.id, `symptom ${i}: ${e.label}`));
 BUILTIN_MEDICATIONS.forEach((e, i) => addKey(e.id, `medication ${i}: ${e.label}`));
 for (const [kind, v] of Object.entries(INTERVAL_CODE)) addKey(v.value, `interval value: ${kind}`);
 for (const [kind, v] of Object.entries(PROCEDURE_CODE)) addKey(v, `procedure: ${kind}`);
+BUILTIN_CONDITIONS.forEach((e, i) => addKey(e.id, `condition ${i}: ${e.label}`));
+for (const q of QUESTION_NAMES) {
+  addKey(QUESTIONS[q].code, `question: ${q}`);
+  for (const a of answerNames(q)) addKey(answerKey(q, a)!, `answer to ${q}: ${a}`);
+  if ("unit" in QUESTIONS[q]) add(SYS.ucum, (QUESTIONS[q] as any).unit, `unit of ${q}`);
+}
+for (const c of ["active", "resolved"]) add(SYS.conditionClinical, c, "Condition.clinicalStatus");
+add(SYS.ucum, "mL", "volume unit");
 for (const u of ["{score}", "Cel", "[degF]", "min"]) add(SYS.ucum, u, "built-in Quantity unit");
 for (const s of SAMPLES) {
   const visit = (v: any): void => {

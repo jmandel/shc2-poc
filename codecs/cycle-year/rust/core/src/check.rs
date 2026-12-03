@@ -2,7 +2,7 @@
 //! in-memory model. The parser has already checked types, ranges and concept
 //! syntax for JSON input; a decoded model is checked here in full.
 
-use crate::concepts::{rank_key, Concepts};
+use crate::concepts::{merge_sort, rank_key, Concepts};
 use crate::model::*;
 use crate::parse::{label_problem, Errs};
 use crate::util::*;
@@ -47,21 +47,21 @@ fn concept_ok(cs: &Concepts, g: u32) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn is_obs(cs: &Concepts, g: u32, from: usize, to: usize) -> bool {
-    cs.obs_g.iter().enumerate().any(|(i, &o)| i >= from && i <= to && o == g)
+fn is_reserved(cs: &Concepts, g: u32, interval: bool) -> bool {
+    vocab::is_reserved_code(cs.sys_of(g), cs.code_of(g), interval)
 }
 fn is_vital(cs: &Concepts, g: u32) -> bool {
     cs.sys_of(g) == vocab::LOINC && vocab::is_vital_sign_loinc(cs.code_of(g))
 }
 
 /// The whole-model checks of `validate`. Errors go to `e` with validate's paths.
-pub fn validate(m: &Model, cs: &Concepts, e: &mut Errs, decoded: bool) {
+pub fn validate<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts, e: &mut Errs, decoded: bool) -> R<()> {
     use crate::parse::rank;
     let n = m.days as usize;
     if decoded {
         if !(1..=MAXD).contains(&n) {
             e.add(rank::DAYS, -1, |b| b.s(b"days: out of range"));
-            return;
+            return Ok(());
         }
         if m.start > MAX_START {
             e.add(rank::START, -1, |b| b.s(b"start: out of range"));
@@ -89,7 +89,7 @@ pub fn validate(m: &Model, cs: &Concepts, e: &mut Errs, decoded: bool) {
             }
         }
         for c in m.custom.iter().take(m.ncustom) {
-            if is_obs(cs, c.code, 0, vocab::OBS.len()) {
+            if is_reserved(cs, c.code, false) {
                 e.add(rank::CUSTOM, -1, |b| b.s(b"custom: the code of a built-in series"));
             }
             if is_vital(cs, c.code) {
@@ -118,7 +118,7 @@ pub fn validate(m: &Model, cs: &Concepts, e: &mut Errs, decoded: bool) {
         for i in 0..m.niv {
             if at(m.iv_kind, i) == IV_CUSTOM {
                 let c = at(m.iv_code, i);
-                if is_obs(cs, c, 0, vocab::O_CONTRACEPTION - 1) || is_vital(cs, c) {
+                if is_reserved(cs, c, true) || is_vital(cs, c) {
                     e.add(rank::INTERVALS, -1, |b| b.s(b"intervals: a reserved code"));
                 }
             }
@@ -164,6 +164,7 @@ pub fn validate(m: &Model, cs: &Concepts, e: &mut Errs, decoded: bool) {
             });
         }
     }
+    validate_wave2(mem, m, cs, e, decoded)?;
     // intervals with the same code and value must not overlap
     for j in 0..m.niv {
         for i in 0..j {
@@ -179,15 +180,33 @@ pub fn validate(m: &Model, cs: &Concepts, e: &mut Errs, decoded: bool) {
             }
         }
     }
-    // the same procedure twice on one day
+    // procedures: dates against the window, and the same procedure twice on one date
+    let start = m.start as i64;
+    let wend = start + n as i64 - 1;
     for j in 0..m.npr {
+        let k = at(m.pr_date, j);
+        if decoded && (!pdate_valid(k) || k < 1900_0000) {
+            e.add(rank::PROCEDURES, -1, |b| b.s(b"procedures: a date is not valid"));
+        }
+        if pdate_first(k) > wend {
+            e.add(rank::PROCEDURES, -1, |b| {
+                b.s(b"procedures[");
+                b.u(j as u64);
+                b.s(b"].date: is after the window");
+            });
+        } else if k % 100 == 0 && pdate_last(k) >= start {
+            e.add(rank::PROCEDURES, -1, |b| {
+                b.s(b"procedures[");
+                b.u(j as u64);
+                b.s(b"].date: overlaps the window; a procedure inside the window needs a full date YYYY-MM-DD");
+            });
+        }
         for i in 0..j {
-            if at(m.pr_code, i) == at(m.pr_code, j) && at(m.pr_day, i) == at(m.pr_day, j) {
-                let d = at(m.pr_day, j) as i64;
-                e.add(rank::PROCEDURES, d, |b| {
+            if at(m.pr_code, i) == at(m.pr_code, j) && at(m.pr_date, i) == k {
+                e.add(rank::PROCEDURES, -1, |b| {
                     b.s(b"procedures[");
                     b.u(j as u64);
-                    b.s(b"]: the same procedure twice on one day");
+                    b.s(b"]: the same procedure twice on one date");
                 });
             }
         }
@@ -198,10 +217,165 @@ pub fn validate(m: &Model, cs: &Concepts, e: &mut Errs, decoded: bool) {
             e.add(rank::FACTS, -1, |b| {
                 b.s(b"the model has ");
                 b.u(f as u64);
-                b.s(b" facts (limit 20000); the Bundle would exceed the codec output limit");
+                b.s(b" facts (limit 20000)");
             });
         }
     }
+    Ok(())
+}
+
+/// A coverage series in canonical form: a concept naming a built-in series becomes its
+/// name. The two skin-temperature codes name `skinTemp` only when they are the code the
+/// Bundle writes for it on this card (`abs`: absolute readings); the other stays a concept.
+pub fn cov_canon(cs: &Concepts, s: u32, abs: bool) -> u32 {
+    if s & ESC == 0 {
+        return s;
+    }
+    let g = s & !ESC;
+    let skin = vocab::COV_SKINTEMP as u32;
+    if g == at(&cs.obs_g, vocab::O_SKIN_ABS) {
+        return if abs { skin } else { s };
+    }
+    if g == at(&cs.obs_g, vocab::O_SKIN_DEV) {
+        return if abs { s } else { skin };
+    }
+    match cs.cov_g.iter().position(|&x| x == g) {
+        Some(k) => k as u32,
+        None => s,
+    }
+}
+/// Whether the card's skin temperature is absolute with at least one reading in the window.
+pub fn st_absolute(m: &Model) -> bool {
+    m.st_on && m.st_kind == 1 && (0..(m.days as usize).min(MAXD)).any(|d| at(m.st, d) != STNONE)
+}
+/// A coded answer in canonical form: a concept equal to one of the question's answers becomes that answer.
+pub fn ans_canon(cs: &Concepts, q: usize, v: u32) -> u32 {
+    if v & ESC == 0 {
+        return v;
+    }
+    let g = v & !ESC;
+    let na = vocab::QUESTIONS.get(q).map(|x| x.answers.len()).unwrap_or(0);
+    let row = cs.ans_g.get(q).copied().unwrap_or([u32::MAX; vocab::MAX_ANSWERS]);
+    match row.iter().take(na).position(|&x| x == g) {
+        Some(k) => k as u32 + 1,
+        None => v,
+    }
+}
+fn ext(b: &mut Buf, name: &[u8], j: usize, suffix: &[u8], msg: &[u8]) {
+    b.s(name);
+    b.byte(b'[');
+    b.u(j as u64);
+    b.byte(b']');
+    b.s(suffix);
+    b.s(b": ");
+    b.s(msg);
+}
+
+/// The checks of the wave-2 fields that need the whole model (and, for a decoded
+/// model, everything the parser would have checked).
+fn validate_wave2<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts, e: &mut Errs, decoded: bool) -> R<()> {
+    use crate::parse::rank;
+    let n = m.days as usize;
+    let start = m.start as i64;
+    let wend = start + n as i64 - 1;
+    let text_ok = |r: crate::concepts::Sref, max: usize| {
+        let s = cs.st.get(r);
+        core::str::from_utf8(s).is_ok() && label_problem(s).is_none() && count_chars(s) <= max
+    };
+    if decoded && m.src_on && (!text_ok(m.src_name, 64) || m.src_ver.map(|v| !text_ok(v, 32)).unwrap_or(false)) {
+        e.add(rank::SOURCE, -1, |b| b.s(b"source: a name or version is not valid"));
+    }
+    // conditions: one entry per concept; onset not after the window
+    let seen: &'static mut [u8] = alloc(mem, cs.n.max(1))?;
+    for j in 0..m.cond.n {
+        let g = m.cond.get(j);
+        if at(seen, g as usize) != 0 {
+            e.add(rank::CONDITIONS, -1, |b| ext(b, b"conditions", j, b".code", b"duplicate condition"));
+        }
+        put(seen, g as usize, 1);
+        let k = m.cond_onset.get(j);
+        if decoded && (m.cond_status.get(j) > 2 || (k != 0 && (!pdate_valid(k) || k < 1900_0000))) {
+            e.add(rank::CONDITIONS, -1, |b| ext(b, b"conditions", j, b"", b"not a valid condition"));
+        }
+        if k != 0 && pdate_first(k) > wend {
+            e.add(rank::CONDITIONS, -1, |b| ext(b, b"conditions", j, b".onset", b"onset is after the window"));
+        }
+    }
+    // coverage: inside the window; one status per series and day
+    let nc = m.cov_series.n;
+    for j in 0..nc {
+        if m.cov_end.get(j) as usize >= n || m.cov_start.get(j) > m.cov_end.get(j) || (decoded && m.cov_status.get(j) > 2) {
+            e.add(rank::COVERAGE, -1, |b| ext(b, b"coverage", j, b"", b"start / end must lie in the window"));
+        }
+        let s = m.cov_series.get(j);
+        if decoded && s & ESC == 0 && s >= NCOV {
+            e.add(rank::COVERAGE, -1, |b| ext(b, b"coverage", j, b".series", b"not a coverage series"));
+        }
+    }
+    if nc > 1 {
+        let abs = st_absolute(m);
+        let idx: &'static mut [u32] = alloc(mem, nc)?;
+        let tmp: &'static mut [u32] = alloc(mem, nc)?;
+        let key: &'static mut [u64] = alloc(mem, nc)?;
+        for j in 0..nc {
+            put(idx, j, j as u32);
+            put(key, j, ((cov_canon(cs, m.cov_series.get(j), abs) as u64) << 16) | m.cov_start.get(j) as u64);
+        }
+        let key: &[u64] = key;
+        merge_sort(idx, tmp, |a, b| at(key, a as usize) < at(key, b as usize));
+        // within each series, sorted by start: a range overlaps an earlier one iff it starts before the furthest end so far
+        let (mut prev_series, mut far_end, mut far_at) = (u64::MAX, 0u16, 0usize);
+        for &j in idx.iter() {
+            let j = j as usize;
+            let sr = at(key, j) >> 16;
+            if sr != prev_series {
+                prev_series = sr;
+                far_end = m.cov_end.get(j);
+                far_at = j;
+                continue;
+            }
+            if m.cov_start.get(j) <= far_end {
+                let later = j.max(far_at);
+                e.add(rank::COVERAGE, -1, |b| ext(b, b"coverage", later, b"", b"overlaps another statement for the same series; a series has one status per day"));
+            }
+            if m.cov_end.get(j) > far_end {
+                far_end = m.cov_end.get(j);
+                far_at = j;
+            }
+        }
+    }
+    // answers: inside the window, each question once a day, values in range
+    let once: &'static mut [u8] = alloc(mem, MAXD * 7)?;
+    for j in 0..m.ans_q.n {
+        let (d, q, v) = (m.ans_day.get(j) as usize, m.ans_q.get(j) as usize, m.ans_val.get(j));
+        if d >= n || q >= 7 {
+            e.add(rank::ANSWERS, -1, |b| ext(b, b"answers", j, b".day", b"is not an integer 0..days-1"));
+            continue;
+        }
+        let slot = d * 7 + q;
+        if at(once, slot) != 0 {
+            e.add(rank::ANSWERS, d as i64, |b| ext(b, b"answers", j, b"", b"the same question answered twice on one day"));
+        }
+        put(once, slot, 1);
+        if decoded {
+            let qq = vocab::QUESTIONS.get(q);
+            let ok = match qq {
+                Some(x) if !x.answers.is_empty() => v & ESC != 0 || (v >= 1 && v as usize <= x.answers.len()),
+                Some(x) => v as i64 >= x.range.0 && v as i64 <= x.range.1,
+                None => false,
+            };
+            if !ok {
+                e.add(rank::ANSWERS, -1, |b| ext(b, b"answers", j, b".value", b"not a valid answer"));
+            }
+        }
+    }
+    // intervals inside the window (a parsed model may give days after them)
+    for i in 0..m.niv {
+        if at(m.iv_end, i) as usize >= n || at(m.iv_start, i) > at(m.iv_end, i) {
+            e.add(rank::INTERVALS, -1, |b| ext(b, b"intervals", i, b"", b"start / end must lie in the window"));
+        }
+    }
+    Ok(())
 }
 
 /// Sorts every day of every set series into canonical order (the decoder stores
@@ -227,10 +401,12 @@ pub fn sort_sets(m: &mut Model, cs: &Concepts, rank: &[u32]) {
 }
 
 /// `normalize`, in place (FORMAT.md 1.2).
-pub fn normalize(m: &mut Model, cs: &mut Concepts, rank: &[u32]) {
+pub fn normalize<M: Mem>(mem: &mut M, m: &mut Model, cs: &mut Concepts, rank: &[u32]) -> R<()> {
     let n = (m.days as usize).min(MAXD);
     // days beyond the window are not part of the model
     for d in n..MAXD {
+        put(m.volume, d, NONE16);
+        put(m.st, d, STNONE);
         put(m.bleeding, d, 0);
         put(m.pain, d, 0);
         put(m.pill, d, 0);
@@ -241,6 +417,14 @@ pub fn normalize(m: &mut Model, cs: &mut Concepts, rank: &[u32]) {
         }
     }
     m.bbt_on = m.bbt_on && (0..n).any(|d| at(m.bbt, d) != 0);
+    m.st_on = m.st_on && (0..n).any(|d| at(m.st, d) != STNONE);
+    if !m.st_on {
+        m.st_kind = 0;
+        m.st_unit = 0;
+    }
+    if !m.src_on {
+        m.src_ver = None;
+    }
     let p = &mut m.patient;
     p.on = p.family.is_some() || p.ngiven > 0 || p.bform > 0;
     if !p.on {
@@ -326,7 +510,7 @@ pub fn normalize(m: &mut Model, cs: &mut Concepts, rank: &[u32]) {
         permute(m.iv_code, &idx, m.niv);
         permute(m.iv_val, &idx, m.niv);
     }
-    // procedures: built-in codes as kinds, then sorted (day, kind, code)
+    // procedures: built-in codes as kinds, then sorted (date, kind, code)
     for i in 0..m.npr {
         if at(m.pr_kind, i) == PR_CUSTOM {
             let c = at(m.pr_code, i);
@@ -336,26 +520,53 @@ pub fn normalize(m: &mut Model, cs: &mut Concepts, rank: &[u32]) {
         }
     }
     {
+        let np = m.npr.min(MAX_PR);
+        let mut key = [0u64; MAX_PR];
+        for (i, k) in key.iter_mut().enumerate().take(np) {
+            let kind = at(m.pr_kind, i);
+            let r = if kind == PR_CUSTOM { at(rank, at(m.pr_code, i) as usize) & 0x1FF_FFFF } else { 0 };
+            *k = ((at(m.pr_date, i) as u64) << 32) | ((kind as u64) << 25) | r as u64;
+        }
         let mut idx = [0u16; MAX_PR];
         for (i, x) in idx.iter_mut().enumerate() {
             *x = i as u16;
         }
-        let (dy, ki, co) = (&*m.pr_day, &*m.pr_kind, &*m.pr_code);
-        insertion_sort(&mut idx, m.npr, |a, b| {
-            let (a, b) = (a as usize, b as usize);
-            let o = at(dy, a).cmp(&at(dy, b)).then(at(ki, a).cmp(&at(ki, b))).then_with(|| {
-                if at(ki, a) == PR_CUSTOM && at(ki, b) == PR_CUSTOM {
-                    at(rank, at(co, a) as usize).cmp(&at(rank, at(co, b) as usize))
-                } else {
-                    core::cmp::Ordering::Equal
-                }
-            });
-            o == core::cmp::Ordering::Less
-        });
-        permute(m.pr_day, &idx, m.npr);
-        permute(m.pr_kind, &idx, m.npr);
-        permute(m.pr_code, &idx, m.npr);
+        insertion_sort(&mut idx, np, |a, b| at(&key, a as usize) < at(&key, b as usize));
+        permute(m.pr_date, &idx, np);
+        permute(m.pr_kind, &idx, np);
+        permute(m.pr_code, &idx, np);
     }
+    // conditions (table order, then canonical concept order)
+    let cond_tab = cs.cond_g;
+    let nc = m.cond.n;
+    let idx = sorted_index(mem, nc, |i| rank_key(rank, &cond_tab, m.cond.get(i)) as u64)?;
+    permute_grow(mem, &mut m.cond, idx)?;
+    permute_grow(mem, &mut m.cond_status, idx)?;
+    permute_grow(mem, &mut m.cond_onset, idx)?;
+    // coverage: built-in series named; sorted by (series, custom code, start)
+    let abs = st_absolute(m);
+    for j in 0..m.cov_series.n {
+        let s = cov_canon(cs, m.cov_series.get(j), abs);
+        m.cov_series.set(j, s);
+    }
+    let idx = sorted_index(mem, m.cov_series.n, |i| {
+        let s = m.cov_series.get(i);
+        let (si, r) = if s & ESC != 0 { (NCOV as u64, at(rank, (s & !ESC) as usize) as u64) } else { (s as u64, 0) };
+        (si << 48) | (r << 16) | m.cov_start.get(i) as u64
+    })?;
+    permute_grow(mem, &mut m.cov_series, idx)?;
+    permute_grow(mem, &mut m.cov_start, idx)?;
+    permute_grow(mem, &mut m.cov_end, idx)?;
+    permute_grow(mem, &mut m.cov_status, idx)?;
+    // answers: built-in answers named; sorted by (day, question)
+    for j in 0..m.ans_q.n {
+        let v = ans_canon(cs, m.ans_q.get(j) as usize, m.ans_val.get(j));
+        m.ans_val.set(j, v);
+    }
+    let idx = sorted_index(mem, m.ans_q.n, |i| ((m.ans_day.get(i) as u64) << 8) | m.ans_q.get(i) as u64)?;
+    permute_grow(mem, &mut m.ans_day, idx)?;
+    permute_grow(mem, &mut m.ans_q, idx)?;
+    permute_grow(mem, &mut m.ans_val, idx)?;
     // custom series: drop empty, reduce scale, sort by code
     let mut k = 0usize;
     for i in 0..m.ncustom {
@@ -404,6 +615,35 @@ pub fn normalize(m: &mut Model, cs: &mut Concepts, rank: &[u32]) {
             swap_custom(&mut m.custom, i, best);
         }
     }
+    Ok(())
+}
+
+/// The order of `0..n` by `key` (stable).
+fn sorted_index<M: Mem>(mem: &mut M, n: usize, key: impl Fn(usize) -> u64) -> R<&'static [u32]> {
+    let idx: &'static mut [u32] = alloc(mem, n)?;
+    let tmp: &'static mut [u32] = alloc(mem, n)?;
+    let keys: &'static mut [u64] = alloc(mem, n)?;
+    for i in 0..n {
+        put(idx, i, i as u32);
+        put(keys, i, key(i));
+    }
+    let keys: &[u64] = keys;
+    merge_sort(idx, tmp, |a, b| at(keys, a as usize) < at(keys, b as usize));
+    Ok(idx)
+}
+fn permute_grow<M: Mem, T: Pod>(mem: &mut M, g: &mut Grow<T>, idx: &[u32]) -> R<()> {
+    let n = g.n;
+    if n < 2 {
+        return Ok(());
+    }
+    let tmp: &'static mut [T] = alloc(mem, n)?;
+    for i in 0..n {
+        put(tmp, i, g.get(at(idx, i) as usize));
+    }
+    for i in 0..n {
+        g.set(i, at(tmp, i));
+    }
+    Ok(())
 }
 
 /// Sorts one day's items (at most 64) by canonical key, computed once per item.

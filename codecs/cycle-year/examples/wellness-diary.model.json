@@ -1,0 +1,3197 @@
+{
+  "patient": null,
+  "source": null,
+  "start": "2026-01-10",
+  "days": 365,
+  "conditions": [],
+  "coverage": [],
+  "bleeding": [null, null, null, null, null, null, null, null, null, null, "bleeding", null, "bleeding", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "bleeding", "bleeding", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "bleeding", null, "bleeding", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "bleeding", "bleeding", "bleeding", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "bleeding", "bleeding", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "bleeding", "bleeding", "bleeding", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "bleeding", "bleeding", "bleeding", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "bleeding", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "bleeding", "bleeding", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "bleeding", "bleeding", "bleeding", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "bleeding", "bleeding", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "bleeding", "bleeding", "bleeding", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "bleeding", "bleeding", "bleeding", null, null, null, null, null, null],
+  "volume": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "pain": [null, null, null, null, null, null, null, null, null, null, 5, 8, null, null, null, 9, null, null, null, null, null, 6, null, null, null, null, null, 9, null, null, null, null, null, null, null, 8, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 5, 9, 6, 6, null, null, null, null, null, null, 8, null, null, null, null, null, null, null, null, 6, null, null, null, null, null, null, 6, null, null, null, null, 6, null, null, null, 7, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 8, null, null, 9, 5, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 6, 9, 8, 6, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 6, null, null, null, null, null, 4, null, null, null, null, null, null, null, null, null, null, null, null, null, 8, null, null, null, null, null, 7, null, 4, null, 9, null, null, null, null, 9, null, null, null, null, null, null, null, 7, null, 6, null, null, 5, 6, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 8, null, 8, 7, 9, null, 9, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 9, null, 6, null, null, null, null, null, 8, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 5, null, 6, null, null, null, null, null, null, null, null, null, null, 9, null, 4, null, null, null, null, null, null, null, null, 7, null, null, null, 8, null, null, 4, null, null, null, null, null, null, 7, null, 8, null, null, null, null, 7, null, null, null, null, null, null, null, null, null, null, null, null, 4, null, null, null, 5, null, null, null, null, 6],
+  "symptoms": [[], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], []],
+  "bbt": null,
+  "skinTemp": null,
+  "mucus": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "ovulationTest": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "progesteroneTest": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "pregnancyTest": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "sex": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "mood": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "energy": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "sleep": [469, 457, 429, 438, 442, 493, 421, 466, 447, 425, 473, 508, 474, 515, 427, 406, 433, 427, 459, 406, 444, 458, 459, 362, 427, 398, 390, 508, 401, 425, 393, null, 466, null, 447, 447, 419, 455, 404, 436, 508, 439, 415, 406, 347, 445, 377, 430, 498, 395, 402, 489, 466, 464, 406, 551, 426, 412, 428, 391, 479, 371, 389, 477, 433, 519, 465, 468, 435, 446, 486, 448, 358, 351, 393, 420, 498, 368, 288, 549, 459, 430, 442, 442, 387, 395, 433, 468, 525, 404, 424, 384, 439, 396, 380, 407, 368, 441, 358, 475, 396, 428, 490, 426, 396, 418, 397, 387, 436, 312, 435, 355, 424, 411, 434, 423, 466, 439, 414, 403, 414, 381, 376, 463, 410, 454, 415, 443, 460, 391, 494, 461, 458, 472, 485, 392, 518, 454, 433, 452, 375, 448, 472, 337, 458, 432, 463, 404, 452, 428, null, 423, null, 383, 361, null, 453, 425, 396, 448, 418, 370, 448, 405, 444, 419, 405, 430, 472, 427, 409, 361, 348, 403, 451, 449, 438, 505, 420, 433, 471, 414, 467, 363, 379, 452, 356, 432, null, 474, 460, 443, 325, 441, 453, 507, 500, 480, 485, 467, 424, 458, 418, 468, 391, 507, 411, 433, 432, 418, null, 500, 452, 400, 397, 353, 477, 423, 442, 538, 417, 474, 310, 444, 401, 418, 376, 494, 395, 388, null, 378, 397, 452, 414, 526, 404, 475, 447, 469, 437, 400, null, 434, 375, 400, 464, 447, 345, 455, 430, 378, 384, 389, 417, 473, 447, 409, 505, 481, 479, 462, 355, 390, 410, 412, 436, 421, 416, 484, 380, 508, 404, 387, 343, 362, 467, 451, 362, 486, 355, 361, 393, 431, 427, 451, 364, 511, 404, 432, 419, 440, 436, 409, 448, 401, 447, 403, 444, 519, 411, 472, 376, 445, 558, 398, 471, 416, 453, 376, 488, 406, 443, 408, 350, 503, 382, 352, 434, 397, 415, 316, 448, 473, 436, 464, 371, 413, 481, 459, 371, 433, 411, 431, 419, 409, 407, 448, 477, 483, 311, 449, 437, 458, 427, 415, 422, 417, 472, 468, 427, 463, 395, 404, null, 496, 383, 365, 529, 463, 372, 370, 462, 378, 370],
+  "pill": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "medications": [
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "not-taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "not-taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "not-taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "not-taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "not-taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "not-taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "not-taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "not-taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "not-taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "not-taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "not-taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "not-taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "not-taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "not-taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "not-taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "not-taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "not-taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "not-taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "not-taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|1368932",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|313161",
+        "status": "taken"
+      }
+    ]
+  ],
+  "intervals": [],
+  "procedures": [],
+  "answers": [],
+  "custom": [
+    {
+      "code": "37796009",
+      "shape": "boolean",
+      "values": [false, false, false, false, false, false, false, false, false, false, true, true, false, false, false, null, false, false, false, false, false, true, false, false, false, null, false, true, null, false, false, false, false, false, false, true, false, false, false, false, false, false, false, false, false, null, false, false, false, false, false, false, false, null, false, false, false, null, false, false, false, false, false, true, true, true, true, false, false, false, false, false, false, true, false, false, false, false, false, false, false, false, true, false, false, false, false, false, false, null, false, false, false, false, true, null, false, false, true, false, false, false, false, false, false, null, false, false, false, false, false, false, null, false, null, false, false, false, true, false, false, true, true, false, false, false, false, false, false, false, false, false, false, null, false, false, false, null, null, false, false, false, false, false, false, true, true, true, true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, true, false, false, false, false, false, true, false, false, false, false, false, false, false, false, false, false, null, false, false, true, false, false, false, false, false, true, false, true, false, true, false, false, false, false, null, false, false, false, false, false, false, null, true, false, true, false, false, true, true, false, false, false, false, false, false, false, false, false, false, null, false, false, false, false, false, false, false, false, false, false, false, false, false, true, false, true, true, true, null, true, false, false, false, false, false, false, null, false, false, false, false, null, false, false, false, false, false, false, false, false, null, false, null, false, true, false, false, false, false, false, true, false, false, false, false, false, false, false, false, false, false, null, false, false, false, null, null, false, false, false, false, true, false, true, false, null, false, null, null, false, false, false, false, false, true, false, null, false, null, false, false, false, false, false, false, true, false, false, false, true, false, false, true, false, false, false, false, false, false, true, false, true, false, false, false, false, true, false, false, false, null, false, false, false, false, false, false, false, false, true, false, null, false, true, false, false, false, false, true]
+    },
+    {
+      "code": "http://loinc.org|41950-7",
+      "shape": "quantity",
+      "unit": "/d",
+      "scale": 0,
+      "values": [9421, 5077, 9015, 4347, 5754, 4462, null, 7222, null, null, 4644, 9611, 7748, 6964, 8259, 400, 9724, 11509, 10055, 7316, 8836, 10592, 1817, 8355, 12464, 11244, 10586, 6489, 5260, 8845, 12488, 7210, 12308, 5889, 8946, 7313, 3875, 9760, 8826, 7111, null, 5479, 6692, null, 6072, 9293, 9417, 7811, 11315, 4016, 9541, 7945, 9307, 5652, 7841, 8818, 6564, 3930, 10063, 8253, 10185, 8965, 8359, 4881, 6488, 8434, 8060, 11568, 9135, null, 9210, 2707, 3326, 8527, 11101, 10991, 10612, 9545, null, 8795, 9349, null, 6704, 6367, 3763, 3185, 5838, 8688, null, 2147, 4450, 5170, 9208, 9571, 7170, 7548, 4454, 7199, 8754, 4840, 15160, 9387, 8104, 6619, 11974, null, 10101, 6703, 11041, 11935, null, 7109, 7244, 3769, 8890, 5368, 9158, 10551, 6906, 8164, 7019, 9295, 9472, 7015, 10716, 8362, 6166, 5736, 8201, 9459, 7411, 7215, 6589, 13202, null, 5932, 8457, 9222, 6266, 9884, 5079, 4947, 11012, 10915, 10521, 10237, 9838, 5064, 7654, 9911, 13124, 12671, 2397, null, 7207, 3624, 5921, 11012, 12154, 10190, 7250, 6577, 5657, 9850, 9576, 10004, 9687, 9067, 4945, 6935, 9602, 10733, 5010, 9006, 12908, 5158, 8436, 10376, null, 13029, 10142, 4479, 11610, 4353, 5098, 10763, 9544, 7171, 8058, 6867, 6522, 5436, 5922, 7700, 9808, 14192, 7122, 14624, 10880, 6317, 10103, 8580, 9922, 4951, 10431, 13078, 8644, 7307, 8827, 10923, 2468, 9041, 9774, 5739, 12184, 13691, 8088, 7720, 6528, 7279, 8466, null, 10804, 8969, 11552, 6647, 13033, 10619, 7188, 9276, 6705, 5826, 5899, 12067, 11290, 6183, 7615, 10535, 4429, 5656, 11805, null, 10579, 7900, null, 6876, 6666, 7798, 5203, 9962, 13516, 12135, 4873, 4367, 6820, 10699, 8872, null, 13041, 7373, 6573, 9764, 8289, 9884, 12267, 5832, 4663, 6459, null, null, 8461, 4686, 4514, 3984, 3221, 8419, 11559, 2852, null, 8857, 9183, 9395, 10554, 5073, 8393, 7071, 7845, 8991, 6712, 8022, 11558, 11916, 6332, 5007, 5999, 9229, 12387, 8748, 8330, 4358, 15412, null, 4273, 10538, 4795, 5028, 10316, 6933, 8133, 5070, 12687, 8024, 10764, null, 9030, 6767, 8313, 7163, 8832, 7412, 6085, 8156, 3753, 9003, 11170, 7818, 11836, 4732, 5145, 6015, 7041, 8992, 13854, 11974, 7725, 8833, 4337, 2930, 11146, 4114, 10894, 6655, 11541, 5588, 9418, 12546, 12953, 8764, 11277, 10265, 7235, 7627, 7999, 10050, 7736, null, 12369, 3988, 6348, 8757, 6437, 7416, 11054, 5328, 12071]
+    },
+    {
+      "code": "https://diary.invalid/codes|caffeine",
+      "shape": "quantity",
+      "unit": "mg",
+      "scale": 0,
+      "values": [225, 205, 85, 125, 110, null, 190, 45, 175, 235, 255, 210, null, 95, null, null, 225, null, 195, null, 150, 250, 40, 110, 245, 160, 110, 280, 175, null, 85, 255, 250, 200, 30, 245, 225, 120, 235, null, 120, 165, null, 130, null, 275, 210, 265, null, 195, 135, 165, 200, 245, null, 195, 240, 185, 65, 115, null, 130, null, 150, 185, 255, 185, 255, null, 190, null, 185, 140, 200, 135, 85, 275, 165, 220, 200, 320, null, 165, 30, 160, null, 130, 265, 305, null, 240, 15, 230, null, 105, 245, 180, 165, null, null, null, 200, null, 50, 205, 260, 220, 150, 190, 140, null, 120, 115, 75, 160, 220, 200, null, null, 235, 280, null, null, 60, null, 180, 130, null, 195, 235, 95, 100, 40, 280, null, 130, null, 85, 160, 225, 160, 180, 160, 200, 65, 190, 195, null, 120, 225, 110, 150, 145, 170, 215, 170, 255, null, 160, 220, 160, 95, null, 250, null, 115, 95, 130, 25, 220, 230, 210, 135, 205, 90, 265, 130, 245, 205, 105, 150, 215, 270, 255, 340, 310, 220, 230, null, 60, 205, 220, 120, null, null, 220, null, 255, null, 165, null, 275, 175, 140, 170, 230, null, 235, null, null, 230, 105, 90, 245, null, 185, 85, null, 180, 125, 185, 125, 190, 90, 95, 235, 230, 160, 125, 190, 95, null, 250, 145, 255, 185, 100, 185, 35, 190, 280, 80, 185, 75, 215, 85, 215, null, null, 65, 280, 145, 210, 80, 170, 125, 120, null, 185, 55, 190, 130, 55, 115, null, null, null, 190, 145, 170, 335, 85, null, 135, 85, null, 220, 260, null, 180, 145, 290, 190, 270, 70, 120, null, 205, null, null, null, 335, 160, 135, 65, 215, 265, 250, 240, 315, 250, 215, 175, 50, 215, null, 60, null, null, 425, 120, 175, null, 155, 195, 170, null, 110, 130, 235, null, 135, 90, 285, 225, 145, 310, 240, 155, null, 265, 215, null, 235, 135, 200, null, 190, 220, 0, 20, 195, null, 185, 215, 270, null, 130, 145, 175, null, 195, 45, null, 225, 310, null, null, null, null, 155, 190, 165, 130, null]
+    },
+    {
+      "code": "https://diary.invalid/codes|migraine-triggers",
+      "shape": "coded",
+      "values": [[], [], [], [], [], [], [], [], [], [], ["https://diary.invalid/codes|trigger-menses", "https://diary.invalid/codes|trigger-weather"], ["https://diary.invalid/codes|trigger-menses"], [], [], [], [], [], [], [], [], [], ["https://diary.invalid/codes|trigger-stress"], [], [], [], [], [], ["https://diary.invalid/codes|trigger-poor-sleep"], [], [], [], [], [], [], [], ["https://diary.invalid/codes|trigger-menses", "https://diary.invalid/codes|trigger-weather"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["https://diary.invalid/codes|trigger-menses", "https://diary.invalid/codes|trigger-poor-sleep"], ["https://diary.invalid/codes|trigger-menses", "https://diary.invalid/codes|trigger-poor-sleep", "https://diary.invalid/codes|trigger-stress"], ["https://diary.invalid/codes|trigger-menses", "https://diary.invalid/codes|trigger-skipped-meal"], ["https://diary.invalid/codes|trigger-menses", "https://diary.invalid/codes|trigger-weather"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["https://diary.invalid/codes|trigger-menses"], [], [], [], ["https://diary.invalid/codes|trigger-poor-sleep", "https://diary.invalid/codes|trigger-screen-time"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["https://diary.invalid/codes|trigger-alcohol"], [], [], ["https://diary.invalid/codes|trigger-menses"], ["https://diary.invalid/codes|trigger-menses"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["https://diary.invalid/codes|trigger-menses", "https://diary.invalid/codes|trigger-poor-sleep"], ["https://diary.invalid/codes|trigger-menses"], ["https://diary.invalid/codes|trigger-menses"], ["https://diary.invalid/codes|trigger-menses", "https://diary.invalid/codes|trigger-screen-time"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["https://diary.invalid/codes|trigger-screen-time"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["https://diary.invalid/codes|trigger-weather"], [], ["https://diary.invalid/codes|trigger-screen-time"], [], [], [], [], [], [], ["https://diary.invalid/codes|trigger-screen-time", "https://diary.invalid/codes|trigger-stress"], [], [], [], [], [], [], [], ["https://diary.invalid/codes|trigger-poor-sleep"], [], ["https://diary.invalid/codes|trigger-menses", "https://diary.invalid/codes|trigger-screen-time"], [], [], ["https://diary.invalid/codes|trigger-alcohol"], ["https://diary.invalid/codes|trigger-poor-sleep", "https://diary.invalid/codes|trigger-weather"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["https://diary.invalid/codes|trigger-menses"], [], ["https://diary.invalid/codes|trigger-menses", "https://diary.invalid/codes|trigger-poor-sleep"], ["https://diary.invalid/codes|trigger-alcohol", "https://diary.invalid/codes|trigger-menses", "https://diary.invalid/codes|trigger-screen-time"], ["https://diary.invalid/codes|trigger-stress"], [], ["https://diary.invalid/codes|trigger-poor-sleep"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["https://diary.invalid/codes|trigger-menses"], [], ["https://diary.invalid/codes|trigger-menses", "https://diary.invalid/codes|trigger-screen-time"], [], [], [], [], [], ["https://diary.invalid/codes|trigger-poor-sleep"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["https://diary.invalid/codes|trigger-menses", "https://diary.invalid/codes|trigger-poor-sleep"], [], ["https://diary.invalid/codes|trigger-menses"], [], [], [], [], [], [], [], [], [], [], ["https://diary.invalid/codes|trigger-poor-sleep"], [], [], [], [], [], [], [], [], [], [], ["https://diary.invalid/codes|trigger-stress"], [], [], [], ["https://diary.invalid/codes|trigger-alcohol", "https://diary.invalid/codes|trigger-menses", "https://diary.invalid/codes|trigger-poor-sleep"], [], [], ["https://diary.invalid/codes|trigger-menses", "https://diary.invalid/codes|trigger-poor-sleep", "https://diary.invalid/codes|trigger-screen-time"], [], [], [], [], [], [], ["https://diary.invalid/codes|trigger-alcohol"], [], ["https://diary.invalid/codes|trigger-skipped-meal"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["https://diary.invalid/codes|trigger-alcohol", "https://diary.invalid/codes|trigger-menses", "https://diary.invalid/codes|trigger-screen-time"], [], [], [], [], [], [], [], [], ["https://diary.invalid/codes|trigger-alcohol"]]
+    },
+    {
+      "code": "https://diary.invalid/codes|resting-heart-rate",
+      "shape": "quantity",
+      "unit": "/min",
+      "scale": 0,
+      "values": [64, 65, 63, 62, 63, 63, 65, 67, 62, 63, 55, 62, 64, 58, 59, 62, 62, 60, 59, 59, 65, 59, 64, 65, 65, 65, 63, 63, 63, 62, 62, 64, 63, 63, 65, 62, 62, 61, 59, 64, 60, 61, null, 59, 62, 62, 63, 62, 60, 58, 64, 62, 61, null, 62, 62, 63, 64, 65, 63, 64, 63, 65, 64, 64, 62, 60, 62, 62, 60, 62, 61, 59, 62, 63, 60, 64, 59, 61, 62, 64, 60, 65, 63, 64, 65, null, 65, 65, 62, 66, 67, 63, 66, null, 63, 58, 62, 64, 60, 65, 61, 63, 62, 61, 62, 60, 62, 63, 60, 67, 62, 67, 63, 63, null, 63, 62, 62, 62, 65, 64, 60, 63, 58, 62, 62, 64, 63, 62, 61, 63, 61, 66, 65, 63, 61, 64, null, 62, 65, 64, 62, 64, 63, 64, 63, 61, 63, 59, 62, 60, 64, 60, 65, 61, 61, null, 61, 62, 59, 61, 62, 63, 60, null, 61, 62, 62, 65, 64, 63, 65, 64, 68, 65, 62, 64, null, 60, 62, 63, 63, 58, 60, null, 63, 59, 61, 59, 59, 61, null, 61, 62, 58, 61, 65, 62, 63, 64, 62, 66, 66, 63, 65, 65, 63, 63, 67, null, 61, 64, 61, 56, 58, 60, 61, 62, 60, 63, 64, 57, 59, 62, 63, 67, 64, 69, 66, 63, 64, 64, 63, 64, 66, 62, null, 64, 69, 66, 58, 55, 62, 63, 62, 61, 63, 62, 58, 59, 61, 61, 61, 61, 59, 65, 65, 64, 66, 61, 64, 65, 65, 63, 62, 62, 63, 63, 64, 64, 57, 61, null, 63, 58, 62, 61, 61, 62, null, 61, 57, 62, 59, 64, 61, 64, 64, 62, 63, 65, 62, 64, 66, 61, 62, 61, 62, 63, 58, 62, null, 63, 64, 60, 59, 62, 58, 61, 67, 61, 63, 58, 64, 64, 64, 62, 62, 64, 62, 61, 62, 63, 67, 65, null, 62, 67, 62, 59, 61, 63, 63, 58, 62, 60, 59, 64, 60, 63, 60, 64, 59, 59, null, 65, 63, 65, 64, 63, 64, 63, 62, 65, 64, 61, 63, 61, 62, 58, 62, 64, 64, 61]
+    }
+  ],
+  "labels": {
+    "https://diary.invalid/codes|caffeine": "Caffeine intake",
+    "https://diary.invalid/codes|migraine-triggers": "Suspected migraine triggers",
+    "https://diary.invalid/codes|resting-heart-rate": "Resting heart rate",
+    "https://diary.invalid/codes|trigger-alcohol": "Alcohol",
+    "https://diary.invalid/codes|trigger-menses": "Menses",
+    "https://diary.invalid/codes|trigger-poor-sleep": "Poor sleep",
+    "https://diary.invalid/codes|trigger-screen-time": "Screen time",
+    "https://diary.invalid/codes|trigger-skipped-meal": "Skipped meal",
+    "https://diary.invalid/codes|trigger-stress": "Stress",
+    "https://diary.invalid/codes|trigger-weather": "Weather"
+  }
+}

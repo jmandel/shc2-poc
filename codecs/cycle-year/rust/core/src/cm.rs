@@ -310,6 +310,55 @@ impl<I: Io, T: Tr> Cx<I, T> {
         }
         Ok(())
     }
+    /// `bit` with a fixed prior for the root level (P(0) in 1/65536), worth one observation.
+    pub fn bit_prior(&mut self, cm: &mut Cm, ctx: &[u32], node: u32, prior: u32, bit: &mut bool) -> R<()> {
+        if self.plain || self.replaying {
+            return self.raw(32768, bit);
+        }
+        let mut p = prior.clamp(1, rc::ONE - 1);
+        let lv = cm.lv;
+        for l in 0..lv {
+            let c = if l == 0 { 0 } else { at(ctx, l) };
+            let idx = c as usize * cm.nodes as usize + node as usize;
+            let s = cm.t.get(l).map(|t| at(t, idx)).unwrap_or(0);
+            p = kt(s, p, if l == 0 { PRIOR_WEIGHT } else { self.p.alpha });
+        }
+        let pm = self.p.pmin.clamp(1, 32767);
+        let p = p.clamp(pm, rc::ONE - pm);
+        self.raw(p, bit)?;
+        let limit = self.p.limit.clamp(2, 60000);
+        for l in 0..lv {
+            let c = if l == 0 { 0 } else { at(ctx, l) };
+            let idx = c as usize * cm.nodes as usize + node as usize;
+            if let Some(t) = cm.t.get_mut(l) {
+                if let Some(s) = t.get_mut(idx) {
+                    *s = upd(*s, *bit, limit);
+                }
+            }
+        }
+        Ok(())
+    }
+    /// A byte through the 256-leaf tree, with the fixed text prior `BYTE_PRIOR` at the root level.
+    pub fn byte_sym(&mut self, cm: &mut Cm, ctx: &[u32], s: &mut u32) -> R<()> {
+        let (mut lo, mut hi, mut node) = (0u32, 256u32, 1u32);
+        let target = *s;
+        while hi - lo > 1 {
+            let mid = lo + (hi - lo) / 2;
+            let mut b = target >= mid;
+            let prior = at(&BYTE_PRIOR, node as usize) as u32;
+            self.bit_prior(cm, ctx, node, prior, &mut b)?;
+            if b {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+            node = node * 2 + b as u32;
+        }
+        if !I::ENC {
+            *s = lo;
+        }
+        Ok(())
+    }
     /// A symbol 0..k-1 as a path in a balanced binary tree (nodes 1..2^ceil(log2 k)).
     pub fn sym(&mut self, cm: &mut Cm, ctx: &[u32], k: u32, s: &mut u32) -> R<()> {
         let (mut lo, mut hi, mut node) = (0u32, k.max(1), 1u32);
@@ -367,6 +416,57 @@ impl<I: Io, T: Tr> Cx<I, T> {
         self.raw(32768, b)
     }
 }
+
+/// Relative frequencies of bytes in text (codes, URIs, labels, names): English
+/// letter frequencies for lowercase, and fixed weights for the other classes
+/// (FORMAT.md 6). Structural, not fitted to any sample.
+const fn byte_weight(c: usize) -> u32 {
+    const LOWER: [u32; 26] = [820, 150, 280, 430, 1270, 220, 200, 610, 700, 15, 80, 400, 240, 670, 750, 190, 10, 600, 630, 910, 280, 100, 240, 15, 200, 7];
+    match c {
+        0x20 => 1500,
+        0x2D => 600,
+        0x2E | 0x2F => 300,
+        0x3A | 0x5F => 150,
+        0x28 | 0x29 => 100,
+        0x30..=0x39 => 300,
+        0x41..=0x5A => 120,
+        0x61..=0x7A => LOWER[c - 0x61],
+        0x21..=0x7E => 60,
+        0x80..=0xFF => 8,
+        _ => 1,
+    }
+}
+/// P(bit 0) in 1/65536 at each node of the 256-leaf byte tree (node 1 is the root;
+/// node n at depth d covers leaves from (n - 2^d) * 2^(8-d), the lower half is bit 0).
+const fn byte_prior() -> [u16; 256] {
+    let mut t = [32768u16; 256];
+    let mut n = 1usize;
+    while n < 256 {
+        let mut d = 0usize;
+        while (1usize << (d + 1)) <= n {
+            d += 1;
+        }
+        let width = 256usize >> d;
+        let lo = (n - (1usize << d)) * width;
+        let (mut left, mut all) = (0u64, 0u64);
+        let mut i = 0usize;
+        while i < width {
+            let w = byte_weight(lo + i) as u64;
+            all += w;
+            if i < width / 2 {
+                left += w;
+            }
+            i += 1;
+        }
+        let p = left * 65536 / all;
+        t[n] = if p < 64 { 64 } else if p > 65472 { 65472 } else { p as u16 };
+        n += 1;
+    }
+    t
+}
+pub static BYTE_PRIOR: [u16; 256] = byte_prior();
+/// Weight of the fixed text prior at the root, in quarter counts.
+pub const PRIOR_WEIGHT: u32 = 64;
 
 /// Adaptive Elias-gamma integers: unary bit length (one context per position)
 /// then the bits below the leading 1, the first two modelled, the rest at 1/2.

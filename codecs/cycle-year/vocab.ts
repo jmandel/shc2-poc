@@ -26,6 +26,7 @@ export const SYS = {
   icd10cm: "http://hl7.org/fhir/sid/icd-10-cm",
   ndc: "http://hl7.org/fhir/sid/ndc",
   obsCat: "http://terminology.hl7.org/CodeSystem/observation-category",
+  conditionClinical: "http://terminology.hl7.org/CodeSystem/condition-clinical",
 } as const;
 
 /** Systems a codec should be able to name in a few bits; any other absolute URI is spelled out. */
@@ -152,7 +153,21 @@ export const INTERVAL_KIND = [
   "hormonal-iud", "copper-iud", "iud-unspecified", "condom", "fertility-awareness", "lactational-amenorrhea",
   "pregnant", "lactating",
 ] as const;
-export const PROCEDURE = ["iud-insertion", "iud-removal", "implant-insertion", "implant-removal", "emergency-contraception"] as const;
+export const PROCEDURE = [
+  "iud-insertion", "iud-removal", "implant-insertion", "implant-removal", "emergency-contraception",
+  "hysterectomy", "endometrial-ablation", "oophorectomy", "bilateral-oophorectomy", "myomectomy", "d-and-c", "polypectomy", "uterine-artery-embolization",
+] as const;
+/** Condition clinical status, as the person states it (absent = not stated). */
+export const CONDITION_STATUS = ["active", "resolved"] as const;
+/** Logging completeness, as the person states it for a series over a range. */
+export const COVERAGE_STATUS = ["complete", "incomplete", "unsure"] as const;
+/** Series a completeness statement can name ("all" = every series on the card); a custom series is named by its code. */
+export const COVERAGE_SERIES = [
+  "all", "bleeding", "pain", "symptoms", "bbt", "skinTemp", "volume", "mucus", "ovulationTest", "progesteroneTest", "pregnancyTest",
+  "sex", "mood", "energy", "sleep", "pill", "medications",
+] as const;
+/** Wearable nightly temperature: deviation from the device's personal baseline, or absolute skin/wrist temperature. */
+export const SKIN_TEMP_KIND = ["deviation", "absolute"] as const;
 
 /* ---- built-in series codes (Observation.code) -------------------------- */
 
@@ -174,14 +189,48 @@ export const OBS = {
   energy: { system: SYS.proposed, code: "energy-level" },
   sleep: { system: SYS.loinc, code: "93832-4" },
   pill: { system: SYS.proposed, code: "contraceptive-pill-taken" },
+  volume: { system: SYS.proposed, code: "menstrual-fluid-volume" },
+  skinTempDeviation: { system: SYS.proposed, code: "skin-temperature-deviation" },
+  skinTempAbsolute: { system: SYS.proposed, code: "nightly-skin-temperature" },
+  coverage: { system: SYS.proposed, code: "logging-completeness" },
   contraception: { system: SYS.loinc, code: "8659-5" },
   pregnancy: { system: SYS.loinc, code: "82810-3" },
   lactation: { system: SYS.loinc, code: "63895-7" },
 } satisfies Record<string, Code>;
 export const VITAL_SIGNS: Code = { system: SYS.obsCat, code: "vital-signs", display: "Vital Signs" };
 
+/** Coverage: the component naming the series, and its status values. */
+export const COVERAGE_COMPONENT: Code = { system: SYS.proposed, code: "logged-series" };
+export const COVERAGE_VALUE: Record<(typeof COVERAGE_STATUS)[number], ConceptKey> = {
+  complete: k(SYS.proposed, "logging-complete"), incomplete: k(SYS.proposed, "logging-incomplete"), unsure: k(SYS.proposed, "logging-unsure"),
+};
+
+/**
+ * Screening questions the person answers (LOINC). Coded questions take a built-in
+ * answer name (or any concept); quantity questions take an integer in `range`.
+ */
+export const QUESTIONS = {
+  "usual-cycle-length": { code: k(SYS.loinc, "64700-8"), answers: { "<21": "LA14649-0", "21-25": "LA14650-8", "26-32": "LA14651-6", "33-35": "LA14652-4", "36-90": "LA14653-2", ">90": "LA14654-0", "too-variable": "LA14655-7", "dont-know": "LA12688-0" } },
+  "periods-per-year": { code: k(SYS.loinc, "92656-8"), unit: "/a", range: [0, 100] },
+  "missed-periods-3-months": { code: k(SYS.loinc, "65930-0"), unit: "{#}/(3.mo)", range: [0, 3] },
+  "period-in-last-year": { code: k(SYS.loinc, "63889-0"), answers: { yes: "LA33-6", no: "LA32-8" } },
+  "periods-stopped": { code: k(SYS.loinc, "64701-6"), answers: { "yes-no-periods": "LA14656-5", "yes-hormones": "LA14657-3", no: "LA32-8", "not-sure": "LA12693-0" } },
+  "age-periods-stopped": { code: k(SYS.loinc, "64702-4"), unit: "a", range: [0, 100] },
+  "age-at-menarche": { code: k(SYS.loinc, "63888-2"), unit: "a", range: [0, 100] },
+} as const;
+export type Question = keyof typeof QUESTIONS;
+export const QUESTION_NAMES = Object.keys(QUESTIONS) as Question[];
+export const isCodedQuestion = (q: Question) => "answers" in QUESTIONS[q];
+/** Answer names of a coded question, in table order. */
+export const answerNames = (q: Question): string[] => Object.keys((QUESTIONS[q] as any).answers ?? {});
+/** Answer concept key for a coded question's answer name. */
+export const answerKey = (q: Question, name: string): ConceptKey | undefined => {
+  const a = (QUESTIONS[q] as any).answers?.[name];
+  return a ? k(SYS.loinc, a) : undefined;
+};
+
 /** Observation.code values a custom series may not use: every built-in code. */
-export const RESERVED_SERIES_CODES = new Set(Object.values(OBS).map((c) => k(c.system, c.code)));
+export const RESERVED_SERIES_CODES = new Set([...Object.values(OBS).map((c) => k(c.system, c.code)), ...QUESTION_NAMES.map((q) => QUESTIONS[q].code)]);
 /**
  * LOINC codes for which the HL7 validator applies an R4 vital-signs profile
  * (which then requires category vital-signs, a subject, and the profile's
@@ -273,7 +322,31 @@ export const BUILTIN_MEDICATIONS: readonly VocabEntry[] = [
   { id: "30729008", label: "Iron-containing product", source: "iron supplement (HMB)" },
   { id: "6247001", label: "Folic acid-containing product", source: "preconception supplement" },
 ];
+/**
+ * Built-in conditions the person reports (Condition.code). Pending clinical review:
+ * chosen as the main explanations of a bleeding pattern (PALM-COEIN plus endocrine
+ * causes and menopausal status); see MODEL.md.
+ */
+export const BUILTIN_CONDITIONS: readonly VocabEntry[] = [
+  { id: "237055002", label: "Polycystic ovary syndrome", source: "ovulatory dysfunction (Teede 2023)" },
+  { id: "95315005", label: "Uterine leiomyoma (fibroids)", source: "PALM-COEIN L" },
+  { id: "784314006", label: "Uterine adenomyosis", source: "PALM-COEIN A" },
+  { id: "1237359009", label: "Endometrial polyp", source: "PALM-COEIN P" },
+  { id: "129103003", label: "Endometriosis", source: "dysmenorrhea (ESHRE 2022)" },
+  { id: "128105004", label: "von Willebrand disorder", source: "~13% of HMB (Shankar 2004)" },
+  { id: "64779008", label: "Blood coagulation disorder", source: "PALM-COEIN C" },
+  { id: "87522002", label: "Iron deficiency anemia", source: "consequence of HMB" },
+  { id: "40930008", label: "Hypothyroidism", source: "Krassas 2010" },
+  { id: "34486009", label: "Hyperthyroidism", source: "Krassas 2010" },
+  { id: "237662005", label: "Hyperprolactinemia", source: "Melmed 2011" },
+  { id: "237788002", label: "Premature ovarian insufficiency", source: "ESHRE 2024" },
+  { id: "237120002", label: "Hypothalamic amenorrhea", source: "Gordon 2017" },
+  { id: "161541000119104", label: "Perimenopausal state", source: "STRAW+10" },
+  { id: "76498008", label: "Postmenopausal state", source: "STRAW+10" },
+];
 export const SYMPTOM_INDEX = new Map(BUILTIN_SYMPTOMS.map((e, i) => [e.id, i]));
+export const CONDITION_INDEX = new Map(BUILTIN_CONDITIONS.map((e, i) => [e.id, i]));
+export const compareCondition = compareConcepts(CONDITION_INDEX);
 export const MEDICATION_INDEX = new Map(BUILTIN_MEDICATIONS.map((e, i) => [e.id, i]));
 export const compareSymptom = compareConcepts(SYMPTOM_INDEX);
 export const compareMedication = compareConcepts(MEDICATION_INDEX);
@@ -292,4 +365,14 @@ export const INTERVAL_CODE: Record<(typeof INTERVAL_KIND)[number], { code: Conce
 export const PROCEDURE_CODE: Record<(typeof PROCEDURE)[number], ConceptKey> = {
   "iud-insertion": "65200003", "iud-removal": "1263416007", "implant-insertion": "169553002",
   "implant-removal": "301807007", "emergency-contraception": "1372819003",
+  hysterectomy: "236886002", "endometrial-ablation": "265060005", oophorectomy: "83152002", "bilateral-oophorectomy": "76876009",
+  myomectomy: "42010004", "d-and-c": "11401008", polypectomy: "236884004", "uterine-artery-embolization": "312138002",
 };
+/** Concept naming a coverage series: its Observation.code, or a proposed concept for "all" and "medications"; a custom series is its own code. */
+export function coverageSeriesKey(series: string): ConceptKey {
+  if (series === "all") return k(SYS.proposed, "all-series");
+  if (series === "medications") return k(SYS.proposed, "medication-log");
+  const named: Record<string, Code> = { symptoms: OBS.symptom, skinTemp: OBS.skinTempDeviation };
+  const c = named[series] ?? (OBS as Record<string, Code>)[series];
+  return c && (COVERAGE_SERIES as readonly string[]).includes(series) ? k(c.system, c.code) : series;
+}

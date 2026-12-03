@@ -1,6 +1,6 @@
 # cycle-year: FHIR representation
 
-`toBundle(model)` in `to-bundle.ts` returns the exact Bundle a cycle-year codec must emit, and `stringify(bundle)` returns its exact bytes. `fromBundle(bundle)` inverts it. The tests check `fromBundle(JSON.parse(stringify(toBundle(m))))` equals `normalize(m)` on all seven samples and on 300 random models that exercise every field, so the mapping is lossless for the model. Each sample's Bundle hash is pinned in `golden.json`.
+`toBundle(model)` in `to-bundle.ts` returns the exact Bundle a cycle-year codec must emit, and `stringify(bundle)` returns its exact bytes. `fromBundle(bundle)` inverts it. The tests check `fromBundle(JSON.parse(stringify(toBundle(m))))` equals `normalize(m)` on all thirteen samples and on 300 random models that exercise every field, so the mapping is lossless for the model. Each sample's Bundle hash is pinned in `golden.json`.
 
 Model semantics are in `MODEL.md`. This file covers the wire shape, the codes and the canonical form.
 
@@ -9,11 +9,14 @@ Model semantics are in `MODEL.md`. This file covers the wire shape, the codes an
 ```
 Bundle  type=collection, no id/meta/timestamp/identifier
  entry[0]  resource:0  Patient (always)
- entry[1]  resource:1  Observation tracking-window (always)
- entry[2…] resource:N  one Observation, MedicationStatement or Procedure per fact, in the order of §3
+ entry[1]  resource:1  Device (only when the model has a source)
+ next                  Observation tracking-window (always)
+ then                  Conditions, coverage statements, procedures before the window,
+                       then one Observation, MedicationStatement or Procedure per dated fact, in the order of §3
 ```
 
-- **The Patient is always `resource:0`.** Every fact (Observation, MedicationStatement, Procedure, including the window) has `"subject":{"reference":"resource:0"}`.
+- **The Patient is always `resource:0`.** Every fact (Observation, MedicationStatement, Procedure, Condition, including the window) has `"subject":{"reference":"resource:0"}`.
+- **The source application is one Device** at `resource:1`: `{"resourceType":"Device","deviceName":[{"name":…,"type":"user-friendly-name"}],"version":[{"value":…}]}` (version only if stated). Every Observation then carries `"device":{"reference":"resource:1"}`. That is the guide's own fact pattern (`device` 0..1). MedicationStatement, Procedure and Condition have no element that can reference a Device, so they do not.
 - **Identity is optional and small.** The model's `patient` carries at most a family name, up to three given names and a birth date.
   - With identity, the Patient is `{"resourceType":"Patient","name":[{"family":…,"given":[…]}],"birthDate":…}`, with each part present only if the model has it, and **no `id`**.
   - Without identity, it is exactly **`{"resourceType":"Patient","id":"0"}`**.
@@ -23,7 +26,7 @@ Bundle  type=collection, no id/meta/timestamp/identifier
   - Both `id` and `active` validate cleanly; the id was chosen because it asserts nothing.
   - The id `"0"` matches the `0` of `fullUrl` `resource:0`. `resource:N` is not a RESTful URL, so R4 imposes no fullUrl/id consistency rule, and none is assumed. References always use the fullUrl.
   - A host that knows the person may replace the whole Patient.
-- **No `id`, `meta`, `text`, `identifier`, `performer`, `device`, `issued` or `note`** anywhere, except the Patient's `id` above.
+- **No `id`, `meta`, `text`, `identifier`, `performer`, `issued` or `note`** anywhere, except the Patient's `id` above.
 - `display` appears only where the guide's profiles require it (§4.1) and on labelled non-standard concepts.
 
 ### Resources by model field
@@ -31,11 +34,15 @@ Bundle  type=collection, no id/meta/timestamp/identifier
 | Model field | `code` | value | effective |
 |---|---|---|---|
 | window (`start`, `days`) | proposed `tracking-window` | none | `effectivePeriod` first..last day |
+| `conditions` | **Condition**: optional `clinicalStatus` (condition-clinical `active` / `resolved`), `code` = the condition, `subject`, optional `onsetDateTime` (the onset date as given), `asserter` = the Patient | – | – |
+| `coverage` | proposed `logging-completeness` | `valueCodeableConcept` proposed `logging-complete` / `-incomplete` / `-unsure`; one `component` {`code` proposed `logged-series`, `valueCodeableConcept` = the series' own Observation.code (no display), or proposed `all-series` / `medication-log`, or the custom series' code} | `effectivePeriod` first..last day |
 | `bleeding` | cycle `menstrual-bleeding` + display (guide Menstrual Bleeding) | `valueBoolean` | `effectiveDateTime` date |
 | `bleeding` flow states, **in addition** | cycle `menstrual-flow` + display (guide Menstrual Flow) | `valueCodeableConcept` cycle `flow-*` | date |
+| `volume` | proposed `menstrual-fluid-volume` | `valueQuantity` integer `mL` | date |
 | `pain` | LOINC 72514-3 + display (guide Numeric Pain Severity) | `valueQuantity` integer `{score}` | date |
 | `symptoms`, one fact per symptom | cycle `symptom` + display (guide Symptom) | `valueCodeableConcept` SNOMED CT (or proposed `hot-flash`) | date |
 | `bbt` | LOINC 8310-5 + display; `category` vital-signs + display (guide Basal Body Temperature) | `valueQuantity` `Cel` or `[degF]` | date, or `YYYY-MM-DDTHH:MM:00±HH:MM` when the series has a time |
+| `skinTemp` | proposed `skin-temperature-deviation` (kind deviation) or `nightly-skin-temperature` (kind absolute); no category | `valueQuantity` `Cel` or `[degF]`, hundredths / 100 | date (the wake day) |
 | `mucus` | proposed `cervical-mucus` | proposed `mucus-*` | date |
 | `ovulationTest` | proposed `ovulation-test` | SNOMED CT Negative / Positive / Indeterminate, proposed `estrogen-surge` | date |
 | `progesteroneTest` | proposed `pdg-test` | SNOMED CT Negative / Positive / Indeterminate | date |
@@ -49,7 +56,8 @@ Bundle  type=collection, no id/meta/timestamp/identifier
 | `intervals` contraception | LOINC 8659-5 | LOINC answer from LL4578-2 | `effectivePeriod` first..last day |
 | `intervals` pregnant | LOINC 82810-3 | LOINC LA15173-0 | `effectivePeriod` |
 | `intervals` lactating | LOINC 63895-7 | LOINC LA29252-6 | `effectivePeriod` |
-| `procedures` | **Procedure**: `status` completed; `code` = SNOMED CT procedure (built-in kinds) or any procedure concept | – | `performedDateTime` date |
+| `procedures` | **Procedure**: `status` completed; `code` = SNOMED CT procedure (built-in kinds) or any procedure concept | – | `performedDateTime` = the model's `date` as given (full inside the window; YYYY, YYYY-MM or full before it) |
+| `answers` | the question's LOINC code (64700-8, 92656-8, 65930-0, 63889-0, 64701-6, 64702-4, 63888-2) | coded questions: `valueCodeableConcept` LOINC answer (LL1227-9, LL361-7, LL1228-7) or escape; numeric: `valueQuantity` integer with the question's UCUM unit (`/a`, `{#}/(3.mo)`, `a`) | date answered |
 | custom interval `{code, value}` | the given code | `valueCodeableConcept` the given value | `effectivePeriod` |
 | `custom` boolean series | the series code | `valueBoolean` | date |
 | `custom` coded series, one fact per concept | the series code | `valueCodeableConcept` | date |
@@ -112,18 +120,36 @@ These are all the combinations the guide allows for one calendar day. The guide 
   - LOINC 8659-5, 82810-3 and 63895-7 are point-in-time codes, so the validator adds an information-level note.
   - The alternative, one dated Observation per day, would multiply entries about 300-fold.
 - **BBT** carries `category` vital-signs, as the guide and R4 vital-signs require. Like every fact, it also has `subject` resource:0, which R4 bodytemp requires.
+- **Condition for reported conditions.**
+  - R4 requires only `subject`, plus `code` by convention.
+  - `clinicalStatus` appears only when the person stated it.
+  - There is no `verificationStatus`: "confirmed" would claim more than a self-report can.
+  - There is no `category`: `problem-list-item` and `encounter-diagnosis` are clinical-record categories, and con-3 only applies to problem-list items.
+  - `asserter` = the Patient marks the condition as patient-reported.
+- **Coverage statements as Observations with a component.**
+  - The component names the series by its own Observation.code, so a viewer needs no extra table.
+  - The value is the statement.
+  - The Bundle never contains facts inferred from a `complete` statement.
+- **Wearable temperature** uses proposed codes, not LOINC.
+  - LOINC 39106-0 "Temperature of Skin" is nominal scale (the validator warns on a quantity) and is not a sleep aggregate.
+  - Neither proposed code is in the set of LOINC codes the validator binds to R4 vital-signs profiles, so no `category` is needed.
+  - For a `deviation` the quantity is a difference expressed in `Cel` (or `[degF]`), as the code's definition says.
+- **Measured volume** uses a proposed code. SNOMED CT 364308001 "Quantity of menstrual blood loss" means *blood*; a cup collects menstrual *fluid*, whose blood fraction varies widely between people (1.6% to 81.7%, Fraser 1985).
+- **Screening answers** use the questions' own LOINC codes and answer lists. An answer is dated on the day it was given, and the card has no computed summaries.
 
 ## 2. Canonical serialization (`stringify`)
 
 - UTF-8 JSON with no insignificant whitespace and no trailing newline.
-- **Key order.** Every object's keys follow this single global order, which is FHIR's element order for every object type that occurs (Bundle, entry, Patient, HumanName, Observation, MedicationStatement, Procedure, CodeableConcept, Coding, Quantity, Period, Reference) merged without conflict. Any other key is an error.
+- **Key order.** Every object's keys follow this single global order, which is FHIR's element order for every object type that occurs (Bundle, entry, Patient, HumanName, Device and its deviceName and version, Observation and its component, MedicationStatement, Procedure, Condition, CodeableConcept, Coding, Quantity, Period, Reference) merged without conflict. Any other key is an error.
   ```
-  resourceType id type entry fullUrl resource status category coding value unit system code display
-  medicationCodeableConcept subject reference effectiveDateTime effectivePeriod start end performedDateTime
-  valueBoolean valueCodeableConcept valueQuantity name family given birthDate
+  resourceType id name type entry fullUrl resource deviceName version status clinicalStatus category coding
+  value unit system code display medicationCodeableConcept subject reference effectiveDateTime effectivePeriod
+  start end performedDateTime onsetDateTime valueBoolean valueCodeableConcept valueQuantity device component
+  asserter family given birthDate
   ```
 - **Numbers** use the ECMAScript shortest round-trip form (`JSON.stringify`).
-  - Pain and sleep are integers.
+  - Pain, sleep, volume and numeric answers are integers.
+  - Skin temperature, like BBT, is `hundredths / 100` in shortest form (−31 → `-0.31`).
   - BBT is `hundredths / 100` with no trailing zeros: 3650 → `36.5`, 3700 → `37`, 9866 → `98.66`.
   - A C codec writes the integer part, then `.` and one or two fraction digits with trailing zeros removed, and no `.` when the fraction is 0.
 - **Strings** use `JSON.stringify` escaping. Built-in strings are ASCII. Escape codes and labels may contain any Unicode except control characters and unpaired surrogates, so a codec must escape `"` as `\"` and `\` as `\\` and output everything else as UTF-8 unchanged.
@@ -134,31 +160,38 @@ These are all the combinations the guide allows for one calendar day. The guide 
 The order is a pure function of the normalized model:
 
 1. `resource:0` is the Patient.
-2. `resource:1` is the tracking-window Observation.
-3. Every other fact follows, sorted by **(day, rank, sub-rank)**. Day is the fact's day offset, or the first day for an interval.
+2. `resource:1` is the Device, if the model has a source.
+3. The tracking-window Observation.
+4. Conditions, in canonical concept order (condition table index, then SNOMED CT ids ascending, then code-point order).
+5. Coverage statements, sorted by series (index in `COVERAGE_SERIES`, then custom series codes in concept order), then start.
+6. Procedures dated before the window, sorted by date (as a string: `2019` < `2019-05` < `2019-05-03` < `2020`), then index in `PROCEDURE`, then code.
+7. Every other entry, sorted by **(day, rank, sub-rank)**. Day is the fact's day offset, or the first day for an interval.
 
 | rank | kind | sub-rank (within the same day and rank) |
 |---|---|---|
-| 1 | Procedure | index in `PROCEDURE`: iud-insertion, iud-removal, implant-insertion, implant-removal, emergency-contraception |
+| 1 | Procedure (inside the window) | position in the normalized procedure list (date, then `PROCEDURE` index, then code) |
 | 2 | interval | position in the normalized `intervals` list, sorted by (start, index in `INTERVAL_KIND`, end) |
-| 3 | menstrual-bleeding | – |
-| 4 | menstrual-flow | – |
-| 5 | pain | – |
-| 6 | symptom | canonical concept order (below) with the symptom table |
-| 7 | BBT | – |
-| 8 | cervical mucus | – |
-| 9 | ovulation test | – |
-| 10 | PdG test | – |
-| 11 | pregnancy test | – |
-| 12 | sexual intercourse | – |
-| 13 | mood | – |
-| 14 | energy | – |
-| 15 | sleep | – |
-| 16 | pill log | – |
-| 17 | MedicationStatement (taken or not-taken) | canonical medication order: built-in table index, then SNOMED CT ids ascending numerically, then other keys in code-point order |
-| 18 | custom series | 100 × (position of the series in the canonical custom list, which is sorted by code) + position of the concept in the day's set (coded) or 0 |
+| 3 | screening answer | position in the normalized `answers` list (day, then index in `QUESTIONS`) |
+| 4 | menstrual-bleeding | – |
+| 5 | menstrual-flow | – |
+| 6 | volume | – |
+| 7 | pain | – |
+| 8 | symptom | canonical concept order (below) with the symptom table |
+| 9 | BBT | – |
+| 10 | skin temperature | – |
+| 11 | cervical mucus | – |
+| 12 | ovulation test | – |
+| 13 | PdG test | – |
+| 14 | pregnancy test | – |
+| 15 | sexual intercourse | – |
+| 16 | mood | – |
+| 17 | energy | – |
+| 18 | sleep | – |
+| 19 | pill log | – |
+| 20 | MedicationStatement (taken or not-taken) | canonical medication order: built-in table index, then SNOMED CT ids ascending numerically, then other keys in code-point order |
+| 21 | custom series | 100 × (position of the series in the canonical custom list, which is sorted by code) + position of the concept in the day's set (coded) or 0 |
 
-Concept order everywhere is: built-in table index (where a table exists), then SNOMED CT ids ascending numerically, then other concept keys in Unicode code-point order (equal to UTF-8 byte order). Custom intervals sort after built-in kinds that start the same day, by (code, value, end). Custom procedures sort after built-in kinds on the same day, by code.
+Concept order everywhere is: built-in table index (where a table exists), then SNOMED CT ids ascending numerically, then other concept keys in Unicode code-point order (equal to UTF-8 byte order). Custom intervals sort after built-in kinds that start the same day, by (code, value, end). Procedures sort by date string, then built-in kind index, then custom procedures by code.
 
 `fullUrl` is `resource:<position>`.
 
@@ -180,7 +213,7 @@ This was checked against the guide's FSH and against StructureDefinitions genera
 ### 4.2 Things deliberately not done
 
 - No `meta.profile`. Conformance is checked by validating against the profiles explicitly (§6).
-- No Device, because the card names no source app. The Patient carries identity only if the model has it (§1).
+- A Device appears only when the model names a source application, and the Patient carries identity only if the model has it (§1).
 - No `performer`. The validator's best-practice warning is accepted.
 - The guide's symptom ValueSet is a *preferred* starter set. The 21 built-in extensions and any escapes fall outside it, which is allowed and reported at information level.
 
@@ -204,19 +237,20 @@ Every code was looked up on 2026-12-03 with `https://tx.fhir.org/r4/CodeSystem/$
 - SNOMED CT International Edition `http://snomed.info/sct/900000000000207008/version/20260701`;
 - RxNorm 2026-11-24;
 - ATC 2026;
+- HL7 terminology (condition-clinical);
 - UCUM.
 
-The table covers every built-in code and every coding used by the nine samples and the test fixtures, 104 codes in all. It also lists codes that were considered and not used: ATC G03AA/AC/AD and SNOMED 315604002.
+The table covers every built-in code and every coding used by the thirteen samples and the test fixtures, 153 codes in all. It also lists codes that were considered and not used: ATC G03AA/AC/AD and SNOMED 315604002.
 
 All are active. `bun verify-codes.ts` repeats the lookups and rewrites `codes-verified.json`, which holds the full evidence: display, inactive flag, version, parents and answer lists. The tests fail if the mapping can emit a code that is not in that file, not from the guide and not in the proposed CodeSystem.
 
 | System | Code | Display returned | Status | Used for | Evidence |
 |---|---|---|---|---|---|
-| LOINC | `72514-3` | Pain severity - 0-10 verbal numeric rating [Score] - Reported | active | Observation.code (pain); sample power-tracker; sample copper-iud; sample pcos; sample perimenopause; sample combined-pill; sample wellness-diary | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=72514-3) |
-| LOINC | `8310-5` | Body temperature | active | Observation.code (bbt); sample power-tracker; sample copper-iud; sample pcos | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=8310-5) |
+| LOINC | `72514-3` | Pain severity - 0-10 verbal numeric rating [Score] - Reported | active | Observation.code (pain); sample power-tracker; sample copper-iud; sample pcos; sample perimenopause; sample combined-pill; sample wellness-diary; sample smart-cup-hmb | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=72514-3) |
+| LOINC | `8310-5` | Body temperature | active | Observation.code (bbt); sample power-tracker; sample copper-iud; sample pcos; sample post-ablation | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=8310-5) |
 | LOINC | `2106-3` | Choriogonadotropin [Presence] in Urine | active | Observation.code (pregnancyTest); sample power-tracker; sample pcos | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=2106-3) |
 | SNOMED CT | `364316005` | Sexual intercourse observable | active | Observation.code (sex); sample power-tracker; sample copper-iud; sample pcos; sample combined-pill; sample own-vocabulary | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=364316005) |
-| LOINC | `93832-4` | Sleep duration | active | Observation.code (sleep); sample power-tracker; sample perimenopause; sample own-vocabulary; sample wellness-diary | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=93832-4) |
+| LOINC | `93832-4` | Sleep duration | active | Observation.code (sleep); sample power-tracker; sample perimenopause; sample own-vocabulary; sample wellness-diary; sample wearable | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=93832-4) |
 | LOINC | `8659-5` | Birth control method - Reported | active | Observation.code (contraception); sample power-tracker; sample copper-iud; sample combined-pill; sample near-empty; sample own-vocabulary | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=8659-5) |
 | LOINC | `82810-3` | Pregnancy status | active | Observation.code (pregnancy); sample power-tracker | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=82810-3) |
 | LOINC | `63895-7` | Breastfeeding status | active | Observation.code (lactation); sample near-empty | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=63895-7) |
@@ -226,18 +260,18 @@ All are active. `bun verify-codes.ts` repeats the lookups and rewrites `codes-ve
 | SNOMED CT | `63537005` | Protected sexual intercourse | active | sex value; sample power-tracker; sample pcos; sample combined-pill; sample own-vocabulary | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=63537005) |
 | SNOMED CT | `2314005` | Unprotected sexual intercourse | active | sex value; sample power-tracker; sample pcos; sample combined-pill | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=2314005) |
 | SNOMED CT | `70256003` | Sexual intercourse - finding | active | sex value; sample power-tracker; sample copper-iud | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=70256003) |
-| SNOMED CT | `431416001` | Menstrual cramp | active | symptom 0: Menstrual cramp; sample power-tracker; sample perimenopause; sample combined-pill; sample own-vocabulary | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=431416001) |
+| SNOMED CT | `431416001` | Menstrual cramp | active | symptom 0: Menstrual cramp; sample power-tracker; sample perimenopause; sample combined-pill; sample own-vocabulary; sample wearable | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=431416001) |
 | SNOMED CT | `161891005` | Backache | active | symptom 1: Backache | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=161891005) |
 | SNOMED CT | `25064002` | Headache | active | symptom 2: Headache; sample power-tracker; sample copper-iud; sample combined-pill; sample own-vocabulary | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=25064002) |
 | SNOMED CT | `37796009` | Migraine | active | symptom 3: Migraine; sample wellness-diary | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=37796009) |
 | SNOMED CT | `271681002` | Stomach ache | active | symptom 4: Stomach ache | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=271681002) |
 | SNOMED CT | `422587007` | Nausea | active | symptom 5: Nausea; sample power-tracker; sample combined-pill | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=422587007) |
-| SNOMED CT | `55222007` | Tenderness of breast | active | symptom 6: Breast tenderness; sample power-tracker | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=55222007) |
-| SNOMED CT | `43548008` | Mittelschmerz | active | symptom 7: Ovulation pain; sample power-tracker | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=43548008) |
-| SNOMED CT | `84229001` | Fatigue | active | symptom 8: Fatigue; sample power-tracker; sample copper-iud; sample pcos | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=84229001) |
-| SNOMED CT | `116289008` | Abdominal bloating | active | symptom 9: Abdominal bloating; sample power-tracker; sample copper-iud; sample own-vocabulary | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=116289008) |
+| SNOMED CT | `55222007` | Tenderness of breast | active | symptom 6: Breast tenderness; sample power-tracker; sample post-ablation | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=55222007) |
+| SNOMED CT | `43548008` | Mittelschmerz | active | symptom 7: Ovulation pain; sample power-tracker; sample post-ablation | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=43548008) |
+| SNOMED CT | `84229001` | Fatigue | active | symptom 8: Fatigue; sample power-tracker; sample copper-iud; sample pcos; sample smart-cup-hmb | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=84229001) |
+| SNOMED CT | `116289008` | Abdominal bloating | active | symptom 9: Abdominal bloating; sample power-tracker; sample copper-iud; sample own-vocabulary; sample post-ablation | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=116289008) |
 | SNOMED CT | `366979004` | Depressed mood | active | symptom 10: Depressed mood; sample copper-iud; sample pcos | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=366979004) |
-| SNOMED CT | `55929007` | Feeling irritable | active | symptom 11: Feeling irritable; sample power-tracker; sample copper-iud | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=55929007) |
+| SNOMED CT | `55929007` | Feeling irritable | active | symptom 11: Feeling irritable; sample power-tracker; sample copper-iud; sample post-ablation | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=55929007) |
 | SNOMED CT | `73595000` | Stress | active | symptom 12: Stress; sample power-tracker | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=73595000) |
 | SNOMED CT | `71315007` | Dyspareunia | active | symptom 13: Dyspareunia; sample copper-iud | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=71315007) |
 | SNOMED CT | `11381005` | Acne | active | symptom 14: Acne; sample power-tracker; sample pcos | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=11381005) |
@@ -250,7 +284,7 @@ All are active. `bun verify-codes.ts` repeats the lookups and rewrites `codes-ve
 | SNOMED CT | `14760008` | Constipation | active | symptom 21: Constipation | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=14760008) |
 | SNOMED CT | `404640003` | Dizziness | active | symptom 22: Dizziness | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=404640003) |
 | SNOMED CT | `248132003` | Craving for food or drink | active | symptom 23: Craving for food or drink; sample power-tracker | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=248132003) |
-| SNOMED CT | `289532003` | Passing clots vaginally | active | symptom 24: Passing clots vaginally; sample copper-iud; sample perimenopause | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=289532003) |
+| SNOMED CT | `289532003` | Passing clots vaginally | active | symptom 24: Passing clots vaginally; sample copper-iud; sample perimenopause; sample smart-cup-hmb | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=289532003) |
 | SNOMED CT | `42984000` | Night sweats | active | symptom 26: Night sweats; sample perimenopause | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=42984000) |
 | SNOMED CT | `193462001` | Insomnia | active | symptom 27: Insomnia; sample perimenopause | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=193462001) |
 | SNOMED CT | `31908003` | Vaginal dryness | active | symptom 28: Vaginal dryness; sample perimenopause | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=31908003) |
@@ -264,8 +298,8 @@ All are active. `bun verify-codes.ts` repeats the lookups and rewrites `codes-ve
 | SNOMED CT | `11847009` | Naproxen-containing product | active | medication 1: Naproxen-containing product; sample pcos | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=11847009) |
 | SNOMED CT | `90332006` | Acetaminophen-containing product | active | medication 2: Acetaminophen-containing product; sample perimenopause | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=90332006) |
 | SNOMED CT | `34364009` | Mefenamic acid-containing product | active | medication 3: Mefenamic acid-containing product | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=34364009) |
-| SNOMED CT | `109006003` | Tranexamic acid-containing product | active | medication 4: Tranexamic acid-containing product; sample perimenopause | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=109006003) |
-| SNOMED CT | `30729008` | Iron-containing product | active | medication 5: Iron-containing product; sample perimenopause | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=30729008) |
+| SNOMED CT | `109006003` | Tranexamic acid-containing product | active | medication 4: Tranexamic acid-containing product; sample perimenopause; sample smart-cup-hmb | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=109006003) |
+| SNOMED CT | `30729008` | Iron-containing product | active | medication 5: Iron-containing product; sample perimenopause; sample smart-cup-hmb | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=30729008) |
 | SNOMED CT | `6247001` | Folic acid-containing product | active | medication 6: Folic acid-containing product; sample power-tracker | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=6247001) |
 | LOINC | `LA137-2` | None | active | interval value: none; sample power-tracker | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA137-2) |
 | LOINC | `LA27908-5` | Combined oral contraceptive pills | active | interval value: combined-pill; sample combined-pill | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA27908-5) |
@@ -287,10 +321,59 @@ All are active. `bun verify-codes.ts` repeats the lookups and rewrites `codes-ve
 | SNOMED CT | `169553002` | Implantation of subcutaneous contraceptive | active | procedure: implant-insertion | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=169553002) |
 | SNOMED CT | `301807007` | Removal of subcutaneous contraceptive implant | active | procedure: implant-removal | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=301807007) |
 | SNOMED CT | `1372819003` | Administration of postcoital oral contraceptive | active | procedure: emergency-contraception; sample pcos | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=1372819003) |
-| UCUM | `{score}` | {score} | valid | built-in Quantity unit; sample power-tracker; sample copper-iud; sample pcos; sample perimenopause; sample combined-pill; sample wellness-diary | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=%7Bscore%7D) |
-| UCUM | `Cel` | Cel | valid | built-in Quantity unit; sample power-tracker; sample copper-iud; sample own-vocabulary | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=Cel) |
+| SNOMED CT | `236886002` | Hysterectomy | active | procedure: hysterectomy | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=236886002) |
+| SNOMED CT | `265060005` | Endometrial ablation | active | procedure: endometrial-ablation; sample post-ablation | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=265060005) |
+| SNOMED CT | `83152002` | Oophorectomy | active | procedure: oophorectomy | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=83152002) |
+| SNOMED CT | `76876009` | Excision of bilateral ovaries | active | procedure: bilateral-oophorectomy | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=76876009) |
+| SNOMED CT | `42010004` | Uterine myomectomy | active | procedure: myomectomy; sample smart-cup-hmb | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=42010004) |
+| SNOMED CT | `11401008` | Dilation and curettage of uterus | active | procedure: d-and-c | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=11401008) |
+| SNOMED CT | `236884004` | Excision of uterine polyp | active | procedure: polypectomy | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=236884004) |
+| SNOMED CT | `312138002` | Embolization of uterine artery | active | procedure: uterine-artery-embolization | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=312138002) |
+| SNOMED CT | `237055002` | Polycystic ovary syndrome | active | condition 0: Polycystic ovary syndrome; sample pcos | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=237055002) |
+| SNOMED CT | `95315005` | Uterine leiomyoma | active | condition 1: Uterine leiomyoma (fibroids); sample smart-cup-hmb | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=95315005) |
+| SNOMED CT | `784314006` | Uterine adenomyosis | active | condition 2: Uterine adenomyosis; sample post-ablation | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=784314006) |
+| SNOMED CT | `1237359009` | Endometrial polyp | active | condition 3: Endometrial polyp | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=1237359009) |
+| SNOMED CT | `129103003` | Endometriosis | active | condition 4: Endometriosis | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=129103003) |
+| SNOMED CT | `128105004` | von Willebrand disorder | active | condition 5: von Willebrand disorder | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=128105004) |
+| SNOMED CT | `64779008` | Blood coagulation disorder | active | condition 6: Blood coagulation disorder | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=64779008) |
+| SNOMED CT | `87522002` | Iron deficiency anemia | active | condition 7: Iron deficiency anemia; sample smart-cup-hmb | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=87522002) |
+| SNOMED CT | `40930008` | Hypothyroidism | active | condition 8: Hypothyroidism | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=40930008) |
+| SNOMED CT | `34486009` | Hyperthyroidism | active | condition 9: Hyperthyroidism | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=34486009) |
+| SNOMED CT | `237662005` | Hyperprolactinemia | active | condition 10: Hyperprolactinemia | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=237662005) |
+| SNOMED CT | `237788002` | Premature ovarian insufficiency | active | condition 11: Premature ovarian insufficiency | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=237788002) |
+| SNOMED CT | `237120002` | Hypothalamic amenorrhea | active | condition 12: Hypothalamic amenorrhea | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=237120002) |
+| SNOMED CT | `161541000119104` | Perimenopausal state | active | condition 13: Perimenopausal state; sample perimenopause | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=161541000119104) |
+| SNOMED CT | `76498008` | Postmenopausal state | active | condition 14: Postmenopausal state | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=76498008) |
+| LOINC | `64700-8` | On average, during the last year, how many day were there in a typical menstrual cycle, that is, from the beginning of bleeding of one menstrual period to the beginning of bleeding of the next period [PhenX] | active | question: usual-cycle-length; sample pcos; sample calendar-only; sample smart-cup-hmb | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=64700-8) |
+| LOINC | `LA14649-0` | Less than 21 days | active | answer to usual-cycle-length: <21 | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA14649-0) |
+| LOINC | `LA14650-8` | 21-25 days | active | answer to usual-cycle-length: 21-25 | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA14650-8) |
+| LOINC | `LA14651-6` | 26-32 days | active | answer to usual-cycle-length: 26-32; sample calendar-only; sample smart-cup-hmb | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA14651-6) |
+| LOINC | `LA14652-4` | 33-35 days | active | answer to usual-cycle-length: 33-35 | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA14652-4) |
+| LOINC | `LA14653-2` | 36-90 days | active | answer to usual-cycle-length: 36-90; sample pcos | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA14653-2) |
+| LOINC | `LA14654-0` | More than 90 days | active | answer to usual-cycle-length: >90 | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA14654-0) |
+| LOINC | `LA14655-7` | Too variable to say | active | answer to usual-cycle-length: too-variable | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA14655-7) |
+| LOINC | `LA12688-0` | Don't know | active | answer to usual-cycle-length: dont-know | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA12688-0) |
+| LOINC | `92656-8` | Number of menstrual periods per year | active | question: periods-per-year; sample pcos; sample calendar-only; sample smart-cup-hmb; sample post-ablation | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=92656-8) |
+| UCUM | `/a` | /a | valid | unit of periods-per-year; sample pcos; sample calendar-only; sample smart-cup-hmb; sample post-ablation | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=%2Fa) |
+| LOINC | `65930-0` | Over the past 3 months, how many menstrual periods have you missed [EDDS] | active | question: missed-periods-3-months | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=65930-0) |
+| UCUM | `{#}/(3.mo)` | {#}/(3.mo) | valid | unit of missed-periods-3-months | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=%7B%23%7D%2F(3.mo)) |
+| LOINC | `63889-0` | Have you had a menstrual period within the last year [PhenX] | active | question: period-in-last-year; sample post-ablation | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=63889-0) |
+| LOINC | `LA33-6` | Yes | active | answer to period-in-last-year: yes | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA33-6) |
+| LOINC | `LA32-8` | No | active | answer to period-in-last-year: no; answer to periods-stopped: no; sample post-ablation | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA32-8) |
+| LOINC | `64701-6` | Have your menstrual periods stopped permanently [PhenX] | active | question: periods-stopped | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=64701-6) |
+| LOINC | `LA14656-5` | Yes, no menstrual periods | active | answer to periods-stopped: yes-no-periods | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA14656-5) |
+| LOINC | `LA14657-3` | Yes, but have periods now due to female hormones | active | answer to periods-stopped: yes-hormones | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA14657-3) |
+| LOINC | `LA12693-0` | Not sure | active | answer to periods-stopped: not-sure | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA12693-0) |
+| LOINC | `64702-4` | How old were you when your periods stopped [PhenX] | active | question: age-periods-stopped | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=64702-4) |
+| UCUM | `a` | a | valid | unit of age-periods-stopped; unit of age-at-menarche | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=a) |
+| LOINC | `63888-2` | Age at first menstrual period | active | question: age-at-menarche | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=63888-2) |
+| condition-clinical | `active` | Active | active | Condition.clinicalStatus; sample pcos; sample perimenopause; sample smart-cup-hmb | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fterminology.hl7.org%2FCodeSystem%2Fcondition-clinical&code=active) |
+| condition-clinical | `resolved` | Resolved | active | Condition.clinicalStatus; sample post-ablation | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fterminology.hl7.org%2FCodeSystem%2Fcondition-clinical&code=resolved) |
+| UCUM | `mL` | mL | valid | volume unit; sample smart-cup-hmb | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=mL) |
+| UCUM | `{score}` | {score} | valid | built-in Quantity unit; sample power-tracker; sample copper-iud; sample pcos; sample perimenopause; sample combined-pill; sample wellness-diary; sample smart-cup-hmb | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=%7Bscore%7D) |
+| UCUM | `Cel` | Cel | valid | built-in Quantity unit; sample power-tracker; sample copper-iud; sample own-vocabulary; sample wearable; sample post-ablation | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=Cel) |
 | UCUM | `[degF]` | [degF] | valid | built-in Quantity unit; sample pcos | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=%5BdegF%5D) |
-| UCUM | `min` | min | valid | built-in Quantity unit; sample power-tracker; sample perimenopause; sample own-vocabulary; sample wellness-diary | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=min) |
+| UCUM | `min` | min | valid | built-in Quantity unit; sample power-tracker; sample perimenopause; sample own-vocabulary; sample wellness-diary; sample wearable | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=min) |
 | SNOMED CT | `34363003` | Pruritus of vagina | active | sample power-tracker | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=34363003) |
 | SNOMED CT | `399939002` | Hirsutism | active | sample pcos | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=399939002) |
 | SNOMED CT | `109081006` | Metformin-containing product | active | sample pcos | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=109081006) |
@@ -347,6 +430,9 @@ The URL is the constant `CYCLE_YEAR_CS` in `vocab.ts`. The CodeSystem is `experi
 | `mood-valence` + 7 `valence-*` | daily mood | LOINC has instrument-specific mood items (MDQ, MFQ, CMS assessments). Nothing is a generic daily valence rating. HealthKit's 7-point valence is the model's source. |
 | `energy-level` + 4 `energy-*` | daily energy | LOINC 65515-9 (QIDS, past 7 days) and 69731-8 (PHQ, past 4 weeks) are instrument items with other time frames and answer lists. |
 | `contraceptive-pill-taken` | daily pill log, `valueBoolean` | SNOMED CT 315604002 "Missed contraceptive pill (situation)" covers only the missed case, and there is no concept for "pill taken". One boolean fact with one code mirrors the guide's menstrual-bleeding pattern (§1). |
+| `menstrual-fluid-volume` | measured volume | SNOMED CT 364308001 "Quantity of menstrual blood loss" is blood; collected menstrual fluid is 36% blood on average (Fraser 1985, PMID 3969232), about 50% in heavy losses (Fraser 2001, PMID 11704173). No LOINC concept for menstrual volume. |
+| `skin-temperature-deviation`, `nightly-skin-temperature` | wearable nightly temperature | LOINC 39106-0 "Temperature of Skin" is nominal (palpation), and the validator warns on a quantity. There is no LOINC or SNOMED CT quantity concept for a sleep-aggregated skin temperature or its deviation from a personal baseline. The LOINC body-temperature codes would bind R4 vital-signs profiles. |
+| `logging-completeness`, `logged-series`, `logging-complete`, `logging-incomplete`, `logging-unsure`, `all-series`, `medication-log` | coverage statements | No concept exists for a person's statement about how completely they logged. Searches for "complete", "logging", "self-monitoring" and "adherence" found only medication-adherence items (LOINC 71799-1) and instrument scores. |
 | `hot-flash` | symptom (built-in 25) | SNOMED CT International has only cause-specific concepts. 198436008 "Menopausal flushing" and 427368007 "Climacteric flushing" assert a menopausal cause. 143661000119109 "Non-menopausal hot flash" asserts the opposite, and 439407002 is drug-caused. The parent 238810007 "Flushing" is a skin sign without the heat sensation. A tracker does not know the cause. A producer that does can send 198436008 as an escape. |
 
 ## 6. Validation
@@ -355,7 +441,7 @@ The URL is the constant `CYCLE_YEAR_CS` in `vocab.ts`. The CodeSystem is `experi
 
 Downloading `validator_cli.jar` was not attempted. The HL7 IG Publisher jar (v3.0.9) contains `org.hl7.fhir.validation.ValidationEngine`. `hl7-validate/Validate.java` (about 40 lines, run with `java -cp publisher.jar Validate.java`) drives it, with the R4 core package from the local cache and terminology from `https://tx.fhir.org`. `bun hl7-validate/run.ts` validates every sample twice:
 
-| pass | loaded | result, all nine samples |
+| pass | loaded | result, all thirteen samples |
 |---|---|---|
 | base | R4 core, `CodeSystem-cycle-year.json` (as a receiver that knows it) | **0 errors** |
 | guide | plus the guide's StructureDefinitions, CodeSystem and ValueSets; a validation-only copy with `meta.profile` on the Bundle (period-tracking-bundle) and on each Layer 0/1 fact | **0 errors** |
@@ -363,8 +449,8 @@ Downloading `validator_cli.jar` was not attempted. The HL7 IG Publisher jar (v3.
 Warnings, all expected:
 
 - `dom-6`: no narrative.
-  - This is the **only** issue the validator raises on the Patient (both forms), the MedicationStatements and the Procedures.
-  - It raised no best-practice warning about a missing `performer`, `subject` or `informationSource` on those three resource types.
+  - This is the **only** issue the validator raises on the Patient (both forms), the Device, the MedicationStatements, the Procedures and the Conditions, apart from one information note on the PCOS Condition (laterality).
+  - It raised no best-practice warning about a missing `performer`, `subject` or `informationSource` on those resource types.
 - "all observations should have a performer". This applies to Observations only.
 - `{score}`: UCUM annotation advice. The unit is mandated by the guide.
 - "A definition for CodeSystem … could not be found":
@@ -380,7 +466,7 @@ Information-level notes:
 
 **Other runs:**
 
-- **A limits-maximal random model** (32 custom series, 64 concepts per day, 255-character `urn:` systems, 128-character codes and 200-character labels containing `"`, `\`, `|`, non-ASCII and an emoji, quantities ±2³¹−1 at scale 6): **0 errors**.
+- **A limits-maximal random model** (every built-in and context field populated, 32 custom series, 64 concepts per day, 255-character `urn:` systems, 128-character codes and 200-character labels containing `"`, `\`, `|`, non-ASCII and an emoji, quantities ±2³¹−1 at scale 6): **0 errors**.
 - **Negative controls** produced the expected errors:
   - an invented SNOMED CT code (unknown code);
   - an invented LOINC answer;
@@ -397,7 +483,7 @@ Information-level notes:
 4. **Code systems under example.org (and example.com) are an error**: "Example URLs are not allowed in this context". The samples' fictitious app systems therefore use the reserved `.invalid` TLD.
    - The proposed concepts are therefore at **`https://joshuamandel.com/shc2-poc/CodeSystem/cycle-year`**, where the CodeSystem JSON is served.
    - Validated *without* `CodeSystem-cycle-year.json` loaded (a receiver that has never seen it), the combined-pill year gives **0 errors** and 541 warnings "A definition for CodeSystem 'https://joshuamandel.com/shc2-poc/CodeSystem/cycle-year' could not be found, so the code cannot be validated". The near-empty year gives 0 errors and 1 such warning.
-   - With the CodeSystem loaded, all nine samples give 0 errors in both passes.
+   - With the CodeSystem loaded, all thirteen samples give 0 errors in both passes.
 5. **A label on a SNOMED CT, LOINC or RxNorm concept that is not an official display is a "Wrong Display Name" error.** Labels are therefore allowed only for concepts outside the well-known terminologies; receivers look those displays up.
 
 ### 6.2 Offline structural checker

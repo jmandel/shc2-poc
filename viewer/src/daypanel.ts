@@ -1,0 +1,181 @@
+/**
+ * daypanel.ts — the day panel: one day of the record, beside the charts (wide screens: a docked,
+ * sticky column; narrow screens: a fixed-height sheet at the bottom whose content scrolls).
+ *
+ * Its rows are fixed for a record: one per series the record carries anywhere, in the same order for
+ * every day, with "not recorded" where that day has nothing, so stepping through days never changes
+ * its size. Hover previews a day (pointer devices); a click, tap, Enter or Space pins it; Left/Right
+ * step a day, Up/Down a cycle (same cycle day), Home/End go to the ends of the cycle; Escape or Close
+ * unpins and returns focus to the cell. The selected day is outlined in every day-based chart.
+ */
+import { fmtDate, fmtRange } from "./dates.ts";
+import type { Analysis } from "./derive.ts";
+import type { DayRec, ViewModel } from "./transform.ts";
+import { ENERGY_NAMES, FLOW_NAMES, MOOD_NAMES, MUCUS_NAMES, OVTEST_NAMES, SEX_NAMES, TEST_NAMES } from "./vocab.ts";
+
+const esc = (s: unknown) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+const hm = (min: number) => `${Math.floor(min / 60)} h ${String(Math.round(min % 60)).padStart(2, "0")}`;
+const WEEKDAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+interface Row { label: string; value: (d: DayRec, i: number) => string | null }
+
+/** The rows this record gets, in a fixed order: only series the record carries somewhere. */
+export function rowsFor(vm: ViewModel, a: Analysis): Row[] {
+  const has = (k: string) => (a.present[k] ?? 0) > 0;
+  const unit = vm.bbtUnit === "[degF]" ? "°F" : "°C";
+  const rows: Row[] = [];
+  if (a.cycles.length) rows.push({ label: "Cycle day", value: (_d, i) => {
+    const c = [...a.cycles].reverse().find((x) => x.s <= i);
+    return c && i < c.s + (c.length ?? c.daysSoFar) ? `${i - c.s + 1}, of a ${c.length != null ? `${c.length}-day cycle` : "cycle still open"} (computed)` : null;
+  } });
+  rows.push({ label: "Bleeding", value: (d) => (d.bleeding === true ? "Yes" : d.bleeding === false ? "No (recorded)" : d.bleedInferred ? "No (inferred: the log is stated to be complete)" : null) });
+  if (has("flow")) rows.push({ label: "Flow", value: (d) => (d.flow != null ? FLOW_NAMES[d.flow]! : null) });
+  if (has("volume")) rows.push({ label: "Measured fluid", value: (d) => (d.volume != null ? `${d.volume} mL` : null) });
+  if (has("pain")) rows.push({ label: "Pain, 0–10", value: (d) => (d.pain != null ? (d.pain === 0 ? "0 (no pain)" : String(d.pain)) : null) });
+  if (has("symptoms")) rows.push({ label: "Symptoms", value: (d) => (d.symptoms.length ? d.symptoms.map((s) => vm.labels.get(s)?.label ?? s).join(", ") : null) });
+  if (has("bbt")) rows.push({ label: "Basal temperature", value: (d) => (d.bbt != null ? `${d.bbt.toFixed(vm.bbtUnit === "[degF]" ? 1 : 2)} ${unit}${d.bbtTime ? ` at ${d.bbtTime}` : ""}` : null) });
+  if (has("skinTemp") && vm.skinTemp) {
+    const su = vm.skinTemp.unit === "[degF]" ? "°F" : "°C";
+    rows.push({ label: vm.skinTemp.kind === "deviation" ? "Skin temperature, from baseline" : "Skin temperature", value: (d) => (d.skinTemp != null ? `${vm.skinTemp!.kind === "deviation" && d.skinTemp > 0 ? "+" : ""}${d.skinTemp.toFixed(2)} ${su}` : null) });
+  }
+  if (has("mucus")) rows.push({ label: "Cervical mucus", value: (d) => (d.mucus ? MUCUS_NAMES[d.mucus] : null) });
+  if (has("ovTest")) rows.push({ label: "Ovulation test", value: (d) => (d.ovTest ? OVTEST_NAMES[d.ovTest] : null) });
+  if (has("pdgTest")) rows.push({ label: "PdG test", value: (d) => (d.pdgTest ? TEST_NAMES[d.pdgTest] : null) });
+  if (has("pregTest")) rows.push({ label: "Pregnancy test", value: (d) => (d.pregTest ? TEST_NAMES[d.pregTest] : null) });
+  if (has("sex")) rows.push({ label: "Sexual activity", value: (d) => (d.sex ? SEX_NAMES[d.sex] : null) });
+  if (has("mood")) rows.push({ label: "Mood", value: (d) => (d.mood != null ? MOOD_NAMES[d.mood]! : null) });
+  if (has("energy")) rows.push({ label: "Energy", value: (d) => (d.energy != null ? ENERGY_NAMES[d.energy]! : null) });
+  if (has("sleep")) rows.push({ label: "Sleep", value: (d) => (d.sleep != null ? hm(d.sleep) : null) });
+  if (has("pill")) rows.push({ label: "Contraceptive pill", value: (d) => (d.pill != null ? (d.pill ? "Taken" : "Missed") : null) });
+  if (has("meds")) rows.push({ label: "Medications", value: (d) => (d.meds.length ? d.meds.map((m) => `${m.label}${m.taken ? "" : " (not taken)"}`).join(", ") : null) });
+  if (vm.intervals.length) rows.push({ label: "Context", value: (d) => { const iv = vm.intervals.filter((x) => x.start <= d.date && d.date <= x.end); return iv.length ? iv.map((x) => x.label).join(", ") : null; } });
+  if (vm.procedures.length) rows.push({ label: "Procedure", value: (d) => { const p = vm.procedures.filter((x) => x.date === d.date); return p.length ? p.map((x) => x.label).join(", ") : null; } });
+  if (vm.answers.length) rows.push({ label: "Answered", value: (d) => { const x = vm.answers.filter((y) => y.date === d.date); return x.length ? x.map((y) => `${y.label}: ${y.text}`).join("; ") : null; } });
+  if (vm.otherSeries.length || vm.otherEntries.some((o) => o.date)) rows.push({ label: "Other", value: (d) => (d.other.length ? d.other.join("; ") : null) });
+  return rows;
+}
+
+export function dayBody(vm: ViewModel, rows: Row[], i: number): string {
+  const d = vm.days[i]!;
+  const wd = WEEKDAY[new Date(d.date + "T00:00:00Z").getUTCDay()];
+  return `<div class="dp-top"><h2 id="dp-title">${esc(fmtDate(d.date))} <span class="dp-wd">${wd}</span></h2>
+<div class="dp-nav"><button type="button" class="small" data-dp="prev" aria-label="Previous day"${i === 0 ? " disabled" : ""}>◀</button><button type="button" class="small" data-dp="next" aria-label="Next day"${i === vm.days.length - 1 ? " disabled" : ""}>▶</button><button type="button" class="small" data-dp="close">Close</button></div></div>
+<dl class="dp-rows">${rows.map((r) => { const v = r.value(d, i); return `<div><dt>${esc(r.label)}</dt><dd${v == null ? ' class="nr"' : ""}>${v == null ? "not recorded" : esc(v)}</dd></div>`; }).join("")}</dl>`;
+}
+
+/** Before a day is chosen: what the panel is for, and the record in one line, in the same footprint. */
+export function idleBody(vm: ViewModel, a: Analysis): string {
+  return `<div class="dp-top"><h2 id="dp-title">One day</h2></div>
+<p>Select a day in the calendar, the cycles or a chart to see everything recorded on it. Then step with the arrow keys or the buttons: Left and Right move a day, Up and Down a cycle.</p>
+<p class="note">${esc(fmtRange(vm.window.start, vm.window.end))}: ${a.periods.length} period${a.periods.length === 1 ? "" : "s"}, ${vm.days.filter((d) => d.n > 0).length} days with entries.</p>`;
+}
+
+/* ---------------- the controller ---------------- */
+
+interface State { vm: ViewModel; a: Analysis; rows: Row[]; pinned: number | null; shown: number | null; cell: HTMLElement | null }
+let st: State | null = null;
+
+const el = () => document.getElementById("day");
+const live = () => document.getElementById("dp-live");
+
+export function attachDayPanel(vm: ViewModel, a: Analysis): void {
+  st = { vm, a, rows: rowsFor(vm, a), pinned: null, shown: null, cell: null };
+  const p = el();
+  if (!p) return;
+  p.hidden = false;
+  p.innerHTML = `<div class="dp-body">${idleBody(vm, a)}</div><p class="sr" id="dp-live" aria-live="polite"></p>`;
+  // keyboard: the first calendar day is in the tab order
+  document.querySelector<HTMLElement>(".cal [data-i]")?.setAttribute("tabindex", "0");
+  for (const c of document.querySelectorAll<HTMLElement>(".cal [data-i], .strip [data-i]")) if (!c.hasAttribute("tabindex")) c.setAttribute("tabindex", "-1");
+}
+
+export function detachDayPanel(): void {
+  st = null;
+  const p = el();
+  if (p) { p.hidden = true; p.innerHTML = ""; }
+}
+
+function render(i: number | null) {
+  if (!st) return;
+  const body = el()?.querySelector(".dp-body");
+  if (!body) return;
+  if (st.shown === i) return;
+  st.shown = i;
+  body.innerHTML = i == null ? idleBody(st.vm, st.a) : dayBody(st.vm, st.rows, i);
+  mark(i);
+}
+
+/** Outline the day in every chart that has it. */
+function mark(i: number | null) {
+  for (const e of document.querySelectorAll(".sel-day")) e.classList.remove("sel-day");
+  if (i == null) return;
+  for (const e of document.querySelectorAll(`#app [data-i="${i}"]`)) e.classList.add("sel-day");
+}
+
+export function preview(i: number) { if (st && st.pinned == null) render(i); }
+export function endPreview() { if (st && st.pinned == null) render(null); }
+
+/** Pin a day; `from` is the element it was chosen from (focus moves there for keyboard use). */
+export function pin(i: number, from?: HTMLElement | null, announce = true) {
+  if (!st) return;
+  i = Math.max(0, Math.min(st.vm.days.length - 1, i));
+  st.pinned = i;
+  render(i);
+  // focus the same kind of cell for the new day: calendar or cycle strip
+  const scope = from?.closest(".cal, ol.cycles, .chart") ?? st.cell?.closest(".cal, ol.cycles, .chart") ?? document.querySelector(".cal");
+  const target = scope?.querySelector<HTMLElement>(`[data-i="${i}"]`) ?? document.querySelector<HTMLElement>(`.cal [data-i="${i}"]`);
+  if (target) {
+    if (st.cell && st.cell !== target && st.cell.matches(".cal [data-i], .strip [data-i]")) st.cell.setAttribute("tabindex", "-1");
+    if (target.matches(".cal [data-i], .strip [data-i]")) { target.setAttribute("tabindex", "0"); target.focus({ preventScroll: true }); }
+    st.cell = target;
+    keepVisible(target);
+  }
+  if (announce) { const d = st.vm.days[i]!; const cd = st.rows[0]?.label === "Cycle day" ? st.rows[0].value(d, i) : null; live()!.textContent = `${fmtDate(d.date)}${cd ? `, cycle day ${cd.split(",")[0]}` : ""}`; }
+}
+
+export function unpin() {
+  if (!st) return;
+  st.pinned = null;
+  render(null);
+  st.cell?.focus({ preventScroll: true });
+  live()!.textContent = "Day closed";
+}
+
+/** Scroll only when the cell is hidden: behind the sheet, or outside the viewport. */
+function keepVisible(c: HTMLElement) {
+  const r = c.getBoundingClientRect();
+  const sheet = el()!;
+  const docked = getComputedStyle(sheet).position !== "fixed";
+  const bottom = docked ? innerHeight : sheet.getBoundingClientRect().top;
+  // when it must scroll, it centres the cell in the space left, so the next steps do not scroll again
+  if (r.top < 0 || r.bottom > bottom) scrollBy({ top: r.top + r.height / 2 - bottom / 2, behavior: "instant" as ScrollBehavior });
+}
+
+/** Arrow-key targets: a day, a cycle (same cycle day), the ends of the cycle. */
+export function stepKey(key: string): number | null {
+  if (!st || st.pinned == null) return null;
+  const i = st.pinned;
+  const cycles = st.a.cycles;
+  const ci = [...cycles].map((c, k) => ({ c, k })).reverse().find(({ c }) => c.s <= i);
+  const len = (c: (typeof cycles)[number]) => c.length ?? c.daysSoFar;
+  switch (key) {
+    case "ArrowRight": return i + 1;
+    case "ArrowLeft": return i - 1;
+    case "ArrowDown": case "ArrowUp": {
+      if (!ci) return key === "ArrowDown" ? i + 28 : i - 28;
+      const nk = ci.k + (key === "ArrowDown" ? 1 : -1);
+      const n = cycles[nk];
+      if (!n) return i;
+      return n.s + Math.min(i - ci.c.s, len(n) - 1);
+    }
+    case "Home": return ci ? ci.c.s : 0;
+    case "End": return ci ? ci.c.s + len(ci.c) - 1 : st.vm.days.length - 1;
+  }
+  return null;
+}
+
+/** After charts are redrawn (resize, a chart opened), mark the shown day again. */
+export function remark() { if (st) mark(st.shown); }
+
+export const isPinned = () => st?.pinned != null;
+export const pinnedDay = () => st?.pinned ?? null;

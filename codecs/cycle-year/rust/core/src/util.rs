@@ -49,7 +49,7 @@ pub trait Mem {
     }
 }
 pub fn alloc<M: Mem, T: Pod>(m: &mut M, n: usize) -> R<&'static mut [T]> {
-    m.take::<T>(n).ok_or(limit("out of memory (16 MiB)"))
+    m.take::<T>(n).ok_or(limit("out of memory"))
 }
 
 #[inline]
@@ -262,6 +262,78 @@ pub fn parse_date(s: &[u8]) -> Option<i64> {
         return None;
     }
     Some(days_from_civil(y as i64, m, d) - EPOCH2000)
+}
+
+/* ---------------- FHIR dates of any precision ---------------- */
+// A date YYYY, YYYY-MM or YYYY-MM-DD is kept as the key y * 10000 + m * 100 + d,
+// with m and d 0 when absent. Keys order exactly as the date strings do.
+
+fn days_in_month(y: u32, m: u32) -> u32 {
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    at(&[31u32, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31], (m.max(1) - 1) as usize)
+}
+/// `isPartialDate`: the key of YYYY, YYYY-MM (month 01-12) or a calendar date YYYY-MM-DD.
+pub fn pdate_parse(s: &[u8]) -> Option<u32> {
+    let num = |a: usize, b: usize| -> Option<u32> {
+        let mut v = 0u32;
+        for i in a..b {
+            let c = at(s, i);
+            if !c.is_ascii_digit() {
+                return None;
+            }
+            v = v * 10 + (c - b'0') as u32;
+        }
+        Some(v)
+    };
+    match s.len() {
+        4 => num(0, 4).map(|y| y * 10000),
+        7 if at(s, 4) == b'-' => match (num(0, 4), num(5, 7)) {
+            (Some(y), Some(m)) if (1..=12).contains(&m) => Some(y * 10000 + m * 100),
+            _ => None,
+        },
+        10 => parse_date(s).and_then(|_| Some(num(0, 4)? * 10000 + num(5, 7)? * 100 + num(8, 10)?)),
+        _ => None,
+    }
+}
+/// Whether a key is a valid date of some precision (year 0..9999).
+pub fn pdate_valid(k: u32) -> bool {
+    let (y, m, d) = (k / 10000, k / 100 % 100, k % 100);
+    y <= 9999 && (m == 0 && d == 0 || (1..=12).contains(&m) && (d == 0 || d <= days_in_month(y, m)))
+}
+/// The first and the last calendar day a key covers, in days since 2000-01-01.
+pub fn pdate_first(k: u32) -> i64 {
+    let (y, m, d) = (k / 10000, k / 100 % 100, k % 100);
+    days_from_civil(y as i64, m.max(1), d.max(1)) - EPOCH2000
+}
+pub fn pdate_last(k: u32) -> i64 {
+    let (y, m, d) = (k / 10000, k / 100 % 100, k % 100);
+    if m == 0 {
+        days_from_civil(y as i64, 12, 31) - EPOCH2000
+    } else if d == 0 {
+        days_from_civil(y as i64, m, days_in_month(y, m)) - EPOCH2000
+    } else {
+        days_from_civil(y as i64, m, d) - EPOCH2000
+    }
+}
+/// The key of a calendar day (days since 2000-01-01).
+pub fn day_key(day2000: i64) -> u32 {
+    let (y, m, d) = civil_from_days(day2000 + EPOCH2000);
+    y.clamp(0, 9999) as u32 * 10000 + m * 100 + d
+}
+/// The text of a key: YYYY, YYYY-MM or YYYY-MM-DD.
+pub fn pdate_text(k: u32, out: &mut [u8; 10]) -> usize {
+    let (y, m, d) = (k / 10000 % 10000, k / 100 % 100, k % 100);
+    let digits = [y / 1000, y / 100 % 10, y / 10 % 10, y % 10, 10, m / 10, m % 10, 10, d / 10, d % 10];
+    for (i, x) in digits.iter().enumerate() {
+        put(out, i, if *x == 10 { b'-' } else { b'0' + *x as u8 });
+    }
+    if m == 0 {
+        4
+    } else if d == 0 {
+        7
+    } else {
+        10
+    }
 }
 
 /* ---------------- text rules (vocab.ts) ---------------- */

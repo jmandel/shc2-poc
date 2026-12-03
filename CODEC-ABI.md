@@ -68,12 +68,16 @@ A codec publishes three things: an input model (a JSON Schema for exactly the fa
 
 ## Naming a codec
 
-A dense card begins with a codec reference:
+A card begins with a codec reference:
 
 - a registry id, written as a LEB128 unsigned integer (ids 1 to 127 take one byte, ids up to 16,383 take two); or
 - the byte 0 followed by the 32-byte SHA-256 of the module, for a codec that is not registered.
 
 A registry id always names the same module bytes; a changed codec gets a new id. A host that meets a hash it does not have fetches the module from wherever it is offered and checks the hash before running it.
+
+## The card around the codec input
+
+A card is the codec reference, the codec input, and a 2-byte check: the first 2 bytes of the SHA-256 of everything before it. The host verifies the check and refuses a card that fails it; the codec sees only its input. A codec's input need not detect truncation or damage on its own.
 
 ## Not decided
 

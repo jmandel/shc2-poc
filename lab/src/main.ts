@@ -5,11 +5,14 @@
  * DEFLATE for comparison, and breaks the card down by category with cy_trace.
  *
  * Settings live in the URL fragment, so a configuration can be linked:
- *   #p=<persona>&span=<3m|all>&off=bbt,sleep&sleep=30&mood=5&temp=5&qr=bare
+ *   #p=<persona>&span=<3m|all>&off=bbt,sleep&sleep=30&mood=5&temp=5&skin=5&vol=5&qr=bare
  */
 import { validate, type CycleYear } from "../../codecs/cycle-year/model.ts";
 import { stringify, toBundle } from "../../codecs/cycle-year/to-bundle.ts";
-import { pack } from "../../src/card.ts";
+import { CHECK_BYTES, pack } from "../../src/card.ts";
+
+/** Whole-card bytes for a codec input: the reference, the input and the check, as pack() writes them. */
+const cardLength = (input: Uint8Array) => pack({ codec: { id: CODEC_ID }, input }).length;
 import { bytesToDigits, SCHEME, toLinkText } from "../../src/transport.ts";
 import { bindCopyLink, copyLinkHtml } from "../../site/shared/copy-link.ts";
 import { qrToSvg } from "../../src/qr.ts";
@@ -35,7 +38,10 @@ function readHash(): State {
     persona,
     span: q.get("span") ?? "all",
     off: new Set((q.get("off") ?? "").split(",").filter((x) => ids.has(x)) as ToggleId[]),
-    res: { sleepStep: pick(q.get("sleep"), [1, 15, 30, 60] as const, 1), moodPoints: pick(q.get("mood"), [7, 5, 3] as const, 7), bbtStep: pick(q.get("temp"), [1, 5, 10] as const, 1) },
+    res: {
+      sleepStep: pick(q.get("sleep"), [1, 15, 30, 60] as const, 1), moodPoints: pick(q.get("mood"), [7, 5, 3] as const, 7), bbtStep: pick(q.get("temp"), [1, 5, 10] as const, 1),
+      skinTempStep: pick(q.get("skin"), [1, 5, 10] as const, 1), volumeStep: pick(q.get("vol"), [1, 5, 10] as const, 1),
+    },
     form: q.get("qr") === "bare" ? "bare" : "viewer",
   };
 }
@@ -46,6 +52,8 @@ function writeHash(s: State) {
   if (s.res.sleepStep !== 1) q.set("sleep", String(s.res.sleepStep));
   if (s.res.moodPoints !== 7) q.set("mood", String(s.res.moodPoints));
   if (s.res.bbtStep !== 1) q.set("temp", String(s.res.bbtStep));
+  if (s.res.skinTempStep !== 1) q.set("skin", String(s.res.skinTempStep));
+  if (s.res.volumeStep !== 1) q.set("vol", String(s.res.volumeStep));
   if (s.form === "bare") q.set("qr", "bare");
   history.replaceState(null, "", "#" + q.toString());
 }
@@ -83,7 +91,7 @@ async function referenceCard(name: string) {
 function personaTable(): string {
   const rows = PERSONA_LIST.map((p) => {
     const r = reference.get(p.name)!;
-    const n = r.input.length + 1;
+    const n = cardLength(r.input);
     const v = versionFor(n, state.form);
     const tag = p.outOfVocabulary ? ` <span class="tag">own vocabulary</span>` : "";
     const name = p.name === state.persona ? `<b>${esc(p.name)}</b>` : `<a href="#p=${p.name}" data-persona="${p.name}">${esc(p.name)}</a>`;
@@ -91,11 +99,11 @@ function personaTable(): string {
   }).join("");
   const oov = PERSONA_LIST.filter((p) => p.outOfVocabulary).map((p) => {
     const r = reference.get(p.name)!;
-    const n = r.input.length + 1;
+    const n = cardLength(r.input);
     return `${esc(p.name)} spends ${fmtBytes(r.declarations)} of its ${num.format(n)} bytes (${Math.round((100 * r.declarations) / 2048 / n)}%) on ${num.format(r.declSymbols)} declarations, and needs Version ${versionFor(n, state.form) ?? "–"}`;
   });
-  return `<h2>The nine personas, unedited</h2>
-<p>All synthetic. Card bytes (B) include the 1-byte codec reference; the QR version is at error correction L with ${state.form === "viewer" ? "the viewer link" : "the bare <code>shc2:/</code> prefix"} in front. “Declared” is the bytes spent spelling out concepts, code systems and labels that are not built into the codec.</p>
+  return `<h2>The ${PERSONA_LIST.length} personas, unedited</h2>
+<p>All synthetic. Card bytes (B) include the 1-byte codec reference and the ${CHECK_BYTES}-byte check; the QR version is at error correction L with ${state.form === "viewer" ? "the viewer link" : "the bare <code>shc2:/</code> prefix"} in front. “Declared” is the bytes spent spelling out concepts, code systems and labels that are not built into the codec.</p>
 <ul class="personas">${rows}</ul>
 <p><b>Outside the built-in vocabulary.</b> ${oov.join("; ")}. Their apps use their own scales, codes and labels, which a card can carry but must declare once.${PERSONA_LIST.filter((p) => p.outOfVocabulary).every((p) => (versionFor(reference.get(p.name)!.input.length + 1, state.form) ?? 41) > 22) ? " With their custom daily series, neither fits Version 22." : ""}</p>`;
 }
@@ -114,14 +122,17 @@ function controls(): string {
   const sel = (id: string, label: string, enabled: boolean, opts: [number, string][], cur: number) =>
     `<label class="row"${enabled ? "" : " hidden"}><span>${label}</span> <select id="${id}">${opts.map(([v, l]) => `<option value="${v}"${v === cur ? " selected" : ""}>${l}</option>`).join("")}</select></label>`;
   const unit = base.bbt?.unit === "[degF]" ? "°F" : "°C";
+  const skinUnit = base.skinTemp?.unit === "[degF]" ? "°F" : "°C";
   const res = sel("sleep", "Sleep", hasData(base, "sleep"), [[1, "as recorded"], [15, "15 minutes"], [30, "30 minutes"], [60, "60 minutes"]], state.res.sleepStep)
     + sel("mood", "Mood", hasData(base, "mood"), [[7, "7-point"], [5, "5-point"], [3, "3-point"]], state.res.moodPoints)
-    + sel("temp", "Temperature grid", hasData(base, "bbt"), [[1, `0.01 ${unit}`], [5, `0.05 ${unit}`], [10, `0.1 ${unit}`]], state.res.bbtStep);
+    + sel("temp", "Temperature grid", hasData(base, "bbt"), [[1, `0.01 ${unit}`], [5, `0.05 ${unit}`], [10, `0.1 ${unit}`]], state.res.bbtStep)
+    + sel("skin", "Skin temperature grid", hasData(base, "skinTemp"), [[1, `0.01 ${skinUnit}`], [5, `0.05 ${skinUnit}`], [10, `0.1 ${skinUnit}`]], state.res.skinTempStep)
+    + sel("vol", "Volume grid", hasData(base, "volume"), [[1, "1 mL"], [5, "5 mL"], [10, "10 mL"]], state.res.volumeStep);
   const form = (["viewer", "bare"] as const).map((f) => `<label class="opt"><input type="radio" name="form" value="${f}"${f === state.form ? " checked" : ""}> <span>${f === "viewer" ? `Viewer link in front: <code>${esc(prefixFor("viewer"))}</code>…` : `Bare: <code>${SCHEME}</code>…`}</span></label>`).join("");
   return `<h2>Change the data</h2>${persona}
 <fieldset><legend>Time span, ending on the window's last day</legend><div class="opts">${sp}</div></fieldset>
 <fieldset><legend>Categories</legend><div class="opts cols">${cats}</div></fieldset>
-<fieldset><legend>Resolution</legend>${res}${hasData(base, "sleep") || hasData(base, "mood") || hasData(base, "bbt") ? "" : '<p class="note">This persona records no sleep, mood or temperature.</p>'}</fieldset>
+<fieldset><legend>Resolution</legend>${res}${(["sleep", "mood", "bbt", "skinTemp", "volume"] as const).some((k) => hasData(base, k)) ? "" : '<p class="note">This persona records no sleep, mood, temperature or measured volume.</p>'}</fieldset>
 <fieldset><legend>QR text</legend><div class="opts">${form}</div></fieldset>
 <p><button type="button" id="reset">Back to the unedited persona</button></p>`;
 }
@@ -149,7 +160,7 @@ function renderCard(model: CycleYear, input: Uint8Array, encodeMs: number): void
     ? `<div class="qr" id="qr" role="img" aria-label="QR code for this card, Version ${qr.version}">${qrToSvg(qr, { border: 4 })}</div>`
     : `<p class="error">This card does not fit any QR code: Version 40 holds ${num.format(capacity(40, state.form))} bytes in this form.</p>`;
   document.getElementById("card")!.innerHTML = `<h2>The card</h2>
-<p class="big"><b id="card-bytes">${num.format(card.length)}</b> bytes: 1 codec-reference byte and ${num.format(input.length)} bytes of codec input, from ${num.format(utf8.encode(JSON.stringify(model)).length)} bytes of model JSON. Encoded in ${encodeMs.toFixed(1)} ms.</p>
+<p class="big"><b id="card-bytes">${num.format(card.length)}</b> bytes: 1 codec-reference byte, ${num.format(input.length)} bytes of codec input and a ${CHECK_BYTES}-byte check, from ${num.format(utf8.encode(JSON.stringify(model)).length)} bytes of model JSON. Encoded in ${encodeMs.toFixed(1)} ms.</p>
 <p id="roundtrip" class="note">Decoding the card back…</p>${warnings(model)}
 ${qrHtml}
 <p id="qr-fit">${fit}. The text is ${esc(state.form === "viewer" ? "a viewer link" : "the bare scheme")} (${prefix.length} characters) and ${num.format(digits.length)} digits.</p>
@@ -189,7 +200,7 @@ async function renderFhir(gen: number, model: CycleYear, input: Uint8Array, deco
   const entries = (JSON.parse(decoded).entry as unknown[]).length;
   const deflated = await deflateRaw(bundleBytes);
   if (gen !== generation) return;
-  const n = input.length + 1;
+  const n = cardLength(input);
   const dv = versionFor(deflated.length, state.form);
   const dqr = dv ? `needs QR Version ${dv}` : `does not fit any QR code (Version 40 holds ${num.format(capacity(40, state.form))} bytes)`;
   const ratio = (a: number, b: number) => num.format(Math.round(a / b));
@@ -205,7 +216,7 @@ ${fhirJsonActions("fhir-json", entries, bundleBytes.length)}
   bindFhirJson(document.getElementById("fhir")!, "fhir-json", decoded, file);
 }
 
-const editedNow = () => !(state.span === "all" && state.off.size === 0 && state.res.sleepStep === 1 && state.res.moodPoints === 7 && state.res.bbtStep === 1);
+const editedNow = () => !(state.span === "all" && state.off.size === 0 && state.res.sleepStep === 1 && state.res.moodPoints === 7 && state.res.bbtStep === 1 && state.res.skinTempStep === 1 && state.res.volumeStep === 1);
 
 function renderBreakdown(t: Trace, input: Uint8Array) {
   const rec = reconcile(t, input.length);
@@ -235,8 +246,9 @@ function renderBreakdown(t: Trace, input: Uint8Array) {
 ${declNote}
 <ol class="bars" id="bars">${big.map((r) => bar(esc(r.name), r.cost, was(r.cat, r.cost))).join("")}${smallList}
 <li class="muted"><div class="bar-h"><span>Codec reference (registry id, outside the codec input)</span><span class="v">1.0 B</span></div></li>
+<li class="muted"><div class="bar-h"><span>Check (first ${rec.checkBytes} bytes of the SHA-256 of the rest)</span><span class="v">${rec.checkBytes.toFixed(1)} B</span></div></li>
 <li class="muted"><div class="bar-h"><span>Range-coder termination</span><span class="v">${term <= 0 ? "−" : "+"}${fmtBytes(Math.abs(term))} B</span></div></li></ol>
-<p id="sum">Total: <b>${num.format(rec.cardBytes)} bytes</b> (${fmtBytes(rec.symbolBits256)} B of symbols ${term <= 0 ? "−" : "+"} ${fmtBytes(Math.abs(term))} B termination + 1 B reference). ${rec.ok ? "" : `<span class="error">Accounting mismatch: ${esc(rec.problems.join("; "))}</span>`}</p>
+<p id="sum">Total: <b>${num.format(rec.cardBytes)} bytes</b> (${fmtBytes(rec.symbolBits256)} B of symbols ${term <= 0 ? "−" : "+"} ${fmtBytes(Math.abs(term))} B termination + 1 B reference + ${rec.checkBytes} B check). ${rec.ok ? "" : `<span class="error">Accounting mismatch: ${esc(rec.problems.join("; "))}</span>`}</p>
 <p><a href="../explain/#p=${encodeURIComponent(state.persona)}">How a card is packed</a> walks through one card symbol by symbol.</p>`;
 }
 
@@ -278,7 +290,10 @@ function readControls() {
   state.span = (form.querySelector<HTMLInputElement>('input[name="span"]:checked')?.value) ?? "all";
   state.off = new Set([...form.querySelectorAll<HTMLInputElement>('input[name="cat"]:not(:disabled)')].filter((i) => !i.checked).map((i) => i.value as ToggleId));
   const v = (id: string) => Number((document.getElementById(id) as HTMLSelectElement).value);
-  state.res = { sleepStep: v("sleep") as Resolution["sleepStep"], moodPoints: v("mood") as Resolution["moodPoints"], bbtStep: v("temp") as Resolution["bbtStep"] };
+  state.res = {
+    sleepStep: v("sleep") as Resolution["sleepStep"], moodPoints: v("mood") as Resolution["moodPoints"], bbtStep: v("temp") as Resolution["bbtStep"],
+    skinTempStep: v("skin") as Resolution["skinTempStep"], volumeStep: v("vol") as Resolution["volumeStep"],
+  };
   const f = (form.querySelector<HTMLInputElement>('input[name="form"]:checked')?.value ?? "viewer") as QrForm;
   const formChanged = f !== state.form;
   state.form = f;
@@ -300,10 +315,10 @@ async function boot() {
   mods = await loadModules();
   for (const p of PERSONA_LIST) await referenceCard(p.name);
   const oov = PERSONA_LIST.filter((p) => p.outOfVocabulary).map((p) => {
-    const n = reference.get(p.name)!.input.length + 1;
+    const n = cardLength(reference.get(p.name)!.input);
     return `<a href="#p=${p.name}" data-persona="${p.name}">${esc(p.name)}</a> (${num.format(n)} bytes, Version ${versionFor(n, "viewer") ?? "none"} with the viewer link)`;
   });
-  document.getElementById("oov")!.innerHTML = `The unfavourable cases: two personas keep most of their data in their own codes and scales, ${oov.join(" and ")}. Their declarations are itemized in the list of all nine at the end of the page.`;
+  document.getElementById("oov")!.innerHTML = `The unfavourable cases: two personas keep most of their data in their own codes and scales, ${oov.join(" and ")}. Their declarations are itemized in the list of all ${PERSONA_LIST.length} at the end of the page.`;
   document.getElementById("oov")!.addEventListener("click", (ev) => {
     const a = (ev.target as HTMLElement).closest<HTMLElement>("[data-persona]");
     if (!a) return;
