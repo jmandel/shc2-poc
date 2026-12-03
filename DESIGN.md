@@ -78,10 +78,12 @@ The custom format is 22 to 35 times smaller than DEFLATE on the same Bundle. It 
 
 ## Android scanning, tested on an emulator (API 37, Google Play image)
 
-- The system "Scan QR code" scanner decoded a Version 22 code holding `shc2:/` and 2,389 digits, and delivered all 2,395 characters to the registered app in a VIEW intent; the SHA-256 matched. Version 30 (4,144 characters) also worked live. Version 40 worked from a photo but not from the emulated camera.
+These tests were run with the earlier placeholder prefix `shcd:/`, which is the same length as `shc2:/`.
+
+- The system "Scan QR code" scanner decoded a Version 22 code holding `shcd:/` and 2,389 digits, and delivered all 2,395 characters to the registered app in a VIEW intent; the SHA-256 matched. Version 30 (4,144 characters) also worked live. Version 40 worked from a photo but not from the emulated camera.
 - ML Kit and ZXing inside an app returned exact text for every size up to Version 40. ML Kit's raw bytes are the decoded text; ZXing's are the codewords with segment headers.
 - Intent delivery had no length problem up to 7,074 characters.
-- Google Lens does not hand custom-scheme codes to the registered app. It rewrote `shc2:/…` to `http://shcd/…` and opened Chrome, and did the same to `shc:/`. An `https://` viewer prefix avoids this.
+- Google Lens does not hand custom-scheme codes to the registered app. It rewrote `shcd:/…` to `http://shcd/…` and opened Chrome, and did the same to `shc:/`. An `https://` viewer prefix avoids this.
 - `shc:/` codes are claimed by Google Wallet through Play services. A new scheme is not, so it reaches the app that registers it.
 - Not checked on a physical phone. Scratch files and the test app are in `~/hobby/.agent-scratch/android-qr/`.
 
