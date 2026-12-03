@@ -36,4 +36,4 @@ bun site/build.ts                   # build the site into site/dist
 cd codecs/cycle-year && bun test    # model, mapping and codec tests
 ```
 
-MIT licence.
+MIT licence. The site's look is adapted from the SMART Health Check-in design system (smart-health-checkin.org), used under the Apache License 2.0; the fonts in `site/fonts/` are under the SIL Open Font License, with their licence texts beside them.

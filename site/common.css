@@ -7,7 +7,8 @@
    JetBrains Mono, the neutral and brand colours, the 8-point spacing, and the shapes of its bar,
    footer, buttons, tables, code, callouts and disclosures. Values are copied from
    smart-health-checkin.org/assets/smart-design.css and adapted here (sizes in rem, light mode
-   only); nothing is loaded from that site.
+   only); nothing is loaded from that site. Those design assets, including the logo mark in the page
+   header, are used under the Apache License 2.0.
 
    Fonts are served from fonts/ next to this file (latin subsets of the variable fonts from
    Fontsource, SIL Open Font License 1.1; the licence texts are in fonts/).
