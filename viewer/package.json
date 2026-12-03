@@ -1,0 +1,10 @@
+{
+  "name": "cycle-year-viewer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build.ts",
+    "test": "bun build.ts && bun test test/",
+    "serve": "bun scripts/serve.ts"
+  }
+}

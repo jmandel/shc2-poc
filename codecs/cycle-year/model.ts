@@ -1,0 +1,474 @@
+/**
+ * model.ts — the domain model for a "cycle-year" card: what one dense QR code
+ * can say about up to 400 days of consumer cycle tracking.
+ *
+ * This file (with vocab.ts) is the single source of truth for the card's
+ * information content. toBundle (to-bundle.ts) is a pure function of the
+ * normalized model and fromBundle inverts it exactly.
+ *
+ * Design rule: built-in series, tables and scales are SHORTCUTS that make
+ * expected content cheap; they are never the limit of what can be said.
+ *   - Every coded value accepts any concept key (vocab.ts) as an escape.
+ *   - Anything without a built-in slot goes into a custom series with one of
+ *     three shapes (boolean, coded set, quantity), or a custom interval or
+ *     procedure.
+ *   - Concepts outside the built-in vocabularies may carry a display label.
+ * What remains unrepresentable is listed in EXPRESSIVENESS.md.
+ *
+ * Conventions
+ * - Days are integer offsets 0..days-1 from `start` (a calendar date, no time).
+ * - Every per-day series has `days` entries. `null` (or `[]`) means NOT
+ *   RECORDED. Absence never means "no": explicit negatives are values.
+ */
+import {
+  BLEEDING, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, CODED_SERIES, ENERGY, FLOW_VALUE, INTERVAL_CODE, INTERVAL_KIND, LEVELS, LEVEL_NAMES, LIMITS,
+  MED_STATUS, MEDICATION_INDEX, MOOD, MUCUS, OVULATION_TEST, PILL_LOG, PROCEDURE, PROCEDURE_CODE, R4_VITAL_SIGN_CODES,
+  RESERVED_SERIES_CODES, SEX, SYMPTOM_INDEX, TEST_RESULT, compareAnyConcept, compareMedication, compareSymptom, conceptProblem,
+  labelProblem, OBS, conceptKey, parseConcept, WELL_KNOWN_SYSTEMS, type CodedSeries, type ConceptKey,
+} from "./vocab.ts";
+
+export * from "./vocab.ts";
+
+/* ------------------------------------------------------------------ */
+/* Limits                                                              */
+/* ------------------------------------------------------------------ */
+
+/** 13 calendar months starting on any day span at most 397 days; 400 leaves a small margin. */
+export const MAX_DAYS = 400;
+export const MIN_START = "2000-01-01";
+export const MAX_START = "2099-12-31";
+/** Cheap precheck on Bundle size; toBundle also refuses output over the codec ABI's 4 MiB. */
+export const MAX_FACTS = 20000;
+export const SLEEP_MAX_MIN = 1440;
+/** BBT bounds in hundredths: a generous physiological range for a waking reading. */
+export const BBT_RANGE: Record<Bbt["unit"], [number, number]> = { Cel: [3400, 4200], "[degF]": [9300, 10760] };
+
+/* ------------------------------------------------------------------ */
+/* Types                                                               */
+/* ------------------------------------------------------------------ */
+
+export type Bleeding = (typeof BLEEDING)[number];
+export type Mucus = (typeof MUCUS)[number];
+export type OvulationTest = (typeof OVULATION_TEST)[number];
+export type TestResult = (typeof TEST_RESULT)[number];
+export type Sex = (typeof SEX)[number];
+export type Mood = (typeof MOOD)[number];
+export type Energy = (typeof ENERGY)[number];
+export type PillLog = (typeof PILL_LOG)[number];
+export type MedStatus = (typeof MED_STATUS)[number];
+export type IntervalKind = (typeof INTERVAL_KIND)[number];
+export type ProcedureKind = (typeof PROCEDURE)[number];
+export type { ConceptKey };
+
+/** A built-in level name, or any concept key as an escape value. */
+export type Coded<T extends string> = T | ConceptKey;
+
+export interface Bbt {
+  unit: "Cel" | "[degF]";
+  /** Optional single local time "HH:MM" shared by every reading, with its UTC offset "±HH:MM". Both or neither. */
+  time: string | null;
+  offset: string | null;
+  /** Per day, hundredths of a degree in `unit` (3652 = 36.52), or null. */
+  values: (number | null)[];
+}
+export interface MedEntry { code: ConceptKey; status: MedStatus }
+export type Interval =
+  | { kind: IntervalKind; start: number; end: number }
+  | { code: ConceptKey; value: ConceptKey; start: number; end: number };
+export type Procedure = { kind: ProcedureKind; day: number } | { code: ConceptKey; day: number };
+
+/**
+ * A custom per-day series: an Observation code and one of three value shapes.
+ *   boolean  — valueBoolean; true / explicit false / null (also "events": true only)
+ *   coded    — valueCodeableConcept; 0..64 concepts per day, one fact each (categorical,
+ *              ordinal or multi-select alike; level order is not carried, see MODEL.md)
+ *   quantity — valueQuantity; integer v means v × 10^-scale `unit` (UCUM)
+ */
+export type CustomSeries =
+  | { code: ConceptKey; shape: "boolean"; values: (boolean | null)[] }
+  | { code: ConceptKey; shape: "coded"; values: ConceptKey[][] }
+  | { code: ConceptKey; shape: "quantity"; unit: string; scale: number; values: (number | null)[] };
+
+/**
+ * Optional identity: deliberately small. Absent (null) means the card carries no
+ * identity and the Bundle's Patient is the minimal {"resourceType":"Patient","id":"0"}.
+ */
+export interface PatientInfo {
+  /** Family name, 1–64 characters. */
+  family?: string;
+  /** Given names, at most 3, each 1–64 characters. */
+  given?: string[];
+  /** FHIR date: YYYY, YYYY-MM or YYYY-MM-DD, from 1900 to the window start. */
+  birthDate?: string;
+}
+
+export interface CycleYear {
+  /** Optional patient identity (name, birth date); null = none. */
+  patient: PatientInfo | null;
+  start: string;
+  days: number;
+  bleeding: (Bleeding | null)[];
+  /** 0..10 integer (0 = explicit "no pain"). */
+  pain: (number | null)[];
+  /** Per day, the symptom concepts present (presence only). */
+  symptoms: ConceptKey[][];
+  bbt: Bbt | null;
+  mucus: (Coded<Mucus> | null)[];
+  ovulationTest: (Coded<OvulationTest> | null)[];
+  progesteroneTest: (Coded<TestResult> | null)[];
+  pregnancyTest: (Coded<TestResult> | null)[];
+  sex: (Coded<Sex> | null)[];
+  mood: (Coded<Mood> | null)[];
+  energy: (Coded<Energy> | null)[];
+  /** Minutes of sleep ending on this day (the wake day), integer 0..1440. */
+  sleep: (number | null)[];
+  /** Contraceptive pill log; the pill itself is named by the contraception interval covering the day. */
+  pill: (PillLog | null)[];
+  medications: MedEntry[][];
+  intervals: Interval[];
+  procedures: Procedure[];
+  custom: CustomSeries[];
+  /** Display labels for concepts outside the built-in vocabularies (keys in canonical order). */
+  labels: Record<ConceptKey, string>;
+}
+
+/* ------------------------------------------------------------------ */
+/* Dates                                                               */
+/* ------------------------------------------------------------------ */
+
+const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+export function isDate(s: string): boolean {
+  const m = DATE_RE.exec(s);
+  if (!m) return false;
+  return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toISOString().slice(0, 10) === s;
+}
+export function addDays(date: string, n: number): string {
+  const d = new Date(date + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+export function dayDiff(a: string, b: string): number {
+  return Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86400000);
+}
+
+/* ------------------------------------------------------------------ */
+/* Built-in concept bookkeeping                                        */
+/* ------------------------------------------------------------------ */
+
+/** Concepts that are part of a built-in vocabulary; they never carry a label. */
+export const BUILTIN_CONCEPTS: Set<ConceptKey> = new Set([
+  ...BUILTIN_SYMPTOMS.map((e) => e.id), ...BUILTIN_MEDICATIONS.map((e) => e.id),
+  ...Object.values(LEVELS).flat(), ...Object.values(FLOW_VALUE),
+  ...Object.values(INTERVAL_CODE).flatMap((x) => [x.code, x.value]),
+  ...Object.values(PROCEDURE_CODE),
+  ...RESERVED_SERIES_CODES,
+]);
+
+const levelOf = (series: CodedSeries, v: string): string => {
+  const i = (LEVELS[series] as readonly string[]).indexOf(v);
+  return i >= 0 ? LEVEL_NAMES[series][i] : v;
+};
+const isLevelName = (series: CodedSeries, v: string) => (LEVEL_NAMES[series] as readonly string[]).includes(v);
+const intervalKindOf = (code: string, value: string) => INTERVAL_KIND.find((k) => INTERVAL_CODE[k].code === code && INTERVAL_CODE[k].value === value);
+const procedureKindOf = (code: string) => PROCEDURE.find((k) => PROCEDURE_CODE[k] === code);
+/** SNOMED CT written as "http://snomed.info/sct|<id>" becomes the bare id. */
+const canonKey = (key: string) => (typeof key === "string" && key.startsWith("http://snomed.info/sct|") ? conceptKey("http://snomed.info/sct", key.slice(23)) : key);
+
+/** All label-eligible concepts the model mentions (escape values, custom codes and values). */
+export function mentionedEscapes(m: CycleYear): Set<ConceptKey> {
+  const out = new Set<ConceptKey>();
+  const add = (k: ConceptKey) => { if (!BUILTIN_CONCEPTS.has(k)) out.add(k); };
+  m.symptoms.flat().forEach(add);
+  m.medications.flat().forEach((e) => add(e.code));
+  for (const s of CODED_SERIES) for (const v of m[s]) if (v != null && !isLevelName(s, v)) add(v);
+  for (const iv of m.intervals) if ("code" in iv) { add(iv.code); add(iv.value); }
+  for (const p of m.procedures) if ("code" in p) add(p.code);
+  for (const c of m.custom) { add(c.code); if (c.shape === "coded") c.values.flat().forEach(add); }
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* Construction and normalization                                      */
+/* ------------------------------------------------------------------ */
+
+export function emptyModel(start: string, days: number): CycleYear {
+  const nul = () => Array.from({ length: days }, () => null);
+  const sets = () => Array.from({ length: days }, () => []);
+  return {
+    patient: null, start, days,
+    bleeding: nul(), pain: nul(), symptoms: sets(), bbt: null,
+    mucus: nul(), ovulationTest: nul(), progesteroneTest: nul(), pregnancyTest: nul(), sex: nul(), mood: nul(), energy: nul(),
+    sleep: nul(), pill: nul(), medications: sets(), intervals: [], procedures: [], custom: [], labels: {},
+  };
+}
+
+/**
+ * Canonical form. Assumes validate() reports no errors. Fills series to `days`;
+ * writes escape values that equal a built-in level as the level name, built-in
+ * interval/procedure concepts as their kind, SNOMED CT keys bare; sorts sets
+ * (built-in table order, then SNOMED ids numerically, then code-point order),
+ * intervals (start, kind, code, value, end), procedures (day, kind, code),
+ * custom series (by code); drops empty custom series and unused labels; reduces
+ * each quantity series to its smallest exact scale; bbt is null when empty.
+ */
+export function normalize(m: CycleYear): CycleYear {
+  const n = m.days;
+  const noNegZero = (v: any) => (v === 0 ? 0 : v); // -0 → 0
+  const series = <T>(a: (T | null | undefined)[] | undefined, f: (v: T) => T = (v) => v): (T | null)[] =>
+    Array.from({ length: n }, (_, i) => (a?.[i] == null ? null : noNegZero(f(a[i] as T))));
+  const sets = <T>(a: T[][] | undefined, cmp: (x: T, y: T) => number, f: (v: T) => T = (v) => v): T[][] =>
+    Array.from({ length: n }, (_, i) => (a?.[i] ?? []).map(f).sort(cmp));
+  const out = emptyModel(m.start, n);
+  const p = m.patient;
+  if (p && (p.family || p.given?.length || p.birthDate)) {
+    out.patient = {
+      ...(p.family ? { family: p.family } : {}),
+      ...(p.given?.length ? { given: [...p.given] } : {}),
+      ...(p.birthDate ? { birthDate: p.birthDate } : {}),
+    };
+  }
+  out.bleeding = series(m.bleeding);
+  out.pain = series(m.pain);
+  out.symptoms = sets(m.symptoms, compareSymptom, canonKey);
+  if (m.bbt && m.bbt.values.some((v) => v != null)) out.bbt = { unit: m.bbt.unit, time: m.bbt.time ?? null, offset: m.bbt.offset ?? null, values: series(m.bbt.values) };
+  for (const s of CODED_SERIES) (out as any)[s] = series((m as any)[s], (v: string) => levelOf(s, canonKey(v)));
+  out.sleep = series(m.sleep);
+  out.pill = series(m.pill);
+  out.medications = sets(m.medications, (a, b) => compareMedication(a.code, b.code), (e) => ({ code: canonKey(e.code), status: e.status }));
+
+  const kIdx = (x: Interval) => ("kind" in x ? INTERVAL_KIND.indexOf(x.kind) : INTERVAL_KIND.length);
+  out.intervals = (m.intervals ?? []).map((x): Interval => {
+    if ("kind" in x) return { kind: x.kind, start: x.start, end: x.end };
+    const code = canonKey(x.code), value = canonKey(x.value), kind = intervalKindOf(code, value);
+    return kind ? { kind, start: x.start, end: x.end } : { code, value, start: x.start, end: x.end };
+  }).sort((a, b) => a.start - b.start || kIdx(a) - kIdx(b)
+    || ("code" in a && "code" in b ? compareAnyConcept(a.code, b.code) || compareAnyConcept(a.value, b.value) : 0) || a.end - b.end);
+  const pIdx = (x: Procedure) => ("kind" in x ? PROCEDURE.indexOf(x.kind) : PROCEDURE.length);
+  out.procedures = (m.procedures ?? []).map((x): Procedure => {
+    if ("kind" in x) return { kind: x.kind, day: x.day };
+    const code = canonKey(x.code), kind = procedureKindOf(code);
+    return kind ? { kind, day: x.day } : { code, day: x.day };
+  }).sort((a, b) => a.day - b.day || pIdx(a) - pIdx(b) || ("code" in a && "code" in b ? compareAnyConcept(a.code, b.code) : 0));
+
+  out.custom = (m.custom ?? []).map((c): CustomSeries | null => {
+    const code = canonKey(c.code);
+    if (c.shape === "boolean") { const v = series(c.values); return v.some((x) => x != null) ? { code, shape: "boolean", values: v } : null; }
+    if (c.shape === "coded") { const v = sets(c.values, compareAnyConcept, canonKey); return v.some((x) => x.length) ? { code, shape: "coded", values: v } : null; }
+    let v = series(c.values), scale = c.scale;
+    if (!v.some((x) => x != null)) return null;
+    while (scale > 0 && v.every((x) => x == null || x % 10 === 0)) { v = v.map((x) => (x == null ? null : x / 10)); scale--; }
+    return { code, shape: "quantity", unit: c.unit, scale, values: v };
+  }).filter((c): c is CustomSeries => c != null).sort((a, b) => compareAnyConcept(a.code, b.code));
+
+  const used = mentionedEscapes(out);
+  const labels: Record<string, string> = {};
+  for (const key of Object.keys(m.labels ?? {}).map(canonKey).filter((x) => used.has(x)).sort(compareAnyConcept)) {
+    labels[key] = (m.labels as any)[key] ?? (m.labels as any)[`http://snomed.info/sct|${key}`];
+  }
+  out.labels = labels;
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* Validation                                                          */
+/* ------------------------------------------------------------------ */
+
+export interface Problem { level: "error" | "warning"; path: string; message: string; day?: number; date?: string }
+
+const isInt = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v);
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const OFFSET_RE = /^[+-](0\d|1[0-4]):(00|15|30|45)$/;
+const UNIT_RE = /^[\x21-\x7e]+$/;
+
+/**
+ * Every problem that makes the model unrepresentable (errors) or non-conformant
+ * (warnings), with the field path, and for per-day data the day and date.
+ */
+export function validate(m: CycleYear): Problem[] {
+  const out: Problem[] = [];
+  let startOk = true;
+  const dateOf = (d: number) => (startOk ? addDays(m.start, d) : undefined);
+  const err = (path: string, message: string, day?: number) =>
+    out.push({ level: "error", path, message: day == null ? message : `${message} (day ${day}, ${dateOf(day) ?? "?"})`, ...(day == null ? {} : { day, date: dateOf(day) }) });
+  const warn = (path: string, message: string) => out.push({ level: "warning", path, message });
+
+  if (typeof m?.start !== "string" || !isDate(m.start)) { err("start", `"${m?.start}" is not a calendar date YYYY-MM-DD`); startOk = false; }
+  else if (m.start < MIN_START || m.start > MAX_START) { err("start", `${m.start} is outside ${MIN_START}..${MAX_START}`); startOk = false; }
+  if (!isInt(m?.days) || m.days < 1 || m.days > MAX_DAYS) { err("days", `${m?.days} is not an integer in 1..${MAX_DAYS}`); return out; }
+  const n = m.days;
+
+  if (m.patient != null) {
+    const p = m.patient as any;
+    if (typeof p !== "object" || Array.isArray(p)) err("patient", "must be an object {family?, given?, birthDate?} or null");
+    else {
+      for (const k of Object.keys(p)) if (!["family", "given", "birthDate"].includes(k)) err(`patient.${k}`, "is not carried; the card holds only family, given names and birth date");
+      const nameOk = (v: unknown, path: string) => {
+        const pl = labelProblem(v);
+        if (pl) err(path, `name ${pl.replace("label", "name")}`);
+        else if ([...(v as string)].length > LIMITS.patientNameMaxChars) err(path, `has ${[...(v as string)].length} characters (limit ${LIMITS.patientNameMaxChars})`);
+      };
+      if (p.family != null) nameOk(p.family, "patient.family");
+      if (p.given != null) {
+        if (!Array.isArray(p.given)) err("patient.given", "must be an array of names");
+        else {
+          if (p.given.length > LIMITS.patientGivenMax) err("patient.given", `has ${p.given.length} names (limit ${LIMITS.patientGivenMax})`);
+          p.given.forEach((g: unknown, i: number) => nameOk(g, `patient.given[${i}]`));
+        }
+      }
+      if (p.birthDate != null) {
+        const ok = typeof p.birthDate === "string" && (/^\d{4}$/.test(p.birthDate) || (/^\d{4}-\d{2}$/.test(p.birthDate) && isDate(p.birthDate + "-01")) || isDate(p.birthDate));
+        if (!ok) err("patient.birthDate", `${JSON.stringify(p.birthDate)} is not a FHIR date (YYYY, YYYY-MM or YYYY-MM-DD)`);
+        else if (p.birthDate < "1900" || (startOk && p.birthDate > m.start)) err("patient.birthDate", `${p.birthDate} is not between 1900 and the window start`);
+      }
+    }
+  }
+
+  const arr = (name: string, a: unknown, perDay = true): any[] | null => {
+    if (a == null) return null;
+    if (!Array.isArray(a)) { err(name, "must be an array"); return null; }
+    if (perDay && a.length > n) err(name, `has ${a.length} entries for a ${n}-day window`);
+    return a;
+  };
+  const checkSeries = (name: string, a: unknown, ok: (v: any) => string | null) =>
+    arr(name, a)?.forEach((v, i) => { if (v != null) { const p = ok(v); if (p) err(`${name}[${i}]`, p, i); } });
+  const enumOk = (vals: readonly string[]) => (v: any) => (vals.includes(v) ? null : `${JSON.stringify(v)} is not one of ${vals.join(", ")}`);
+  const codedOk = (series: CodedSeries) => (v: any) => {
+    if (typeof v !== "string") return `${JSON.stringify(v)} must be a level name or a concept key`;
+    if (isLevelName(series, v)) return null;
+    const p = conceptProblem(v);
+    return p ? `${JSON.stringify(v)} is neither a level (${LEVEL_NAMES[series].join(", ")}) nor a valid concept key: ${p}` : null;
+  };
+
+  checkSeries("bleeding", m.bleeding, enumOk(BLEEDING));
+  checkSeries("pain", m.pain, (v) => (isInt(v) && v >= 0 && v <= 10 ? null : `${JSON.stringify(v)} is not an integer 0..10 (LOINC 72514-3 is a 0-10 scale; use a custom quantity series for other scales)`));
+  for (const s of CODED_SERIES) checkSeries(s, (m as any)[s], codedOk(s));
+  checkSeries("sleep", m.sleep, (v) => (isInt(v) && v >= 0 && v <= SLEEP_MAX_MIN ? null : `${JSON.stringify(v)} is not an integer number of minutes 0..${SLEEP_MAX_MIN}`));
+  checkSeries("pill", m.pill, enumOk(PILL_LOG));
+
+  const checkSets = (name: string, a: unknown, check: (v: any) => string | null, key: (v: any) => string) =>
+    arr(name, a)?.forEach((day, i) => {
+      if (day == null) return;
+      if (!Array.isArray(day)) return err(`${name}[${i}]`, "must be an array", i);
+      if (day.length > LIMITS.maxPerDaySet) err(`${name}[${i}]`, `has ${day.length} entries (limit ${LIMITS.maxPerDaySet} per day)`, i);
+      const seen = new Set<string>();
+      day.forEach((v: any, j: number) => {
+        const p = check(v);
+        if (p) return err(`${name}[${i}][${j}]`, p, i);
+        const kk = canonKey(key(v));
+        if (seen.has(kk)) err(`${name}[${i}][${j}]`, `duplicate ${kk} on one day`, i);
+        seen.add(kk);
+      });
+    });
+  const conceptOk = (v: any) => { const p = conceptProblem(canonKey(v)); return p ? `${JSON.stringify(v)}: ${p}` : null; };
+  checkSets("symptoms", m.symptoms, conceptOk, (v) => v);
+  checkSets("medications", m.medications, (v) =>
+    !v || typeof v !== "object" ? "must be {code, status}" : !MED_STATUS.includes(v.status) ? `status ${JSON.stringify(v.status)} is not ${MED_STATUS.join(" or ")}` : conceptOk(v.code), (v) => v.code);
+
+  if (m.bbt != null) {
+    const b = m.bbt;
+    if (b.unit !== "Cel" && b.unit !== "[degF]") err("bbt.unit", `${JSON.stringify(b.unit)} is not Cel or [degF] (another temperature series can be a custom quantity series)`);
+    if ((b.time == null) !== (b.offset == null)) err("bbt.time", "time and offset must both be present or both absent");
+    if (b.time != null && !TIME_RE.test(b.time)) err("bbt.time", `${JSON.stringify(b.time)} is not HH:MM`);
+    if (b.offset != null && (!OFFSET_RE.test(b.offset) || b.offset === "-00:00")) err("bbt.offset", `${JSON.stringify(b.offset)} is not ±HH:MM (hours ≤ 14, minutes 00/15/30/45, not -00:00)`);
+    const r = BBT_RANGE[b.unit] ?? [0, 0];
+    checkSeries("bbt.values", b.values, (v) => (isInt(v) && v >= r[0] && v <= r[1] ? null : `${JSON.stringify(v)} is not an integer number of hundredths in ${r[0]}..${r[1]}`));
+  }
+
+  // intervals and procedures
+  const intervals = arr("intervals", m.intervals, false) ?? [];
+  if (intervals.length > LIMITS.maxIntervals) err("intervals", `has ${intervals.length} intervals (limit ${LIMITS.maxIntervals})`);
+  const ivKey = (x: any) => ("kind" in x ? `${INTERVAL_CODE[x.kind as IntervalKind]?.code}|${INTERVAL_CODE[x.kind as IntervalKind]?.value}` : `${canonKey(x.code)}|${canonKey(x.value)}`);
+  intervals.forEach((x: any, i: number) => {
+    const p = `intervals[${i}]`;
+    if (x && "kind" in x) { if (!INTERVAL_KIND.includes(x.kind)) err(p, `kind ${JSON.stringify(x.kind)} is not one of ${INTERVAL_KIND.join(", ")} (use {code, value} for others)`); }
+    else if (x && "code" in x) {
+      const c = canonKey(x.code);
+      const pc = conceptProblem(c), pv = conceptProblem(canonKey(x.value));
+      if (pc) err(`${p}.code`, pc); if (pv) err(`${p}.value`, pv);
+      if (RESERVED_SERIES_CODES.has(c) && ![OBS.contraception, OBS.pregnancy, OBS.lactation].some((o) => conceptKey(o.system, o.code) === c))
+        err(`${p}.code`, `${c} is a built-in per-day series code and cannot be an interval code`);
+      if (R4_VITAL_SIGN_CODES.has(c)) err(`${p}.code`, `${c} is an R4 vital-sign code, which requires a subject and category this card does not emit`);
+    } else err(p, "must be {kind, start, end} or {code, value, start, end}");
+    if (!isInt(x?.start) || !isInt(x?.end) || x.start < 0 || x.end >= n || x.start > x.end) err(p, `start ${x?.start} / end ${x?.end} must be integers with 0 ≤ start ≤ end ≤ ${n - 1}`);
+  });
+  for (let i = 0; i < intervals.length; i++) for (let j = i + 1; j < intervals.length; j++) {
+    const a = intervals[i], b = intervals[j];
+    if (a && b && ivKey(a) === ivKey(b) && a.start <= b.end && b.start <= a.end) err(`intervals[${j}]`, `overlaps intervals[${i}] with the same code and value`);
+  }
+  const procedures = arr("procedures", m.procedures, false) ?? [];
+  if (procedures.length > LIMITS.maxProcedures) err("procedures", `has ${procedures.length} procedures (limit ${LIMITS.maxProcedures})`);
+  const seenP = new Set<string>();
+  procedures.forEach((x: any, i: number) => {
+    const p = `procedures[${i}]`;
+    let key = "";
+    if (x && "kind" in x) { if (!PROCEDURE.includes(x.kind)) err(p, `kind ${JSON.stringify(x.kind)} is not one of ${PROCEDURE.join(", ")} (use {code} for others)`); key = PROCEDURE_CODE[x.kind as ProcedureKind]; }
+    else if (x && "code" in x) { const pc = conceptProblem(canonKey(x.code)); if (pc) err(`${p}.code`, pc); key = canonKey(x.code); }
+    else err(p, "must be {kind, day} or {code, day}");
+    if (!isInt(x?.day) || x.day < 0 || x.day >= n) err(p, `day ${x?.day} is not an integer 0..${n - 1}`);
+    if (seenP.has(`${key}@${x?.day}`)) err(p, "the same procedure twice on one day", x?.day);
+    seenP.add(`${key}@${x?.day}`);
+  });
+
+  // custom series
+  const custom = arr("custom", m.custom, false) ?? [];
+  if (custom.length > LIMITS.maxCustomSeries) err("custom", `has ${custom.length} custom series (limit ${LIMITS.maxCustomSeries})`);
+  const seenC = new Set<string>();
+  custom.forEach((c: any, i: number) => {
+    const p = `custom[${i}]`;
+    const code = canonKey(c?.code);
+    const pc = conceptProblem(code);
+    if (pc) err(`${p}.code`, pc);
+    else if (RESERVED_SERIES_CODES.has(code)) err(`${p}.code`, `${code} is the code of a built-in series; put the values in that built-in (its coded values accept any concept as an escape)`);
+    else if (R4_VITAL_SIGN_CODES.has(code)) err(`${p}.code`, `${code} is an R4 vital-sign code; the R4 vital-signs profile would require a subject and category vital-signs, which custom series do not emit. Use another code.`);
+    if (seenC.has(code)) err(`${p}.code`, `another custom series already uses ${code}; one series per code`);
+    seenC.add(code);
+    if (c?.shape === "boolean") checkSeries(`${p}.values`, c.values, (v) => (typeof v === "boolean" ? null : `${JSON.stringify(v)} is not true, false or null`));
+    else if (c?.shape === "coded") checkSets(`${p}.values`, c.values, conceptOk, (v) => v);
+    else if (c?.shape === "quantity") {
+      if (typeof c.unit !== "string" || !UNIT_RE.test(c.unit) || c.unit.length > LIMITS.unitMaxChars) err(`${p}.unit`, `${JSON.stringify(c.unit)} is not a UCUM code (printable ASCII without spaces, ≤ ${LIMITS.unitMaxChars} characters)`);
+      if (!isInt(c.scale) || c.scale < 0 || c.scale > LIMITS.quantityMaxScale) err(`${p}.scale`, `${JSON.stringify(c.scale)} is not an integer 0..${LIMITS.quantityMaxScale}`);
+      checkSeries(`${p}.values`, c.values, (v) => (isInt(v) && Math.abs(v) <= LIMITS.quantityMaxAbs ? null : `${JSON.stringify(v)} is not an integer with |v| ≤ ${LIMITS.quantityMaxAbs}`));
+    } else err(`${p}.shape`, `${JSON.stringify(c?.shape)} is not boolean, coded or quantity`);
+  });
+
+  // labels
+  const labels = m.labels ?? {};
+  if (typeof labels !== "object" || Array.isArray(labels)) err("labels", "must be an object");
+  else {
+    const keys = Object.keys(labels);
+    if (keys.length > LIMITS.maxLabels) err("labels", `has ${keys.length} labels (limit ${LIMITS.maxLabels})`);
+    for (const key of keys) {
+      const pk = conceptProblem(canonKey(key));
+      if (pk) { err(`labels[${JSON.stringify(key)}]`, pk); continue; }
+      if (BUILTIN_CONCEPTS.has(canonKey(key))) err(`labels[${JSON.stringify(key)}]`, `${key} is a built-in concept; built-ins carry no label`);
+      else if (WELL_KNOWN_SYSTEMS.includes(parseConcept(canonKey(key)).system))
+        err(`labels[${JSON.stringify(key)}]`, `${key} is in a well-known terminology; receivers look its display up, and a label that is not one of its official displays fails validation ("Wrong Display Name"). Labels are for concepts in other code systems.`);
+      const pl = labelProblem((labels as any)[key]);
+      if (pl) err(`labels[${JSON.stringify(key)}]`, `label ${pl}`);
+    }
+  }
+
+  if (out.every((p) => p.level !== "error")) {
+    const facts = countFacts(m);
+    if (facts > MAX_FACTS) err("", `the model has ${facts} facts (limit ${MAX_FACTS}); the Bundle would exceed the codec output limit`);
+    if (!(m.bleeding ?? []).some((v) => v != null)) warn("bleeding", "no bleeding fact: the Bundle will not satisfy the guide's ptmvp-bundle-bleeding-core invariant");
+    const mentioned = Object.keys(labels).length ? mentionedEscapes(normalize(m)) : new Set<string>();
+    const unused = Object.keys(labels).filter((k) => !mentioned.has(canonKey(k)));
+    if (unused.length) warn("labels", `labels for concepts that appear nowhere are dropped: ${unused.slice(0, 5).join(", ")}${unused.length > 5 ? "…" : ""}`);
+  }
+  return out;
+}
+
+export const errors = (m: CycleYear) => validate(m).filter((p) => p.level === "error");
+
+/** Number of facts (Bundle entries minus the window). */
+export function countFacts(m: CycleYear): number {
+  const nn = (a?: any[]) => (a ?? []).filter((v) => v != null).length;
+  let c = 0;
+  for (const b of m.bleeding ?? []) if (b != null) c += b === "no-bleeding" || b === "bleeding" ? 1 : 2;
+  c += nn(m.pain) + (m.symptoms ?? []).flat().length + nn(m.bbt?.values) + nn(m.sleep) + nn(m.pill);
+  for (const s of CODED_SERIES) c += nn((m as any)[s]);
+  c += (m.medications ?? []).flat().length + (m.intervals ?? []).length + (m.procedures ?? []).length;
+  for (const s of m.custom ?? []) c += s.shape === "coded" ? (s.values as any[][]).flat().length : nn(s.values as any[]);
+  return c;
+}

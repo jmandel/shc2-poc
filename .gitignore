@@ -3,3 +3,4 @@ node_modules/
 target/
 viewer/dist/
 site/dist/
+viewer/src/generated/

@@ -1,0 +1,50 @@
+/** make-codesystem.ts — writes CodeSystem-cycle-year.json.  Usage: bun make-codesystem.ts CodeSystem-cycle-year.json */
+import { CYCLE_YEAR_CS } from "./vocab.ts";
+const C = (code: string, display: string, definition: string) => ({ code, display, definition });
+const concepts = [
+  C("tracking-window", "Shared tracking window", "The first and last calendar day (Observation.effectivePeriod) of the date range whose tracking facts this Bundle carries. Within the window, a day or category with no fact means not recorded, never an implied negative. The Observation has no value."),
+  C("cervical-mucus", "Cervical mucus quality (self-observed)", "The person's own observation of cervical mucus (vulvar sensation and appearance) on a day, as charted in fertility-awareness and cycle-tracking apps. Values are the mucus-* codes of this system, or any other coded concept the source used."),
+  C("mucus-dry", "Dry", "No cervical mucus seen or felt (Apple HealthKit cervicalMucusQuality dry)."),
+  C("mucus-sticky", "Sticky", "Sticky, tacky or pasty mucus that breaks easily."),
+  C("mucus-creamy", "Creamy", "Creamy, lotion-like mucus."),
+  C("mucus-watery", "Watery", "Clear, wet, watery mucus."),
+  C("mucus-egg-white", "Egg white", "Clear, slippery, stretchy mucus resembling raw egg white; the most fertile-type mucus."),
+  C("ovulation-test", "Home urine ovulation test result", "Result of a home urine test for the luteinizing hormone (LH) surge, optionally combined with an estrogen-metabolite (estrone-3-glucuronide) channel as in 'advanced' digital tests. Values: SNOMED CT 260385009 Negative, 10828004 Positive (LH surge detected), 82334004 Indeterminate, or estrogen-surge from this system, or any other coded concept the source used."),
+  C("estrogen-surge", "Estrogen rise detected, no LH surge", "A combined LH/estrogen home test reported rising estrogen (often shown as 'high fertility') without an LH surge (Apple HealthKit ovulationTestResult estrogenSurge)."),
+  C("pdg-test", "Home urine progesterone metabolite (PdG) test result", "Result of a qualitative home urine test for pregnanediol-3-glucuronide above the device threshold, used to confirm ovulation (Apple HealthKit progesteroneTestResult). Values: SNOMED CT 260385009 Negative, 10828004 Positive, 82334004 Indeterminate."),
+  C("no-sexual-intercourse", "No sexual intercourse (explicitly recorded)", "The person explicitly recorded that no sexual intercourse took place on the day. Used as a value of SNOMED CT 364316005 Sexual intercourse observable."),
+  C("contraceptive-pill-taken", "Contraceptive pill taken (self-reported)", "Whether the person took their scheduled oral contraceptive pill on the day: valueBoolean true = taken, false = explicitly recorded as missed (equivalent to SNOMED CT 315604002 Missed contraceptive pill (situation)). Absence of the fact means not recorded. The kind of pill is given by the contraception-method Observation (LOINC 8659-5) covering the day. SNOMED CT has a concept for the missed case only, none for 'pill taken'."),
+  C("mood-valence", "Self-rated mood valence (7-point)", "The person's rating of how they felt on a day on a 7-point valence scale from very unpleasant to very pleasant (Apple HealthKit HKStateOfMind valence classification). Values are the valence-* codes of this system, or the levels of another mood scale as coded concepts."),
+  C("valence-very-unpleasant", "Very unpleasant", "Valence 1 of 7."),
+  C("valence-unpleasant", "Unpleasant", "Valence 2 of 7."),
+  C("valence-slightly-unpleasant", "Slightly unpleasant", "Valence 3 of 7."),
+  C("valence-neutral", "Neutral", "Valence 4 of 7."),
+  C("valence-slightly-pleasant", "Slightly pleasant", "Valence 5 of 7."),
+  C("valence-pleasant", "Pleasant", "Valence 6 of 7."),
+  C("valence-very-pleasant", "Very pleasant", "Valence 7 of 7."),
+  C("energy-level", "Self-rated energy level (4-point)", "The person's rating of their energy on a day on a 4-level ordinal scale (Clue: exhausted, low energy, high energy, energized). Values are the energy-* codes of this system, or the levels of another energy scale as coded concepts."),
+  C("energy-exhausted", "Exhausted", "Energy level 1 of 4."),
+  C("energy-low", "Low energy", "Energy level 2 of 4."),
+  C("energy-high", "High energy", "Energy level 3 of 4."),
+  C("energy-energized", "Energized", "Energy level 4 of 4."),
+  C("hot-flash", "Hot flash", "A sudden feeling of heat, typically over the face, neck and chest, often with flushing and sweating, recorded as a symptom without asserting its cause. SNOMED CT International has only cause-specific concepts (198436008 Menopausal flushing, 427368007 Climacteric flushing, 143661000119109 Non-menopausal hot flash, 439407002 Hot flash caused by medication)."),
+];
+const cs = {
+  resourceType: "CodeSystem",
+  id: "cycle-year",
+  url: CYCLE_YEAR_CS,
+  version: "0.1.0",
+  name: "CycleYearProposedConcepts",
+  title: "Cycle-year dense-card codec: proposed concepts",
+  status: "draft",
+  experimental: true,
+  date: "2026-12-03",
+  publisher: "dense-qr cycle-year experiment",
+  description: "Proposed concepts for the cycle-year dense-card codec (SMART Health Cards dense QR experiment), used where no exact LOINC or SNOMED CT concept was found (checked on tx.fhir.org, LOINC 2.83, SNOMED CT International 20260701). Each code is a candidate for submission to LOINC/SNOMED CT or for adoption by the Period Tracking guide's CodeSystem. Not for production use.",
+  caseSensitive: true,
+  content: "complete",
+  count: concepts.length,
+  concept: concepts,
+};
+await Bun.write(Bun.argv[2], JSON.stringify(cs, null, 2) + "\n");
+console.log(concepts.length);

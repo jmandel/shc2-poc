@@ -1,0 +1,2013 @@
+{
+ "checkedAt": "2026-12-03",
+ "server": "https://tx.fhir.org/r4",
+ "rows": [
+  {
+   "system": "http://loinc.org",
+   "code": "72514-3",
+   "uses": [
+    "Observation.code (pain)",
+    "sample power-tracker",
+    "sample copper-iud",
+    "sample pcos",
+    "sample perimenopause",
+    "sample combined-pill",
+    "sample wellness-diary"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=72514-3",
+   "ok": true,
+   "display": "Pain severity - 0-10 verbal numeric rating [Score] - Reported",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL2335-9"
+   ],
+   "parents": [
+    "LP248771-0 Clinical terms not yet categorized"
+   ]
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "8310-5",
+   "uses": [
+    "Observation.code (bbt)",
+    "sample power-tracker",
+    "sample copper-iud",
+    "sample pcos"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=8310-5",
+   "ok": true,
+   "display": "Body temperature",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "LP416017-4 Body temperature | Patient | General body temperature"
+   ]
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "2106-3",
+   "uses": [
+    "Observation.code (pregnancyTest)",
+    "sample power-tracker",
+    "sample pcos"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=2106-3",
+   "ok": true,
+   "display": "Choriogonadotropin [Presence] in Urine",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "LP381422-7 Choriogonadotropin | Urine | Chemistry - non-challenge"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "364316005",
+   "uses": [
+    "Observation.code (sex)",
+    "sample power-tracker",
+    "sample copper-iud",
+    "sample pcos",
+    "sample combined-pill",
+    "sample own-vocabulary"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=364316005",
+   "ok": true,
+   "display": "Sexual intercourse observable",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "364315009 Sexual function observable"
+   ]
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "93832-4",
+   "uses": [
+    "Observation.code (sleep)",
+    "sample power-tracker",
+    "sample perimenopause",
+    "sample own-vocabulary",
+    "sample wellness-diary"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=93832-4",
+   "ok": true,
+   "display": "Sleep duration",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "LP248771-0 Clinical terms not yet categorized"
+   ]
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "8659-5",
+   "uses": [
+    "Observation.code (contraception)",
+    "sample power-tracker",
+    "sample copper-iud",
+    "sample combined-pill",
+    "sample near-empty",
+    "sample own-vocabulary"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=8659-5",
+   "ok": true,
+   "display": "Birth control method - Reported",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL353-4"
+   ],
+   "parents": [
+    "LP248771-0 Clinical terms not yet categorized"
+   ]
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "82810-3",
+   "uses": [
+    "Observation.code (pregnancy)",
+    "sample power-tracker"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=82810-3",
+   "ok": true,
+   "display": "Pregnancy status",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL4129-4"
+   ],
+   "parents": [
+    "LP248771-0 Clinical terms not yet categorized"
+   ]
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "63895-7",
+   "uses": [
+    "Observation.code (lactation)",
+    "sample near-empty"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=63895-7",
+   "ok": true,
+   "display": "Breastfeeding status",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL5057-6"
+   ],
+   "parents": [
+    "LP248771-0 Clinical terms not yet categorized"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "260385009",
+   "uses": [
+    "ovulationTest value",
+    "progesteroneTest value",
+    "pregnancyTest value",
+    "sample power-tracker",
+    "sample pcos"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=260385009",
+   "ok": true,
+   "display": "Negative",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "272519000 Absence findings"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "10828004",
+   "uses": [
+    "ovulationTest value",
+    "progesteroneTest value",
+    "pregnancyTest value",
+    "sample power-tracker",
+    "sample copper-iud",
+    "sample pcos"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=10828004",
+   "ok": true,
+   "display": "Positive",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "260411009 Presence findings",
+    "106234000 General adjectival modifier"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "82334004",
+   "uses": [
+    "ovulationTest value",
+    "progesteroneTest value",
+    "pregnancyTest value",
+    "sample pcos"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=82334004",
+   "ok": true,
+   "display": "Indeterminate",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "272520006 Degree findings",
+    "106234000 General adjectival modifier"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "63537005",
+   "uses": [
+    "sex value",
+    "sample power-tracker",
+    "sample pcos",
+    "sample combined-pill",
+    "sample own-vocabulary"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=63537005",
+   "ok": true,
+   "display": "Protected sexual intercourse",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "70256003 Sexual intercourse - finding"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "2314005",
+   "uses": [
+    "sex value",
+    "sample power-tracker",
+    "sample pcos",
+    "sample combined-pill"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=2314005",
+   "ok": true,
+   "display": "Unprotected sexual intercourse",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "70256003 Sexual intercourse - finding",
+    "365953001 Finding related to use of protection for sex"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "70256003",
+   "uses": [
+    "sex value",
+    "sample power-tracker",
+    "sample copper-iud"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=70256003",
+   "ok": true,
+   "display": "Sexual intercourse - finding",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "118202007 Finding of sexual function"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "431416001",
+   "uses": [
+    "symptom 0: Menstrual cramp",
+    "sample power-tracker",
+    "sample perimenopause",
+    "sample combined-pill",
+    "sample own-vocabulary"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=431416001",
+   "ok": true,
+   "display": "Menstrual cramp",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "55300003 Cramp",
+    "276319003 Finding of menstrual bleeding"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "161891005",
+   "uses": [
+    "symptom 1: Backache"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=161891005",
+   "ok": true,
+   "display": "Backache",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "414252009 Finding of back",
+    "301366005 Pain of truncal structure"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "25064002",
+   "uses": [
+    "symptom 2: Headache",
+    "sample power-tracker",
+    "sample copper-iud",
+    "sample combined-pill",
+    "sample own-vocabulary"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=25064002",
+   "ok": true,
+   "display": "Headache",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "406122000 Head finding",
+    "279001004 Pain finding at anatomical site"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "37796009",
+   "uses": [
+    "symptom 3: Migraine",
+    "sample wellness-diary"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=37796009",
+   "ok": true,
+   "display": "Migraine",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "128187005 Vascular headache"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "271681002",
+   "uses": [
+    "symptom 4: Stomach ache"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=271681002",
+   "ok": true,
+   "display": "Stomach ache",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "21522001 Abdominal pain"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "422587007",
+   "uses": [
+    "symptom 5: Nausea",
+    "sample power-tracker",
+    "sample combined-pill"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=422587007",
+   "ok": true,
+   "display": "Nausea",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "386618008 Gastrointestinal tract finding"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "55222007",
+   "uses": [
+    "symptom 6: Breast tenderness",
+    "sample power-tracker"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=55222007",
+   "ok": true,
+   "display": "Tenderness of breast",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "301402008 Tenderness of truncal structure",
+    "116339002 Breast finding"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "43548008",
+   "uses": [
+    "symptom 7: Ovulation pain",
+    "sample power-tracker"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=43548008",
+   "ok": true,
+   "display": "Mittelschmerz",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "106104001 Female reproductive finding",
+    "279028009 Ovarian pain"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "84229001",
+   "uses": [
+    "symptom 8: Fatigue",
+    "sample power-tracker",
+    "sample copper-iud",
+    "sample pcos"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=84229001",
+   "ok": true,
+   "display": "Fatigue",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "359752005 Energy and stamina finding",
+    "105721009 General problem AND/OR complaint"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "116289008",
+   "uses": [
+    "symptom 9: Abdominal bloating",
+    "sample power-tracker",
+    "sample copper-iud",
+    "sample own-vocabulary"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=116289008",
+   "ok": true,
+   "display": "Abdominal bloating",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "609624008 Finding of abdomen"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "366979004",
+   "uses": [
+    "symptom 10: Depressed mood",
+    "sample copper-iud",
+    "sample pcos"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=366979004",
+   "ok": true,
+   "display": "Depressed mood",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "106131003 Mood finding"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "55929007",
+   "uses": [
+    "symptom 11: Feeling irritable",
+    "sample power-tracker",
+    "sample copper-iud"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=55929007",
+   "ok": true,
+   "display": "Feeling irritable",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "106131003 Mood finding"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "73595000",
+   "uses": [
+    "symptom 12: Stress",
+    "sample power-tracker"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=73595000",
+   "ok": true,
+   "display": "Stress",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "36456004 Mental state finding"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "71315007",
+   "uses": [
+    "symptom 13: Dyspareunia",
+    "sample copper-iud"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=71315007",
+   "ok": true,
+   "display": "Dyspareunia",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "247420009 Sexual function painful",
+    "70256003 Sexual intercourse - finding"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "11381005",
+   "uses": [
+    "symptom 14: Acne",
+    "sample power-tracker",
+    "sample pcos"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=11381005",
+   "ok": true,
+   "display": "Acne",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "95324001 Skin lesion",
+    "897441009 Structural abnormality of skin appendage"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "30473006",
+   "uses": [
+    "symptom 15: Pain in pelvis"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=30473006",
+   "ok": true,
+   "display": "Pain in pelvis",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "301366005 Pain of truncal structure",
+    "609625009 Finding of pelvic region of trunk"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "279039007",
+   "uses": [
+    "symptom 16: Low back pain",
+    "sample power-tracker"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=279039007",
+   "ok": true,
+   "display": "Low back pain",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "161891005 Backache",
+    "822987005 Finding of abdominopelvic segment of trunk"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "53430007",
+   "uses": [
+    "symptom 17: Pain of breast"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=53430007",
+   "ok": true,
+   "display": "Pain of breast",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "290078008 Finding of sensation of breast",
+    "29857009 Chest pain"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "18963009",
+   "uses": [
+    "symptom 18: Mood swings",
+    "sample power-tracker",
+    "sample perimenopause"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=18963009",
+   "ok": true,
+   "display": "Mood swings",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "365118007 Stability of mood - finding"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "48694002",
+   "uses": [
+    "symptom 19: Anxiety",
+    "sample perimenopause"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=48694002",
+   "ok": true,
+   "display": "Anxiety",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "106126000 Emotional state finding"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "62315008",
+   "uses": [
+    "symptom 20: Diarrhea",
+    "sample power-tracker"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=62315008",
+   "ok": true,
+   "display": "Diarrhea",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "386617003 Digestive system finding"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "14760008",
+   "uses": [
+    "symptom 21: Constipation"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=14760008",
+   "ok": true,
+   "display": "Constipation",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "88111009 Altered bowel function"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "404640003",
+   "uses": [
+    "symptom 22: Dizziness"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=404640003",
+   "ok": true,
+   "display": "Dizziness",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "102957003 Neurological finding"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "248132003",
+   "uses": [
+    "symptom 23: Craving for food or drink",
+    "sample power-tracker"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=248132003",
+   "ok": true,
+   "display": "Craving for food or drink",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "289143000 Finding of food aversion and cravings"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "289532003",
+   "uses": [
+    "symptom 24: Passing clots vaginally",
+    "sample copper-iud",
+    "sample perimenopause"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=289532003",
+   "ok": true,
+   "display": "Passing clots vaginally",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "289530006 Vaginal bleeding"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "42984000",
+   "uses": [
+    "symptom 26: Night sweats",
+    "sample perimenopause"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=42984000",
+   "ok": true,
+   "display": "Night sweats",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "415690000 Sweating"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "193462001",
+   "uses": [
+    "symptom 27: Insomnia",
+    "sample perimenopause"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=193462001",
+   "ok": true,
+   "display": "Insomnia",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "44186003 Dyssomnia",
+    "194437008 Disorders of initiating and maintaining sleep"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "31908003",
+   "uses": [
+    "symptom 28: Vaginal dryness",
+    "sample perimenopause"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=31908003",
+   "ok": true,
+   "display": "Vaginal dryness",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "22741003 Noninflammatory disorder of the vagina"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "80313002",
+   "uses": [
+    "symptom 29: Palpitations",
+    "sample perimenopause"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=80313002",
+   "ok": true,
+   "display": "Palpitations",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "366182005 Finding related to awareness of heart beat"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "165232002",
+   "uses": [
+    "symptom 30: Urinary incontinence"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=165232002",
+   "ok": true,
+   "display": "Urinary incontinence",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "48340000 Incontinence",
+    "1156448003 Impaired urinary system function",
+    "106100005 Lower urinary tract finding",
+    "252041008 Micturition finding"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "225038006",
+   "uses": [
+    "symptom 31: Memory lapses",
+    "sample perimenopause"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=225038006",
+   "ok": true,
+   "display": "Memory lapses",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "386807006 Memory impairment"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "56317004",
+   "uses": [
+    "symptom 32: Alopecia (hair loss)"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=56317004",
+   "ok": true,
+   "display": "Alopecia",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "279425004 Disorder of hair",
+    "897441009 Structural abnormality of skin appendage"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "58436003",
+   "uses": [
+    "symptom 33: Increased libido",
+    "sample power-tracker"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=58436003",
+   "ok": true,
+   "display": "Increased libido",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "365965002 Libido - finding"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "8357008",
+   "uses": [
+    "symptom 34: Reduced libido"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=8357008",
+   "ok": true,
+   "display": "Reduced libido",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "365965002 Libido - finding"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "38268001",
+   "uses": [
+    "medication 0: Ibuprofen-containing product",
+    "sample power-tracker",
+    "sample copper-iud"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=38268001",
+   "ok": true,
+   "display": "Ibuprofen-containing product",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "768619007 Propionic acid and/or propionic acid derivative-containing product",
+    "123954005 COX-2 inhibitor-containing product"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "11847009",
+   "uses": [
+    "medication 1: Naproxen-containing product",
+    "sample pcos"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=11847009",
+   "ok": true,
+   "display": "Naproxen-containing product",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "123954005 COX-2 inhibitor-containing product",
+    "768617009 Naphthalene-containing product"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "90332006",
+   "uses": [
+    "medication 2: Acetaminophen-containing product",
+    "sample perimenopause"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=90332006",
+   "ok": true,
+   "display": "Acetaminophen-containing product",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "768700009 Nitrogen and/or nitrogen compound-containing product",
+    "346624001 Phenol structure-containing product"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "34364009",
+   "uses": [
+    "medication 3: Mefenamic acid-containing product"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=34364009",
+   "ok": true,
+   "display": "Mefenamic acid-containing product",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "768626007 Carboxylic acid and/or carboxylic acid derivative-containing product"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "109006003",
+   "uses": [
+    "medication 4: Tranexamic acid-containing product",
+    "sample perimenopause"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=109006003",
+   "ok": true,
+   "display": "Tranexamic acid-containing product",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "768626007 Carboxylic acid and/or carboxylic acid derivative-containing product"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "30729008",
+   "uses": [
+    "medication 5: Iron-containing product",
+    "sample perimenopause"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=30729008",
+   "ok": true,
+   "display": "Iron-containing product",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "768459000 Iron and/or iron compound-containing product",
+    "1002241001 Mineral-containing product"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "6247001",
+   "uses": [
+    "medication 6: Folic acid-containing product",
+    "sample power-tracker"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=6247001",
+   "ok": true,
+   "display": "Folic acid-containing product",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "768761005 Vitamin B and/or vitamin B derivative-containing product",
+    "768768004 Pteridine-containing product"
+   ]
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA137-2",
+   "uses": [
+    "interval value: none",
+    "sample power-tracker"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA137-2",
+   "ok": true,
+   "display": "None",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL1015-8",
+    "LL1018-2",
+    "LL1148-7",
+    "LL1162-8",
+    "LL1173-5",
+    "LL1230-3",
+    "LL1245-1",
+    "LL1246-9",
+    "LL124-9",
+    "LL1349-1",
+    "LL1375-6",
+    "LL1376-4",
+    "LL1377-2",
+    "LL1423-4",
+    "LL1466-3",
+    "LL1634-6",
+    "LL1668-4",
+    "LL1671-8",
+    "LL1735-1",
+    "LL1736-9",
+    "LL1818-5",
+    "LL1824-3",
+    "LL1827-6",
+    "LL1829-2",
+    "LL1831-8",
+    "LL1841-7",
+    "LL1881-3",
+    "LL1891-2",
+    "LL1966-2",
+    "LL2001-7",
+    "LL2089-2",
+    "LL2094-2",
+    "LL2155-1",
+    "LL2194-0",
+    "LL2221-1",
+    "LL227-0",
+    "LL2273-2",
+    "LL235-3",
+    "LL241-1",
+    "LL2871-3",
+    "LL3065-1",
+    "LL3132-9",
+    "LL3180-8",
+    "LL3181-6",
+    "LL3187-3",
+    "LL3189-9",
+    "LL3190-7",
+    "LL3191-5",
+    "LL3195-6",
+    "LL34-0",
+    "LL3509-8",
+    "LL3510-6",
+    "LL3511-4",
+    "LL351-8",
+    "LL3522-1",
+    "LL3525-4",
+    "LL3537-9",
+    "LL3600-5",
+    "LL3638-5",
+    "LL3649-2",
+    "LL3686-4",
+    "LL3729-2",
+    "LL37-3",
+    "LL3734-2",
+    "LL3736-7",
+    "LL3738-3",
+    "LL3739-1",
+    "LL3758-1",
+    "LL3764-9",
+    "LL3765-6",
+    "LL3773-0",
+    "LL3774-8",
+    "LL3775-5",
+    "LL3776-3",
+    "LL3777-1",
+    "LL3779-7",
+    "LL3781-3",
+    "LL3882-9",
+    "LL3943-9",
+    "LL395-5",
+    "LL3961-1",
+    "LL3982-7",
+    "LL4044-5",
+    "LL4051-0",
+    "LL4100-5",
+    "LL4101-3",
+    "LL4102-1",
+    "LL4123-7",
+    "LL4135-1",
+    "LL4136-9",
+    "LL4137-7",
+    "LL43-1",
+    "LL4371-2",
+    "LL4478-5",
+    "LL456-5",
+    "LL457-3",
+    "LL4578-2",
+    "LL458-1",
+    "LL459-9",
+    "LL4629-3",
+    "LL4650-9",
+    "LL4656-6",
+    "LL4671-5",
+    "LL4675-6",
+    "LL4697-0",
+    "LL4748-1",
+    "LL4752-3",
+    "LL488-8",
+    "LL489-6",
+    "LL490-4",
+    "LL4999-0",
+    "LL5014-7",
+    "LL5016-2",
+    "LL5018-8",
+    "LL5073-3",
+    "LL5076-6",
+    "LL5200-2",
+    "LL5318-2",
+    "LL5473-5",
+    "LL552-1",
+    "LL574-5",
+    "LL5764-7",
+    "LL5793-6",
+    "LL5817-3",
+    "LL5828-0",
+    "LL5829-8",
+    "LL5833-0",
+    "LL5834-8",
+    "LL5835-5",
+    "LL5880-1",
+    "LL58-9",
+    "LL5896-7",
+    "LL5902-3",
+    "LL5911-4",
+    "LL5912-2",
+    "LL5915-5",
+    "LL5916-3",
+    "LL5917-1",
+    "LL5918-9",
+    "LL5919-7",
+    "LL5920-5",
+    "LL5921-3",
+    "LL5922-1",
+    "LL5923-9",
+    "LL5924-7",
+    "LL5925-4",
+    "LL5961-9",
+    "LL5968-4",
+    "LL6009-6",
+    "LL6043-5",
+    "LL6045-0",
+    "LL6046-8",
+    "LL6050-0",
+    "LL6111-0",
+    "LL6112-8",
+    "LL6120-1",
+    "LL6121-9",
+    "LL61-3",
+    "LL6213-4",
+    "LL6239-9",
+    "LL6240-7",
+    "LL6340-5",
+    "LL66-2",
+    "LL670-1",
+    "LL6827-1",
+    "LL687-5",
+    "LL6958-4",
+    "LL7127-5",
+    "LL722-0",
+    "LL7285-1",
+    "LL7311-5",
+    "LL7333-9",
+    "LL7334-7",
+    "LL7346-1",
+    "LL7358-6",
+    "LL7359-4",
+    "LL7360-2",
+    "LL7363-6",
+    "LL7364-4",
+    "LL7365-1",
+    "LL7366-9",
+    "LL7479-0",
+    "LL7535-9",
+    "LL755-0",
+    "LL830-1",
+    "LL835-0",
+    "LL837-6",
+    "LL838-4",
+    "LL839-2",
+    "LL862-4",
+    "LL91-0",
+    "LL94-4",
+    "LL96-9",
+    "LL98-5"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA27908-5",
+   "uses": [
+    "interval value: combined-pill",
+    "sample combined-pill"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA27908-5",
+   "ok": true,
+   "display": "Combined oral contraceptive pills",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL4578-2"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA27909-3",
+   "uses": [
+    "interval value: progestin-pill"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA27909-3",
+   "ok": true,
+   "display": "Progestin only contraceptive pills",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL4578-2"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA16581-3",
+   "uses": [
+    "interval value: patch"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA16581-3",
+   "ok": true,
+   "display": "Contraceptive patch",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL1597-5",
+    "LL4578-2"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA27911-9",
+   "uses": [
+    "interval value: ring"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA27911-9",
+   "ok": true,
+   "display": "Vaginal ring",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL4578-2"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA27907-7",
+   "uses": [
+    "interval value: injection"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA27907-7",
+   "ok": true,
+   "display": "Injectables",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL4578-2"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA27901-0",
+   "uses": [
+    "interval value: implant"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA27901-0",
+   "ok": true,
+   "display": "Implantable rod",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL4578-2"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA27902-8",
+   "uses": [
+    "interval value: hormonal-iud"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA27902-8",
+   "ok": true,
+   "display": "IUD with Progestin",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL4578-2"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA27903-6",
+   "uses": [
+    "interval value: copper-iud",
+    "sample copper-iud"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA27903-6",
+   "ok": true,
+   "display": "IUD copper",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL4578-2"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA27904-4",
+   "uses": [
+    "interval value: iud-unspecified"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA27904-4",
+   "ok": true,
+   "display": "IUD unspecified",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL4578-2"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA27912-7",
+   "uses": [
+    "interval value: condom",
+    "sample copper-iud"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA27912-7",
+   "ok": true,
+   "display": "Male condom",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL4578-2"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA27918-4",
+   "uses": [
+    "interval value: fertility-awareness",
+    "sample power-tracker"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA27918-4",
+   "ok": true,
+   "display": "Fertility awareness-based methods",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL4578-2"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA27919-2",
+   "uses": [
+    "interval value: lactational-amenorrhea",
+    "sample near-empty"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA27919-2",
+   "ok": true,
+   "display": "Lactational amenorrhea method",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL4578-2"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA15173-0",
+   "uses": [
+    "interval value: pregnant",
+    "sample power-tracker"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA15173-0",
+   "ok": true,
+   "display": "Pregnant",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL1409-3",
+    "LL3813-4",
+    "LL4129-4"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA29252-6",
+   "uses": [
+    "interval value: lactating",
+    "sample near-empty"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA29252-6",
+   "ok": true,
+   "display": "Currently breastfeeding",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL5057-6"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "65200003",
+   "uses": [
+    "procedure: iud-insertion",
+    "sample copper-iud"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=65200003",
+   "ok": true,
+   "display": "Insertion of intrauterine contraceptive device",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "176837007 Intrauterine contraceptive device procedure",
+    "118864003 Procedure on uterus",
+    "1389080002 Insertion of device into genitourinary system"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "1263416007",
+   "uses": [
+    "procedure: iud-removal"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=1263416007",
+   "ok": true,
+   "display": "Removal of intrauterine contraceptive device",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "128538000 Removal of device",
+    "176837007 Intrauterine contraceptive device procedure"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "169553002",
+   "uses": [
+    "procedure: implant-insertion"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=169553002",
+   "ok": true,
+   "display": "Implantation of subcutaneous contraceptive",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "278854009 Implantation of hormone implant",
+    "118726005 Procedure on subcutaneous tissue"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "301807007",
+   "uses": [
+    "procedure: implant-removal"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=301807007",
+   "ok": true,
+   "display": "Removal of subcutaneous contraceptive implant",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "118726005 Procedure on subcutaneous tissue",
+    "128538000 Removal of device",
+    "303244009 Removal of substance from skin or subcutaneous tissue"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "1372819003",
+   "uses": [
+    "procedure: emergency-contraception",
+    "sample pcos"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=1372819003",
+   "ok": true,
+   "display": "Administration of postcoital oral contraceptive",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "386359008 Administration of drug or medicament via oral route"
+   ]
+  },
+  {
+   "system": "http://unitsofmeasure.org",
+   "code": "{score}",
+   "uses": [
+    "built-in Quantity unit",
+    "sample power-tracker",
+    "sample copper-iud",
+    "sample pcos",
+    "sample perimenopause",
+    "sample combined-pill",
+    "sample wellness-diary"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=%7Bscore%7D",
+   "ok": true,
+   "display": "{score}",
+   "version": "2.2",
+   "inactive": false,
+   "answerLists": [],
+   "parents": []
+  },
+  {
+   "system": "http://unitsofmeasure.org",
+   "code": "Cel",
+   "uses": [
+    "built-in Quantity unit",
+    "sample power-tracker",
+    "sample copper-iud",
+    "sample own-vocabulary"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=Cel",
+   "ok": true,
+   "display": "Cel",
+   "version": "2.2",
+   "inactive": false,
+   "answerLists": [],
+   "parents": []
+  },
+  {
+   "system": "http://unitsofmeasure.org",
+   "code": "[degF]",
+   "uses": [
+    "built-in Quantity unit",
+    "sample pcos"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=%5BdegF%5D",
+   "ok": true,
+   "display": "[degF]",
+   "version": "2.2",
+   "inactive": false,
+   "answerLists": [],
+   "parents": []
+  },
+  {
+   "system": "http://unitsofmeasure.org",
+   "code": "min",
+   "uses": [
+    "built-in Quantity unit",
+    "sample power-tracker",
+    "sample perimenopause",
+    "sample own-vocabulary",
+    "sample wellness-diary"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=min",
+   "ok": true,
+   "display": "min",
+   "version": "2.2",
+   "inactive": false,
+   "answerLists": [],
+   "parents": []
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "34363003",
+   "uses": [
+    "sample power-tracker"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=34363003",
+   "ok": true,
+   "display": "Pruritus of vagina",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "25658005 Disorder of vagina",
+    "289593005 Finding of sensation of vagina",
+    "267802000 Pruritus of genital organs",
+    "248878009 Vaginal wall finding",
+    "280133005 Disorder of soft tissue of trunk",
+    "95351003 Disorder of mucous membrane"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "399939002",
+   "uses": [
+    "sample pcos"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=399939002",
+   "ok": true,
+   "display": "Hirsutism",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "267808001 Disorder of hair growth"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "109081006",
+   "uses": [
+    "sample pcos"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=109081006",
+   "ok": true,
+   "display": "Metformin-containing product",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "109082004 Biguanide-containing product"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "57676002",
+   "uses": [
+    "sample perimenopause"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=57676002",
+   "ok": true,
+   "display": "Pain of joint",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "279069000 Musculoskeletal pain",
+    "298249004 Finding of sensation of joint"
+   ]
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "LA27913-5",
+   "uses": [
+    "sample own-vocabulary"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA27913-5",
+   "ok": true,
+   "display": "Diaphragm or cervical cap",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL4578-2"
+   ],
+   "parents": []
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "68962001",
+   "uses": [
+    "sample own-vocabulary"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=68962001",
+   "ok": true,
+   "display": "Muscle pain",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "279069000 Musculoskeletal pain",
+    "298287007 Finding of sensation of skeletal muscle"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "255604002",
+   "uses": [
+    "sample own-vocabulary",
+    "test fixture escape"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=255604002",
+   "ok": true,
+   "display": "Mild",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "272141005 Severities"
+   ]
+  },
+  {
+   "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+   "code": "197805",
+   "uses": [
+    "sample own-vocabulary"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fwww.nlm.nih.gov%2Fresearch%2Fumls%2Frxnorm&code=197805",
+   "ok": true,
+   "display": "ibuprofen 400 MG Oral Tablet",
+   "version": "RXNORM-2026-11-24",
+   "inactive": false,
+   "answerLists": [],
+   "parents": []
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "24484000",
+   "uses": [
+    "sample own-vocabulary",
+    "test fixture escape"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=24484000",
+   "ok": true,
+   "display": "Severe",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "272141005 Severities"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "6736007",
+   "uses": [
+    "sample own-vocabulary",
+    "test fixture escape"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=6736007",
+   "ok": true,
+   "display": "Moderate severity",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "272141005 Severities"
+   ]
+  },
+  {
+   "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+   "code": "849574",
+   "uses": [
+    "sample own-vocabulary"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fwww.nlm.nih.gov%2Fresearch%2Fumls%2Frxnorm&code=849574",
+   "ok": true,
+   "display": "naproxen sodium 220 MG Oral Tablet",
+   "version": "RXNORM-2026-11-24",
+   "inactive": false,
+   "answerLists": [],
+   "parents": []
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "422400008",
+   "uses": [
+    "sample own-vocabulary"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=422400008",
+   "ok": true,
+   "display": "Vomiting",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "119292006 Disorder of gastrointestinal tract",
+    "300359004 Finding of vomiting"
+   ]
+  },
+  {
+   "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+   "code": "198741",
+   "uses": [
+    "sample wellness-diary"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fwww.nlm.nih.gov%2Fresearch%2Fumls%2Frxnorm&code=198741",
+   "ok": true,
+   "display": "magnesium oxide 400 MG Oral Tablet",
+   "version": "RXNORM-2026-11-24",
+   "inactive": false,
+   "answerLists": [],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "41950-7",
+   "uses": [
+    "sample wellness-diary"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=41950-7",
+   "ok": true,
+   "display": "Number of steps in 24 hour Measured",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "LP248771-0 Clinical terms not yet categorized"
+   ]
+  },
+  {
+   "system": "http://unitsofmeasure.org",
+   "code": "/d",
+   "uses": [
+    "sample wellness-diary"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=%2Fd",
+   "ok": true,
+   "display": "/d",
+   "version": "2.2",
+   "inactive": false,
+   "answerLists": [],
+   "parents": []
+  },
+  {
+   "system": "http://unitsofmeasure.org",
+   "code": "mg",
+   "uses": [
+    "sample wellness-diary"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=mg",
+   "ok": true,
+   "display": "mg",
+   "version": "2.2",
+   "inactive": false,
+   "answerLists": [],
+   "parents": []
+  },
+  {
+   "system": "http://unitsofmeasure.org",
+   "code": "/min",
+   "uses": [
+    "sample wellness-diary"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=%2Fmin",
+   "ok": true,
+   "display": "/min",
+   "version": "2.2",
+   "inactive": false,
+   "answerLists": [],
+   "parents": []
+  },
+  {
+   "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+   "code": "313161",
+   "uses": [
+    "sample wellness-diary"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fwww.nlm.nih.gov%2Fresearch%2Fumls%2Frxnorm&code=313161",
+   "ok": true,
+   "display": "sumatriptan 50 MG Oral Tablet",
+   "version": "RXNORM-2026-11-24",
+   "inactive": false,
+   "answerLists": [],
+   "parents": []
+  },
+  {
+   "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+   "code": "1368932",
+   "uses": [
+    "sample wellness-diary"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fwww.nlm.nih.gov%2Fresearch%2Fumls%2Frxnorm&code=1368932",
+   "ok": true,
+   "display": "riboflavin 400 MG Oral Tablet",
+   "version": "RXNORM-2026-11-24",
+   "inactive": false,
+   "answerLists": [],
+   "parents": []
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "143661000119109",
+   "uses": [
+    "test fixture escape"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=143661000119109",
+   "ok": true,
+   "display": "Non-menopausal hot flash",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "238810007 Flushing"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "703737005",
+   "uses": [
+    "test fixture escape"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=703737005",
+   "ok": true,
+   "display": "Ulipristal-containing product",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "768759001 Steroid-containing product",
+    "1119471001 Selective progesterone receptor modulator-containing product"
+   ]
+  },
+  {
+   "system": "http://www.whocc.no/atc",
+   "code": "G03AA",
+   "uses": [
+    "considered for pill coding (not used)"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fwww.whocc.no%2Fatc&code=G03AA",
+   "ok": true,
+   "display": "Progestogens and estrogens, fixed combinations",
+   "version": "2026",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "G03A HORMONAL CONTRACEPTIVES FOR SYSTEMIC USE"
+   ]
+  },
+  {
+   "system": "http://www.whocc.no/atc",
+   "code": "G03AC",
+   "uses": [
+    "considered for pill coding (not used)"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fwww.whocc.no%2Fatc&code=G03AC",
+   "ok": true,
+   "display": "Progestogens",
+   "version": "2026",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "G03A HORMONAL CONTRACEPTIVES FOR SYSTEMIC USE"
+   ]
+  },
+  {
+   "system": "http://www.whocc.no/atc",
+   "code": "G03AD",
+   "uses": [
+    "considered for pill coding (not used)"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fwww.whocc.no%2Fatc&code=G03AD",
+   "ok": true,
+   "display": "Emergency contraceptives",
+   "version": "2026",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "G03A HORMONAL CONTRACEPTIVES FOR SYSTEMIC USE"
+   ]
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "315604002",
+   "uses": [
+    "considered for missed pill (not used)"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=315604002",
+   "ok": true,
+   "display": "Missed contraceptive pill",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "1269470004 Missed dose",
+    "413350009 Finding with explicit context"
+   ]
+  }
+ ]
+}

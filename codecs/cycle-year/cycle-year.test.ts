@@ -1,0 +1,403 @@
+import { describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import {
+  BLEEDING, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, ENERGY, INTERVAL_KIND, LIMITS, MAX_DAYS, MED_STATUS, MOOD, MUCUS, OBS, OVULATION_TEST,
+  PILL_LOG, PROCEDURE, SEX, SYS, TEST_RESULT, addDays, conceptKey, emptyModel, errors, isConceptId, normalize, parseConcept, validate,
+  type CustomSeries, type CycleYear,
+} from "./model.ts";
+import { SUBJECT, KEY_ORDER, MAX_BUNDLE_BYTES, fromBundle, stringify, toBundle } from "./to-bundle.ts";
+import { SAMPLES, coarsen, generate, rng, PERSONAS } from "./sample.ts";
+import { goldenNow } from "./golden.ts";
+import { checkBundle, loadDefs, DEFAULT_DEF_FILES } from "./r4-structure.ts";
+import { entropyBits } from "./report.ts";
+
+const roundTrip = (m: CycleYear) => fromBundle(JSON.parse(stringify(toBundle(m))));
+const verified = JSON.parse(await Bun.file(`${import.meta.dir}/codes-verified.json`).text());
+const proposed = JSON.parse(await Bun.file(`${import.meta.dir}/CodeSystem-cycle-year.json`).text());
+const proposedCodes = new Set<string>(proposed.concept.map((c: any) => c.code));
+const key = (c: { system: string; code: string }) => conceptKey(c.system, c.code);
+
+const ESC_SCT = ["34363003", "399939002", "57676002", "143661000119109"];
+const RXN = "http://www.nlm.nih.gov/research/umls/rxnorm";
+
+/** A random valid model exercising every field, general escapes, custom series and labels. */
+function randomModel(seed: number, atLimits = false): CycleYear {
+  const r = rng(seed);
+  const days = atLimits ? r.pick([1, 3, 7]) : r.chance(0.15) ? r.pick([1, 2, MAX_DAYS]) : r.int(1, MAX_DAYS);
+  const start = addDays("2000-01-01", r.int(0, 36000));
+  const m = emptyModel(start, days);
+  if (atLimits) m.patient = { family: "F" + "é".repeat(62) + "z", given: ["A", "B😀", '"Q\\'], birthDate: "1900-01-01" };
+  else if (r.chance(0.3)) m.patient = r.pick([{ family: "Testperson" }, { given: ["Ana", "María"] }, { birthDate: "1990" }, { birthDate: "1990-07" }, { family: "Example", given: ["Sam"], birthDate: "1994-02-09" }]);
+  const longSys = "urn:example:" + "s".repeat(LIMITS.systemMaxChars - 12);
+  const weird = 'ü"\\|é 😀'; // non-ASCII, quote, backslash, pipe, space, astral
+  const longCode = (i: number) => `${i}-${weird}-`.padEnd(LIMITS.codeMaxChars - 2, "x") + "z" + (i % 10);
+  const appConcept = (i: number) => (atLimits ? `${r.chance(0.5) ? longSys : "https://app.invalid/cs"}|${longCode(i)}` : `https://app.invalid/cs|c${i}`);
+  const anyConcept = () => r.pick([...ESC_SCT, `${RXN}|197805`, "http://loinc.org|LA27913-5", appConcept(r.int(0, 40))]);
+  const dens = () => (atLimits ? 1 : r.chance(0.3) ? 0 : r.next());
+  const d = { b: dens(), p: dens(), s: dens(), t: dens(), x: dens(), med: dens(), w: dens() };
+  const unit = r.chance(0.5) ? "Cel" : "[degF]";
+  if (d.t > 0) m.bbt = { unit, time: null, offset: null, values: Array(days).fill(null) };
+  if (m.bbt && r.chance(0.4)) { m.bbt.time = r.pick(["06:00", "05:45", "23:59"]); m.bbt.offset = r.pick(["-05:00", "+00:00", "+05:30", "+14:00", "-12:00"]); }
+  const step = r.pick([1, 5, 10]);
+  const setOf = (n: number, gen: () => string) => { const s = new Set<string>(); for (let k = 0; k < n * 2 && s.size < n; k++) s.add(gen()); return [...s]; };
+  for (let i = 0; i < days; i++) {
+    if (r.chance(d.b)) m.bleeding[i] = r.pick(BLEEDING);
+    if (r.chance(d.p)) m.pain[i] = r.int(0, 10);
+    if (r.chance(d.s)) m.symptoms[i] = setOf(atLimits ? LIMITS.maxPerDaySet : r.int(1, 5), () => (r.chance(0.7) ? r.pick(BUILTIN_SYMPTOMS).id : anyConcept()));
+    if (m.bbt && r.chance(d.t)) m.bbt.values[i] = Math.round((unit === "Cel" ? r.int(3500, 3800) : r.int(9500, 10000)) / step) * step;
+    const coded = <T extends string>(levels: readonly T[]) => (r.chance(0.85) ? r.pick(levels) : anyConcept());
+    if (r.chance(d.x)) m.mucus[i] = coded(MUCUS);
+    if (r.chance(d.x)) m.ovulationTest[i] = coded(OVULATION_TEST);
+    if (r.chance(d.x / 4)) m.progesteroneTest[i] = coded(TEST_RESULT);
+    if (r.chance(d.x / 4)) m.pregnancyTest[i] = coded(TEST_RESULT);
+    if (r.chance(d.w)) m.sex[i] = coded(SEX);
+    if (r.chance(d.w)) m.mood[i] = coded(MOOD);
+    if (r.chance(d.w)) m.energy[i] = coded(ENERGY);
+    if (r.chance(d.w)) m.sleep[i] = r.int(0, 1440);
+    if (r.chance(d.med)) m.pill[i] = r.pick(PILL_LOG);
+    if (r.chance(d.med)) m.medications[i] = setOf(atLimits ? LIMITS.maxPerDaySet : r.int(1, 3), () => (r.chance(0.6) ? r.pick(BUILTIN_MEDICATIONS).id : r.chance(0.5) ? `${RXN}|${r.pick(["197805", "849574", "313161"])}` : anyConcept()))
+      .map((code) => ({ code, status: r.pick(MED_STATUS) }));
+  }
+  const nCustom = atLimits ? LIMITS.maxCustomSeries : r.int(0, 6);
+  for (let c = 0; c < nCustom; c++) {
+    const code = r.chance(0.3) && !atLimits ? r.pick(["http://loinc.org|41950-7", "http://loinc.org|93831-6", "25064002"]) + "" : appConcept(1000 + c);
+    if (m.custom.some((x) => x.code === code)) continue;
+    const shape = r.pick(["boolean", "coded", "quantity"] as const);
+    const fill = atLimits ? 1 : r.next();
+    if (shape === "boolean") m.custom.push({ code, shape, values: Array.from({ length: days }, () => (r.chance(fill) ? r.chance(0.5) : null)) });
+    else if (shape === "coded") m.custom.push({ code, shape, values: Array.from({ length: days }, () => (r.chance(fill) ? setOf(atLimits ? LIMITS.maxPerDaySet : r.int(1, 3), anyConcept) : [])) });
+    else {
+      const scale = r.int(0, LIMITS.quantityMaxScale);
+      m.custom.push({ code, shape, unit: r.pick(["mg", "/min", "{steps}", "Cel", "kg", "10*3/uL"]), scale,
+        values: Array.from({ length: days }, () => (r.chance(fill) ? (atLimits ? r.pick([LIMITS.quantityMaxAbs, -LIMITS.quantityMaxAbs, 0, 1, -1]) : r.int(-100000, 100000)) : null)) });
+    }
+  }
+  for (let k = r.int(0, atLimits ? 20 : 4); k > 0; k--) {
+    const a = r.int(0, days - 1), b = r.int(a, days - 1);
+    const iv = r.chance(0.6) ? { kind: r.pick(INTERVAL_KIND), start: a, end: b } : { code: "http://loinc.org|8659-5", value: r.pick(["http://loinc.org|LA27913-5", "http://loinc.org|LA27905-1", appConcept(2000 + k)]), start: a, end: b };
+    const same = (x: any) => ("kind" in x && "kind" in iv ? x.kind === iv.kind : "code" in x && "code" in iv ? x.value === iv.value : false);
+    if (!m.intervals.some((x) => same(x) && x.start <= b && a <= x.end)) m.intervals.push(iv as any);
+  }
+  for (let k = r.int(0, atLimits ? 20 : 3); k > 0; k--) {
+    const p = r.chance(0.6) ? { kind: r.pick(PROCEDURE), day: r.int(0, days - 1) } : { code: r.pick(["176837007", appConcept(3000 + k)]), day: r.int(0, days - 1) };
+    if (!m.procedures.some((x) => JSON.stringify({ ...x, day: 0 }) === JSON.stringify({ ...p, day: 0 }) && x.day === p.day)) m.procedures.push(p as any);
+  }
+  // labels for a random share of the escapes (all of them at limits), with tricky characters
+  const labels: Record<string, string> = {};
+  const norm = normalize(m);
+  const esc = new Set<string>();
+  for (const x of [...norm.symptoms.flat(), ...norm.medications.flat().map((e) => e.code), ...norm.custom.flatMap((c) => [c.code, ...(c.shape === "coded" ? c.values.flat() : [])])]) esc.add(x);
+  for (const k of esc) {
+    if (BUILTIN_SYMPTOMS.some((e) => e.id === k) || /^\d+$/.test(k) || /^(http:\/\/loinc\.org|http:\/\/www\.nlm\.nih\.gov)/.test(k)) continue; // built-ins and standard codes carry no label
+    if (Object.keys(labels).length >= LIMITS.maxLabels) break;
+    if (atLimits || r.chance(0.3)) labels[k] = atLimits ? (`Label ${weird} ` + k).slice(0, LIMITS.labelMaxChars - 1) + "." : `Label for ${k.slice(-6)}`;
+  }
+  m.labels = labels;
+  m.symptoms = m.symptoms.map((s) => [...s].reverse());
+  m.intervals.reverse();
+  m.custom.reverse();
+  return m;
+}
+
+describe("model validation", () => {
+  test("all samples are valid", () => {
+    for (const s of SAMPLES) expect(errors(s.model)).toEqual([]);
+  });
+  const base = () => { const m = emptyModel("2026-01-01", 10); m.bleeding[0] = "light"; return m; };
+  const bad: [string, (m: any) => void, string, RegExp][] = [
+    ["bad date", (m) => { m.start = "2026-02-30"; }, "start", /calendar date/],
+    ["days 0", (m) => { m.days = 0; }, "days", /1\.\.400/],
+    ["days > max", (m) => { m.days = MAX_DAYS + 1; }, "days", /1\.\.400/],
+    ["bleeding value", (m) => { m.bleeding[0] = "gushing"; }, "bleeding[0]", /day 0, 2026-01-01/],
+    ["pain 11", (m) => { m.pain[1] = 11; }, "pain[1]", /0\.\.10.*custom quantity/],
+    ["pain 2.5", (m) => { m.pain[1] = 2.5; }, "pain[1]", /integer/],
+    ["bad SCTID check digit", (m) => { m.symptoms[2] = ["431416002"]; }, "symptoms[2][0]", /Verhoeff.*2026-01-03/],
+    ["description id, not a concept", (m) => { m.symptoms[2] = ["2154741012"]; }, "symptoms[2][0]", /partition/],
+    ["duplicate symptom", (m) => { m.symptoms[2] = ["25064002", "http://snomed.info/sct|25064002"]; }, "symptoms[2][1]", /duplicate/],
+    ["concept without system", (m) => { m.symptoms[2] = ["headache"]; }, "symptoms[2][0]", /neither a SNOMED CT id nor/],
+    ["relative system", (m) => { m.symptoms[2] = ["codes|x"]; }, "symptoms[2][0]", /absolute URI/],
+    ["code too long", (m) => { m.symptoms[2] = ["urn:x|" + "a".repeat(LIMITS.codeMaxChars + 1)]; }, "symptoms[2][0]", /limit 128/],
+    ["code with control char", (m) => { m.symptoms[2] = ["urn:x|a\nb"]; }, "symptoms[2][0]", /control/],
+    ["code with double space", (m) => { m.symptoms[2] = ["urn:x|a  b"]; }, "symptoms[2][0]", /whitespace/],
+    ["too many per day", (m) => { m.symptoms[2] = Array.from({ length: 65 }, (_, i) => `urn:x|s${i}`); }, "symptoms[2]", /limit 64/],
+    ["bbt out of range", (m) => { m.bbt = { unit: "Cel", time: null, offset: null, values: [4500] }; }, "bbt.values[0]", /3400\.\.4200/],
+    ["bbt time without offset", (m) => { m.bbt = { unit: "Cel", time: "06:30", offset: null, values: [3650] }; }, "bbt.time", /both/],
+    ["sleep > 24 h", (m) => { m.sleep[3] = 1441; }, "sleep[3]", /0\.\.1440/],
+    ["mood not a level or concept", (m) => { m.mood[3] = "great"; }, "mood[3]", /neither a level/],
+    ["pill value", (m) => { m.pill[3] = "late"; }, "pill[3]", /taken, missed/],
+    ["med status", (m) => { m.medications[3] = [{ code: "38268001", status: "maybe" }]; }, "medications[3][0]", /status/],
+    ["series too long", (m) => { m.pain = Array(11).fill(null); }, "pain", /11 entries/],
+    ["interval outside window", (m) => { m.intervals = [{ kind: "pregnant", start: 5, end: 10 }]; }, "intervals[0]", /≤ 9/],
+    ["overlapping same intervals", (m) => { m.intervals = [{ kind: "ring", start: 0, end: 5 }, { code: "http://loinc.org|8659-5", value: "http://loinc.org|LA27911-9", start: 5, end: 6 }]; }, "intervals[1]", /overlaps/],
+    ["interval with a per-day built-in code", (m) => { m.intervals = [{ code: "http://loinc.org|72514-3", value: "urn:x|y", start: 0, end: 1 }]; }, "intervals[0].code", /per-day series code/],
+    ["duplicate procedure", (m) => { m.procedures = [{ kind: "iud-insertion", day: 1 }, { code: "65200003", day: 1 }]; }, "procedures[1]", /twice/],
+    ["custom uses a built-in code", (m) => { m.custom = [{ code: "http://loinc.org|72514-3", shape: "quantity", unit: "{score}", scale: 0, values: [3] }]; }, "custom[0].code", /built-in series/],
+    ["custom uses a validator-triggered vital-sign code", (m) => { m.custom = [{ code: "http://loinc.org|40443-4", shape: "quantity", unit: "/min", scale: 0, values: [60] }]; }, "custom[0].code", /vital-sign/],
+    ["two custom series, same code", (m) => { m.custom = [{ code: "urn:x|a", shape: "boolean", values: [true] }, { code: "urn:x|a", shape: "boolean", values: [false] }]; }, "custom[1].code", /one series per code/],
+    ["custom shape", (m) => { m.custom = [{ code: "urn:x|a", shape: "text", values: ["hi"] }]; }, "custom[0].shape", /boolean, coded or quantity/],
+    ["quantity too big", (m) => { m.custom = [{ code: "urn:x|a", shape: "quantity", unit: "mg", scale: 0, values: [2 ** 31] }]; }, "custom[0].values[0]", /2147483647/],
+    ["quantity scale", (m) => { m.custom = [{ code: "urn:x|a", shape: "quantity", unit: "mg", scale: 7, values: [1] }]; }, "custom[0].scale", /0\.\.6/],
+    ["unit with space", (m) => { m.custom = [{ code: "urn:x|a", shape: "quantity", unit: "m g", scale: 0, values: [1] }]; }, "custom[0].unit", /UCUM/],
+    ["too many custom series", (m) => { m.custom = Array.from({ length: 33 }, (_, i) => ({ code: `urn:x|s${i}`, shape: "boolean", values: [true] })); }, "custom", /limit 32/],
+    ["label on a built-in", (m) => { m.symptoms[0] = ["25064002"]; m.labels = { "25064002": "Headache" }; }, 'labels["25064002"]', /built-in/],
+    ["label on a SNOMED escape", (m) => { m.symptoms[0] = ["399939002"]; m.labels = { "399939002": "Excess hair" }; }, 'labels["399939002"]', /well-known terminology/],
+    ["patient extra field", (m) => { m.patient = { family: "X", mrn: "123" }; }, "patient.mrn", /not carried/],
+    ["patient name too long", (m) => { m.patient = { family: "x".repeat(65) }; }, "patient.family", /limit 64/],
+    ["too many given names", (m) => { m.patient = { given: ["a", "b", "c", "d"] }; }, "patient.given", /limit 3/],
+    ["birth date not a date", (m) => { m.patient = { birthDate: "1990-02-30" }; }, "patient.birthDate", /FHIR date/],
+    ["birth date after window start", (m) => { m.patient = { birthDate: "2027-01-01" }; }, "patient.birthDate", /window start/],
+    ["label too long", (m) => { m.symptoms[0] = ["urn:x|a"]; m.labels = { "urn:x|a": "x".repeat(201) }; }, 'labels["urn:x|a"]', /limit 200/],
+  ];
+  for (const [name, mutate, path, msg] of bad) {
+    test(`rejects ${name} with a precise message`, () => {
+      const m = base(); mutate(m);
+      const p = errors(m).find((e) => e.path === path);
+      expect(p?.message ?? `no error at ${path}: ${JSON.stringify(errors(m))}`).toMatch(msg);
+    });
+  }
+  test("a model with no bleeding fact gets the guide-invariant warning, not an error", () => {
+    const p = validate(emptyModel("2026-01-01", 30));
+    expect(p).toHaveLength(1);
+    expect(p[0].level).toBe("warning");
+  });
+  test("SNOMED id check accepts every SNOMED code in the tables and the evidence file", () => {
+    const ids = [...BUILTIN_SYMPTOMS, ...BUILTIN_MEDICATIONS].map((e) => e.id).filter((id) => /^\d+$/.test(id));
+    for (const r of verified.rows) if (r.system === SYS.sct) ids.push(r.code);
+    for (const id of ids) expect(isConceptId(id)).toBe(true);
+  });
+  test("normalize writes built-in concepts in their canonical spelling", () => {
+    const m = emptyModel("2026-01-01", 3);
+    m.mood[0] = `${SYS.proposed}|valence-neutral`;
+    m.pregnancyTest[1] = "http://snomed.info/sct|260385009";
+    m.intervals = [{ code: "http://loinc.org|8659-5", value: "http://loinc.org|LA27903-6", start: 0, end: 2 }];
+    m.procedures = [{ code: "http://snomed.info/sct|65200003", day: 1 }];
+    const n = normalize(m);
+    expect(n.mood[0]).toBe("neutral");
+    expect(n.pregnancyTest[1]).toBe("negative");
+    expect(n.intervals[0]).toEqual({ kind: "copper-iud", start: 0, end: 2 });
+    expect(n.procedures[0]).toEqual({ kind: "iud-insertion", day: 1 });
+  });
+});
+
+describe("mapping round trip", () => {
+  test("fromBundle(toBundle(m)) = normalize(m) on all samples", () => {
+    for (const s of SAMPLES) expect(roundTrip(s.model)).toEqual(normalize(s.model));
+  });
+  test("round trip on 300 random models (general escapes, custom series, labels)", () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      const m = randomModel(seed);
+      expect(errors(m)).toEqual([]);
+      expect(roundTrip(m)).toEqual(normalize(m));
+    }
+  }, 120000);
+  test("round trip at the limits: 32 custom series, 64 concepts per day, longest systems, codes and labels, extreme quantities", () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const m = randomModel(seed, true);
+      expect(errors(m)).toEqual([]);
+      const n = normalize(m);
+      expect(n.custom.length).toBeGreaterThan(25);
+      expect(roundTrip(m)).toEqual(n);
+    }
+  }, 120000);
+  test("edge cases: 1 day, max days, leap day, empty", () => {
+    const one = emptyModel("2028-02-29", 1); one.bleeding[0] = "heavy";
+    const max = emptyModel("2099-12-31", MAX_DAYS); max.bleeding[MAX_DAYS - 1] = "no-bleeding"; max.intervals = [{ kind: "pregnant", start: 0, end: MAX_DAYS - 1 }];
+    const empty = emptyModel("2026-01-01", 365);
+    for (const m of [one, max, empty]) expect(roundTrip(m)).toEqual(normalize(m));
+    expect(toBundle(max).entry.at(-1).resource.effectiveDateTime).toBe("2101-02-03");
+  });
+  test("a Bundle over the codec output limit is refused", () => {
+    const m = emptyModel("2026-01-01", MAX_DAYS);
+    const codes = Array.from({ length: 64 }, (_, i) => `urn:example:${"x".repeat(200)}|${"c".repeat(120)}${i}`);
+    m.custom = [{ code: "urn:x|big", shape: "coded", values: Array.from({ length: MAX_DAYS }, (_, d) => (d < 300 ? codes : [])) }];
+    expect(() => toBundle(m)).toThrow(/output limit|limit 20000/);
+    void MAX_BUNDLE_BYTES;
+  });
+  test("fromBundle rejects what the model forbids", () => {
+    const m = emptyModel("2026-01-01", 3); m.bleeding[0] = "light"; m.bleeding[1] = "flow-none";
+    const b = toBundle(m);
+    const find = (b: any, d: string, code: string) => b.entry.find((e: any) => e.resource.effectiveDateTime === d && e.resource.code.coding[0].code === code);
+    const variants: ((b: any) => void)[] = [
+      (b) => { b.entry = b.entry.filter((e: any) => e !== find(b, "2026-01-01", "menstrual-bleeding")); },
+      (b) => { find(b, "2026-01-02", "menstrual-bleeding").resource.valueBoolean = true; },
+      (b) => { find(b, "2026-01-01", "menstrual-bleeding").resource.valueBoolean = false; },
+      (b) => { b.entry.push(structuredClone(find(b, "2026-01-01", "menstrual-bleeding"))); },
+      (b) => { find(b, "2026-01-01", "menstrual-bleeding").resource.code.coding[0].display = "Bleeding"; },
+      (b) => { find(b, "2026-01-01", "menstrual-flow").resource.valueCodeableConcept.coding[0].display = "Light"; },
+      (b) => { b.entry[2].resource.subject = { reference: "Patient/x" }; },
+      (b) => { delete b.entry[2].resource.subject; },
+      (b) => { b.entry[0].resource = { resourceType: "Patient" }; },
+      (b) => { b.entry[0].resource.active = true; },
+    ];
+    for (const v of variants) { const c = structuredClone(b); v(c); expect(() => fromBundle(c)).toThrow(); }
+    expect(fromBundle(structuredClone(b))).toEqual(normalize(m));
+  });
+});
+
+describe("built-ins are spellings of custom series", () => {
+  /** Facts of one Observation code, with the code removed, as canonical strings. */
+  const factsOf = (b: any, codeKey: string) => b.entry.map((e: any) => e.resource)
+    .filter((r: any) => r.resourceType === "Observation" && key(r.code.coding[0]) === codeKey).map((r: any) => stringify({ ...r, code: undefined }));
+  const model = SAMPLES.find((s) => s.name === "power-tracker")!.model;
+  const cases: [string, (m: CycleYear) => CustomSeries, string][] = [
+    ["pain", (m) => ({ code: "urn:t|x", shape: "quantity", unit: "{score}", scale: 0, values: m.pain }), key(OBS.pain)],
+    ["sleep", (m) => ({ code: "urn:t|x", shape: "quantity", unit: "min", scale: 0, values: m.sleep }), key(OBS.sleep)],
+    ["mood", (m) => ({ code: "urn:t|x", shape: "coded", values: m.mood.map((v) => (v ? [`${SYS.proposed}|valence-${v}`] : [])) }), key(OBS.mood)],
+    ["mucus", (m) => ({ code: "urn:t|x", shape: "coded", values: m.mucus.map((v) => (v ? [`${SYS.proposed}|mucus-${v}`] : [])) }), key(OBS.mucus)],
+    ["symptoms", (m) => ({ code: "urn:t|x", shape: "coded", values: m.symptoms }), key(OBS.symptom)],
+    ["pill", () => ({ code: "urn:t|x", shape: "boolean", values: generate({ persona: "combined-pill" }).pill.map((v) => (v == null ? null : v === "taken")) }), key(OBS.pill)],
+  ];
+  for (const [name, toCustom, builtinCode] of cases) {
+    test(`${name}: same facts (apart from Observation.code) as the equivalent custom series`, () => {
+      const src = name === "pill" ? generate({ persona: "combined-pill" }) : model;
+      const custom = emptyModel(src.start, src.days); custom.bleeding[0] = "light";
+      custom.custom = [toCustom(src)];
+      const a = factsOf(toBundle(src), builtinCode), b = factsOf(toBundle(custom), "urn:t|x");
+      expect(a.length).toBeGreaterThan(10);
+      expect([...b].sort()).toEqual([...a].sort()); // custom sets use generic concept order, built-in symptoms table order
+    });
+  }
+});
+
+describe("determinism and canonical form", () => {
+  test("samples are deterministic and match golden.json", async () => {
+    for (const p of PERSONAS) expect(JSON.stringify(generate({ persona: p }))).toBe(JSON.stringify(generate({ persona: p })));
+    const golden = JSON.parse(await Bun.file(`${import.meta.dir}/golden.json`).text());
+    expect(goldenNow()).toEqual(golden);
+  });
+  test("stringify is independent of key insertion order", () => {
+    const shuffle = (v: any): any => Array.isArray(v) ? v.map(shuffle)
+      : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).reverse().map(([k, x]) => [k, shuffle(x)])) : v;
+    for (const m of [...SAMPLES.map((s) => s.model), randomModel(7, true)]) {
+      const txt = stringify(toBundle(m));
+      expect(stringify(shuffle(JSON.parse(txt)))).toBe(txt);
+      expect(txt).toBe(stringify(toBundle(m)));
+    }
+  });
+  test("canonical form shape: Patient, window, facts with subject resource:0, date order", () => {
+    for (const s of SAMPLES) {
+      const b = toBundle(s.model);
+      expect(Object.keys(b)).toEqual(["resourceType", "type", "entry"]);
+      b.entry.forEach((e: any, i: number) => expect(e.fullUrl).toBe(`resource:${i}`));
+      expect(b.entry[0].resource.resourceType).toBe("Patient");
+      if (!s.model.patient) expect(b.entry[0].resource).toEqual({ resourceType: "Patient", id: "0" });
+      else expect(b.entry[0].resource.id).toBeUndefined();
+      expect(b.entry[1].resource.code.coding[0].code).toBe("tracking-window");
+      for (const e of b.entry.slice(1)) {
+        expect(["Observation", "MedicationStatement", "Procedure"]).toContain(e.resource.resourceType);
+        expect(e.resource.subject).toEqual(SUBJECT);
+      }
+      const days = b.entry.slice(2).map((e: any) => (e.resource.effectiveDateTime ?? e.resource.effectivePeriod?.start ?? e.resource.performedDateTime).slice(0, 10));
+      expect([...days].sort()).toEqual(days);
+    }
+    expect(new Set(KEY_ORDER).size).toBe(KEY_ORDER.length);
+  });
+  test("coarsen keeps models valid and only coarsens what it is asked to", () => {
+    const m = SAMPLES[0].model;
+    const c = coarsen(m, { sleepStep: 60, moodPoints: 3, bbtStep: 10 });
+    expect(errors(c)).toEqual([]);
+    expect(c.sleep.every((v) => v == null || v % 60 === 0)).toBe(true);
+    expect(new Set(c.mood.filter(Boolean))).toEqual(new Set(["unpleasant", "neutral", "pleasant"].filter((x) => c.mood.includes(x))));
+    expect(c.bbt!.values.every((v) => v == null || v % 10 === 0)).toBe(true);
+    expect(c.energy).toEqual(normalize(m).energy);
+  });
+});
+
+describe("guide conformance of Layer 0/1 facts", () => {
+  const obsOf = (b: any) => b.entry.map((e: any) => e.resource).filter((r: any) => r.resourceType === "Observation");
+  const is = (r: any, c: { system: string; code: string }) => key(r.code.coding[0]) === key(c);
+  test("codes, displays, value types, exactly one value[x]", () => {
+    for (const s of SAMPLES) for (const r of obsOf(toBundle(s.model))) {
+      expect(r.status).toBe("final");
+      expect(r.code.coding).toHaveLength(1);
+      const values = Object.keys(r).filter((k) => k.startsWith("value"));
+      if (is(r, OBS.window)) { expect(values).toHaveLength(0); continue; }
+      expect(values).toHaveLength(1);
+      for (const [k, type] of [["bleeding", "valueBoolean"], ["flow", "valueCodeableConcept"], ["symptom", "valueCodeableConcept"], ["pain", "valueQuantity"], ["bbt", "valueQuantity"]] as const) {
+        const c = (OBS as any)[k];
+        if (!is(r, c)) continue;
+        expect(r.code.coding[0]).toEqual({ system: c.system, code: c.code, display: c.display });
+        expect(values[0]).toBe(type);
+        if (k !== "bbt") expect(r.effectiveDateTime).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        if (k === "pain") { expect(r.valueQuantity).toEqual({ value: r.valueQuantity.value, unit: "{score}", system: SYS.ucum, code: "{score}" }); expect(Number.isInteger(r.valueQuantity.value)).toBe(true); }
+        if (k === "bbt") {
+          expect(r.category).toEqual([{ coding: [{ system: SYS.obsCat, code: "vital-signs", display: "Vital Signs" }] }]);
+          expect(["Cel", "[degF]"]).toContain(r.valueQuantity.code);
+          expect(r.valueQuantity.unit).toBe(r.valueQuantity.code);
+        }
+        if (k === "flow") expect(r.valueCodeableConcept.coding[0].system).toBe(SYS.cycle);
+      }
+      expect(r.subject).toEqual(SUBJECT);
+      if (!is(r, OBS.bbt)) expect(r.category).toBeUndefined();
+    }
+  });
+  test("bleeding + flow pairing and no negative from absence", () => {
+    for (const s of SAMPLES) {
+      const facts = obsOf(toBundle(s.model));
+      const byDay = new Map<string, any[]>();
+      for (const r of facts) if (r.effectiveDateTime) byDay.set(r.effectiveDateTime.slice(0, 10), [...(byDay.get(r.effectiveDateTime.slice(0, 10)) ?? []), r]);
+      let falses = 0, trues = 0;
+      for (const [, rs] of byDay) {
+        const bl = rs.filter((r: any) => is(r, OBS.bleeding)), fl = rs.filter((r: any) => is(r, OBS.flow));
+        expect(bl.length).toBeLessThanOrEqual(1);
+        expect(fl.length).toBeLessThanOrEqual(1);
+        if (fl.length) { expect(bl).toHaveLength(1); expect(bl[0].valueBoolean).toBe(fl[0].valueCodeableConcept.coding[0].code !== "flow-none"); }
+        if (bl.length) bl[0].valueBoolean ? trues++ : falses++;
+      }
+      const m = s.model;
+      expect(falses).toBe(m.bleeding.filter((b) => b === "no-bleeding" || b === "flow-none").length);
+      expect(trues).toBe(m.bleeding.filter((b) => b != null && b !== "no-bleeding" && b !== "flow-none").length);
+      const count = (c: any) => facts.filter((r: any) => is(r, c)).length;
+      const nn = (a: any[]) => a.filter((v) => v != null).length;
+      expect(count(OBS.pain)).toBe(nn(m.pain));
+      expect(count(OBS.symptom)).toBe(m.symptoms.flat().length);
+      expect(count(OBS.bbt)).toBe(m.bbt ? nn(m.bbt.values) : 0);
+      expect(count(OBS.mucus)).toBe(nn(m.mucus));
+      expect(count(OBS.sex)).toBe(nn(m.sex));
+      expect(count(OBS.sleep)).toBe(nn(m.sleep));
+      expect(count(OBS.pill)).toBe(nn(m.pill));
+    }
+  });
+});
+
+describe("terminology", () => {
+  test("every emitted code is verified, from the guide, proposed, or a .invalid app code", () => {
+    const ok = new Set(verified.rows.filter((r: any) => r.ok && !r.inactive).map((r: any) => `${r.system}|${r.code}`));
+    const guide = new Set(["menstrual-bleeding", "menstrual-flow", "symptom", "flow-none", "flow-spotting", "flow-light", "flow-moderate", "flow-heavy"].map((c) => `${SYS.cycle}|${c}`));
+    guide.add(`${SYS.obsCat}|vital-signs`);
+    const seen = new Set<string>();
+    const visit = (v: any) => {
+      if (Array.isArray(v)) return v.forEach(visit);
+      if (v && typeof v === "object") { if (typeof v.system === "string" && typeof v.code === "string") seen.add(`${v.system}|${v.code}`); Object.values(v).forEach(visit); }
+    };
+    for (const s of SAMPLES) visit(toBundle(s.model));
+    for (const k of seen) {
+      const { system, code } = parseConcept(k.startsWith("http://snomed.info/sct|") ? k.slice(23) : k);
+      const good = ok.has(k) || guide.has(k) || (system === SYS.proposed && proposedCodes.has(code)) || /\.invalid\//.test(system);
+      if (!good) throw new Error(`unverified code ${k}`);
+    }
+    expect(seen.size).toBeGreaterThan(80);
+  });
+});
+
+describe("R4 structure (offline checker)", () => {
+  const have = DEFAULT_DEF_FILES.every((f) => existsSync(f));
+  test.skipIf(!have)("samples and random models pass the structural check", async () => {
+    const defs = await loadDefs();
+    for (const s of SAMPLES) expect(checkBundle(toBundle(s.model), defs)).toEqual([]);
+    for (let seed = 1; seed <= 20; seed++) expect(checkBundle(toBundle(randomModel(seed)), defs)).toEqual([]);
+    expect(checkBundle(toBundle(randomModel(3, true)), defs)).toEqual([]);
+    const b = toBundle(SAMPLES[0].model);
+    b.entry[3].resource.valueFoo = 1;
+    expect(checkBundle(b, defs).length).toBeGreaterThan(0);
+  }, 120000);
+});
+
+describe("report", () => {
+  test("entropy estimate is finite and positive for every sample", () => {
+    for (const s of SAMPLES) {
+      const bits = Object.values(entropyBits(s.model)).reduce((a, b) => a + b, 0);
+      expect(Number.isFinite(bits) && bits > 0).toBe(true);
+    }
+  });
+});

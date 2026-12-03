@@ -1,0 +1,716 @@
+/**
+ * sample.ts — seeded, deterministic synthetic tracking years (no real person's data).
+ *
+ *   generate({ persona, seed?, start?, days? }) → CycleYear (normalized)
+ *   SAMPLES: the seven reference personas, each a full year.
+ *
+ * The physiology engine (cycles, ovulation, BBT, LH, mucus, phase-linked
+ * symptoms) and its parameter sources are described in MODEL.md §Samples.
+ */
+import {
+  SYS, addDays, emptyModel, normalize,
+  type Bleeding, type CycleYear, type Energy, type Interval, type Mood, type Mucus, type OvulationTest, type TestResult,
+} from "./model.ts";
+
+/* ------------------------------------------------------------------ */
+/* Deterministic randomness                                            */
+/* ------------------------------------------------------------------ */
+
+export function rng(seed: number) {
+  let t = seed >>> 0;
+  const next = () => {
+    t = (t + 0x6d2b79f5) >>> 0;
+    let x = Math.imul(t ^ (t >>> 15), 1 | t);
+    x ^= x + Math.imul(x ^ (x >>> 7), 61 | x);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+  const normal = (mean = 0, sd = 1) => {
+    const u = Math.max(next(), 1e-12), v = next();
+    return mean + sd * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  };
+  return {
+    next,
+    normal,
+    chance: (p: number) => next() < p,
+    int: (lo: number, hi: number) => lo + Math.floor(next() * (hi - lo + 1)),
+    pick: <T>(a: readonly T[]): T => a[Math.floor(next() * a.length)],
+    clamp: (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v)),
+  };
+}
+type Rng = ReturnType<typeof rng>;
+
+/* ------------------------------------------------------------------ */
+/* Cycle timeline                                                      */
+/* ------------------------------------------------------------------ */
+
+/** One cycle: first day of bleeding (window offset, may be negative), its length, and its ovulation offset within it. */
+export interface Cycle {
+  start: number;
+  length: number;
+  /** Day of ovulation relative to cycle start (0-based), or null for an anovulatory cycle. */
+  ovulation: number | null;
+  /** Flow per bleeding day, as Bleeding levels. */
+  flow: Bleeding[];
+  /** Peak menstrual pain 0..10 for this cycle. */
+  painPeak: number;
+}
+
+export interface DayInfo {
+  cycle: Cycle | null;
+  /** 0-based day within the cycle. */
+  cd: number;
+  /** Days until the next cycle's first bleeding day (1 = tomorrow). */
+  toNext: number;
+  /** Days relative to ovulation (0 = ovulation day), or null if anovulatory / unknown. */
+  rel: number | null;
+  menses: boolean;
+}
+
+function timeline(cycles: Cycle[], days: number): DayInfo[] {
+  const out: DayInfo[] = [];
+  for (let d = 0; d < days; d++) {
+    const c = [...cycles].reverse().find((c) => c.start <= d) ?? null;
+    if (!c) { out.push({ cycle: null, cd: -1, toNext: 99, rel: null, menses: false }); continue; }
+    const cd = d - c.start;
+    out.push({ cycle: c, cd, toNext: c.length - cd, rel: c.ovulation == null ? null : cd - c.ovulation, menses: cd < c.flow.length });
+  }
+  return out;
+}
+
+const FLOWS: Record<string, Bleeding[]> = {
+  typical: ["moderate", "heavy", "moderate", "light", "light"],
+  typicalLong: ["moderate", "heavy", "heavy", "moderate", "light", "spotting"],
+  light: ["light", "moderate", "light", "spotting"],
+  heavy: ["heavy", "heavy", "heavy", "moderate", "moderate", "light", "spotting"],
+  veryHeavy: ["heavy", "heavy", "heavy", "heavy", "moderate", "moderate", "light", "spotting"],
+  withdrawal: ["light", "moderate", "light", "spotting"],
+};
+
+/** Jitter a flow template: occasionally shorten/lengthen, shift one level. */
+function jitterFlow(r: Rng, base: Bleeding[]): Bleeding[] {
+  const order: Bleeding[] = ["spotting", "light", "moderate", "heavy"];
+  let f = base.map((b) => {
+    const i = order.indexOf(b);
+    if (i < 0) return b;
+    const j = r.clamp(i + (r.chance(0.2) ? (r.chance(0.5) ? 1 : -1) : 0), 0, 3);
+    return order[j];
+  });
+  if (r.chance(0.25) && f.length > 3) f = f.slice(0, -1);
+  else if (r.chance(0.2)) f = [...f, "spotting"];
+  return f;
+}
+
+/* ------------------------------------------------------------------ */
+/* Shared physiology helpers                                           */
+/* ------------------------------------------------------------------ */
+
+/** Basal body temperature in °C (unrounded) for a day. */
+function bbtCelsius(r: Rng, info: DayInfo, p: { base: number; rise: number; noise: number; pregnantFrom?: number; d: number }): number {
+  let shift = 0;
+  if (p.pregnantFrom != null && p.d >= p.pregnantFrom) shift = p.rise + 0.05;
+  else if (info.rel != null && info.cycle) {
+    const rel = info.rel;
+    if (rel === 0) shift = -0.05; // occasional nadir on ovulation day
+    else if (rel === 1) shift = 0.45 * p.rise;
+    else if (rel === 2) shift = 0.8 * p.rise;
+    else if (rel >= 3) shift = p.rise;
+    if (rel >= 3 && info.toNext <= 1) shift = p.rise - 0.2; // pre-menstrual drop
+  }
+  let v = p.base + shift + r.normal(0, p.noise);
+  if (r.chance(0.04)) v += r.pick([0.2, 0.25, 0.3, -0.15]); // disturbed night, late measurement, alcohol
+  return v;
+}
+
+/** Quantize °C to the device: unit, step in hundredths. Returns hundredths in the device unit. */
+function quantize(celsius: number, unit: "Cel" | "[degF]", step: number): number {
+  const v = unit === "Cel" ? celsius : celsius * 9 / 5 + 32;
+  return Math.round((v * 100) / step) * step;
+}
+
+/** Cervical mucus around ovulation (fertility-awareness charting pattern). */
+function mucusFor(r: Rng, info: DayInfo): Mucus | null {
+  if (info.menses) return null;
+  const rel = info.rel;
+  if (rel == null) return r.pick(["dry", "dry", "sticky", "sticky", "creamy"] as Mucus[]); // anovulatory: patchy, non-peak
+  if (rel <= -7) return r.chance(0.75) ? "dry" : "sticky";
+  if (rel <= -5) return r.pick(["sticky", "sticky", "creamy"] as Mucus[]);
+  if (rel <= -3) return r.pick(["creamy", "creamy", "watery"] as Mucus[]);
+  if (rel === -2) return r.pick(["watery", "egg-white", "egg-white"] as Mucus[]);
+  if (rel === -1 || rel === 0) return r.chance(0.85) ? "egg-white" : "watery";
+  if (rel === 1) return r.pick(["watery", "creamy", "sticky"] as Mucus[]);
+  if (rel <= 3) return r.pick(["sticky", "sticky", "dry"] as Mucus[]);
+  return r.chance(0.8) ? "dry" : "sticky";
+}
+
+/** Clearblue-Advanced-style result: estrogen rise days before the LH surge, peak on the surge. */
+function ovulationTestFor(r: Rng, info: DayInfo, surgeLen: number): OvulationTest {
+  const rel = info.rel;
+  if (rel == null) return "negative";
+  if (rel >= -1 - (surgeLen - 1) && rel <= -1) return "lh-surge";
+  if (rel >= -5 && rel < -1 - (surgeLen - 1)) return r.chance(0.8) ? "estrogen-surge" : "negative";
+  return r.chance(0.02) ? "indeterminate" : "negative";
+}
+
+interface SymptomRule {
+  id: string;
+  /** Probability of logging the symptom given the day context. */
+  p: (i: DayInfo) => number;
+}
+const pms = (lo: number, hi: number, p: number) => (i: DayInfo) => (i.cycle && i.toNext >= lo && i.toNext <= hi ? p : 0);
+const menses = (days: number, p: number) => (i: DayInfo) => (i.cycle && i.cd < days && i.menses ? p * (1 - i.cd / (days + 1)) : 0);
+const ovul = (p: number) => (i: DayInfo) => (i.rel != null && i.rel >= -1 && i.rel <= 0 ? p : 0);
+
+function symptomsFor(r: Rng, info: DayInfo, rules: SymptomRule[], badDay: number): string[] {
+  const out: string[] = [];
+  for (const rule of rules) {
+    const p = Math.min(0.97, rule.p(info) * badDay);
+    if (p > 0 && r.chance(p)) out.push(rule.id);
+  }
+  return out;
+}
+
+/** Wearable-style sleep minutes; these personas' apps round to 15 minutes (the model allows any minute). */
+const SLEEP_STEP_MIN = 15;
+function sleepMinutes(r: Rng, meanMin: number, sdMin: number, weekend: boolean, penalty = 0): number {
+  const v = r.normal(meanMin + (weekend ? 40 : 0) - penalty, sdMin);
+  return Math.round(r.clamp(v, 180, 660) / SLEEP_STEP_MIN) * SLEEP_STEP_MIN;
+}
+
+const weekday = (start: string, d: number) => new Date(addDays(start, d) + "T00:00:00Z").getUTCDay();
+const isWeekend = (start: string, d: number) => { const w = weekday(start, d); return w === 0 || w === 6; };
+
+/** Build cycles from a per-cycle sampler, starting before the window so day 0 falls mid-cycle. */
+function buildCycles(r: Rng, days: number, firstStart: number, sample: (k: number, start: number) => Omit<Cycle, "start">): Cycle[] {
+  const cycles: Cycle[] = [];
+  let s = firstStart, k = 0;
+  while (s < days) {
+    const c = { start: s, ...sample(k, s) };
+    cycles.push(c);
+    s += c.length;
+    k++;
+  }
+  return cycles;
+}
+
+/** Typical ovulatory cycle: luteal 12–14 d, follicular varies (most cycle-length variance is follicular). */
+function ovulatory(r: Rng, p: { meanLen: number; sdFollicular: number; flow: Bleeding[]; painPeak: number; luteal?: number }) {
+  const luteal = Math.round(r.clamp(r.normal(p.luteal ?? 13, 1.2), 10, 16));
+  const follicular = Math.round(r.clamp(r.normal(p.meanLen - luteal, p.sdFollicular), 10, 40));
+  return { length: follicular + luteal, ovulation: follicular - 1, flow: jitterFlow(r, p.flow), painPeak: p.painPeak };
+}
+
+/* ------------------------------------------------------------------ */
+/* Personas                                                            */
+/* ------------------------------------------------------------------ */
+
+export const PERSONAS = ["power-tracker", "copper-iud", "pcos", "minimal", "perimenopause", "combined-pill", "near-empty", "own-vocabulary", "wellness-diary"] as const;
+export type Persona = (typeof PERSONAS)[number];
+
+export interface GenerateOptions { persona: Persona; seed?: number; start?: string; days?: number }
+
+export const DEFAULTS: Record<Persona, { start: string; days: number; seed: number; title: string }> = {
+  "power-tracker": { start: "2025-12-01", days: 365, seed: 101, title: "(a) power tracker, fertility awareness then trying to conceive" },
+  "copper-iud": { start: "2025-12-08", days: 365, seed: 20260621, title: "(b) the guide's copper-IUD case, extended to a year" },
+  pcos: { start: "2025-10-15", days: 400, seed: 303, title: "(c) irregular cycles suggestive of PCOS" },
+  minimal: { start: "2026-01-01", days: 365, seed: 404, title: "(d) minimal Layer-0-only tracker with gaps" },
+  perimenopause: { start: "2025-11-20", days: 365, seed: 505, title: "(e) perimenopausal transition" },
+  "combined-pill": { start: "2026-01-05", days: 364, seed: 606, title: "(f) combined oral contraceptive, 21/7, pill log" },
+  "near-empty": { start: "2026-01-01", days: 365, seed: 707, title: "(g) near-empty: breastfeeding, one bleed logged" },
+  "own-vocabulary": { start: "2026-02-01", days: 365, seed: 808, title: "(h) app with its own scales and codes throughout" },
+  "wellness-diary": { start: "2026-01-10", days: 365, seed: 909, title: "(i) migraine and wellness diary, few bleeding facts" },
+};
+
+const SCT = {
+  cramp: "431416001", backache: "161891005", headache: "25064002", migraine: "37796009", stomachAche: "271681002",
+  nausea: "422587007", breastTender: "55222007", ovulationPain: "43548008", fatigue: "84229001", bloating: "116289008",
+  depressed: "366979004", irritable: "55929007", stress: "73595000", dyspareunia: "71315007", acne: "11381005",
+  pelvicPain: "30473006", lowBack: "279039007", breastPain: "53430007", moodSwings: "18963009", anxiety: "48694002",
+  diarrhea: "62315008", constipation: "14760008", dizziness: "404640003", craving: "248132003", clots: "289532003",
+  hotFlash: `${SYS.proposed}|hot-flash`, nightSweats: "42984000", insomnia: "193462001", vaginalDryness: "31908003", palpitations: "80313002",
+  incontinence: "165232002", memory: "225038006", hairLoss: "56317004", libidoUp: "58436003", libidoDown: "8357008",
+  // escapes (SNOMED CT outside the built-in table; verified in codes-verified.json)
+  vaginalItch: "34363003", hirsutism: "399939002", jointPain: "57676002",
+};
+const MED = { ibuprofen: "38268001", naproxen: "11847009", acetaminophen: "90332006", tranexamic: "109006003", iron: "30729008", folic: "6247001", metformin: "109081006" };
+
+/** Daily mood/energy from phase and a latent "bad day" factor. */
+function moodFor(r: Rng, info: DayInfo, badDay: number, baseline = 5): Mood {
+  let v = baseline + r.normal(0, 0.8) - (badDay - 1) * 2.2;
+  if (info.cycle && info.toNext <= 4) v -= 0.8;
+  if (info.menses && info.cd <= 1) v -= 0.6;
+  const MOODS: Mood[] = ["very-unpleasant", "unpleasant", "slightly-unpleasant", "neutral", "slightly-pleasant", "pleasant", "very-pleasant"];
+  return MOODS[Math.round(Math.min(7, Math.max(1, v))) - 1];
+}
+function energyFor(r: Rng, info: DayInfo, badDay: number, sleepMin: number | null): Energy {
+  let v = 2.6 + r.normal(0, 0.55) - (badDay - 1) * 1.6;
+  if (info.menses && info.cd <= 1) v -= 0.7;
+  if (info.rel != null && info.rel >= -3 && info.rel <= 0) v += 0.3;
+  if (sleepMin != null) v += (sleepMin - 435) / 120;
+  const E: Energy[] = ["exhausted", "low", "high", "energized"];
+  return E[Math.round(Math.min(4, Math.max(1, v))) - 1];
+}
+
+function powerTracker(r: Rng, start: string, days: number): CycleYear {
+  const m = emptyModel(start, days);
+  // Regular-ish cycles (Bull 2019: mean 29.3 d; follicular varies more than luteal).
+  const TTC_FROM = 215; // switches from avoiding (FAM) to trying to conceive
+  const cycles = buildCycles(r, days, -r.int(8, 14), () => ovulatory(r, { meanLen: 29, sdFollicular: 2.2, flow: FLOWS.typical, painPeak: 5 }));
+  // Conception in the first cycle that starts after ~day 300: no further menses.
+  const conceptionCycle = cycles.find((c) => c.start > 300 && c.start + c.length < days - 10);
+  let pregnantFrom: number | undefined;
+  if (conceptionCycle) {
+    conceptionCycle.length = days - conceptionCycle.start + 60; // no next period inside the window
+    pregnantFrom = conceptionCycle.start + conceptionCycle.ovulation! + 1;
+  }
+  const tl = timeline(cycles, days);
+  const posTestDay = conceptionCycle ? conceptionCycle.start + conceptionCycle.ovulation! + 14 : null;
+
+  const rules: SymptomRule[] = [
+    { id: SCT.cramp, p: menses(3, 0.9) },
+    { id: SCT.lowBack, p: menses(2, 0.45) },
+    { id: SCT.fatigue, p: (i) => menses(2, 0.6)(i) + pms(1, 3, 0.35)(i) },
+    { id: SCT.headache, p: (i) => pms(1, 2, 0.3)(i) + menses(1, 0.25)(i) + 0.03 },
+    { id: SCT.bloating, p: (i) => pms(1, 6, 0.55)(i) + menses(2, 0.4)(i) },
+    { id: SCT.breastTender, p: pms(1, 8, 0.6) },
+    { id: SCT.acne, p: pms(1, 5, 0.35) },
+    { id: SCT.craving, p: pms(1, 5, 0.4) },
+    { id: SCT.irritable, p: pms(1, 4, 0.4) },
+    { id: SCT.moodSwings, p: pms(1, 3, 0.2) },
+    { id: SCT.ovulationPain, p: ovul(0.55) },
+    { id: SCT.libidoUp, p: (i) => (i.rel != null && i.rel >= -4 && i.rel <= 0 ? 0.35 : 0) },
+    { id: SCT.diarrhea, p: menses(2, 0.2) },
+    { id: SCT.stress, p: () => 0.04 },
+  ];
+
+  const mucusPause = [150, 171]; // three weeks of not charting mucus (holiday)
+  for (let d = 0; d < days; d++) {
+    const info = tl[d];
+    if (r.chance(0.04)) continue; // whole day not opened
+    const badDay = 1 + Math.max(0, r.normal(0, 0.18));
+    const pregnant = pregnantFrom != null && d >= pregnantFrom;
+    // Bleeding: logs every opened day; "flow-none" explicitly most days, plain "no-bleeding" sometimes.
+    if (info.menses && !pregnant) m.bleeding[d] = info.cycle!.flow[info.cd];
+    else m.bleeding[d] = r.chance(0.85) ? "flow-none" : "no-bleeding";
+    // Pain: logged daily during menses and after; mid-cycle when symptomatic.
+    if (info.menses && !pregnant) m.pain[d] = Math.round(r.clamp(info.cycle!.painPeak * Math.max(0, 1 - info.cd / 3.2) + r.normal(0, 0.8), 0, 10));
+    else if (info.rel === 0 || info.rel === -1) m.pain[d] = r.chance(0.5) ? r.int(1, 3) : null;
+    else if (r.chance(0.12)) m.pain[d] = 0;
+    m.symptoms[d] = pregnant ? (r.chance(0.4) ? [SCT.nausea, ...(r.chance(0.5) ? [SCT.fatigue] : []), ...(r.chance(0.5) ? [SCT.breastTender] : [])] : [])
+      : symptomsFor(r, info, rules, badDay);
+    if (d >= 60 && d <= 64) m.symptoms[d].push(SCT.vaginalItch); // a short episode, escape code
+    // BBT: oral, 0.01 °C, measured on waking; ~15% mornings missed.
+    if (r.chance(0.86)) {
+      m.bbt ??= { unit: "Cel", time: null, offset: null, values: Array(days).fill(null) };
+      m.bbt.values[d] = quantize(bbtCelsius(r, info, { base: 36.42, rise: 0.38, noise: 0.07, pregnantFrom, d }), "Cel", 1);
+    }
+    if (!(d >= mucusPause[0] && d <= mucusPause[1]) && !pregnant && r.chance(0.9)) m.mucus[d] = mucusFor(r, info);
+    // Ovulation tests from cycle day 8 until the day after the surge.
+    if (!pregnant && info.rel != null && info.cd >= 7 && info.rel <= 0 && r.chance(0.92)) m.ovulationTest[d] = ovulationTestFor(r, info, info.cycle!.start % 3 === 0 ? 2 : 1);
+    // PdG strips 7–10 days past ovulation, in the trying-to-conceive months.
+    if (d >= TTC_FROM && info.rel != null && info.rel >= 7 && info.rel <= 10 && r.chance(0.8))
+      m.progesteroneTest[d] = r.chance(0.94) ? "positive" : "indeterminate";
+    // Pregnancy tests: a day or two before an expected period, while trying.
+    if (d >= TTC_FROM && info.rel != null && (info.rel === 13 || info.rel === 14) && r.chance(0.6))
+      m.pregnancyTest[d] = pregnant ? "positive" : "negative";
+    if (posTestDay != null && (d === posTestDay || d === posTestDay + 2)) m.pregnancyTest[d] = "positive";
+    // Sex: FAM months use protection in the fertile window; TTC months unprotected, timed.
+    const fertile = info.rel != null && info.rel >= -6 && info.rel <= 1;
+    const sexP = d >= TTC_FROM ? (fertile ? 0.5 : 0.15) : (fertile ? 0.12 : 0.22);
+    if (r.chance(sexP) && !info.menses) m.sex[d] = d >= TTC_FROM ? "unprotected" : fertile ? "protected" : r.chance(0.8) ? "unprotected" : "unspecified";
+    else if (fertile && d < TTC_FROM && r.chance(0.15)) m.sex[d] = "none";
+    // Wearable sleep (charging nights missing), mood, energy.
+    const sl = r.chance(0.92) ? sleepMinutes(r, 445, 45, isWeekend(start, d), info.toNext <= 3 ? 20 : 0) : null;
+    m.sleep[d] = sl;
+    if (r.chance(0.8)) m.mood[d] = moodFor(r, info, badDay);
+    if (r.chance(0.75)) m.energy[d] = energyFor(r, info, badDay, sl);
+    // Medications: ibuprofen on painful days; folic acid daily once trying.
+    if ((m.pain[d] ?? 0) >= 4 && r.chance(0.8)) m.medications[d].push({ code: MED.ibuprofen, status: "taken" });
+    if (d >= TTC_FROM - 30) m.medications[d].push({ code: MED.folic, status: r.chance(0.93) ? "taken" : "not-taken" });
+  }
+  const intervals: Interval[] = [
+    { kind: "fertility-awareness", start: 0, end: TTC_FROM - 1 },
+    { kind: "none", start: TTC_FROM, end: posTestDay != null && posTestDay < days ? posTestDay - 1 : days - 1 },
+  ];
+  if (posTestDay != null && posTestDay < days) intervals.push({ kind: "pregnant", start: posTestDay, end: days - 1 });
+  m.intervals = intervals;
+  return m;
+}
+
+function copperIud(r: Rng, start: string, days: number): CycleYear {
+  const m = emptyModel(start, days);
+  const IUD = 100; // 2026-03-18 when start is 2025-12-08 (the guide's IUD_DATE)
+  // Pre-insertion: regular 27–30 d, typical flow, pain 3–4. Post: heavier, longer, painful,
+  // improving over the following months (Hubacher 2009).
+  const cycles = buildCycles(r, days, 0, (k, s) => {
+    if (s < IUD) return ovulatory(r, { meanLen: 28.5, sdFollicular: 1.2, flow: FLOWS.typical, painPeak: r.int(3, 4) });
+    const monthsAfter = (s - IUD) / 30;
+    const flow = monthsAfter < 3 ? FLOWS.veryHeavy : monthsAfter < 6 ? FLOWS.heavy : FLOWS.typicalLong;
+    const painPeak = Math.round(monthsAfter < 3 ? 8 : monthsAfter < 6 ? 7 : 5);
+    return ovulatory(r, { meanLen: 29, sdFollicular: 1.8, flow, painPeak });
+  });
+  const tl = timeline(cycles, days);
+  const rules: SymptomRule[] = [
+    { id: SCT.irritable, p: (i) => pms(1, 7, 0.55)(i) + menses(2, 0.6)(i) },
+    { id: SCT.depressed, p: (i) => pms(1, 7, 0.45)(i) + menses(3, 0.6)(i) },
+    { id: SCT.headache, p: pms(1, 4, 0.35) },
+    { id: SCT.bloating, p: (i) => pms(1, 7, 0.55)(i) + (i.cd === 0 ? 0.8 : 0) },
+    { id: SCT.fatigue, p: pms(1, 6, 0.4) },
+  ];
+  for (let d = 0; d < days; d++) {
+    const info = tl[d];
+    const post = d >= IUD;
+    const badDay = 1 + Math.max(0, r.normal(0, 0.12));
+    if (info.menses) {
+      m.bleeding[d] = info.cycle!.flow[info.cd];
+      const pk = info.cycle!.painPeak;
+      const pain = Math.max(0, Math.round(pk - info.cd * (pk / 3.2)));
+      if (pain > 0) m.pain[d] = pain;
+      if (post && info.cd <= 1 && info.cycle!.flow[info.cd] === "heavy" && r.chance(0.6)) m.symptoms[d].push(SCT.clots);
+      if (pain >= 6 && r.chance(0.85)) m.medications[d].push({ code: MED.ibuprofen, status: "taken" });
+    } else {
+      // Intermenstrual spotting after insertion; unlike heavy, painful menses it does not fade (Hubacher 2009).
+      if (post && r.chance(0.03)) m.bleeding[d] = "spotting";
+      else if (r.chance(0.62)) m.bleeding[d] = "no-bleeding";
+    }
+    m.symptoms[d].push(...symptomsFor(r, info, rules, badDay));
+    // Dyspareunia and sex logged occasionally after insertion (as in the guide's case).
+    if (post && !info.menses && r.chance(0.05)) {
+      m.sex[d] = "unspecified";
+      if (r.chance(0.5)) { m.symptoms[d].push(SCT.dyspareunia); m.pain[d] = r.int(3, 5); }
+    }
+    // BBT for the first three cycles only, at a fixed reminder time (as in the guide's example).
+    if (d < 85 && r.chance(0.55)) {
+      m.bbt ??= { unit: "Cel", time: "06:45", offset: "-05:00", values: Array(days).fill(null) };
+      m.bbt.values[d] = quantize(bbtCelsius(r, info, { base: 36.4, rise: 0.32, noise: 0.06, d }), "Cel", 5);
+      if (info.rel != null && info.rel >= -4 && info.rel <= 1 && r.chance(0.5)) m.mucus[d] = info.rel < -1 ? "egg-white" : "creamy";
+      if (info.rel === -1) m.ovulationTest[d] = "lh-surge";
+    }
+  }
+  m.procedures = [{ kind: "iud-insertion", day: IUD }];
+  m.patient = { family: "Rivera", given: ["Sam"], birthDate: "1994-02-09" }; // the guide's own synthetic example patient
+  m.intervals = [{ kind: "condom", start: 0, end: IUD - 1 }, { kind: "copper-iud", start: IUD, end: days - 1 }];
+  return m;
+}
+
+function pcos(r: Rng, start: string, days: number): CycleYear {
+  const m = emptyModel(start, days);
+  // Oligomenorrhea: cycles 38–95 d, mostly anovulatory; one ovulatory cycle.
+  const cycles = buildCycles(r, days, -r.int(20, 30), (k) => {
+    const ovulates = k === 3;
+    const length = ovulates ? 34 : r.int(38, 95);
+    const flow = r.chance(0.3) ? FLOWS.veryHeavy : r.chance(0.5) ? FLOWS.light : FLOWS.typicalLong;
+    return { length, ovulation: ovulates ? 20 : null, flow: jitterFlow(r, flow), painPeak: r.int(3, 6) };
+  });
+  const tl = timeline(cycles, days);
+  const rules: SymptomRule[] = [
+    { id: SCT.cramp, p: menses(3, 0.7) },
+    { id: SCT.acne, p: () => 0.08 },
+    { id: SCT.fatigue, p: () => 0.07 },
+    { id: SCT.depressed, p: () => 0.05 },
+    { id: SCT.bloating, p: menses(2, 0.4) },
+  ];
+  const bbtFrom = 40, bbtTo = 110; // tried charting for ~10 weeks, then gave up
+  for (let d = 0; d < days; d++) {
+    const info = tl[d];
+    if (info.menses) {
+      m.bleeding[d] = info.cycle!.flow[info.cd];
+      if (r.chance(0.7)) m.pain[d] = Math.round(r.clamp(info.cycle!.painPeak * (1 - info.cd / 4) + r.normal(0, 1), 0, 10));
+    } else if (r.chance(0.12)) m.bleeding[d] = "no-bleeding";
+    if (r.chance(0.3)) m.symptoms[d] = symptomsFor(r, info, rules, 1);
+    if (r.chance(0.01)) m.symptoms[d].push(SCT.hirsutism);
+    if (d >= bbtFrom && d <= bbtTo && r.chance(0.7)) {
+      m.bbt ??= { unit: "[degF]", time: null, offset: null, values: Array(days).fill(null) };
+      m.bbt.values[d] = quantize(bbtCelsius(r, info, { base: 36.45, rise: 0.35, noise: 0.09, d }), "[degF]", 1);
+    }
+    // LH strips during a long gap: elevated baseline LH gives repeated positives without ovulation.
+    if (d >= 60 && d <= 150 && !info.menses && r.chance(0.45))
+      m.ovulationTest[d] = info.rel != null ? ovulationTestFor(r, info, 1) : r.chance(0.3) ? "lh-surge" : r.chance(0.2) ? "indeterminate" : "negative";
+    // Pregnancy tests when a period is "late" (cycle day 40+), negative.
+    if (info.cycle && !info.menses && (info.cd === 40 || info.cd === 60) && r.chance(0.8)) m.pregnancyTest[d] = "negative";
+    if (info.cycle && info.cd >= 45 && r.chance(0.02)) m.pregnancyTest[d] = "negative";
+    if (d >= 200 && r.chance(0.92)) m.medications[d].push({ code: MED.metformin, status: "taken" });
+    if ((m.pain[d] ?? 0) >= 5) m.medications[d].push({ code: MED.naproxen, status: "taken" });
+    if (r.chance(0.08) && !info.menses) m.sex[d] = r.chance(0.7) ? "unprotected" : "protected";
+  }
+  // A condom failure logged as protected sex, then emergency contraception the next morning.
+  m.sex[175] = "protected";
+  m.procedures = [{ kind: "emergency-contraception", day: 176 }];
+  return m;
+}
+
+function minimal(r: Rng, start: string, days: number): CycleYear {
+  const m = emptyModel(start, days);
+  const cycles = buildCycles(r, days, -r.int(5, 20), () => ovulatory(r, { meanLen: 30, sdFollicular: 2.5, flow: FLOWS.typical, painPeak: 0 }));
+  const tl = timeline(cycles, days);
+  const gaps: [number, number][] = [[120, 165], [280, 296]]; // stopped using the app; one period unlogged
+  for (let d = 0; d < days; d++) {
+    if (gaps.some(([a, b]) => d >= a && d <= b)) continue;
+    const info = tl[d];
+    if (info.menses) { if (r.chance(0.9)) m.bleeding[d] = "bleeding"; }
+    else if (info.cd === info.cycle!.flow.length && r.chance(0.6)) m.bleeding[d] = "no-bleeding"; // marks the period over
+    else if (r.chance(0.03)) m.bleeding[d] = "no-bleeding";
+  }
+  return m;
+}
+
+function perimenopause(r: Rng, start: string, days: number): CycleYear {
+  const m = emptyModel(start, days);
+  // Early-to-late transition: alternating short and long cycles, one ≥60-day gap (STRAW+10).
+  const plan = [23, 26, 41, 22, 55, 24, 68, 31, 46, 90];
+  const cycles = buildCycles(r, days, -r.int(5, 15), (k) => {
+    const length = plan[k % plan.length] + r.int(-2, 2);
+    const flow = length <= 26 ? FLOWS.heavy : length > 50 ? FLOWS.veryHeavy : FLOWS.typicalLong;
+    return { length, ovulation: length >= 24 && length <= 46 && r.chance(0.6) ? length - 14 : null, flow: jitterFlow(r, flow), painPeak: r.int(2, 5) };
+  });
+  const tl = timeline(cycles, days);
+  for (let d = 0; d < days; d++) {
+    const info = tl[d];
+    const progress = d / days; // vasomotor symptoms rise through the year
+    if (info.menses) {
+      m.bleeding[d] = info.cycle!.flow[info.cd];
+      if (info.cycle!.flow[info.cd] === "heavy" && r.chance(0.45)) m.symptoms[d].push(SCT.clots);
+      if (r.chance(0.6)) m.pain[d] = Math.round(r.clamp(info.cycle!.painPeak * (1 - info.cd / 4) + r.normal(0, 1), 0, 10));
+      if (info.cd <= 2 && info.cycle!.flow[info.cd] === "heavy" && r.chance(0.5)) m.medications[d].push({ code: MED.tranexamic, status: "taken" });
+    } else if (r.chance(0.2)) m.bleeding[d] = "no-bleeding";
+    else if (r.chance(0.01)) m.bleeding[d] = "spotting";
+    const hot = r.chance(0.18 + 0.45 * progress);
+    const sweats = r.chance(0.1 + 0.35 * progress);
+    if (hot) m.symptoms[d].push(SCT.hotFlash);
+    if (sweats) m.symptoms[d].push(SCT.nightSweats);
+    if (r.chance(sweats ? 0.5 : 0.12)) m.symptoms[d].push(SCT.insomnia);
+    if (r.chance(0.06 + (info.toNext <= 5 ? 0.25 : 0))) m.symptoms[d].push(SCT.moodSwings);
+    if (r.chance(0.05)) m.symptoms[d].push(SCT.memory);
+    if (r.chance(0.03)) m.symptoms[d].push(SCT.palpitations);
+    if (r.chance(0.02 + 0.06 * progress)) m.symptoms[d].push(SCT.vaginalDryness);
+    if (r.chance(0.04)) m.symptoms[d].push(SCT.jointPain);
+    if (r.chance(0.06)) m.symptoms[d].push(SCT.anxiety);
+    if (info.menses && info.cd <= 2 && r.chance(0.6)) m.symptoms[d].push(SCT.cramp);
+    if (r.chance(0.94)) m.sleep[d] = sleepMinutes(r, 400, 50, isWeekend(start, d), sweats ? 55 : 0);
+    if (r.chance(0.5)) m.mood[d] = moodFor(r, info, sweats ? 1.3 : 1, 4.5);
+    if (r.chance(0.05)) m.medications[d].push({ code: MED.acetaminophen, status: "taken" });
+    if (d >= 150 && r.chance(0.85)) m.medications[d].push({ code: MED.iron, status: "taken" });
+  }
+  return m;
+}
+
+function combinedPill(r: Rng, start: string, days: number): CycleYear {
+  const m = emptyModel(start, days);
+  // 21 active + 7 hormone-free days. The withdrawal bleed starts on pill-free day 3–5
+  // (day 4 most often) and lasts about 4–5 days, lighter than a natural period; a missed
+  // pill is followed by a few days of breakthrough spotting.
+  const packStart = -r.int(0, 6);
+  const bleed = new Map<number, Bleeding>();
+  for (let p = packStart; p < days; p += 28) {
+    const startOff = r.pick([2, 3, 3, 3, 4]); // 0-based offset into the 7-day break
+    const flow = jitterFlow(r, FLOWS.withdrawal);
+    flow.forEach((f, i) => bleed.set(p + 21 + startOff + i, f));
+  }
+  const missed = new Set<number>();
+  for (let k = 0; k < 4; k++) missed.add(r.int(20, days - 30));
+  let bt = -1; // breakthrough spotting after a missed pill
+  for (let d = 0; d < days; d++) {
+    const pd = (((d - packStart) % 28) + 28) % 28; // pill day 0..27
+    const active = pd < 21;
+    if (active) {
+      if (missed.has(d)) { m.pill[d] = "missed"; bt = d + r.int(2, 4); }
+      else if (r.chance(0.97)) m.pill[d] = "taken";
+    }
+    const wf = bleed.get(d);
+    if (wf != null && r.chance(0.93)) {
+      m.bleeding[d] = wf;
+      const first = !bleed.has(d - 1);
+      if (first && r.chance(0.4)) m.pain[d] = r.int(1, 3);
+      if (first && r.chance(0.35)) m.symptoms[d].push(SCT.cramp);
+    } else if (wf == null && bt >= 0 && d >= bt && d < bt + 2) {
+      m.bleeding[d] = "spotting";
+    } else if (wf == null && r.chance(0.05)) m.bleeding[d] = "no-bleeding";
+    if (r.chance(0.04)) m.symptoms[d].push(SCT.headache);
+    else if (!active && r.chance(0.12)) m.symptoms[d].push(SCT.headache);
+    if (r.chance(0.03)) m.symptoms[d].push(SCT.nausea);
+    if (r.chance(0.12)) m.sex[d] = r.chance(0.85) ? "unprotected" : "protected";
+    if (r.chance(0.35)) m.mood[d] = moodFor(r, { cycle: null, cd: 0, toNext: 99, rel: null, menses: false }, 1);
+  }
+  m.intervals = [{ kind: "combined-pill", start: 0, end: days - 1 }];
+  return m;
+}
+
+function nearEmpty(r: Rng, start: string, days: number): CycleYear {
+  const m = emptyModel(start, days);
+  // Postpartum, breastfeeding; periods return around day 260 and only that bleed is logged.
+  const first = 255 + r.int(0, 15);
+  m.bleeding[first] = "light";
+  m.bleeding[first + 1] = "moderate";
+  m.bleeding[first + 2] = "light";
+  m.intervals = [
+    { kind: "lactating", start: 0, end: 300 },
+    { kind: "lactational-amenorrhea", start: 0, end: 170 },
+  ];
+  return m;
+}
+
+/* ---- personas outside the built-in vocabulary ---------------------- */
+
+const APP = "https://flowly.invalid/fhir/CodeSystem/flowly"; // reserved TLD (RFC 2606); example.org URLs are a validator error
+const DIARY = "https://diary.invalid/codes";
+const RXN = "http://www.nlm.nih.gov/research/umls/rxnorm";
+const SEVERITY = ["255604002", "6736007", "24484000"]; // SNOMED CT Mild, Moderate severity, Severe
+
+/**
+ * (h) An app with its own scales and concepts: 5-level energy, multi-select
+ * emotions, symptom severity per symptom, cervix position, wrist-temperature
+ * deviation, RxNorm-coded medications, app-local symptoms, a diaphragm
+ * (contraception answer outside the built-in kinds), and minute-precision sleep.
+ */
+function ownVocabulary(r: Rng, start: string, days: number): CycleYear {
+  const m = emptyModel(start, days);
+  const cycles = buildCycles(r, days, -r.int(3, 12), () => ovulatory(r, { meanLen: 30, sdFollicular: 2.4, flow: FLOWS.typical, painPeak: 6 }));
+  const tl = timeline(cycles, days);
+  const energy = { code: `${APP}|energy`, shape: "coded" as const, values: Array.from({ length: days }, () => [] as string[]) };
+  const EMO = ["happy", "calm", "energetic", "anxious", "irritated", "sad", "sensitive", "overwhelmed"];
+  const emotions = { code: `${APP}|emotions`, shape: "coded" as const, values: Array.from({ length: days }, () => [] as string[]) };
+  const crampSev = { code: "431416001", shape: "coded" as const, values: Array.from({ length: days }, () => [] as string[]) };
+  const headSev = { code: "25064002", shape: "coded" as const, values: Array.from({ length: days }, () => [] as string[]) };
+  const cervix = { code: `${APP}|cervix-position`, shape: "coded" as const, values: Array.from({ length: days }, () => [] as string[]) };
+  const wrist = { code: `${APP}|wrist-temp-deviation`, shape: "quantity" as const, unit: "Cel", scale: 2, values: Array(days).fill(null) as (number | null)[] };
+  for (let d = 0; d < days; d++) {
+    const info = tl[d];
+    const pre = info.cycle != null && info.toNext <= 5;
+    if (info.menses) m.bleeding[d] = info.cycle!.flow[info.cd];
+    else if (r.chance(0.5)) m.bleeding[d] = "flow-none";
+    // symptoms: built-in, SNOMED escapes, and an app-local concept
+    if (info.menses && info.cd <= 2 && r.chance(0.85)) {
+      m.symptoms[d].push(SCT.cramp);
+      crampSev.values[d] = [SEVERITY[Math.min(2, Math.max(0, 2 - info.cd + (r.chance(0.3) ? -1 : 0)))]];
+    }
+    if ((pre || info.cd === 0) && r.chance(0.3)) { m.symptoms[d].push(SCT.headache); headSev.values[d] = [r.pick(SEVERITY.slice(0, 2))]; }
+    if (pre && r.chance(0.35)) m.symptoms[d].push(`${APP}|brain-fog`);
+    if (r.chance(0.04)) m.symptoms[d].push("68962001"); // muscle pain
+    if (info.menses && r.chance(0.1)) m.symptoms[d].push("422400008"); // vomiting
+    if (pre && r.chance(0.5)) m.symptoms[d].push(SCT.bloating);
+    // 5-level energy and emotion multi-select, most days
+    if (r.chance(0.8)) {
+      const lvl = Math.round(Math.min(5, Math.max(1, 3.4 + r.normal(0, 0.8) - (pre ? 0.9 : 0) - (info.menses && info.cd <= 1 ? 1 : 0))));
+      energy.values[d] = [`${APP}|energy-${lvl}`];
+      const picks = new Set<string>();
+      for (let k = r.int(1, 3); k > 0; k--) picks.add(r.pick(pre ? EMO.slice(3) : EMO.slice(0, 5)));
+      emotions.values[d] = [...picks].map((e) => `${APP}|emotion-${e}`);
+    }
+    if (!info.menses && r.chance(0.4)) cervix.values[d] = [`${APP}|cervix-${info.rel != null && Math.abs(info.rel) <= 2 ? "high" : r.chance(0.6) ? "low" : "medium"}`];
+    if (r.chance(0.9)) wrist.values[d] = Math.round((info.rel != null && info.rel > 1 ? 0.3 : -0.1) * 100 + r.normal(0, 12));
+    if (r.chance(0.93)) m.sleep[d] = Math.round(r.clamp(r.normal(440, 40), 200, 640)); // minute precision
+    if (r.chance(0.12) && !info.menses) m.sex[d] = r.chance(0.2) ? `${APP}|sex-solo` : "protected";
+    if (crampSev.values[d].length && crampSev.values[d][0] !== SEVERITY[0]) m.medications[d].push({ code: `${RXN}|197805`, status: r.chance(0.9) ? "taken" : "not-taken" }); // ibuprofen 400 MG
+    if (headSev.values[d].length && r.chance(0.6)) m.medications[d].push({ code: `${RXN}|849574`, status: "taken" }); // naproxen sodium 220 MG
+  }
+  m.custom = [energy, emotions, crampSev, headSev, cervix, wrist];
+  m.patient = { family: "Testperson", given: ["Jordan", "Lee"], birthDate: "1988-11" }; // synthetic; month-precision birth date
+  m.intervals = [{ code: "http://loinc.org|8659-5", value: "http://loinc.org|LA27913-5", start: 0, end: days - 1 }]; // diaphragm or cervical cap
+  const labels: Record<string, string> = {
+    [`${APP}|energy`]: "Energy (5-point)", [`${APP}|emotions`]: "Emotions", [`${APP}|cervix-position`]: "Cervix position",
+    [`${APP}|wrist-temp-deviation`]: "Wrist temperature deviation from baseline", [`${APP}|brain-fog`]: "Brain fog",
+    [`${APP}|sex-solo`]: "Solo sex / masturbation",
+    [`${APP}|cervix-low`]: "Low", [`${APP}|cervix-medium`]: "Medium", [`${APP}|cervix-high`]: "High",
+  };
+  ["drained", "low", "ok", "good", "great"].forEach((w, i) => (labels[`${APP}|energy-${i + 1}`] = `${i + 1} of 5 (${w})`));
+  for (const e of EMO) labels[`${APP}|emotion-${e}`] = e[0].toUpperCase() + e.slice(1);
+  m.labels = labels;
+  return m;
+}
+
+/**
+ * (i) A migraine and wellness diary on the same card: mostly custom series
+ * (migraine yes/no every day, triggers, caffeine, steps, resting heart rate),
+ * the built-in pain score and sleep, RxNorm medications with a daily
+ * supplement and explicit missed doses, and only Layer 0 bleeding on period days.
+ */
+function wellnessDiary(r: Rng, start: string, days: number): CycleYear {
+  const m = emptyModel(start, days);
+  const cycles = buildCycles(r, days, -r.int(3, 20), () => ovulatory(r, { meanLen: 29, sdFollicular: 2, flow: FLOWS.typical, painPeak: 0 }));
+  const tl = timeline(cycles, days);
+  const migraine = { code: "37796009", shape: "boolean" as const, values: Array(days).fill(null) as (boolean | null)[] };
+  const triggers = { code: `${DIARY}|migraine-triggers`, shape: "coded" as const, values: Array.from({ length: days }, () => [] as string[]) };
+  const caffeine = { code: `${DIARY}|caffeine`, shape: "quantity" as const, unit: "mg", scale: 0, values: Array(days).fill(null) as (number | null)[] };
+  const steps = { code: "http://loinc.org|41950-7", shape: "quantity" as const, unit: "/d", scale: 0, values: Array(days).fill(null) as (number | null)[] };
+  // not LOINC 40443-4: the validator applies the R4 heart-rate vital-signs profile to it
+  const rhr = { code: `${DIARY}|resting-heart-rate`, shape: "quantity" as const, unit: "/min", scale: 0, values: Array(days).fill(null) as (number | null)[] };
+  for (let d = 0; d < days; d++) {
+    const info = tl[d];
+    if (info.menses && info.cd <= 2 && r.chance(0.8)) m.bleeding[d] = "bleeding"; // logs only the start of each period
+    const menstrual = info.cycle != null && (info.cd <= 1 || info.toNext <= 2);
+    const attack = r.chance(menstrual ? 0.45 : 0.09);
+    if (r.chance(0.9)) migraine.values[d] = attack;
+    if (attack) {
+      m.pain[d] = r.int(4, 9);
+      const t = new Set<string>();
+      if (menstrual) t.add("menses");
+      for (let k = r.int(0, 2); k > 0; k--) t.add(r.pick(["stress", "poor-sleep", "alcohol", "weather", "skipped-meal", "screen-time"]));
+      triggers.values[d] = [...t].map((x) => `${DIARY}|trigger-${x}`);
+      if (r.chance(0.85)) m.medications[d].push({ code: `${RXN}|313161`, status: "taken" }); // sumatriptan 50 MG
+    }
+    if (r.chance(0.85)) m.medications[d].push({ code: `${RXN}|198741`, status: r.chance(0.9) ? "taken" : "not-taken" }); // magnesium oxide 400 MG
+    if (d >= 120) m.medications[d].push({ code: `${RXN}|1368932`, status: r.chance(0.92) ? "taken" : "not-taken" }); // riboflavin 400 MG
+    if (r.chance(0.8)) caffeine.values[d] = Math.round(r.clamp(r.normal(180, 70), 0, 500) / 5) * 5;
+    if (r.chance(0.95)) steps.values[d] = Math.round(r.clamp(r.normal(isWeekend(start, d) ? 6500 : 8800, 2500), 400, 25000));
+    if (r.chance(0.95)) rhr.values[d] = Math.round(r.normal(info.rel != null && info.rel > 0 ? 64 : 61, 2));
+    if (r.chance(0.95)) m.sleep[d] = Math.round(r.clamp(r.normal(430, 45), 200, 620));
+  }
+  m.custom = [migraine, triggers, caffeine, steps, rhr];
+  m.labels = {
+    [`${DIARY}|migraine-triggers`]: "Suspected migraine triggers", [`${DIARY}|caffeine`]: "Caffeine intake", [`${DIARY}|resting-heart-rate`]: "Resting heart rate",
+    ...Object.fromEntries(["menses", "stress", "poor-sleep", "alcohol", "weather", "skipped-meal", "screen-time"].map((x) => [`${DIARY}|trigger-${x}`, x[0].toUpperCase() + x.slice(1).replace("-", " ")])),
+  };
+  return m;
+}
+
+const BUILDERS: Record<Persona, (r: Rng, start: string, days: number) => CycleYear> = {
+  "power-tracker": powerTracker, "copper-iud": copperIud, pcos, minimal, perimenopause, "combined-pill": combinedPill, "near-empty": nearEmpty,
+  "own-vocabulary": ownVocabulary, "wellness-diary": wellnessDiary,
+};
+
+export function generate(opts: GenerateOptions): CycleYear {
+  const d = DEFAULTS[opts.persona];
+  if (!d) throw new Error(`unknown persona ${opts.persona}`);
+  const start = opts.start ?? d.start, days = opts.days ?? d.days;
+  const m = BUILDERS[opts.persona](rng(opts.seed ?? d.seed), start, days);
+  // Personas generate within the window; clip anything a smaller `days` cut off.
+  m.intervals = m.intervals.filter((x) => x.start < days).map((x) => ({ ...x, end: Math.min(x.end, days - 1) }));
+  m.procedures = m.procedures.filter((x) => x.day < days);
+  return normalize(m);
+}
+
+export const SAMPLES: { name: Persona; title: string; model: CycleYear }[] =
+  PERSONAS.map((name) => ({ name, title: DEFAULTS[name].title, model: generate({ persona: name }) }));
+
+/* ------------------------------------------------------------------ */
+/* Coarsening: what an exporting app could choose to send               */
+/* ------------------------------------------------------------------ */
+
+export interface CoarsenOptions {
+  /** Sleep step in minutes (the model's own step is 15). */
+  sleepStep?: 15 | 30 | 60;
+  /** Mood scale: 7 (unchanged), 5 or 3 points, mapped onto a subset of the 7 model values. */
+  moodPoints?: 7 | 5 | 3;
+  /** BBT grid in hundredths of the series unit: 1 (unchanged), 5 (0.05) or 10 (0.1). */
+  bbtStep?: 1 | 5 | 10;
+}
+
+/**
+ * Mood mappings (model index 1..7 = very-unpleasant..very-pleasant):
+ *  5-point keeps {1,2,4,6,7}: slightly-unpleasant(3) → unpleasant(2), slightly-pleasant(5) → pleasant(6).
+ *  3-point keeps {2,4,6}: 1–3 → unpleasant(2), 4 → neutral(4), 5–7 → pleasant(6).
+ */
+export const MOOD_MAP: Record<5 | 3, number[]> = { 5: [1, 2, 2, 4, 6, 6, 7], 3: [2, 2, 2, 4, 6, 6, 6] };
+
+/** Rounds to nearest, ties upward. Energy and every other field are unchanged. The result is still a valid model. */
+export function coarsen(model: CycleYear, opt: CoarsenOptions): CycleYear {
+  const m = normalize(model);
+  const MOODS = ["very-unpleasant", "unpleasant", "slightly-unpleasant", "neutral", "slightly-pleasant", "pleasant", "very-pleasant"] as const;
+  const round = (v: number, step: number) => Math.floor(v / step + 0.5) * step;
+  if (opt.sleepStep && opt.sleepStep !== 15) m.sleep = m.sleep.map((v) => (v == null ? null : Math.min(1440, round(v, opt.sleepStep!))));
+  if (opt.moodPoints && opt.moodPoints !== 7) {
+    const map = MOOD_MAP[opt.moodPoints];
+    m.mood = m.mood.map((v) => (v == null ? null : MOODS[map[MOODS.indexOf(v)] - 1]));
+  }
+  if (m.bbt && opt.bbtStep && opt.bbtStep !== 1) m.bbt = { ...m.bbt, values: m.bbt.values.map((v) => (v == null ? null : round(v, opt.bbtStep!))) };
+  return normalize(m);
+}
