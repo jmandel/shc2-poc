@@ -5,27 +5,22 @@
  *
  *   bun scripts/check.ts <outdir> [samples,comma,separated] [sizes like 390x16,320x24,1280x16]
  *
- * Serves dist/ on a random localhost port. Each (font size) gets its own
+ * Serves the built site (bun site/build.ts) on a random localhost port under /shc2-poc/, as published,
+ * and opens the viewer at /shc2-poc/view/. Each (font size) gets its own
  * Chromium (default font size is a launch flag). Fails fast: 60 s per page
  * load, 6 min overall.
  */
 import { SAMPLES } from "../src/generated/samples.ts";
+import { PREFIX, serveSite } from "../../site/shared/scripts/serve.ts";
 
 const [outdir = "shots", only, sizesArg = "390x16,320x24"] = process.argv.slice(2);
 const names = only ? only.split(",") : SAMPLES.map((s) => s.name);
 const sizes = sizesArg.split(",").map((s) => { const [w, f] = s.split("x").map(Number); return { w, f }; });
-const dist = `${import.meta.dir}/../dist`;
 await Bun.$`mkdir -p ${outdir}`;
 
-const server = Bun.serve({
-  port: 0,
-  fetch(req) {
-    const p = new URL(req.url).pathname;
-    const f = Bun.file(dist + (p === "/" ? "/index.html" : p));
-    return f.size ? new Response(f) : new Response("not found", { status: 404 });
-  },
-});
-const base = `http://localhost:${server.port}/`;
+const server = serveSite(0);
+const site = `http://localhost:${server.port}${PREFIX}`;
+const base = `${site}view/`;
 const overall = setTimeout(() => { console.error("OVERALL TIMEOUT"); process.exit(3); }, 6 * 60_000);
 
 const results: any[] = [];
@@ -72,7 +67,7 @@ for (const fontPx of [...new Set(sizes.map((s) => s.f))]) {
       // SVG text running past the SVG's own width
       o.svgTextOut = await ev(`[...document.querySelectorAll('svg text')].filter(t => { const s = t.ownerSVGElement.getBoundingClientRect(); const r = t.getBoundingClientRect(); return r.right > s.right + 1 || r.left < s.left - 1; }).slice(0, 6).map(t => t.textContent)`);
       o.sections = await ev("[...document.querySelectorAll('main section')].map(s => s.id)");
-      o.external = requests.filter((u) => !u.startsWith(base) && !u.startsWith("data:") && u !== "about:blank");
+      o.external = requests.filter((u) => !u.startsWith(site) && !u.startsWith("data:") && u !== "about:blank");
       o.logs = logs;
       // dense day panel check: open one day
       o.dayPanel = await ev(`(() => { const c = document.querySelector('.cal [data-i]'); if (!c) return 'no cells'; c.dispatchEvent(new MouseEvent('click', { bubbles: true })); const p = document.getElementById('day'); const ok = !p.hidden && p.querySelector('h2')?.textContent; p.hidden = true; return ok || 'not shown'; })()`);

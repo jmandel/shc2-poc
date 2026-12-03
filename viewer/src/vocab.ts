@@ -1,20 +1,20 @@
 /**
  * vocab.ts — the codes this viewer recognises and the labels it shows.
  *
- * Self-contained on purpose: the viewer is a receiver of Bundles, so it carries
- * its own copy of the codes of the cycle.fhir.me guide and of the cycle-year
- * mapping (dense-qr/codecs/cycle-year, MAPPING.md) rather than importing the
- * codec's sources. test/transform.test.ts checks that every sample Bundle is
- * read with nothing left over, so drift between the two shows up as a failure.
+ * The viewer is a receiver of Bundles: it keeps its own table of the codes of
+ * the cycle.fhir.me guide and of the cycle-year mapping (codecs/cycle-year/MAPPING.md)
+ * and reads exactly that mapping. The one value it takes from the codec is the
+ * cycle-year CodeSystem URL, imported from codecs/cycle-year/vocab.ts (a module
+ * with no imports of its own), so the URL is spelled out in one place in the
+ * repository. test/transform.test.ts checks that every sample Bundle is read with
+ * nothing left over, so drift between the table and the mapping fails a test.
  *
  * A code outside these tables is never dropped: it is shown with the display the
  * Bundle carries, or as "Unrecognised code <system> <code>".
  */
 
-/** URL of the cycle-year proposed CodeSystem (the codec's vocab.ts CYCLE_YEAR_CS). The only place it is spelled out here. */
-export const CYCLE_YEAR_CS = "https://shc2-poc.smarthealth.cards/CodeSystem/cycle-year";
-/** Earlier URLs of the same CodeSystem; Bundles that still use them are read as if they used CYCLE_YEAR_CS. */
-const FORMER_CYCLE_YEAR_CS = ["https://codex.smarthealth.cards/CodeSystem/cycle-year", "https://example.org/fhir/CodeSystem/cycle-proposed"];
+import { CYCLE_YEAR_CS } from "../../codecs/cycle-year/vocab.ts";
+export { CYCLE_YEAR_CS };
 
 export const SYS = {
   sct: "http://snomed.info/sct",
@@ -28,8 +28,7 @@ export const SYS = {
   ndc: "http://hl7.org/fhir/sid/ndc",
 } as const;
 
-export const key = (system: string | undefined, code: string | undefined) =>
-  `${system && FORMER_CYCLE_YEAR_CS.includes(system) ? CYCLE_YEAR_CS : system ?? ""}|${code ?? ""}`;
+export const key = (system: string | undefined, code: string | undefined) => `${system ?? ""}|${code ?? ""}`;
 const sct = (c: string) => key(SYS.sct, c);
 const loinc = (c: string) => key(SYS.loinc, c);
 const cyc = (c: string) => key(SYS.cycle, c);
@@ -48,7 +47,6 @@ export const OBS = {
   bleeding: cyc("menstrual-bleeding"),
   flow: cyc("menstrual-flow"),
   symptom: cyc("symptom"),
-  symptomLoinc: loinc("75325-1"), // used by older cycle.fhir.me examples
   pain: loinc("72514-3"),
   bbt: loinc("8310-5"),
   mucus: prop("cervical-mucus"),
@@ -60,9 +58,6 @@ export const OBS = {
   energy: prop("energy-level"),
   sleep: loinc("93832-4"),
   pill: prop("contraceptive-pill-taken"),
-  medicationTaken: loinc("8677-7"),
-  medicationMissed: sct("1269470004"),
-  procedure: loinc("67803-7"),
   contraception: loinc("8659-5"),
   pregnancy: loinc("82810-3"),
   lactation: loinc("63895-7"),

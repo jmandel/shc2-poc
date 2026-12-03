@@ -2,7 +2,9 @@
 // WebAssembly module with no imports: it can compute and nothing else. It cannot read the clock,
 // the network, storage, or the host.
 
-export const LIMITS = { moduleBytes: 256 * 1024, inputBytes: 4096, outputBytes: 4 * 1024 * 1024, memoryBytes: 16 * 1024 * 1024 };
+// Safety rails, set far above anything a real card needs (the largest sample is a 1 MB Bundle from a
+// 225 KB module using 8 MiB). They exist to stop a broken or hostile module, not to shape the format.
+export const LIMITS = { moduleBytes: 8 * 1024 * 1024, inputBytes: 4096, outputBytes: 256 * 1024 * 1024, memoryBytes: 1024 * 1024 * 1024 };
 export const STATUS = ["OK", "MALFORMED", "UNSUPPORTED", "LIMIT"] as const;
 export type Status = (typeof STATUS)[number];
 

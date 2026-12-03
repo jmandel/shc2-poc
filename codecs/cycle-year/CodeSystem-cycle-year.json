@@ -1,7 +1,7 @@
 {
   "resourceType": "CodeSystem",
   "id": "cycle-year",
-  "url": "https://shc2-poc.smarthealth.cards/CodeSystem/cycle-year",
+  "url": "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-year",
   "version": "0.1.0",
   "name": "CycleYearProposedConcepts",
   "title": "Cycle-year dense-card codec: proposed concepts",

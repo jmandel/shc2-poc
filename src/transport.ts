@@ -48,6 +48,53 @@ export function fromQrText(text: string): Uint8Array {
   return digitsToBytes(text.slice(SCHEME.length));
 }
 
+// --- The link form: for text that is typed, pasted or sent, not scanned ---
+//
+// Digits suit a QR code and nothing else: as plain text they take 2.43 characters per byte. For a
+// link in an email or a message the same card is written in base64url, 1.33 characters per byte,
+// after the marker "b/". What follows "shc2:/" starts with a digit in the QR form and never in the
+// link form, so a receiver tells them apart by the first character.
+
+const B64U = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+function base64url(bytes: Uint8Array): string {
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 3) {
+    const n = (bytes[i]! << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
+    out += B64U[n >> 18]! + B64U[(n >> 12) & 63]! + (i + 1 < bytes.length ? B64U[(n >> 6) & 63]! : "") + (i + 2 < bytes.length ? B64U[n & 63]! : "");
+  }
+  return out;
+}
+
+function fromBase64url(text: string): Uint8Array {
+  if (text.length % 4 === 1) throw new Error("link text has an impossible length");
+  const out = new Uint8Array(Math.floor((text.length * 3) / 4));
+  let bits = 0, held = 0, at = 0;
+  for (const ch of text) {
+    const v = B64U.indexOf(ch);
+    if (v < 0) throw new Error("link text has a character that is not base64url");
+    held = (held << 6) | v; bits += 6;
+    if (bits >= 8) { bits -= 8; out[at++] = (held >> bits) & 0xff; }
+  }
+  if (held & ((1 << bits) - 1)) throw new Error("link text is not in canonical form");
+  return out;
+}
+
+/** The card as a link: the viewer address (or none) + "shc2:/b/" + base64url. Not for QR codes. */
+export const toLinkText = (bytes: Uint8Array, viewer: string = VIEWER) => `${viewer}${SCHEME}b/${base64url(bytes)}`;
+
+/**
+ * Reads a card from scanned or pasted text in either form, with or without a viewer address in
+ * front: everything up to and including "shc2:/" is ignored.
+ */
+export function cardBytesFromText(text: string): Uint8Array {
+  const at = text.indexOf(SCHEME);
+  if (at < 0) throw new Error(`no ${SCHEME} in the text`);
+  const body = text.slice(at + SCHEME.length).trim();
+  if (body.startsWith("b/")) return fromBase64url(body.slice(2));
+  return digitsToBytes(body);
+}
+
 /** One QR symbol: the scheme in a byte segment, the payload in a numeric segment. */
 export function toQr(bytes: Uint8Array, options: { ecLevel?: "L" | "M" | "Q" | "H"; maxVersion?: number } = {}): QrCode {
   const segments: QrSegment[] = [{ mode: "byte", data: SCHEME }, { mode: "numeric", data: bytesToDigits(bytes) }];

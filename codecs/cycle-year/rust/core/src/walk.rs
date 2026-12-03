@@ -275,10 +275,13 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
             self.desc.clear();
         }
     }
+    /// Ends the innermost open symbol and clears the description buffer, so a
+    /// symbol nested in another (a concept declaration) leaves nothing behind.
     fn te(&mut self, merge: bool) {
         if T::ON {
             let d = self.desc.as_slice();
             self.cx.tr.end(d, merge);
+            self.desc.clear();
         }
     }
 
@@ -608,7 +611,7 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
             self.cs.system(self.mem, uri)?
         };
         if self.ncard_sys >= MAX_SYSTEMS {
-            return Err(limit("more than 4096 code systems"));
+            return Err(limit("more code systems than concepts"));
         }
         put(self.card_sys, self.ncard_sys, sys);
         self.ncard_sys += 1;

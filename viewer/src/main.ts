@@ -1,8 +1,10 @@
 /** main.ts — boot: loadBundle() -> transformBundle() -> analyse() -> render. */
 import { analyse, type Analysis } from "./derive.ts";
-import { lastCard, loadBundle, NoSource, SAMPLE_CARDS, SAMPLE_LIST, sourceFromLocation, type Source } from "./load.ts";
+import { CardError, lastCard, lastText, loadBundle, NoSource, SAMPLE_CARDS, SAMPLE_LIST, sourceFromLocation, type Source } from "./load.ts";
+import { bindFhirJson, fhirJsonActions } from "../../site/shared/fhir-json.ts";
 import { encodeQr, qrToSvg } from "../../src/qr.ts";
-import { SCHEME } from "../../src/transport.ts";
+import { bytesToDigits, digitsToBytes, SCHEME, toLinkText } from "../../src/transport.ts";
+import { bindCopyLink, copyLinkHtml } from "../../site/shared/copy-link.ts";
 import { dayDetail, esc, renderRecord, type Chart } from "./render.ts";
 import { transformBundle, type ViewModel } from "./transform.ts";
 
@@ -10,33 +12,54 @@ const app = document.getElementById("app")!;
 const panel = document.getElementById("day")!;
 let current: { vm: ViewModel; a: Analysis; charts: Chart[] } | null = null;
 
+const count = new Intl.NumberFormat("en-US");
+const sampleTitle = (name: string) => (SAMPLE_LIST.find((s) => s.name === name)?.title ?? "").replace(/^\(\w\)\s*/, "");
+
+/** The site root, where a scanned link lands: this page lives one level down, at view/. A QR's text is
+ *  the root's address, "#", the scheme and the digits; the root sends the browser on to this page. */
+const siteRoot = () => new URL("../", location.href).href.replace(/#.*$/, "");
+
 function sampleNav(active?: string): string {
-  const links = SAMPLE_LIST.map((s) => s.name === active ? `<li><b>${esc(s.name)}</b></li>` : `<li><a href="#sample=${encodeURIComponent(s.name)}">${esc(s.name)}</a></li>`).join("");
-  return `<nav class="samples" aria-label="Samples"><h2>Synthetic samples</h2><ul class="inline">${links}</ul></nav>`;
+  const links = SAMPLE_LIST.map((s) => s.name === active ? `<li><b aria-current="page">${esc(s.name)}</b></li>` : `<li><a href="#sample=${encodeURIComponent(s.name)}">${esc(s.name)}</a></li>`).join("");
+  return `<nav class="samples" aria-labelledby="samples-h"><h2 id="samples-h">Other synthetic records</h2><ul class="inline">${links}</ul></nav>`;
 }
 
-const count = new Intl.NumberFormat("en-US");
-
-/** The record as a single QR code whose text is a link back to this page with the card in the fragment. */
-function cardSection(digits: string, cardBytes: number, bundleBytes: number, fromCard: boolean): string {
-  const viewer = location.origin + location.pathname + "#";
+/** The record as a single QR code whose text is a link to the site root with the card in the fragment. */
+function cardSection(bytes: Uint8Array, bundleBytes: number, opened: "" | "qr" | "link"): string {
+  const digits = bytesToDigits(bytes), cardBytes = bytes.length, fromCard = opened !== "";
+  const text = siteRoot() + "#" + SCHEME;
   let qr;
-  try { qr = encodeQr([{ mode: "byte", data: viewer + SCHEME }, { mode: "numeric", data: digits }], { ecLevel: "L" }); } catch { qr = null; }
+  try { qr = encodeQr([{ mode: "byte", data: text }, { mode: "numeric", data: digits }], { ecLevel: "L" }); } catch { qr = null; }
   const ratio = Math.round(bundleBytes / cardBytes);
   const size = `${count.format(cardBytes)} bytes as a card; ${count.format(bundleBytes)} bytes as FHIR JSON (${count.format(ratio)} times larger).`;
-  if (!qr) return `<section class="cardqr"><h2>This record as a QR code</h2><p>${size} With this page's address in front, it is too large for any QR code.</p></section>`;
-  const zone = qr.version <= 22 ? "within the size SMART Health Cards 1.x uses" : qr.version <= 25 ? "a little denser than SMART Health Cards 1.x allows; comfortable on a phone screen" : qr.version <= 30 ? "dense; read from a phone screen in an emulator test, not yet tried on a physical phone" : "very dense; beyond what has been tested for live scanning";
-  const open = fromCard ? "" : `<p><a href="#${SCHEME}${digits}">Open this record from its card</a>: the page decodes the ${count.format(cardBytes)} bytes with a WebAssembly codec and shows the result.</p>`;
-  return `<section class="cardqr"><h2>This record as a QR code</h2><p>${size}</p>` +
-    `<div class="qr" role="img" aria-label="QR code holding this record">${qrToSvg(qr, { border: 4 })}</div>` +
-    `<p>QR Version ${qr.version}, ${qr.size} modules a side, error correction level L: ${zone}. The code is a link to this page followed by ${count.format(digits.length)} digits. A phone camera opens the page, which decodes the record on the device; the digits are never sent to a server.</p>${open}</section>`;
+  if (!qr) return `<section class="cardqr" id="card"><h2>This record as a QR code</h2><p>${size} With the site's address in front, it is too large for any QR code.</p></section>`;
+  const zone = qr.version <= 22 ? "within the size SMART Health Cards 1.x uses" : qr.version <= 25 ? "a little larger than SMART Health Cards 1.x allows; a phone reads it from a screen" : qr.version <= 30 ? "dense; read from a screen in an emulator test, not yet tried with a physical phone" : "very dense; larger than any code tested for live scanning";
+  const open = opened === "qr" ? `<p>This page was opened from this code.</p>` : opened === "link" ? `<p>This page was opened from a link to this card; the code holds the same card as digits.</p>` : `<p><a href="../#${SCHEME}${digits}" id="open-card">Open this record from its card</a>: the page decodes the ${count.format(cardBytes)} bytes with a WebAssembly codec and shows the result.</p>`;
+  const alt = `QR code, version ${qr.version}: a link to this site followed by this record as ${count.format(digits.length)} digits`;
+  return `<section class="cardqr" id="card"><h2>This record as a QR code</h2><p>${size}</p>` +
+    `<div class="qr" role="img" aria-label="${esc(alt)}">${qrToSvg(qr, { border: 4 }).replace("<svg ", '<svg aria-hidden="true" ')}</div>` +
+    `<p class="note">QR version ${qr.version}, ${qr.size} modules a side, error correction level L: ${zone}. The code is a link to this site followed by ${count.format(digits.length)} digits. A phone camera opens the page, which decodes the record on the device; the digits come after "#" in the link, so they are never sent to a server.</p>${open}` +
+    copyLinkHtml("copy-link", toLinkText(bytes, siteRoot() + "#"), (text + digits).length) + `</section>`;
 }
 
 function openForm(): string {
   return `<section id="open"><h2>Open a Bundle</h2>
-<p>Paste a FHIR Bundle (JSON), or drop a .json file anywhere on this page. It is read in this browser only.</p>
-<textarea id="paste" rows="5" spellcheck="false" aria-label="Bundle JSON"></textarea>
-<p><button type="button" id="show">Show</button></p></section>`;
+<p>Paste a FHIR Bundle (JSON) or a card's link or <code>${SCHEME}</code> text, or drop a .json file anywhere on this page. It is read in this browser only.</p>
+<textarea id="paste" rows="5" spellcheck="false" aria-label="Bundle JSON, or a card's link"></textarea>
+<p class="actions"><button type="button" id="show">Show</button></p></section>`;
+}
+
+function landing(): string {
+  const rows = SAMPLE_LIST.map((s) => {
+    const c = SAMPLE_CARDS.get(s.name)!;
+    return `<tr><th scope="row"><a href="#sample=${encodeURIComponent(s.name)}">${esc(s.name)}</a></th><td>${esc(sampleTitle(s.name))}</td><td class="n">${count.format(c.cardBytes)}</td><td class="n">${count.format(c.bundleBytes)}</td></tr>`;
+  }).join("");
+  return `<div class="pagehead"><h1>Viewer</h1>
+<p class="lede">Shows a FHIR Bundle of menstrual-cycle tracking the way a clinician would want to read it: cycles, bleeding, symptoms, fertility signs and medications over the year.</p>
+<p>It opens a record from a scanned QR code (the part of the link after <code>#${SCHEME}</code>), from one of the synthetic samples below, or from a Bundle you paste. Everything is decoded and drawn in this browser.</p></div>
+<section id="samples"><h2>Synthetic sample records</h2>
+<div class="tablewrap"><table><thead><tr><th>Record</th><th>What it is</th><th class="n">Card, bytes</th><th class="n">FHIR JSON, bytes</th></tr></thead><tbody>${rows}</tbody></table></div>
+<p class="note">Each record page shows the record as a QR code and can reopen it from that code.</p></section>${openForm()}`;
 }
 
 function drawCharts() {
@@ -53,8 +76,8 @@ function drawCharts() {
   }
 }
 
-function showError(msg: string) {
-  app.innerHTML = `<header class="top"><h1>Menstrual cycle record</h1></header><p class="error" role="alert">${esc(msg)}</p>${openForm()}${sampleNav()}`;
+function showError(msg: string, heading = "") {
+  app.innerHTML = `<div class="pagehead"><h1>Menstrual cycle record</h1></div><div class="error" role="alert">${heading ? `<p><b>${esc(heading)}</b></p>` : ""}<p>${esc(msg)}</p></div>${sampleNav()}${openForm()}`;
 }
 
 async function show(source: Source) {
@@ -65,23 +88,31 @@ async function show(source: Source) {
   } catch (e) {
     current = null;
     if (e instanceof NoSource) {
-      app.innerHTML = `<header class="top"><h1>Menstrual cycle record</h1><p class="meta">Shows a FHIR Bundle of menstrual-cycle tracking for a clinician.</p><p class="meta">Proof of concept for the QR form of SMART Health Cards vNext: a year of tracking in one QR code, expanded to FHIR on this device. All samples are synthetic. Each sample page shows the record as a QR code and can reopen it from that code. <a href="https://github.com/jmandel/shc2-poc">Source and design notes</a>.</p></header>${sampleNav()}${openForm()}`;
-    } else showError((e as Error).message);
+      app.innerHTML = landing();
+    } else if (e instanceof CardError) showError(e.message, "This QR code could not be opened.");
+    else if (source.kind === "shc2") showError(`Something unexpected went wrong while decoding it (${(e as Error).message}).`, "This QR code could not be opened.");
+    else showError((e as Error).message);
     return;
   }
   try {
     const vm = transformBundle(bundle);
     const a = analyse(vm);
-    const title = (SAMPLE_LIST.find((s) => s.name === source.name)?.title ?? "").replace(/^\(\w\)\s*/, "");
+    const title = source.kind === "sample" ? sampleTitle(source.name) : "";
     const label = source.kind === "sample" ? `synthetic sample "${source.name}"${title ? `: ${title}` : ""}`
-      : source.kind === "shc2" && lastCard ? `a ${count.format(lastCard.cardBytes)}-byte card, decoded on this device by codec ${lastCard.codecId} (${lastCard.codecName}) in ${lastCard.milliseconds.toFixed(0)} ms`
+      : source.kind === "shc2" && lastCard ? `QR card of ${count.format(lastCard.cardBytes)} bytes, decoded on this device by registered codec ${lastCard.codecId} (${lastCard.codecName}) in ${Math.max(1, Math.round(lastCard.milliseconds))} ms`
       : "pasted or dropped Bundle";
     const { html, charts } = renderRecord(vm, a, label);
     current = { vm, a, charts };
     const sampleCard = source.kind === "sample" ? SAMPLE_CARDS.get(source.name) : undefined;
-    const card = sampleCard ? cardSection(sampleCard.digits, sampleCard.cardBytes, sampleCard.bundleBytes, false)
-      : source.kind === "shc2" && lastCard ? cardSection(source.digits, lastCard.cardBytes, lastCard.bundleBytes, true) : "";
-    app.innerHTML = html + card + sampleNav(source.kind === "sample" ? source.name : undefined) + openForm();
+    const card = sampleCard ? cardSection(digitsToBytes(sampleCard.digits), sampleCard.bundleBytes, "")
+      : source.kind === "shc2" && lastCard ? cardSection(lastCard.bytes, lastCard.bundleBytes, source.digits.startsWith("b/") ? "link" : "qr") : "";
+    const text = lastText;
+    const bytes = new TextEncoder().encode(text).length;
+    const json = fhirJsonActions("fhir-json", vm.entryCount, bytes);
+    app.innerHTML = `<div class="vw"><div class="rec">${html.replace("</header>", json + "</header>")}</div>` +
+      `<div class="side">${card}${sampleNav(source.kind === "sample" ? source.name : undefined)}${openForm()}</div></div>`;
+    bindCopyLink(app, "copy-link");
+    bindFhirJson(app, "fhir-json", text, `cycle-year-${source.kind === "sample" ? source.name : source.kind === "shc2" ? "card" : "pasted"}.fhir.json`);
     window.scrollTo(0, 0);
     drawCharts();
   } catch (e) {
@@ -100,7 +131,9 @@ document.addEventListener("click", (ev) => {
   const t = ev.target as Element;
   if (t.closest("[data-close]")) { panel.hidden = true; return; }
   if (t.closest("#show")) {
-    const text = (document.getElementById("paste") as HTMLTextAreaElement).value;
+    const text = (document.getElementById("paste") as HTMLTextAreaElement).value.trim();
+    const at = text.indexOf(SCHEME);
+    if (at >= 0 && !text.startsWith("{")) { location.hash = SCHEME + text.slice(at + SCHEME.length).replace(/\s+/g, ""); return; }
     history.replaceState(null, "", location.pathname + location.search);
     show({ kind: "json", text });
     return;

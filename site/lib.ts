@@ -1,0 +1,7 @@
+// shc2.js — the browser library published at lib/shc2.js (an ES module built from src/ by
+// site/build.ts). It has what an app needs around a codec: digits <-> bytes, the card's codec
+// reference, a codec host that follows CODEC-ABI.md, and a QR encoder that draws SVG.
+export { bytesToDigits, cardBytesFromText, digitsToBytes, SCHEME, toLinkText } from "../src/transport.ts";
+export { pack, parse, type Card, type CodecRef } from "../src/card.ts";
+export { CodecError, runCodec, LIMITS } from "../src/host.ts";
+export { encodeQr, qrToSvg, type QrCode, type QrSegment } from "../src/qr.ts";

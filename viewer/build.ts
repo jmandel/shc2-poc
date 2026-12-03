@@ -1,10 +1,12 @@
 #!/usr/bin/env bun
 /**
- * build.ts — `bun build.ts` writes a static site to dist/:
+ * build.ts — `bun build.ts` writes the viewer to dist/:
  *   dist/index.html, dist/app.js, dist/style.css
- * The seven synthetic sample Bundles are generated here from the codec's
- * sample.ts + toBundle and embedded (gzip, base64) in app.js, so the page makes
- * no network requests after it loads.
+ * The site publishes dist/ at view/; the page links the site's shared stylesheet as ../common.css.
+ * The nine synthetic sample Bundles are generated here from the codec's
+ * sample.ts + toBundle, each with its card from the codec's own encoder; they and
+ * the registered codec modules are embedded (gzip, base64) in app.js, so the page
+ * makes no network requests after it loads.
  */
 import { mkdir, rm } from "node:fs/promises";
 import { SAMPLES } from "../codecs/cycle-year/sample.ts";
@@ -14,6 +16,7 @@ import { decodeCard, encodeModel, load } from "../codecs/cycle-year/codec-host.t
 import { pack } from "../src/card.ts";
 import { bytesToDigits } from "../src/transport.ts";
 import { readFileSync } from "node:fs";
+import { fillChrome } from "../site/nav.ts";
 
 const root = import.meta.dir;
 const dist = `${root}/dist`;
@@ -61,7 +64,7 @@ if (!result.success) {
   for (const l of result.logs) console.error(l);
   process.exit(1);
 }
-await Bun.write(`${dist}/index.html`, Bun.file(`${root}/static/index.html`));
+await Bun.write(`${dist}/index.html`, fillChrome(readFileSync(`${root}/static/index.html`, "utf8"), "viewer", "../"));
 await Bun.write(`${dist}/style.css`, Bun.file(`${root}/static/style.css`));
 const size = (await Bun.file(`${dist}/app.js`).arrayBuffer()).byteLength;
 console.log(`dist/: index.html, style.css, app.js (${(size / 1024).toFixed(0)} KiB); samples: ${rows.map((r) => `${r.name} ${(r.bytes / 1024).toFixed(0)} KiB`).join(", ")}`);

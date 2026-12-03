@@ -1,29 +1,39 @@
 # shc2-poc
 
-Proof of concept for the QR form of SMART Health Cards vNext: dense, self-contained health data in a single QR code.
+Proof of concept for the QR form of SMART Health Cards vNext: a year of health tracking in a single QR code.
 
-A QR code carries a few dozen to a few hundred bytes in a compact, purpose-built encoding. A small WebAssembly module, the codec, turns those bytes into an ordinary FHIR Bundle on the receiving device. The first target is a year of menstrual-cycle tracking.
+A QR code carries a few dozen to a couple of thousand bytes in a compact, purpose-built encoding. A small WebAssembly module, the codec, turns those bytes into an ordinary FHIR Bundle on the receiving device. The first codec carries a year of menstrual-cycle tracking.
 
-This is an experiment. Nothing here is a standard, and identifiers under `shc2-poc.smarthealth.cards` and the `shc2:/` prefix are provisional.
+Live at https://joshuamandel.com/shc2-poc/
+
+This is an experiment. Nothing here is a standard. Cards are unsigned, and all sample data is synthetic.
 
 ## Start here
 
-- `DESIGN.md` — the idea, the measurements so far, and the open choices
+- `DESIGN.md` — the idea, the three layers, measurements, open questions
 - `CODEC-ABI.md` — what a codec is and what a host does with it
-- `demo.ts` — end to end: encode, draw the QR, scan it with `zbarimg`, decode (`bun demo.ts`)
+- `demo.ts` — end to end for each sample: encode, draw the QR, scan it with `zbarimg`, decode, compare (`bun demo.ts`)
 
 ## Layout
 
-- `src/` — digits transport (`transport.ts`), card framing (`card.ts`), codec host (`host.ts`), registry loader, QR encoder
+- `src/` — digits transport, card framing, codec host, registry loader, QR encoder, module scanner
 - `registry.json` — the experimental codec registry
-- `codecs/menstrual-history/` — the first codec (C), a simpler model
-- `codecs/cycle-year/` — the main codec: input model, FHIR mapping, synthetic personas, Rust source
-- `viewer/` — renders a decoded Bundle for a clinician
+- `codecs/cycle-year/` — the codec: input model, FHIR mapping, synthetic personas, wire format, Rust source, built modules
+- `viewer/` — renders a decoded Bundle for a clinician and opens scanned cards
+- `lab/` — change what a year contains and see the card and QR change
+- `explain/` — where every bit of one card goes
+- `scan-test/` — QR codes of increasing size, for finding out what a phone can scan
+- `site/` — builds the static site from the above
 - `research/` — scanner behaviour and prior art
-- `parked/` — sketches set aside: verification of dense cards, general-purpose compression codecs
 
 ## Requirements
 
-Bun 1.4 or later. `zbarimg` for the demo and some tests. A Rust toolchain with the `wasm32-unknown-unknown` target, or clang with `wasm-ld`, only to rebuild codec modules; built modules are committed.
+Bun 1.4 or later. `zbarimg` for the demo and some tests. A Rust toolchain with the `wasm32-unknown-unknown` target only to rebuild the codec; built modules are committed.
 
-All sample data is synthetic.
+```sh
+bun demo.ts                         # end-to-end check
+bun site/build.ts                   # build the site into site/dist
+cd codecs/cycle-year && bun test    # model, mapping and codec tests
+```
+
+MIT licence.

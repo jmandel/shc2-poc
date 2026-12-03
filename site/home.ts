@@ -1,0 +1,262 @@
+// The home page, written at build time. Every number on it is computed here: each synthetic
+// persona is encoded by the real codec module (shc_encode), its card is decoded back (shc_decode)
+// and checked against the Bundle built independently by to-bundle.ts, the Bundle is compressed
+// with DEFLATE for comparison, and QR versions come from the site's QR encoder.
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { SAMPLES } from "../codecs/cycle-year/sample.ts";
+import { normalize } from "../codecs/cycle-year/model.ts";
+import { stringify, toBundle } from "../codecs/cycle-year/to-bundle.ts";
+import { decodeCard, encodeModel, load, MODULE } from "../codecs/cycle-year/codec-host.ts";
+import { pack } from "../src/card.ts";
+import { qrToSvg } from "../src/qr.ts";
+import { bytesToDigits, SCHEME, toLinkText, toViewerQr, VIEWER } from "../src/transport.ts";
+import { capacity, versionFor } from "./shared/qrfit.ts";
+import { OUT_OF_VOCABULARY } from "./shared/build-page.ts";
+import { esc, num, page } from "./layout.ts";
+
+const repo = join(import.meta.dir, "..");
+const utf8 = new TextEncoder();
+const HERO = "copper-iud";
+
+export interface PersonaRow {
+  name: string;
+  title: string;
+  outOfVocabulary: boolean;
+  modelBytes: number;
+  cardBytes: number;
+  digits: string;
+  qrL: number | null;
+  qrM: number | null;
+  bundleBytes: number;
+  entries: number;
+  deflateBytes: number;
+  deflateQr: number | null;
+  types: Map<string, number>;
+  firstBytes: Uint8Array;
+  bundleText: string;
+}
+
+function qrVersion(card: Uint8Array, ecLevel: "L" | "M"): number | null {
+  try { return toViewerQr(card, { ecLevel, maxVersion: 40 }).version; } catch { return null; }
+}
+
+export async function measure(): Promise<{ rows: PersonaRow[]; codecId: number; moduleBytes: number; exports: string[]; imports: number }> {
+  const registry = JSON.parse(readFileSync(join(repo, "registry.json"), "utf8")).codecs as { id: number; name: string }[];
+  const codecId = registry.find((c) => c.name === "cycle-year")!.id;
+  const mod = await load();
+  const rows: PersonaRow[] = SAMPLES.map((s) => {
+    const model = JSON.stringify(normalize(s.model));
+    const enc = encodeModel(mod, model);
+    if (enc.status !== 0) throw new Error(`${s.name}: the codec refused the sample: ${enc.text}`);
+    const dec = decodeCard(mod, enc.bytes);
+    if (dec.status !== 0) throw new Error(`${s.name}: the codec could not decode its own card: ${dec.text}`);
+    if (dec.text !== stringify(toBundle(s.model))) throw new Error(`${s.name}: the decoded card differs from the Bundle built by to-bundle.ts`);
+    const card = pack({ codec: { id: codecId }, input: enc.bytes });
+    const bundle = utf8.encode(dec.text);
+    const deflateBytes = Bun.deflateSync(bundle, { level: 9 }).length;
+    const entries = JSON.parse(dec.text).entry as { resource: { resourceType: string } }[];
+    const types = new Map<string, number>();
+    for (const e of entries) types.set(e.resource.resourceType, (types.get(e.resource.resourceType) ?? 0) + 1);
+    return {
+      name: s.name, title: s.title.replace(/^\(\w\)\s*/, ""), outOfVocabulary: OUT_OF_VOCABULARY.includes(s.name),
+      modelBytes: utf8.encode(model).length, cardBytes: card.length, digits: bytesToDigits(card),
+      qrL: qrVersion(card, "L"), qrM: qrVersion(card, "M"),
+      bundleBytes: bundle.length, entries: entries.length, deflateBytes, deflateQr: versionFor(deflateBytes, "viewer"),
+      types, firstBytes: card, bundleText: dec.text,
+    };
+  });
+  const wasm = new Uint8Array(readFileSync(MODULE));
+  const compiled = await WebAssembly.compile(wasm);
+  return { rows, codecId, moduleBytes: wasm.length, exports: WebAssembly.Module.exports(compiled).map((e) => e.name), imports: WebAssembly.Module.imports(compiled).length };
+}
+
+/* ---------------------------------------------------------------- */
+
+const kb = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)} MB` : n >= 10_000 ? `${Math.round(n / 1000)} kB` : `${num.format(n)} bytes`);
+const hex2 = (b: number) => b.toString(16).padStart(2, "0");
+const qrText = (v: number | null) => (v ? `Version ${v}` : "none");
+
+/** The dot plot: card, DEFLATE and FHIR bytes per persona on one log axis, with what one QR code holds. */
+function sizePlot(rows: PersonaRow[], v22: number, v40: number): string {
+  const lo = 1, hi = 6.3; // 10 bytes .. 2 MB
+  const x = (n: number) => (((Math.log10(n) - lo) / (hi - lo)) * 100).toFixed(2);
+  const ticks = [[10, "10 B"], [100, "100 B"], [1000, "1 kB"], [10_000, "10 kB"], [100_000, "100 kB"], [1_000_000, "1 MB"]] as const;
+  const axis = ticks.map(([v, l], i) => `<span class="tick${i % 2 ? " odd" : ""}" style="left:${x(v)}%">${l}</span>`).join("");
+  const grid = ticks.map(([v]) => `<i class="gl" style="left:${x(v)}%"></i>`).join("");
+  const zone = `<i class="fits" style="width:${x(v40)}%"></i><i class="line" style="left:${x(v22)}%"></i><i class="line l40" style="left:${x(v40)}%"></i>`;
+  const marks = (r: PersonaRow) =>
+    `<i class="m fhir" style="left:${x(r.bundleBytes)}%" title="${r.name}: FHIR JSON, ${num.format(r.bundleBytes)} bytes"></i>` +
+    `<i class="m deflate" style="left:${x(r.deflateBytes)}%" title="${r.name}: DEFLATE of the FHIR JSON, ${num.format(r.deflateBytes)} bytes"></i>` +
+    `<i class="m card" style="left:${x(r.cardBytes)}%" title="${r.name}: card, ${num.format(r.cardBytes)} bytes"></i>`;
+  const sorted = [...rows].sort((a, b) => a.cardBytes - b.cardBytes);
+  return `<figure class="plot" aria-labelledby="plot-cap">
+<figcaption id="plot-cap">Bytes for each record, on a logarithmic scale: the card, DEFLATE of the FHIR JSON, and the FHIR JSON itself. The shaded band is what one QR code holds with this site's link in front; the lines mark Version 22 (${num.format(v22)} bytes) and Version 40 (${num.format(v40)} bytes). The table below has every value.</figcaption>
+<p class="legend" aria-hidden="true"><span><i class="m card"></i>Card</span><span><i class="m deflate"></i>DEFLATE of the FHIR JSON</span><span><i class="m fhir"></i>FHIR JSON</span><span><i class="sw"></i>Fits one QR code</span></p>
+<div class="plot-rows" aria-hidden="true">
+<div class="prow head"><span class="pl"></span><div class="ptrack axis">${axis}</div></div>
+${sorted.map((r) => `<div class="prow"><span class="pl">${esc(r.name)}</span><div class="ptrack">${grid}${zone}${marks(r)}</div></div>`).join("\n")}
+<div class="prow foot"><span class="pl"></span><div class="ptrack axis"><span class="qlabel" style="left:${x(v22)}%">V22</span><span class="qlabel" style="left:${x(v40)}%">V40</span></div></div>
+</div>
+</figure>`;
+}
+
+export async function homePage(): Promise<{ html: string; rows: PersonaRow[]; summary: Record<string, unknown> }> {
+  const { rows, codecId, moduleBytes, exports, imports } = await measure();
+  const hero = rows.find((r) => r.name === HERO)!;
+  const prefix = VIEWER + SCHEME;
+  const qr = toViewerQr(hero.firstBytes, { ecLevel: "L", maxVersion: 40 });
+  const v22 = capacity(22, "viewer"), v25 = capacity(25, "viewer"), v30 = capacity(30, "viewer"), v40 = capacity(40, "viewer");
+  const minCard = Math.min(...rows.map((r) => r.cardBytes)), maxCard = Math.max(...rows.map((r) => r.cardBytes));
+  const minFhir = Math.min(...rows.map((r) => r.bundleBytes)), maxFhir = Math.max(...rows.map((r) => r.bundleBytes));
+  const ratio = Math.round(hero.bundleBytes / hero.cardBytes);
+  const digitsShown = hero.digits.slice(0, 68);
+  const types = [...hero.types].sort((a, b) => b[1] - a[1]);
+  // A day's fact makes a better example than the record-wide entries that come first.
+  const firstEntry = JSON.parse(hero.bundleText).entry.find((e: any) => e.resource.resourceType === "Observation" && e.resource.effectiveDateTime && e.resource.valueCodeableConcept);
+  const excerpt = JSON.stringify(firstEntry, null, 2);
+  const overV22 = rows.filter((r) => (r.qrL ?? 41) > 22);
+  const overV30 = rows.filter((r) => (r.qrL ?? 41) > 30);
+  const deflateFits = rows.filter((r) => r.deflateQr != null);
+  const viewLink = `view/#${SCHEME}${hero.digits}`;
+  const linkText = toLinkText(hero.firstBytes);
+  const heroAlt = `QR code, Version ${qr.version}: a link to this site followed by the ${HERO} record as ${num.format(hero.digits.length)} digits`;
+
+  const tableRows = rows.map((r) => `<tr${r.outOfVocabulary ? ' class="oov"' : ""}>
+<th scope="row"><a href="view/#sample=${r.name}">${esc(r.name)}</a>${r.outOfVocabulary ? ' <span class="tag">own vocabulary</span>' : ""}<span class="sub">${esc(r.title)}</span></th>
+<td class="n">${num.format(r.cardBytes)}</td><td class="n">${qrText(r.qrL)}</td><td class="n">${qrText(r.qrM)}</td>
+<td class="n">${num.format(r.bundleBytes)}</td><td class="n">${num.format(r.entries)}</td>
+<td class="n">${num.format(r.deflateBytes)}</td><td class="n">${r.deflateQr ? `Version ${r.deflateQr}` : "fits none"}</td>
+<td class="n">${num.format(Math.round(r.bundleBytes / r.cardBytes))}×</td></tr>`).join("");
+
+  const body = `
+<div class="hero">
+<div class="hero-text">
+<p class="eyebrow">Proof of concept for SMART Health Cards vNext</p>
+<h1>A year of menstrual-cycle tracking in one QR code</h1>
+<p class="lede">A phone camera reads the code, and the page it opens rebuilds the whole year as a standard FHIR record on the phone itself. No server holds the data, and none is needed to read it.</p>
+<p>The code carries a compact card of ${num.format(minCard)} to ${num.format(maxCard)} bytes for the records here. A small WebAssembly program, the codec, runs sandboxed on the receiving device and expands the card into a FHIR Bundle of ${kb(minFhir)} to ${kb(maxFhir)}. Everything on this site is synthetic sample data, and nothing is signed.</p>
+</div>
+<figure class="hero-qr">
+<div class="qr" role="img" aria-label="${esc(heroAlt)}">${qrToSvg(qr, { border: 4 }).replace("<svg ", '<svg aria-hidden="true" ')}</div></figure>
+<div class="hero-facts">
+<p class="hero-who">The <b>${HERO}</b> sample: ${esc(hero.title)}.</p>
+<ol class="stages">
+<li><span class="k">In the QR code</span><span class="v">${num.format(hero.digits.length)} digits</span><span class="d">after a ${prefix.length}-character link; QR Version ${qr.version}, ${qr.size} modules a side</span></li>
+<li><span class="k">The card</span><span class="v">${num.format(hero.cardBytes)} bytes</span><span class="d">1 byte naming the codec, ${num.format(hero.cardBytes - 1)} bytes of codec input</span></li>
+<li><span class="k">Expanded on the phone</span><span class="v">${num.format(hero.bundleBytes)} bytes</span><span class="d">of FHIR JSON, ${num.format(hero.entries)} entries, ${num.format(ratio)} times the card</span></li>
+</ol>
+<p class="actions"><a class="button primary" href="${viewLink}">Open this record from its card</a><a class="button" href="view/#sample=${HERO}">View the sample</a></p>
+<p class="note">Or point a phone camera at the code: it opens the same record. The digits sit after the “#” in the link, so the browser never sends them to a server.</p>
+</div>
+</div>
+
+<section id="how">
+<h2>How it works</h2>
+<p class="prose">Three layers, shown here with the ${HERO} record.</p>
+<ol class="layers">
+<li>
+<h3>The QR code holds a link and digits</h3>
+<p>The text is <code>${esc(prefix)}</code> followed by ${num.format(hero.digits.length)} decimal digits. QR codes store digits compactly (three digits in ten bits) and every scanner and camera app returns them unchanged, which raw binary does not survive. Every 17 digits spell 7 bytes.</p>
+<p class="digits" aria-label="The first ${digitsShown.length} digits"><span class="pre">${esc(prefix)}</span>${digitsShown}<span class="more">… ${num.format(hero.digits.length - digitsShown.length)} more digits</span></p>
+<p>For a link that is pasted or sent rather than scanned, the same card has a shorter text form: <code>${SCHEME}b/</code> followed by base64url. For this record the link is ${num.format(linkText.length)} characters against ${num.format(prefix.length + hero.digits.length)} with digits. A QR code always uses the digits.</p>
+</li>
+<li>
+<h3>The digits are a card: a codec reference, then the codec's input</h3>
+<p>The first byte names the codec by its registry number: <code>${hex2(hero.firstBytes[0]!)}</code> is codec ${codecId}, cycle-year. The other ${num.format(hero.cardBytes - 1)} bytes are that codec's input. There is no other header. A codec that is not registered is named instead by a zero byte and the SHA-256 of its module.</p>
+<p class="digits hexbytes" aria-label="The first 24 bytes of the card, in hexadecimal"><span class="ref">${hex2(hero.firstBytes[0]!)}</span> ${[...hero.firstBytes.slice(1, 24)].map(hex2).join(" ")} <span class="more">… ${num.format(hero.cardBytes - 24)} more bytes</span></p>
+</li>
+<li>
+<h3>The codec is a sandboxed WebAssembly module that emits FHIR</h3>
+<p>cycle-year is ${num.format(moduleBytes)} bytes of WebAssembly with ${imports} imports: it cannot reach the network, storage, the clock or the page, only compute. It exports ${exports.map((e) => `<code>${esc(e)}</code>`).join(", ")}. The receiving page hands it the card and gets back a FHIR R4 Bundle, the same bytes on every engine.</p>
+<p>For this card: ${num.format(hero.entries)} entries, ${types.map(([t, n]) => `${num.format(n)} ${esc(t)}`).join(", ")}. One of them, a single day's fact:</p>
+<pre tabindex="0" class="excerpt"><code>${esc(excerpt)}</code></pre>
+<p>On the sending side, an app never builds FHIR or bytes by hand. It fills in the codec's input model, ${num.format(hero.modelBytes)} bytes of JSON for this year, and calls the codec's encoder, <code>shc_encode</code>. Each dataset has exactly one encoding.</p>
+</li>
+</ol>
+</section>
+
+<section id="why">
+<h2>The code is the record</h2>
+<div class="prose">
+<p>Reading a card needs no server and no network: everything is in the code, and the codec runs on the receiving device. That matters where connectivity is limited or filtered, and for sensitive data, which never passes through anyone's server. A SMART Health Link is the other way to share a record from a QR code; the two suit different jobs.</p>
+</div>
+<div class="tablewrap" tabindex="0" role="region" aria-labelledby="why-cap">
+<table class="compare">
+<caption id="why-cap">This form compared with a SMART Health Link</caption>
+<thead><tr><th></th><th>A card in the QR code (this site)</th><th>SMART Health Link</th></tr></thead>
+<tbody>
+<tr><th scope="row">Where the data is</th><td>In the code itself</td><td>On a server, encrypted; the code holds the link and the key</td></tr>
+<tr><th scope="row">How much</th><td>What one QR code holds: at most ${num.format(v40)} bytes of card with this site's link in front</td><td>Any amount</td></tr>
+<tr><th scope="row">Server and network</th><td>None, when shared or when read</td><td>A server to host it, and a network when it is opened</td></tr>
+<tr><th scope="row">Update or revoke</th><td>Not possible: a code that has been shown can be read for good</td><td>The sharer can update it or revoke it</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose">
+<p>A clinician can read these codes with a dedicated app on their own phone that understands <code>${SCHEME}</code>. Such an app needs no web browser and no link: it scans the code, ignores anything in front of <code>${SCHEME}</code>, runs the same codec and gets the same FHIR Bundle this site's viewer shows, because the mapping from card to FHIR lives in the codec, not in this website. The link in front of the digits and the web viewer exist so that a phone without such an app can still open a code with its camera. This site does not include a native app; that is a statement about the design, not a product here.</p>
+</div>
+</section>
+
+<section id="try">
+<h2>What you can do here</h2>
+<dl class="facts todo">
+<div><dt><a href="view/">Open a sample record</a></dt><dd>Nine synthetic years in the clinician's viewer: ${rows.map((r) => `<a href="view/#sample=${r.name}">${esc(r.name)}</a>`).join(", ")}. Each shows its own QR code and the FHIR Bundle behind it.</dd></div>
+<div><dt>Scan a code with your phone</dt><dd>Point a phone camera at the code above, or at the code on any record page. The phone opens the viewer, which decodes the card on the phone.</dd></div>
+<div><dt><a href="lab/">Squeeze a year</a></dt><dd>The squeeze lab: shorten the span, drop categories, coarsen sleep, mood or temperature, and watch the real card size, QR version and byte breakdown change.</dd></div>
+<div><dt><a href="explain/">See where the bits go</a></dt><dd>How a card is packed: one real card taken apart, from the digits to the cost of each day's facts.</dd></div>
+<div><dt><a href="scan-test/">Test what your phone can scan</a></dt><dd>Test codes from Version 15 to 40 that link back to a page which checks every digit arrived.</dd></div>
+<div><dt><a href="developers/">Build it into an app</a></dt><dd>For developers: fill in the input model, call the encoder, draw the code; and how a receiving app reads one. With an example that runs in the browser.</dd></div>
+<div><dt><a href="reference/">Read the reference</a></dt><dd><a href="reference/design/">Design</a>, the <a href="codecs/cycle-year/model/">input model</a>, the <a href="codecs/cycle-year/mapping/">FHIR mapping</a>, the <a href="codecs/cycle-year/format/">wire format</a>, the <a href="reference/codec-abi/">codec interface</a> and the <a href="reference/registry/">codec registry</a>.</dd></div>
+<div><dt><a href="https://github.com/jmandel/shc2-poc">Get the source</a></dt><dd>Everything on this site, the codec's Rust source and the tests, under the MIT licence.</dd></div>
+</dl>
+</section>
+
+<section id="results">
+<h2>Nine synthetic records, measured</h2>
+<div class="prose">
+<p>Each record below was encoded by the codec, decoded back, and checked byte for byte against a FHIR Bundle built independently from the same data. QR versions are for the full text, this site's link and the digits, at error correction level L (the level SMART Health Cards 1.x uses) and M. SMART Health Cards 1.x treats Version 22 (${num.format(v22)} bytes in this form) as the practical limit; Version 40, the largest QR code, holds ${num.format(v40)} bytes.</p>
+<p>${overV22.length ? `${overV22.length} of the ${rows.length} records need more than Version 22 at level L: ${overV22.map((r) => `${esc(r.name)} (Version ${r.qrL})`).join(", ")}.` : `Every record fits within Version 22 at level L.`} ${overV30.length ? `${overV30.map((r) => esc(r.name)).join(" and ")} ${overV30.length > 1 ? "need" : "needs"} more than Version 30.` : ""} The ${["no", "one", "two", "three", "four"][rows.filter((r) => r.outOfVocabulary).length] ?? rows.filter((r) => r.outOfVocabulary).length} records marked “own vocabulary” keep most of their data in an app's own codes and scales, which a card can carry but must spell out once. DEFLATE, the usual general-purpose compression, fits ${deflateFits.length ? deflateFits.map((r) => `${esc(r.name)} (Version ${r.deflateQr})`).join(" and ") : "none of them"} into a QR code${deflateFits.length ? " and none of the others" : ""}.</p>
+</div>
+${sizePlot(rows, v22, v40)}
+<div class="tablewrap" tabindex="0" role="region" aria-labelledby="results-cap">
+<table class="results">
+<caption id="results-cap">Card, QR code, FHIR and DEFLATE sizes for each synthetic record</caption>
+<thead><tr><th>Record</th><th class="n">Card, bytes</th><th class="n">QR at L</th><th class="n">QR at M</th><th class="n">FHIR JSON, bytes</th><th class="n">Entries</th><th class="n">DEFLATE, bytes</th><th class="n">DEFLATE QR at L</th><th class="n">FHIR ÷ card</th></tr></thead>
+<tbody>${tableRows}</tbody>
+</table>
+</div>
+<p class="note prose">DEFLATE is zlib's raw DEFLATE at its highest level (9) on the minified FHIR JSON, written into the QR code the same way as a card. Card bytes include the 1-byte codec reference. Version 25 holds ${num.format(v25)} bytes and Version 30 holds ${num.format(v30)} in this form.</p>
+</section>
+
+<section id="status">
+<h2>Status and limits</h2>
+<ul class="dense prose">
+<li><b>An experiment.</b> Not a standard and not a published SMART specification. The <code>${SCHEME}</code> prefix, the registry numbers and the proposed codes in the <a href="CodeSystem/cycle-year.json">cycle-year CodeSystem</a> are provisional.</li>
+<li><b>Unsigned, patient-reported data.</b> A card carries no signature, so a receiver cannot tell who made it. That suits data a person reports about themselves; it is not a verified record.</li>
+<li><b>Synthetic samples only.</b> All nine records come from a simulator. Sizes on real tracking data are not yet known.</li>
+<li><b>Day precision.</b> Facts are per calendar day, one value per day for each series; several readings a day or a wearable's stream do not fit.</li>
+<li><b>Scanning.</b> Not yet tested systematically on physical phones. The <a href="scan-test/">scan test</a> checks your own phone; its results stay on that phone.</li>
+<li><b>The receiving side.</b> The viewer here ships the registered codec with the page. An app that receives cards needs the module too, from the <a href="reference/registry/">registry</a> or bundled.</li>
+</ul>
+</section>`;
+
+  const html = page({
+    title: "A year of menstrual-cycle tracking in one QR code: SHC vNext QR proof of concept",
+    description: `Proof of concept for the QR form of SMART Health Cards vNext: a ${num.format(hero.cardBytes)}-byte card in a QR code expands into ${num.format(hero.bundleBytes)} bytes of FHIR on the receiving phone.`,
+    current: "home",
+    root: "",
+    // A scanned link is this page's address with "#shc2:/<digits>"; send it to the viewer before anything renders.
+    head: `<script>(function(){var h=location.hash;if(/^#(shc2(:|%3A)|sample=)/i.test(h))location.replace("view/"+h);})();</script>\n`,
+    css: "home.css",
+    mainClass: "home",
+    body,
+  });
+  const summary = {
+    hero: { name: HERO, digits: hero.digits.length, cardBytes: hero.cardBytes, bundleBytes: hero.bundleBytes, entries: hero.entries, qr: qr.version, ratio },
+    rows: rows.map((r) => ({ name: r.name, card: r.cardBytes, qrL: r.qrL, qrM: r.qrM, fhir: r.bundleBytes, entries: r.entries, deflate: r.deflateBytes, deflateQr: r.deflateQr })),
+    capacity: { v22, v25, v30, v40 }, moduleBytes, exports, imports,
+  };
+  return { html, rows, summary };
+}

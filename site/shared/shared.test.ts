@@ -1,0 +1,159 @@
+// bun test site/shared — the non-DOM logic behind the lab and the explainer.
+import { describe, expect, test } from "bun:test";
+import { addDays, validate, type CycleYear } from "../../codecs/cycle-year/model.ts";
+import { SAMPLES } from "../../codecs/cycle-year/sample.ts";
+import { stringify, toBundle } from "../../codecs/cycle-year/to-bundle.ts";
+import { compile, decodeInput, encodeModelJson, traceInput } from "./codec.ts";
+import { editModel, FULL_RESOLUTION, hasData, lastDays, spans, TOGGLES, applyResolution, type ToggleId } from "./model-edit.ts";
+import { capacity, digitCount, qrFor, versionFor } from "./qrfit.ts";
+import { categoryRows, cycleRows, cycleSpans, moments, onsets, parseTrace, reconcile, symbolsForDay } from "./trace.ts";
+import { MODULE, TOOLS } from "../../codecs/cycle-year/codec-host.ts";
+import { pack } from "../../src/card.ts";
+
+const sample = (name: string) => structuredClone(SAMPLES.find((s) => s.name === name)!.model);
+const codec = await compile(new Uint8Array(await Bun.file(MODULE).arrayBuffer()));
+const tools = await compile(new Uint8Array(await Bun.file(TOOLS).arrayBuffer()));
+const valid = (m: CycleYear) => { const e = validate(m).filter((p) => p.level === "error"); if (e.length) throw new Error(JSON.stringify(e.slice(0, 3))); };
+
+describe("time span", () => {
+  test("spans end on the window's last day and fold the whole window", () => {
+    const m = sample("copper-iud"); // 2025-12-08, 365 days: last day 2026-12-07
+    const s = spans(m);
+    expect(s.map((x) => x.key)).toEqual(["1m", "3m", "6m", "9m", "all"]);
+    expect(s[0]!.days).toBe(30); // 2026-11-08 .. 2026-12-07
+    expect(s.at(-1)!.days).toBe(365);
+    const pcos = spans(sample("pcos")); // 400 days: 12 months is shorter than the window
+    expect(pcos.map((x) => x.key)).toContain("12m");
+    expect(pcos.at(-1)).toEqual({ key: "all", label: "whole window (400 days)", days: 400 });
+  });
+
+  test("lastDays keeps the end of every series, clips intervals and drops earlier procedures", () => {
+    const m = sample("copper-iud");
+    const cut = lastDays(m, 91);
+    valid(cut);
+    expect(cut.days).toBe(91);
+    expect(addDays(cut.start, 90)).toBe(addDays(m.start, 364));
+    expect(cut.bleeding).toEqual(m.bleeding.slice(-91));
+    expect(cut.symptoms).toEqual(m.symptoms.slice(-91));
+    expect(cut.bbt?.values ?? null).toEqual(m.bbt && m.bbt.values.slice(-91).some((v) => v != null) ? m.bbt.values.slice(-91) : null);
+    // copper IUD interval days 100–364 becomes 0–90; the condom interval and the insertion on day 100 are gone.
+    expect(cut.intervals).toEqual([{ kind: "copper-iud", start: 0, end: 90 }]);
+    expect(cut.procedures).toEqual([]);
+    expect(cut.patient).toEqual(m.patient);
+  });
+
+  test("every persona and span is a valid model the codec accepts, and decodes to its Bundle", async () => {
+    for (const s of SAMPLES) for (const sp of spans(s.model)) {
+      const m = lastDays(s.model, sp.days);
+      valid(m);
+      const e = await encodeModelJson(codec, JSON.stringify(m));
+      expect(e.status).toBe(0);
+      if (sp.key === "1m") expect((await decodeInput(codec, e.bytes)).text).toBe(stringify(toBundle(m)));
+    }
+  }, 60000);
+});
+
+describe("categories", () => {
+  test("switching a category off removes exactly its facts", () => {
+    const m = sample("power-tracker");
+    for (const t of TOGGLES) {
+      if (!hasData(m, t.id)) continue;
+      const off = editModel(m, { spanDays: m.days, off: [t.id], resolution: FULL_RESOLUTION });
+      valid(off);
+      expect(hasData(off, t.id)).toBe(false);
+      for (const other of TOGGLES) if (other.id !== t.id) expect(hasData(off, other.id)).toBe(hasData(m, other.id));
+    }
+  });
+
+  test("own-vocabulary: custom off removes the custom series; identity off removes the patient", () => {
+    const m = sample("own-vocabulary");
+    const e = editModel(m, { spanDays: m.days, off: ["custom", "identity"] as ToggleId[], resolution: FULL_RESOLUTION });
+    expect(e.custom).toEqual([]);
+    expect(e.patient).toBeNull();
+    // labels only for concepts still mentioned
+    expect(Object.keys(e.labels).length).toBeLessThan(Object.keys(m.labels).length);
+  });
+});
+
+describe("resolution", () => {
+  test("sleep, mood and temperature steps", () => {
+    const own = sample("own-vocabulary"); // minute-precision sleep
+    expect(own.sleep.some((v) => v != null && v % 15 !== 0)).toBe(true);
+    for (const step of [15, 30, 60] as const) {
+      const c = applyResolution(own, { ...FULL_RESOLUTION, sleepStep: step });
+      expect(c.sleep.every((v) => v == null || v % step === 0)).toBe(true);
+    }
+    const p = sample("power-tracker");
+    const m3 = applyResolution(p, { ...FULL_RESOLUTION, moodPoints: 3 });
+    expect(new Set(m3.mood.filter((v) => v != null))).toEqual(new Set(["unpleasant", "neutral", "pleasant"]));
+    const t10 = applyResolution(p, { ...FULL_RESOLUTION, bbtStep: 10 });
+    expect(t10.bbt!.values.every((v) => v == null || v % 10 === 0)).toBe(true);
+    expect(applyResolution(p, FULL_RESOLUTION)).toEqual(p);
+  });
+});
+
+describe("QR fit", () => {
+  test("capacity is the largest card that fits, and versionFor agrees with the real encoder", () => {
+    for (const form of ["bare", "viewer"] as const) for (const v of [22, 25, 30, 40]) {
+      const cap = capacity(v, form);
+      expect(qrFor(new Uint8Array(cap).fill(0xff), form)!.version).toBeLessThanOrEqual(v);
+      const over = qrFor(new Uint8Array(cap + 1).fill(0xff), form);
+      expect(over === null || over.version > v).toBe(true);
+    }
+    expect(capacity(22, "bare")).toBe(983); // DESIGN.md table: 983 bytes at Version 22-L
+    for (const n of [1, 45, 290, 1128, 1871]) expect(versionFor(n, "viewer")).toBe(qrFor(new Uint8Array(n), "viewer")!.version);
+    expect(digitCount(7)).toBe(17);
+    expect(digitCount(8)).toBe(20);
+    expect(qrFor(new Uint8Array(4000), "bare")).toBeNull();
+  });
+});
+
+describe("byte accounting from the trace", () => {
+  test("for every persona: symbols, categories and termination add up to the card", async () => {
+    for (const s of SAMPLES) {
+      const e = await encodeModelJson(codec, JSON.stringify(s.model));
+      const t = parseTrace((await traceInput(tools, e.bytes)).text);
+      const r = reconcile(t, e.bytes.length);
+      expect(r.problems).toEqual([]);
+      expect(r.ok).toBe(true);
+      expect(r.cardBytes).toBe(pack({ codec: { id: 1 }, input: e.bytes }).length);
+      const rows = categoryRows(t);
+      expect(rows.reduce((a, x) => a + x.cost, 0) + t.terminationBits256 + 2048).toBe(r.cardBytes * 2048);
+      expect(rows.reduce((a, x) => a + x.symbols, 0)).toBe(t.symbols.length);
+      // cycles: every day-level symbol lands in exactly one span
+      const spans = cycleSpans(s.model);
+      const { rows: cr, wholeCard } = cycleRows(t, spans);
+      expect(cr.reduce((a, x) => a + x.cost, 0) + wholeCard).toBe(t.modelledBits256);
+      expect(t.symbols.every((x) => !/^new concept .*day \d/.test(x.what))).toBe(true);
+    }
+  }, 60000);
+
+  test("onsets follow the codec's 7-day episode rule and match the trace's cycle lengths", async () => {
+    const m = sample("copper-iud");
+    const on = onsets(m);
+    const e = await encodeModelJson(codec, JSON.stringify(m));
+    const t = parseTrace((await traceInput(tools, e.bytes)).text);
+    const lengths = t.symbols.filter((s) => /^cycle \d+ length/.test(s.what)).map((s) => Number(/length: (\d+)/.exec(s.what)![1]));
+    expect(lengths).toEqual(on.slice(1).map((d, i) => d - on[i]!));
+    expect(t.symbols.find((s) => /first period starts/.test(s.what))!.what).toContain(`day ${on[0]}`);
+  });
+
+  test("symbolsForDay includes runs that cover the day", async () => {
+    const m = sample("copper-iud");
+    const e = await encodeModelJson(codec, JSON.stringify(m));
+    const t = parseTrace((await traceInput(tools, e.bytes)).text);
+    const run = t.symbols.find((s) => (s.days ?? 1) > 2)!;
+    const inside = symbolsForDay(t, run.day + 1);
+    expect(inside.some((x) => x.s === run && x.run)).toBe(true);
+    expect(moments(t).length).toBeGreaterThanOrEqual(4);
+  });
+
+  test("declarations are their own symbols, with nothing glued onto the next one", async () => {
+    const e = await encodeModelJson(codec, JSON.stringify(sample("own-vocabulary")));
+    const t = parseTrace((await traceInput(tools, e.bytes)).text);
+    const decl = t.symbols.filter((s) => s.cat === "declarations");
+    expect(decl.length).toBeGreaterThan(0);
+    for (const s of decl) { expect(s.day).toBe(-1); expect(s.what).toMatch(/^new concept /); }
+    expect(t.symbols.filter((s) => s.cat !== "declarations").some((s) => s.what.includes("new concept"))).toBe(false);
+  });
+});

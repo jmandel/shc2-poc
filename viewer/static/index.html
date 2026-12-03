@@ -3,13 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Menstrual cycle record</title>
+<title>Viewer: menstrual cycle record</title>
+<meta name="description" content="Shows a FHIR Bundle of menstrual-cycle tracking for a clinician, opened from a QR code, a synthetic sample or a pasted Bundle.">
 <link rel="icon" href="data:,">
+<link rel="stylesheet" href="../common.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main id="app"><p>Loading…</p></main>
-<div id="day" class="daypanel" hidden></div>
+<!--site-header-->
+<main id="main" class="viewer"><div id="app"><p>Loading…</p></div></main>
+<div id="day" class="daypanel" role="dialog" aria-label="One day" hidden></div>
+<!--site-footer-->
 <script src="app.js"></script>
 </body>
 </html>

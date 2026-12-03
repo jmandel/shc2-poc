@@ -19,7 +19,7 @@ const lengths = (a: ReturnType<typeof analyse>) =>
   a.cycles.map((c) => (c.length == null ? `open${c.daysSoFar}` : `${c.length}${c.startUncertain ? "?" : ""}${c.suspect ? "!" : ""}`));
 
 /* ---------- a small Bundle builder ---------- */
-const SCT = "http://snomed.info/sct", LOINC = "http://loinc.org", CYC = "https://cycle.fhir.me/CodeSystem/cycle", PROP = "https://shc2-poc.smarthealth.cards/CodeSystem/cycle-year";
+const SCT = "http://snomed.info/sct", LOINC = "http://loinc.org", CYC = "https://cycle.fhir.me/CodeSystem/cycle", PROP = CYCLE_YEAR_CS;
 const cc = (system: string, code: string, display?: string) => ({ coding: [display ? { system, code, display } : { system, code }] });
 const obs = (code: any, date: string, value: object) => ({ resourceType: "Observation", status: "final", code, effectiveDateTime: date, ...value });
 const bleed = (date: string, v: boolean) => obs(cc(CYC, "menstrual-bleeding"), date, { valueBoolean: v });
@@ -88,14 +88,8 @@ describe("sample Bundles", () => {
     expect(view(two).vm.patient.count).toBe(2);
   });
 
-  test("samples use the current cycle-year CodeSystem URL; Bundles with its former URLs are still read", () => {
-    const json = JSON.stringify(sample("power-tracker"));
-    expect(json).toContain(CYCLE_YEAR_CS);
-    for (const old of ["https://codex.smarthealth.cards/CodeSystem/cycle-year", "https://example.org/fhir/CodeSystem/cycle-proposed"]) {
-      const { vm } = view(JSON.parse(json.replaceAll(CYCLE_YEAR_CS, old)));
-      expect(vm.otherEntries).toEqual([]);
-      expect(vm.otherSeries).toEqual([]);
-    }
+  test("samples use the cycle-year CodeSystem URL the viewer reads", () => {
+    expect(JSON.stringify(sample("power-tracker"))).toContain(`"${CYCLE_YEAR_CS}"`);
   });
 });
 

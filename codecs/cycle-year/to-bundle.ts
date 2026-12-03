@@ -19,8 +19,6 @@ import {
 } from "./model.ts";
 
 type Json = any;
-/** The codec ABI's output limit. */
-export const MAX_BUNDLE_BYTES = 4 * 1024 * 1024;
 /** Every fact's subject: the Patient at resource:0. */
 export const SUBJECT = { reference: "resource:0" };
 
@@ -112,8 +110,6 @@ export function toBundle(model: CycleYear): Json {
   items.sort((a, b) => a.day - b.day || a.rank - b.rank || a.sub - b.sub);
   const resources = [patientResource(m.patient), obs(ccOf(OBS.window), { effectivePeriod: { start: m.start, end: date(m.days - 1) } }, {}), ...items.map((x) => x.res)];
   const bundle = { resourceType: "Bundle", type: "collection", entry: resources.map((resource, i) => ({ fullUrl: `resource:${i}`, resource })) };
-  const size = new TextEncoder().encode(stringify(bundle)).length;
-  if (size > MAX_BUNDLE_BYTES) throw new Error(`the Bundle would be ${size} bytes, over the codec output limit of ${MAX_BUNDLE_BYTES}`);
   return bundle;
 }
 
@@ -152,8 +148,13 @@ export function stringify(v: Json): string {
 /* fromBundle                                                          */
 /* ------------------------------------------------------------------ */
 
-const GUIDE_DISPLAY = new Map<string, string>(
-  [...Object.values(OBS), VITAL_SIGNS].filter((c: Code) => c.display).map((c: Code) => [key(c), c.display!]));
+/**
+ * Displays the guide's profiles fix by pattern on Observation.code. They are
+ * required there and only there: the same concepts used anywhere else (as an
+ * escape value, a custom code) are built-in concepts and carry no display.
+ */
+const GUIDE_CODE_DISPLAY = new Map<string, string>(
+  Object.values(OBS).filter((c: Code) => c.display).map((c: Code) => [key(c), c.display!]));
 
 /** Inverse of toBundle; accepts any entry order. Throws on anything outside the mapping. */
 export function fromBundle(bundle: Json): CycleYear {
@@ -161,11 +162,11 @@ export function fromBundle(bundle: Json): CycleYear {
   const res: Json[] = (bundle.entry ?? []).map((e: Json) => e.resource);
   const labels: Record<string, string> = {};
   /** The concept key of a one-coding CodeableConcept; checks and records its display. */
-  const cKey = (cc: Json): ConceptKey => {
+  const cKey = (cc: Json, asObservationCode = false): ConceptKey => {
     if (cc?.coding?.length !== 1) throw new Error("expected exactly one coding");
     const { system, code, display } = cc.coding[0];
     const k = conceptKey(system, code);
-    const fixed = GUIDE_DISPLAY.get(k);
+    const fixed = asObservationCode ? GUIDE_CODE_DISPLAY.get(k) : undefined;
     if (fixed != null) { if (display !== fixed) throw new Error(`${k} must carry display "${fixed}"`); }
     else if (display != null) {
       if (BUILTIN_CONCEPTS.has(k)) throw new Error(`built-in concept ${k} carries a display`);
@@ -174,7 +175,7 @@ export function fromBundle(bundle: Json): CycleYear {
     }
     return k;
   };
-  const isCode = (r: Json, c: Code) => cKey(r.code) === key(c);
+  const isCode = (r: Json, c: Code) => cKey(r.code, true) === key(c);
   const pat = res[0];
   if (pat?.resourceType !== "Patient" || bundle.entry[0].fullUrl !== "resource:0") throw new Error("resource:0 must be the Patient");
   for (const k of Object.keys(pat)) if (!["resourceType", "id", "name", "birthDate"].includes(k)) throw new Error(`Patient.${k} is not carried`);
@@ -219,7 +220,7 @@ export function fromBundle(bundle: Json): CycleYear {
       continue;
     }
     if (r?.resourceType !== "Observation" || r.status !== "final") throw new Error(`unexpected ${r?.resourceType}`);
-    const code = cKey(r.code);
+    const code = cKey(r.code, true);
     const name = builtinOf.get(code);
     if (r.effectivePeriod) {
       const value = cKey(r.valueCodeableConcept);

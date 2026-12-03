@@ -39,7 +39,7 @@ const save = (r: Result) => { try { localStorage.setItem(KEY, JSON.stringify([..
 function resultList(): string {
   const all = results().sort((a, b) => a.version - b.version || a.level.localeCompare(b.level));
   if (!all.length) return "";
-  return `<h2>Scans received on this device</h2><ul>${all.map((r) => `<li>Version ${r.version}, level ${r.level}: ${r.ok ? "✓ intact" : "✗ damaged"} (${count.format(r.digits)} digits)</li>`).join("")}</ul><p><button id="clear" type="button">Clear this list</button></p>`;
+  return `<h2>Scans received on this device</h2><ul class="results">${all.map((r) => `<li>Version ${r.version}, level ${r.level}: ${r.ok ? "✓ intact" : "✗ damaged"} (${count.format(r.digits)} digits)</li>`).join("")}</ul><p><button id="clear" type="button">Clear this list</button></p>`;
 }
 
 function showResult(digits: string) {
@@ -48,7 +48,7 @@ function showResult(digits: string) {
   const expected = wellFormed ? make(version, level).digits : "";
   const complete = wellFormed && checksum(digits.slice(0, -8)) === digits.slice(-8) && expected === digits;
   if (wellFormed) save({ version, level, ok: complete, digits: digits.length, at: new Date().toISOString() });
-  app.innerHTML = `<h1>QR scan test: result</h1>` +
+  app.innerHTML = `<div class="pagehead"><h1>QR scan test: result</h1></div>` +
     (complete ? `<p class="verdict ok">✓ Version ${version}, level ${level}: all ${count.format(digits.length)} digits arrived intact.</p>`
       : `<p class="verdict bad">✗ The link arrived damaged or cut short${wellFormed ? ` (claimed Version ${version}, level ${level}; received ${count.format(digits.length)} digits, expected ${count.format(expected.length)})` : ""}.</p>`) +
     `<p>This page was opened by the scanned link. Nothing was sent anywhere: the digits are in the part of the address after “#”.</p>` +
@@ -60,8 +60,9 @@ let version = 22, level: Level = "L", scale = 100;
 function showCodes() {
   const { qr, digits } = make(version, level);
   const bytes = Math.floor((digits.length * 7) / 17);
-  app.innerHTML = `<h1>QR scan test</h1>
-<p>Show a code on one screen and scan it with another phone's camera. If the phone opens the link, the page that appears says whether every digit arrived. Try larger versions until it stops working, and try shrinking the code to the size of a phone screen.</p>
+  app.innerHTML = `<div class="pagehead"><h1>QR scan test</h1>
+<p class="lede">Find out which QR versions a phone's camera reads.</p>
+<p>Show a code on one screen and scan it with another phone's camera. If the phone opens the link, the page that appears says whether every digit arrived. Try larger versions until it stops working, and try shrinking the code to the size of a phone screen.</p></div>
 <fieldset><legend>QR version</legend><div class="choices">${VERSIONS.map((v) => `<label><input type="radio" name="v" value="${v}"${v === version ? " checked" : ""}> ${v}</label>`).join("")}</div></fieldset>
 <fieldset><legend>Error correction</legend><div class="choices"><label><input type="radio" name="l" value="L"${level === "L" ? " checked" : ""}> L (most data)</label><label><input type="radio" name="l" value="M"${level === "M" ? " checked" : ""}> M</label></div></fieldset>
 <label class="size">Displayed size: <span id="pct">${scale}</span>% of the available width <input id="scale" type="range" min="30" max="100" step="5" value="${scale}"></label>

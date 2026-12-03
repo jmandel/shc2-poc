@@ -38,6 +38,15 @@ impl Pod for i64 {}
 /// Implemented by the ABI shim (linear memory) and by native tests.
 pub trait Mem {
     fn take<T: Pod>(&mut self, n: usize) -> Option<&'static mut [T]>;
+    /// The same allocator without a receiver, for structures that grow while a
+    /// pass runs (the decision record, the trace).
+    fn take_static<T: Pod>(n: usize) -> Option<&'static mut [T]>
+    where
+        Self: Sized;
+    /// Bytes handed out so far (for cost reports).
+    fn used(&self) -> usize {
+        0
+    }
 }
 pub fn alloc<M: Mem, T: Pod>(m: &mut M, n: usize) -> R<&'static mut [T]> {
     m.take::<T>(n).ok_or(limit("out of memory (16 MiB)"))
@@ -89,7 +98,7 @@ impl Buf {
         let e = n.wrapping_add(s.len());
         match self.b.get_mut(n..e) {
             Some(dst) => {
-                dst.copy_from_slice(s);
+                copy_bytes(dst, s);
                 self.n = e;
             }
             None => {
@@ -457,4 +466,13 @@ pub fn trunc_utf8(s: &[u8], n: usize) -> &[u8] {
         k -= 1;
     }
     s.get(..k).unwrap_or(&[])
+}
+
+/// `dst = src` (a single `memory.copy`); a no-op when the lengths differ, so
+/// there is no panic path.
+#[inline]
+pub fn copy_bytes(dst: &mut [u8], src: &[u8]) {
+    if dst.len() == src.len() {
+        dst.copy_from_slice(src);
+    }
 }

@@ -7,14 +7,17 @@ use core::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use cycle_year_core::{Mem, Out, Params, Pod};
 
 const PAGE: usize = 65_536;
-/// The module's declared memory maximum (256 pages = 16 MiB).
-const MAX_PAGES: usize = 256;
+/// The module's declared memory maximum (16,384 pages = 1 GiB), far above the
+/// worst case the model allows (FORMAT.md 5).
+const MAX_PAGES: usize = 16_384;
 
 /// Next free byte of the bump allocator; 0 until first use. Wasm without the
 /// threads feature is single-threaded, so relaxed atomics are plain loads/stores.
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 /// The region the last `shc_alloc` returned (the only region accepted as input).
 static IN_PTR: AtomicUsize = AtomicUsize::new(0);
+/// Where the heap started (for usage reports).
+static HEAP0: AtomicUsize = AtomicUsize::new(0);
 static IN_LEN: AtomicUsize = AtomicUsize::new(0);
 
 fn grow_to(end: usize) -> bool {
@@ -36,6 +39,7 @@ fn bump(n: usize) -> Option<usize> {
         // The heap starts after the initial memory, which holds the stack and the
         // static data; so no allocation can overlap them.
         p = core::arch::wasm32::memory_size(0) * PAGE;
+        HEAP0.store(p, Relaxed);
     }
     let p = p.checked_add(7)? & !7;
     let end = p.checked_add(n)?;
@@ -60,6 +64,12 @@ impl Mem for Arena {
         // are a valid value of every `Pod` type. The slice lives as long as the
         // instance, which is what 'static means here.
         Some(unsafe { core::slice::from_raw_parts_mut(p as *mut T, n) })
+    }
+    fn take_static<T: Pod>(n: usize) -> Option<&'static mut [T]> {
+        Arena.take::<T>(n)
+    }
+    fn used(&self) -> usize {
+        NEXT.load(Relaxed).saturating_sub(HEAP0.load(Relaxed))
     }
 }
 

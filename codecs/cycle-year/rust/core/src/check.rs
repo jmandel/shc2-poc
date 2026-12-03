@@ -40,8 +40,8 @@ fn concept_ok(cs: &Concepts, g: u32) -> Result<(), &'static str> {
         if let Some(p) = label_problem(l) {
             return Err(p);
         }
-        if Concepts::is_well_known(sys) {
-            return Err("a label on a concept in a well-known terminology");
+        if Concepts::is_well_known(sys) || crate::parse::is_vital_signs_category(cs, g) {
+            return Err("a label on a built-in concept or a concept in a well-known terminology");
         }
     }
     Ok(())

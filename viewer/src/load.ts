@@ -7,18 +7,22 @@
  *      toBundle), embedded gzip-compressed in app.js: no network request.
  *  (b) a Bundle dropped or pasted as JSON (the page calls loadBundle with
  *      { kind: "json" }).
- *  (c) #shc2:/<digits>  a dense card: digits to bytes, find the codec named by the card among the
+ *  (c) #shc2:/<digits> (the QR form) or #shc2:/b/<base64url> (the link form)  a dense card: text to bytes, find the codec named by the card among the
  *      registered codecs shipped with this page, run it in WebAssembly, and use the Bundle it returns.
  */
 import { SAMPLES } from "./generated/samples.ts";
 import { CODECS } from "./generated/codecs.ts";
-import { digitsToBytes } from "../../src/transport.ts";
+import { cardBytesFromText, digitsToBytes, SCHEME } from "../../src/transport.ts";
 import { parse } from "../../src/card.ts";
-import { runCodec } from "../../src/host.ts";
+import { CodecError, runCodec } from "../../src/host.ts";
+import { compile, decodeInput } from "../../site/shared/codec.ts";
 
 /** What is known about the card most recently decoded, for the page to state. */
-export interface CardInfo { cardBytes: number; digits: number; codecId: number; codecName: string; bundleBytes: number; milliseconds: number }
+export interface CardInfo { bytes: Uint8Array; cardBytes: number; digits: number; codecId: number; codecName: string; bundleBytes: number; milliseconds: number }
 export let lastCard: CardInfo | null = null;
+/** The exact minified JSON text of the Bundle most recently loaded: for a card, the codec's own output byte for byte;
+ *  for a sample, the build's Bundle (which the build checks equals the codec's output); for a pasted Bundle, it re-serialized. */
+export let lastText = "";
 
 export const SAMPLE_CARDS = new Map(SAMPLES.map((s) => [s.name, { digits: s.card, cardBytes: s.cardBytes, bundleBytes: s.bytes }]));
 
@@ -38,8 +42,8 @@ export const SAMPLE_LIST: { name: string; title: string }[] = SAMPLES.map(({ nam
 
 /** Read the source named by the URL fragment (or query string). */
 export function sourceFromLocation(loc: { hash: string; search: string } = location): Source {
-  const frag = decodeURIComponent(loc.hash.replace(/^#/, ""));
-  lastCard = null;
+  let frag = loc.hash.replace(/^#/, "");
+  try { frag = decodeURIComponent(frag); } catch { /* keep it as typed; a malformed escape is reported below */ }
   if (frag.startsWith("shc2:/")) return { kind: "shc2", digits: frag.slice("shc2:/".length) };
   const params = new URLSearchParams(frag.includes("=") ? frag : loc.search);
   const name = params.get("sample");
@@ -54,29 +58,92 @@ async function gunzipBase64(b64: string): Promise<string> {
 }
 
 export class NoSource extends Error {}
+/** A QR card that could not be opened; the message says why in plain terms. */
+export class CardError extends Error {}
+
+/** The text after "shc2:/" -> card bytes, with each way it can fail put in plain terms. */
+function cardText(body: string): Uint8Array {
+  if (body.startsWith("b/")) {
+    if (body.length === 2) throw new CardError(`The link has nothing after "${SCHEME}b/"; the text that holds the record is missing.`);
+    try { return cardBytesFromText(SCHEME + body); }
+    catch (e) {
+      const m = (e as Error).message;
+      if (/not base64url/.test(m)) throw new CardError(`The link must contain only letters, digits, "-" and "_" after "${SCHEME}b/", but this one has other characters. It may have been copied incompletely or changed by the program it passed through.`);
+      if (/impossible length/.test(m)) throw new CardError("The link has a length no card can have. It is probably cut off.");
+      throw new CardError("The link's text does not spell a valid card; it is damaged or was edited.");
+    }
+  }
+  return digitsToBytes(body);
+}
+
+/** The text after "shc2:/" -> card, with each way it can fail put in plain terms. */
+function readCard(digits: string) {
+  if (!digits) throw new CardError(`The code has nothing after "${"shc2:/"}"; the digits that hold the record are missing.`);
+  let bytes: Uint8Array;
+  try { bytes = cardText(digits); }
+  catch (e) {
+    if (e instanceof CardError) throw e;
+    const m = (e as Error).message;
+    if (/not a digit string/.test(m)) throw new CardError("The code must be digits only after \"shc2:/\", but this one contains other characters. It may have been copied incompletely or edited.");
+    if (/impossible length/.test(m)) throw new CardError(`The code has ${digits.length} digits, a length no card can have. It is probably cut off or has extra digits.`);
+    throw new CardError("The digits do not spell a valid card; the code is damaged or mistyped.");
+  }
+  try { return { ...parse(bytes), bytes }; }
+  catch (e) {
+    const m = (e as Error).message;
+    if (/truncated codec reference/.test(m)) throw new CardError("The card is empty: it does not even say which codec reads it.");
+    if (/truncated codec hash/.test(m)) throw new CardError("The card names its codec by a hash, but the hash is cut off. The code is incomplete.");
+    throw new CardError("The card's codec number is malformed; the code is damaged.");
+  }
+}
+
+/** What a codec failure means for the person holding the card. */
+function codecFailure(name: string, e: unknown): string {
+  if (e instanceof CodecError) {
+    const said = e.message ? ` (codec message: ${e.message})` : "";
+    switch (e.status) {
+      case "MALFORMED": return `The ${name} codec could not read this card: it is damaged, cut off, or was not made for this codec${said}.`;
+      case "UNSUPPORTED": return `This card uses a version or feature of ${name} that the codec shipped with this viewer does not support${said}.`;
+      case "LIMIT": return `The record on this card would be larger than this viewer allows${said}.`;
+      default: return `The viewer stopped the ${name} codec: ${e.message}.`;
+    }
+  }
+  // A trap inside the module (or anything else thrown while running it) counts as a damaged card.
+  return `The ${name} codec failed while reading this card, which means the card is damaged or was not made for this codec.`;
+}
 
 export async function loadBundle(source: Source = sourceFromLocation(location)): Promise<any> {
+  lastCard = null;
+  lastText = "";
   switch (source.kind) {
     case "sample": {
       const s = SAMPLES.find((x) => x.name === source.name);
       if (!s) throw new Error(`No sample named "${source.name}". Available: ${SAMPLES.map((x) => x.name).join(", ")}.`);
-      return JSON.parse(await gunzipBase64(s.gz));
+      lastText = await gunzipBase64(s.gz);
+      return JSON.parse(lastText);
     }
     case "json": {
       let b: any;
       try { b = JSON.parse(source.text); } catch (e) { throw new Error(`Not valid JSON: ${(e as Error).message}`); }
       if (b?.resourceType !== "Bundle") throw new Error(`Expected a FHIR Bundle; got resourceType "${b?.resourceType ?? "none"}".`);
+      lastText = JSON.stringify(b);
       return b;
     }
     case "shc2": {
-      let card;
-      try { card = parse(digitsToBytes(source.digits)); } catch (e) { throw new Error(`This is not a readable shc2:/ code: ${(e as Error).message}.`); }
-      if (!("id" in card.codec)) throw new Error("This card names its codec by hash. This viewer only runs the registered codecs it ships with.");
+      const card = readCard(source.digits);
+      if (!("id" in card.codec)) throw new CardError("This card names its codec by a SHA-256 hash instead of a registered number. This viewer runs only the codecs registered with it, so it cannot open the card.");
       const id = card.codec.id;
       const codec = CODECS.find((c) => c.id === id);
-      if (!codec) throw new Error(`This card needs codec ${id}, which this viewer does not have.`);
-      const run = await runCodec(await gunzipBytes(codec.gz), card.input);
-      lastCard = { cardBytes: card.input.length + 1, digits: source.digits.length, codecId: codec.id, codecName: codec.name, bundleBytes: run.outputBytes, milliseconds: run.milliseconds };
+      if (!codec) throw new CardError(`This card needs codec number ${id}, which is not registered with this viewer (it has ${CODECS.map((c) => `number ${c.id}, ${c.name}`).join("; ")}).`);
+      let run;
+      const wasm = await gunzipBytes(codec.gz);
+      try { run = await runCodec(wasm, card.input); }
+      catch (e) { throw new CardError(codecFailure(codec.name, e)); }
+      // runCodec checked the module and the output and parsed it; keep the codec's own text as well, from a second fresh instance.
+      const again = await decodeInput(await compile(wasm), card.input);
+      if (again.status !== 0 || again.bytes.length !== run.outputBytes) throw new CardError(codecFailure(codec.name, new Error("the codec gave different output on a second run")));
+      lastText = again.text;
+      lastCard = { bytes: card.bytes, cardBytes: card.bytes.length, digits: source.digits.length, codecId: codec.id, codecName: codec.name, bundleBytes: run.outputBytes, milliseconds: run.milliseconds };
       return run.bundle;
     }
     case "none":

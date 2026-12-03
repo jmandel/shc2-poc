@@ -1,6 +1,6 @@
 # cycle-year: expressiveness audit
 
-The owner asked whether this codec will "fall flat the first time somebody takes a different medication or whatever". This file answers that field by field: for what real apps store and export, it says what the card can carry and what it cannot.
+A codec built around one set of samples could fail on the first dataset that differs from them. This file checks that field by field: for what real apps store and export, it says what the card can carry and what it cannot.
 
 The design rule is that **built-in tables and scales are shortcuts that make expected content cheap; they are never the limit of what can be said.**
 
@@ -66,7 +66,7 @@ Legend:
 - **C** — custom series, interval or procedure.
 - **X** — not representable.
 
-The cost column is the extra declaration cost per card, not per day; per-day data costs are in MODEL.md §7.
+The cost column is the extra declaration cost per card, not per day; per-day data costs are in MODEL.md §9.
 
 ### 2.1 Apple HealthKit
 

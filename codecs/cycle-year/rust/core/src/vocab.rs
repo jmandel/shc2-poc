@@ -4,7 +4,7 @@
 
 /// The proposed CodeSystem for codes no standard covers (vocab.ts `CYCLE_YEAR_CS`).
 /// The only place this URI appears.
-pub const PROPOSED_URI: &[u8] = b"https://shc2-poc.smarthealth.cards/CodeSystem/cycle-year";
+pub const PROPOSED_URI: &[u8] = b"https://joshuamandel.com/shc2-poc/CodeSystem/cycle-year";
 
 /// Well-known code systems (`WELL_KNOWN_SYSTEMS`), in table order. Index 0 is
 /// SNOMED CT, whose concepts are written as bare ids.

@@ -4,7 +4,7 @@
 // What it checks:
 //  - magic/version, every section well-formed and in bounds;
 //  - import section: absent or zero entries; no start section (id 8);
-//  - memory section: exactly one memory, with a declared maximum <= 256 pages,
+//  - memory section: exactly one memory, with a declared maximum <= 16384 pages (1 GiB),
 //    not shared;
 //  - type section: no f32/f64/v128/reference value types in any signature;
 //  - global section: integer types only, init expressions scanned like code;
@@ -16,7 +16,7 @@
 //    truncations), 0xFD (SIMD), 0xFE (threads/atomics), reference-type and
 //    table instructions (0x25, 0x26, 0x1C, 0xD0-0xD2, 0xFC 15-17), exception
 //    handling / tail calls / any unknown opcode (unknown = violation).
-//  - file size <= 256 KiB; no export other than memory, shc_alloc, shc_decode and the optional shc_encode.
+//  - file size <= 8 MiB; no export other than memory, shc_alloc, shc_decode and the optional shc_encode.
 // What it does NOT check:
 //  - element and data segment offset expressions (only their presence in the
 //    section list is reported); custom sections are ignored;
@@ -62,7 +62,7 @@ export function auditWasm(buf: Uint8Array): AuditResult {
     if (!INT_TYPES.has(t)) v.push(`${where}: non-integer value type 0x${t.toString(16)}`);
   };
 
-  if (buf.length > 256 * 1024) v.push(`module is ${buf.length} bytes (> 256 KiB)`);
+  if (buf.length > 8 * 1024 * 1024) v.push(`module is ${buf.length} bytes (> 8 MiB)`);
   if (buf.length < 8 || buf[0] !== 0 || buf[1] !== 0x61 || buf[2] !== 0x73 || buf[3] !== 0x6d) throw new Error("not wasm");
   if (buf[4] !== 1 || buf[5] || buf[6] || buf[7]) v.push("wasm binary version is not 1");
   p = 8;
@@ -186,7 +186,7 @@ export function auditWasm(buf: Uint8Array): AuditResult {
         if (flags & 4) v.push("memory64");
         if (flags & 1) {
           res.memoryMaxPages = uleb();
-          if (res.memoryMaxPages > 256) v.push(`memory maximum ${res.memoryMaxPages} pages > 256`);
+          if (res.memoryMaxPages > 16384) v.push(`memory maximum ${res.memoryMaxPages} pages > 16384`);
         } else v.push("memory has no declared maximum");
       }
     } else if (id === 6) {

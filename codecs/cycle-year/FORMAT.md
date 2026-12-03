@@ -32,7 +32,7 @@ Concepts are interned (`concepts.rs`). The built-in concepts are interned first,
 - 15 interval values;
 - 5 procedure codes.
 
-Duplicates keep their first id. Call their number `NB`.
+Duplicates keep their first id. Call their number `NB`. (The observation-category concept `vital-signs` is also a built-in for the model's purposes, so it may not carry a label, but it is not interned in advance: a card that uses it spells it out.)
 
 **Canonical concept order** (`compareAnyConcept`):
 1. built-in table position, where a table applies (symptoms, medications);
@@ -109,16 +109,21 @@ A **flag** is a decision at `p0 = 32768`.
 
 ### 2.5 Canonical form, and how the decoder checks it
 
-A card is accepted only if encoding the decoded model gives exactly the card. The decoder checks this in four steps.
+A card is accepted only if encoding the decoded model gives exactly the card. The decoder checks this in three steps.
 
-1. It records every decision while decoding, as `(p0, bit, exact)`. Here `exact` marks decisions of `uni`.
-2. After validating and normalizing the decoded model, it walks that model again in encode mode, in the card's mode. The walk derives every coded quantity from the model exactly as the encoder does: onsets from bleeding, the grid from the values, concept-reference choices, prefix lengths, and so on. It requires each decision to equal the recorded one and takes the probability from the record. It feeds the result to the range encoder, and requires the same number of decisions and output equal to the card.
-3. If the card is modelled, it replays the record at p0 = 32768 for every non-exact decision, with the mode flag set to plain. The resulting length must not be smaller than the card's.
-4. If the card is plain, it runs the full modelled encoder (abandoned as soon as it is certain to be longer). That length must be greater than the card's.
+1. **Record.** While decoding, it records each decision's probability `p0` (16 bits), in chunks that grow with the card.
+2. **Re-encode.** After validating and normalizing the decoded model, it walks that model again in encode mode, in the card's mode.
+   - The walk derives every coded quantity from the model exactly as the encoder does: onsets from bleeding, the grid from the values, concept-reference choices, prefix lengths, and so on.
+   - It codes each decision with the recorded probability.
+   - It requires the walk to use exactly the recorded number of decisions, and the output bytes to equal the card.
+   - For a modelled card, a second range encoder codes the same decisions in plain mode alongside: every decision not from `uni` at 32768, and the mode flag as 1. The plain card's length must not be smaller than the card's.
+3. **Plain cards.** If the card is plain, the decoder runs the full modelled encoder, abandoned as soon as it is certain to be longer. That length must be greater than the card's.
 
-**Why step 2 is the encoder.** All model state (counts, mixture weights, predictor state, vocabularies, seen lists) is a deterministic function of the decisions made so far and of the values the walk has read. By induction, if every decision of the encode-mode walk equals the recorded decode decision, then before each decision both walks are in the same state. Their probabilities are therefore equal, and so are their outputs. Any difference between the decoded model and the model the encoder would code shows up as a differing or missing decision.
+**Why step 2 is the encoder.**
+- **Same decisions, same state.** All model state (counts, mixture weights, predictor state, vocabularies, seen lists) is a deterministic function of the decisions made so far and of the values the walk has read. If every decision of the encode-mode walk equals the decoded one, both walks are in the same state before each decision, so their probabilities are equal. The output is then exactly the encoder's.
+- **A different decision cannot go unnoticed.** Suppose the k-th decision differs. Up to k both walks used the same probabilities, so the two codings split the same interval into its two disjoint parts at step k. Every later step stays inside its part, so the final values differ, and so do the bytes.
 
-This replaces a second full model pass and roughly halves the decoding work. The test suite also re-encodes every card the fuzzer gets accepted with the full encoder, through the TypeScript `fromBundle`.
+So the decisions themselves need not be recorded. Only their probabilities are, which replaces a second full model pass. As an independent check, the test suite re-encodes every card the fuzzer gets accepted with the full encoder, through the TypeScript `fromBundle`.
 
 ## 3. Probability models (`cm.rs`)
 
@@ -278,7 +283,7 @@ There are three text families: codes (also used for units), URIs, and labels (al
 
 The byte classes are: start, a–z, A–Z, 0–9, `-`, `_./:`, space, other ASCII, ≥ 0x80. The length buckets are 0, 1, 2, 3–4, 5–8, 9–16, 17–32, 33+.
 
-If there is a previous string, `uint(lcp, IC_LCP, 11)` comes first. Here lcp is the longest common prefix, in bytes, with the previous string. The prefix is copied, and the lcp is charged to the work budget. Then, for each further byte:
+If there is a previous string, `uint(lcp, IC_LCP, 11)` comes first. Here lcp is the longest common prefix, in bytes, with the previous string. The prefix is copied, and the lcp is counted as work (section 5.3). Then, for each further byte:
 - an end flag;
 - if not at the end, the byte.
 
@@ -414,22 +419,18 @@ A day holds at most 64 items. The decoder stores items in coding order and sorts
 
 ## 5. Limits, modes and bounds
 
-### 5.1 Limits
+### 5.1 What the encoder refuses
 
-| limit | value | refused with |
-|---|---|---|
-| card | ≤ 4,096 bytes | LIMIT |
-| Bundle | ≤ 4 MiB (computed before encoding) | LIMIT |
-| model JSON given to `shc_encode` | ≤ 6 MiB (a larger model's Bundle cannot fit 4 MiB) | LIMIT |
-| work per coding pass | ≤ 54,000 units: one per decision, plus one per text byte copied by a common prefix | LIMIT |
-| distinct concepts | ≤ 21,504; a valid model never needs more | LIMIT |
-| everything in `validate()` | | MALFORMED, with validate's field path |
+| condition | status |
+|---|---|
+| `validateJson` (and so `validate`) rejects the model | MALFORMED, with validate's field path |
+| the card would exceed 4,096 bytes (no QR code holds more) | LIMIT |
 
-**Why the work limit exists.** The ABI allows at most 100 million WebAssembly instructions per decode. Decoding costs at most about 1,450 instructions per unit of work in every adversarial shape measured, plus a fixed ~3 M. So 54,000 units keeps every card under about 80 M. `codec.test.ts` measures this with `wasm-count.ts`, which counts every executed instruction.
+Nothing else is refused. In particular, the encoder never refuses a model because its Bundle is large or because it would be slow to decode: those are warnings for tools (section 5.4).
 
-The limit is generous for real data: the samples need 0.5–25 k units. The random-model generator's dense models sometimes exceed it (36 of the test suite's 3,000, about 1 in 80). So do the limits-maximal models, whose 64-item sets of 128-character codes are refused LIMIT.
+The encoder abandons a coding pass as soon as its output is certain to exceed 4,096 bytes. So the cost of encoding a very large model is bounded by the model, not by the card.
 
-### 5.2 Modes, and the worst-case bound
+### 5.2 Modes, and the worst-case bound on card size
 
 The first decision is the mode flag: 0 for modelled, 1 for plain.
 - A **plain** card codes every modelled decision at p0 = 32768.
@@ -443,18 +444,51 @@ So **a card is never longer than the plain coding of the same walk**. The plain 
 - 2·bitlen + 1 bits per integer;
 - 9 bits per text byte.
 
-Its size is a simple function of the content (the `cy_sizes` export reports both). Measured with `sizes.ts`: on the random-model generator the card is a median 0.67 of the plain size (maximum 1.00, where plain mode was chosen). It is 0.72 on uniform noise in every series and 0.12 on alternating extremes. For data with no exploitable structure, the card falls back to the plain coding.
+The `cy_sizes` export reports both sizes. Measured with `sizes.ts`: on the random-model generator the card is a median 0.67 of the plain size (maximum 1.00, where plain mode was chosen). It is 0.72 on uniform noise in every series and 0.12 on alternating extremes. For data with no exploitable structure, the card falls back to the plain coding.
 
-### 5.3 Decoder totality
+### 5.3 Termination and the true worst cases
 
-Every loop in the decoder is bounded by one of:
-- the days (≤ 400);
-- a decoded count with an explicit limit (intervals ≤ 256, procedures ≤ 512, custom series ≤ 32, items ≤ 64 per day, string lengths);
-- the work limit.
+**Every decode terminates**, by the model's own limits:
+- Every loop runs over something the model bounds: days (≤ 400), series (13 built-in + ≤ 32 custom), items per set per day (≤ 64), set items in total (≤ 20,000 facts), intervals (≤ 256), procedures (≤ 512), distinct concepts (≤ 21,504) and code systems (≤ the concepts), string lengths (code 512, URI 255, label 800 and name 256 bytes), and integer widths (≤ 64 bits).
+- A decoded count beyond its limit is refused as soon as it is read. There is no recursion; JSON skipping uses an explicit stack ≤ 128 deep. All indexing is checked.
+- The module contains no panic path: the panic handler calls an undefined symbol, so a build in which any panic survives optimisation fails to link.
 
-There is no recursion; JSON skipping uses an explicit stack ≤ 128 deep. All indexing is checked.
+**The 4,096-byte card bounds the number of decisions.** Counts are halved at 255, so no adaptive decision can be more certain than about 255.5/256, and each costs at least about 0.0028 bits. A 32,768-bit card therefore holds at most about 12 million decisions. Text copied by common prefixes adds at most the model's string bytes, about 17 M. A decision costs at most about 1,400 WebAssembly instructions and a copied byte a few, so no card can cost more than about 17 billion instructions, about 1.5 s on a desktop.
 
-The module contains no panic path. The panic handler calls an undefined symbol, so a build in which any panic survives optimisation fails to link. A module that exists is therefore panic-free.
+**Worst cards constructed.** These were built under the model's limits and sized to just fit 4,096 bytes; all measured on this build, at opt-level 3:
+
+| card | card B | work | instructions | Bun | Node | memory | Bundle |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1,080 new concepts, 128-code-point codes spelled byte by byte | 4,093 | 4.85 M | 4.9 G | 0.44 s | 0.44 s | 23 MiB | 0.9 MB |
+| 683 concepts, each in its own 255-character system | 4,093 | 4.63 M | 4.7 G | 0.47 s | 0.50 s | 24 MiB | 0.7 MB |
+| 20,000 facts (the model's limit), every coding long and labelled | 809 | 1.0 M | 1.06 G | 0.16 s | 0.21 s | 73 MiB | 67.5 MB |
+| 34 set series scanning a 24-item vocabulary on all 400 days | 872 | 0.35 M | 0.48 G | 0.06 s | 0.06 s | 10 MiB | 3.8 MB |
+| the heaviest sample (wellness-diary) | 1,870 | 25 k | 30 M | 5 ms | | 6.5 MiB | 0.76 MB |
+
+**The worst rejected input** is a worst card with one byte appended. It decodes fully, then fails the canonical check: 3.5 G instructions and 0.5 s.
+
+**The largest Bundle** the model allows is 20,000 facts, each with two codings of a 255-character system, a 128-code-point code and a 200-code-point label. That is about 68 MB.
+
+**Memory.** The module declares a maximum of 1 GiB (16,384 pages). Structures grow with the card. Memory is dominated by the Bundle: 73 MiB for the largest one, under 25 MiB for every other worst card, and 2.3–6.6 MiB for the samples.
+
+### 5.4 Warnings for tools
+
+`cy_cost(card or model)` in the tools module reports:
+- the work and decisions of the decode;
+- facts, Bundle bytes and memory (for a model, memory includes encoding it);
+- `estInstructions = 1,400·work + 4·bundleBytes + 5 M`, an upper envelope of every measurement above.
+
+Recommended thresholds for an "unusually costly to decode" warning, each about 30–100 times the heaviest realistic sample:
+
+| figure | heaviest sample | warn at |
+|---|---:|---:|
+| `estInstructions` | 43 M (wellness-diary; 30 M counted) | 4,000,000,000 (≈ 90×, about 0.4 s on a desktop) |
+| `bundleBytes` | 1.06 MB (power-tracker) | 32 MiB (≈ 30×) |
+| `memoryBytes` | 6.6 MiB (own-vocabulary) | 256 MiB (≈ 40×) |
+
+### 5.5 Decoder totality
+
+All of section 5.3 holds for every input, including random bytes and hostile cards. The test suite fuzzes 35,000 inputs with a generous per-call time limit that would still catch a hang.
 
 ## 6. Model constants and why
 

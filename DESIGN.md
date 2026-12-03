@@ -1,154 +1,153 @@
-# SMART Health Cards vNext, QR form: dense cards with codecs
+# Design notes
 
-Status: experiment, 2026-12-03. Unsigned only. Independent of the Health Cards vNext draft and of its open decisions. A working prototype is in this folder: `bun demo.ts`.
+Proof of concept for the QR form of SMART Health Cards vNext. Experimental and unsigned. All sample data is synthetic.
 
 ## The idea
 
-A QR code carries a few dozen bytes in a compact, purpose-built encoding. A small WebAssembly module, the codec, turns those bytes into an ordinary FHIR Bundle. Whoever scans the code gets FHIR; whoever prints it needs very little space.
+A QR code carries a compact, purpose-built encoding of a dataset. A small WebAssembly module, the codec, turns those bytes into an ordinary FHIR Bundle on the receiving device. The person showing the code needs very little screen; whoever scans it gets FHIR. No server holds the data.
 
 ```
-shc2:/00282727709820686...        text in the QR: a prefix and decimal digits
+https://joshuamandel.com/shc2-poc/#shc2:/0059945165226113...     text in the QR
         │  digits → bytes (17 digits per 7 bytes)
         ▼
-[ codec id ][ codec input ]       1 byte + 44 bytes for a year of menstrual history
+[ codec reference ][ codec input ]                                1 byte + 289 bytes
         │  look the codec up; run it in a sandbox
         ▼
-FHIR Bundle                       103 entries, 34 KB of JSON
+FHIR Bundle                                                       695 entries, 248 KB of JSON
 ```
 
-There are three parts, and each is small.
+The example is a year of menstrual-cycle tracking for one synthetic person.
 
-## 1. Bytes in the QR: decimal digits
+## Layer 1: bytes in the QR are decimal digits
 
-QR numeric mode stores three digits in ten bits, which wastes 0.3% of the symbol. A digit string is also plain text that every scanner, camera app and URI handler passes through unchanged. Raw binary is not: the web scanning API and camera apps never return bytes, and scanning libraries guess a character set.
+QR numeric mode stores three digits in ten bits, which wastes 0.3% of the symbol. A digit string is also plain text that every scanner, camera app and link handler passes through unchanged. Raw binary is not: the web scanning API and camera apps never return bytes, and scanning libraries guess a character set.
 
 Each 7 bytes become one 17-digit number (10^17 is just above 2^56). This needs only 64-bit arithmetic and keeps leading zero bytes.
 
 | Way of writing bytes into a QR | Payload at Version 22-L | At 22-M |
 |---|---|---|
-| Health Cards 1.x: base64url, two digits per character | 895 bytes | 693 |
+| SMART Health Cards 1.x: base64url, two digits per character | 895 bytes | 693 |
 | base45, alphanumeric mode (EU COVID certificate) | 965 | 748 |
 | **7 bytes → 17 digits (this design)** | **983** | **762** |
 | one big decimal integer (India's Aadhaar QR) | 991 | 768 |
 | raw bytes in byte mode | 997 | 773 |
 
-## 2. The card: a codec reference, then the codec's input
+A QR symbol can switch modes partway through, so the text starts with a short prefix in byte mode and continues with the digits in numeric mode. SMART Health Cards 1.x does the same.
+
+Two forms of the text:
+
+- `shc2:/` followed by the digits, for a receiver with its own scanner.
+- `https://joshuamandel.com/shc2-poc/#shc2:/` followed by the digits. Any phone camera opens this as a web page, which decodes the card on the device. The part after `#` is never sent to a server. A receiver that knows the format ignores everything before `shc2:/`.
+
+A third form is for links that are pasted or sent, not scanned: `shc2:/b/` followed by the card in base64url. Digits are the densest thing a QR can hold but a poor way to write bytes as text, at 2.43 characters per byte; base64url takes 1.33. A 290-byte card is 746 characters as a digit link and 430 as a base64url link. What follows `shc2:/` starts with a digit in the QR form and with `b/` in the link form, so a receiver tells them apart by the first character. A QR code always uses digits.
+
+A link that is emailed or messaged stays wherever it is stored and cannot be taken back.
+
+## Layer 2: the card is a codec reference and the codec's input
 
 Nothing else: no version byte, no envelope.
 
-- A registered codec is named by its id, written as a variable-length integer: ids 1 to 127 take one byte, ids up to 16,383 take two, and so on without limit. The registry is not capped at 256 entries; only the first 127 get the one-byte form.
+- A registered codec is named by its id, written as a variable-length integer. Ids 1 to 127 take one byte, ids up to 16,383 take two, and so on without limit.
 - An unregistered codec is named by a zero byte and the 32-byte SHA-256 of its module. Anyone can do this without asking.
-- A registry id always names the same module bytes. A changed codec gets a new id.
 
-## 3. The codec: bytes in, Bundle out
+## Layer 3: the codec turns bytes into FHIR
 
-A codec is a WebAssembly module with no imports. It cannot reach the network, the clock, storage or the host; it can only compute.
+A codec is a WebAssembly module with no imports. It cannot reach the network, the clock, storage or the host; it can only compute. The interface is in `CODEC-ABI.md`.
 
-The registry holds only constrained codecs. Each publishes a small input model that developers write against, has exactly one encoding per dataset, and defines the Bundle it emits. General-purpose compression of arbitrary Bundles was built and measured, then set aside; data with no codec goes in a SMART Health Link.
+The registry holds only constrained codecs. Each publishes three things:
 
-- Three exports: its memory, an allocator, and `decode`, which returns a status (OK, MALFORMED, UNSUPPORTED, LIMIT) and either the Bundle or a short message.
-- Fixed budgets: module up to 256 KiB, input up to 4,096 bytes, output up to 4 MiB, memory up to 16 MiB, 100 million instructions.
-- No floating point, so the same bytes give the same Bundle on every engine.
-- One encoding per dataset, so equal data means equal QR codes.
-- Output is a minified Bundle whose first entry is the subject, an empty Patient unless the format carries identity. A receiving app that knows whose card it is can fill that in.
+1. **An input model**: a small, closed description of exactly the facts it can carry. Developers write against this and never construct FHIR.
+2. **A wire format**: the bytes, with exactly one encoding per dataset.
+3. **An output mapping**: the FHIR Bundle the decoder emits for each model.
 
-The full interface is in `CODEC-ABI.md`.
+An encoder refuses anything its model cannot represent exactly. It never drops or approximates. Data that no codec fits goes in a SMART Health Link.
 
-## What the prototype shows
+Built-in tables and scales make expected content cheap; they are not the limit of what can be said. Any code from any system can be used where a concept goes, and a card can declare its own per-day series.
 
-One synthetic year of menstrual history: bleeding days with flow, spotting, eight symptoms with severity, and spans where nothing was logged.
+## The cycle-year codec
 
-| Sample year | As a FHIR Bundle | Dense card | QR at level L / M / Q | Same Bundle with DEFLATE | QR at level L / M / Q |
-|---|---|---|---|---|---|
-| regular cycles | 103 entries, 34,373 bytes | 45 bytes | 4 / 4 / 5 | 1,360 bytes | 27 / 31 / 37 |
-| irregular, with spotting | 105 entries, 35,342 | 57 | 4 / 5 / 6 | 1,383 | 27 / 31 / 37 |
-| long gap in tracking | 69 entries, 22,787 | 45 | 4 / 4 / 5 | 1,083 | 24 / 27 / 32 |
-| every symptom tracked | 292 entries, 95,942 | 135 | 7 / 8 / 10 | 2,977 | fits no QR |
+Codec 1 carries up to 400 days of menstrual-cycle tracking. Its model follows the Period Tracking guide at cycle.fhir.me and goes beyond it:
 
-Numbers under "QR" are QR versions; Version 4 is 33 modules a side, and Health Cards 1.x treats Version 22 as the practical ceiling. Each row was encoded, drawn, scanned back with `zbarimg`, and decoded by the WebAssembly module, and the result matched a Bundle built independently, byte for byte. The codec is about 6 KB and decodes in under a millisecond. It was fuzzed with 32,000 inputs without a trap.
+- bleeding and flow, with "explicitly none" kept distinct from "not recorded";
+- pain score, symptoms, basal body temperature;
+- cervical mucus, ovulation, progesterone and pregnancy tests;
+- sexual activity, mood, energy, sleep;
+- pill log, medications taken or missed;
+- contraception, pregnancy and lactation intervals; IUD, implant and emergency-contraception events;
+- custom series declared by the card;
+- an optional name and birth date.
 
-The custom format is 22 to 35 times smaller than DEFLATE on the same Bundle. It gets there by predicting each period from the previous cycle and each day's flow from the same day of the previous period, and coding only the differences.
+It is written in Rust with no dependencies. An adaptive range coder predicts each value from its position in the cycle, the previous day, and the same day of the previous cycle, and learns the person's pattern as it goes. Encoder and decoder ship in one module. A decoder accepts a card only if encoding its result again reproduces the same bytes.
 
-## The cycle-year codec, measured
+Every card emits a Patient as the first entry, and every fact refers to it. Without a name or birth date, the Patient is the smallest valid one.
 
-The second codec is purpose-built for the richer model in `codecs/cycle-year/`: bleeding and flow, pain, symptoms, basal temperature, fertility signs, wellbeing series, pill log, medications, context, custom series, and an optional name and birth date. It is written in Rust with no dependencies, uses an adaptive range coder whose predictions depend on position in the cycle, and ships its encoder and decoder in one 224 KB module.
+### Sizes
 
-| Synthetic persona | FHIR Bundle | DEFLATE of the Bundle | Card | QR version at L / M |
+| Synthetic persona | FHIR Bundle | DEFLATE of the Bundle | Card | QR version at level L |
 |---|---|---|---|---|
-| bleeding only | 18,785 bytes | 786 | 32 bytes | 3 / 3 |
-| combined pill with pill log | 212 KB | 6,459 | 232 | 10 / 11 |
-| irregular, PCOS-like | 162 KB | 5,518 | 271 | 11 / 12 |
-| copper IUD, named patient | 248 KB | 7,366 | 289 | 11 / 13 |
-| perimenopause | 487 KB | 14,433 | 687 | 18 / 21 |
-| power tracker, everything daily | 1.06 MB | 31,128 | 1,127 | 24 / 28 |
-| app with its own vocabulary | 850 KB | 26,557 | 1,624 | 30 / 34 |
-| wellness diary, mostly custom series | 763 KB | 27,506 | 1,870 | 32 / 36 |
+| bleeding only | 19 KB | 786 bytes | 33 bytes | 3 |
+| combined pill with pill log | 214 KB | 6,459 | 233 | 10 |
+| irregular, PCOS-like | 162 KB | 5,518 | 272 | 11 |
+| copper IUD, named patient | 248 KB | 7,366 | 290 | 11 |
+| perimenopause | 488 KB | 14,433 | 688 | 18 |
+| power tracker, everything daily | 1.06 MB | 31,128 | 1,128 | 24 |
+| app with its own vocabulary | 850 KB | 26,557 | 1,625 | 30 |
+| wellness diary, mostly custom series | 763 KB | 27,506 | 1,871 | 32 |
 
-- The first three constants were tuned on three personas; the other five were held out. Held-out cards came to 82% of an independent per-category entropy estimate, tuned ones to 91%. One held-out persona (perimenopause) is 2% over its estimate.
-- Removing the cycle-phase modelling costs about 7%. Most of a heavy tracker's bytes are day-to-day variation in numeric series, which no model removes.
-- A card is never larger than a plain fixed-width coding of the same model. On random models with no cycle structure the median card is 67% of that plain coding.
-- To keep every decode within the instruction budget, the format caps the coding work per card. All personas are far inside it; 36 of 3,000 random test models, and deliberately maximal ones, are refused by the encoder.
-- 141 tests pass, including 35,000 fuzzed decoder inputs with no trap, agreement between Bun's and Node's engines, and byte-exact agreement with the reference Bundles.
+Card sizes include the one-byte codec reference. QR versions are for the bare `shc2:/` form; with the site's link in front, a code is about one version larger. DEFLATE is the browser's default level. `bun demo.ts` reproduces the card sizes end to end: encode, draw, scan with `zbarimg`, decode, compare. The site's home page shows the same records with the link in front.
 
-Not yet done: a physical-phone scan, real tracking data, and a clinical review of the model.
+- The codec's constants were tuned on three personas; the others were held out. Held-out cards came to 82% of an independent per-category entropy estimate, tuned ones to 91%. One held-out persona is 2% over its estimate.
+- Removing the cycle-phase modelling costs about 7%. Most of a heavy tracker's bytes are day-to-day variation in numeric series, which no model removes. Resolution is the lever: the power tracker with sleep to the hour, a 3-point mood scale and temperature to 0.1 is about 900 bytes.
+- Leaving the built-in vocabulary costs text. The own-vocabulary persona spends about 350 bytes declaring codes and labels.
+- A card is never larger than a plain fixed-width coding of the same model.
 
-## Signatures: out of scope, on purpose
+## How large a QR is practical
 
-- The experiment stays unsigned. That fits its best use, data the patient reports, and keeps it free of the algorithm decisions still open in the vNext draft.
-- **Should a signed dense QR use ES256 as a transition step? I recommend not.** A new format would be tied to an algorithm on its way out, and anyone who needs a signed QR today already has one in Health Cards 1.x. The dense format's gain is that 64 signature bytes become a large share of a 45-byte card, which is an argument for waiting.
-- When a post-quantum algorithm with signatures of 100 to 200 bytes is standardized, signing can be added in line with whatever the vNext draft adopts for that algorithm. A year of menstrual history plus such a signature would still be around Version 11.
-- Two sketches that ran end to end are parked in `parked/`: a signed form that is a second serialization of an ordinary Health Card JWS, and verification against a list of hashes the issuer publishes, which needs no signature in the QR and is post-quantum today.
+SMART Health Cards 1.x stops at Version 22. On a phone screen there is room for more:
 
-## Android scanning, tested on an emulator (API 37, Google Play image)
+| Version | Payload at level L | Module size on a 65 mm screen |
+|---|---|---|
+| 22 | 983 bytes | 0.58 mm |
+| 25 | 1,250 | 0.52 mm |
+| 30 | 1,703 | 0.45 mm |
+| 32 | 1,921 | 0.42 mm |
+| 40 | 2,910 | 0.35 mm |
 
-These tests were run with the earlier placeholder prefix `shcd:/`, which is the same length as `shc2:/`.
+What has been observed, on an Android emulator with a Google Play image:
 
-- The system "Scan QR code" scanner decoded a Version 22 code holding `shcd:/` and 2,389 digits, and delivered all 2,395 characters to the registered app in a VIEW intent; the SHA-256 matched. Version 30 (4,144 characters) also worked live. Version 40 worked from a photo but not from the emulated camera.
-- ML Kit and ZXing inside an app returned exact text for every size up to Version 40. ML Kit's raw bytes are the decoded text; ZXing's are the codewords with segment headers.
-- Intent delivery had no length problem up to 7,074 characters.
-- Google Lens does not hand custom-scheme codes to the registered app. It rewrote `shcd:/…` to `http://shcd/…` and opened Chrome, and did the same to `shc:/`. An `https://` viewer prefix avoids this.
-- `shc:/` codes are claimed by Google Wallet through Play services. A new scheme is not, so it reaches the app that registers it.
-- Not checked on a physical phone.
+- The system scanner read a Version 22 code of 2,395 characters and a Version 30 code of 4,144 characters live, and delivered each intact to the registered app.
+- ML Kit and ZXing inside an app returned exact text at every size up to Version 40.
+- Google Lens does not hand custom-scheme codes to the registered app: it rewrites the scheme into a web address. An `https://` prefix avoids this.
+- `shc:/` codes are claimed by Google Wallet. A new prefix is not.
 
-## Naming
+The emulator's camera shows a clean image, so this is not evidence about focus, hand shake or screen moiré. The scan test on the site collects real results; `research/` has the scanner survey and prior art.
 
-This is the QR form of SMART Health Cards vNext, not a separately named format. The WebAssembly modules are codecs, listed in a codec registry. The experiment stays unsigned, so vNext would need to say that a card presented this way may be unverified patient-reported data until a signature small enough for a QR is available.
+Working lines for the lab: up to Version 25 comfortable, up to Version 30 a stretch.
 
-## One home: shc2-poc.smarthealth.cards
+## Linking a card to remote data
 
-Planned layout, agreed 2026-12-03. Nothing is published yet.
+Not built. A card may later carry one SMART Health Link, in a block between the codec reference and the codec input, read by the host and not by the codec. Carrying an arbitrary link takes a flags byte, an optional 4-byte expiry, the URL at about 0.8 bytes per character, and the 32-byte key: about 100 bytes for a typical link, which is under half of the same link as `shlink:/` text. The card would be a snapshot that the link supersedes when it resolves.
 
-| URL | What is there |
+## Signatures
+
+Out of scope. The experiment is unsigned, which fits patient-reported data. No approved post-quantum signature is small enough for a QR code, and binding a new format to an algorithm that is being retired was judged not worth it. When a small-signature algorithm is standardized, signing can follow whatever SMART Health Cards vNext adopts for it.
+
+## Where things are published
+
+| Path under `https://joshuamandel.com/shc2-poc/` | What is there |
 |---|---|
-| `https://shc2-poc.smarthealth.cards/` | The default viewer. With `#shc2:/digits` it decodes and renders locally; with nothing it explains what this is. |
-| `/registry.json` | The codec registry: id, name, SHA-256, summary, links to the model and format. |
-| `/codecs/<id>.wasm` | A registered module by id. |
-| `/codecs/sha256/<hex>.wasm` | A module by hash, for any codec published here, registered or not. |
-| `/codecs/<name>/` | That codec's input model (JSON Schema), wire format and FHIR mapping. |
-| `/CodeSystem/cycle-year` | The proposed concepts used by the cycle-year codec. |
-| `/lab/`, `/explain/` | The squeeze lab and the bit-level explainer. |
+| `/` | The site. Opened with `#shc2:/…`, it sends the browser to the viewer, which decodes and shows the record. |
+| `view/`, `lab/`, `explain/`, `scan-test/` | The viewer, the squeeze lab, the bit-level explainer, the scanning test |
+| `developers/`, `reference/` | How to make and read a code; the documents, rendered |
+| `registry.json` | The codec registry |
+| `codecs/<id>.wasm`, `codecs/sha256/<hex>.wasm` | Modules by id and by hash |
+| `CodeSystem/cycle-year` | The proposed concepts the cycle-year codec uses where no standard code exists |
 
-A viewer-prefixed code is `https://shc2-poc.smarthealth.cards/#shc2:/digits`: 42 characters of prefix in byte mode before the digits. The viewer ships the registered codecs with the page, so opening a card fetches nothing that reveals what kind of data it holds.
+## Open questions
 
-## Open choices
-
-1. **Scan target.** Level L is what Health Cards 1.x assumes; the EU certificate recommends Q and the Swiss QR-bill requires M. Small cards make this cheap: the regular year is Version 4 at L and M and Version 5 at Q.
-2. **Prefix.** `shc2:/` is the working choice: it reads as the second generation of `shc:/`, and a new scheme avoids handing these codes to wallets registered for `shc:/` (on Android, Google Wallet claims `shc:`).
-3. **Finding an unregistered codec.** A hash names a module but does not say where to get it. Modules published at `shc2-poc.smarthealth.cards/codecs/sha256/` are found there; others are not yet addressed.
-4. **Registry admission.** Who reviews a codec, and what is checked: the budgets, no floating point, canonical encoding, and whether the FHIR it emits is good.
-5. **`encode` in the module.** Optional export so that a host can check canonical form or an issuer needs no other tooling.
-
-## Not yet known
-
-- What iOS does with a long digit URI. Nothing has been tried on iOS.
-- Whether the FHIR the menstrual codec emits passes the HL7 validator, and whether a clinician finds the dataset right. Two of its code systems are placeholders, because no standard code exists for per-day flow amount or for "not tracked".
-- Compression on real tracking data. All samples are synthetic.
-
-## Files
-
-- `demo.ts` — the end-to-end run above
-- `src/transport.ts` (digits), `src/card.ts` (codec reference), `src/host.ts` (runs a codec), `src/registry.ts`, `registry.json`, `src/density.ts` (capacity table)
-- `CODEC-ABI.md` — the codec interface
-- `codecs/menstrual-history/` — `FORMAT.md`, `decoder.c`, the module, encoder, tests
-- `research/qr-interop-and-prior-art.md` — scanner behaviour and prior art, each fact marked verified or not
-- `parked/` — the two verification sketches
+1. **Scan limits on real phones.** Which QR versions are reliable from a phone screen, and at which error-correction level.
+2. **Finding an unregistered codec.** A hash names a module but does not say where to get it.
+3. **Registry admission.** Who reviews a codec, and what is checked: the budgets, determinism, one encoding per dataset, and the quality of the FHIR it emits.
+4. **Clinical review** of the cycle-year model and of the viewer's derived summaries.
+5. **Real data.** Every measurement here is on synthetic personas.
+6. **Proposed codes.** About 25 concepts have no standard code and live in an experimental code system.

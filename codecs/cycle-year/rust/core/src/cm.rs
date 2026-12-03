@@ -86,11 +86,80 @@ impl Tr for NoTr {
     fn cost(&mut self, _c: u32) {}
 }
 
-/// Work allowed per coding pass (FORMAT.md 5): one unit per decision and per
-/// text byte copied from a previous string. Bounds decoding work for every input.
-pub const MAX_WORK: u64 = 54_000;
-/// Decisions can never exceed the work.
-pub const MAX_DECISIONS: u64 = MAX_WORK;
+/// The decision record of a decode: each decision's probability, in chunks that
+/// double in size, allocated as the decode proceeds (FORMAT.md 2.5).
+pub struct Rec {
+    ch: [&'static mut [u16]; 32],
+    nch: usize,
+    /// write cursor (chunk, offset) and count
+    wc: usize,
+    wo: usize,
+    pub n: usize,
+    /// read cursor
+    rc: usize,
+    ro: usize,
+    reads: usize,
+    pub grow: fn(usize) -> Option<&'static mut [u16]>,
+}
+fn no_grow(_: usize) -> Option<&'static mut [u16]> {
+    None
+}
+impl Rec {
+    pub fn new(grow: fn(usize) -> Option<&'static mut [u16]>) -> Rec {
+        Rec { ch: core::array::from_fn(|_| <&mut [u16]>::default()), nch: 0, wc: 0, wo: 0, n: 0, rc: 0, ro: 0, reads: 0, grow }
+    }
+    pub fn push(&mut self, v: u16) -> R<()> {
+        loop {
+            if let Some(slot) = self.ch.get_mut(self.wc).and_then(|c| c.get_mut(self.wo)) {
+                *slot = v;
+                self.wo += 1;
+                self.n += 1;
+                return Ok(());
+            }
+            if self.wc < self.nch {
+                self.wc += 1;
+                self.wo = 0;
+                continue;
+            }
+            if self.nch >= 32 {
+                return Err(limit("out of memory (decision record)"));
+            }
+            let size = 4096usize << self.nch.min(20);
+            let c = (self.grow)(size).ok_or(limit("out of memory"))?;
+            put(&mut self.ch, self.nch, c);
+            self.nch += 1;
+            if self.nch > 1 {
+                self.wc = self.nch - 1;
+                self.wo = 0;
+            }
+        }
+    }
+    /// The next recorded probability (sequential reads), None past the end.
+    pub fn next(&mut self) -> Option<u16> {
+        if self.reads >= self.n {
+            return None;
+        }
+        loop {
+            match self.ch.get(self.rc).and_then(|c| c.get(self.ro)) {
+                Some(v) => {
+                    self.ro += 1;
+                    self.reads += 1;
+                    return Some(*v);
+                }
+                None => {
+                    if self.rc + 1 >= self.nch {
+                        return None;
+                    }
+                    self.rc += 1;
+                    self.ro = 0;
+                }
+            }
+        }
+    }
+    pub fn all_read(&self) -> bool {
+        self.reads == self.n
+    }
+}
 
 /// The coding context: direction, mode, parameters, budget and trace.
 pub struct Cx<I: Io, T: Tr> {
@@ -104,19 +173,17 @@ pub struct Cx<I: Io, T: Tr> {
     pub abort_at: usize,
     pub aborted: bool,
     /// decoding: every decision as p0 | bit << 16 | exact << 17 (exact = from `uni`)
-    pub rec: &'static mut [u32],
-    /// re-encoding check: the decisions to reproduce (probabilities are taken from here)
-    pub replay: &'static [u32],
+    pub rec: Rec,
+    pub recording: bool,
+    /// re-encoding check: probabilities are taken from `rec`
     pub replaying: bool,
-    pub pos: usize,
+    /// during the check of a modelled card: the same decisions in plain mode
+    pub plain_enc: Option<Enc>,
 }
 impl<I: Io, T: Tr> Cx<I, T> {
-    /// Charges `n` units of work that are not decisions (copied text bytes).
+    /// Counts `n` units of work that are not decisions (copied text bytes).
     pub fn charge(&mut self, n: u64) -> R<()> {
         self.work += n;
-        if self.work > MAX_WORK {
-            return Err(LIMIT_DECISIONS);
-        }
         Ok(())
     }
     pub fn new(io: I, tr: T, plain: bool, p: Params) -> Self {
@@ -124,12 +191,11 @@ impl<I: Io, T: Tr> Cx<I, T> {
         p.alpha = p.alpha.clamp(1, 64);
         p.limit = p.limit.clamp(2, 8191);
         p.pmin = p.pmin.clamp(1, 32767);
-        Cx { io, tr, plain, p, decisions: 0, work: 0, abort_at: usize::MAX, aborted: false, rec: &mut [], replay: &[], replaying: false, pos: 0 }
+        Cx { io, tr, plain, p, decisions: 0, work: 0, abort_at: usize::MAX, aborted: false, rec: Rec::new(no_grow), recording: false, replaying: false, plain_enc: None }
     }
 }
 
 pub const NON_CANONICAL: E = malformed("not the canonical encoding of its content (re-encoding the decoded model gives different bytes)");
-pub const LIMIT_DECISIONS: E = limit("the card needs more than 54000 units of decoding work (format work limit)");
 
 #[inline(always)]
 fn kt(s: u32, q: u32, a: u32) -> u32 {
@@ -189,26 +255,27 @@ impl<I: Io, T: Tr> Cx<I, T> {
     pub fn raw_x(&mut self, p0: u32, bit: &mut bool, exact: bool) -> R<()> {
         let mut p0 = p0;
         if self.replaying {
-            let r = at(self.replay, self.pos);
-            if self.pos >= self.replay.len() || ((r >> 16) & 1 == 1) != *bit {
-                return Err(NON_CANONICAL);
+            // the probability the decoder used; a decision beyond the record is not the card's
+            p0 = match self.rec.next() {
+                Some(v) => v as u32,
+                None => return Err(NON_CANONICAL),
+            };
+            if let Some(pe) = self.plain_enc.as_mut() {
+                let pp = if exact { p0 } else { 32768 };
+                // the first decision is the mode flag: plain = 1
+                pe.bit(pp.clamp(1, rc::ONE - 1), if self.decisions == 0 { true } else { *bit });
             }
-            self.pos += 1;
-            p0 = r & 0xFFFF;
         }
         self.decisions += 1;
         self.work += 1;
-        if self.work > MAX_WORK {
-            return Err(LIMIT_DECISIONS);
-        }
         if self.decisions & 255 == 0 && self.io.progress() > self.abort_at {
             self.aborted = true;
             return Err(limit("pass abandoned"));
         }
         let p0 = p0.clamp(1, rc::ONE - 1);
         self.io.code(p0, bit);
-        if let Some(slot) = self.rec.get_mut(self.decisions as usize - 1) {
-            *slot = p0 | (*bit as u32) << 16 | (exact as u32) << 17;
+        if self.recording {
+            self.rec.push(p0 as u16)?;
         }
         if T::ON {
             self.tr.cost(rc::cost256(if *bit { rc::ONE - p0 } else { p0 }));

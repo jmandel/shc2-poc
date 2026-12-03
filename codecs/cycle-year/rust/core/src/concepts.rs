@@ -8,9 +8,10 @@ use crate::vocab;
 /// A valid model has at most 20,000 facts (one concept each) plus 512 interval
 /// values, 512 label keys and 32 custom codes, so 21,504 always suffices.
 pub const MAX_CONCEPTS: usize = 21_504;
-pub const MAX_SYSTEMS: usize = 4_096;
+/// Every declared system belongs to at least one concept.
+pub const MAX_SYSTEMS: usize = MAX_CONCEPTS;
 const CHUNK: usize = 65_536;
-const MAX_CHUNKS: usize = 96; // 6 MiB of string text
+const MAX_CHUNKS: usize = 32; // 64 KiB doubling to 64 MiB: about 1.4 GiB in all
 const HASH_SLOTS: usize = 1 << 15;
 
 /// A reference to bytes in the string store: chunk (high 8 bits) and offset, plus length.
@@ -20,24 +21,30 @@ pub struct Sref {
     pub len: u32,
 }
 
+/// Strings in chunks that double in size (64 KiB, 128 KiB, ... up to 64 MiB each),
+/// so memory follows the content. A reference packs the chunk (5 bits) and the offset.
 pub struct Strings {
     chunks: [&'static mut [u8]; MAX_CHUNKS],
     nchunks: usize,
     used: usize, // in the last chunk
 }
+fn chunk_size(i: usize) -> usize {
+    CHUNK << i.min(10)
+}
 impl Strings {
     pub fn new() -> Strings {
-        Strings { chunks: core::array::from_fn(|_| <&mut [u8]>::default()), nchunks: 0, used: CHUNK }
+        Strings { chunks: core::array::from_fn(|_| <&mut [u8]>::default()), nchunks: 0, used: 0 }
     }
     pub fn add<M: Mem>(&mut self, m: &mut M, s: &[u8]) -> R<Sref> {
         if s.len() > CHUNK {
             return Err(limit("a string longer than 64 KiB"));
         }
-        if self.used + s.len() > CHUNK || self.nchunks == 0 {
+        let cap = if self.nchunks == 0 { 0 } else { chunk_size(self.nchunks - 1) };
+        if self.nchunks == 0 || self.used + s.len() > cap {
             if self.nchunks >= MAX_CHUNKS {
-                return Err(limit("more than 6 MiB of concept text"));
+                return Err(limit("out of memory (strings)"));
             }
-            let c = alloc::<M, u8>(m, CHUNK)?;
+            let c = alloc::<M, u8>(m, chunk_size(self.nchunks))?;
             put(&mut self.chunks, self.nchunks, c);
             self.nchunks += 1;
             self.used = 0;
@@ -46,15 +53,15 @@ impl Strings {
         let at0 = self.used;
         if let Some(c) = self.chunks.get_mut(ci) {
             if let Some(dst) = c.get_mut(at0..at0 + s.len()) {
-                dst.copy_from_slice(s);
+                copy_bytes(dst, s);
             }
         }
         self.used += s.len();
-        Ok(Sref { at: ((ci as u32) << 16) | at0 as u32, len: s.len() as u32 })
+        Ok(Sref { at: ((ci as u32) << 27) | at0 as u32, len: s.len() as u32 })
     }
     pub fn get(&self, r: Sref) -> &[u8] {
-        let ci = (r.at >> 16) as usize;
-        let off = (r.at & 0xFFFF) as usize;
+        let ci = (r.at >> 27) as usize;
+        let off = (r.at & 0x07FF_FFFF) as usize;
         self.chunks.get(ci).and_then(|c| c.get(off..off + r.len as usize)).unwrap_or(&[])
     }
 }
@@ -221,7 +228,7 @@ impl Concepts {
             return Ok(i);
         }
         if self.nsys >= MAX_SYSTEMS {
-            return Err(limit("more than 4096 code systems"));
+            return Err(limit("more code systems than concepts"));
         }
         let r = self.st.add(m, uri)?;
         put(self.sys_ref, self.nsys, pack(r));

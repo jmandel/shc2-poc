@@ -69,3 +69,12 @@ pub extern "C" fn cy_sizes(ptr: i32, len: i32) -> i32 {
 pub extern "C" fn cy_encode_mode(ptr: i32, len: i32, plain: i32) -> i32 {
     run(ptr, len, |m, inp| cycle_year_core::encode_forced(m, inp, Params::DEFAULT, plain != 0))
 }
+
+/// JSON cost report of a card (kind 0) or of a model's card (kind 1): work, decisions,
+/// facts, Bundle bytes, memory and an instruction estimate, for "costly to decode" warnings.
+// `no_mangle` trips the unsafe_code lint; see above.
+#[allow(unsafe_code)]
+#[no_mangle]
+pub extern "C" fn cy_cost(ptr: i32, len: i32, kind: i32) -> i32 {
+    run(ptr, len, |m, inp| cycle_year_core::cost(m, inp, kind == 1, Params::DEFAULT))
+}

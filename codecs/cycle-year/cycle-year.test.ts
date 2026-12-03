@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import {
   BLEEDING, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, ENERGY, INTERVAL_KIND, LIMITS, MAX_DAYS, MED_STATUS, MOOD, MUCUS, OBS, OVULATION_TEST,
-  PILL_LOG, PROCEDURE, SEX, SYS, TEST_RESULT, addDays, conceptKey, emptyModel, errors, isConceptId, normalize, parseConcept, validate,
+  PILL_LOG, PROCEDURE, SEX, SYS, TEST_RESULT, addDays, conceptKey, emptyModel, errors, isConceptId, isDate, normalize, parseConcept, validate, validateJson,
   type CustomSeries, type CycleYear,
 } from "./model.ts";
-import { SUBJECT, KEY_ORDER, MAX_BUNDLE_BYTES, fromBundle, stringify, toBundle } from "./to-bundle.ts";
+import { SUBJECT, KEY_ORDER, fromBundle, stringify, toBundle } from "./to-bundle.ts";
 import { SAMPLES, coarsen, generate, rng, PERSONAS } from "./sample.ts";
 import { goldenNow } from "./golden.ts";
 import { checkBundle, loadDefs, DEFAULT_DEF_FILES } from "./r4-structure.ts";
@@ -179,6 +179,110 @@ describe("model validation", () => {
   });
 });
 
+describe("validate is total and agrees with normalize and toBundle", () => {
+  // 1. concepts with guide-fixed displays used where the guide does not fix them
+  test("guide fact-type codes used as escape values or custom codes round-trip", () => {
+    const m = emptyModel("2026-01-01", 3); m.bleeding[0] = "light";
+    m.symptoms[1] = ["http://loinc.org|8310-5", `${SYS.cycle}|menstrual-bleeding`, `${SYS.obsCat}|vital-signs`, "http://loinc.org|72514-3"];
+    m.mood[1] = `${SYS.cycle}|symptom`;
+    m.medications[2] = [{ code: "http://loinc.org|8310-5", status: "taken" }];
+    m.procedures = [{ code: `${SYS.cycle}|menstrual-flow`, day: 2 }];
+    m.custom = [{ code: `${SYS.obsCat}|vital-signs`, shape: "boolean", values: [true, null, false] }];
+    expect(errors(m)).toEqual([]);
+    expect(roundTrip(m)).toEqual(normalize(m));
+  });
+  test("the vital-signs category concept takes no label", () => {
+    const m = emptyModel("2026-01-01", 1); m.symptoms[0] = [`${SYS.obsCat}|vital-signs`]; m.labels = { [`${SYS.obsCat}|vital-signs`]: "VS" };
+    expect(errors(m).map((e) => e.message).join()).toMatch(/built-in concept/);
+  });
+  // 2. never throw
+  test("non-object entries are problems, not exceptions", () => {
+    const cases: any[] = [5, null, [], "x", { start: 5 },
+      { start: "2026-01-01", days: 2, intervals: [5, null, "x", []] }, { start: "2026-01-01", days: 2, procedures: [5, null] },
+      { start: "2026-01-01", days: 2, custom: [5, null, { shape: "coded", values: 5 }] }, { start: "2026-01-01", days: 2, bbt: 5 },
+      { start: "2026-01-01", days: 2, medications: [[5, null, "x"]] }, { start: "2026-01-01", days: 2, labels: [1] }, { start: "2026-01-01", days: 2, patient: 5 }];
+    for (const c of cases) {
+      const p = validate(c);
+      expect(p.some((x) => x.level === "error")).toBe(true);
+      expect(p.some((x) => x.message.startsWith("internal:"))).toBe(false);
+    }
+  });
+  test("fuzz: 3,000 mutated and random models never make validate throw", () => {
+    const r = rng(4242);
+    const junk = (depth: number): any => {
+      const k = r.int(0, depth > 2 ? 5 : 8);
+      const alts: (() => any)[] = [() => null, () => true, () => r.int(-5, 500), () => "x", () => "2026-01-01", () => r.pick(["light", "25064002", "urn:x|y", "negative", "taken"]),
+        () => Array.from({ length: r.int(0, 3) }, () => junk(depth + 1)),
+        () => Object.fromEntries(Array.from({ length: r.int(0, 3) }, () => [r.pick(["kind", "code", "start", "end", "day", "shape", "values", "unit", "scale", "x"]), junk(depth + 1)])),
+        () => Object.fromEntries([["start", junk(depth + 1)], ["days", junk(depth + 1)]])];
+      return alts[k]();
+    };
+    const paths = (o: any, pre: string[] = [], acc: string[][] = []): string[][] => {
+      if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) { acc.push([...pre, k]); if (acc.length < 400) paths(v, [...pre, k], acc); }
+      return acc;
+    };
+    for (let i = 0; i < 3000; i++) {
+      let m: any;
+      if (i % 3 === 0) m = junk(0);
+      else {
+        m = JSON.parse(JSON.stringify(randomModel(i % 50 + 1)));
+        const ps = paths(m);
+        for (let k = r.int(1, 3); k > 0 && ps.length; k--) {
+          const path = r.pick(ps); let o = m;
+          for (const seg of path.slice(0, -1)) o = o?.[seg];
+          if (o && typeof o === "object") o[path.at(-1)!] = junk(1);
+        }
+      }
+      const p = validate(m);
+      expect(Array.isArray(p)).toBe(true);
+      const internal = p.find((x) => x.message.startsWith("internal:"));
+      if (internal) throw new Error(`validate threw on ${JSON.stringify(m).slice(0, 300)}: ${internal.message}`);
+      if (!p.some((x) => x.level === "error")) expect(roundTrip(m)).toEqual(normalize(m)); // accepted ⇒ representable
+    }
+  }, 120000);
+  // 3. non-canonical spellings are accepted everywhere and normalized
+  test("long-form SNOMED and level concepts are accepted in every coded slot and normalized", () => {
+    const m = emptyModel("2026-01-01", 2); m.bleeding[0] = "light";
+    m.pregnancyTest[0] = "http://snomed.info/sct|260385009";
+    m.mood[0] = "http://snomed.info/sct|84229001";
+    m.symptoms[1] = ["http://snomed.info/sct|25064002"];
+    expect(errors(m)).toEqual([]);
+    const n = normalize(m);
+    expect([n.pregnancyTest[0], n.mood[0], n.symptoms[1][0]]).toEqual(["negative", "84229001", "25064002"]);
+    m.mood[1] = "http://snomed.info/sct|84229002"; // invalid check digit stays an error
+    expect(errors(m).map((e) => e.path)).toContain("mood[1]");
+  });
+  // 4. dates in years 0000–0099
+  test("isDate handles every year 0000–9999", () => {
+    expect([isDate("0099-01-01"), isDate("0096-02-29"), isDate("0099-02-29"), isDate("2100-02-29"), isDate("2000-02-29"), isDate("0000-02-29")]).toEqual([true, true, false, false, true, true]);
+    const m = emptyModel("2026-01-01", 1); (m as any).start = "0099-01-01";
+    expect(errors(m).find((e) => e.path === "start")!.message).toMatch(/outside 2000-01-01/);
+  });
+  // 5. number spellings
+  test("numbers must be plain integers: validateJson checks the spelling, validate what a parsed value shows", () => {
+    const base = `{"start":"2026-01-01","days":2,"bleeding":["light",null],`;
+    for (const bad of ["1e-400", "2.0", "1e1", "-0", "0.5"]) expect(validateJson(`${base}"pain":[${bad},null]}`).length).toBeGreaterThan(0);
+    expect(validateJson(`${base}"pain":[3,0]}`)).toEqual([]);
+    expect(validateJson(`${base}"labels":{"urn:x|a":"x 1e5 -0 2.0"},"symptoms":[["urn:x|a"],[]]}`)).toEqual([]); // numbers inside strings are text
+    const m = emptyModel("2026-01-01", 2); m.bleeding[0] = "light"; m.pain[1] = -0;
+    expect(errors(m).map((e) => e.message).join()).toMatch(/-0 is not allowed/);
+    m.pain[1] = 2 ** 53; expect(errors(m).map((e) => e.path)).toContain("pain[1]");
+  });
+  // 6. unknown fields
+  test("unknown fields are reported at every level", () => {
+    const m: any = emptyModel("2026-01-01", 2); m.bleeding[0] = "light";
+    m.note = "hi";
+    m.bbt = { unit: "Cel", time: null, offset: null, values: [3650, null], device: "x" };
+    m.medications[0] = [{ code: "38268001", status: "taken", dose: 1 }];
+    m.intervals = [{ kind: "ring", start: 0, end: 1, note: 1 }, { kind: "patch", code: "urn:x|y", value: "urn:x|z", start: 0, end: 1 }];
+    m.procedures = [{ kind: "iud-insertion", day: 0, by: "x" }];
+    m.custom = [{ code: "urn:x|b", shape: "boolean", unit: "mg", values: [true, null] }];
+    m.patient = { family: "X", mrn: "1" };
+    const paths = errors(m).map((e) => e.path);
+    for (const p of ["note", "bbt.device", "medications[0][0]", "intervals[0].note", "intervals[1]", "procedures[0].by", "custom[0].unit", "patient.mrn"]) expect(paths).toContain(p);
+  });
+});
+
 describe("mapping round trip", () => {
   test("fromBundle(toBundle(m)) = normalize(m) on all samples", () => {
     for (const s of SAMPLES) expect(roundTrip(s.model)).toEqual(normalize(s.model));
@@ -206,12 +310,14 @@ describe("mapping round trip", () => {
     for (const m of [one, max, empty]) expect(roundTrip(m)).toEqual(normalize(m));
     expect(toBundle(max).entry.at(-1).resource.effectiveDateTime).toBe("2101-02-03");
   });
-  test("a Bundle over the codec output limit is refused", () => {
+  test("a large Bundle is produced, and only the fact limit refuses a model", () => {
     const m = emptyModel("2026-01-01", MAX_DAYS);
     const codes = Array.from({ length: 64 }, (_, i) => `urn:example:${"x".repeat(200)}|${"c".repeat(120)}${i}`);
     m.custom = [{ code: "urn:x|big", shape: "coded", values: Array.from({ length: MAX_DAYS }, (_, d) => (d < 300 ? codes : [])) }];
-    expect(() => toBundle(m)).toThrow(/output limit|limit 20000/);
-    void MAX_BUNDLE_BYTES;
+    expect(validate(m).some((e) => /limit 20000/.test(e.message))).toBe(false);
+    expect(stringify(toBundle(m)).length).toBeGreaterThan(4 * 1024 * 1024);
+    m.custom[0]!.values = Array.from({ length: MAX_DAYS }, () => codes);
+    expect(validate(m).some((e) => /limit 20000/.test(e.message))).toBe(true);
   });
   test("fromBundle rejects what the model forbids", () => {
     const m = emptyModel("2026-01-01", 3); m.bleeding[0] = "light"; m.bleeding[1] = "flow-none";
@@ -300,6 +406,15 @@ describe("determinism and canonical form", () => {
     expect(new Set(c.mood.filter(Boolean))).toEqual(new Set(["unpleasant", "neutral", "pleasant"].filter((x) => c.mood.includes(x))));
     expect(c.bbt!.values.every((v) => v == null || v % 10 === 0)).toBe(true);
     expect(c.energy).toEqual(normalize(m).energy);
+  });
+  test("coarsen rounds sleep at 15 minutes and leaves escape mood values unchanged", () => {
+    const m = emptyModel("2026-01-01", 3); m.bleeding[0] = "light";
+    m.sleep = [437, 444, 1438];
+    m.mood = ["slightly-pleasant", "urn:x|calm", null];
+    const c = coarsen(m, { sleepStep: 15, moodPoints: 3 });
+    expect(c.sleep).toEqual([435, 450, 1440]);
+    expect(c.mood).toEqual(["pleasant", "urn:x|calm", null]);
+    expect(errors(c)).toEqual([]);
   });
 });
 

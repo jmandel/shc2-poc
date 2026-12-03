@@ -6,7 +6,9 @@
 export const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 } as const;
 export const MODULE = new URL("./cycle-year.wasm", import.meta.url);
 export const TOOLS = new URL("./cycle-year-tools.wasm", import.meta.url);
-export const MAX_MEMORY = 16 * 1024 * 1024;
+/** This project's host safety rails (CODEC-ABI.md): memory and output. */
+export const MAX_MEMORY = 1024 * 1024 * 1024;
+export const MAX_OUTPUT = 256 * 1024 * 1024;
 
 export interface Result { status: number; bytes: Uint8Array; text: string; memoryBytes: number; ms: number }
 
@@ -32,7 +34,7 @@ export function call(mod: WebAssembly.Module, fn: string, input: Uint8Array, ext
   const dv = new DataView(mem);
   const status = dv.getInt32(rec, true), outPtr = dv.getUint32(rec + 4, true), outLen = dv.getUint32(rec + 8, true);
   if (outPtr + outLen > mem.byteLength) throw new Error("output out of bounds");
-  if (outLen > 4 * 1024 * 1024) throw new Error("output over 4 MiB");
+  if (outLen > MAX_OUTPUT) throw new Error("output over the host's 256 MiB rail");
   const bytes = new Uint8Array(mem, outPtr, outLen).slice();
   const binary = status === 0 && ["shc_encode", "cy_encode_p", "cy_encode_mode"].includes(fn);
   const text = binary ? "" : new TextDecoder("utf-8", { fatal: true }).decode(bytes);

@@ -681,36 +681,5 @@ export function generate(opts: GenerateOptions): CycleYear {
 export const SAMPLES: { name: Persona; title: string; model: CycleYear }[] =
   PERSONAS.map((name) => ({ name, title: DEFAULTS[name].title, model: generate({ persona: name }) }));
 
-/* ------------------------------------------------------------------ */
-/* Coarsening: what an exporting app could choose to send               */
-/* ------------------------------------------------------------------ */
-
-export interface CoarsenOptions {
-  /** Sleep step in minutes (the model's own step is 15). */
-  sleepStep?: 15 | 30 | 60;
-  /** Mood scale: 7 (unchanged), 5 or 3 points, mapped onto a subset of the 7 model values. */
-  moodPoints?: 7 | 5 | 3;
-  /** BBT grid in hundredths of the series unit: 1 (unchanged), 5 (0.05) or 10 (0.1). */
-  bbtStep?: 1 | 5 | 10;
-}
-
-/**
- * Mood mappings (model index 1..7 = very-unpleasant..very-pleasant):
- *  5-point keeps {1,2,4,6,7}: slightly-unpleasant(3) → unpleasant(2), slightly-pleasant(5) → pleasant(6).
- *  3-point keeps {2,4,6}: 1–3 → unpleasant(2), 4 → neutral(4), 5–7 → pleasant(6).
- */
-export const MOOD_MAP: Record<5 | 3, number[]> = { 5: [1, 2, 2, 4, 6, 6, 7], 3: [2, 2, 2, 4, 6, 6, 6] };
-
-/** Rounds to nearest, ties upward. Energy and every other field are unchanged. The result is still a valid model. */
-export function coarsen(model: CycleYear, opt: CoarsenOptions): CycleYear {
-  const m = normalize(model);
-  const MOODS = ["very-unpleasant", "unpleasant", "slightly-unpleasant", "neutral", "slightly-pleasant", "pleasant", "very-pleasant"] as const;
-  const round = (v: number, step: number) => Math.floor(v / step + 0.5) * step;
-  if (opt.sleepStep && opt.sleepStep !== 15) m.sleep = m.sleep.map((v) => (v == null ? null : Math.min(1440, round(v, opt.sleepStep!))));
-  if (opt.moodPoints && opt.moodPoints !== 7) {
-    const map = MOOD_MAP[opt.moodPoints];
-    m.mood = m.mood.map((v) => (v == null ? null : MOODS[map[MOODS.indexOf(v)] - 1]));
-  }
-  if (m.bbt && opt.bbtStep && opt.bbtStep !== 1) m.bbt = { ...m.bbt, values: m.bbt.values.map((v) => (v == null ? null : round(v, opt.bbtStep!))) };
-  return normalize(m);
-}
+/* Coarsening lives in its own small module so a page can use it without generating samples. */
+export { coarsen, MOOD_MAP, type CoarsenOptions } from "./coarsen.ts";

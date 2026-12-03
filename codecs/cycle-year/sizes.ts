@@ -78,15 +78,15 @@ for (const r of rows) if (!r.error) p(`| ${r.name} | ${catNames.map((k) => { con
 
 p("\n## Random and adversarial models\n");
 p("Plain = the same walk with every modelled decision at probability 1/2 (the card is never longer, FORMAT.md 5).\n");
-p("| model | card B | plain B | decisions | Bundle B | deflate-raw B | QR L |");
+p("| model | card B | plain B | work units | Bundle B | deflate-raw B | QR L |");
 p("|---|---:|---:|---:|---:|---:|---|");
 const adv: [string, CycleYear][] = [["alternating extremes, 365 d", alternating()], ["uniform noise in every built-in, 365 d", uniformNoise(1)], ["32 custom series, random, 60 d", maxCustom(1)]];
 for (const [label, m] of adv) {
   const sr = call(tools, "cy_sizes", enc.encode(json(m)));
-  const s = sr.status === 0 ? JSON.parse(sr.text) : { plain: NaN, decisions: NaN, note: sr.text };
+  const s = sr.status === 0 ? JSON.parse(sr.text) : { plain: NaN, work: NaN, note: sr.text };
   const e = encodeModel(mod, json(m));
   const b = enc.encode(stringify(toBundle(m)));
-  p(`| ${label} | ${e.status ? `LIMIT: ${e.text}` : fmt(e.bytes.length)} | ${s.note ? "–" : fmt(s.plain)} | ${fmt(s.decisions)} | ${fmt(b.length)} | ${fmt(await deflateRaw(b))} | ${e.status ? "–" : qr(e.bytes.length, "L") ?? "–"} |`);
+  p(`| ${label} | ${e.status ? `LIMIT: ${e.text}` : fmt(e.bytes.length)} | ${s.note ? "–" : fmt(s.plain)} | ${fmt(s.work)} | ${fmt(b.length)} | ${fmt(await deflateRaw(b))} | ${e.status ? "–" : qr(e.bytes.length, "L") ?? "–"} |`);
 }
 {
   const cards: number[] = [], ratio: number[] = [], defl: number[] = []; let lim = 0;

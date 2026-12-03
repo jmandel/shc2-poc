@@ -1,7 +1,7 @@
 //! The codec operations: encode (model JSON -> card), decode (card -> Bundle),
 //! trace (card -> where the bits go).
 
-use crate::bundle::{self, Sink, MAX_BUNDLE};
+use crate::bundle::{self, Sink};
 use crate::check;
 use crate::cm::*;
 use crate::concepts::Concepts;
@@ -12,8 +12,6 @@ use crate::trace::Tracer;
 use crate::util::*;
 use crate::walk::{Trace, Walk, C_HEADER};
 
-/// Largest model JSON the encoder reads (FORMAT.md 5).
-pub const MAX_MODEL_JSON: usize = 6 * 1024 * 1024;
 
 pub struct Out {
     pub status: u32,
@@ -57,9 +55,6 @@ fn pass<M: Mem>(mem: &mut M, m: &mut Model, cs: &mut Concepts, p: Params, plain:
 
 /// Parses, checks and normalizes a model; on failure the Out to return.
 fn prepare<'a, M: Mem>(mem: &'a mut M, input: &'a [u8]) -> Result<parse::P<'a, M>, Out> {
-    if input.len() > MAX_MODEL_JSON {
-        return Err(fail(mem, limit("the model JSON is larger than 6 MiB; its Bundle would exceed the 4 MiB output limit"), b""));
-    }
     let mut pr = match parse::parse(mem, input) {
         Ok(x) => x,
         Err(e) => return Err(Out { status: e.st as u32, data: e.msg.as_bytes() }),
@@ -81,13 +76,6 @@ fn prepare<'a, M: Mem>(mem: &'a mut M, input: &'a [u8]) -> Result<parse::P<'a, M
         Err(e) => return Err(fail(pr.mem, e, b"")),
     };
     check::normalize(&mut pr.card.m, &mut pr.card.cs, rank);
-    let size = match bundle_size(pr.mem, &pr.card.m, &pr.card.cs) {
-        Ok((n, _)) => n,
-        Err(e) => return Err(fail(pr.mem, e, b"")),
-    };
-    if size > MAX_BUNDLE {
-        return Err(fail(pr.mem, limit("the Bundle would exceed the 4 MiB codec output limit"), b""));
-    }
     Ok(pr)
 }
 
@@ -107,7 +95,7 @@ pub fn sizes<M: Mem>(mem: &mut M, input: &[u8], p: Params) -> Out {
             cx.raw(32768, &mut mode)?;
             let mut w = Walk::new(cx, pr.mem, &mut card.m, &mut card.cs)?;
             w.run()?;
-            let d = w.cx.decisions;
+            let d = w.cx.work;
             Ok((w.cx.io.e.finish(), d))
         })();
         match r {
@@ -123,7 +111,7 @@ pub fn sizes<M: Mem>(mem: &mut M, input: &[u8], p: Params) -> Out {
     b.u(res[0].0 as u64);
     b.s(b",\"plain\":");
     b.u(res[1].0 as u64);
-    b.s(b",\"decisions\":");
+    b.s(b",\"work\":");
     b.u(res[0].1);
     b.s(b"}");
     let n = b.n;
@@ -148,8 +136,8 @@ pub fn encode_forced<M: Mem>(mem: &mut M, input: &[u8], p: Params, plain: bool) 
 /// Encodes a valid, normalized model: the shorter of the modelled and the plain
 /// coding (the modelled one on a tie).
 pub fn encode_model<M: Mem>(mem: &mut M, m: &mut Model, cs: &mut Concepts, p: Params) -> R<&'static [u8]> {
-    let (a, la) = pass(mem, m, cs, p, false, usize::MAX)?;
-    let (b, lb) = pass(mem, m, cs, p, true, if a.is_some() { la } else { usize::MAX })?;
+    let (a, la) = pass(mem, m, cs, p, false, MAX_CARD)?;
+    let (b, lb) = pass(mem, m, cs, p, true, if a.is_some() { la.min(MAX_CARD) } else { MAX_CARD })?;
     match (a, b) {
         (Some(x), Some(y)) => Ok(if lb < la { y } else { x }),
         (Some(x), None) => Ok(x),
@@ -178,10 +166,16 @@ pub fn encode<M: Mem>(mem: &mut M, input: &[u8], p: Params) -> Out {
 }
 
 /// Decodes a card into the model, recording every decision.
-fn decode_model<M: Mem, T: Trace>(mem: &mut M, card: &[u8], p: Params, tr: T) -> R<(Model, Concepts, T, bool, &'static [u32])> {
+/// Work units and decisions of the last decode pass (for cost reports).
+pub struct Work {
+    pub work: u64,
+    pub decisions: u64,
+}
+fn decode_model<M: Mem, T: Trace>(mem: &mut M, card: &[u8], p: Params, tr: T) -> R<(Model, Concepts, T, bool, Rec, Work)> {
     let dec = Dec::new(card)?;
     let mut cx = Cx::new(DecIo { d: dec }, tr, false, p);
-    cx.rec = alloc(mem, MAX_DECISIONS as usize + 1)?;
+    cx.rec = Rec::new(M::take_static::<u16>);
+    cx.recording = true;
     if T::ON {
         cx.tr.begin(C_HEADER, -1);
     }
@@ -195,31 +189,37 @@ fn decode_model<M: Mem, T: Trace>(mem: &mut M, card: &[u8], p: Params, tr: T) ->
     let mut cs = Concepts::new(mem)?;
     let mut w = Walk::new(cx, mem, &mut m, &mut cs)?;
     w.run()?;
-    let n = (w.cx.decisions as usize).min(w.cx.rec.len());
-    let rec: &'static mut [u32] = core::mem::take(&mut w.cx.rec);
-    let rec: &'static [u32] = rec;
+    let rec = core::mem::replace(&mut w.cx.rec, Rec::new(M::take_static::<u16>));
+    let wk = Work { work: w.cx.work, decisions: w.cx.decisions };
     let tr = w.cx.tr;
-    Ok((m, cs, tr, mode, rec.get(..n).unwrap_or(&[])))
+    Ok((m, cs, tr, mode, rec, wk))
 }
 
 /// Full decode: the card must be the canonical encoding of a valid model.
 fn decode_checked<M: Mem, T: Trace>(mem: &mut M, card: &[u8], p: Params, tr: T) -> R<(Model, Concepts, T, bool, Option<Errs>)> {
-    let (mut m, mut cs, tr, mode, rec) = decode_model(mem, card, p, tr)?;
+    decode_checked_w(mem, card, p, tr).map(|x| (x.0, x.1, x.2, x.3, x.4))
+}
+fn decode_checked_w<M: Mem, T: Trace>(mem: &mut M, card: &[u8], p: Params, tr: T) -> R<(Model, Concepts, T, bool, Option<Errs>, Work)> {
+    let (mut m, mut cs, tr, mode, rec, wk) = decode_model(mem, card, p, tr)?;
     let mut e = Errs::new(mem)?;
     check::validate(&m, &cs, &mut e, true);
     if e.any() {
-        return Ok((m, cs, tr, mode, Some(e)));
+        return Ok((m, cs, tr, mode, Some(e), wk));
     }
     let rank = cs.ranks(mem)?;
     check::sort_sets(&mut m, &cs, rank);
     check::normalize(&mut m, &mut cs, rank);
     // Re-encode the decoded model in the card's mode (FORMAT.md 2.5): the walk derives
-    // every coded quantity from the model as the encoder does; each decision must
-    // equal the recorded one, whose probability is then the encoder's own.
+    // every coded quantity from the model as the encoder does and codes it with the
+    // probabilities the decoder recorded. If any decision differs, the arithmetic code
+    // lands in a disjoint interval and the bytes cannot equal the card's.
     let out: &'static mut [u8] = alloc(mem, MAX_CARD + 64)?;
     let mut cx = Cx::new(EncIo { e: Enc::new(out) }, NoTr, mode, p);
-    cx.replay = rec;
+    cx.rec = rec;
     cx.replaying = true;
+    if !mode {
+        cx.plain_enc = Some(Enc::new(&mut []));
+    }
     let mut mb = mode;
     cx.raw(32768, &mut mb)?;
     let mut w = Walk::new(cx, mem, &mut m, &mut cs)?;
@@ -228,7 +228,7 @@ fn decode_checked<M: Mem, T: Trace>(mem: &mut M, card: &[u8], p: Params, tr: T) 
         Err(e) if e.st == St::Limit => return Err(e),
         Err(_) => return Err(NON_CANONICAL),
     }
-    if w.cx.pos != rec.len() {
+    if !w.cx.rec.all_read() {
         return Err(NON_CANONICAL);
     }
     let len = w.cx.io.e.finish();
@@ -238,7 +238,8 @@ fn decode_checked<M: Mem, T: Trace>(mem: &mut M, card: &[u8], p: Params, tr: T) 
     }
     // The other mode must not be shorter (the modelled mode wins ties).
     if !mode {
-        if crate::rc::replay_len(rec, true) < card.len() {
+        let plain_len = w.cx.plain_enc.as_mut().map(|pe| pe.finish()).unwrap_or(usize::MAX);
+        if plain_len < card.len() {
             return Err(NON_CANONICAL);
         }
     } else {
@@ -247,8 +248,62 @@ fn decode_checked<M: Mem, T: Trace>(mem: &mut M, card: &[u8], p: Params, tr: T) 
             return Err(NON_CANONICAL);
         }
     }
-    Ok((m, cs, tr, mode, None))
+    Ok((m, cs, tr, mode, None, wk))
 }
+
+/// Tools: what decoding a card (or the card of a model) costs, as JSON:
+/// {"card","work","decisions","facts","bundleBytes","memoryBytes","estInstructions"}.
+/// estInstructions is a conservative estimate from the measured costs (FORMAT.md 5.3).
+pub fn cost<M: Mem>(mem: &mut M, input: &[u8], is_model: bool, p: Params) -> Out {
+    let card: &[u8] = if is_model {
+        let o = encode(mem, input, p);
+        if o.status != 0 {
+            return o;
+        }
+        o.data
+    } else {
+        input
+    };
+    let (m, cs, wk) = match decode_checked_w(mem, card, p, NoTr) {
+        Ok((m, cs, _, _, None, wk)) => (m, cs, wk),
+        Ok(_) => return fail(mem, malformed("the card decodes to an invalid model"), b""),
+        Err(e) => return fail(mem, e, b""),
+    };
+    let (size, _) = match bundle_size(mem, &m, &cs) {
+        Ok(x) => x,
+        Err(e) => return fail(mem, e, b""),
+    };
+    let facts = m.count_facts() as u64;
+    let used = mem.used() as u64 + size as u64;
+    let est = EST_PER_WORK * wk.work + EST_PER_BUNDLE_BYTE * size as u64 + EST_FIXED;
+    let mut b = match Buf::new(mem, 256) {
+        Ok(b) => b,
+        Err(e) => return fail(mem, e, b""),
+    };
+    b.s(b"{\"card\":");
+    b.u(card.len() as u64);
+    b.s(b",\"work\":");
+    b.u(wk.work);
+    b.s(b",\"decisions\":");
+    b.u(wk.decisions);
+    b.s(b",\"facts\":");
+    b.u(facts);
+    b.s(b",\"bundleBytes\":");
+    b.u(size as u64);
+    b.s(b",\"memoryBytes\":");
+    b.u(used);
+    b.s(b",\"estInstructions\":");
+    b.u(est);
+    b.s(b"}");
+    let n = b.n;
+    let s: &'static [u8] = b.b;
+    Out { status: 0, data: s.get(..n).unwrap_or(&[]) }
+}
+/// Cost model for `cost`: an upper envelope of every measurement in FORMAT.md 5.3
+/// (opt-level 3 build), so the estimate errs high.
+pub const EST_PER_WORK: u64 = 1_400;
+pub const EST_PER_BUNDLE_BYTE: u64 = 4;
+pub const EST_FIXED: u64 = 5_000_000;
 
 pub fn decode<M: Mem>(mem: &mut M, card: &[u8], p: Params) -> Out {
     decode_t(mem, card, p, NoTr)
@@ -282,9 +337,6 @@ fn decode_t<M: Mem, T: Trace>(mem: &mut M, card: &[u8], p: Params, tr: T) -> Out
         Ok(x) => x,
         Err(e) => return fail(mem, e, b""),
     };
-    if size > MAX_BUNDLE {
-        return fail(mem, limit("the Bundle would exceed the 4 MiB codec output limit"), b"");
-    }
     let out: &'static mut [u8] = match alloc(mem, size) {
         Ok(o) => o,
         Err(e) => return fail(mem, e, b""),

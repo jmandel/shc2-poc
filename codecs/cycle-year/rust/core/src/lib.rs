@@ -18,6 +18,6 @@ pub mod util;
 pub mod vocab;
 pub mod walk;
 
-pub use api::{decode, decode_traced, encode, encode_forced, sizes, trace, Out};
+pub use api::{cost, decode, decode_traced, encode, encode_forced, sizes, trace, Out};
 pub use cm::Params;
 pub use util::{Mem, Pod};

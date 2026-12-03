@@ -19,7 +19,7 @@ What remains unrepresentable is listed, with the reason, in EXPRESSIVENESS.md §
 | `to-bundle.ts` | `toBundle`, `stringify` (canonical bytes), `fromBundle` |
 | `MAPPING.md` | FHIR representation, entry order, canonical form, code evidence, validation status |
 | `EXPRESSIVENESS.md` | field-by-field audit of HealthKit, Clue, Flo, Natural Cycles, Fitbit, Samsung and drip; the "not representable" list |
-| `CodeSystem-cycle-year.json` | the proposed concepts, `https://shc2-poc.smarthealth.cards/CodeSystem/cycle-year` (`CYCLE_YEAR_CS` in vocab.ts), with definitions (written by `make-codesystem.ts`) |
+| `CodeSystem-cycle-year.json` | the proposed concepts, `https://joshuamandel.com/shc2-poc/CodeSystem/cycle-year` (`CYCLE_YEAR_CS` in vocab.ts), with definitions (written by `make-codesystem.ts`) |
 | `codes-verified.json` | tx.fhir.org `$lookup` evidence for every standard code (`bun verify-codes.ts`) |
 | `sample.ts` | `generate(options)`, `SAMPLES` (9 personas), `coarsen(model, options)` |
 | `report.ts` | measurement tables (`bun report.ts`) |
@@ -31,7 +31,7 @@ What remains unrepresentable is listed, with the reason, in EXPRESSIVENESS.md §
 
 The window is `start` (a date in 2000–2099) and `days` (1..400). Each day is an offset `0..days-1`. Every per-day series has `days` entries, and **`null` or `[]` means not recorded**. An explicit negative is always its own value.
 
-A *concept* (written C below) is a bare SNOMED CT id or `"<system>|<code>"` for any other system. See §3 for the syntax and bounds.
+A *concept* (written C below) is a bare SNOMED CT id or `"<system>|<code>"` for any other system. See §4 for the syntax and bounds.
 
 | field | representation | per day / year | built-in vocabulary (escapes: any C) | explicit negative |
 |---|---|---|---|---|
@@ -51,7 +51,7 @@ A *concept* (written C below) is a bare SNOMED CT id or `"<system>|<code>"` for 
 | `medications` | `{code: C, status: taken \| not-taken}` | 0–64/day, ≤ 1 per code | 7 SNOMED products | `not-taken` |
 | `intervals` | `{kind}` or `{code: C, value: C}`, with inclusive start/end in the window | ≤ 256/year | 15 kinds (13 contraception states, pregnant, lactating) | contraception `none` |
 | `procedures` | `{kind}` or `{code: C}`, with a day | ≤ 512/year | IUD and implant insertion/removal, emergency contraception | – |
-| `custom` | `{code: C, shape, …, values}`, see §4 | ≤ 32 series | – | boolean `false` |
+| `custom` | `{code: C, shape, …, values}`, see §5 | ≤ 32 series | – | boolean `false` |
 | `labels` | `{C: display}` for concepts in non-well-known systems | ≤ 512 | – | – |
 
 Built-in symptoms, in canonical order:
@@ -63,27 +63,62 @@ Built-in medications: ibuprofen, naproxen, acetaminophen, mefenamic acid, tranex
 
 Other limits:
 
-- at most 20,000 facts;
-- a Bundle of at most 4 MiB, which `toBundle` checks;
-- a final card of at most about 2.9 KB to fit a version-40-L QR, which is the encoder's check.
+- at most 20,000 facts, which bounds the work of any encoder or decoder and is far above real use (the heaviest sample has under 3,000);
+- a card of at most 4,096 bytes, more than any QR code holds, which is the encoder's check.
 
-## 2. Changes from the original draft, and why
+There is no limit on the size of the Bundle. Tools warn when a card would be unusually costly to decode or its Bundle unusually large.
 
-| Draft | Now | Why |
-|---|---|---|
-| `days` ~400 | 1..**400** | 13 calendar months starting on any day span at most 397 days. A day offset fits in 9 bits. |
-| bleeding states | 7 values + `null` | These are exactly the guide's legal one-day combinations (MAPPING.md §1). HealthKit `unspecified` → `bleeding`; `intermenstrualBleeding` → `spotting`. |
-| symptoms: built-in table + SNOMED extras | sets of **concepts from any system**; the table only fixes short codes and order | One representation for every source. The owner's rule is that tables are shortcuts, not limits. |
-| BBT at resolution 0.01 / 0.05 / 0.1 | integer **hundredths**; the grid is implied by the values | Real thermometers read to 0.01 in both units (§7.3). A resolution field would not survive the Bundle round trip (JSON loses trailing zeros). A codec detects the grid. |
-| one optional BBT time | `time` + `offset`, both or neither | FHIR `dateTime` with a time needs a zone. The time is used only when every reading had it. A DST change means two offsets, so the time must then be null. |
-| mood, energy, sleep resolutions | 7-point valence, 4-point energy, **sleep in any whole minute** | Sleep was 15-minute steps. That made minute-precision app data unrepresentable, so it is now a free integer. A coarser grid is the exporting app's choice and simply compresses better (`coarsen`, §8). |
-| fertility signs | mucus, LH (4 values), PdG and pregnancy tests | HealthKit's value sets, exactly. Other values (Flo "ClumpyWhite", Clue "atypical") are escapes. |
-| pill log and emergency contraception as LOINC answer "medications" | a per-day **`pill` log** (taken / missed) and an **`emergency-contraception` procedure** | LOINC answers answer the birth-control question; they are not medication concepts. The pill's identity is carried by the contraception interval covering the day. A viewer reads a `pill` fact together with the 8659-5 interval that contains its day. A pill log with no covering interval is allowed and means "a contraceptive pill, kind not recorded". |
-| no identity on the card | **an optional, deliberately small `patient`** (name, birth date); a Patient is **always** `resource:0` and every fact references it | Owner decision. R4 bodytemp, MedicationStatement and Procedure need a subject. Without identity the Patient is `{"resourceType":"Patient","id":"0"}`, the least assertive valid Patient (MAPPING.md §1). Medications are MedicationStatements and procedures are Procedures. |
-| – | **custom series, custom intervals and procedures, labels, escapes in every coded slot** | So that nothing short of a new kind of structure is unrepresentable (§4, EXPRESSIVENESS.md). |
-| – | **tracking window** carried explicitly | Trailing unrecorded days would otherwise be lost, and the window tells a viewer where "not recorded" applies. |
+## 2. Design decisions
 
-## 3. Concepts and labels
+| decision | why |
+|---|---|
+| `days` 1..**400** | 13 calendar months starting on any day span at most 397 days; a day offset fits in 9 bits. |
+| bleeding: 7 values + `null` | Exactly the guide's legal one-day combinations (MAPPING.md §1). HealthKit `unspecified` → `bleeding`; `intermenstrualBleeding` → `spotting`. |
+| symptoms and medications are sets of **concepts from any system**; the built-in tables only fix short codes and order | One representation for every source: tables are shortcuts, not limits. |
+| BBT in integer **hundredths** of Cel or [degF]; the grid is implied by the values | Real thermometers read to 0.01 in both units (§6). A resolution field would not survive the Bundle round trip (JSON loses trailing zeros); a codec detects the grid. |
+| one optional BBT `time` + `offset`, both or neither | FHIR `dateTime` with a time needs a zone. Use it only when every reading had that time; a DST change means two offsets, so the time must then be null. |
+| mood: 7-point valence; energy: 4-point; **sleep in any whole minute** | HealthKit and Clue scales. A coarser grid is the exporting app's choice and simply compresses better (`coarsen`, §9). |
+| fertility signs: mucus, LH (4 values), PdG and pregnancy tests | HealthKit's value sets exactly. Other values (Flo "ClumpyWhite", Clue "atypical") are escapes. |
+| a per-day **`pill` log** (taken / missed) and an **`emergency-contraception` procedure** | The pill's identity is carried by the contraception interval covering the day: a viewer reads a `pill` fact together with the 8659-5 interval that contains its day. A pill log with no covering interval is allowed and means "a contraceptive pill, kind not recorded". |
+| an optional, deliberately small **`patient`** (name, birth date); a Patient is **always** `resource:0` and every fact references it | Facts are linked to a patient. R4 bodytemp, MedicationStatement and Procedure need a subject. Without identity the Patient is `{"resourceType":"Patient","id":"0"}`, the least assertive valid Patient (MAPPING.md §1). |
+| medications are MedicationStatements, procedures are Procedures | The FHIR resources made for them, as in the guide's own example. |
+| **custom series, custom intervals and procedures, labels, escapes in every coded slot** | Nothing short of a new kind of structure is unrepresentable (§5, EXPRESSIVENESS.md). |
+| **tracking window** carried explicitly | Trailing unrecorded days would otherwise be lost, and the window tells a viewer where "not recorded" applies. |
+
+## 3. Model JSON: what `validate` accepts
+
+`validate(model)` returns a list of problems for **any** input whatsoever. It never throws, and a fuzz test (3,000 random and mutated models) checks this. `validateJson(text)` additionally checks how numbers are spelled.
+
+- **Fields.** The model object, `patient`, `bbt`, medication entries, intervals, procedures and custom series may carry only their documented fields:
+
+  | object | allowed fields |
+  |---|---|
+  | model | `patient`, `start`, `days`, `bleeding`, `pain`, `symptoms`, `bbt`, `mucus`, `ovulationTest`, `progesteroneTest`, `pregnancyTest`, `sex`, `mood`, `energy`, `sleep`, `pill`, `medications`, `intervals`, `procedures`, `custom`, `labels` |
+  | `patient` | `family`, `given`, `birthDate` |
+  | `bbt` | `unit`, `time`, `offset`, `values` |
+  | medication entry | `code`, `status` |
+  | interval | `kind`, `start`, `end` **or** `code`, `value`, `start`, `end` (never both forms) |
+  | procedure | `kind`, `day` **or** `code`, `day` |
+  | custom series | `code`, `shape`, `values`, plus `unit` and `scale` for quantity only |
+
+  Any other field is an error, so nothing is dropped silently. Every field except `start` and `days` may be absent; an absent series means nothing recorded.
+- **Numbers.**
+  - Every number in the model is an integer within its field's range, and every range lies inside ±2⁵³.
+  - In JSON text a number must be spelled `-?(0|[1-9][0-9]*)`, and `-0` is not allowed. `2.0`, `1e3`, `1e-400`, `0.5` and `-0` are all rejected.
+  - `validateJson` enforces the spelling on the text.
+  - `validate` sees only the parsed value. It rejects non-integers, unsafe integers, `-0`, NaN and ±Infinity, but cannot see the spelling of a value that parses to an integer (`2.0` → 2, `1e-400` → 0).
+  - Encoders that read JSON text should apply the spelling rule, as the Rust encoder does.
+- **Non-canonical spellings are accepted and normalized, uniformly.** `validate` accepts them and `normalize` canonicalizes them. An encoder must produce exactly `normalize(model)`. The accepted non-canonical forms are:
+  - `http://snomed.info/sct|<id>` for a valid SNOMED CT id, in every concept slot, normalized to the bare id;
+  - a concept equal to a built-in level, interval pair or procedure, normalized to its name or kind;
+  - any order of sets, intervals, procedures, custom series and label keys;
+  - series shorter than `days` (missing days are not recorded), and `null` for an empty per-day set;
+  - a quantity series at a larger scale than needed, normalized to the smallest exact scale;
+  - an empty `patient` (normalized to `null`), unused labels (dropped, with a warning), and custom series with no values (dropped).
+  - Everything else must already be canonical. In particular, `-0` is an error, not normalized.
+- **Dates** are proleptic-Gregorian `YYYY-MM-DD`, checked arithmetically for every year 0000–9999. For example, `0099-01-01` is a valid date and is reported as outside the window range.
+
+## 4. Concepts and labels
 
 - **Key.**
   - SNOMED CT is a bare id: 6–18 digits, Verhoeff check digit, concept partition. `"http://snomed.info/sct|…"` is normalized to the bare id.
@@ -91,11 +126,11 @@ Other limits:
     - the system is an absolute URI of printable ASCII without spaces or `|`, at most 255 characters;
     - the code follows FHIR `code` syntax, 1–128 characters, any Unicode except control characters and unpaired surrogates.
 - **Well-known systems.** These get small indices in a codec: SNOMED CT, LOINC, RxNorm, UCUM, cycle, cycle-year (the proposed concepts), ATC, ICD-10-CM, NDC. Any other system is spelled out once per card.
-- **Canonical spelling.** A concept equal to a built-in level, interval pair or procedure is written as that built-in. For example, `https://shc2-poc.smarthealth.cards/CodeSystem/cycle-year|valence-neutral` becomes `"neutral"`.
+- **Canonical spelling.** A concept equal to a built-in level, interval pair or procedure is written as that built-in. For example, `https://joshuamandel.com/shc2-poc/CodeSystem/cycle-year|valence-neutral` becomes `"neutral"`.
 - **Order.** Built-in table index first, then SNOMED CT numerically, then code-point order.
 - **Labels.** At most 200 characters, at most 512 per card. Labels are allowed only on concepts in code systems *outside* the well-known terminologies, so never on built-ins, SNOMED CT, LOINC or RxNorm. Receivers look those displays up, and a label that differs from the official display fails validation. Unused labels are dropped by `normalize`, with a warning. App code systems should not be under example.org: the HL7 validator rejects "example URLs" (MAPPING.md §6).
 
-## 4. Custom series
+## 5. Custom series
 
 | shape | model values | FHIR value[x] | limits |
 |---|---|---|---|
@@ -110,7 +145,7 @@ Other limits:
 - **Built-ins are cheaper spellings of the same thing.** Pain and sleep are quantity series. Symptoms, mucus, the tests, sex, mood and energy are coded series. The pill log is a boolean series. Their facts are identical to the equivalent custom series apart from `Observation.code` (tested).
 - **Special built-ins.** Bleeding/flow (the guide's paired facts), BBT (category, time), the window, built-in intervals, and medications and procedures (MedicationStatement and Procedure resources, open to any concept).
 
-## 5. Evidence for the built-ins
+## 6. Evidence for the built-ins
 
 - **Apple HealthKit** (developer.apple.com/documentation/healthkit, fetched 2026-12-03):
   - `menstrualFlow`: unspecified / none / light / medium / heavy;
@@ -123,10 +158,10 @@ Other limits:
   - 40 symptom types;
   - `HKStateOfMind`, 7-value valence.
 - **Clue.** Li et al. 2020 (npj Digit Med, Table 3); the `measurements.json` export format comes from open-source converters (EXPRESSIVENESS.md §2.2).
-- **Flo.** PMC7927251, PMC10956037, and a real export (§2.3).
-- **Natural Cycles.** Help centre; `Daily Entries.csv` (§2.4).
+- **Flo.** PMC7927251, PMC10956037, and a real export (EXPRESSIVENESS.md §2.3).
+- **Natural Cycles.** Help centre; `Daily Entries.csv` (EXPRESSIVENESS.md §2.4).
 - **drip.** `src/db/schemas/4.js`.
-- **Fitbit and Samsung exports** (§2.5).
+- **Fitbit and Samsung exports** (EXPRESSIVENESS.md §2.5).
 
 Clinical relevance:
 
@@ -144,7 +179,7 @@ The wellbeing resolutions are:
 - **Energy:** Clue's four levels.
 - **Sleep:** minutes. Wearable total-sleep 95% limits of agreement against polysomnography span about ±60–130 min (Schyvens et al. 2025, SLEEP Advances 6(2):zpaf021), so coarsening to 15–30 minutes loses nothing real.
 
-## 6. Excluded on principle
+## 7. Excluded on principle
 
 These are excluded on principle, not for lack of a slot; the full list with handling advice is EXPRESSIVENESS.md §3:
 
@@ -158,13 +193,13 @@ These are excluded on principle, not for lack of a slot; the full list with hand
 - vital-sign LOINC codes in custom series;
 - identifiers, address, contact, gender and source app (only name and birth date are carried).
 
-Everything that was excluded earlier only for lack of a slot is now expressible as a custom series or escape. That covers symptom severity, multi-select emotions, other energy and mood scales, cervix position, a second temperature series, sleep stages, menopausal state, libido scales, app tags and RxNorm medications.
+Things that only lack a built-in slot are expressible as a custom series or escape: for example symptom severity, multi-select emotions, other energy and mood scales, cervix position, a second temperature series, sleep stages, menopausal state, libido scales, app tags and RxNorm medications.
 
-## 7. Samples
+## 8. Samples
 
 `generate({persona, seed?, start?, days?})` is deterministic: mulberry32, no clock. `SAMPLES` holds the nine personas, and `golden.json` pins them.
 
-### 7.1 Physiology engine and sources
+### 8.1 Physiology engine and sources
 
 - **Cycles.** Each cycle is follicular + luteal. The luteal phase is about 13 ± 1.2 d and the follicular phase carries the variability. Sources: Bull et al. 2019 (612,613 cycles: 29.3 ± 5.2 d; follicular 16.9 ± 5.3; luteal 12.4 ± 2.4; per-user SD 2.6 d; bleed 4.0 ± 1.5 d) and Fehring 2006.
 - **LH.** Positive the day before ovulation, with estrogen-rise results 2–4 days earlier (Su et al. 2017; Ecochard 2001).
@@ -173,7 +208,7 @@ Everything that was excluded earlier only for lack of a slot is now expressible 
 - **Symptoms.** Phase-linked, with a shared "bad day" factor (Apple Women's Health Study; Pierson et al. 2021).
 - **Adherence.** Skipped days, paused and abandoned categories, categories started mid-year, and an unlogged period that produces the spurious 60-day cycle Li et al. 2020 had to exclude.
 
-### 7.2 Personas (all synthetic)
+### 8.2 Personas (all synthetic)
 
 | sample | window | story |
 |---|---|---|
@@ -187,7 +222,7 @@ Everything that was excluded earlier only for lack of a slot is now expressible 
 | (h) `own-vocabulary` | 2026-02-01, 365 d | **Outside the built-ins throughout:** 5-level energy and an 8-option emotion multi-select (custom coded, app codes with labels); per-symptom severity for cramps and headache (custom coded, SNOMED Mild / Moderate / Severe); cervix position; wrist-temperature deviation (custom quantity, Cel, scale 2); RxNorm ibuprofen 400 mg and naproxen sodium 220 mg; SNOMED and app-local symptoms ("Brain fog"); a sex escape value ("Solo sex"); a diaphragm (custom contraception interval); minute-precision sleep. |
 | (i) `wellness-diary` | 2026-01-10, 365 d | **The same card used mostly for something else:** a migraine and wellness diary with migraine yes/no every day (custom boolean, SNOMED 37796009 as code), trigger multi-select, caffeine (mg), steps (LOINC 41950-7), resting heart rate (app code, because LOINC 40443-4 triggers the R4 heart-rate profile), the built-in pain score on attack days, sleep, RxNorm sumatriptan with daily magnesium and riboflavin (explicit missed doses), and only 31 Layer 0 bleeding facts. |
 
-## 8. Measurements
+## 9. Measurements
 
 From `bun report.ts`. The QR version is what one codec-reference byte plus the estimated payload needs with the dense-qr digit transport (`src/transport.ts` `toQr`); "–" means it does not fit version 40.
 
@@ -210,7 +245,7 @@ Identity is estimated as a presence bit, the names as length-prefixed UTF-8, and
 
 `coarsen` maps mood 7→5 points as {1, 2, 2, 4, 6, 6, 7} and 7→3 points as {2, 2, 2, 4, 6, 6, 6}. Sleep and BBT are rounded to the nearest step, ties up. Energy is unchanged.
 
-### 8.1 The entropy estimate
+### 9.1 The entropy estimate
 
 This is an estimate, not a bound. Each category is coded on its own, day by day, with an adaptive Krichevsky–Trofimov (add-½) estimator, using the cheaper of order 0 and order 1 (context = the previous day's value). That is what an adaptive arithmetic coder achieves, learning cost included.
 
@@ -242,7 +277,7 @@ Per-category bytes are in `bun report.ts`. For the power tracker:
 - Leaving the built-ins costs a fixed declaration overhead (EXPRESSIVENESS.md §4): 659 B for (h), mostly labels and app codes. Rich daily wearable numbers are the other large cost: (i)'s steps and resting heart rate.
 - Neither (h) nor (i) fits a small QR. Both are representable and round-trip losslessly.
 
-## 9. Notes for the codec author
+## 10. Notes for the codec author
 
 - **Encode exactly `normalize(m)`.** Decoding must give `stringify(toBundle(m))` byte for byte; `golden.json` pins every sample.
 - **Indices of the tables and enumerations in `vocab.ts` are the codes.** The lists are append-only once shipped. The tables are `BLEEDING`, `MUCUS`, `OVULATION_TEST`, `TEST_RESULT`, `SEX`, `MOOD`, `ENERGY`, `PILL_LOG`, `MED_STATUS`, `INTERVAL_KIND`, `PROCEDURE`, `BUILTIN_SYMPTOMS`, `BUILTIN_MEDICATIONS` and `WELL_KNOWN_SYSTEMS`.
@@ -252,7 +287,7 @@ Per-category bytes are in `bun report.ts`. For the power tracker:
   - pain 0–10; sleep 0–1440;
   - BBT hundredths: Cel 3400–4200, [degF] 9300–10760;
   - quantities |v| ≤ 2³¹−1 with scale 0–6;
-  - concepts and labels per §3; custom series ≤ 32; sets ≤ 64 per day; intervals ≤ 256; procedures ≤ 512; facts ≤ 20,000.
+  - concepts and labels per §4; custom series ≤ 32; sets ≤ 64 per day; intervals ≤ 256; procedures ≤ 512; facts ≤ 20,000.
 - **Canonical order:** MAPPING.md §3. Note the code-point order for non-SNOMED keys and the 100 × series index sub-rank for custom facts.
 - **Serialization:** MAPPING.md §2.
   - The six guide displays are mandatory.
@@ -262,4 +297,4 @@ Per-category bytes are in `bun report.ts`. For the power tracker:
   - Numbers are printed from integers, with no trailing zeros.
   - Strings get JSON escaping of `"` and `\`, and are otherwise raw UTF-8.
 - **Decimals:** a custom quantity prints v / 10^scale in shortest form. With |v| < 2³¹ and scale ≤ 6 this equals the plain decimal literal.
-- **Validation messages:** `validate()` reports the field path and, for per-day data, the day and date (`"... (day 57, 2026-03-03)"`). Encoders should surface them.
+- **Validation messages:** `validate()` reports the field path and, for per-day data, the day and date (`"... (day 57, 2026-03-03)"`). Encoders should surface them. The accepted set (§3) is the contract an encoder must match exactly.

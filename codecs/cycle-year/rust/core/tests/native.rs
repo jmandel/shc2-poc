@@ -8,10 +8,13 @@ struct Heap {
 impl Mem for Heap {
     fn take<T: Pod>(&mut self, n: usize) -> Option<&'static mut [T]> {
         let bytes = n * core::mem::size_of::<T>();
-        if self.used + bytes > 16 * 1024 * 1024 {
+        if self.used + bytes > 1024 * 1024 * 1024 {
             return None;
         }
         self.used += bytes;
+        Some(Box::leak(vec![T::default(); n].into_boxed_slice()))
+    }
+    fn take_static<T: Pod>(n: usize) -> Option<&'static mut [T]> {
         Some(Box::leak(vec![T::default(); n].into_boxed_slice()))
     }
 }

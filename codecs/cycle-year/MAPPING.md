@@ -61,6 +61,11 @@ Bundle  type=collection, no id/meta/timestamp/identifier
   - Any coding is a concept key: a bare SNOMED CT id, or `"<system>|<code>"` for every other system.
   - It is emitted as `{"system":…,"code":…}`, plus `"display"` when the model has a label for it.
   - Escape concepts can appear as symptoms, medications, and values of mucus, tests, sex, mood and energy. They can also be custom-series codes and values, and custom interval and procedure concepts.
+- **Displays.**
+  - The six guide-fixed displays appear only where the guide's profiles fix them: `Observation.code` of the guide's fact types, and the BBT `category`.
+  - The same concepts used anywhere else carry no display. That covers an escape value, a custom code, a medication or a procedure, e.g. LOINC 8310-5 or `cycle|menstrual-bleeding` logged as a symptom.
+  - `fromBundle` checks displays by position, so every model `validate` accepts maps to a Bundle and back.
+  - The vital-signs category concept counts as a built-in and takes no label.
 - **Labels.**
   - A label is emitted as `Coding.display` on *every* coding of that concept.
   - Built-in concepts never carry a label. The only displays on built-ins are the six the guide's patterns require.
@@ -328,13 +333,13 @@ Notes on choices:
 - **Sexual activity.** 364316005 is an observable entity, used as Observation.code. Its findings are the values: 63537005 protected, 2314005 unprotected, and 70256003, their common parent, when protection is not recorded.
 - **Sleep.** 93832-4 "Sleep duration" is unqualified (main sleep vs total). The model attributes it to the wake day.
 
-### 5.3 Proposed codes (`https://shc2-poc.smarthealth.cards/CodeSystem/cycle-year`, `CodeSystem-cycle-year.json`)
+### 5.3 Proposed codes (`https://joshuamandel.com/shc2-poc/CodeSystem/cycle-year`, `CodeSystem-cycle-year.json`)
 
 The URL is the constant `CYCLE_YEAR_CS` in `vocab.ts`. The CodeSystem is `experimental: true` with `content: complete`, and `make-codesystem.ts` writes it.
 
 | Code | Use | Why no standard code fits (searched on tx.fhir.org: `ValueSet/$expand?url=http://loinc.org/vs` and `…?url=http://snomed.info/sct?fhir_vs` with `filter=`) |
 |---|---|---|
-| `tracking-window` | Observation.code for the shared date range | No concept for "the date range covered by this patient-generated export". LOINC 49033-4 "Menstrual history - Reported", used by the earlier codec, is a history panel, not a coverage window. The window is needed so that a trailing run of empty days reads as "not recorded" and so the model round-trips. |
+| `tracking-window` | Observation.code for the shared date range | No concept for "the date range covered by this patient-generated export". LOINC 49033-4 "Menstrual history - Reported" is a history panel, not a coverage window. The window is needed so that a trailing run of empty days reads as "not recorded" and so the model round-trips. |
 | `cervical-mucus` + `mucus-dry/-sticky/-creamy/-watery/-egg-white` | self-observed mucus | LOINC 10570-0 "Consistency of Cervical mucus" and 79333-1 "Viscosity … Qualitative" are laboratory specimen properties. Their answer list LL2446-4 (viscous, mildly viscous, slightly viscous, watery, liquified) cannot say "dry" or "egg white". SNOMED CT has vaginal-discharge findings (289553007 creamy, 289549005 watery) but no fertility-awareness mucus categories. Those would be close but wrong. |
 | `ovulation-test` (+ value `estrogen-surge`) | home LH test | LOINC has only quantitative lutropin in urine (15079-7 [Units/volume], 111244-0 [Measurement]). "Lutropin [Presence] in Urine" does not exist. The negative, positive and indeterminate values are SNOMED CT. Only the HealthKit `estrogenSurge` result ("high fertility" on combined monitors) needed a proposed value. |
 | `pdg-test` | home PdG test | LOINC has only quantitative pregnanediol (2833-2, 110593-1, 15091-2), with no presence test for pregnanediol glucuronide. |
@@ -388,14 +393,12 @@ Information-level notes:
    - Without identity the Patient is `{"resourceType":"Patient","id":"0"}`. `{"resourceType":"Patient","active":true}` also validates, but asserts more.
    - With identity it is name and/or birthDate (§1).
 2. **BBT without a subject fails R4 bodytemp**, and R4 `MedicationStatement.subject` and `Procedure.subject` are 1..1. The Patient therefore always exists, and every fact references it as `resource:0`.
-   - An interim version without a Patient carried an identity-free display-only subject on BBT and recast medications and procedures as Observations. The owner reversed that; this mapping uses MedicationStatement and Procedure (§1).
-4. **The validator applies R4 vital-signs profiles to about 90 LOINC codes,** not just the 13 in the R4 ValueSet. For example, 40443-4 "Heart rate --resting" triggers the heart-rate profile: 347 errors in an early version of sample (i). Custom series and intervals may not use any of these codes (`R4_VITAL_SIGN_CODES`, taken from the validator's own `BasePolicyAdvisorForFullValidation`).
-5. **Code systems under example.org (and example.com) are an error**: "Example URLs are not allowed in this context". The samples' fictitious app systems therefore use the reserved `.invalid` TLD.
-   - The proposed concepts lived at `https://example.org/fhir/CodeSystem/cycle-proposed` until 2026-12-03. A receiver without that CodeSystem reported an error on every occurrence: 541 on the combined-pill year.
-   - They are now at **`https://shc2-poc.smarthealth.cards/CodeSystem/cycle-year`**.
-   - Validated *without* `CodeSystem-cycle-year.json` loaded (a receiver that has never seen it), the combined-pill year gives **0 errors** and 541 warnings "A definition for CodeSystem 'https://shc2-poc.smarthealth.cards/CodeSystem/cycle-year' could not be found, so the code cannot be validated". The near-empty year gives 0 errors and 1 such warning.
+3. **The validator applies R4 vital-signs profiles to about 90 LOINC codes,** not just the 13 in the R4 ValueSet. For example, 40443-4 "Heart rate --resting" triggers the heart-rate profile (347 errors on a year of daily resting heart rate). Custom series and intervals may not use any of these codes (`R4_VITAL_SIGN_CODES`, taken from the validator's own `BasePolicyAdvisorForFullValidation`).
+4. **Code systems under example.org (and example.com) are an error**: "Example URLs are not allowed in this context". The samples' fictitious app systems therefore use the reserved `.invalid` TLD.
+   - The proposed concepts are therefore at **`https://joshuamandel.com/shc2-poc/CodeSystem/cycle-year`**, where the CodeSystem JSON is served.
+   - Validated *without* `CodeSystem-cycle-year.json` loaded (a receiver that has never seen it), the combined-pill year gives **0 errors** and 541 warnings "A definition for CodeSystem 'https://joshuamandel.com/shc2-poc/CodeSystem/cycle-year' could not be found, so the code cannot be validated". The near-empty year gives 0 errors and 1 such warning.
    - With the CodeSystem loaded, all nine samples give 0 errors in both passes.
-6. **A label on a SNOMED CT, LOINC or RxNorm concept that is not an official display is a "Wrong Display Name" error.** Labels are therefore allowed only for concepts outside the well-known terminologies; receivers look those displays up.
+5. **A label on a SNOMED CT, LOINC or RxNorm concept that is not an official display is a "Wrong Display Name" error.** Labels are therefore allowed only for concepts outside the well-known terminologies; receivers look those displays up.
 
 ### 6.2 Offline structural checker
 

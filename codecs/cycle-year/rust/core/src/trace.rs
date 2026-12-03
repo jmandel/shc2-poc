@@ -6,6 +6,7 @@ use crate::walk::{Trace, CAT_NAMES, NCAT};
 
 pub struct Tracer {
     pub out: Buf,
+    grow: fn(usize) -> Option<&'static mut [u8]>,
     stack: [(u8, i32, u64); 6],
     depth: usize,
     pub cat: [u64; NCAT],
@@ -18,9 +19,20 @@ pub struct Tracer {
 
 impl Tracer {
     pub fn new<M: Mem>(m: &mut M) -> R<Tracer> {
-        let mut out = Buf::new(m, 4 * 1024 * 1024)?;
+        let mut out = Buf::new(m, 64 * 1024)?;
         out.s(b"\"symbols\":[");
-        Ok(Tracer { out, stack: [(0, 0, 0); 6], depth: 0, cat: [0; NCAT], loose: 0, pend: None, first: true, total: 0 })
+        Ok(Tracer { out, grow: M::take_static::<u8>, stack: [(0, 0, 0); 6], depth: 0, cat: [0; NCAT], loose: 0, pend: None, first: true, total: 0 })
+    }
+    /// Makes room for at least `n` more bytes (doubling the buffer).
+    fn room(&mut self, n: usize) {
+        if self.out.n + n <= self.out.b.len() {
+            return;
+        }
+        let size = (self.out.b.len() * 2).max(self.out.n + n);
+        if let Some(nb) = (self.grow)(size) {
+            copy_bytes(nb.get_mut(..self.out.n).unwrap_or(&mut []), self.out.as_slice());
+            self.out.b = nb;
+        }
     }
     fn flush(&mut self) {
         if let Some((cat, a, b, cost)) = self.pend.take() {
@@ -28,6 +40,7 @@ impl Tracer {
         }
     }
     fn entry(&mut self, cat: u8, day: i32, days: i32, desc: &[u8], cost: u64, merged: bool) {
+        self.room(2 * desc.len() + 256);
         if !self.first {
             self.out.byte(b',');
         }
@@ -63,6 +76,7 @@ impl Tracer {
     }
     /// Closes the JSON document. `card_bits256`: 256 * 8 * card length.
     pub fn finish(&mut self, card_bits256: u64, plain: bool) -> &[u8] {
+        self.room(4096);
         self.flush();
         self.out.s(b"],\"categories\":{");
         let mut sum = self.loose;

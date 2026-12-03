@@ -24,7 +24,7 @@ import {
   BLEEDING, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, CODED_SERIES, ENERGY, FLOW_VALUE, INTERVAL_CODE, INTERVAL_KIND, LEVELS, LEVEL_NAMES, LIMITS,
   MED_STATUS, MEDICATION_INDEX, MOOD, MUCUS, OVULATION_TEST, PILL_LOG, PROCEDURE, PROCEDURE_CODE, R4_VITAL_SIGN_CODES,
   RESERVED_SERIES_CODES, SEX, SYMPTOM_INDEX, TEST_RESULT, compareAnyConcept, compareMedication, compareSymptom, conceptProblem,
-  labelProblem, OBS, conceptKey, parseConcept, WELL_KNOWN_SYSTEMS, type CodedSeries, type ConceptKey,
+  labelProblem, OBS, conceptKey, parseConcept, WELL_KNOWN_SYSTEMS, VITAL_SIGNS, type CodedSeries, type ConceptKey,
 } from "./vocab.ts";
 
 export * from "./vocab.ts";
@@ -37,7 +37,7 @@ export * from "./vocab.ts";
 export const MAX_DAYS = 400;
 export const MIN_START = "2000-01-01";
 export const MAX_START = "2099-12-31";
-/** Cheap precheck on Bundle size; toBundle also refuses output over the codec ABI's 4 MiB. */
+/** Bounds the work of any encoder or decoder. Far above real use: the heaviest sample has under 3,000 facts. */
 export const MAX_FACTS = 20000;
 export const SLEEP_MAX_MIN = 1440;
 /** BBT bounds in hundredths: a generous physiological range for a waking reading. */
@@ -137,10 +137,14 @@ export interface CycleYear {
 /* ------------------------------------------------------------------ */
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+/** A proleptic-Gregorian calendar date YYYY-MM-DD (any year 0000–9999; pure arithmetic, no Date). */
 export function isDate(s: string): boolean {
-  const m = DATE_RE.exec(s);
+  const m = typeof s === "string" ? DATE_RE.exec(s) : null;
   if (!m) return false;
-  return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toISOString().slice(0, 10) === s;
+  const y = +m[1], mo = +m[2], d = +m[3];
+  if (mo < 1 || mo > 12 || d < 1) return false;
+  const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+  return d <= [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
 }
 export function addDays(date: string, n: number): string {
   const d = new Date(date + "T00:00:00Z");
@@ -162,6 +166,7 @@ export const BUILTIN_CONCEPTS: Set<ConceptKey> = new Set([
   ...Object.values(INTERVAL_CODE).flatMap((x) => [x.code, x.value]),
   ...Object.values(PROCEDURE_CODE),
   ...RESERVED_SERIES_CODES,
+  conceptKey(VITAL_SIGNS.system, VITAL_SIGNS.code),
 ]);
 
 const levelOf = (series: CodedSeries, v: string): string => {
@@ -275,7 +280,8 @@ export function normalize(m: CycleYear): CycleYear {
 
 export interface Problem { level: "error" | "warning"; path: string; message: string; day?: number; date?: string }
 
-const isInt = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v);
+/** Integers as the model allows them: safe integers (|v| < 2^53). -0 is reported separately. */
+const isInt = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v);
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const OFFSET_RE = /^[+-](0\d|1[0-4]):(00|15|30|45)$/;
 const UNIT_RE = /^[\x21-\x7e]+$/;
@@ -285,12 +291,40 @@ const UNIT_RE = /^[\x21-\x7e]+$/;
  * (warnings), with the field path, and for per-day data the day and date.
  */
 export function validate(m: CycleYear): Problem[] {
+  try {
+    return validateUnsafe(m);
+  } catch (e) {
+    // Safety net only: validate is written to return problems for every input, and a fuzz test checks that this never fires.
+    return [{ level: "error", path: "", message: `internal: validate failed on this input (${String(e)})` }];
+  }
+}
+
+/** Fields each object may carry. Anything else is reported, never dropped silently. */
+export const MODEL_FIELDS = ["patient", "start", "days", "bleeding", "pain", "symptoms", "bbt", "mucus", "ovulationTest", "progesteroneTest",
+  "pregnancyTest", "sex", "mood", "energy", "sleep", "pill", "medications", "intervals", "procedures", "custom", "labels"] as const;
+const isObj = (v: unknown): v is Record<string, any> => v !== null && typeof v === "object" && !Array.isArray(v);
+
+function validateUnsafe(m: CycleYear): Problem[] {
   const out: Problem[] = [];
   let startOk = true;
   const dateOf = (d: number) => (startOk ? addDays(m.start, d) : undefined);
   const err = (path: string, message: string, day?: number) =>
     out.push({ level: "error", path, message: day == null ? message : `${message} (day ${day}, ${dateOf(day) ?? "?"})`, ...(day == null ? {} : { day, date: dateOf(day) }) });
   const warn = (path: string, message: string) => out.push({ level: "warning", path, message });
+  const fields = (o: Record<string, unknown>, path: string, allowed: readonly string[]) => {
+    for (const k of Object.keys(o)) if (!allowed.includes(k)) err(path ? `${path}.${k}` : k, `unknown field "${k}" (allowed: ${allowed.join(", ")})`);
+  };
+
+  if (!isObj(m)) return [{ level: "error", path: "", message: "the model must be a JSON object" }];
+  fields(m, "", MODEL_FIELDS);
+  // numbers: JSON-parsed values cannot show their spelling, but -0, NaN and ±Infinity are visible and never allowed
+  const walk = (v: unknown, path: string, depth: number): void => {
+    if (depth > 6) return;
+    if (typeof v === "number") { if (Object.is(v, -0)) err(path, "-0 is not allowed; write 0"); else if (!Number.isFinite(v)) err(path, `${v} is not a number JSON can carry`); }
+    else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`, depth + 1));
+    else if (isObj(v)) for (const [k, x] of Object.entries(v)) walk(x, path ? `${path}.${k}` : k, depth + 1);
+  };
+  walk(m, "", 0);
 
   if (typeof m?.start !== "string" || !isDate(m.start)) { err("start", `"${m?.start}" is not a calendar date YYYY-MM-DD`); startOk = false; }
   else if (m.start < MIN_START || m.start > MAX_START) { err("start", `${m.start} is outside ${MIN_START}..${MAX_START}`); startOk = false; }
@@ -335,7 +369,7 @@ export function validate(m: CycleYear): Problem[] {
   const codedOk = (series: CodedSeries) => (v: any) => {
     if (typeof v !== "string") return `${JSON.stringify(v)} must be a level name or a concept key`;
     if (isLevelName(series, v)) return null;
-    const p = conceptProblem(v);
+    const p = conceptProblem(canonKey(v));
     return p ? `${JSON.stringify(v)} is neither a level (${LEVEL_NAMES[series].join(", ")}) nor a valid concept key: ${p}` : null;
   };
 
@@ -362,10 +396,12 @@ export function validate(m: CycleYear): Problem[] {
   const conceptOk = (v: any) => { const p = conceptProblem(canonKey(v)); return p ? `${JSON.stringify(v)}: ${p}` : null; };
   checkSets("symptoms", m.symptoms, conceptOk, (v) => v);
   checkSets("medications", m.medications, (v) =>
-    !v || typeof v !== "object" ? "must be {code, status}" : !MED_STATUS.includes(v.status) ? `status ${JSON.stringify(v.status)} is not ${MED_STATUS.join(" or ")}` : conceptOk(v.code), (v) => v.code);
+    !isObj(v) ? "must be {code, status}" : Object.keys(v).some((k) => k !== "code" && k !== "status") ? `unknown field(s) ${Object.keys(v).filter((k) => k !== "code" && k !== "status").join(", ")} (allowed: code, status)` : !MED_STATUS.includes(v.status) ? `status ${JSON.stringify(v.status)} is not ${MED_STATUS.join(" or ")}` : conceptOk(v.code), (v) => v.code);
 
-  if (m.bbt != null) {
+  if (m.bbt != null && !isObj(m.bbt)) err("bbt", "must be an object {unit, time, offset, values} or null");
+  else if (m.bbt != null) {
     const b = m.bbt;
+    fields(b, "bbt", ["unit", "time", "offset", "values"]);
     if (b.unit !== "Cel" && b.unit !== "[degF]") err("bbt.unit", `${JSON.stringify(b.unit)} is not Cel or [degF] (another temperature series can be a custom quantity series)`);
     if ((b.time == null) !== (b.offset == null)) err("bbt.time", "time and offset must both be present or both absent");
     if (b.time != null && !TIME_RE.test(b.time)) err("bbt.time", `${JSON.stringify(b.time)} is not HH:MM`);
@@ -380,8 +416,11 @@ export function validate(m: CycleYear): Problem[] {
   const ivKey = (x: any) => ("kind" in x ? `${INTERVAL_CODE[x.kind as IntervalKind]?.code}|${INTERVAL_CODE[x.kind as IntervalKind]?.value}` : `${canonKey(x.code)}|${canonKey(x.value)}`);
   intervals.forEach((x: any, i: number) => {
     const p = `intervals[${i}]`;
-    if (x && "kind" in x) { if (!INTERVAL_KIND.includes(x.kind)) err(p, `kind ${JSON.stringify(x.kind)} is not one of ${INTERVAL_KIND.join(", ")} (use {code, value} for others)`); }
-    else if (x && "code" in x) {
+    if (!isObj(x)) return err(p, "must be {kind, start, end} or {code, value, start, end}");
+    if ("kind" in x && ("code" in x || "value" in x)) err(p, "has both kind and code/value; use one form");
+    fields(x, p, "kind" in x ? ["kind", "start", "end"] : ["code", "value", "start", "end"]);
+    if ("kind" in x) { if (!INTERVAL_KIND.includes(x.kind)) err(p, `kind ${JSON.stringify(x.kind)} is not one of ${INTERVAL_KIND.join(", ")} (use {code, value} for others)`); }
+    else if ("code" in x) {
       const c = canonKey(x.code);
       const pc = conceptProblem(c), pv = conceptProblem(canonKey(x.value));
       if (pc) err(`${p}.code`, pc); if (pv) err(`${p}.value`, pv);
@@ -393,7 +432,7 @@ export function validate(m: CycleYear): Problem[] {
   });
   for (let i = 0; i < intervals.length; i++) for (let j = i + 1; j < intervals.length; j++) {
     const a = intervals[i], b = intervals[j];
-    if (a && b && ivKey(a) === ivKey(b) && a.start <= b.end && b.start <= a.end) err(`intervals[${j}]`, `overlaps intervals[${i}] with the same code and value`);
+    if (isObj(a) && isObj(b) && ivKey(a) === ivKey(b) && a.start <= b.end && b.start <= a.end) err(`intervals[${j}]`, `overlaps intervals[${i}] with the same code and value`);
   }
   const procedures = arr("procedures", m.procedures, false) ?? [];
   if (procedures.length > LIMITS.maxProcedures) err("procedures", `has ${procedures.length} procedures (limit ${LIMITS.maxProcedures})`);
@@ -401,8 +440,11 @@ export function validate(m: CycleYear): Problem[] {
   procedures.forEach((x: any, i: number) => {
     const p = `procedures[${i}]`;
     let key = "";
-    if (x && "kind" in x) { if (!PROCEDURE.includes(x.kind)) err(p, `kind ${JSON.stringify(x.kind)} is not one of ${PROCEDURE.join(", ")} (use {code} for others)`); key = PROCEDURE_CODE[x.kind as ProcedureKind]; }
-    else if (x && "code" in x) { const pc = conceptProblem(canonKey(x.code)); if (pc) err(`${p}.code`, pc); key = canonKey(x.code); }
+    if (!isObj(x)) return err(p, "must be {kind, day} or {code, day}");
+    if ("kind" in x && "code" in x) err(p, "has both kind and code; use one form");
+    fields(x, p, "kind" in x ? ["kind", "day"] : ["code", "day"]);
+    if ("kind" in x) { if (!PROCEDURE.includes(x.kind)) err(p, `kind ${JSON.stringify(x.kind)} is not one of ${PROCEDURE.join(", ")} (use {code} for others)`); key = PROCEDURE_CODE[x.kind as ProcedureKind]; }
+    else if ("code" in x) { const pc = conceptProblem(canonKey(x.code)); if (pc) err(`${p}.code`, pc); key = canonKey(x.code); }
     else err(p, "must be {kind, day} or {code, day}");
     if (!isInt(x?.day) || x.day < 0 || x.day >= n) err(p, `day ${x?.day} is not an integer 0..${n - 1}`);
     if (seenP.has(`${key}@${x?.day}`)) err(p, "the same procedure twice on one day", x?.day);
@@ -415,6 +457,8 @@ export function validate(m: CycleYear): Problem[] {
   const seenC = new Set<string>();
   custom.forEach((c: any, i: number) => {
     const p = `custom[${i}]`;
+    if (!isObj(c)) return err(p, "must be {code, shape, values} (plus unit and scale for quantity)");
+    fields(c, p, c.shape === "quantity" ? ["code", "shape", "unit", "scale", "values"] : ["code", "shape", "values"]);
     const code = canonKey(c?.code);
     const pc = conceptProblem(code);
     if (pc) err(`${p}.code`, pc);
@@ -450,7 +494,7 @@ export function validate(m: CycleYear): Problem[] {
 
   if (out.every((p) => p.level !== "error")) {
     const facts = countFacts(m);
-    if (facts > MAX_FACTS) err("", `the model has ${facts} facts (limit ${MAX_FACTS}); the Bundle would exceed the codec output limit`);
+    if (facts > MAX_FACTS) err("", `the model has ${facts} facts (limit ${MAX_FACTS})`);
     if (!(m.bleeding ?? []).some((v) => v != null)) warn("bleeding", "no bleeding fact: the Bundle will not satisfy the guide's ptmvp-bundle-bleeding-core invariant");
     const mentioned = Object.keys(labels).length ? mentionedEscapes(normalize(m)) : new Set<string>();
     const unused = Object.keys(labels).filter((k) => !mentioned.has(canonKey(k)));
@@ -460,6 +504,31 @@ export function validate(m: CycleYear): Problem[] {
 }
 
 export const errors = (m: CycleYear) => validate(m).filter((p) => p.level === "error");
+
+/**
+ * Validate model JSON *text*. Adds what a parsed value cannot show: every number
+ * must be spelled as a plain integer (-?(0|[1-9][0-9]*), and not "-0"). "2.0",
+ * "1e3", "1e-400" and "-0" are rejected here even though JSON.parse turns them
+ * into integers (or 0). Then parses and runs validate().
+ */
+export function validateJson(text: string): Problem[] {
+  const out: Problem[] = [];
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) { if (ch === "\\") i++; else if (ch === '"') inString = false; continue; }
+    if (ch === '"') { inString = true; continue; }
+    if (ch === "-" || (ch >= "0" && ch <= "9")) {
+      const tok = /^-?\d+(\.\d+)?([eE][+-]?\d+)?/.exec(text.slice(i))?.[0] ?? ch;
+      if (!/^-?(0|[1-9]\d*)$/.test(tok) || tok === "-0")
+        out.push({ level: "error", path: `@${i}`, message: `number "${tok}" at character ${i} is not a plain integer; the model JSON allows only -?(0|[1-9][0-9]*) and not -0` });
+      i += tok.length - 1;
+    }
+  }
+  let m: unknown;
+  try { m = JSON.parse(text); } catch (e) { return [...out, { level: "error", path: "", message: `not JSON: ${String(e)}` }]; }
+  return [...out, ...validate(m as CycleYear)];
+}
 
 /** Number of facts (Bundle entries minus the window). */
 export function countFacts(m: CycleYear): number {

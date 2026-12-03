@@ -1,0 +1,446 @@
+/**
+ * How a card is packed: one real card taken apart. The page encodes the chosen persona with the
+ * real codec (shc_encode), decodes it back (shc_decode), and asks the tools module for the trace
+ * (cy_trace): every coded symbol in order, what it meant, and its cost in 1/256 bit. Every number on
+ * the page is computed here from those three calls.
+ *
+ *   #p=<persona>&day=<n>
+ */
+import { addDays, type CycleYear } from "../../codecs/cycle-year/model.ts";
+import { pack } from "../../src/card.ts";
+import { bytesToDigits, SCHEME, VIEWER } from "../../src/transport.ts";
+import { qrToSvg } from "../../src/qr.ts";
+import { decodeInput, encodeModelJson, traceInput } from "../../site/shared/codec.ts";
+import { capacity, qrFor } from "../../site/shared/qrfit.ts";
+import {
+  categoryName, categoryRows, cycleRows, cycleSpans, fmtBits, fmtBytes, glossary, learningCurve, moments, parseTrace, reconcile, symbolsForDay,
+  type CycleSpan, type Trace, type TraceSymbol,
+} from "../../site/shared/trace.ts";
+import { bindFhirJson, fhirJsonActions } from "../../site/shared/fhir-json.ts";
+import { CODEC_ID, esc, loadModules, missingFeatures, num, PERSONA_LIST, personaModel, type Modules } from "../../site/shared/runtime.ts";
+
+const app = document.getElementById("app")!;
+const utf8 = new TextEncoder();
+const DEFAULT_PERSONA = "copper-iud";
+
+interface Card {
+  persona: string;
+  model: CycleYear;
+  modelJsonBytes: number;
+  input: Uint8Array;
+  card: Uint8Array;
+  digits: string;
+  trace: Trace;
+  bundleBytes: number;
+  bundleText: string;
+  entries: number;
+  encodeMs: number;
+  decodeMs: number;
+  spans: CycleSpan[];
+  gloss: Map<string, string>;
+}
+
+let mods: Modules;
+let cur: Card;
+let generation = 0;
+
+function readHash() {
+  const q = new URLSearchParams(location.hash.replace(/^#/, ""));
+  const p = q.get("p");
+  return { persona: PERSONA_LIST.some((x) => x.name === p) ? p! : DEFAULT_PERSONA, day: q.has("day") ? Number(q.get("day")) : null };
+}
+
+async function makeCard(persona: string): Promise<Card> {
+  const model = await personaModel(persona);
+  const json = JSON.stringify(model);
+  const enc = await encodeModelJson(mods.codec, json);
+  if (enc.status !== 0) throw new Error(`The encoder refused ${persona} (${enc.statusName}): ${enc.text}`);
+  const dec = await decodeInput(mods.codec, enc.bytes);
+  if (dec.status !== 0) throw new Error(`The codec could not decode its own card (${dec.statusName}): ${dec.text}`);
+  const tr = await traceInput(mods.tools, enc.bytes);
+  if (tr.status !== 0) throw new Error(`The trace failed (${tr.statusName}): ${tr.text}`);
+  const card = pack({ codec: { id: CODEC_ID }, input: enc.bytes });
+  return {
+    persona, model, modelJsonBytes: utf8.encode(json).length, input: enc.bytes, card, digits: bytesToDigits(card), trace: parseTrace(tr.text),
+    bundleBytes: utf8.encode(dec.text).length, bundleText: dec.text, entries: (JSON.parse(dec.text).entry as unknown[]).length, encodeMs: enc.ms, decodeMs: dec.ms,
+    spans: cycleSpans(model), gloss: glossary(model),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Formatting                                                          */
+/* ------------------------------------------------------------------ */
+
+const hex2 = (b: number) => b.toString(16).padStart(2, "0");
+const dateOf = (d: number) => addDays(cur.model.start, d);
+
+/** Trace text with names for known concepts: "SNOMED CT 431416001" becomes "… (Menstrual cramp)". */
+function gloss(what: string): string {
+  let out = esc(what);
+  out = out.replace(/SNOMED CT (\d+)/g, (m, id) => (cur.gloss.has(id) ? `${m} <span class="gl">(${esc(cur.gloss.get(id)!)})</span>` : m));
+  return out;
+}
+
+function symRow(s: TraceSymbol, running?: number): string {
+  const run = running != null ? ` <span class="run">${fmtBits(running)} so far</span>` : "";
+  return `<li><span class="c">${fmtBits(s.cost)}</span><span class="w">${gloss(s.what)}${run}</span></li>`;
+}
+
+function symList(syms: TraceSymbol[], withRunning: boolean): string {
+  let running = 0;
+  return `<ol class="syms">${syms.map((s) => { running += s.cost; return symRow(s, withRunning ? running : undefined); }).join("")}</ol>`;
+}
+
+function bars(rows: { label: string; cost: number; extra?: string; attrs?: string }[], unit: "bits" | "bytes"): string {
+  const max = Math.max(1, ...rows.map((r) => r.cost));
+  return `<ol class="bars">${rows.map((r) => `<li${r.attrs ?? ""}><div class="bar-h"><span>${r.label}</span><span class="v">${unit === "bytes" ? `${fmtBytes(r.cost)} B` : `${fmtBits(r.cost)} bits`}${r.extra ?? ""}</span></div><div class="bar-t" aria-hidden="true"><span style="width:${((100 * r.cost) / max).toFixed(2)}%"></span></div></li>`).join("")}</ol>`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Sections                                                            */
+/* ------------------------------------------------------------------ */
+
+function secQr(): string {
+  const qr = qrFor(cur.card, "bare");
+  const qrHtml = qr ? `<div class="qr small" role="img" aria-label="QR code, Version ${qr.version}">${qrToSvg(qr, { border: 4 })}</div>` : "";
+  return `<h2>1. The text in the QR code</h2>
+<p class="mono qrtext"><span class="scheme">${SCHEME}</span>${cur.digits}</p>
+<p>${num.format(SCHEME.length + cur.digits.length)} characters: the ${SCHEME.length}-character scheme <code>${SCHEME}</code> and ${num.format(cur.digits.length)} decimal digits. A QR code stores digits in numeric mode, 3 digits in 10 bits, and every scanner hands digits back unchanged.${qr ? ` This text is a Version ${qr.version} QR code (${qr.size} modules a side) at error correction L.` : ""}</p>
+${qrHtml}
+<p class="note">The form meant for phone cameras puts a link to the viewer in front, <code>${esc(VIEWER)}</code>, so a camera opens the viewer with the card after the <code>#</code>, which browsers never send to a server.</p>`;
+}
+
+function secDigits(): string {
+  const nBlocks = Math.ceil(cur.card.length / 7);
+  const show = [0, 1, 2].filter((i) => i < nBlocks);
+  if (nBlocks > 3) show.push(nBlocks - 1);
+  let at = 0;
+  const rows: string[] = [];
+  for (let i = 0; i < nBlocks; i++) {
+    const bytes = cur.card.subarray(i * 7, i * 7 + 7);
+    const len = bytes.length === 7 ? 17 : bytesToDigits(bytes).length;
+    const digits = cur.digits.slice(at, at + len);
+    at += len;
+    if (!show.includes(i)) continue;
+    if (i === nBlocks - 1 && nBlocks > 4) rows.push(`<tr><td colspan="3" class="note">… ${num.format(nBlocks - 4)} more blocks …</td></tr>`);
+    rows.push(`<tr><td class="n">${i + 1}</td><td class="mono">${digits}</td><td class="mono">${[...bytes].map(hex2).join(" ")}</td></tr>`);
+  }
+  const full = Math.floor(cur.card.length / 7), tail = cur.card.length % 7;
+  return `<h2>2. Digits to bytes</h2>
+<p>Every 17 digits are one decimal number below 10<sup>17</sup>, which is just above 2<sup>56</sup>, so they hold exactly 7 bytes. The arithmetic fits in 64-bit integers and leading zero bytes survive. A shorter last group carries the remaining 1–6 bytes.</p>
+<p>Here: ${num.format(full)} groups of 17 digits${tail ? ` and a last group of ${cur.digits.length - full * 17} digits for ${tail} byte${tail > 1 ? "s" : ""}` : ""}, ${num.format(cur.card.length)} bytes in all.</p>
+<div class="tablewrap"><table class="blocks"><thead><tr><th class="n">#</th><th>Digits</th><th>Bytes (hex)</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+}
+
+function secBytes(): string {
+  const cells = [...cur.card].map((b, i) => `<span${i === 0 ? ' class="ref"' : ""}>${hex2(b)}</span>`).join(" ");
+  return `<h2>3. The card</h2>
+<p class="mono hex">${cells}</p>
+<p><span class="refmark">${hex2(cur.card[0]!)}</span> is the codec reference: registry id ${CODEC_ID}, written as a variable-length integer (ids up to 127 take one byte). It names the module <b>cycle-year</b>. Everything after it, ${num.format(cur.input.length)} bytes, is the codec's input. There is no header, version or length field: the input is the output of one range coder, and the first thing it codes is the coding mode (here “${esc(cur.trace.mode)}”).</p>`;
+}
+
+const SERIES_LABELS: [keyof CycleYear, string][] = [
+  ["bleeding", "Bleeding"], ["pain", "Pain"], ["mucus", "Cervical mucus"], ["ovulationTest", "Ovulation test"], ["progesteroneTest", "Progesterone test"],
+  ["pregnancyTest", "Pregnancy test"], ["sex", "Sexual activity"], ["mood", "Mood"], ["energy", "Energy"], ["sleep", "Sleep"], ["pill", "Pill log"],
+];
+
+function secInput(): string {
+  const m = cur.model;
+  const counts: string[] = [];
+  for (const [k, label] of SERIES_LABELS) {
+    const n = (m[k] as unknown[]).filter((v) => v != null).length;
+    if (n) counts.push(`${label}: ${num.format(n)} days`);
+  }
+  const symDays = m.symptoms.filter((s) => s.length).length;
+  if (symDays) counts.push(`Symptoms: ${num.format(m.symptoms.flat().length)} on ${num.format(symDays)} days`);
+  if (m.bbt) counts.push(`Basal temperature: ${num.format(m.bbt.values.filter((v) => v != null).length)} readings`);
+  const medDays = m.medications.filter((s) => s.length).length;
+  if (medDays) counts.push(`Medications: ${num.format(m.medications.flat().length)} on ${num.format(medDays)} days`);
+  if (m.intervals.length) counts.push(`Intervals: ${m.intervals.length}`);
+  if (m.procedures.length) counts.push(`Procedures: ${m.procedures.length}`);
+  if (m.custom.length) counts.push(`Custom series: ${m.custom.length}`);
+  if (m.patient) counts.push("Identity: name and/or birth date");
+  return `<h2>4. What the codec input says</h2>
+<p>Developers never build the bytes by hand. They fill in a small input model, one value per day per series, and call the codec's encoder. For this persona the model is ${num.format(cur.modelJsonBytes)} bytes of JSON covering ${num.format(m.days)} days from ${m.start}:</p>
+<ul class="dense">${counts.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>
+<p>The encoder turned it into ${num.format(cur.input.length)} bytes in ${cur.encodeMs.toFixed(1)} ms. The decoder turned those bytes back into a FHIR Bundle of ${num.format(cur.entries)} entries and ${num.format(cur.bundleBytes)} bytes of JSON in ${cur.decodeMs.toFixed(1)} ms, ${num.format(Math.round(cur.bundleBytes / cur.card.length))} times the size of the card.</p>
+${fhirJsonActions("fhir-json", cur.entries, cur.bundleBytes)}
+<p>The decoder is a WebAssembly module of ${num.format(mods.codecBytes)} bytes with ${mods.codecImports} imports. With nothing imported it cannot reach the network, the clock, storage or the page: it can only compute, and the page gives it bytes and takes a Bundle back.</p>
+<details><summary>The model as JSON (${num.format(cur.modelJsonBytes)} bytes)</summary><pre class="json" data-lazy="json"></pre></details>`;
+}
+
+function secBits(): string {
+  const t = cur.trace;
+  const rec = reconcile(t, cur.input.length);
+  const rows = categoryRows(t);
+  const catBlock = (r: (typeof rows)[number]) => {
+    const n = r.symbols;
+    return `<details class="cat" data-cat="${r.cat}"><summary><div class="bar-h"><span>${esc(r.name)}</span><span class="v">${fmtBytes(r.cost)} B · ${num.format(n)} symbol${n > 1 ? "s" : ""}</span></div><div class="bar-t" aria-hidden="true"><span style="width:${((100 * r.cost) / rows[0]!.cost).toFixed(2)}%"></span></div></summary><div data-lazy="cat"></div></details>`;
+  };
+  const small = rows.filter((r) => r.cost < 2048);
+  const cats = rows.filter((r) => r.cost >= 2048).map(catBlock).join("") + (small.length
+    ? `<details class="cat small"><summary><div class="bar-h"><span>${small.length} categories under 1 byte each: ${esc(small.map((r) => r.name.toLowerCase()).join(", "))}</span><span class="v">${fmtBytes(small.reduce((a, r) => a + r.cost, 0))} B</span></div></summary>${small.map(catBlock).join("")}</details>`
+    : "");
+  const term = rec.terminationBits256;
+  const ok = rec.ok
+    ? `<p id="reconcile">Check: the ${num.format(t.symbols.length)} symbols cost ${fmtBits(rec.symbolBits256)} bits; the per-category totals sum to the same. The range coder's termination ${term <= 0 ? `saves ${fmtBits(-term)}` : `adds ${fmtBits(term)}`} bits, giving ${num.format(rec.inputBytes * 8)} bits = ${num.format(rec.inputBytes)} bytes of input; with the 1-byte codec reference, <b>${num.format(rec.cardBytes)} bytes</b>, the card above.</p>`
+    : `<p class="error" id="reconcile">The trace does not add up: ${esc(rec.problems.join("; "))}</p>`;
+  const learn = bestLearning();
+  return `<h2>5. Where the bits go</h2>
+<p>The codec input is one stream from an adaptive range coder. Every decision gets a probability from a model of what usually comes next, and costs −log<sub>2</sub> of that probability: a decision the model expected at 99% costs 0.01 bits, one it gave 1% costs 6.6 bits. The trace below is the codec's own record of all ${num.format(t.symbols.length)} coded symbols (runs of unrecorded days are merged into one), with their cost in bits.</p>
+${ok}
+<p>Open a category for its symbols, grouped by cycle, with running totals.</p>
+<div id="cats">${cats}</div>
+${learn ? `<p><b>The coder learns this person's pattern as it goes.</b> Nothing about this person is in the codec in advance: probabilities start even and follow the counts of what has been seen, in contexts such as the day of the period, yesterday's value and how far away the next period is. ${learn}</p>` : ""}`;
+}
+
+/** A sentence comparing early and late costs in the category with the most recorded facts (non-numeric). */
+function bestLearning(): string {
+  const candidates = ["bleeding", "symptoms", "pill", "mood", "energy", "mucus", "sex", "pain", "ovulationTest"];
+  let best: { cat: string; c: NonNullable<ReturnType<typeof learningCurve>> } | null = null;
+  for (const cat of candidates) {
+    const c = learningCurve(cur.trace, cat);
+    if (c && (!best || c.n > best.c.n)) best = { cat, c };
+  }
+  if (!best) return "";
+  const { cat, c } = best;
+  return `In ${esc(categoryName(cat).toLowerCase())}, ${num.format(c.n)} recorded days: the first third cost ${fmtBits(c.firstThird)} bits a day on average, the last third ${fmtBits(c.lastThird)}.`;
+}
+
+function catDetail(cat: string): string {
+  const syms = cur.trace.symbols.filter((s) => s.cat === cat);
+  const groups = new Map<string, TraceSymbol[]>();
+  for (const s of syms) {
+    const span = s.day < 0 ? null : cur.spans.find((c) => s.day >= c.from && s.day <= c.to);
+    const key = span ? `${span.label}, days ${span.from}–${span.to}` : "whole card";
+    (groups.get(key) ?? groups.set(key, []).get(key)!).push(s);
+  }
+  let running = 0;
+  const out: string[] = [];
+  for (const [key, list] of groups) {
+    const sub = list.reduce((a, s) => a + s.cost, 0);
+    out.push(`<h4>${esc(key)}: ${fmtBits(sub)} bits</h4><ol class="syms">${list.map((s) => { running += s.cost; return symRow(s, running); }).join("")}</ol>`);
+  }
+  return out.join("");
+}
+
+function secCycles(): string {
+  const { rows, wholeCard, wholeCardSymbols } = cycleRows(cur.trace, cur.spans);
+  const len = (c: CycleSpan) => c.to - c.from + 1;
+  const bars0 = bars(rows.map((r) => ({
+    label: `${esc(r.span.label)} <span class="note">${dateOf(r.span.from)}, ${len(r.span)} days${r.span.complete ? "" : " (open)"}</span>`,
+    cost: r.cost,
+    extra: ` <span class="note">${(r.cost / 256 / len(r.span)).toFixed(1)}/day</span>`,
+  })), "bits");
+  const lengths = cur.trace.symbols.filter((s) => /^cycle \d+ length|first period starts|no further period onset/.test(s.what));
+  const complete = rows.filter((r) => r.span.complete && r.span.index >= 1);
+  let compare = "";
+  if (complete.length >= 4) {
+    const perDay = (r: (typeof rows)[number]) => r.cost / 256 / len(r.span);
+    const later = complete.slice(2).map(perDay).sort((a, b) => a - b);
+    compare = `<p>The first complete cycle cost ${perDay(complete[0]!).toFixed(1)} bits a day; from the third complete cycle on, the median is ${later[later.length >> 1]!.toFixed(1)} bits a day.</p>`;
+  }
+  return `<h2>6. Cycle by cycle</h2>
+<p>Bits spent on each cycle's days, all categories together. A cycle runs from one period onset to the day before the next; ${num.format(wholeCardSymbols)} symbols that describe the whole card (window, identity, intervals, onsets and cycle lengths, series headers, declarations) are not in any cycle and cost ${fmtBits(wholeCard)} bits.</p>
+${bars0}
+${compare}
+<h3>Predicting each period from the previous cycles</h3>
+<p>Period onsets are coded first, before any day. The first cycle length is a plain number. After that the coder predicts the next length as the median of the last three and codes only the difference, so a regular cycle costs a bit or two and a surprise costs more. Bleeding on each period day is then predicted from yesterday and from the same day of the previous period.</p>
+${lengths.length ? symList(lengths, false) : "<p>No period onset is recorded, so nothing is predicted.</p>"}`;
+}
+
+function secMoments(): string {
+  const ms = moments(cur.trace);
+  if (!ms.length) return "";
+  return `<h2>7. Moments worth a look</h2>
+<p>Picked from this card's trace automatically.</p>
+<ul class="moments">${ms.map((m) => `<li><b>${esc(m.title)}:</b> ${gloss(m.symbol.what)} — <b>${fmtBits(m.symbol.cost)} bits</b> <span class="note">(${esc(m.note)})</span>${m.symbol.day >= 0 ? ` <button type="button" class="small" data-day="${m.symbol.day}">Show day ${m.symbol.day}</button>` : ""}</li>`).join("")}</ul>`;
+}
+
+function dayFacts(d: number): [string, string][] {
+  const m = cur.model;
+  const out: [string, string][] = [];
+  const name = (k: string) => cur.gloss.get(k) ?? k;
+  for (const [k, label] of SERIES_LABELS) {
+    const v = (m[k] as unknown[])[d];
+    if (v != null) out.push([label, k === "sleep" ? `${v} min` : String(v)]);
+  }
+  if (m.symptoms[d]?.length) out.push(["Symptoms", m.symptoms[d]!.map(name).join(", ")]);
+  if (m.bbt?.values[d] != null) out.push(["Basal temperature", `${(m.bbt.values[d]! / 100).toFixed(2)} ${m.bbt.unit === "Cel" ? "°C" : "°F"}`]);
+  if (m.medications[d]?.length) out.push(["Medications", m.medications[d]!.map((e) => `${name(e.code)} (${e.status})`).join(", ")]);
+  for (const iv of m.intervals) if (d >= iv.start && d <= iv.end) out.push(["Interval", `${"kind" in iv ? iv.kind : `${name(iv.code)}: ${name(iv.value)}`}, days ${iv.start}–${iv.end}`]);
+  for (const p of m.procedures) if (p.day === d) out.push(["Procedure", "kind" in p ? p.kind : name(p.code)]);
+  for (const c of m.custom) {
+    const v = c.values[d];
+    if (v == null || (Array.isArray(v) && !v.length)) continue;
+    const val = Array.isArray(v) ? v.map(name).join(", ") : c.shape === "quantity" ? `${(v as number) / 10 ** c.scale} ${c.unit}` : String(v);
+    out.push([`Custom: ${name(c.code)}`, val]);
+  }
+  return out;
+}
+
+function dayView(d: number): string {
+  const facts = dayFacts(d);
+  const syms = symbolsForDay(cur.trace, d);
+  const own = syms.filter((x) => !x.run).reduce((a, x) => a + x.s.cost, 0);
+  const runs = syms.filter((x) => x.run);
+  const span = cur.spans.find((c) => d >= c.from && d <= c.to);
+  return `<p><b>Day ${d}, ${dateOf(d)}</b>${span ? ` <span class="note">(${esc(span.label)}${span.index >= 1 ? `, day ${d - span.from + 1}` : ""})</span>` : ""}</p>
+<div class="day2"><div><h3>Recorded</h3>${facts.length ? `<dl>${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : "<p>Nothing recorded on this day.</p>"}</div>
+<div><h3>Bits that carry it: ${fmtBits(own)}</h3>${symList(syms.filter((x) => !x.run).map((x) => x.s), false)}
+${runs.length ? `<p class="note">Also covered by ${runs.length} run${runs.length > 1 ? "s" : ""} of unrecorded days, each coded once for the whole run:</p>${symList(runs.map((x) => x.s), false)}` : ""}</div></div>`;
+}
+
+function secDay(day: number): string {
+  return `<h2 id="day-h">8. One day</h2>
+<p>A day's facts next to the symbols that carried them.</p>
+<div class="daynav"><button type="button" id="prev" aria-label="Previous day">◀ Previous</button>
+<label>Day <input id="daynum" type="number" min="0" max="${cur.model.days - 1}" value="${day}" inputmode="numeric"></label>
+<button type="button" id="next" aria-label="Next day">Next ▶</button></div>
+<div id="dayview" aria-live="polite">${dayView(day)}</div>`;
+}
+
+function secNumbers(): string {
+  const numeric = ["bbt", "sleep"].filter((c) => (cur.trace.categories[c] ?? 0) > 2048);
+  const rows = numeric.map((cat) => {
+    const facts = cur.trace.symbols.filter((s) => s.cat === cat && s.day >= 0 && !s.days && !/not recorded/.test(s.what));
+    const total = facts.reduce((a, s) => a + s.cost, 0);
+    return `<li>${esc(categoryName(cat))}: ${num.format(facts.length)} values, ${fmtBytes(total)} bytes, ${(total / 256 / facts.length).toFixed(1)} bits per value on average.</li>`;
+  });
+  const custom = cur.model.custom.filter((c) => c.shape === "quantity").length;
+  return `<h2>9. Daily numbers</h2>
+<p>Temperature, sleep and other daily measurements are where most of a heavy tracker's bytes go. Each value is coded as its difference from a prediction (yesterday's value, a running level, the level for this part of the cycle, or for this weekday, whichever has been closest lately), on the coarsest grid all the values share. The prediction removes the trend, but not the day-to-day noise: a thermometer that reads to 0.01 °C with noise of several hundredths needs a few bits for every reading, however good the model.</p>
+${rows.length ? `<ul class="dense">${rows.join("")}</ul>` : `<p>This card has no basal temperature or sleep series${custom ? "; its custom quantity series are coded the same way, in the custom category" : ""}. The power-tracker persona has both.</p>`}`;
+}
+
+let ownVocabDecl: string | null = null;
+async function declarationSummary(): Promise<string> {
+  if (ownVocabDecl != null) return ownVocabDecl;
+  const other = cur.persona === "own-vocabulary" ? cur : await makeCard("own-vocabulary");
+  const d = other.trace.symbols.filter((s) => s.cat === "declarations");
+  const cost = d.reduce((a, s) => a + s.cost, 0);
+  ownVocabDecl = `The own-vocabulary persona declares ${num.format(d.length)} concepts and code systems for ${fmtBytes(cost)} bytes, ${Math.round((100 * cost) / 2048 / other.card.length)}% of its ${num.format(other.card.length)}-byte card.`;
+  return ownVocabDecl;
+}
+
+function secDeclarations(): string {
+  const d = cur.trace.symbols.filter((s) => s.cat === "declarations");
+  const cost = d.reduce((a, s) => a + s.cost, 0);
+  return `<h2>10. What leaving the built-ins costs</h2>
+<p>The codec has short codes for the concepts a cycle tracker usually needs: 35 symptoms, 7 medications, the levels of each series, contraception kinds. Anything else is still allowed (any code from any code system, with a display label for an app's own codes), but the first use spells it out: the code system, the code and the label, as text. Later uses refer back to it cheaply.</p>
+<p>${d.length ? `This card declares ${num.format(d.length)} concept${d.length > 1 ? "s" : ""} for ${fmtBits(cost)} bits (${fmtBytes(cost)} bytes).` : "This card declares nothing."} <span id="ownvocab"></span></p>
+${d.length ? `<details><summary>The declarations</summary>${symList(d, true)}</details>` : ""}`;
+}
+
+const PAGE = 250;
+function secAll(): string {
+  return `<h2>11. Every symbol, in coding order</h2>
+<details id="all"><summary>All ${num.format(cur.trace.symbols.length)} symbols with running totals</summary><ol class="syms" id="all-list"></ol><p><button type="button" id="more">Show ${PAGE} more</button></p></details>`;
+}
+function appendAll(): void {
+  const list = document.getElementById("all-list")!;
+  const from = list.querySelectorAll("li:not(.sep)").length;
+  let running = cur.trace.symbols.slice(0, from).reduce((a, s) => a + s.cost, 0);
+  const html: string[] = [];
+  let prevCat = from > 0 ? cur.trace.symbols[from - 1]!.cat : "";
+  for (const s of cur.trace.symbols.slice(from, from + PAGE)) {
+    running += s.cost;
+    if (s.cat !== prevCat) html.push(`<li class="sep">${esc(categoryName(s.cat))}</li>`);
+    prevCat = s.cat;
+    html.push(`<li><span class="c">${fmtBits(s.cost)}</span><span class="w">${gloss(s.what)} <span class="run">${fmtBytes(running)} B so far</span></span></li>`);
+  }
+  list.insertAdjacentHTML("beforeend", html.join(""));
+  const more = document.getElementById("more")!;
+  more.hidden = from + PAGE >= cur.trace.symbols.length;
+}
+
+function secLimits(): string {
+  return `<h2>12. Limits</h2>
+<ul class="dense">
+<li><b>Day precision.</b> Facts are per calendar day. Only basal temperature may carry a time, one time shared by every reading.</li>
+<li><b>One value per day</b> per series (sets such as symptoms and medications hold up to 64 items a day). Several readings a day, or sub-daily streams from a wearable, do not fit.</li>
+<li><b>No ceiling on work.</b> The format sets no budget for time, memory or output. A decode always finishes, because every loop is bounded by a limit of the model itself (days, series, facts). The only refusal for size is a card over 4,096 bytes, which is more than any QR code holds. The worst cards that can be constructed take about half a second to decode on a desktop; real records take milliseconds.</li>
+<li><b>Size.</b> A card is at most what a Version 40 QR code holds: ${num.format(capacity(40, "bare"))} bytes with the bare scheme, ${num.format(capacity(40, "viewer"))} with the viewer link. Free text, per-reading device or exclusion flags, predictions and the order of an app's own ordinal levels are not carried.</li>
+</ul>
+<p>The field-by-field audit against what Apple Health, Clue, Flo, Natural Cycles, Fitbit, Samsung and drip store, with everything that does not fit and why: <a href="../codecs/cycle-year/expressiveness/">What the model can and cannot carry</a>. The wire format: <a href="../codecs/cycle-year/format/">Wire format</a>.</p>`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Page                                                                */
+/* ------------------------------------------------------------------ */
+
+function header(): string {
+  const opts = PERSONA_LIST.map((p) => `<option value="${p.name}"${p.name === cur?.persona ? " selected" : ""}>${esc(p.name)}</option>`).join("");
+  return `<div class="pagehead"><h1>How a card is packed</h1>
+<p class="lede">One real card taken apart, from the text in the QR code down to the bits of each day.</p>
+<p>Every number on this page is computed in this page from the card and from the codec's own trace of it.</p>
+<p class="persona-pick"><label>Record <select id="persona">${opts}</select></label> <span class="note" id="ptitle"></span></p></div>`;
+}
+
+async function show(persona: string, day: number | null) {
+  const gen = ++generation;
+  const card = await makeCard(persona);
+  if (gen !== generation) return;
+  cur = card;
+  const firstOnset = cur.spans.find((c) => c.index >= 1)?.from ?? 0;
+  const d = day != null && day >= 0 && day < cur.model.days ? day : firstOnset;
+  (document.getElementById("persona") as HTMLSelectElement).value = persona;
+  document.getElementById("ptitle")!.textContent = PERSONA_LIST.find((p) => p.name === persona)?.title ?? "";
+  document.getElementById("body")!.innerHTML = [secQr(), secDigits(), secBytes(), secInput(), secBits(), secCycles(), secMoments(), secDay(d), secNumbers(), secDeclarations(), secAll(), secLimits()]
+    .filter(Boolean).map((s) => `<section>${s}</section>`).join("");
+  setHash(d);
+  bindFhirJson(document.getElementById("body")!, "fhir-json", cur.bundleText, `cycle-year-${persona}.fhir.json`);
+  document.body.dataset.ready = String(gen);
+  declarationSummary().then((s) => { if (gen === generation) document.getElementById("ownvocab")!.textContent = s; });
+}
+
+function setHash(day: number) {
+  history.replaceState(null, "", `#p=${encodeURIComponent(cur.persona)}&day=${day}`);
+}
+
+function showDay(d: number, scroll = false) {
+  d = Math.max(0, Math.min(cur.model.days - 1, Math.round(d)));
+  (document.getElementById("daynum") as HTMLInputElement).value = String(d);
+  document.getElementById("dayview")!.innerHTML = dayView(d);
+  setHash(d);
+  if (scroll) document.getElementById("day-h")!.scrollIntoView();
+}
+
+async function boot() {
+  const missing = missingFeatures();
+  if (missing) { app.innerHTML = `<div class="pagehead"><h1>How a card is packed</h1></div><p class="error" role="alert">${esc(missing)}</p>`; return; }
+  const h = readHash();
+  app.innerHTML = header() + `<div id="body"><p>Loading the codec…</p></div>`;
+  (document.getElementById("persona") as HTMLSelectElement).value = h.persona;
+  mods = await loadModules();
+  await show(h.persona, h.day);
+  app.addEventListener("change", (ev) => {
+    const t = ev.target as HTMLElement;
+    if (t.id === "persona") void show((t as HTMLSelectElement).value, null);
+    if (t.id === "daynum") showDay(Number((t as HTMLInputElement).value));
+  });
+  app.addEventListener("click", (ev) => {
+    const t = (ev.target as HTMLElement).closest<HTMLElement>("button");
+    if (!t) return;
+    if (t.dataset.day) showDay(Number(t.dataset.day), true);
+    else if (t.id === "prev" || t.id === "next") showDay(Number((document.getElementById("daynum") as HTMLInputElement).value) + (t.id === "next" ? 1 : -1));
+    else if (t.id === "more") appendAll();
+  });
+  app.addEventListener("toggle", (ev) => {
+    const det = ev.target as HTMLDetailsElement;
+    if (!det.open) return;
+    const lazy = det.querySelector<HTMLElement>(":scope > [data-lazy]");
+    if (lazy && !lazy.dataset.done) {
+      lazy.dataset.done = "1";
+      if (lazy.dataset.lazy === "cat") lazy.innerHTML = catDetail(det.dataset.cat!);
+      if (lazy.dataset.lazy === "json") lazy.textContent = JSON.stringify(cur.model);
+    }
+    if (det.id === "all" && !document.getElementById("all-list")!.children.length) appendAll();
+  }, true);
+}
+
+boot().catch((e) => {
+  console.error(e);
+  app.insertAdjacentHTML("beforeend", `<p class="error" role="alert">This page could not start: ${esc((e as Error).message)}</p>`);
+});
+

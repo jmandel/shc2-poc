@@ -13,7 +13,7 @@
  */
 
 /** URL of the CodeSystem holding this codec's proposed concepts (CodeSystem-cycle-year.json). The only place it is spelled out. */
-export const CYCLE_YEAR_CS = "https://shc2-poc.smarthealth.cards/CodeSystem/cycle-year";
+export const CYCLE_YEAR_CS = "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-year";
 
 export const SYS = {
   sct: "http://snomed.info/sct",

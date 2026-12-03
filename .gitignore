@@ -4,3 +4,6 @@ target/
 viewer/dist/
 site/dist/
 viewer/src/generated/
+lab/dist/
+explain/dist/
+site/shared/generated/

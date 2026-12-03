@@ -50,7 +50,7 @@ impl Sink {
         let n = self.n;
         let e = n.wrapping_add(b.len());
         if let Some(dst) = self.out.get_mut(n..e) {
-            dst.copy_from_slice(b);
+            copy_bytes(dst, b);
         }
         self.n = e;
     }

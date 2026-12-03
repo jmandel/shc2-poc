@@ -13,8 +13,7 @@
  *  - malformed entries (no date, no value) are kept in `otherEntries` too.
  *
  * Tolerant by design: a Patient and `subject` references may or may not be
- * present. Medications are MedicationStatements and procedures are Procedures; the earlier
- * "History of …" Observation forms (LOINC 8677-7 / 67803-7, SNOMED 1269470004) are still read.
+ * present. Medications are MedicationStatements and procedures are Procedures (MAPPING.md §1).
  */
 import {
   ENERGY_OF, FLOW_LEVEL, INTERVAL_GROUP_OF_CODE, INTERVAL_OF, MOOD_OF, MUCUS_OF, OBS, OVTEST_OF, PROCEDURE_OF, SEX_OF, TEST_OF,
@@ -233,7 +232,7 @@ export function transformBundle(bundle: any): ViewModel {
       else { const d = day(date); d.pain = Math.max(d.pain ?? 0, v); }
       continue;
     }
-    if (ck === OBS.symptom || ck === OBS.symptomLoinc) {
+    if (ck === OBS.symptom) {
       if (!r.valueCodeableConcept) { other(date, `Symptom without a code (${valueText(r)})`); continue; }
       const sk = remember(ccLabel(r.valueCodeableConcept));
       const d = day(date);
@@ -271,18 +270,6 @@ export function transformBundle(bundle: any): ViewModel {
     if (ck === OBS.pill) {
       if (typeof r.valueBoolean === "boolean") day(date).pill = r.valueBoolean;
       else other(date, `Contraceptive pill log without a yes/no value`);
-      continue;
-    }
-    if (ck === OBS.medicationTaken || ck === OBS.medicationMissed) {
-      if (!r.valueCodeableConcept) { other(date, `Medication entry without a medication`); continue; }
-      day(date).meds.push(medFact(r.valueCodeableConcept, ck === OBS.medicationTaken));
-      continue;
-    }
-    if (ck === OBS.procedure) {
-      const vl = ccLabel(r.valueCodeableConcept);
-      const p = PROCEDURE_OF.get(vl.key);
-      procedures.push({ kind: p?.kind ?? "other", label: p?.label ?? vl.label, date });
-      day(date);
       continue;
     }
     // Any other Observation code: an "other series" (custom series in the cycle-year model).

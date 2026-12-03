@@ -135,18 +135,6 @@ impl<'a> Dec<'a> {
     }
 }
 
-/// Length of the card the recorded decisions give in the other mode: the mode
-/// decision flipped to `plain`, every non-exact decision at probability 1/2 when plain.
-pub fn replay_len(rec: &[u32], plain: bool) -> usize {
-    let mut e = Enc::new(&mut []);
-    for (i, &r) in rec.iter().enumerate() {
-        let bit = if i == 0 { plain } else { (r >> 16) & 1 == 1 };
-        let p = if i == 0 || (plain && (r >> 17) & 1 == 0) { 32768 } else { r & 0xFFFF };
-        e.bit(p.clamp(1, ONE - 1), bit);
-    }
-    e.finish()
-}
-
 /// 256 * -log2(p / 65536), rounded, for p in 1..=65535 (trace costs only).
 pub fn cost256(p: u32) -> u32 {
     let p = p.clamp(1, ONE - 1);

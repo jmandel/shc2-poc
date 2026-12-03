@@ -12,23 +12,25 @@ use crate::vocab;
 /// validate() checks sections in this order; the reported error is the first
 /// one found in the earliest section.
 pub mod rank {
-    pub const START: u32 = 0;
-    pub const DAYS: u32 = 1;
-    pub const PATIENT: u32 = 2;
-    pub const BLEEDING: u32 = 3;
-    pub const PAIN: u32 = 4;
-    pub const CODED0: u32 = 5; // ..=11
-    pub const SLEEP: u32 = 12;
-    pub const PILL: u32 = 13;
-    pub const SYMPTOMS: u32 = 14;
-    pub const MEDS: u32 = 15;
-    pub const BBT: u32 = 16;
-    pub const INTERVALS: u32 = 17;
-    pub const PROCEDURES: u32 = 18;
-    pub const CUSTOM: u32 = 19;
-    pub const LABELS: u32 = 20;
-    pub const FACTS: u32 = 21;
-    pub const OTHER: u32 = 22;
+    /// number spelling (`validateJson`), reported first
+    pub const NUMBER: u32 = 0;
+    pub const START: u32 = 1;
+    pub const DAYS: u32 = 2;
+    pub const PATIENT: u32 = 3;
+    pub const BLEEDING: u32 = 4;
+    pub const PAIN: u32 = 5;
+    pub const CODED0: u32 = 6; // ..=12
+    pub const SLEEP: u32 = 13;
+    pub const PILL: u32 = 14;
+    pub const SYMPTOMS: u32 = 15;
+    pub const MEDS: u32 = 16;
+    pub const BBT: u32 = 17;
+    pub const INTERVALS: u32 = 18;
+    pub const PROCEDURES: u32 = 19;
+    pub const CUSTOM: u32 = 20;
+    pub const LABELS: u32 = 21;
+    pub const FACTS: u32 = 22;
+    pub const OTHER: u32 = 23;
 }
 
 /// The first error per validate section; reported as "<path>: <message> (day d, date)".
@@ -191,6 +193,11 @@ pub fn check_key<'a>(key: &'a [u8], canon: bool, msg: &mut Buf) -> Option<(Optio
     Some((wk, system, code))
 }
 
+/// observation-category|vital-signs: a built-in concept (it takes no label) though not one of the interned built-ins.
+pub fn is_vital_signs_category(cs: &Concepts, g: u32) -> bool {
+    cs.code_of(g) == b"vital-signs" && cs.system_uri(cs.sys_of(g)) == vocab::OBS_CAT
+}
+
 /// `labelProblem`.
 pub fn label_problem(s: &[u8]) -> Option<&'static str> {
     if s.is_empty() {
@@ -254,11 +261,109 @@ pub fn parse<'a, M: Mem>(mem: &'a mut M, input: &'a [u8]) -> R<P<'a, M>> {
         days: None,
         labels_seen: false,
     };
+    p.number_spellings();
     p.top()?;
     Ok(p)
 }
 
 impl<'a, M: Mem> P<'a, M> {
+    /// `validateJson`: every number outside strings must be spelled -?(0|[1-9][0-9]*), not "-0".
+    /// The reported position is in UTF-16 code units, as JavaScript counts.
+    fn number_spellings(&mut self) {
+        let s = self.j.s;
+        let (mut i, mut u16pos, mut in_str) = (0usize, 0usize, false);
+        while i < s.len() {
+            let c = at(s, i);
+            if in_str {
+                if c == b'\\' {
+                    // the escaped character is one UTF-16 unit unless it is a raw multi-byte one
+                    i += 1;
+                    u16pos += 1;
+                    let c2 = at(s, i);
+                    if c2 >= 0x80 {
+                        let w = if c2 >= 0xF0 { 4 } else if c2 >= 0xE0 { 3 } else { 2 };
+                        u16pos += if w == 4 { 2 } else { 1 };
+                        i += w;
+                        continue;
+                    }
+                    u16pos += 1;
+                    i += 1;
+                    continue;
+                }
+                if c == b'"' {
+                    in_str = false;
+                }
+                if c >= 0x80 {
+                    let w = if c >= 0xF0 { 4 } else if c >= 0xE0 { 3 } else { 2 };
+                    u16pos += if w == 4 { 2 } else { 1 };
+                    i += w;
+                    continue;
+                }
+                u16pos += 1;
+                i += 1;
+                continue;
+            }
+            if c == b'"' {
+                in_str = true;
+                u16pos += 1;
+                i += 1;
+                continue;
+            }
+            if c == b'-' || c.is_ascii_digit() {
+                // the token /^-?\d+(\.\d+)?([eE][+-]?\d+)?/, or the single character
+                let st = i;
+                let mut k = i;
+                if at(s, k) == b'-' {
+                    k += 1;
+                }
+                let d0 = k;
+                while k < s.len() && at(s, k).is_ascii_digit() {
+                    k += 1;
+                }
+                let tok_end = if k == d0 {
+                    st + 1
+                } else {
+                    if at(s, k) == b'.' && at(s, k + 1).is_ascii_digit() {
+                        k += 1;
+                        while k < s.len() && at(s, k).is_ascii_digit() {
+                            k += 1;
+                        }
+                    }
+                    if matches!(at(s, k), b'e' | b'E') {
+                        let mut q = k + 1;
+                        if matches!(at(s, q), b'+' | b'-') {
+                            q += 1;
+                        }
+                        if at(s, q).is_ascii_digit() {
+                            while q < s.len() && at(s, q).is_ascii_digit() {
+                                q += 1;
+                            }
+                            k = q;
+                        }
+                    }
+                    k
+                };
+                let tok = s.get(st..tok_end).unwrap_or(&[]);
+                let digits = tok.strip_prefix(b"-").unwrap_or(tok);
+                let plain = !digits.is_empty() && digits.iter().all(|x| x.is_ascii_digit()) && (digits.len() == 1 || at(digits, 0) != b'0') && tok != b"-0";
+                if !plain {
+                    let pos = u16pos;
+                    self.e.add(rank::NUMBER, -1, |b| {
+                        b.byte(b'@');
+                        b.u(pos as u64);
+                        b.s(b": number \"");
+                        b.s(tok);
+                        b.s(b"\" is not a plain integer; the model JSON allows only -?(0|[1-9][0-9]*) and not -0");
+                    });
+                }
+                u16pos += tok_end - st;
+                i = tok_end;
+                continue;
+            }
+            u16pos += 1;
+            i += 1;
+        }
+    }
     fn top(&mut self) -> R<()> {
         if self.j.kind()? != Kind::Obj {
             return Err(malformed("the model must be a JSON object"));
@@ -561,13 +666,13 @@ impl<'a, M: Mem> P<'a, M> {
                 }
                 return Ok(());
             }
-            // codedOk: conceptProblem(v) WITHOUT canonKey
+            // codedOk: conceptProblem(canonKey(v))
             p.path.clear();
             p.path.s(name);
             p.path.byte(b'[');
             p.path.u(i as u64);
             p.path.byte(b']');
-            if let Some(g) = p.key_to_concept(rk, i as i64, false)? {
+            if let Some(g) = p.key_to_concept(rk, i as i64, true)? {
                 if i < MAXD {
                     put(p.card.m.coded.get_mut(s).map(|x| &mut **x).unwrap_or(&mut []), i, ESC | g);
                 }
@@ -954,7 +1059,8 @@ impl<'a, M: Mem> P<'a, M> {
                 b"start" => start = self.int_field()?,
                 b"end" => end = self.int_field()?,
                 _ => {
-                    self.ipath(b"intervals", i, b"");
+                    self.ipath(b"intervals", i, b".");
+                    self.path.s(self.key.as_slice());
                     let path = self.path.as_slice();
                     self.e.add(rank::OTHER, -1, |b| {
                         b.s(path);
@@ -1118,7 +1224,8 @@ impl<'a, M: Mem> P<'a, M> {
                 }
                 b"day" => day = self.int_field()?,
                 _ => {
-                    self.ipath(b"procedures", i, b"");
+                    self.ipath(b"procedures", i, b".");
+                    self.path.s(self.key.as_slice());
                     let path = self.path.as_slice();
                     self.e.add(rank::OTHER, -1, |b| {
                         b.s(path);
@@ -1224,7 +1331,7 @@ impl<'a, M: Mem> P<'a, M> {
             let path = self.path.as_slice();
             self.e.add(rank::CUSTOM, -1, |b| {
                 b.s(path);
-                b.s(b".code: must be a non-empty string");
+                b.s(b": must be {code, shape, values} (plus unit and scale for quantity)");
             });
             return Ok(());
         }
@@ -1237,6 +1344,8 @@ impl<'a, M: Mem> P<'a, M> {
         let mut scale_seen = false;
         let mut values_at: Option<usize> = None;
         let mut extra = false;
+        let mut extra_key = [0u8; 64];
+        let mut extra_len = 0usize;
         let mut more = self.j.obj_first(&mut self.key)?;
         while more {
             let k = self.key.as_slice();
@@ -1284,6 +1393,14 @@ impl<'a, M: Mem> P<'a, M> {
                     self.j.skip()?;
                 }
                 _ => {
+                    if !extra {
+                        let k = self.key.as_slice();
+                        let n = k.len().min(64);
+                        for (d, s) in extra_key.iter_mut().zip(k.iter().take(n)) {
+                            *d = *s;
+                        }
+                        extra_len = n;
+                    }
                     extra = true;
                     self.j.skip()?;
                 }
@@ -1367,11 +1484,17 @@ impl<'a, M: Mem> P<'a, M> {
                     });
                 }
             }
-        } else if unit_seen || scale_seen {
+        } else if (unit_seen || scale_seen) && !extra {
+            let k: &[u8] = if unit_seen { b"unit" } else { b"scale" };
+            for (d, s) in extra_key.iter_mut().zip(k.iter()) {
+                *d = *s;
+            }
+            extra_len = k.len();
             extra = true;
         }
         if extra {
-            self.ipath(b"custom", i, b"");
+            self.ipath(b"custom", i, b".");
+            self.path.s(extra_key.get(..extra_len).unwrap_or(&[]));
             let path = self.path.as_slice();
             self.e.add(rank::OTHER, -1, |b| {
                 b.s(path);
@@ -1581,7 +1704,7 @@ impl<'a, M: Mem> P<'a, M> {
             }
             if let Some(g) = g {
                 let sys = self.card.cs.sys_of(g);
-                if g < self.card.cs.nbuiltin as u32 {
+                if g < self.card.cs.nbuiltin as u32 || is_vital_signs_category(&self.card.cs, g) {
                     let path = self.path.as_slice();
                     self.e.add(rank::LABELS, -1, |b| {
                         b.s(path);
