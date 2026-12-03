@@ -1,0 +1,197 @@
+/**
+ * variants.ts — reshaped and degraded copies of a canonical Bundle, for the lifter tests.
+ *
+ * Each variant says what the lifter should make of it:
+ *   same      every resource exact, the same model, equivalent under EQUIVALENCES
+ *   changed   the same model, but the report names changes (or exclusions), and the
+ *             Bundles are not equivalent
+ *   blocked   refused until `allow` is given; then the same model
+ * All inputs are synthetic; app code systems use the reserved .invalid TLD.
+ */
+import { OBS, SYS, conceptKey } from "../model.ts";
+import { rng } from "../sample.ts";
+import type { AllowGroup } from "./lift.ts";
+
+type Json = any;
+export interface Variant { name: string; expect: "same" | "changed" | "blocked"; allow?: AllowGroup[]; reasons?: string[]; make: (b: Json, seed: number) => Json | null }
+
+const clone = <T>(x: T): T => structuredClone(x);
+const facts = (b: Json) => b.entry.map((e: Json) => e.resource).filter((r: Json) => ["Observation", "MedicationStatement", "Procedure", "Condition"].includes(r.resourceType));
+const obsCode = (r: Json) => (r.code?.coding?.[0] ? conceptKey(r.code.coding[0].system, r.code.coding[0].code) : "");
+const is = (r: Json, c: { system: string; code: string }) => obsCode(r) === conceptKey(c.system, c.code);
+const perDay = (r: Json) => r.resourceType === "Observation" && typeof r.effectiveDateTime === "string" && r.effectiveDateTime.length === 10;
+/** Every reference in a resource tree. */
+function eachRef(v: Json, f: (o: Json) => void) {
+  if (Array.isArray(v)) return v.forEach((x) => eachRef(x, f));
+  if (!v || typeof v !== "object") return;
+  if (typeof v.reference === "string") f(v);
+  for (const x of Object.values(v)) eachRef(x, f);
+}
+const INTERVAL = [OBS.contraception, OBS.pregnancy, OBS.lactation];
+
+export const VARIANTS: Variant[] = [
+  { name: "shuffled entries", expect: "same", make: (b, seed) => {
+    const x = clone(b), r = rng(seed);
+    for (let i = x.entry.length - 1; i > 0; i--) { const j = r.int(0, i); [x.entry[i], x.entry[j]] = [x.entry[j], x.entry[i]]; }
+    return x;
+  } },
+  { name: "urn:uuid fullUrls and ids", expect: "same", make: (b) => {
+    const x = clone(b), map = new Map<string, string>();
+    x.entry.forEach((e: Json, i: number) => { const u = `urn:uuid:00000000-0000-4000-8000-${String(i).padStart(12, "0")}`; map.set(e.fullUrl, u); e.fullUrl = u; e.resource.id = `r${i}`; });
+    for (const e of x.entry) eachRef(e.resource, (o) => { o.reference = map.get(o.reference) ?? o.reference; });
+    return x;
+  } },
+  { name: "RESTful fullUrls, relative references, meta and generated narrative", expect: "same", make: (b) => {
+    const x = clone(b), map = new Map<string, string>();
+    x.entry.forEach((e: Json, i: number) => {
+      const id = `x-${i}`; e.resource.id = id; const rel = `${e.resource.resourceType}/${id}`;
+      map.set(e.fullUrl, rel); e.fullUrl = `https://fhir.app.invalid/r4/${rel}`;
+      e.resource.meta = { versionId: "3", lastUpdated: "2026-01-01T00:00:00Z", profile: ["https://fhir.app.invalid/StructureDefinition/x"] };
+      if (i % 3 === 0) e.resource.text = { status: "generated", div: '<div xmlns="http://www.w3.org/1999/xhtml">generated</div>' };
+    });
+    for (const e of x.entry) eachRef(e.resource, (o) => { o.reference = `${map.get(o.reference) ?? o.reference}/_history/1`; });
+    x.id = "export-1"; x.meta = { lastUpdated: "2026-01-01T00:00:00Z" };
+    return x;
+  } },
+  { name: "Patient contained in every fact", expect: "same", make: (b) => {
+    const x = clone(b);
+    const pat = x.entry[0].resource;
+    x.entry = x.entry.slice(1);
+    for (const e of x.entry) if (e.resource.subject) { e.resource.contained = [{ ...clone(pat), id: "p" }]; eachRef(e.resource, (o) => { if (o.reference === "resource:0") o.reference = "#p"; }); }
+    return x;
+  } },
+  { name: "no subject on any fact", expect: "same", make: (b) => {
+    const x = clone(b);
+    for (const e of x.entry) { delete e.resource.subject; if (e.resource.asserter) delete e.resource.asserter; }
+    return x.entry.some((e: Json) => e.resource.resourceType === "Condition") ? null : x; // Condition.asserter is a named change
+  } },
+  { name: "displays on standard codes, no guide displays, unit text", expect: "same", make: (b) => {
+    const x = clone(b);
+    for (const r of facts(x)) {
+      for (const c of r.code?.coding ?? []) if (c.system !== SYS.proposed && !/invalid/.test(c.system)) { if (c.display) delete c.display; else if (c.system === SYS.sct || c.system === SYS.loinc) c.display = "Looked up"; }
+      for (const c of r.valueCodeableConcept?.coding ?? []) if (c.system === SYS.sct || c.system === SYS.loinc) { c.display = "Looked up"; c.userSelected = true; }
+      if (r.valueQuantity) r.valueQuantity.unit = `${r.valueQuantity.code} (as shown)`;
+    }
+    return x;
+  } },
+  { name: "sleep in hours, volume in L where exact", expect: "same", make: (b) => {
+    const x = clone(b);
+    let n = 0;
+    for (const r of facts(x)) {
+      if (is(r, OBS.sleep) && r.valueQuantity.value % 15 === 0) { r.valueQuantity = { value: r.valueQuantity.value / 60, unit: "h", system: SYS.ucum, code: "h" }; n++; }
+      if (is(r, OBS.volume) && r.valueQuantity.value % 10 === 0) { r.valueQuantity = { value: r.valueQuantity.value / 1000, unit: "L", system: SYS.ucum, code: "L" }; n++; }
+    }
+    return n ? x : null;
+  } },
+  { name: "contraception, pregnancy, lactation as daily facts", expect: "same", make: (b) => {
+    const x = clone(b);
+    const out: Json[] = [];
+    let n = 0;
+    for (const e of x.entry) {
+      const r = e.resource;
+      if (r.resourceType === "Observation" && INTERVAL.some((c) => is(r, c)) && r.effectivePeriod) {
+        n++;
+        const s = Date.parse(r.effectivePeriod.start), en = Date.parse(r.effectivePeriod.end);
+        for (let t = s, k = 0; t <= en; t += 86400000, k++) {
+          const { effectivePeriod, ...rest } = r;
+          out.push({ fullUrl: `${e.fullUrl}-${k}`, resource: { ...clone(rest), effectiveDateTime: new Date(t).toISOString().slice(0, 10) } });
+        }
+      } else out.push(e);
+    }
+    x.entry = out;
+    return n ? x : null;
+  } },
+  { name: "states split into overlapping periods, exact duplicates", expect: "same", make: (b) => {
+    const x = clone(b);
+    const add: Json[] = [];
+    for (const e of x.entry) {
+      const r = e.resource;
+      if (r.resourceType === "Observation" && r.effectivePeriod && r.valueCodeableConcept && !r.component && r.effectivePeriod.start < r.effectivePeriod.end) {
+        const mid = new Date(Date.parse(r.effectivePeriod.start) + 86400000).toISOString().slice(0, 10);
+        add.push({ fullUrl: `${e.fullUrl}-b`, resource: { ...clone(r), effectivePeriod: { start: r.effectivePeriod.start, end: mid } } });
+        r.effectivePeriod.start = mid;
+      }
+    }
+    for (const e of x.entry.filter((e: Json) => perDay(e.resource)).slice(0, 5)) add.push({ fullUrl: `${e.fullUrl}-dup`, resource: clone(e.resource) });
+    x.entry.push(...add);
+    return x;
+  } },
+  // ---- changes that keep the model ----
+  { name: "times of day on per-day facts", expect: "changed", reasons: ["time-dropped"], make: (b) => {
+    const x = clone(b);
+    for (const r of facts(x)) if (perDay(r) && !is(r, OBS.bbt) && !INTERVAL.some((c) => is(r, c))) r.effectiveDateTime += "T08:30:00+02:00";
+    for (const r of facts(x)) if (r.resourceType === "MedicationStatement") r.effectiveDateTime += "T21:00:00-05:00";
+    return x;
+  } },
+  { name: "extensions and other elements on facts", expect: "changed", reasons: ["extension-dropped", "element-dropped"], make: (b) => {
+    const x = clone(b);
+    facts(x).forEach((r: Json, i: number) => {
+      if (i % 4 === 0) r.extension = [{ url: "https://app.invalid/ext/entry-source", valueString: "manual" }];
+      if (i % 4 === 1 && r.resourceType === "Observation") { r.issued = "2026-12-01T10:00:00Z"; r.note = [{ text: "felt off" }]; }
+    });
+    return x;
+  } },
+  { name: "alternate codings beside the carried one", expect: "changed", reasons: ["coding-dropped"], make: (b) => {
+    const x = clone(b);
+    for (const r of facts(x)) for (const cc of [r.valueCodeableConcept, r.medicationCodeableConcept]) if (cc?.coding) cc.coding.push({ system: "https://app.invalid/cs", code: "alt-" + cc.coding[0].code.replace(/[^A-Za-z0-9-]/g, ""), display: "Alternate" });
+    return x;
+  } },
+  { name: "unrelated resources and performers", expect: "changed", reasons: ["no-place", "element-dropped"], make: (b) => {
+    const x = clone(b);
+    x.entry.push({ fullUrl: "urn:uuid:prac-1", resource: { resourceType: "Practitioner", name: [{ family: "Clinician" }] } });
+    x.entry.push({ fullUrl: "urn:uuid:enc-1", resource: { resourceType: "Encounter", status: "finished", class: { system: "http://terminology.hl7.org/CodeSystem/v3-ActCode", code: "AMB" } } });
+    x.entry.push({ fullUrl: "urn:uuid:org-1", resource: { resourceType: "Organization", name: "Clinic" } });
+    for (const r of facts(x).slice(0, 3)) if (r.resourceType === "Observation") r.performer = [{ reference: "urn:uuid:prac-1" }];
+    return x;
+  } },
+  { name: "flow facts without the Layer 0 bleeding fact", expect: "changed", reasons: ["layer0-added"], make: (b) => {
+    const x = clone(b);
+    const flowDays = new Set(facts(x).filter((r: Json) => is(r, OBS.flow)).map((r: Json) => r.effectiveDateTime));
+    const before = x.entry.length;
+    x.entry = x.entry.filter((e: Json) => !(is(e.resource, OBS.bleeding) && flowDays.has(e.resource.effectiveDateTime)));
+    return x.entry.length < before ? x : null;
+  } },
+  // ---- blocked until allowed; then the same model ----
+  { name: "entered-in-error rows", expect: "blocked", allow: ["retracted"], make: (b) => {
+    const x = clone(b);
+    for (const r of facts(x).filter(perDay).slice(0, 4)) {
+      const y = clone(r); y.status = "entered-in-error";
+      if (y.valueBoolean != null) y.valueBoolean = !y.valueBoolean;
+      x.entry.push({ fullUrl: `urn:uuid:eie-${x.entry.length}`, resource: y });
+    }
+    return x;
+  } },
+  { name: "a preliminary and a cancelled fact", expect: "blocked", allow: ["not-final"], make: (b) => {
+    const x = clone(b);
+    const f = facts(x).find(perDay);
+    if (!f) return null;
+    x.entry.push({ fullUrl: "urn:uuid:pre", resource: { ...clone(f), status: "preliminary", code: { coding: [{ system: "https://app.invalid/cs", code: "draft-note" }] }, valueBoolean: true, valueCodeableConcept: undefined, valueQuantity: undefined } });
+    x.entry.push({ fullUrl: "urn:uuid:can", resource: { ...clone(f), status: "cancelled" } });
+    return x;
+  } },
+  { name: "a fact with dataAbsentReason", expect: "blocked", allow: ["data-absent"], make: (b) => {
+    const x = clone(b);
+    const f = facts(x).find(perDay);
+    if (!f) return null;
+    const y = clone(f); delete y.valueBoolean; delete y.valueCodeableConcept; delete y.valueQuantity;
+    y.dataAbsentReason = { coding: [{ system: "http://terminology.hl7.org/CodeSystem/data-absent-reason", code: "asked-declined" }] };
+    x.entry.push({ fullUrl: "urn:uuid:dar", resource: y });
+    return x;
+  } },
+  { name: "a modifierExtension and a comparator", expect: "blocked", allow: ["modifier", "qualified"], make: (b) => {
+    const x = clone(b);
+    const f = facts(x).find(perDay);
+    if (!f) return null;
+    x.entry.push({ fullUrl: "urn:uuid:mx", resource: { ...clone(f), modifierExtension: [{ url: "https://app.invalid/ext/hypothetical", valueBoolean: true }] } });
+    x.entry.push({ fullUrl: "urn:uuid:cmp", resource: { ...clone(f), code: { coding: [{ system: "https://app.invalid/cs", code: "level" }] }, valueQuantity: { value: 5, comparator: "<", unit: "mg", system: SYS.ucum, code: "mg" }, valueBoolean: undefined, valueCodeableConcept: undefined } });
+    return x;
+  } },
+  { name: "a second patient with a fact", expect: "blocked", allow: ["other-subject"], make: (b) => {
+    const x = clone(b);
+    const f = facts(x).find(perDay);
+    if (!f) return null;
+    x.entry.push({ fullUrl: "urn:uuid:other-patient", resource: { resourceType: "Patient", name: [{ family: "Otherperson" }] } });
+    x.entry.push({ fullUrl: "urn:uuid:other-fact", resource: { ...clone(f), subject: { reference: "urn:uuid:other-patient" } } });
+    return x;
+  } },
+];

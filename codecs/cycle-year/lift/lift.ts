@@ -1,0 +1,1140 @@
+/**
+ * lift.ts — any FHIR R4 Bundle that says things the cycle-year model can say → a model,
+ * plus a report on every input resource.
+ *
+ *   lift(bundle, options?) → { ok, model, report }
+ *
+ * fromBundle (to-bundle.ts) accepts only the exact shape toBundle emits. lift accepts any
+ * shape: any ids, fullUrls, entry order, reference style, contained or separate Patient,
+ * several codings, codes never seen before (they become escapes or custom series), units
+ * that convert exactly, times of day, one-day Periods, and so on. LIFT.md lists the
+ * boundaries, the reasons and the equivalence list.
+ *
+ * Every input resource ends in exactly one outcome:
+ *   exact     carried; toBundle(model) says the same, modulo the equivalence list (equiv.ts)
+ *   changed   carried with named changes (each a Note with a reason code)
+ *   excluded  left out, with the reason
+ * Some drops change what the rest means (R4 isModifier elements, a status other than
+ * final, dataAbsentReason, negation, a subject that is not the person, a comparator).
+ * Those are BLOCKING: lift refuses (ok false, model null) unless options.allow names
+ * their reason group. Strict mode refuses on any change or exclusion at all.
+ */
+import {
+  BLEEDING, BUILTIN_CONCEPTS, CODED_SERIES, COVERAGE_COMPONENT, COVERAGE_SERIES, COVERAGE_VALUE, FLOW_VALUE, LIMITS, MAX_DAYS,
+  MAX_START, MIN_START, OBS, QUESTIONS, QUESTION_NAMES, R4_VITAL_SIGN_CODES, RESERVED_SERIES_CODES, SYS, VITAL_SIGNS, WELL_KNOWN_SYSTEMS,
+  addDays, answerKey, answerNames, conceptKey, conceptProblem, coverageSeriesKey, dayDiff, emptyModel, errors, isCodedQuestion, isDate,
+  isPartialDate, labelProblem, lastDayOf, normalize, type Bleeding, type CodedSeries, type ConceptKey, type CycleYear, type Question,
+} from "../model.ts";
+
+type Json = any;
+
+/* ------------------------------------------------------------------ */
+/* Reasons                                                             */
+/* ------------------------------------------------------------------ */
+
+/** Groups of blocking reasons a caller can allow. Allowing a group never carries the item while ignoring it: the item is left out. */
+export const ALLOW_GROUPS = {
+  retracted: "status entered-in-error (any resource), Condition.verificationStatus refuted or entered-in-error",
+  "not-final": "Observation status other than final, MedicationStatement status other than completed / not-taken / active, Procedure status other than completed",
+  negated: "Procedure status not-done",
+  "data-absent": "Observation.dataAbsentReason (a fact recorded as missing)",
+  modifier: "modifierExtension anywhere, implicitRules, Patient.active false, Patient.deceased[x], Patient.link, Condition.clinicalStatus the model cannot say",
+  "other-subject": "a fact whose subject is not the person (another Patient, a Group, an unresolved reference when the person is known), or with Observation.focus",
+  qualified: "Quantity.comparator (<, <=, >=, >, ad)",
+  uncertain: "Condition.verificationStatus unconfirmed, provisional or differential",
+} as const;
+export type AllowGroup = keyof typeof ALLOW_GROUPS;
+
+/** Every reason a note can give. `group` marks a blocking reason. */
+export const REASONS: Record<string, { text: string; group?: AllowGroup }> = {
+  // blocking
+  "entered-in-error": { text: "status entered-in-error: the resource was retracted", group: "retracted" },
+  "refuted": { text: "Condition.verificationStatus refuted or entered-in-error", group: "retracted" },
+  "status-not-final": { text: "status other than final / completed: not a settled fact", group: "not-final" },
+  "status-amended": { text: "Observation status amended or corrected: carried as final when allowed", group: "not-final" },
+  "not-done": { text: "Procedure status not-done: a negation the model cannot carry", group: "negated" },
+  "data-absent": { text: "Observation.dataAbsentReason: a value recorded as missing", group: "data-absent" },
+  "modifier-extension": { text: "modifierExtension or implicitRules: changes the meaning of what contains it", group: "modifier" },
+  "patient-modifier": { text: "Patient.active false, deceased[x] or link: changes how the record is read", group: "modifier" },
+  "condition-status-modifier": { text: "Condition.clinicalStatus the model cannot say (inactive, remission)", group: "modifier" },
+  "other-subject": { text: "the subject is not the person the card is about", group: "other-subject" },
+  "focus": { text: "Observation.focus: the fact is about something other than the subject", group: "other-subject" },
+  "comparator": { text: "Quantity.comparator: the value is a bound, not a measurement", group: "qualified" },
+  "unconfirmed": { text: "Condition.verificationStatus unconfirmed / provisional / differential", group: "uncertain" },
+  // exclusions
+  "no-place": { text: "resource type with no place in the model" },
+  "second-patient": { text: "a Patient other than the person" },
+  "unreferenced-device": { text: "a Device no fact names as its source" },
+  "several-devices": { text: "facts name several Devices; the model has one source application" },
+  "device-unnamed": { text: "a Device without a name" },
+  "medication-resource": { text: "a Medication resource (its code is carried where a MedicationStatement references it)" },
+  "outside-window": { text: "dated outside the tracking window" },
+  "over-400-days": { text: "dated before the latest 400 days (the model holds at most 400)" },
+  "no-date": { text: "no usable date (effective[x] / performed[x] missing or not a date)" },
+  "spans-days": { text: "a Period over several days for a per-day fact" },
+  "no-value": { text: "no value[x]" },
+  "value-type": { text: "a value type the model lacks (string, Range, Ratio, SampledData, time, dateTime, Period)" },
+  "bad-code": { text: "no coding the model can carry (no system, invalid code, text only)" },
+  "vital-sign-code": { text: "an R4 vital-sign LOINC code: a custom series may not use it (MAPPING.md §1)" },
+  "reserved-code": { text: "a built-in series code used in a way the built-in cannot carry" },
+  "out-of-range": { text: "a value outside the model's range for the field" },
+  "unit": { text: "a unit the field cannot take and that does not convert exactly" },
+  "precision": { text: "more decimals than the field holds" },
+  "conflict": { text: "conflicting values for one series on one day (or one date), none later than the others" },
+  "superseded": { text: "an earlier value for one series on one day; the latest is kept" },
+  "flow-unknown": { text: "a flow value outside the guide's flow categories" },
+  "bleeding-conflict": { text: "a bleeding fact and a flow fact that contradict each other on one day" },
+  "partial-date-in-window": { text: "a year or month date that overlaps the window (inside it the model needs a full date)" },
+  "limit": { text: "over a model limit (32 custom series, 64 concepts a day, 256 intervals, 512 procedures)" },
+  "window-duplicate": { text: "a second tracking-window Observation" },
+  "malformed": { text: "not a well-formed resource of its type" },
+  // changes (carried)
+  "time-dropped": { text: "time of day dropped (the model is per day)" },
+  "period-to-day": { text: "a Period within one day read as that day" },
+  "period-clipped": { text: "an interval clipped to the window, or an open end closed at the window end" },
+  "status-read": { text: "a status read as the nearest model value (amended → final, active → taken, recurrence → active)" },
+  "element-dropped": { text: "an element the model has no place for" },
+  "extension-dropped": { text: "an extension (not a modifier)" },
+  "text-dropped": { text: "CodeableConcept.text or narrative dropped" },
+  "coding-dropped": { text: "additional codings dropped; one coding is kept" },
+  "category-dropped": { text: "Observation.category dropped" },
+  "value-as-quantity": { text: "valueInteger carried as a quantity with unit 1" },
+  "rounded": { text: "rounded to the field's resolution" },
+  "duplicate": { text: "the same fact twice on one day, carried once" },
+  "layer0-added": { text: "the guide's bleeding fact added, implied by a flow fact" },
+  "device-attributed": { text: "attributed to the card's source application, which the resource did not name" },
+  "asserter": { text: "Condition.asserter set to the person (the model's conditions are what the person reports)" },
+  "label-conflict": { text: "a concept with several displays; the most frequent is kept" },
+  "label-dropped": { text: "a display the model cannot carry as a label (too long or badly formed)" },
+  "name-reduced": { text: "patient name reduced to one family name and up to three given names" },
+  "birthdate-dropped": { text: "a birth date before 1900 or after the window start" },
+  "onset-dropped": { text: "a condition onset the model cannot carry" },
+  "bundle-element": { text: "a Bundle element with no place in the model" },
+  "bundle-type": { text: "a Bundle of another type read as a collection" },
+  "medication-inlined": { text: "medicationReference resolved to the Medication's code" },
+  "window-inferred": { text: "the window was set by the caller" },
+  "unit-assumed": { text: "a Quantity without a UCUM system read by its unit string" },
+};
+
+/**
+ * How each R4 isModifier element of the types the lifter reads is handled (Bundle, Patient,
+ * Device, Observation, MedicationStatement, Procedure, Condition, Medication, and the data
+ * types Quantity, HumanName, Identifier). lift.test.ts derives the list from the R4
+ * StructureDefinitions and fails if one is missing here.
+ */
+export const MODIFIER_HANDLING: Record<string, string> = {
+  "*.modifierExtension": "anywhere in a resource or a Bundle entry: blocking (modifier); when allowed the resource is left out, never carried with the extension ignored",
+  "*.implicitRules": "blocking (modifier); when allowed the resource is left out (on the Bundle: the Bundle is read without it)",
+  "Observation.status": "final is carried; amended / corrected are carried as final only when not-final is allowed; entered-in-error is blocking (retracted); any other status is blocking (not-final) and left out when allowed",
+  "MedicationStatement.status": "completed → taken, not-taken → not-taken, active → taken (named change); entered-in-error blocking (retracted); intended / stopped / on-hold / unknown blocking (not-final)",
+  "Procedure.status": "completed is carried; not-done blocking (negated); entered-in-error blocking (retracted); any other blocking (not-final)",
+  "Condition.clinicalStatus": "active / resolved carried; recurrence / relapse carried as active (named change); inactive / remission blocking (modifier), carried without a status when allowed",
+  "Condition.verificationStatus": "confirmed dropped (named change); unconfirmed / provisional / differential blocking (uncertain), carried without it when allowed; refuted / entered-in-error blocking (retracted), left out when allowed",
+  "Device.status": "entered-in-error blocking (retracted); any other status dropped (named change)",
+  "Medication.status": "entered-in-error blocking (retracted), and so is every MedicationStatement that uses its code; other statuses dropped",
+  "Patient.active": "false is blocking (modifier), dropped when allowed; true dropped (named change)",
+  "Patient.deceased[x]": "blocking (modifier), dropped when allowed; deceasedBoolean false dropped (named change)",
+  "Patient.link": "blocking (modifier), dropped when allowed",
+  "HumanName.use": "a name with use old, temp, anonymous or maiden is never carried; the carried name prefers official, then usual, then no use; the use itself is dropped (named change)",
+  "Identifier.use": "identifiers are not carried (named change)",
+  "Quantity.comparator": "blocking (qualified); the fact is left out when allowed",
+};
+
+export type Outcome = "exact" | "changed" | "excluded";
+export interface Note { path: string; reason: string; detail?: string }
+export interface ResourceReport {
+  /** Entry index; contained resources are "i.contained[j]". */
+  at: string;
+  resourceType: string;
+  id?: string;
+  outcome: Outcome;
+  /** Where it went in the model (e.g. "bleeding day 4", "custom https://…|x"). */
+  carried?: string;
+  notes: Note[];
+}
+export interface LiftReport {
+  resources: ResourceReport[];
+  bundle: Note[];
+  /** Blocking notes the caller did not allow (lift refused). */
+  blocked: (Note & { at: string })[];
+  window: { start: string; days: number; from: "window Observation" | "caller" | "facts" } | null;
+  counts: { exact: number; changed: number; excluded: number };
+  byReason: Record<string, number>;
+}
+export interface LiftOptions {
+  /** Refuse on any change or exclusion (anything other than "exact" and the equivalence list). */
+  strict?: boolean;
+  /** Blocking reason groups the caller allows to be left out; "all" for every group. */
+  allow?: AllowGroup[] | "all";
+  /** The window, when the Bundle has no tracking-window Observation. Default: the span of the dated facts (the latest 400 days). */
+  window?: { start: string; days: number };
+  /** Several different values for a single-valued series on one day: keep the latest (by time of day; default), or leave them all out. */
+  sameDay?: "latest" | "exclude";
+  /** Reference (fullUrl or Type/id) of the Patient the card is about, when the Bundle holds several. */
+  person?: string;
+}
+export interface LiftResult { ok: boolean; model: CycleYear | null; report: LiftReport; refusal?: string }
+
+/* ------------------------------------------------------------------ */
+/* Units                                                               */
+/* ------------------------------------------------------------------ */
+
+/** Exact UCUM conversions to a field's unit: factor as [numerator, denominator]. */
+export const UNIT_FACTORS: Record<string, Record<string, [number, number]>> = {
+  min: { min: [1, 1], h: [60, 1], s: [1, 60], d: [1440, 1] },
+  mL: { mL: [1, 1], L: [1000, 1], l: [1000, 1], cL: [10, 1], dL: [100, 1], "cm3": [1, 1] },
+};
+/** Convert v in `from` to `to`, or null when not exact to 6 decimals. */
+export function convertExact(v: number, from: string, to: string): number | null {
+  const f = UNIT_FACTORS[to]?.[from];
+  if (from === to) return v;
+  if (!f) return null;
+  const x = (v * f[0]) / f[1];
+  const r = Math.round(x * 1e6) / 1e6;
+  return Math.abs(x - r) < 1e-9 ? r : null;
+}
+/** Decimal places of a finite number (≤ 12), from its value, not its spelling. */
+export function decimals(v: number): number {
+  for (let k = 0; k <= 12; k++) { const s = v * 10 ** k; if (Math.abs(s - Math.round(s)) < 1e-9 * Math.max(1, Math.abs(s))) return k; }
+  return 99;
+}
+/** Hundredths of a degree in the other unit, or null when not exact. */
+function convertTemp(h: number, from: string, to: string): number | null {
+  if (from === to) return h;
+  if (from === "Cel" && to === "[degF]") return h % 5 === 0 ? (h * 9) / 5 + 3200 : null;
+  if (from === "[degF]" && to === "Cel") return (h - 3200) % 9 === 0 ? ((h - 3200) * 5) / 9 : null;
+  return null;
+}
+
+/* ------------------------------------------------------------------ */
+/* References                                                          */
+/* ------------------------------------------------------------------ */
+
+interface Res { at: string; r: Json; fullUrl?: string; parent?: Res }
+
+/** Resolves R4 references inside one Bundle: fullUrl, Type/id (relative or absolute, _history ignored), #id for contained. */
+export class Resolver {
+  private byUrl = new Map<string, Res>();
+  private byTypeId = new Map<string, Res>();
+  constructor(list: Res[]) {
+    for (const x of list) {
+      if (x.parent) continue;
+      if (x.fullUrl) this.byUrl.set(x.fullUrl, x);
+      if (x.r?.resourceType && typeof x.r.id === "string") this.byTypeId.set(`${x.r.resourceType}/${x.r.id}`, x);
+    }
+    this.contained = new Map(list.filter((x) => x.parent).map((x) => [`${x.parent!.at}#${x.r.id}`, x]));
+  }
+  private contained: Map<string, Res>;
+  resolve(ref: Json, from: Res): Res | null {
+    const s = typeof ref?.reference === "string" ? ref.reference : null;
+    if (!s) return null;
+    if (s.startsWith("#")) { const top = from.parent ?? from; return this.contained.get(`${top.at}${s}`) ?? null; }
+    const hit = this.byUrl.get(s);
+    if (hit) return hit;
+    const m = /(?:^|\/)([A-Z][A-Za-z]+)\/([A-Za-z0-9\-.]{1,64})(?:\/_history\/[^/]+)?$/.exec(s);
+    return m ? this.byTypeId.get(`${m[1]}/${m[2]}`) ?? null : null;
+  }
+}
+/** A Patient's identity: its content without id, meta and narrative (identical copies, e.g. contained in each fact, are one person). */
+export const patientKey = (r: Json) => `pat:${JSON.stringify(sorted(Object.fromEntries(Object.entries(r).filter(([k]) => !["id", "meta", "text"].includes(k)))))}`;
+function sorted(v: Json): Json {
+  if (Array.isArray(v)) return v.map(sorted);
+  if (!v || typeof v !== "object") return v;
+  return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])]));
+}
+/** A stable key for whatever a reference points at: the resolved resource (a Patient by its content), or the reference text itself. */
+const refKey = (rs: Resolver, ref: Json, from: Res): string | null => {
+  if (ref == null) return null;
+  const hit = rs.resolve(ref, from);
+  if (hit) return hit.r?.resourceType === "Patient" ? patientKey(hit.r) : `res:${hit.at}`;
+  if (typeof ref.reference === "string") return `ref:${ref.reference.replace(/\/_history\/[^/]+$/, "")}`;
+  if (ref.identifier) return `id:${ref.identifier.system ?? ""}|${ref.identifier.value ?? ""}`;
+  return "ref:?";
+};
+
+/* ------------------------------------------------------------------ */
+/* Candidates: what one resource contributes                           */
+/* ------------------------------------------------------------------ */
+
+type Cand =
+  | { t: "window"; start: string; end: string }
+  | { t: "bleeding"; date: string; time: string; v: boolean }
+  | { t: "flow"; date: string; time: string; v: string }
+  | { t: "one"; series: "pain" | "sleep" | "volume" | "pill" | CodedSeries; date: string; time: string; v: any }
+  | { t: "set"; series: "symptoms"; date: string; time: string; v: ConceptKey }
+  | { t: "bbt"; date: string; time: string; hhmm: string | null; offset: string | null; unit: string; v: number }
+  | { t: "skinTemp"; kind: "deviation" | "absolute"; date: string; time: string; unit: string; v: number }
+  | { t: "med"; date: string; time: string; code: ConceptKey; status: "taken" | "not-taken" }
+  | { t: "custom"; code: ConceptKey; shape: "boolean" | "coded" | "quantity"; date: string; time: string; v: any; unit?: string }
+  | { t: "interval"; code: ConceptKey; value: ConceptKey; start: string; end: string | null; day: boolean }
+  | { t: "procedure"; code: ConceptKey; date: string }
+  | { t: "condition"; code: ConceptKey; status: "active" | "resolved" | null; onset: string | null }
+  | { t: "answer"; question: Question; date: string; time: string; v: string | number }
+  | { t: "coverage"; series: ConceptKey; start: string; end: string; status: "complete" | "incomplete" | "unsure" };
+
+interface Item {
+  res: Res;
+  report: ResourceReport;
+  cand?: Cand;
+  /** Labels this resource's codings offer: concept → display. */
+  labels: [ConceptKey, string][];
+}
+
+const key = (c: { system: string; code: string }) => conceptKey(c.system, c.code);
+const OBS_KEY = Object.fromEntries(Object.entries(OBS).map(([n, c]) => [key(c), n])) as Record<string, string>;
+const QUESTION_OF = new Map<string, Question>(QUESTION_NAMES.map((q) => [QUESTIONS[q].code, q]));
+const INTERVAL_CODES = new Set([key(OBS.contraception), key(OBS.pregnancy), key(OBS.lactation)]);
+const FLOW_OF = new Map(Object.entries(FLOW_VALUE).map(([n, k]) => [k, n]));
+const COVERAGE_STATUS_OF = new Map(Object.entries(COVERAGE_VALUE).map(([n, k]) => [k, n as "complete"]));
+const DT_RE = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/;
+const OFFSET_RE = /^[+-](0\d|1[0-4]):(00|15|30|45)$/;
+
+/** Elements every resource may carry that the equivalence list says do not matter. */
+const IGNORED = new Set(["resourceType", "id", "meta", "text", "contained"]);
+const META_IGNORED = new Set(["versionId", "lastUpdated", "profile", "source"]);
+
+/* ------------------------------------------------------------------ */
+/* lift                                                                */
+/* ------------------------------------------------------------------ */
+
+export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
+  const bundleNotes: Note[] = [];
+  let bundle = input;
+  if (bundle?.resourceType !== "Bundle") {
+    if (typeof bundle?.resourceType !== "string") return refuse("not a FHIR resource", bundleNotes);
+    bundle = { resourceType: "Bundle", type: "collection", entry: [{ resource: input }] }; // equivalence E14
+  }
+  for (const k of Object.keys(bundle)) {
+    if (k === "resourceType" || k === "entry") continue;
+    if (k === "type") { if (bundle.type !== "collection") bundleNotes.push({ path: "Bundle.type", reason: "bundle-type", detail: String(bundle.type) }); continue; }
+    if (k === "id" || k === "total") continue;
+    if (k === "meta") { metaNotes(bundle.meta, "Bundle.meta", bundleNotes); continue; }
+    if (k === "implicitRules") { bundleNotes.push({ path: "Bundle.implicitRules", reason: "modifier-extension" }); continue; }
+    bundleNotes.push({ path: `Bundle.${k}`, reason: "bundle-element" });
+  }
+
+  // resources, with contained ones hoisted (their parent keeps the link)
+  const list: Res[] = [];
+  const entryNotes = new Map<string, Note[]>();
+  (Array.isArray(bundle.entry) ? bundle.entry : []).forEach((e: Json, i: number) => {
+    const en: Note[] = [];
+    walk(Object.fromEntries(Object.entries(e ?? {}).filter(([k]) => k !== "resource" && k !== "modifierExtension")), "Bundle.entry", (path, k) => { if (k === "modifierExtension") en.push({ path, reason: "modifier-extension" }); });
+    for (const k of Object.keys(e ?? {})) {
+      if (k === "resource" || k === "fullUrl" || k === "search") continue;
+      en.push({ path: `Bundle.entry.${k}`, reason: k === "modifierExtension" ? "modifier-extension" : "bundle-element" });
+    }
+    if (!e?.resource) { bundleNotes.push(...en.map((n) => ({ ...n, path: `entry[${i}].${n.path.slice(13)}` }))); return; }
+    entryNotes.set(String(i), en);
+    const top: Res = { at: String(i), r: e.resource, fullUrl: typeof e.fullUrl === "string" ? e.fullUrl : undefined };
+    list.push(top);
+    (Array.isArray(e.resource.contained) ? e.resource.contained : []).forEach((c: Json, j: number) => list.push({ at: `${i}.contained[${j}]`, r: c, parent: top }));
+  });
+  const rs = new Resolver(list);
+  const items: Item[] = list.map((res) => ({ res, labels: [], report: { at: res.at, resourceType: String(res.r?.resourceType), ...(typeof res.r?.id === "string" ? { id: res.r.id } : {}), outcome: "exact", notes: [] } }));
+  for (const it of items) it.report.notes.push(...(entryNotes.get(it.res.at) ?? []));
+
+  // the person: the Patient (or unresolved subject) most facts are about
+  const FACT_TYPES = new Set(["Observation", "MedicationStatement", "Procedure", "Condition"]);
+  const subjectKey = (it: Item) => refKey(rs, it.res.r.subject, it.res);
+  let person: string | null = null;
+  if (opt.person) {
+    const hit = rs.resolve({ reference: opt.person }, list[0] ?? { at: "", r: {} });
+    person = hit ? (hit.r?.resourceType === "Patient" ? patientKey(hit.r) : `res:${hit.at}`) : `ref:${opt.person}`;
+  } else {
+    const counts = new Map<string, number>();
+    for (const it of items) if (FACT_TYPES.has(it.res.r?.resourceType)) { const k = subjectKey(it); if (k) counts.set(k, (counts.get(k) ?? 0) + 1); }
+    const patients = items.filter((it) => it.res.r?.resourceType === "Patient").map((it) => patientKey(it.res.r));
+    const ranked = [...counts.entries()].filter(([k]) => !k.startsWith("res:")).sort((a, b) => b[1] - a[1]);
+    person = ranked[0]?.[0] ?? patients[0] ?? null;
+  }
+  const isPersonPatient = (it: Item) => it.res.r?.resourceType === "Patient" && patientKey(it.res.r) === person;
+  const personRes = items.find(isPersonPatient) ?? null;
+
+  // devices named by facts
+  const deviceRefs = new Map<string, number>();
+  for (const it of items) if (it.res.r?.resourceType === "Observation" && it.res.r.device) { const k = refKey(rs, it.res.r.device, it.res)!; deviceRefs.set(k, (deviceRefs.get(k) ?? 0) + 1); }
+  const sourceKey = deviceRefs.size === 1 ? [...deviceRefs.keys()][0] : null;
+  const deviceName = (r: Json): Json => {
+    const names: Json[] = Array.isArray(r?.deviceName) ? r.deviceName : [];
+    const n = names.find((x) => x?.type === "user-friendly-name" && typeof x.name === "string") ?? names.find((x) => typeof x?.name === "string");
+    return n && !labelProblem(n.name) && [...n.name].length <= 64 ? n : null;
+  };
+  const sourceDevice = sourceKey?.startsWith("res:") ? items.find((it) => `res:${it.res.at}` === sourceKey && it.res.r.resourceType === "Device" && deviceName(it.res.r)) ?? null : null;
+
+  /* ---- per resource ---- */
+  for (const it of items) {
+    const r = it.res.r, notes = it.report.notes;
+    const note = (path: string, reason: string, detail?: string) => notes.push({ path, reason, ...(detail != null ? { detail } : {}) });
+    const exclude = (reason: string, detail?: string, path = "") => { it.report.outcome = "excluded"; note(path, reason, detail); };
+    if (!r || typeof r !== "object" || typeof r.resourceType !== "string") { exclude("malformed"); continue; }
+    // modifiers anywhere, extensions anywhere
+    walk(r, r.resourceType, (path, k) => {
+      if (k === "modifierExtension") note(path, "modifier-extension");
+      else if (k === "extension") note(path, "extension-dropped");
+    }, true);
+    if (r.implicitRules != null) note(`${r.resourceType}.implicitRules`, "modifier-extension");
+    if (r.meta) metaNotes(r.meta, `${r.resourceType}.meta`, notes);
+    if (r.text && r.text.status !== "generated") note(`${r.resourceType}.text`, "text-dropped");
+    if (r.status === "entered-in-error") note(`${r.resourceType}.status`, "entered-in-error");
+    const rt = r.resourceType;
+    if (rt === "Patient") { patient(it, isPersonPatient(it)); if (isPersonPatient(it) && it !== personRes) it.report.carried = "patient (the same person as another Patient entry)"; continue; }
+    if (rt === "Device") { device(it); continue; }
+    if (rt === "Medication") { exclude("medication-resource"); continue; }
+    if (!FACT_TYPES.has(rt)) { exclude("no-place", rt); continue; }
+    // subject
+    const sk = subjectKey(it);
+    if (r.subject && sk !== person) note(`${rt}.subject`, "other-subject", r.subject.reference ?? JSON.stringify(r.subject));
+    if (rt === "Observation") observation(it);
+    else if (rt === "MedicationStatement") medicationStatement(it);
+    else if (rt === "Procedure") procedure(it);
+    else condition(it);
+  }
+
+  function patient(it: Item, isPerson: boolean) {
+    const r = it.res.r, notes = it.report.notes;
+    if (!isPerson) {
+      if (personRes || person) { it.report.outcome = "excluded"; notes.push({ path: "", reason: "second-patient" }); return; }
+    }
+    for (const k of Object.keys(r)) {
+      if (IGNORED.has(k) || k === "name" || k === "birthDate" || k === "extension" || k === "modifierExtension" || k === "implicitRules") continue;
+      if (k === "active") { if (r.active === false) notes.push({ path: "Patient.active", reason: "patient-modifier", detail: "false" }); else notes.push({ path: "Patient.active", reason: "element-dropped" }); continue; }
+      if (k === "deceasedBoolean" && r.deceasedBoolean === false) { notes.push({ path: "Patient.deceasedBoolean", reason: "element-dropped" }); continue; }
+      if (k.startsWith("deceased") || k === "link") { notes.push({ path: `Patient.${k}`, reason: "patient-modifier" }); continue; }
+      notes.push({ path: `Patient.${k}`, reason: "element-dropped" });
+    }
+  }
+
+  function device(it: Item) {
+    const r = it.res.r, notes = it.report.notes;
+    if (it !== sourceDevice) {
+      it.report.outcome = "excluded";
+      const named = deviceRefs.has(`res:${it.res.at}`);
+      notes.push({ path: "", reason: !named ? "unreferenced-device" : deviceRefs.size > 1 ? "several-devices" : "device-unnamed" });
+      return;
+    }
+    const names: Json[] = r.deviceName;
+    const name = deviceName(r);
+    if (name.type !== "user-friendly-name") notes.push({ path: "Device.deviceName.type", reason: "element-dropped", detail: String(name.type) });
+    if (names.length > 1) notes.push({ path: "Device.deviceName", reason: "element-dropped", detail: `${names.length - 1} other names` });
+    for (const k of Object.keys(r)) {
+      if (IGNORED.has(k) || k === "deviceName" || k === "version" || k === "extension" || k === "modifierExtension" || k === "implicitRules") continue;
+      if (k === "status" && r.status === "entered-in-error") continue;
+      notes.push({ path: `Device.${k}`, reason: "element-dropped" });
+    }
+    const vs: Json[] = Array.isArray(r.version) ? r.version : [];
+    if (vs.length > 1 || vs.some((v) => Object.keys(v).some((k) => k !== "value"))) notes.push({ path: "Device.version", reason: "element-dropped" });
+  }
+
+  /** Concept from a CodeableConcept: the first coding `prefer` likes, else the first valid one. Records the display for labels. */
+  function concept(it: Item, cc: Json, path: string, prefer: (k: ConceptKey) => boolean = (k) => BUILTIN_CONCEPTS.has(k) || k in OBS_KEY): ConceptKey | null {
+    const codings: Json[] = Array.isArray(cc?.coding) ? cc.coding : [];
+    const valid: { k: ConceptKey; c: Json }[] = [];
+    for (const c of codings) {
+      if (typeof c?.system !== "string" || typeof c?.code !== "string") continue;
+      const k = conceptKey(c.system, c.code);
+      if (!conceptProblem(k)) valid.push({ k, c });
+    }
+    if (!valid.length) return null;
+    const pick = valid.find((v) => prefer(v.k)) ?? valid[0];
+    if (codings.length > 1) it.report.notes.push({ path: `${path}.coding`, reason: "coding-dropped", detail: `${codings.length - 1} of ${codings.length}` });
+    if (cc.text != null) it.report.notes.push({ path: `${path}.text`, reason: "text-dropped" });
+    for (const k of Object.keys(cc)) if (k !== "coding" && k !== "text" && k !== "extension") it.report.notes.push({ path: `${path}.${k}`, reason: "element-dropped" });
+    const d = pick.c.display;
+    if (typeof d === "string" && !WELL_KNOWN_SYSTEMS.includes(pick.c.system) && !BUILTIN_CONCEPTS.has(pick.k)) {
+      if (labelProblem(d)) it.report.notes.push({ path: `${path}.coding.display`, reason: "label-dropped" });
+      else it.labels.push([pick.k, d]);
+    }
+    return pick.k;
+  }
+
+  /** Day and time of an effective[x]-like value. */
+  function when(it: Item, r: Json, prefix: "effective" | "performed", path: string): { date: string; time: string; hhmm: string | null; offset: string | null; secondsZero: boolean } | null {
+    const notes = it.report.notes;
+    const dt = r[`${prefix}DateTime`] ?? (prefix === "effective" ? r.effectiveInstant : undefined);
+    if (typeof dt === "string") {
+      const m = DT_RE.exec(dt);
+      if (!m || !isDate(m[1])) return null;
+      if (m[2] == null) return { date: m[1], time: "", hhmm: null, offset: null, secondsZero: true };
+      const offset = m[6] === "Z" ? "+00:00" : m[6] ?? null;
+      return { date: m[1], time: dt.slice(11), hhmm: `${m[2]}:${m[3]}`, offset, secondsZero: (m[4] ?? "00") === "00" && (!m[5] || /^\.0+$/.test(m[5])) };
+    }
+    const p = r[`${prefix}Period`];
+    if (p && typeof p.start === "string" && typeof p.end === "string") {
+      const a = DT_RE.exec(p.start), b = DT_RE.exec(p.end);
+      if (!a || !b || !isDate(a[1]) || a[1] !== b[1]) return null;
+      notes.push({ path: `${path}Period`, reason: "period-to-day" });
+      return { date: a[1], time: p.start.slice(11), hhmm: null, offset: null, secondsZero: false };
+    }
+    return null;
+  }
+
+  function observation(it: Item) {
+    const r = it.res.r, notes = it.report.notes;
+    const note = (path: string, reason: string, detail?: string) => notes.push({ path, reason, ...(detail != null ? { detail } : {}) });
+    const exclude = (reason: string, detail?: string) => { it.report.outcome = "excluded"; note("", reason, detail); };
+    if (r.status === "amended" || r.status === "corrected") note("Observation.status", "status-amended", r.status);
+    else if (r.status !== "final" && r.status !== "entered-in-error") note("Observation.status", "status-not-final", String(r.status));
+    if (r.dataAbsentReason) note("Observation.dataAbsentReason", "data-absent");
+    if (r.focus) note("Observation.focus", "focus");
+    if (r.valueQuantity?.comparator) note("Observation.valueQuantity.comparator", "comparator", r.valueQuantity.comparator);
+    const code = concept(it, r.code, "Observation.code", (k) => k in OBS_KEY || QUESTION_OF.has(k));
+    if (!code) return exclude("bad-code", "Observation.code");
+    const name = OBS_KEY[code];
+    const handled = new Set([...IGNORED, "status", "code", "subject", "effectiveDateTime", "effectivePeriod", "effectiveInstant", "valueBoolean", "valueCodeableConcept",
+      "valueQuantity", "valueInteger", "device", "extension", "modifierExtension", "implicitRules", "dataAbsentReason", "focus", "component", "category"]);
+    for (const k of Object.keys(r)) if (!handled.has(k)) note(`Observation.${k}`, "element-dropped");
+    // category: vital-signs on body temperature is what toBundle writes; anything else is dropped
+    const cats: Json[] = Array.isArray(r.category) ? r.category : [];
+    const vital = (c: Json) => c?.coding?.length === 1 && c.coding[0].system === VITAL_SIGNS.system && c.coding[0].code === VITAL_SIGNS.code && !c.text;
+    if (cats.length && !(name === "bbt" && cats.length === 1 && vital(cats[0]))) note("Observation.category", "category-dropped");
+    // device
+    if (r.device) {
+      const dk = refKey(rs, r.device, it.res);
+      if (!sourceDevice || dk !== sourceKey) note("Observation.device", "element-dropped", "device not carried");
+    } else if (sourceDevice) note("Observation.device", "device-attributed");
+    if (r.component && name !== "coverage") note("Observation.component", "element-dropped");
+
+    // window and coverage statements: period-only
+    if (name === "window") {
+      const p = r.effectivePeriod;
+      if (!p || !isDate(String(p.start).slice(0, 10)) || !isDate(String(p.end).slice(0, 10))) return exclude("no-date");
+      if (String(p.start).length > 10 || String(p.end).length > 10) note("Observation.effectivePeriod", "time-dropped");
+      it.cand = { t: "window", start: p.start.slice(0, 10), end: p.end.slice(0, 10) };
+      it.report.carried = "window";
+      return;
+    }
+    if (name === "coverage") {
+      const p = r.effectivePeriod;
+      const status = COVERAGE_STATUS_OF.get(concept(it, r.valueCodeableConcept, "Observation.valueCodeableConcept") ?? "");
+      const comp: Json[] = Array.isArray(r.component) ? r.component : [];
+      const c0 = comp.length === 1 && concept(it, comp[0].code, "Observation.component.code") === key(COVERAGE_COMPONENT) ? comp[0] : null;
+      const series = c0 ? concept(it, c0.valueCodeableConcept, "Observation.component.valueCodeableConcept", () => false) : null;
+      if (!p || !isDate(String(p.start).slice(0, 10)) || !isDate(String(p.end).slice(0, 10)) || !status || !series) return exclude("malformed", "logging-completeness statement");
+      it.cand = { t: "coverage", series, start: p.start.slice(0, 10), end: p.end.slice(0, 10), status };
+      it.report.carried = "coverage";
+      return;
+    }
+
+    // value
+    let value: { kind: "boolean"; v: boolean } | { kind: "coded"; v: ConceptKey } | { kind: "quantity"; v: number; unit: string } | null = null;
+    if (typeof r.valueBoolean === "boolean") value = { kind: "boolean", v: r.valueBoolean };
+    else if (r.valueCodeableConcept) {
+      const prefer = (k: ConceptKey) => BUILTIN_CONCEPTS.has(k);
+      const v = concept(it, r.valueCodeableConcept, "Observation.valueCodeableConcept", prefer);
+      if (!v) return exclude("bad-code", "Observation.valueCodeableConcept");
+      value = { kind: "coded", v };
+    } else if (r.valueQuantity) {
+      const q = r.valueQuantity;
+      if (typeof q.value !== "number" || !Number.isFinite(q.value)) return exclude("no-value");
+      let unit: string | null = null;
+      if (q.system === SYS.ucum && typeof q.code === "string") unit = q.code;
+      else if (q.system == null && q.code == null && typeof q.unit === "string" && /^[\x21-\x7e]+$/.test(q.unit)) { unit = q.unit; note("Observation.valueQuantity", "unit-assumed", q.unit); }
+      if (!unit) return exclude("unit", JSON.stringify({ system: q.system, code: q.code, unit: q.unit }));
+      for (const k of Object.keys(q)) if (!["value", "unit", "system", "code", "comparator", "extension"].includes(k)) note(`Observation.valueQuantity.${k}`, "element-dropped");
+      value = { kind: "quantity", v: q.value, unit };
+    } else if (Number.isInteger(r.valueInteger)) {
+      value = { kind: "quantity", v: r.valueInteger, unit: "1" };
+    } else if (Object.keys(r).some((k) => k.startsWith("value"))) return exclude("value-type", Object.keys(r).find((k) => k.startsWith("value")));
+
+    // intervals: a Period over days, or a built-in interval code on a day
+    const p = r.effectivePeriod;
+    const multiDay = p && (typeof p.start === "string" && (typeof p.end !== "string" || String(p.end).slice(0, 10) !== String(p.start).slice(0, 10)));
+    if (INTERVAL_CODES.has(code) || (multiDay && value?.kind === "coded" && !RESERVED_SERIES_CODES.has(code))) {
+      if (value?.kind !== "coded") return exclude(value ? "value-type" : "no-value");
+      if (R4_VITAL_SIGN_CODES.has(code)) return exclude("vital-sign-code", code);
+      let start: string | null = null, end: string | null = null;
+      if (p) {
+        start = isDate(String(p.start).slice(0, 10)) ? p.start.slice(0, 10) : null;
+        end = typeof p.end === "string" && isDate(p.end.slice(0, 10)) ? p.end.slice(0, 10) : null;
+        if (String(p.start).length > 10 || String(p.end ?? "").length > 10) note("Observation.effectivePeriod", "time-dropped");
+      } else {
+        const w = when(it, r, "effective", "Observation.effective");
+        if (w) { start = end = w.date; if (w.time) note("Observation.effectiveDateTime", "time-dropped"); }
+      }
+      if (!start) return exclude("no-date");
+      it.cand = { t: "interval", code, value: value.v, start, end, day: !p };
+      it.report.carried = `interval ${code}`;
+      return;
+    }
+    if (multiDay) return exclude("spans-days");
+    const w = when(it, r, "effective", "Observation.effective");
+    if (!w) return exclude("no-date");
+    if (!value) return exclude("no-value");
+    const timeNote = () => { if (w.time && !r.effectivePeriod) note("Observation.effectiveDateTime", "time-dropped", w.time); };
+    const base = { date: w.date, time: w.time };
+
+    const question = QUESTION_OF.get(code);
+    if (question) {
+      if (isCodedQuestion(question)) {
+        if (value.kind !== "coded") return exclude("value-type");
+        const v = answerNames(question).find((a) => answerKey(question, a) === value!.v) ?? value.v;
+        it.cand = { t: "answer", question, ...base, v };
+      } else {
+        const unit = (QUESTIONS[question] as any).unit, range = (QUESTIONS[question] as any).range;
+        if (value.kind !== "quantity") return exclude("value-type");
+        if (value.unit !== unit) return exclude("unit", value.unit);
+        if (!Number.isInteger(value.v) || value.v < range[0] || value.v > range[1]) return exclude("out-of-range", String(value.v));
+        it.cand = { t: "answer", question, ...base, v: value.v };
+      }
+      timeNote();
+      it.report.carried = `answer ${question}`;
+      return;
+    }
+    if (name === "bleeding") {
+      if (value.kind !== "boolean") return exclude("value-type");
+      it.cand = { t: "bleeding", ...base, v: value.v };
+    } else if (name === "flow") {
+      if (value.kind !== "coded") return exclude("value-type");
+      const f = FLOW_OF.get(value.v);
+      if (!f) return exclude("flow-unknown", value.v);
+      it.cand = { t: "flow", ...base, v: f };
+    } else if (name === "pain" || name === "sleep" || name === "volume") {
+      if (value.kind !== "quantity") return exclude("value-type");
+      const unit = name === "pain" ? "{score}" : name === "sleep" ? "min" : "mL";
+      let v: number | null = value.v;
+      if (value.unit !== unit) {
+        if (name === "pain" && (value.unit === "1" || value.unit === "{#}")) note("Observation.valueQuantity", "unit-assumed", value.unit);
+        else { v = convertExact(value.v, value.unit, unit); if (v == null) return exclude("unit", value.unit); }
+      }
+      if (!Number.isInteger(v)) {
+        if (name === "pain") return exclude("precision", String(v));
+        note("Observation.valueQuantity.value", "rounded", `${v} → ${Math.round(v!)}`);
+        v = Math.round(v!);
+      }
+      const max = name === "pain" ? 10 : name === "sleep" ? 1440 : 500;
+      if (v! < 0 || v! > max) return exclude("out-of-range", String(v));
+      it.cand = { t: "one", series: name, ...base, v };
+    } else if (name === "symptom") {
+      if (value.kind !== "coded") return exclude("value-type");
+      it.cand = { t: "set", series: "symptoms", ...base, v: value.v };
+    } else if (name === "pill") {
+      if (value.kind !== "boolean") return exclude("value-type");
+      it.cand = { t: "one", series: "pill", ...base, v: value.v ? "taken" : "missed" };
+    } else if ((CODED_SERIES as string[]).includes(name)) {
+      if (value.kind !== "coded") return exclude("value-type");
+      it.cand = { t: "one", series: name as CodedSeries, ...base, v: value.v };
+    } else if (name === "bbt" || name === "skinTempDeviation" || name === "skinTempAbsolute") {
+      if (value.kind !== "quantity") return exclude("value-type");
+      if (value.unit !== "Cel" && value.unit !== "[degF]") return exclude("unit", value.unit);
+      let h = value.v * 100;
+      if (Math.abs(h - Math.round(h)) > 1e-6) { note("Observation.valueQuantity.value", "rounded", `${value.v} → ${Math.round(h) / 100}`); }
+      h = Math.round(h);
+      if (name === "bbt") {
+        const range = value.unit === "Cel" ? [3400, 4200] : [9300, 10760];
+        if (h < range[0] || h > range[1]) return exclude("out-of-range", String(value.v));
+        it.cand = { t: "bbt", ...base, hhmm: w.secondsZero && w.offset ? w.hhmm : null, offset: w.secondsZero ? w.offset : null, unit: value.unit, v: h };
+        it.report.carried = "bbt";
+        return; // time handled when the series is assembled
+      }
+      const kind = name === "skinTempDeviation" ? "deviation" : "absolute";
+      const range = kind === "deviation" ? (value.unit === "Cel" ? [-500, 500] : [-900, 900]) : value.unit === "Cel" ? [2500, 4000] : [7700, 10400];
+      if (h < range[0] || h > range[1]) return exclude("out-of-range", String(value.v));
+      it.cand = { t: "skinTemp", kind, ...base, unit: value.unit, v: h };
+    } else if (name) {
+      return exclude("reserved-code", code);
+    } else {
+      if (R4_VITAL_SIGN_CODES.has(code)) return exclude("vital-sign-code", code);
+      if (r.valueInteger != null) note("Observation.valueInteger", "value-as-quantity");
+      if (value.kind === "quantity" && (!/^[\x21-\x7e]+$/.test(value.unit) || value.unit.length > LIMITS.unitMaxChars)) return exclude("unit", value.unit);
+      it.cand = { t: "custom", code, shape: value.kind, ...base, v: value.v, ...(value.kind === "quantity" ? { unit: value.unit } : {}) };
+    }
+    timeNote();
+    it.report.carried ??= name ?? `custom ${code}`;
+  }
+
+  function medicationStatement(it: Item) {
+    const r = it.res.r, notes = it.report.notes;
+    const exclude = (reason: string, detail?: string) => { it.report.outcome = "excluded"; notes.push({ path: "", reason, ...(detail ? { detail } : {}) }); };
+    let status: "taken" | "not-taken" | null = null;
+    if (r.status === "completed") status = "taken";
+    else if (r.status === "not-taken") status = "not-taken";
+    else if (r.status === "active") { status = "taken"; notes.push({ path: "MedicationStatement.status", reason: "status-read", detail: "active → taken" }); }
+    else if (r.status !== "entered-in-error") notes.push({ path: "MedicationStatement.status", reason: "status-not-final", detail: String(r.status) });
+    const handled = new Set([...IGNORED, "status", "subject", "medicationCodeableConcept", "medicationReference", "effectiveDateTime", "effectivePeriod", "extension", "modifierExtension", "implicitRules"]);
+    for (const k of Object.keys(r)) if (!handled.has(k)) notes.push({ path: `MedicationStatement.${k}`, reason: "element-dropped" });
+    let code: ConceptKey | null = null;
+    if (r.medicationCodeableConcept) code = concept(it, r.medicationCodeableConcept, "MedicationStatement.medicationCodeableConcept");
+    else if (r.medicationReference) {
+      const med = rs.resolve(r.medicationReference, it.res);
+      if (med?.r?.resourceType === "Medication" && med.r.code) {
+        code = concept(it, med.r.code, "Medication.code");
+        if (med.r.status === "entered-in-error") notes.push({ path: "Medication.status", reason: "entered-in-error" });
+        notes.push({ path: "MedicationStatement.medicationReference", reason: "medication-inlined" });
+        if (Object.keys(med.r).some((k) => !["resourceType", "id", "meta", "text", "code"].includes(k))) notes.push({ path: "Medication", reason: "element-dropped", detail: "Medication elements other than code" });
+      }
+    }
+    if (!code) return exclude("bad-code", "medication");
+    if (r.effectivePeriod && String(r.effectivePeriod.start ?? "").slice(0, 10) !== String(r.effectivePeriod.end ?? "").slice(0, 10)) return exclude("spans-days");
+    const w = when(it, r, "effective", "MedicationStatement.effective");
+    if (!w) return exclude("no-date");
+    if (w.time && r.effectiveDateTime) notes.push({ path: "MedicationStatement.effectiveDateTime", reason: "time-dropped", detail: w.time });
+    if (status) it.cand = { t: "med", date: w.date, time: w.time, code, status };
+    it.report.carried = "medications";
+  }
+
+  function procedure(it: Item) {
+    const r = it.res.r, notes = it.report.notes;
+    const exclude = (reason: string, detail?: string) => { it.report.outcome = "excluded"; notes.push({ path: "", reason, ...(detail ? { detail } : {}) }); };
+    if (r.status === "not-done") notes.push({ path: "Procedure.status", reason: "not-done" });
+    else if (r.status !== "completed" && r.status !== "entered-in-error") notes.push({ path: "Procedure.status", reason: "status-not-final", detail: String(r.status) });
+    const handled = new Set([...IGNORED, "status", "subject", "code", "performedDateTime", "performedPeriod", "extension", "modifierExtension", "implicitRules"]);
+    for (const k of Object.keys(r)) if (!handled.has(k)) notes.push({ path: `Procedure.${k}`, reason: "element-dropped" });
+    const code = r.code ? concept(it, r.code, "Procedure.code") : null;
+    if (!code) return exclude("bad-code", "Procedure.code");
+    let date: string | null = null;
+    if (typeof r.performedDateTime === "string") {
+      const s = r.performedDateTime;
+      if (isPartialDate(s)) date = s;
+      else { const m = DT_RE.exec(s); if (m && isDate(m[1])) { date = m[1]; notes.push({ path: "Procedure.performedDateTime", reason: "time-dropped", detail: s.slice(11) }); } }
+    } else if (r.performedPeriod?.start) {
+      const s = String(r.performedPeriod.start), e = String(r.performedPeriod.end ?? "");
+      if (isPartialDate(s.slice(0, 10)) && s.slice(0, 10) === e.slice(0, 10)) { date = s.slice(0, 10); notes.push({ path: "Procedure.performedPeriod", reason: "period-to-day" }); }
+      else return exclude("spans-days");
+    }
+    if (!date || date < "1900") return exclude("no-date");
+    it.cand = { t: "procedure", code, date };
+    it.report.carried = "procedures";
+  }
+
+  function condition(it: Item) {
+    const r = it.res.r, notes = it.report.notes;
+    const exclude = (reason: string, detail?: string) => { it.report.outcome = "excluded"; notes.push({ path: "", reason, ...(detail ? { detail } : {}) }); };
+    const handled = new Set([...IGNORED, "clinicalStatus", "verificationStatus", "code", "subject", "onsetDateTime", "onsetPeriod", "asserter", "extension", "modifierExtension", "implicitRules"]);
+    for (const k of Object.keys(r)) if (!handled.has(k)) notes.push({ path: `Condition.${k}`, reason: "element-dropped" });
+    const code = r.code ? concept(it, r.code, "Condition.code") : null;
+    if (!code) return exclude("bad-code", "Condition.code");
+    let status: "active" | "resolved" | null = null;
+    if (r.clinicalStatus) {
+      const cs = (r.clinicalStatus.coding ?? []).find((c: Json) => c?.system === SYS.conditionClinical)?.code;
+      if (cs === "active" || cs === "resolved") status = cs;
+      else if (cs === "recurrence" || cs === "relapse") { status = "active"; notes.push({ path: "Condition.clinicalStatus", reason: "status-read", detail: `${cs} → active` }); }
+      else notes.push({ path: "Condition.clinicalStatus", reason: "condition-status-modifier", detail: String(cs) });
+      if ((r.clinicalStatus.coding ?? []).length > 1 || r.clinicalStatus.text) notes.push({ path: "Condition.clinicalStatus", reason: "coding-dropped" });
+    }
+    if (r.verificationStatus) {
+      const vs = (r.verificationStatus.coding ?? []).find((c: Json) => c?.system === "http://terminology.hl7.org/CodeSystem/condition-ver-status")?.code;
+      if (vs === "refuted" || vs === "entered-in-error") notes.push({ path: "Condition.verificationStatus", reason: "refuted", detail: vs });
+      else if (vs === "confirmed") notes.push({ path: "Condition.verificationStatus", reason: "element-dropped", detail: "confirmed" });
+      else notes.push({ path: "Condition.verificationStatus", reason: "unconfirmed", detail: String(vs) });
+    }
+    let onset: string | null = null;
+    const od = r.onsetDateTime ?? r.onsetPeriod?.start;
+    if (typeof od === "string") {
+      if (isPartialDate(od)) onset = od;
+      else { const m = DT_RE.exec(od); if (m && isDate(m[1])) { onset = m[1]; notes.push({ path: "Condition.onset", reason: "time-dropped" }); } else notes.push({ path: "Condition.onset", reason: "onset-dropped", detail: od }); }
+      if (r.onsetPeriod) notes.push({ path: "Condition.onsetPeriod", reason: "element-dropped", detail: "end of onset period" });
+    }
+    if (Object.keys(r).some((k) => k.startsWith("onset") && k !== "onsetDateTime" && k !== "onsetPeriod")) notes.push({ path: "Condition.onset[x]", reason: "onset-dropped" });
+    const ak = r.asserter ? refKey(rs, r.asserter, it.res) : null;
+    if (ak !== person || !r.asserter) notes.push({ path: "Condition.asserter", reason: "asserter", detail: r.asserter ? r.asserter.reference : "absent" });
+    it.cand = { t: "condition", code, status, onset };
+    it.report.carried = "conditions";
+  }
+
+  /* ---- blocking ---- */
+  const allowed = (g: AllowGroup) => opt.allow === "all" || (opt.allow ?? []).includes(g);
+  const blocked: (Note & { at: string })[] = [];
+  for (const it of items) {
+    const groups = it.report.notes.map((n) => REASONS[n.reason]?.group).filter((g): g is AllowGroup => !!g);
+    if (!groups.length) continue;
+    const notAllowed = it.report.notes.filter((n) => REASONS[n.reason]?.group && !allowed(REASONS[n.reason].group!));
+    for (const n of notAllowed) blocked.push({ ...n, at: it.res.at });
+    // allowed: amended/corrected observations and patient-level modifiers are carried (the note stays); everything else is left out
+    const onlyCarriable = it.report.notes.every((n) => !REASONS[n.reason]?.group || ["status-amended", "patient-modifier", "condition-status-modifier", "unconfirmed"].includes(n.reason));
+    if (!onlyCarriable) { it.report.outcome = "excluded"; it.cand = undefined; }
+  }
+  for (const n of bundleNotes) if (REASONS[n.reason]?.group && !allowed(REASONS[n.reason].group!)) blocked.push({ ...n, at: "Bundle" });
+
+  /* ---- window ---- */
+  const live = () => items.filter((it) => it.cand && it.report.outcome !== "excluded");
+  const winItems = live().filter((it) => it.cand!.t === "window");
+  let window: LiftReport["window"] = null;
+  if (winItems.length) {
+    const c = winItems[0].cand as Extract<Cand, { t: "window" }>;
+    window = { start: c.start, days: dayDiff(c.start, c.end) + 1, from: "window Observation" };
+    for (const extra of winItems.slice(1)) { extra.report.outcome = "excluded"; extra.report.notes.push({ path: "", reason: "window-duplicate" }); extra.cand = undefined; }
+  } else if (opt.window) {
+    window = { ...opt.window, from: "caller" };
+    bundleNotes.push({ path: "", reason: "window-inferred", detail: `${opt.window.start}, ${opt.window.days} days` });
+  } else {
+    const dates: string[] = [];
+    for (const it of live()) {
+      const c = it.cand!;
+      if ("date" in c && c.t !== "procedure" && c.t !== "condition") dates.push(c.date);
+      if (c.t === "interval") { dates.push(c.start); if (c.end) dates.push(c.end); }
+      if (c.t === "coverage") dates.push(c.start, c.end);
+    }
+    if (!dates.length) for (const it of live()) if (it.cand!.t === "procedure" && (it.cand as any).date.length === 10) dates.push((it.cand as any).date);
+    dates.sort();
+    if (dates.length) {
+      const last = dates[dates.length - 1];
+      const first = dates[0] < addDays(last, -(MAX_DAYS - 1)) ? addDays(last, -(MAX_DAYS - 1)) : dates[0];
+      window = { start: first, days: dayDiff(first, last) + 1, from: "facts" };
+    }
+  }
+  if (window && (window.days < 1 || window.days > MAX_DAYS || window.start < MIN_START || window.start > MAX_START)) {
+    return refuse(`window ${window.start} + ${window.days} days is outside what the model holds (1–${MAX_DAYS} days from ${MIN_START} to ${MAX_START})`, bundleNotes, items, blocked, window);
+  }
+  if (!window) return refuse("nothing dated: no tracking window can be set", bundleNotes, items, blocked, null);
+  const start = window.start, days = window.days, end = addDays(start, days - 1);
+  const dayOf = (d: string) => dayDiff(start, d);
+  const outside = (it: Item, d: string) => {
+    it.report.outcome = "excluded";
+    it.report.notes.push({ path: "", reason: window!.from === "facts" && d < start ? "over-400-days" : "outside-window", detail: d });
+    it.cand = undefined;
+  };
+
+  /* ---- assemble ---- */
+  const m = emptyModel(start, days);
+  const sameDay = opt.sameDay ?? "latest";
+  /** Resolve several candidates for one single-valued slot: returns the winner, marks the rest. */
+  const settle = <T extends Item>(group: T[], same: (a: T, b: T) => boolean): T | null => {
+    if (group.length === 1) return group[0];
+    const first = group[0];
+    if (group.every((g) => same(g, first))) {
+      // an exact duplicate (same day, same time, same value) is equivalence E13; otherwise the count of facts changes
+      for (const g of group.slice(1)) if ((g.cand as any).time !== (first.cand as any).time) g.report.notes.push({ path: "", reason: "duplicate" });
+      return first;
+    }
+    const times = group.map((g) => (g.cand as any).time as string);
+    if (sameDay === "latest" && times.every((t) => t)) {
+      const sorted = [...group].sort((a, b) => ((a.cand as any).time < (b.cand as any).time ? 1 : (a.cand as any).time > (b.cand as any).time ? -1 : 0));
+      const top = sorted[0];
+      if ((sorted[1].cand as any).time !== (top.cand as any).time) {
+        for (const g of sorted.slice(1)) if (!same(g, top)) { g.report.outcome = "excluded"; g.report.notes.push({ path: "", reason: "superseded" }); } else g.report.notes.push({ path: "", reason: "duplicate" });
+        return top;
+      }
+    }
+    for (const g of group) { g.report.outcome = "excluded"; g.report.notes.push({ path: "", reason: "conflict" }); }
+    return null;
+  };
+  const byKey = <T>(xs: Item[], k: (it: Item) => string) => {
+    const out = new Map<string, Item[]>();
+    for (const x of xs) { const kk = k(x); out.set(kk, [...(out.get(kk) ?? []), x]); }
+    return out;
+  };
+  const cv = (it: Item) => it.cand as any;
+
+  // dated facts: check the window
+  for (const it of live()) {
+    const c = it.cand!;
+    if (c.t === "window" || c.t === "condition") continue;
+    if (c.t === "procedure") { if (c.date > end) outside(it, c.date); continue; }
+    if (c.t === "interval" || c.t === "coverage") {
+      const s = c.start, e = c.end ?? end;
+      if (e < start || s > end) { outside(it, s); continue; }
+      if (s < start || e > end || (c.t === "interval" && c.end == null)) it.report.notes.push({ path: "Observation.effectivePeriod", reason: "period-clipped" });
+      if (c.t === "coverage") { if (s < start) c.start = start; if (e > end) c.end = end; }
+      continue;
+    }
+    if (c.date < start || c.date > end) outside(it, c.date);
+  }
+
+  // bleeding + flow
+  const bl = live().filter((it) => it.cand!.t === "bleeding" || it.cand!.t === "flow");
+  for (const [, group] of byKey(bl, (it) => cv(it).date)) {
+    const bs = group.filter((g) => g.cand!.t === "bleeding"), fs = group.filter((g) => g.cand!.t === "flow");
+    const b = bs.length ? settle(bs, (x, y) => cv(x).v === cv(y).v) : null;
+    const f = fs.length ? settle(fs, (x, y) => cv(x).v === cv(y).v) : null;
+    const d = dayOf(cv(group[0]).date);
+    let state: Bleeding | null = null;
+    if (b && !f) state = cv(b).v ? "bleeding" : "no-bleeding";
+    else if (f && !b) {
+      if (bs.length) { f.report.outcome = "excluded"; f.report.notes.push({ path: "", reason: "bleeding-conflict" }); continue; }
+      state = cv(f).v; f.report.notes.push({ path: "", reason: "layer0-added" });
+    } else if (b && f) {
+      const fv = cv(f).v, bv = cv(b).v;
+      if ((fv === "flow-none") === !bv) state = fv;
+      else { for (const g of [b, f]) { g.report.outcome = "excluded"; g.report.notes.push({ path: "", reason: "bleeding-conflict" }); } continue; }
+    }
+    if (state && BLEEDING.includes(state)) { m.bleeding[d] = state; for (const g of group) if (g.report.outcome !== "excluded") g.report.carried = `bleeding day ${d}`; }
+  }
+  // single-valued series
+  const ones = live().filter((it) => it.cand!.t === "one");
+  for (const [, group] of byKey(ones, (it) => `${cv(it).series} ${cv(it).date}`)) {
+    const w = settle(group, (x, y) => cv(x).v === cv(y).v);
+    if (w) (m as any)[cv(w).series][dayOf(cv(w).date)] = cv(w).v;
+  }
+  // symptoms
+  for (const [, group] of byKey(live().filter((it) => it.cand!.t === "set"), (it) => `${cv(it).date} ${cv(it).v}`)) {
+    const w = settle(group, () => true);
+    if (w) m.symptoms[dayOf(cv(w).date)].push(cv(w).v);
+  }
+  // medications
+  for (const [, group] of byKey(live().filter((it) => it.cand!.t === "med"), (it) => `${cv(it).date} ${cv(it).code}`)) {
+    const w = settle(group, (x, y) => cv(x).status === cv(y).status);
+    if (w) m.medications[dayOf(cv(w).date)].push({ code: cv(w).code, status: cv(w).status });
+  }
+  // BBT: one unit, a shared time when every reading has the same one
+  {
+    const all = live().filter((it) => it.cand!.t === "bbt");
+    const unit = majority(all.map((it) => cv(it).unit));
+    const kept: Item[] = [];
+    for (const it of all) {
+      const h = convertTemp(cv(it).v, cv(it).unit, unit!);
+      if (h == null) { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason: "unit", detail: `${cv(it).unit} reading among ${unit} readings` }); continue; }
+      cv(it).v = h; kept.push(it);
+    }
+    const winners: Item[] = [];
+    for (const [, group] of byKey(kept, (it) => cv(it).date)) { const w = settle(group, (x, y) => cv(x).v === cv(y).v); if (w) winners.push(w); }
+    if (winners.length) {
+      const t0 = cv(winners[0]);
+      const shared = t0.hhmm && t0.offset && OFFSET_RE.test(t0.offset) && t0.offset !== "-00:00" && winners.every((w) => cv(w).hhmm === t0.hhmm && cv(w).offset === t0.offset);
+      m.bbt = { unit: unit as any, time: shared ? t0.hhmm : null, offset: shared ? t0.offset : null, values: Array(days).fill(null) };
+      for (const w of winners) m.bbt.values![dayOf(cv(w).date)] = cv(w).v;
+      for (const it of kept) if (!shared && cv(it).time) it.report.notes.push({ path: "Observation.effectiveDateTime", reason: "time-dropped", detail: cv(it).time });
+      for (const it of kept) if (shared && !cv(it).time.startsWith(`${t0.hhmm}:00`)) it.report.notes.push({ path: "Observation.effectiveDateTime", reason: "time-dropped", detail: "seconds" });
+    }
+  }
+  // skin temperature: one kind and unit per card
+  {
+    const all = live().filter((it) => it.cand!.t === "skinTemp");
+    const kind = majority(all.map((it) => cv(it).kind));
+    const unit = majority(all.filter((it) => cv(it).kind === kind).map((it) => cv(it).unit));
+    const kept: Item[] = [];
+    for (const it of all) {
+      if (cv(it).kind !== kind) { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason: "conflict", detail: "the card holds one kind of skin temperature" }); continue; }
+      const h = cv(it).unit === unit ? cv(it).v : kind === "deviation" ? null : convertTemp(cv(it).v, cv(it).unit, unit!);
+      if (h == null) { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason: "unit" }); continue; }
+      cv(it).v = h; kept.push(it);
+    }
+    if (kept.length) {
+      m.skinTemp = { kind: kind as any, unit: unit as any, values: Array(days).fill(null) };
+      for (const [, group] of byKey(kept, (it) => cv(it).date)) { const w = settle(group, (x, y) => cv(x).v === cv(y).v); if (w) m.skinTemp.values![dayOf(cv(w).date)] = cv(w).v; }
+    }
+  }
+  // answers
+  for (const [, group] of byKey(live().filter((it) => it.cand!.t === "answer"), (it) => `${cv(it).question} ${cv(it).date}`)) {
+    const w = settle(group, (x, y) => cv(x).v === cv(y).v);
+    if (w) m.answers!.push({ question: cv(w).question, day: dayOf(cv(w).date), value: cv(w).v });
+  }
+  // intervals: clip to the window, merge same state that overlaps or touches
+  {
+    const all = live().filter((it) => it.cand!.t === "interval");
+    for (const [, group] of byKey(all, (it) => `${cv(it).code} ${cv(it).value}`)) {
+      // overlapping periods are merged (the model allows no overlap); touching ones only when one side is a single-day fact,
+      // so consecutive daily facts become one interval while Periods given as such are kept as given
+      const spans = group.map((it) => ({ s: Math.max(0, dayOf(cv(it).start)), e: Math.min(days - 1, dayOf(cv(it).end ?? end)), day: cv(it).day as boolean })).sort((a, b) => a.s - b.s || a.e - b.e);
+      const merged: { s: number; e: number; day: boolean }[] = [];
+      for (const x of spans) {
+        const last = merged[merged.length - 1];
+        if (last && (x.s <= last.e || (x.s === last.e + 1 && (x.day || last.day)))) { last.e = Math.max(last.e, x.e); last.day = last.day || x.day; }
+        else merged.push({ ...x });
+      }
+      for (const x of merged) m.intervals!.push({ code: cv(group[0]).code, value: cv(group[0]).value, start: x.s, end: x.e });
+    }
+    if (m.intervals!.length > LIMITS.maxIntervals) {
+      m.intervals = m.intervals!.slice(0, LIMITS.maxIntervals);
+      bundleNotes.push({ path: "", reason: "limit", detail: `intervals over ${LIMITS.maxIntervals}` });
+    }
+  }
+  // coverage statements: one status per series and day
+  {
+    const all = live().filter((it) => it.cand!.t === "coverage");
+    const seriesOf = (s: string) => (COVERAGE_SERIES as readonly string[]).find((x) => coverageSeriesKey(x) === s) ?? s;
+    for (const [, group] of byKey(all, (it) => seriesOf(cv(it).series))) {
+      const sorted = [...group].sort((a, b) => (cv(a).start < cv(b).start ? -1 : 1));
+      const kept: Item[] = [];
+      for (const it of sorted) {
+        const clash = kept.find((k) => cv(k).start <= cv(it).end && cv(it).start <= cv(k).end);
+        if (clash && cv(clash).status === cv(it).status) { if (cv(it).end > cv(clash).end) cv(clash).end = cv(it).end; it.report.notes.push({ path: "", reason: "duplicate" }); continue; }
+        if (clash) { for (const g of [clash, it]) { g.report.outcome = "excluded"; g.report.notes.push({ path: "", reason: "conflict" }); } kept.splice(kept.indexOf(clash), 1); continue; }
+        kept.push(it);
+      }
+      for (const it of kept) m.coverage!.push({ series: cv(it).series, start: dayOf(cv(it).start), end: dayOf(cv(it).end), status: cv(it).status });
+    }
+  }
+  // procedures
+  for (const [, group] of byKey(live().filter((it) => it.cand!.t === "procedure"), (it) => `${cv(it).code} ${cv(it).date}`)) {
+    const w = group[0];
+    const date: string = cv(w).date;
+    if (date.length < 10 && lastDayOf(date) >= start) { for (const g of group) { g.report.outcome = "excluded"; g.report.notes.push({ path: "", reason: "partial-date-in-window", detail: date }); } continue; }
+    m.procedures!.push({ code: cv(w).code, date });
+  }
+  // conditions
+  for (const [, group] of byKey(live().filter((it) => it.cand!.t === "condition"), (it) => cv(it).code)) {
+    const w = settle(group, (x, y) => cv(x).status === cv(y).status && cv(x).onset === cv(y).onset);
+    if (!w) continue;
+    let onset: string | null = cv(w).onset;
+    if (onset && (onset < "1900" || onset.slice(0, 10) > end)) { w.report.notes.push({ path: "Condition.onset", reason: "onset-dropped", detail: onset }); onset = null; }
+    m.conditions!.push({ code: cv(w).code, ...(cv(w).status ? { status: cv(w).status } : {}), ...(onset ? { onset } : {}) });
+  }
+  // custom series: one shape (the most common) and one unit per code
+  {
+    const all = live().filter((it) => it.cand!.t === "custom");
+    const series: CycleYear["custom"] = [];
+    for (const [code, group] of byKey(all, (it) => cv(it).code)) {
+      const shape = majority(group.map((it) => cv(it).shape)) as "boolean" | "coded" | "quantity";
+      const unit = shape === "quantity" ? majority(group.filter((it) => cv(it).shape === "quantity").map((it) => cv(it).unit)) : undefined;
+      const kept: Item[] = [];
+      for (const it of group) {
+        if (cv(it).shape !== shape) { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason: "value-type", detail: `${cv(it).shape} among ${shape} facts of ${code}` }); continue; }
+        if (shape === "quantity" && cv(it).unit !== unit) {
+          const v = convertExact(cv(it).v, cv(it).unit, unit!);
+          if (v == null) { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason: "unit", detail: `${cv(it).unit} among ${unit} facts of ${code}` }); continue; }
+          cv(it).v = v;
+        }
+        kept.push(it);
+      }
+      if (!kept.length) continue;
+      if (shape === "coded") {
+        const values: ConceptKey[][] = Array.from({ length: days }, () => []);
+        for (const [, g] of byKey(kept, (it) => `${cv(it).date} ${cv(it).v}`)) { const w = settle(g, () => true); if (w) values[dayOf(cv(w).date)].push(cv(w).v); }
+        for (let d = 0; d < days; d++) if (values[d].length > LIMITS.maxPerDaySet) values[d] = values[d].slice(0, LIMITS.maxPerDaySet);
+        series.push({ code, shape, values });
+      } else if (shape === "boolean") {
+        const values: (boolean | null)[] = Array(days).fill(null);
+        for (const [, g] of byKey(kept, (it) => cv(it).date)) { const w = settle(g, (x, y) => cv(x).v === cv(y).v); if (w) values[dayOf(cv(w).date)] = cv(w).v; }
+        series.push({ code, shape, values });
+      } else {
+        const okv: Item[] = [];
+        for (const it of kept) {
+          const k = decimals(cv(it).v);
+          if (k > LIMITS.quantityMaxScale) { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason: "precision", detail: String(cv(it).v) }); continue; }
+          okv.push(it);
+        }
+        const scale = Math.max(0, ...okv.map((it) => decimals(cv(it).v)));
+        const values: (number | null)[] = Array(days).fill(null);
+        for (const [, g] of byKey(okv, (it) => cv(it).date)) {
+          const w = settle(g, (x, y) => cv(x).v === cv(y).v);
+          if (!w) continue;
+          const v = Math.round(cv(w).v * 10 ** scale);
+          if (Math.abs(v) > LIMITS.quantityMaxAbs) { w.report.outcome = "excluded"; w.report.notes.push({ path: "", reason: "out-of-range" }); continue; }
+          values[dayOf(cv(w).date)] = v;
+        }
+        series.push({ code, shape, unit: unit!, scale, values });
+      }
+    }
+    // at most 32 series: keep those with the most facts
+    const facts = (s: any) => (s.shape === "coded" ? s.values.flat().length : s.values.filter((v: any) => v != null).length);
+    series.sort((a, b) => facts(b) - facts(a));
+    for (const s of series.slice(LIMITS.maxCustomSeries)) for (const it of all) if (cv(it)?.code === s.code) { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason: "limit", detail: "over 32 custom series" }); }
+    m.custom = series.slice(0, LIMITS.maxCustomSeries);
+  }
+
+  /* ---- person and source ---- */
+  if (personRes && personRes.report.outcome !== "excluded") {
+    const r = personRes.res.r, notes = personRes.report.notes;
+    const names: Json[] = Array.isArray(r.name) ? r.name : [];
+    const rank = (n: Json) => (n.use === "official" ? 0 : n.use === "usual" ? 1 : n.use == null ? 2 : ["old", "temp", "anonymous", "maiden"].includes(n.use) ? 9 : 3);
+    const usable = names.filter((n) => rank(n) < 9 && (typeof n.family === "string" || Array.isArray(n.given))).sort((a, b) => rank(a) - rank(b));
+    const n = usable[0];
+    const p: any = {};
+    if (n) {
+      const okName = (s: unknown) => typeof s === "string" && !labelProblem(s) && [...s].length <= LIMITS.patientNameMaxChars;
+      if (okName(n.family)) p.family = n.family;
+      const given = (Array.isArray(n.given) ? n.given : []).filter(okName);
+      if (given.length) p.given = given.slice(0, LIMITS.patientGivenMax);
+      const lost = (n.family != null && !p.family) || (n.given ?? []).length !== (p.given ?? []).length || Object.keys(n).some((k) => !["family", "given", "use"].includes(k)) || names.length > 1;
+      if (lost) notes.push({ path: "Patient.name", reason: "name-reduced" });
+      else if (n.use != null) notes.push({ path: "Patient.name.use", reason: "element-dropped", detail: n.use });
+    } else if (names.length) notes.push({ path: "Patient.name", reason: "name-reduced", detail: "no usable name" });
+    if (r.birthDate != null) {
+      if (isPartialDate(r.birthDate) && r.birthDate >= "1900" && r.birthDate <= start) p.birthDate = r.birthDate;
+      else notes.push({ path: "Patient.birthDate", reason: "birthdate-dropped", detail: String(r.birthDate) });
+    }
+    if (Object.keys(p).length) m.patient = p;
+    personRes.report.carried = "patient";
+  } else if (person && !personRes) bundleNotes.push({ path: "", reason: "element-dropped", detail: `subject ${person.slice(4)} is not in the Bundle; the card's Patient carries no identity` });
+  if (sourceDevice && sourceDevice.report.outcome !== "excluded") {
+    const r = sourceDevice.res.r;
+    const name = deviceName(r);
+    const v = Array.isArray(r.version) ? r.version[0]?.value : undefined;
+    m.source = { name: name.name, ...(typeof v === "string" && !labelProblem(v) && [...v].length <= 32 ? { version: v } : {}) };
+    sourceDevice.report.carried = "source";
+  }
+
+  /* ---- labels ---- */
+  {
+    const votes = new Map<ConceptKey, Map<string, number>>();
+    for (const it of items) if (it.report.outcome !== "excluded") for (const [k, d] of it.labels) {
+      const v = votes.get(k) ?? new Map(); v.set(d, (v.get(d) ?? 0) + 1); votes.set(k, v);
+    }
+    const labels: Record<string, string> = {};
+    for (const [k, v] of votes) {
+      const sorted = [...v.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+      labels[k] = sorted[0][0];
+      if (sorted.length > 1) for (const it of items) if (it.labels.some(([kk, d]) => kk === k && d !== sorted[0][0])) it.report.notes.push({ path: "", reason: "label-conflict", detail: k });
+    }
+    m.labels = labels;
+  }
+
+  /* ---- outcome per resource ---- */
+  for (const it of items) {
+    if (it.report.outcome === "excluded") continue;
+    if (!it.report.carried) { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason: "no-place", detail: "contributed nothing" }); continue; }
+    it.report.outcome = it.report.notes.length ? "changed" : "exact";
+  }
+
+  const report = summarize(items, bundleNotes, blocked, window);
+  if (blocked.length) return { ok: false, model: null, report, refusal: `${blocked.length} item(s) would change meaning if left out; allow their groups to proceed: ${[...new Set(blocked.map((b) => REASONS[b.reason].group))].join(", ")}` };
+  const errs = errors(m);
+  if (errs.length) return { ok: false, model: null, report, refusal: `internal: the lifted model is invalid: ${errs.slice(0, 3).map((e) => `${e.path}: ${e.message}`).join("; ")}` };
+  const model = normalize(m);
+  if (opt.strict && (report.counts.changed || report.counts.excluded || bundleNotes.length)) {
+    return { ok: false, model: null, report, refusal: `strict: ${report.counts.changed} resource(s) changed, ${report.counts.excluded} left out, ${bundleNotes.length} Bundle-level change(s)` };
+  }
+  return { ok: true, model, report };
+}
+
+/* ------------------------------------------------------------------ */
+/* helpers                                                             */
+/* ------------------------------------------------------------------ */
+
+function metaNotes(meta: Json, path: string, notes: Note[]) {
+  for (const k of Object.keys(meta ?? {})) if (!META_IGNORED.has(k)) notes.push({ path: `${path}.${k}`, reason: "element-dropped" });
+}
+
+/** Visits every object key in a resource (not into contained resources). */
+function walk(v: Json, path: string, f: (path: string, key: string) => void, top = false) {
+  if (Array.isArray(v)) { v.forEach((x) => walk(x, path, f)); return; }
+  if (!v || typeof v !== "object") return;
+  for (const k of Object.keys(v)) {
+    if (top && k === "contained") continue;
+    if (k === "extension" || k === "modifierExtension") { f(`${path}.${k}`, k); continue; }
+    walk(v[k], `${path}.${k}`, f);
+  }
+}
+
+function majority<T>(xs: T[]): T | undefined {
+  const c = new Map<T, number>();
+  for (const x of xs) c.set(x, (c.get(x) ?? 0) + 1);
+  return [...c.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+}
+
+function summarize(items: Item[], bundle: Note[], blocked: (Note & { at: string })[], window: LiftReport["window"]): LiftReport {
+  const counts = { exact: 0, changed: 0, excluded: 0 };
+  const byReason: Record<string, number> = {};
+  for (const it of items) {
+    counts[it.report.outcome]++;
+    for (const r of new Set(it.report.notes.map((n) => n.reason))) byReason[r] = (byReason[r] ?? 0) + 1;
+  }
+  for (const n of bundle) byReason[n.reason] = (byReason[n.reason] ?? 0) + 1;
+  return { resources: items.map((it) => it.report), bundle, blocked, window, counts, byReason };
+}
+
+function refuse(why: string, bundle: Note[], items: Item[] = [], blocked: (Note & { at: string })[] = [], window: LiftReport["window"] = null): LiftResult {
+  return { ok: false, model: null, report: summarize(items, bundle, blocked, window), refusal: why };
+}
+
+/** A readable report: counts, the window, and each reason with how many resources it touched and a few examples. */
+export function formatReport(res: LiftResult, examples = 3): string {
+  const r = res.report, out: string[] = [];
+  out.push(`lift: ${res.ok ? "ok" : `REFUSED: ${res.refusal}`}`);
+  if (r.window) out.push(`window: ${r.window.start}, ${r.window.days} days (from ${r.window.from})`);
+  out.push(`resources: ${r.counts.exact} exact, ${r.counts.changed} changed, ${r.counts.excluded} left out`);
+  if (r.bundle.length) out.push(`Bundle-level: ${r.bundle.map((n) => `${n.path || "(bundle)"} ${n.reason}${n.detail ? ` (${n.detail})` : ""}`).join("; ")}`);
+  if (r.blocked.length) {
+    out.push("blocking (would change meaning if left out):");
+    for (const b of r.blocked.slice(0, 10)) out.push(`  entry ${b.at} ${b.path}: ${b.reason}${b.detail ? ` (${b.detail})` : ""} [allow: ${REASONS[b.reason].group}]`);
+    if (r.blocked.length > 10) out.push(`  … ${r.blocked.length - 10} more`);
+  }
+  const reasons = Object.entries(r.byReason).sort((a, b) => b[1] - a[1]);
+  if (reasons.length) out.push("reasons (resources touched):");
+  for (const [reason, n] of reasons) {
+    const ex = r.resources.filter((x) => x.notes.some((nn) => nn.reason === reason)).slice(0, examples)
+      .map((x) => { const nn = x.notes.find((y) => y.reason === reason)!; return `${x.resourceType}#${x.at}${nn.path ? ` ${nn.path}` : ""}${nn.detail ? ` (${nn.detail})` : ""}`; });
+    out.push(`  ${String(n).padStart(5)}  ${reason}: ${REASONS[reason]?.text ?? ""}${ex.length ? `\n         e.g. ${ex.join("; ")}` : ""}`);
+  }
+  return out.join("\n");
+}
