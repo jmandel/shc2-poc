@@ -1,0 +1,20 @@
+[workspace]
+resolver = "2"
+members = ["core", "codec", "tools"]
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+lto = true
+codegen-units = 1
+debug = false
+overflow-checks = false
+
+[profile.dev]
+panic = "abort"
+overflow-checks = false
+
+# The tools module (trace, sensitivity) is not size-critical for speed but must
+# stay under the 256 KiB module limit.
+[profile.release.package.cycle_year_tools]
+opt-level = "z"

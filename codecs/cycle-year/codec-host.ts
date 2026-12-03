@@ -1,0 +1,51 @@
+/**
+ * codec-host.ts — runs cycle-year.wasm / cycle-year-tools.wasm the way CODEC-ABI.md
+ * describes: a fresh instance per call, no imports, input through shc_alloc, a
+ * 12-byte result record. Used by the tests and sizes.ts.
+ */
+export const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 } as const;
+export const MODULE = new URL("./cycle-year.wasm", import.meta.url);
+export const TOOLS = new URL("./cycle-year-tools.wasm", import.meta.url);
+export const MAX_MEMORY = 16 * 1024 * 1024;
+
+export interface Result { status: number; bytes: Uint8Array; text: string; memoryBytes: number; ms: number }
+
+export async function load(url: URL = MODULE): Promise<WebAssembly.Module> {
+  const bytes = new Uint8Array(await Bun.file(url).arrayBuffer());
+  const mod = new WebAssembly.Module(bytes);
+  if (WebAssembly.Module.imports(mod).length) throw new Error("codec declares imports");
+  return mod;
+}
+
+/** Calls `fn(ptr, len, ...extra)` on a fresh instance with `input` in its memory. */
+export function call(mod: WebAssembly.Module, fn: string, input: Uint8Array, extra: number[] = []): Result {
+  const inst = new WebAssembly.Instance(mod, {});
+  const ex = inst.exports as any;
+  const t0 = performance.now();
+  const ptr = ex.shc_alloc(input.length) >>> 0;
+  if (ptr === 0) throw new Error("shc_alloc failed");
+  new Uint8Array(ex.memory.buffer, ptr, input.length).set(input);
+  const rec = ex[fn](ptr, input.length, ...extra) >>> 0;
+  const ms = performance.now() - t0;
+  const mem: ArrayBuffer = ex.memory.buffer;
+  if (rec === 0 || rec + 12 > mem.byteLength) throw new Error("bad result record");
+  const dv = new DataView(mem);
+  const status = dv.getInt32(rec, true), outPtr = dv.getUint32(rec + 4, true), outLen = dv.getUint32(rec + 8, true);
+  if (outPtr + outLen > mem.byteLength) throw new Error("output out of bounds");
+  if (outLen > 4 * 1024 * 1024) throw new Error("output over 4 MiB");
+  const bytes = new Uint8Array(mem, outPtr, outLen).slice();
+  const binary = status === 0 && ["shc_encode", "cy_encode_p", "cy_encode_mode"].includes(fn);
+  const text = binary ? "" : new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  return { status, bytes, text, memoryBytes: mem.byteLength, ms };
+}
+
+const enc = new TextEncoder();
+export const encodeModel = (mod: WebAssembly.Module, modelJson: string) => call(mod, "shc_encode", enc.encode(modelJson));
+export const decodeCard = (mod: WebAssembly.Module, card: Uint8Array) => call(mod, "shc_decode", card);
+export const traceCard = (tools: WebAssembly.Module, card: Uint8Array) => call(tools, "cy_trace", card);
+/** Sensitivity runs: model constants in Params order, -1 = default. */
+export const PARAM_NAMES = ["alpha", "limit", "pmin", "gap", "pred", "ema", "decay", "phases", "scan"] as const;
+export type ParamSet = Partial<Record<(typeof PARAM_NAMES)[number], number>>;
+const pv = (p: ParamSet) => PARAM_NAMES.map((k) => p[k] ?? -1);
+export const encodeWith = (tools: WebAssembly.Module, modelJson: string, p: ParamSet) => call(tools, "cy_encode_p", enc.encode(modelJson), pv(p));
+export const decodeWith = (tools: WebAssembly.Module, card: Uint8Array, p: ParamSet) => call(tools, "cy_decode_p", card, pv(p));

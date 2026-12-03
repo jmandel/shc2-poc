@@ -69,6 +69,29 @@ Numbers under "QR" are QR versions; Version 4 is 33 modules a side, and Health C
 
 The custom format is 22 to 35 times smaller than DEFLATE on the same Bundle. It gets there by predicting each period from the previous cycle and each day's flow from the same day of the previous period, and coding only the differences.
 
+## The cycle-year codec, measured
+
+The second codec is purpose-built for the richer model in `codecs/cycle-year/`: bleeding and flow, pain, symptoms, basal temperature, fertility signs, wellbeing series, pill log, medications, context, custom series, and an optional name and birth date. It is written in Rust with no dependencies, uses an adaptive range coder whose predictions depend on position in the cycle, and ships its encoder and decoder in one 224 KB module.
+
+| Synthetic persona | FHIR Bundle | DEFLATE of the Bundle | Card | QR version at L / M |
+|---|---|---|---|---|
+| bleeding only | 18,785 bytes | 786 | 32 bytes | 3 / 3 |
+| combined pill with pill log | 212 KB | 6,459 | 232 | 10 / 11 |
+| irregular, PCOS-like | 162 KB | 5,518 | 271 | 11 / 12 |
+| copper IUD, named patient | 248 KB | 7,366 | 289 | 11 / 13 |
+| perimenopause | 487 KB | 14,433 | 687 | 18 / 21 |
+| power tracker, everything daily | 1.06 MB | 31,128 | 1,127 | 24 / 28 |
+| app with its own vocabulary | 850 KB | 26,557 | 1,624 | 30 / 34 |
+| wellness diary, mostly custom series | 763 KB | 27,506 | 1,870 | 32 / 36 |
+
+- The first three constants were tuned on three personas; the other five were held out. Held-out cards came to 82% of an independent per-category entropy estimate, tuned ones to 91%. One held-out persona (perimenopause) is 2% over its estimate.
+- Removing the cycle-phase modelling costs about 7%. Most of a heavy tracker's bytes are day-to-day variation in numeric series, which no model removes.
+- A card is never larger than a plain fixed-width coding of the same model. On random models with no cycle structure the median card is 67% of that plain coding.
+- To keep every decode within the instruction budget, the format caps the coding work per card. All personas are far inside it; 36 of 3,000 random test models, and deliberately maximal ones, are refused by the encoder.
+- 141 tests pass, including 35,000 fuzzed decoder inputs with no trap, agreement between Bun's and Node's engines, and byte-exact agreement with the reference Bundles.
+
+Not yet done: a physical-phone scan, real tracking data, and a clinical review of the model.
+
 ## Signatures: out of scope, on purpose
 
 - The experiment stays unsigned. That fits its best use, data the patient reports, and keeps it free of the algorithm decisions still open in the vNext draft.

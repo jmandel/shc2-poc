@@ -1,0 +1,11 @@
+[package]
+name = "cycle_year_core"
+version = "0.1.0"
+edition = "2021"
+description = "cycle-year codec: wire format, encoder, decoder, Bundle renderer (no_std, no unsafe)"
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+default = []

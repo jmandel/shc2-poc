@@ -105,3 +105,6 @@ details[open] > summary { margin-bottom: 0.3rem; }
 .daypanel dt { color: var(--muted); }
 .daypanel dd { margin: 0; }
 @media (max-width: 30em) { .daypanel dl { grid-template-columns: minmax(0, 1fr); } .daypanel dd { margin-bottom: 0.25rem; } }
+
+.cardqr .qr svg { display: block; width: min(100%, 24rem); height: auto; background: #fff; }
+.cardqr { overflow-wrap: anywhere; }

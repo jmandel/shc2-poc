@@ -7,9 +7,26 @@
  *      toBundle), embedded gzip-compressed in app.js: no network request.
  *  (b) a Bundle dropped or pasted as JSON (the page calls loadBundle with
  *      { kind: "json" }).
- *  (c) #shc2:/<digits>  NOT IMPLEMENTED: decode with the WebAssembly codec.
+ *  (c) #shc2:/<digits>  a dense card: digits to bytes, find the codec named by the card among the
+ *      registered codecs shipped with this page, run it in WebAssembly, and use the Bundle it returns.
  */
 import { SAMPLES } from "./generated/samples.ts";
+import { CODECS } from "./generated/codecs.ts";
+import { digitsToBytes } from "../../src/transport.ts";
+import { parse } from "../../src/card.ts";
+import { runCodec } from "../../src/host.ts";
+
+/** What is known about the card most recently decoded, for the page to state. */
+export interface CardInfo { cardBytes: number; digits: number; codecId: number; codecName: string; bundleBytes: number; milliseconds: number }
+export let lastCard: CardInfo | null = null;
+
+export const SAMPLE_CARDS = new Map(SAMPLES.map((s) => [s.name, { digits: s.card, cardBytes: s.cardBytes, bundleBytes: s.bytes }]));
+
+async function gunzipBytes(b64: string): Promise<Uint8Array> {
+  const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
 
 export type Source =
   | { kind: "sample"; name: string }
@@ -22,6 +39,7 @@ export const SAMPLE_LIST: { name: string; title: string }[] = SAMPLES.map(({ nam
 /** Read the source named by the URL fragment (or query string). */
 export function sourceFromLocation(loc: { hash: string; search: string } = location): Source {
   const frag = decodeURIComponent(loc.hash.replace(/^#/, ""));
+  lastCard = null;
   if (frag.startsWith("shc2:/")) return { kind: "shc2", digits: frag.slice("shc2:/".length) };
   const params = new URLSearchParams(frag.includes("=") ? frag : loc.search);
   const name = params.get("sample");
@@ -50,11 +68,17 @@ export async function loadBundle(source: Source = sourceFromLocation(location)):
       if (b?.resourceType !== "Bundle") throw new Error(`Expected a FHIR Bundle; got resourceType "${b?.resourceType ?? "none"}".`);
       return b;
     }
-    case "shc2":
-      // (c) TODO: decode a dense card. Digits -> bytes (src/transport.ts digitsToBytes), parse the card
-      // (src/card.ts) to find the codec, run the registered WebAssembly codec (src/host.ts runCodec), and
-      // return its Bundle. Only this branch should need to change.
-      throw new Error("Decoding shc2:/ codes is not implemented in this viewer yet.");
+    case "shc2": {
+      let card;
+      try { card = parse(digitsToBytes(source.digits)); } catch (e) { throw new Error(`This is not a readable shc2:/ code: ${(e as Error).message}.`); }
+      if (!("id" in card.codec)) throw new Error("This card names its codec by hash. This viewer only runs the registered codecs it ships with.");
+      const id = card.codec.id;
+      const codec = CODECS.find((c) => c.id === id);
+      if (!codec) throw new Error(`This card needs codec ${id}, which this viewer does not have.`);
+      const run = await runCodec(await gunzipBytes(codec.gz), card.input);
+      lastCard = { cardBytes: card.input.length + 1, digits: source.digits.length, codecId: codec.id, codecName: codec.name, bundleBytes: run.outputBytes, milliseconds: run.milliseconds };
+      return run.bundle;
+    }
     case "none":
       throw new NoSource("No Bundle given.");
   }

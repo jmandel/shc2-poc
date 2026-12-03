@@ -8,6 +8,14 @@
       "format": "codecs/menstrual-history/FORMAT.md",
       "summary": "Up to 512 days of menstrual tracking: bleeding days with flow, spotting, eight symptoms with severity, untracked spans.",
       "canonical": true
+    },
+    {
+      "id": 2,
+      "name": "cycle-year",
+      "module": "codecs/cycle-year/cycle-year.wasm",
+      "format": "codecs/cycle-year/FORMAT.md",
+      "canonical": true,
+      "summary": "Up to 400 days of menstrual-cycle tracking: bleeding and flow, pain, symptoms, basal temperature, fertility signs, wellbeing series, pill log, medications, context intervals and procedures, custom series, optional name and birth date."
     }
   ]
 }

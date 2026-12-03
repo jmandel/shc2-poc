@@ -54,6 +54,12 @@ export function toQr(bytes: Uint8Array, options: { ecLevel?: "L" | "M" | "Q" | "
   return encodeQr(segments, { ecLevel: options.ecLevel ?? "L", maxVersion: options.maxVersion ?? 22 });
 }
 
+/** One QR symbol whose text is a web link to the default viewer, with the card in the fragment. */
+export function toViewerQr(bytes: Uint8Array, options: { ecLevel?: "L" | "M" | "Q" | "H"; maxVersion?: number; viewer?: string } = {}): QrCode {
+  const segments: QrSegment[] = [{ mode: "byte", data: (options.viewer ?? VIEWER) + SCHEME }, { mode: "numeric", data: bytesToDigits(bytes) }];
+  return encodeQr(segments, { ecLevel: options.ecLevel ?? "L", maxVersion: options.maxVersion ?? 40 });
+}
+
 // --- Other carriers, implemented only so their cost can be measured against the same payload ---
 
 /** Health Cards 1.x: base64url, then two digits per character. */
