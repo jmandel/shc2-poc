@@ -1,9 +1,11 @@
-// The "Input model" page, written at build time from the model's own published files:
-//   codecs/cycle-year/model.d.ts           the normative definition (TypeScript types and their comments)
-//   codecs/cycle-year/model.schema.json    JSON Schema 2020-12, derived from the types
-//   codecs/cycle-year/examples/            a teaching example and one model per persona
-// The field reference is generated from the schema's titles, descriptions, enumerations and bounds,
-// and the rules a schema cannot express from its description, so the page cannot drift from them.
+// The "Input model" page (codecs/cycle-year/input-model/), generated at build time from:
+//   codecs/cycle-year/model.d.ts           the normative TypeScript definition
+//   codecs/cycle-year/model.schema.json    derived JSON Schema 2020-12
+//   codecs/cycle-year/examples/            sample models and teaching example
+//
+// Structured as clear, mobile-first reference documentation: leads with an inventory diagram
+// of what a CycleYear object carries, groups fields by clinical role, keeps types human-readable,
+// and tucks large code lists and raw TypeScript inside clean disclosures.
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -19,12 +21,12 @@ export const MODEL_FILES = {
   teaching: join(dir, "examples/minimal-teaching.model.json"),
   teachingNotes: join(dir, "examples/minimal-teaching.model.md"),
 };
-export const modelFilesPresent = () => existsSync(MODEL_FILES.types) && existsSync(MODEL_FILES.schema) && existsSync(MODEL_FILES.teaching);
+export const modelFilesPresent = () =>
+  existsSync(MODEL_FILES.types) && existsSync(MODEL_FILES.schema) && existsSync(MODEL_FILES.teaching);
 
-/* ---------------- TypeScript, coloured at build time ---------------- */
+/* ---------------- TypeScript syntax highlighting ---------------- */
 
 const KEYWORDS = /\b(export|interface|type|readonly|extends|null|string|number|boolean)\b/g;
-/** Comments, strings and keywords marked up; everything else plain. No client-side highlighter. */
 export function highlightTs(src: string): string {
   const out: string[] = [];
   const re = /(\/\*[\s\S]*?\*\/|\/\/[^\n]*)|("(?:[^"\\\n]|\\.)*")/g;
@@ -38,110 +40,197 @@ export function highlightTs(src: string): string {
   return out.join("");
 }
 
-/* ---------------- the field reference, from the schema ---------------- */
+/* ---------------- schema helpers ---------------- */
 
 type Node = Record<string, any>;
 const defName = (ref: string) => ref.replace(/^#\/\$defs\//, "");
 const defLink = (name: string) => `<a href="#def-${esc(name)}"><code>${esc(name)}</code></a>`;
 const inline = (s: string) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>");
 
-/** A short description of a schema node's type, with links to its definitions. */
+/** Human-friendly display of a schema property type (never dumps giant enum lists inline). */
 function typeOf(n: Node | undefined): string {
   if (!n) return "any";
   if (n.$ref) return defLink(defName(n.$ref));
   if (n.const !== undefined) return `<code>${esc(JSON.stringify(n.const))}</code>`;
-  if (n.enum) return n.enum.map((v: unknown) => `<code>${esc(JSON.stringify(v))}</code>`).join(", ");
-  if (n.allOf) {
-    const pos = (n.allOf as Node[]).filter((x) => !x.not).map(typeOf);
-    const neg = (n.allOf as Node[]).filter((x) => x.not).map((x) => typeOf(x.not));
-    return `${pos.join(" and ") || "any"}${neg.length ? `, not ${neg.join(" or ")}` : ""}`;
+  if (n.enum) {
+    if (n.enum.length <= 4) return n.enum.map((v: unknown) => `<code>${esc(JSON.stringify(v))}</code>`).join(" · ");
+    return `${n.enum.length} allowed values`;
   }
-  for (const k of ["anyOf", "oneOf"]) if (n[k]) {
-    const parts = (n[k] as Node[]).map((x) => (x.type === "null" ? "null" : typeOf(x)));
-    if (n.type === "string" && (n[k] as Node[]).every((x) => x.const !== undefined)) return "one of the values below";
-    return parts.join(" or ");
+  if (n.allOf) {
+    const pos = (n.allOf as Node[])
+      .filter((x) => !x.not && (x.$ref || x.type || x.anyOf || x.oneOf || x.enum || x.const !== undefined))
+      .map(typeOf);
+    const neg = (n.allOf as Node[]).filter((x) => x.not).map((x) => typeOf(x.not));
+    return `${pos.join(" and ") || "any"}${neg.length ? ` (excluding ${neg.join(", ")})` : ""}`;
+  }
+  for (const k of ["anyOf", "oneOf"]) {
+    if (n[k]) {
+      const alts = (n[k] as Node[]).filter((x) => x.type !== "null");
+      if (alts.length && alts.every((x) => x.const !== undefined)) return `${alts.length} defined values`;
+      // Detect per-day Entry wrapper: one branch is plain T, the other is array of {value: T, time?}
+      const entryArr = alts.find((x) => x.type === "array" && x.items?.properties?.value);
+      const plain = alts.find((x) => x !== entryArr);
+      if (entryArr && plain) return `${typeOf(plain)} <span class="m-sub">(or timed entries)</span>`;
+      return alts.map(typeOf).join(" or ");
+    }
   }
   const types: string[] = Array.isArray(n.type) ? n.type : n.type ? [n.type] : [];
   const nonNull = types.filter((t) => t !== "null");
   let t = nonNull.join(" or ") || "any";
   if (nonNull.includes("array")) {
     const it = n.items as Node | undefined;
-    const alts = (it?.anyOf ?? it?.oneOf) as Node[] | undefined;
-    const nullable = alts?.some((x) => x.type === "null");
-    const inner = nullable ? alts!.filter((x) => x.type !== "null").map(typeOf).join(" or ") : typeOf(it);
-    t = `array of ${inner}${nullable ? " (null: not recorded that day)" : ""}`;
+    // Per-day array (has maxItems 400 or nullable day slots)
+    const dayAlts = (it?.anyOf ?? it?.oneOf) as Node[] | undefined;
+    const nullableDay = dayAlts?.some((x) => x.type === "null");
+    if (nullableDay && dayAlts) {
+      const nonNullAlts = dayAlts.filter((x) => x.type !== "null");
+      const entryArr = nonNullAlts.find((x) => x.type === "array" && x.items?.properties?.value);
+      const plain = nonNullAlts.find((x) => x !== entryArr);
+      // Component reading: array of nullable component values (plain reading or [{value: reading, time?}])
+      if (nonNullAlts.some((x) => x.type === "array" && x.items?.anyOf?.some((y: Node) => y.type === "null"))) {
+        return `Per-day reading <span class="m-sub">(one value or null per component)</span>`;
+      }
+      if (entryArr && plain) return `Per-day ${typeOf(plain)}`;
+      // DaySet: array of items or entry objects
+      if (nonNullAlts.length === 1 && nonNullAlts[0]?.type === "array") {
+        const setItem = nonNullAlts[0].items;
+        const setAlts = (setItem?.anyOf ?? setItem?.oneOf) as Node[] | undefined;
+        const setPlain = setAlts?.find((x) => !x.properties?.value);
+        return `Per-day list of ${typeOf(setPlain ?? setItem)}`;
+      }
+      return `Per-day ${nonNullAlts.map(typeOf).join(" or ")}`;
+    }
+    if (it?.$ref) return `Array of ${defLink(defName(it.$ref))}`;
+    if (it?.anyOf || it?.oneOf) {
+      const alts = ((it.anyOf ?? it.oneOf) as Node[]).filter((x) => x.type !== "null");
+      return `Array of ${alts.map(typeOf).join(" | ")}`;
+    }
+    return `Array of ${typeOf(it)}`;
   }
-  if (nonNull.includes("object") && n.additionalProperties && typeof n.additionalProperties === "object") t = `object: concept key → ${typeOf(n.additionalProperties)}`;
-  return types.includes("null") ? `${t} or null` : t;
+  if (nonNull.includes("object") && n.additionalProperties && typeof n.additionalProperties === "object") {
+    return `Map: ${defLink("ConceptKey")} &rarr; ${typeOf(n.additionalProperties)}`;
+  }
+  return t;
 }
 
-/** Bounds a reader needs: ranges, sizes, patterns. */
 function boundsOf(n: Node): string {
   const b: string[] = [];
   if (n.minimum !== undefined || n.maximum !== undefined) b.push(`${n.minimum ?? "…"}–${n.maximum ?? "…"}`);
-  if (n.maxItems !== undefined) b.push(`at most ${n.maxItems} items`);
-  if (n.maxLength !== undefined) b.push(`at most ${n.maxLength} characters`);
-  if (n.items && (n.items.minimum !== undefined || n.items.maximum !== undefined)) b.push(`each ${n.items.minimum ?? "…"}–${n.items.maximum ?? "…"}`);
-  if (n.items?.maxItems !== undefined) b.push(`at most ${n.items.maxItems} a day`);
-  return b.join("; ");
+  if (n.maxLength !== undefined) b.push(`≤ ${n.maxLength} chars`);
+  if (n.maxItems !== undefined && n.maxItems !== 400) b.push(`≤ ${n.maxItems} items`);
+  // Look inside per-day nullable item for numeric bounds (e.g. pain 0-10, volume 0-500, sleep 0-1440)
+  const dayAlts = (n.items?.anyOf ?? n.items?.oneOf) as Node[] | undefined;
+  const numAlt = dayAlts?.find((x) => x.type === "integer" && (x.minimum !== undefined || x.maximum !== undefined));
+  if (numAlt) b.push(`${numAlt.minimum ?? "…"}–${numAlt.maximum ?? "…"} per day`);
+  return b.join(" · ");
 }
 
-function propertyTable(props: Record<string, Node>, required: string[], id?: string): string {
-  const rows = Object.entries(props).map(([k, n]) => `<tr><th scope="row"><code>${esc(k)}</code>${required.includes(k) ? ' <span class="req">required</span>' : ""}</th><td>${typeOf(n)}${boundsOf(n) ? `<span class="bounds">${esc(boundsOf(n))}</span>` : ""}</td><td>${inline(n.description ?? n.title ?? "")}</td></tr>`).join("");
-  return `<div class="tablewrap"${id ? ` id="${id}"` : ""}><table class="fields"><thead><tr><th>Field</th><th>Value</th><th>Meaning</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+/** Shorten full canonical concept keys into crisp readable labels for code-list tables. */
+function splitConceptKey(key: string): { system: string; code: string } {
+  if (/^\d+$/.test(key)) return { system: "SNOMED CT", code: key };
+  const i = key.indexOf("|");
+  if (i < 0) return { system: "Built-in", code: key };
+  const sys = key.slice(0, i);
+  const code = key.slice(i + 1);
+  if (sys === "http://loinc.org") return { system: "LOINC", code };
+  if (sys === "http://snomed.info/sct") return { system: "SNOMED CT", code };
+  if (sys === "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-year") return { system: "cycle-year", code };
+  if (sys === "http://unitsofmeasure.org") return { system: "UCUM", code };
+  return { system: sys.replace(/^https?:\/\//, ""), code };
 }
 
-function enumTable(n: Node): string {
-  const opts = (n.oneOf ?? n.anyOf ?? []) as Node[];
-  const rows = opts.filter((o) => o.const !== undefined).map((o) => `<tr><td><code>${esc(String(o.const))}</code></td><td>${inline(o.description ?? "")}${o.$comment ? ` <span class="bounds">${esc(String(o.$comment))}</span>` : ""}</td></tr>`).join("");
-  return `<div class="tablewrap"><table class="fields enum"><thead><tr><th>Value</th><th>Meaning</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+/* ---------------- field & table renderers ---------------- */
+
+function fieldCards(props: Record<string, Node>, keys: string[], required: string[]): string {
+  const rows = keys
+    .filter((k) => props[k])
+    .map((k) => {
+      const n = props[k]!;
+      const req = required.includes(k) ? `<span class="m-badge req">required</span>` : "";
+      const bounds = boundsOf(n);
+      return `<div class="m-field">
+  <div class="m-field-head">
+    <code class="m-field-name">${esc(k)}</code>${req}
+    <span class="m-field-type">${typeOf(n)}</span>
+    ${bounds ? `<span class="m-bounds">${esc(bounds)}</span>` : ""}
+  </div>
+  <p class="m-field-desc">${inline(n.description ?? n.title ?? "")}</p>
+</div>`;
+    })
+    .join("\n");
+  return `<div class="m-fields">${rows}</div>`;
 }
 
-export function fieldReference(schema: Node): { html: string; rules: string[]; notes: string } {
-  const defs = (schema.$defs ?? {}) as Record<string, Node>;
-  const objects = Object.entries(defs).filter(([, n]) => n.type === "object" && n.properties);
-  const enums = Object.entries(defs).filter(([, n]) => (n.oneOf ?? n.anyOf ?? []).length && (n.oneOf ?? n.anyOf).every((o: Node) => o.const !== undefined));
-  const others = Object.entries(defs).filter(([k]) => !objects.some(([o]) => o === k) && !enums.some(([e]) => e === k));
-  const html = `<h3 id="the-model-object">The model object</h3>
-<p class="prose">${inline(schema.description?.split("\n")[0] ?? "")}</p>
-${propertyTable(schema.properties, schema.required ?? [])}
-<h3 id="objects">Objects inside the model</h3>
-${objects.map(([k, n]) => `<h4 id="def-${esc(k)}"><code>${esc(k)}</code></h4><p class="prose">${inline(n.description ?? n.title ?? "")}</p>${propertyTable(n.properties, n.required ?? [])}`).join("\n")}
-<h3 id="values">Values and built-in tables</h3>
-${enums.map(([k, n]) => `<details class="enumdef" id="def-${esc(k)}"><summary><code>${esc(k)}</code>: ${esc(n.title ?? "")}</summary>${n.description && n.description !== n.title ? `<p class="prose">${inline(n.description)}</p>` : ""}${enumTable(n)}</details>`).join("\n")}
-<h3 id="shapes">Shared shapes</h3>
-<dl class="facts">${others.map(([k, n]) => `<div id="def-${esc(k)}"><dt><code>${esc(k)}</code></dt><dd>${inline(n.description ?? n.title ?? "")} <span class="bounds">${typeOf(n)}${boundsOf(n) ? `; ${esc(boundsOf(n))}` : ""}${n.pattern ? `; pattern <code>${esc(n.pattern)}</code>` : ""}</span></dd></div>`).join("")}</dl>`;
-  // The rules only validate() and the encoder check: the "- name: text" lines of the schema's description.
-  const desc = String(schema.description ?? "");
-  const rules = [...desc.matchAll(/^- ([a-z-]+): (.+)$/gm)].map((m) => `<b>${esc(m[1]!)}</b>: ${inline(m[2]!)}`);
-  const after = desc.split("\n").filter((l) => !l.startsWith("- ") && l.trim()).slice(2).join(" ");
-  return { html, rules, notes: inline(after) };
+function objectCard(name: string, n: Node): string {
+  const req = (n.required ?? []) as string[];
+  const props = (n.properties ?? {}) as Record<string, Node>;
+  const keys = Object.keys(props);
+  return `<article class="m-obj" id="def-${esc(name)}">
+  <header class="m-obj-head">
+    <h4><code>${esc(name)}</code></h4>
+    <span class="m-obj-count">${keys.length} ${keys.length === 1 ? "field" : "fields"}</span>
+  </header>
+  ${n.description ? `<p class="m-obj-desc">${inline(n.description)}</p>` : ""}
+  ${fieldCards(props, keys, req)}
+</article>`;
 }
 
-/** The conventions in model.d.ts's opening comment, as list items. */
-export function conventions(types: string): string[] {
-  const head = /\/\*\*([\s\S]*?)\*\//.exec(types)?.[1] ?? "";
-  const lines = head.split("\n").map((l) => l.replace(/^\s*\* ?/, ""));
-  const i = lines.findIndex((l) => /^Conventions/.test(l));
-  if (i < 0) return [];
-  const out: string[] = [];
-  for (const l of lines.slice(i + 1)) {
-    if (/^- /.test(l)) out.push(l.slice(2));
-    else if (/^\s{2,}\S/.test(l) && out.length) out[out.length - 1] += " " + l.trim();
-    else if (!l.trim() && out.length) break;
+function constListDisclosure(name: string, n: Node): string {
+  const opts = ((n.oneOf ?? n.anyOf ?? []) as Node[]).filter((o) => o.const !== undefined);
+  const rows = opts
+    .map((o) => {
+      const codeComment = o.$comment ? ` <span class="m-code-note">${esc(String(o.$comment))}</span>` : "";
+      return `<tr><td><code>${esc(String(o.const))}</code></td><td>${inline(o.description ?? "")}${codeComment}</td></tr>`;
+    })
+    .join("");
+  return `<details class="m-disclosure" id="def-${esc(name)}">
+  <summary><code>${esc(name)}</code> <span class="m-sum-title">${esc(n.title ?? "")}</span> <span class="m-pill">${opts.length} values</span></summary>
+  <div class="m-disc-body">
+    ${n.description && n.description !== n.title ? `<p class="prose">${inline(n.description)}</p>` : ""}
+    <div class="tablewrap"><table class="m-vtable"><thead><tr><th>Value</th><th>Meaning</th></tr></thead><tbody>${rows}</tbody></table></div>
+  </div>
+</details>`;
+}
+
+function codeSetDisclosure(name: string, n: Node): string {
+  const vals = (n.enum ?? []) as string[];
+  // Group cleanly by code system so long canonical URIs are stated ONCE per group, never repeated 30 times
+  const groups = new Map<string, string[]>();
+  for (const v of vals) {
+    const { system, code } = splitConceptKey(String(v));
+    const list = groups.get(system) ?? [];
+    list.push(code);
+    groups.set(system, list);
   }
-  return out.map(inline);
+  const sysFull: Record<string, string> = {
+    LOINC: "http://loinc.org",
+    "SNOMED CT": "http://snomed.info/sct",
+    "cycle-year": "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-year",
+    UCUM: "http://unitsofmeasure.org",
+  };
+  const body = [...groups.entries()]
+    .map(([sys, codes]) => {
+      const uri = sysFull[sys] ? ` <span class="m-sys-uri">${esc(sysFull[sys])}</span>` : "";
+      const pills = codes.map((c) => `<code>${esc(c)}</code>`).join(" ");
+      return `<div class="m-code-group"><h5>${esc(sys)} (${codes.length})${uri}</h5><div class="m-code-grid">${pills}</div></div>`;
+    })
+    .join("");
+  return `<details class="m-disclosure" id="def-${esc(name)}">
+  <summary><code>${esc(name)}</code> <span class="m-sum-title">${esc(n.title ?? "")}</span> <span class="m-pill">${vals.length} codes</span></summary>
+  <div class="m-disc-body">
+    ${n.description ? `<p class="prose">${inline(n.description)}</p>` : ""}
+    ${body}
+  </div>
+</details>`;
 }
+
+/* ---------------- Inventory diagram (SVG) ---------------- */
 
 function inventoryDiagram(): string {
-  return `<style>
-.inv-panel{background:var(--surface,#fff);border:1px solid var(--border,#cbd5e1);border-radius:12px;padding:.9rem;margin:.75rem 0 1.25rem;overflow-x:auto}
-.inv-panel svg{display:block;margin:0 auto;max-width:100%;height:auto}
-</style>
-<div class="inv-panel">
+  return `<div class="m-inv-wrap">
 <svg viewBox="0 0 1040 536" width="1040" height="536" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="inv-title inv-desc" font-family="Inter, system-ui, -apple-system, sans-serif">
   <title id="inv-title">CycleYear input model inventory</title>
-  <desc id="inv-desc">Overview of the five parts of a CycleYear JSON object: card frame and metadata, whole-record context and history, daily tracking series, custom series extensibility, and per-day entries, times and absence rules.</desc>
+  <desc id="inv-desc">Visual inventory of the five sections of a CycleYear JSON object: card frame and metadata, whole-record context and history, built-in daily series, custom series extensibility, and per-day entries, times and absence rules.</desc>
 
   <!-- 1. Card frame & metadata -->
   <rect x="8" y="8" width="1024" height="100" rx="11" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
@@ -200,20 +289,17 @@ function inventoryDiagram(): string {
   <rect x="378" y="120" width="654" height="252" rx="11" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
   <text x="392" y="142" font-size="11.5" font-weight="700" fill="#1d4ed8" letter-spacing="0.04em">3. BUILT-IN DAILY SERIES (ARRAYS INDEXED BY DAY 0..days-1)</text>
 
-  <!-- 3a. Menstruation & pain -->
   <rect x="390" y="152" width="630" height="66" rx="7" fill="#ffffff" stroke="#bfdbfe"/>
   <text x="402" y="170" font-size="11" font-weight="700" fill="#1e3a8a">Menstruation &amp; pain</text>
   <text x="402" y="187" font-size="10.5" fill="#334155"><tspan font-weight="700">bleeding</tspan>: yes/no + flow (spotting / light / moderate / heavy) + explicit no-bleeding / flow-none</text>
   <text x="402" y="205" font-size="10.5" fill="#334155"><tspan font-weight="700">volume</tspan>: 0..500 mL (cup) &nbsp;&bull;&nbsp; <tspan font-weight="700">pain</tspan>: 0..10 score &nbsp;&bull;&nbsp; <tspan font-weight="700">symptoms</tspan>: set of 35 built-ins + escapes</text>
 
-  <!-- 3b. Fertility & temperature -->
   <rect x="390" y="226" width="630" height="72" rx="7" fill="#ffffff" stroke="#bfdbfe"/>
   <text x="402" y="244" font-size="11" font-weight="700" fill="#1e3a8a">Fertility &amp; temperature</text>
   <text x="402" y="261" font-size="10.5" fill="#334155"><tspan font-weight="700">bbt</tspan>: basal-body-temperature in 0.01 &deg;C / &deg;F (distinct from LOINC 8310-5 fever) + optional excluded / excludeReason</text>
   <text x="402" y="277" font-size="10.5" fill="#334155"><tspan font-weight="700">skinTemp</tspan>: wearable deviation or absolute (0.01 &deg;C / &deg;F) + optional excluded / excludeReason</text>
   <text x="402" y="292" font-size="10.5" fill="#334155"><tspan font-weight="700">mucus</tspan> &bull; <tspan font-weight="700">ovulationTest</tspan> &bull; <tspan font-weight="700">progesteroneTest</tspan> &bull; <tspan font-weight="700">pregnancyTest</tspan> &bull; <tspan font-weight="700">sex</tspan> (built-in levels + escapes)</text>
 
-  <!-- 3c. Wellbeing & medications -->
   <rect x="390" y="306" width="630" height="56" rx="7" fill="#ffffff" stroke="#bfdbfe"/>
   <text x="402" y="324" font-size="11" font-weight="700" fill="#1e3a8a">Wellbeing &amp; medications</text>
   <text x="402" y="340" font-size="10.5" fill="#334155"><tspan font-weight="700">mood</tspan> (7-pt) &bull; <tspan font-weight="700">energy</tspan> (4-pt) &bull; <tspan font-weight="700">sleep</tspan> (0..1440 min) &bull; <tspan font-weight="700">pill</tspan> (taken / missed)</text>
@@ -244,67 +330,328 @@ function inventoryDiagram(): string {
 </div>`;
 }
 
+/* ---------------- page CSS (mobile-first, self-contained) ---------------- */
+
+const PAGE_CSS = `<style>
+.m-inv-wrap{background:var(--surface,#fff);border:1px solid var(--border,#cbd5e1);border-radius:12px;padding:.75rem;margin:.75rem 0 1.25rem;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.m-inv-wrap svg{display:block;margin:0 auto;width:100%;min-width:680px;height:auto}
+.m-inv-hint{display:none;font-size:.82rem;color:var(--fg-2,#64748b);margin:.25rem 0 0}
+@media (max-width:48rem){.m-inv-hint{display:block}}
+
+.m-rules-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:.75rem;margin:1rem 0 1.5rem}
+.m-rule-card{background:var(--surface,#fff);border:1px solid var(--border,#cbd5e1);border-radius:10px;padding:.85rem 1rem;border-top:3px solid #2563eb}
+.m-rule-card.teal{border-top-color:#0d9488}.m-rule-card.purple{border-top-color:#7c3aed}.m-rule-card.amber{border-top-color:#d97706}
+.m-rule-card h3{margin:0 0 .35rem;font-size:.95rem}.m-rule-card p{margin:0;font-size:.87rem;color:var(--fg-2,#475569);line-height:1.48}
+
+.m-fields{border:1px solid var(--border,#cbd5e1);border-radius:10px;background:var(--surface,#fff);overflow:hidden;margin:.6rem 0 1.25rem}
+.m-field{padding:.7rem .95rem;border-top:1px solid var(--border-subtle,#e2e8f0)}
+.m-field:first-child{border-top:none}
+.m-field-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:.35rem .6rem;margin-bottom:.25rem}
+.m-field-name{font-weight:700;font-size:.92rem;background:transparent;padding:0;color:var(--fg-1,#0f172a)}
+.m-field-type{font-size:.84rem;color:var(--fg-2,#475569)}
+.m-field-type code{font-size:.82rem}
+.m-sub{color:var(--fg-2,#64748b);font-size:.8rem}
+.m-badge.req{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.03em;padding:.1rem .4rem;border-radius:4px;background:#dbeafe;color:#1e40af}
+.m-bounds{font-size:.78rem;color:#0f766e;background:#f0fdfa;border:1px solid #99f6e4;border-radius:4px;padding:.05rem .4rem}
+.m-field-desc{margin:0;font-size:.87rem;color:var(--fg-2,#475569);line-height:1.45}
+
+.m-obj{margin:0 0 1.1rem}
+.m-obj-head{display:flex;align-items:baseline;gap:.6rem;margin:0 0 .25rem}
+.m-obj-head h4{margin:0;font-size:1rem}
+.m-obj-count{font-size:.78rem;color:var(--fg-2,#64748b)}
+.m-obj-desc{margin:0 0 .45rem;font-size:.88rem;color:var(--fg-2,#475569)}
+
+details.m-disclosure{border:1px solid var(--border,#cbd5e1);border-radius:9px;background:var(--surface,#fff);margin:.55rem 0;overflow:hidden}
+details.m-disclosure>summary{cursor:pointer;padding:.65rem .9rem;display:flex;flex-wrap:wrap;align-items:baseline;gap:.35rem .55rem;font-size:.9rem;list-style:none}
+details.m-disclosure>summary::-webkit-details-marker{display:none}
+details.m-disclosure>summary::before{content:"▸";color:var(--fg-2,#64748b);font-size:.85rem;margin-right:.15rem}
+details.m-disclosure[open]>summary::before{content:"▾"}
+details.m-disclosure[open]>summary{border-bottom:1px solid var(--border-subtle,#e2e8f0);background:var(--bg-alt,#f8fafc)}
+.m-sum-title{color:var(--fg-2,#475569);font-size:.85rem}
+.m-pill{margin-left:auto;font-size:.75rem;color:var(--fg-2,#475569);background:var(--bg-alt,#f1f5f9);border:1px solid var(--border-subtle,#e2e8f0);border-radius:999px;padding:.08rem .5rem;white-space:nowrap}
+.m-disc-body{padding:.75rem .9rem}
+
+table.m-vtable{width:100%;border-collapse:collapse;font-size:.86rem}
+table.m-vtable th,table.m-vtable td{padding:.4rem .6rem .4rem 0;border-bottom:1px solid var(--border-subtle,#e2e8f0);text-align:left;vertical-align:top}
+table.m-vtable td:first-child{white-space:nowrap;width:1%;padding-right:1rem}
+.m-code-note{display:block;font-size:.78rem;color:var(--fg-2,#64748b);margin-top:.1rem}
+
+.m-code-group{margin:0 0 .9rem}.m-code-group:last-child{margin-bottom:0}
+.m-code-group h5{margin:0 0 .4rem;font-size:.84rem;color:var(--fg-1,#0f172a);display:flex;flex-wrap:wrap;gap:.2rem .5rem;align-items:baseline}
+.m-sys-uri{font-weight:400;font-size:.78rem;color:var(--fg-2,#64748b);word-break:break-all}
+.m-code-grid{display:flex;flex-wrap:wrap;gap:.3rem .4rem}
+.m-code-grid code{font-size:.8rem;padding:.12rem .4rem;border-radius:4px;background:var(--bg-alt,#f1f5f9);border:1px solid var(--border-subtle,#e2e8f0)}
+
+.m-scalars{display:grid;gap:.65rem;margin:.75rem 0 1.25rem}
+.m-scalar{border:1px solid var(--border,#cbd5e1);border-radius:9px;background:var(--surface,#fff);padding:.75rem .95rem}
+.m-scalar-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:.35rem .6rem;margin-bottom:.25rem}
+.m-scalar-ex{font-size:.8rem;color:var(--fg-2,#475569)}
+.m-scalar p{margin:0;font-size:.87rem;color:var(--fg-2,#475569);line-height:1.48}
+
+.m-group-h{margin:1.5rem 0 .25rem;font-size:1.05rem}
+.m-samples-strip{display:flex;flex-wrap:wrap;gap:.45rem;margin:.6rem 0 1rem}
+.m-samples-strip a{font-size:.84rem;padding:.3rem .65rem;border:1px solid var(--border,#cbd5e1);border-radius:6px;text-decoration:none;background:var(--surface,#fff)}
+.m-samples-strip a:hover{border-color:var(--brand,#2563eb)}
+</style>`;
+
 /* ---------------- the page ---------------- */
 
 export function inputModelPage(): string {
   const types = readFileSync(MODEL_FILES.types, "utf8");
   const schema = JSON.parse(readFileSync(MODEL_FILES.schema, "utf8"));
   const teaching = readFileSync(MODEL_FILES.teaching, "utf8");
-  const ref = fieldReference(schema);
-  // The teaching notes, rendered, with their links pointed at this site's copies.
-  let notes = existsSync(MODEL_FILES.teachingNotes) ? Bun.markdown.html(readFileSync(MODEL_FILES.teachingNotes, "utf8")) : "";
-  notes = notes.replace(/<h1>[\s\S]*?<\/h1>/, "")
+  const defs = (schema.$defs ?? {}) as Record<string, Node>;
+  const props = (schema.properties ?? {}) as Record<string, Node>;
+  const req = (schema.required ?? []) as string[];
+
+  // Teaching notes for the optional starter disclosure at the bottom
+  let notes = existsSync(MODEL_FILES.teachingNotes)
+    ? Bun.markdown.html(readFileSync(MODEL_FILES.teachingNotes, "utf8"))
+    : "";
+  notes = notes
+    .replace(/<h1>[\s\S]*?<\/h1>/, "")
     .replace(/href="minimal-teaching\.model\.json"/g, 'href="../examples/minimal-teaching.model.json"')
-    .replace(/href="\.\.\/model\.d\.ts"/g, 'href="../model.d.ts.txt"').replace(/href="\.\.\/model\.schema\.json"/g, 'href="../model.schema.json"')
-    .replace(/href="\.\.\/MODEL\.md#[^"]*"/g, 'href="#field-reference"')
-    .replace(/<table>/g, '<div class="tablewrap"><table>').replace(/<\/table>/g, "</table></div>");
-  const conv = conventions(types);
-  const body = `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../../../reference/">Reference</a></li><li><a href="../">cycle-year codec</a></li><li aria-current="page">Input model</li></ol></nav>
-<div class="pagehead"><h1>Input model</h1>
-<p class="lede">The JSON an app writes to make a cycle-year card: the facts, one value per day for each series, and nothing about bytes or FHIR.</p>
-<p>The TypeScript definition below is normative. The JSON Schema is derived from it; where they differ, the TypeScript and the codec's own validation win.</p>
+    .replace(/href="\.\.\/model\.d\.ts"/g, 'href="../model.d.ts.txt"')
+    .replace(/href="\.\.\/model\.schema\.json"/g, 'href="../model.schema.json"')
+    .replace(/href="\.\.\/MODEL\.md#[^"]*"/g, 'href="#fields"')
+    .replace(/<table>/g, '<div class="tablewrap"><table>')
+    .replace(/<\/table>/g, "</table></div>");
+
+  // Group top-level fields by clinical role (matching the inventory diagram 1:1)
+  const fieldGroups: { id: string; title: string; lead: string; keys: string[] }[] = [
+    {
+      id: "fields-frame",
+      title: "Card frame & metadata",
+      lead: "Only start and days are required. Patient identity, source device and custom labels are optional.",
+      keys: ["start", "days", "reduced", "patient", "source", "labels"],
+    },
+    {
+      id: "fields-context",
+      title: "Whole-record context & history",
+      lead: "Diagnoses, multi-day spans, procedures, screening questions and logging-completeness statements.",
+      keys: ["conditions", "intervals", "procedures", "answers", "coverage"],
+    },
+    {
+      id: "fields-daily",
+      title: "Built-in daily series",
+      lead: "Arrays indexed by day offset 0..days-1. Any day may be null (not recorded), a single value, or an array of {value, time?} entries.",
+      keys: [
+        "bleeding", "volume", "pain", "symptoms",
+        "bbt", "skinTemp", "mucus", "ovulationTest", "progesteroneTest", "pregnancyTest", "sex",
+        "mood", "energy", "sleep", "pill", "medications",
+      ],
+    },
+    {
+      id: "fields-custom",
+      title: "Custom series",
+      lead: "Up to 32 extra per-day series (boolean, coded, UCUM quantity, or multi-component readings such as blood pressure).",
+      keys: ["custom"],
+    },
+  ];
+  // Catch any future schema property automatically so nothing can ever be silently dropped
+  const listed = new Set(fieldGroups.flatMap((g) => g.keys));
+  const extraProps = Object.keys(props).filter((k) => !listed.has(k));
+  if (extraProps.length) fieldGroups.push({ id: "fields-other", title: "Other fields", lead: "", keys: extraProps });
+
+  // Group object definitions by role
+  const objectGroups: { title: string; names: string[] }[] = [
+    {
+      title: "Header & context objects",
+      names: ["PatientInfo", "Source", "ConditionEntry", "Coverage", "BuiltinInterval", "CodedInterval", "BuiltinProcedure", "CodedProcedure", "Answer"],
+    },
+    {
+      title: "Temperatures & medications",
+      names: ["Bbt", "SkinTemp", "TempEntry", "MedEntry", "MedDose"],
+    },
+    {
+      title: "Custom series & components",
+      names: [
+        "CustomBooleanSeries", "CustomCodedSeries", "CustomQuantitySeries", "CustomComponentsSeries",
+        "CustomBooleanComponent", "CustomCodedComponent", "CustomQuantityComponent",
+      ],
+    },
+  ];
+  const allObjNames = Object.entries(defs)
+    .filter(([, n]) => n.type === "object" && n.properties)
+    .map(([k]) => k);
+  const groupedObjs = new Set(objectGroups.flatMap((g) => g.names));
+  const otherObjs = allObjNames.filter((k) => !groupedObjs.has(k));
+  if (otherObjs.length) objectGroups.push({ title: "Other objects", names: otherObjs });
+
+  // Partition vocabularies (const-lists with meanings) vs code-set enums (R4VitalSignCode, ReservedSeriesCode, IntervalReservedCode)
+  const constLists = Object.entries(defs).filter(
+    ([, n]) => (n.oneOf ?? n.anyOf ?? []).length && (n.oneOf ?? n.anyOf).every((o: Node) => o.const !== undefined),
+  );
+  const codeSets = Object.entries(defs).filter(([, n]) => Array.isArray(n.enum) && n.enum.length > 0);
+
+  // Scalar formats with concrete examples (no regex noise)
+  const scalarMeta: Record<string, string> = {
+    ConceptKey: `Examples: <code>"25064002"</code> (SNOMED CT), <code>"http://loinc.org|8867-4"</code>, <code>"https://app.example/cs|cramp"</code>`,
+    TimeOfDay: `Examples: <code>"07:15-05:00"</code>, <code>"22:00:42+00:00"</code> (local time + quarter-hour UTC offset; never <code>Z</code>)`,
+    HistoryDate: `Examples: <code>"2021"</code>, <code>"2021-05"</code>, <code>"2026-03-14"</code> (partial dates allowed only before the window)`,
+    DayIndex: `Integer <code>0</code>..<code>days - 1</code> offset from <code>start</code> (day <code>0</code> is <code>start</code>)`,
+  };
+  const scalars = ["ConceptKey", "TimeOfDay", "HistoryDate", "DayIndex"].filter((k) => defs[k]);
+
+  // Cross-field rules from schema description
+  const desc = String(schema.description ?? "");
+  const rules = [...desc.matchAll(/^- ([a-z-]+): (.+)$/gm)].map((m) => `<b>${esc(m[1]!)}</b>: ${inline(m[2]!)}`);
+  const after = desc.split("\n").filter((l) => !l.startsWith("- ") && l.trim()).slice(2).join(" ");
+
+  const body = `${PAGE_CSS}
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../../../reference/">Reference</a></li><li><a href="../">cycle-year codec</a></li><li aria-current="page">Input model</li></ol></nav>
+
+<div class="pagehead">
+<h1>Input model</h1>
+<p class="lede">The JSON an app writes to build a cycle-year card: plain clinical facts organized by day, with zero FHIR boilerplate.</p>
+<p>The TypeScript types in <code>model.d.ts</code> are normative; <code>model.schema.json</code> is derived from them. Where the two differ, the TypeScript definition and the codec's validator win.</p>
 <ul class="downloads">
-<li><a class="button primary" href="../model.d.ts" download>model.d.ts</a> <span class="note">the normative definition, TypeScript (<a href="../model.d.ts.txt">view as text</a>)</span></li>
-<li><a class="button" href="../model.schema.json">model.schema.json</a> <span class="note">JSON Schema 2020-12, derived; <code>$id</code> ${esc(schema.$id)}</span></li>
-<li><a class="button" href="../../../reference/#sample-files">18 sample models</a> <span class="note">realistic full-year JSON examples, beside their cards and FHIR Bundles</span></li>
-</ul></div>
+<li><a class="button primary" href="../model.d.ts" download>model.d.ts</a> <span class="note">normative TypeScript (<a href="../model.d.ts.txt">view raw</a>)</span></li>
+<li><a class="button" href="../model.schema.json">model.schema.json</a> <span class="note">derived JSON Schema 2020-12</span></li>
+<li><a class="button" href="../../../reference/#sample-files">18 sample models</a> <span class="note">full-year JSON records with cards &amp; FHIR</span></li>
+</ul>
+</div>
+
 <div class="doc has-toc">
 ${tocHtml([
-  ["inventory", "Inventory: what a model carries"], ["conventions", "Not recorded, explicit negatives, concepts"], ["field-reference", "Field reference"],
-  ["the-model-object", "The model object", 3], ["objects", "Objects inside the model", 3], ["values", "Values and built-in tables", 3], ["shapes", "Shared shapes", 3],
-  ["typescript", "The definition, in TypeScript (normative)"], ["rules", "Rules a schema cannot express"], ["smallest", "Minimal teaching example"],
-].map(([id, text, level]) => ({ id: id as string, text: text as string, html: esc(text as string), level: (level as number | undefined) ?? 2 })))}
+  ["inventory", "Inventory: what a model carries"],
+  ["conventions", "Core rules"],
+  ["fields", "Top-level fields"],
+  ["objects", "Object shapes"],
+  ["values", "Built-in vocabularies & code lists"],
+  ["scalars", "Formats & cross-field rules"],
+  ["typescript", "Normative TypeScript & examples"],
+].map(([id, text]) => ({ id: id!, text: text!, html: esc(text!), level: 2 })))}
+
 <div class="doc-body">
-<section id="inventory"><h2>Inventory: what a model carries</h2>
-<p class="prose">Every cycle-year card encodes one normalized <code>CycleYear</code> JSON object covering up to 400 days. Only <code>start</code> and <code>days</code> are required; every other section is optional and takes near-zero space when unused.</p>
+
+<section id="inventory">
+<h2>Inventory: what a model carries</h2>
+<p class="prose">One <code>CycleYear</code> JSON object holds up to 400 days of cycle and health tracking. Only <code>start</code> and <code>days</code> are required; every other section is optional and costs near-zero space when omitted.</p>
 ${inventoryDiagram()}
-<p class="prose note">To see how the input model connects to lifting, omission-only planning, the codec and the QR code, see <a href="../../../reference/architecture/">Architecture &amp; data flow</a>. For realistic examples covering medication doses, temperature exclusions, blood pressure and custom vocabularies, browse the <a href="../../../reference/#sample-files">18 sample records</a>.</p></section>
+<p class="m-inv-hint">Scroll sideways to inspect the full diagram, or read the grouped field reference below.</p>
+<p class="prose note">To see how the input model connects to lifting, omission-only planning, the codec and the QR code, see <a href="../../../reference/architecture/">Architecture &amp; data flow</a>.</p>
+</section>
 
-<section id="conventions"><h2>Not recorded, explicit negatives, concepts</h2>
-<ul class="dense prose">${conv.map((c) => `<li>${c}</li>`).join("")}</ul>
-<p class="prose">Custom series carry what has no built-in slot, one value per day in one of four shapes: ${["CustomBooleanSeries", "CustomCodedSeries", "CustomQuantitySeries", "CustomComponentsSeries"].filter((k) => schema.$defs?.[k]).map(defLink).join(", ")}.${schema.$defs?.CustomComponentsSeries ? ` A series with components is a reading of several values taken together, such as blood pressure: each day is either not recorded or one entry per component (${["CustomBooleanComponent", "CustomCodedComponent", "CustomQuantityComponent"].filter((k) => schema.$defs?.[k]).map(defLink).join(", ")}), where null means that component was not recorded. A custom series may use an R4 vital-sign code; its Observations then carry the vital-signs category. The <a href="../../../reference/#sample-files">vitals-follow-up sample</a> has blood pressure, heart rate and body weight.` : ""}</p>
-<p class="prose">A day of a series is normally one value (for symptoms and medications, a set of items). A day with times of day, with more than one entry of a single-valued series, or with an item that repeats is written instead as an array of entries, each <code>{"value": …, "time": …}</code> with the time optional: pain in the morning and the evening, two blood pressure readings, spotting then flow. ${schema.$defs?.TimeOfDay ? defLink("TimeOfDay") : "<code>TimeOfDay</code>"} is a local time with its UTC offset ("07:10-05:00", or with seconds "07:10:42-05:00"); screening answers and procedures inside the window carry their own <code>time</code>. A card without times or repeated entries pays almost nothing for them. The <a href="../../../reference/#sample-files">timestamped and bp-twice-daily samples</a> have times of day and several entries a day.</p>
-<p class="prose">In FHIR, a model is exactly what the <a href="../../../reference/profiles/">${PAGE_NAMES.profiles}</a> allow: a Bundle that conforms to them lifts into the model with nothing lost.</p></section>
+<section id="conventions">
+<h2>Core rules</h2>
+<div class="m-rules-grid">
+  <div class="m-rule-card">
+    <h3>1. Day-indexed arrays</h3>
+    <p>Day <code>0</code> is <code>start</code>. Index <code>i</code> of every daily array is day <code>i</code>. Arrays may be shorter than <code>days</code> (trailing days are not recorded) but never longer.</p>
+  </div>
+  <div class="m-rule-card teal">
+    <h3>2. Three-way absence</h3>
+    <p><code>null</code>, <code>[]</code>, or an absent field always means <em>not recorded</em>—never "no". Explicit negatives use their own values (<code>"no-bleeding"</code>, pain <code>0</code>, <code>"not-taken"</code>); <code>coverage[]</code> carries logging-completeness statements.</p>
+  </div>
+  <div class="m-rule-card purple">
+    <h3>3. Built-ins + escapes</h3>
+    <p>Built-in vocabularies are compact shortcuts, never ceilings. Every coded slot accepts any <a href="#def-ConceptKey"><code>ConceptKey</code></a> (SNOMED CT ID or <code>system|code</code>), and <code>labels</code> carries display text for non-standard codes.</p>
+  </div>
+  <div class="m-rule-card amber">
+    <h3>4. Times, repeats &amp; integers</h3>
+    <p>Any day holds a plain value or an array of <code>{"value", "time?"}</code> entries (repeats and disagreements preserved verbatim). All numbers are exact JSON integers at a stated scale (<code>0.01°</code>, <code>mL</code>, <code>min</code>, or <code>scale 0..6</code>).</p>
+  </div>
+</div>
+<p class="prose">In FHIR, a valid model corresponds one-to-one with the <a href="../../../reference/profiles/">${PAGE_NAMES.profiles}</a>: any Bundle conforming to those profiles lifts into this model with nothing lost.</p>
+</section>
 
-<section id="field-reference"><h2>Field reference</h2>
-<p class="note prose">Generated from model.schema.json: each field's title, description, values and bounds.</p>
-<div>${ref.html}</div></section>
+<section id="fields">
+<h2>Top-level fields</h2>
+<p class="prose">Every property of the root <code>CycleYear</code> object, grouped to match the inventory diagram above.</p>
+${fieldGroups
+  .map(
+    (g) => `<h3 class="m-group-h" id="${esc(g.id)}">${esc(g.title)}</h3>
+${g.lead ? `<p class="prose note">${esc(g.lead)}</p>` : ""}
+${fieldCards(props, g.keys, req)}`,
+  )
+  .join("\n")}
+</section>
 
-<section id="typescript"><h2>The definition, in TypeScript (normative)</h2>
-<p class="prose">The whole file, ${types.split("\n").length} lines. <a href="../model.d.ts" download>Download model.d.ts</a>.</p>
-<pre tabindex="0" class="ts"><code>${highlightTs(types)}</code></pre></section>
+<section id="objects">
+<h2>Object shapes</h2>
+<p class="prose">The nested objects referenced by the top-level fields above. Unknown properties are rejected on every object.</p>
+${objectGroups
+  .map((g) => {
+    const items = g.names.filter((name) => defs[name]);
+    if (!items.length) return "";
+    return `<h3 class="m-group-h">${esc(g.title)}</h3>\n${items.map((name) => objectCard(name, defs[name]!)).join("\n")}`;
+  })
+  .join("\n")}
+</section>
 
-<section id="rules"><h2>Rules a schema cannot express</h2>
-<p class="prose">A model that satisfies the schema can still be refused. The codec's encoder, like <code>validate()</code> in model.ts, also checks:</p>
-<ul class="dense prose">${ref.rules.map((r) => `<li>${r}</li>`).join("")}</ul>
-${ref.notes ? `<p class="prose note">${ref.notes}</p>` : ""}</section>
+<section id="values">
+<h2>Built-in vocabularies &amp; code lists</h2>
+<p class="prose">Expand any table below to inspect its exact string values and FHIR mappings. Built-in tables compress to a few bits; any coded slot also accepts arbitrary escape concepts.</p>
+${constLists.map(([k, n]) => constListDisclosure(k, n)).join("\n")}
 
-<section id="smallest"><h2>Minimal teaching example</h2>
-<p class="prose">For a stripped-down starter payload (<a href="../examples/minimal-teaching.model.json"><code>minimal-teaching.model.json</code></a>, three months of bleeding days and nothing else):</p>
-<details><summary>Show minimal-teaching.model.json and line-by-line notes</summary>
-<pre tabindex="0"><code>${esc(teaching)}</code></pre>
-${notes}</details></section>
+<h3 class="m-group-h" id="code-lists">Profile &amp; reservation code lists</h3>
+<p class="prose note">These code lists govern which custom series automatically receive the FHIR <code>vital-signs</code> category and which built-in codes must use their dedicated top-level field instead of <code>custom[]</code> or <code>intervals[]</code>.</p>
+${codeSets.map(([k, n]) => codeSetDisclosure(k, n)).join("\n")}
+</section>
+
+<section id="scalars">
+<h2>Formats &amp; cross-field rules</h2>
+<div class="m-scalars">
+${scalars
+  .map((k) => {
+    const n = defs[k]!;
+    return `<div class="m-scalar" id="def-${esc(k)}">
+  <div class="m-scalar-head"><code>${esc(k)}</code><span class="m-scalar-ex">${scalarMeta[k] ?? ""}</span></div>
+  <p>${inline(n.description ?? n.title ?? "")}</p>
+</div>`;
+  })
+  .join("\n")}
+</div>
+
+<h3 class="m-group-h" id="rules">Rules a JSON Schema cannot express</h3>
+<p class="prose">A document that passes JSON Schema validation can still be rejected by <code>validate()</code> and the codec's encoder if it breaks any of these cross-field rules:</p>
+<ul class="dense prose">${rules.map((r) => `<li>${r}</li>`).join("")}</ul>
+${after ? `<p class="prose note">${inline(after)}</p>` : ""}
+</section>
+
+<section id="typescript">
+<h2>Normative TypeScript &amp; examples</h2>
+<p class="prose">Browse realistic full-year JSON models directly (each paired with its card and FHIR Bundle on the <a href="../../../reference/#sample-files">Reference page</a>):</p>
+<div class="m-samples-strip">
+  <a href="../examples/power-tracker.model.json">power-tracker</a>
+  <a href="../examples/med-doses.model.json">med-doses</a>
+  <a href="../examples/bbt-exclusions-and-fever.model.json">bbt-exclusions-and-fever</a>
+  <a href="../examples/vitals-follow-up.model.json">vitals-follow-up</a>
+  <a href="../examples/bp-twice-daily.model.json">bp-twice-daily</a>
+  <a href="../examples/own-vocabulary.model.json">own-vocabulary</a>
+  <a href="../examples/timestamped.model.json">timestamped</a>
+</div>
+
+<details class="m-disclosure">
+  <summary><code>model.d.ts</code> <span class="m-sum-title">Full normative TypeScript definition</span> <span class="m-pill">${types.split("\n").length} lines</span></summary>
+  <div class="m-disc-body">
+    <p class="prose note"><a href="../model.d.ts" download>Download model.d.ts</a> · <a href="../model.d.ts.txt">Open raw text</a></p>
+    <pre tabindex="0" class="ts"><code>${highlightTs(types)}</code></pre>
+  </div>
+</details>
+
+<details class="m-disclosure" id="smallest">
+  <summary><code>minimal-teaching.model.json</code> <span class="m-sum-title">Three months of bleeding days, explained line by line</span> <span class="m-pill">starter example</span></summary>
+  <div class="m-disc-body">
+    <pre tabindex="0"><code>${esc(teaching)}</code></pre>
+    ${notes}
+  </div>
+</details>
+</section>
+
 </div></div>`;
-  return page({ title: "Input model: cycle-year codec", description: "The cycle-year input model: an inventory diagram of what a model carries, the normative TypeScript definition, the derived JSON Schema and a field reference.", current: "reference", root: "../../../", body, mainClass: "docpage modelpage" })
-    .replace("</body>", `<script>(function(){var t=document.getElementById("toc");if(t&&matchMedia("(max-width: 63.99rem)").matches)t.open=false;})();</script>\n</body>`);
+
+  return page({
+    title: "Input model: cycle-year codec",
+    description:
+      "The cycle-year input model: an inventory diagram of what a CycleYear JSON object carries, grouped field reference, object shapes, vocabularies, and normative TypeScript.",
+    current: "reference",
+    root: "../../../",
+    body,
+    mainClass: "docpage modelpage",
+  }).replace(
+    "</body>",
+    `<script>(function(){var t=document.getElementById("toc");if(t&&matchMedia("(max-width: 63.99rem)").matches)t.open=false;})();</script>\n</body>`,
+  );
 }
