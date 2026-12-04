@@ -10,6 +10,29 @@ header.top h1 { margin-bottom: var(--space-2); }
 header.top .meta { max-width: var(--measure); }
 .who { margin: 0 0 var(--space-2); font-size: var(--fs-lg); }
 .reduced-note { border: 2px solid var(--fg-1); border-left-width: 6px; border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); margin: var(--space-2) 0; max-width: 40rem; }
+
+/* upfront quantitative snapshot */
+.snap { margin: var(--space-4) 0 var(--space-3); max-width: 52rem; }
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--space-2); }
+.kpi { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.65rem 0.85rem; display: flex; flex-direction: column; gap: 0.15rem; }
+.kpi-accent { border-top: 3px solid var(--brand); }
+.kpi-label { font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-2); }
+.kpi-val { font-size: 1.45rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.015em; color: var(--fg-1); font-variant-numeric: tabular-nums; }
+.kpi-of { font-size: 0.92rem; font-weight: 500; color: var(--fg-2); }
+.kpi-bar { display: block; height: 5px; background: var(--bg-alt); border-radius: 999px; overflow: hidden; margin: 0.2rem 0 0.1rem; }
+.kpi-bar i { display: block; height: 100%; background: var(--brand); border-radius: 999px; }
+.kpi-sub { font-size: var(--fs-xs); color: var(--fg-2); line-height: 1.35; }
+.comp-wrap { margin-top: var(--space-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.65rem 0.85rem; }
+.comp-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); font-size: var(--fs-xs); font-weight: 600; color: var(--fg-2); margin-bottom: 0.4rem; }
+.comp-tot { font-weight: 500; font-variant-numeric: tabular-nums; }
+.comp-bar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; gap: 1.5px; background: var(--bg-alt); }
+.comp-seg { min-width: 3px; height: 100%; }
+.comp-legend { list-style: none; margin: 0.5rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 0.85rem; font-size: var(--fs-xs); color: var(--fg-2); }
+.comp-legend li { display: inline-flex; align-items: center; gap: 0.35rem; margin: 0; }
+.comp-legend i { display: inline-block; width: 0.65rem; height: 0.65rem; border-radius: 2px; flex: none; }
+.comp-legend b { color: var(--fg-1); font-weight: 600; font-variant-numeric: tabular-nums; }
+details.log-notes { margin-top: var(--space-3); }
+details.log-notes ul.statements { margin-bottom: var(--space-3); }
 nav.samples { border-top: 1px solid var(--border); padding: var(--space-5) 0 var(--space-3); }
 nav.samples h2 { font-size: var(--fs-lg); }
 /* the other records: tap targets of a comfortable height */

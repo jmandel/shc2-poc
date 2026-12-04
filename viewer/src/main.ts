@@ -167,9 +167,18 @@ function drawRecord(source: Source, bundle: any, text: string, pasted: PastedInf
     const card = sampleCard ? cardSection(digitsToBytes(sampleCard.digits), sampleCard.bundleBytes, "")
       : source.kind === "shc2" && lastCard ? cardSection(lastCard.bytes, lastCard.bundleBytes, source.digits.startsWith("b/") ? "link" : "qr") : "";
     if (!card) shownQr = null;
-    const { html, charts } = renderRecord(vm, a, label, { origin: source.kind === "sample" ? "sample" : source.kind === "shc2" ? "card" : "pasted", pasted, hasCard: !!card });
+    const cardBytes = sampleCard ? sampleCard.cardBytes : source.kind === "shc2" && lastCard ? lastCard.cardBytes : undefined;
+    const bundleBytes = new TextEncoder().encode(text).length;
+    const { html, charts } = renderRecord(vm, a, label, {
+      origin: source.kind === "sample" ? "sample" : source.kind === "shc2" ? "card" : "pasted",
+      pasted,
+      hasCard: !!card,
+      cardBytes,
+      bundleBytes,
+      qrVersion: shownQr?.version ?? null,
+    });
     current = { vm, a, charts };
-    const bytes = new TextEncoder().encode(text).length;
+    const bytes = bundleBytes;
     // the Bundle drawn: a card's or sample's as the codec writes it; for a pasted Bundle, the codec's Bundle for the lifted record
     const json = fhirJsonActions("fhir-json", (bundle.entry ?? []).length, bytes);
     const qrButton = shownQr ? `<p class="qr-open"><button type="button" class="small" data-qr-open aria-haspopup="dialog">Show QR code</button></p>` : "";

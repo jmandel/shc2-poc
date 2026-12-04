@@ -27,6 +27,10 @@ export interface RenderCtx {
   pasted?: PastedInfo;
   /** the page shows the record as a QR code (the jump list gets an entry for it) */
   hasCard?: boolean;
+  /** compressed card bytes, raw FHIR JSON bytes, and QR version when available */
+  cardBytes?: number;
+  bundleBytes?: number;
+  qrVersion?: number | null;
 }
 const unitText = (u: string | undefined) => unitLabel(u);
 const hm = (min: number) => `${Math.floor(min / 60)} h ${String(Math.round(min % 60)).padStart(2, "0")}`;
@@ -114,7 +118,7 @@ const LINE = "#2c4a6e";
 export function renderRecord(vm: ViewModel, a: Analysis, sourceLabel: string, ctx: RenderCtx = {}): { html: string; charts: Chart[] } {
   const charts: Chart[] = [];
   const parts: string[] = [];
-  parts.push(header(vm, sourceLabel, ctx));
+  parts.push(header(vm, a, sourceLabel, ctx));
   parts.push(summary(vm, a));
   parts.push(answersSection(vm, a));
   parts.push(overviewSection(vm, a, charts));
@@ -155,7 +159,104 @@ export function ageOn(b: string, on: string): number | null {
   return null; // year only
 }
 
-function header(vm: ViewModel, sourceLabel: string, ctx: RenderCtx): string {
+const numFmt = new Intl.NumberFormat("en-US");
+
+function fmtBytesShort(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)} MB`;
+  if (n >= 10_000) return `${Math.round(n / 1000)} KB`;
+  return `${numFmt.format(n)} B`;
+}
+
+/** Upfront quantitative overview: FHIR resource count, logged-day coverage bar, cycle/series count, QR size, and a proportional data-composition bar. */
+function snapshotBlock(vm: ViewModel, a: Analysis, ctx: RenderCtx): string {
+  const loggedDays = vm.days.filter((d) => d.n > 0).length;
+  const dayPct = vm.window.days > 0 ? Math.round((100 * loggedDays) / vm.window.days) : 0;
+
+  // Count entries by clinical category for the proportional composition bar
+  const countKeys = (keys: string[]) => {
+    let total = 0;
+    for (const d of vm.days) for (const k of keys) total += d.entries[k]?.length ?? 0;
+    return total;
+  };
+  const customEntries = vm.otherSeries.reduce((s, o) => s + o.values.length, 0) + vm.otherEntries.length;
+  const contextEntries = vm.conditions.length + vm.intervals.length + vm.procedures.length + vm.surgicalHistory.length + vm.answers.length;
+  const cats: { label: string; count: number; color: string }[] = [
+    { label: TERMS.bleeding, count: countKeys(["bleeding", "volume"]), color: "#a8463a" },
+    { label: "Pain & symptoms", count: countKeys(["pain", "symptoms"]), color: "#d97706" },
+    { label: "Temperature & fertility", count: countKeys(["bbt", "skinTemp", "mucus", "ovTest", "pdgTest", "pregTest"]), color: "#0d9488" },
+    { label: "Wellbeing & sex", count: countKeys(["mood", "energy", "sleep", "sex"]), color: "#2563eb" },
+    { label: "Medications & pill", count: countKeys(["meds", "pill"]), color: "#7c3aed" },
+    { label: "Vitals & custom", count: customEntries, color: "#0284c7" },
+    { label: "Context & answers", count: contextEntries, color: "#64748b" },
+  ].filter((c) => c.count > 0);
+  const totalDataEntries = cats.reduce((s, c) => s + c.count, 0);
+
+  // FHIR resource type breakdown
+  const rc = vm.resourceCounts ?? {};
+  const rcParts: string[] = [];
+  if (rc.Observation) rcParts.push(`${numFmt.format(rc.Observation)} Obs`);
+  if (rc.MedicationStatement) rcParts.push(`${numFmt.format(rc.MedicationStatement)} Med`);
+  if (rc.Procedure) rcParts.push(`${numFmt.format(rc.Procedure)} Proc`);
+  if (rc.Condition) rcParts.push(`${numFmt.format(rc.Condition)} Cond`);
+  const rcDetail = rcParts.length ? rcParts.join(" · ") : "FHIR R4 Bundle";
+
+  // Cycles / periods KPI when bleeding is present, else active categories
+  const counted = a.cycles.filter((c) => c.length != null && c.used);
+  const lens = counted.map((c) => c.length!);
+  const medLen = lens.length ? Math.round(median(lens)) : null;
+  const cycleTile = a.episodes.length > 0
+    ? `<div class="kpi">
+  <span class="kpi-label">${a.allWithdrawal ? "Withdrawal bleeds" : "Periods"}</span>
+  <strong class="kpi-val">${numFmt.format(a.episodes.length)}</strong>
+  <span class="kpi-sub">${medLen != null ? `median ${medLen}d · range ${Math.min(...lens)}–${Math.max(...lens)}d` : `${plural(a.bleedDays, "bleeding day")}`}</span>
+</div>`
+    : `<div class="kpi">
+  <span class="kpi-label">Data categories</span>
+  <strong class="kpi-val">${cats.length}</strong>
+  <span class="kpi-sub">${numFmt.format(totalDataEntries)} recorded facts</span>
+</div>`;
+
+  // QR compression tile when card/bundle sizes are known
+  const qrTile = ctx.cardBytes && ctx.bundleBytes
+    ? `<div class="kpi kpi-accent">
+  <span class="kpi-label">QR card size</span>
+  <strong class="kpi-val">${numFmt.format(ctx.cardBytes)} B</strong>
+  <span class="kpi-sub">${ctx.qrVersion ? `Version ${ctx.qrVersion} · ` : ""}${numFmt.format(Math.max(1, Math.round(ctx.bundleBytes / ctx.cardBytes)))}&times; smaller than ${fmtBytesShort(ctx.bundleBytes)} FHIR</span>
+</div>`
+    : "";
+
+  // Proportional composition bar
+  const bar = totalDataEntries > 0
+    ? `<div class="comp-wrap" aria-label="Recorded data entries by category">
+  <div class="comp-head"><span>Data mix</span><span class="comp-tot">${numFmt.format(totalDataEntries)} ${totalDataEntries === 1 ? "entry" : "entries"} across ${plural(cats.length, "category", "categories")}</span></div>
+  <div class="comp-bar" role="img" aria-label="${esc(cats.map((c) => `${c.label}: ${c.count}`).join(", "))}">
+    ${cats.map((c) => `<span class="comp-seg" style="flex-grow:${c.count};background:${c.color}" title="${esc(c.label)}: ${numFmt.format(c.count)} (${Math.round((100 * c.count) / totalDataEntries)}%)"></span>`).join("")}
+  </div>
+  <ul class="comp-legend">${cats.map((c) => `<li><i style="background:${c.color}"></i>${esc(c.label)} <b>${numFmt.format(c.count)}</b></li>`).join("")}</ul>
+</div>`
+    : "";
+
+  return `<div class="snap" aria-label="Record quantitative overview">
+<div class="kpi-grid">
+  <div class="kpi">
+    <span class="kpi-label">FHIR resources</span>
+    <strong class="kpi-val">${numFmt.format(vm.entryCount)}</strong>
+    <span class="kpi-sub">${esc(rcDetail)}</span>
+  </div>
+  <div class="kpi">
+    <span class="kpi-label">Logged days</span>
+    <strong class="kpi-val">${numFmt.format(loggedDays)} <span class="kpi-of">/ ${numFmt.format(vm.window.days)}</span></strong>
+    <span class="kpi-bar" aria-hidden="true"><i style="width:${dayPct}%"></i></span>
+    <span class="kpi-sub">${dayPct}% of window · ${numFmt.format(totalDataEntries)} facts</span>
+  </div>
+  ${cycleTile}
+  ${qrTile}
+</div>
+${bar}
+</div>`;
+}
+
+function header(vm: ViewModel, a: Analysis, sourceLabel: string, ctx: RenderCtx): string {
   const w = vm.window;
   const p = vm.patient;
   const asGiven = ctx.origin === "pasted" ? "As given in the Bundle" : "As entered in the app";
@@ -178,21 +279,25 @@ function header(vm: ViewModel, sourceLabel: string, ctx: RenderCtx): string {
   return `<header class="top">
 <h1 tabindex="-1">Menstrual cycle record</h1>
 <p class="who">${who}</p>
-${vm.reduced ? `<p class="reduced-note" id="reduced-note"><b>This record was reduced to fit:</b> some things that were recorded may not be on this card, and temperatures, sleep durations and times of day may be rounded (to at most 0.1 °C and 5 minutes).</p>` : ""}
-${pasted}<p class="meta">${esc(fmtRange(w.start, w.end))} (${w.days} days${w.declared ? "" : ", from the first and last entry"}) · ${vm.entryCount.toLocaleString("en-US")} entries · patient-reported</p>
+${vm.reduced ? `<p class="reduced-note" id="reduced-note"><b>This record was reduced to fit:</b> some series, entries, times of day or labels may have been omitted; everything present is verbatim as recorded.</p>` : ""}
+${pasted}<p class="meta">${esc(fmtRange(w.start, w.end))} (${numFmt.format(w.days)} days${w.declared ? "" : ", from the first and last entry"}) · patient-reported</p>
 <p class="meta">Source: ${esc(sourceLabel)}${vm.source ? `. Source app: ${esc(vm.source.name)}${vm.source.version ? ` ${esc(vm.source.version)}` : ""}` : ""}</p>
+${snapshotBlock(vm, a, ctx)}
 </header>`;
 }
 
 function summary(vm: ViewModel, a: Analysis): string {
   const items = a.statements.map((s) => `<li${s.caution ? ' class="caution"' : ""}>${esc(s.text)}</li>`).join("");
+  const logNotes = items
+    ? `<details class="log-notes"><summary>Computed log notes (${a.statements.length})</summary>
+<p class="note">Computed by this viewer from the entries; not part of the record. ${vm.reduced ? `Days without an entry on this card are treated as unknown, never as "no".` : `Days without an entry are treated as not recorded, never as "no".`}</p>
+<ul class="statements">${items}</ul></details>`
+    : "";
   return `<section id="summary"><h2>Summary</h2>
 ${endContext(vm, a)}
 ${contextBlock(vm)}
 ${figoBlock(vm, a)}
-<h3>From the log</h3>
-<p class="note">Computed by this viewer from the entries; not part of the record. ${vm.reduced ? `Days without an entry on this card are treated as unknown, never as "no".` : `Days without an entry are treated as not recorded, never as "no".`}</p>
-<ul class="statements">${items}</ul></section>`;
+${logNotes}</section>`;
 }
 
 /** The state of things on the last day of the record, as recorded, before any cycle assessment:

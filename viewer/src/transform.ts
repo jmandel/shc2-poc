@@ -165,6 +165,8 @@ export interface ViewModel {
   /** inconsistencies the viewer noticed (e.g. "no bleeding" with flow heavy) */
   issues: string[];
   entryCount: number;
+  /** FHIR resource counts by resourceType (Observation, MedicationStatement, Procedure, Condition, Patient, Device). */
+  resourceCounts: Record<string, number>;
 }
 
 const dayOf = (s: unknown) => (typeof s === "string" && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null);
@@ -534,6 +536,11 @@ export function transformBundle(bundle: any): ViewModel {
   procedures.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   otherEntries.sort((a, b) => ((a.date ?? "") < (b.date ?? "") ? -1 : (a.date ?? "") > (b.date ?? "") ? 1 : 0));
 
+  const resourceCounts: Record<string, number> = {};
+  for (const r of resources) {
+    const rt = String(r.resourceType ?? "Unknown");
+    resourceCounts[rt] = (resourceCounts[rt] ?? 0) + 1;
+  }
   return {
     window: { start, end, days: n, declared: !!declared },
     reduced: (Array.isArray(bundle.meta?.tag) ? bundle.meta.tag : []).some((t: any) => t?.code === "SUBSETTED" && t?.system === "http://terminology.hl7.org/CodeSystem/v3-ObservationValue"),
@@ -543,6 +550,7 @@ export function transformBundle(bundle: any): ViewModel {
     otherSeries: [...otherSeries.values()],
     otherEntries, issues,
     entryCount: resources.length,
+    resourceCounts,
   };
 }
 
