@@ -1,0 +1,6081 @@
+[
+ {
+  "persona": "power-tracker",
+  "cardBytes": 1154,
+  "baselineBytes": 1131,
+  "rows": [
+   {
+    "id": "flow-none(bleeding)",
+    "option": "flow-none:bleeding",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 2,
+    "savedAlone": 23,
+    "pctAlone": 1.9930675909878681,
+    "savedAfterMilder": null,
+    "changes": {
+     "factsLeftOut": 260
+    },
+    "lost": "that an explicit \"no bleeding\" was entered on the flow scale's \"none\" option (it stays an explicit \"no bleeding\")"
+   },
+   {
+    "id": "grid(bbt, 5)",
+    "option": "grid:bbt:0.05",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 3,
+    "savedAlone": 91,
+    "pctAlone": 7.885615251299827,
+    "savedAfterMilder": 91,
+    "changes": {
+     "values": 305,
+     "changed": 239,
+     "maxAbs": 0.02,
+     "meanAbs": 0.012
+    },
+    "lost": "BBT to 0.05 °C (was 0.01)"
+   },
+   {
+    "id": "grid(bbt, 10)",
+    "option": "grid:bbt:0.1",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 3,
+    "savedAlone": 127,
+    "pctAlone": 11.0051993067591,
+    "savedAfterMilder": 128,
+    "changes": {
+     "values": 305,
+     "changed": 273,
+     "maxAbs": 0.05,
+     "meanAbs": 0.025
+    },
+    "lost": "BBT to 0.1 °C (was 0.01)"
+   },
+   {
+    "id": "grid(sleep, 30)",
+    "option": "grid:sleep:30",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 40,
+    "pctAlone": 3.466204506065858,
+    "savedAfterMilder": 40,
+    "changes": {
+     "values": 324,
+     "changed": 173,
+     "maxAbs": 15,
+     "meanAbs": 8.009
+    },
+    "lost": "sleep to 30 minutes (was 15)"
+   },
+   {
+    "id": "grid(sleep, 60)",
+    "option": "grid:sleep:60",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 76,
+    "pctAlone": 6.5857885615251295,
+    "savedAfterMilder": 76,
+    "changes": {
+     "values": 324,
+     "changed": 260,
+     "maxAbs": 30,
+     "meanAbs": 16.065
+    },
+    "lost": "sleep to 60 minutes (was 15)"
+   },
+   {
+    "id": "points(mood, 5)",
+    "option": "points:mood:5",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 20,
+    "pctAlone": 1.733102253032929,
+    "savedAfterMilder": 20,
+    "changes": {
+     "values": 276,
+     "changed": 134,
+     "into": {
+      "pleasant": {
+       "pleasant": 52,
+       "slightly-pleasant": 109
+      },
+      "unpleasant": {
+       "slightly-unpleasant": 25,
+       "unpleasant": 5
+      },
+      "neutral": {
+       "neutral": 80
+      },
+      "very-pleasant": {
+       "very-pleasant": 5
+      }
+     }
+    },
+    "lost": "mood on a 5-point scale (slightly (un)pleasant merged into (un)pleasant)"
+   },
+   {
+    "id": "points(mood, 3)",
+    "option": "points:mood:3",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 24,
+    "pctAlone": 2.079722703639515,
+    "savedAfterMilder": 24,
+    "changes": {
+     "values": 276,
+     "changed": 139,
+     "into": {
+      "pleasant": {
+       "pleasant": 52,
+       "slightly-pleasant": 109,
+       "very-pleasant": 5
+      },
+      "unpleasant": {
+       "slightly-unpleasant": 25,
+       "unpleasant": 5
+      },
+      "neutral": {
+       "neutral": 80
+      }
+     }
+    },
+    "lost": "mood on a 3-point scale (unpleasant, neutral, pleasant)"
+   },
+   {
+    "id": "points(energy, 2)",
+    "option": "points:energy:2",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 20,
+    "pctAlone": 1.733102253032929,
+    "savedAfterMilder": 20,
+    "changes": {
+     "values": 266,
+     "changed": 38,
+     "into": {
+      "low": {
+       "exhausted": 16,
+       "low": 105
+      },
+      "high": {
+       "high": 123,
+       "energized": 22
+      }
+     }
+    },
+    "lost": "energy on a 2-point scale (exhausted → low, energized → high)"
+   },
+   {
+    "id": "parent(symptoms, 161891005)",
+    "option": "parent:symptoms:161891005",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 0,
+    "pctAlone": 0,
+    "savedAfterMilder": 0,
+    "changes": {
+     "values": 328,
+     "changed": 9,
+     "into": {
+      "11381005": {
+       "11381005": 27
+      },
+      "18963009": {
+       "18963009": 4
+      },
+      "25064002": {
+       "25064002": 19
+      },
+      "34363003": {
+       "34363003": 5
+      },
+      "43548008": {
+       "43548008": 15
+      },
+      "55222007": {
+       "55222007": 57
+      },
+      "55929007": {
+       "55929007": 19
+      },
+      "58436003": {
+       "58436003": 22
+      },
+      "62315008": {
+       "62315008": 1
+      },
+      "73595000": {
+       "73595000": 14
+      },
+      "84229001": {
+       "84229001": 28
+      },
+      "116289008": {
+       "116289008": 41
+      },
+      "161891005": {
+       "279039007": 9
+      },
+      "248132003": {
+       "248132003": 25
+      },
+      "422587007": {
+       "422587007": 20
+      },
+      "431416001": {
+       "431416001": 22
+      }
+     }
+    },
+    "lost": "low back pain recorded as backache (279039007 is-a 161891005)"
+   },
+   {
+    "id": "parent(sex, unspecified)",
+    "option": "parent:sex:unspecified",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 7,
+    "pctAlone": 0.6065857885615251,
+    "savedAfterMilder": 7,
+    "changes": {
+     "values": 72,
+     "changed": 58,
+     "into": {
+      "unspecified": {
+       "unprotected": 52,
+       "unspecified": 7,
+       "protected": 6
+      },
+      "none": {
+       "none": 7
+      }
+     }
+    },
+    "lost": "whether intercourse was protected (63537005 and 2314005 are-a 70256003)"
+   },
+   {
+    "id": "bands(pain)",
+    "option": "bands:pain",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 10,
+    "pctAlone": 0.8665511265164645,
+    "savedAfterMilder": 10,
+    "changes": {
+     "values": 92,
+     "changed": 32,
+     "into": {
+      "0": {
+       "0": 46
+      },
+      "2": {
+       "1": 10,
+       "2": 8,
+       "3": 16
+      },
+      "5": {
+       "4": 3,
+       "5": 6,
+       "6": 3
+      }
+     }
+    },
+    "lost": "pain as none / mild / moderate / severe (0, 1–3 → 2, 4–6 → 5, 7–10 → 8)"
+   },
+   {
+    "id": "flow(bleeding)",
+    "option": "flow:bleeding",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 10,
+    "pctAlone": 0.8665511265164645,
+    "savedAfterMilder": 11,
+    "changes": {
+     "values": 351,
+     "changed": 50,
+     "into": {
+      "flow-none": {
+       "flow-none": 260
+      },
+      "no-bleeding": {
+       "no-bleeding": 41
+      },
+      "bleeding": {
+       "moderate": 20,
+       "heavy": 13,
+       "light": 14,
+       "spotting": 3
+      }
+     }
+    },
+    "lost": "flow categories (spotting / light / moderate / heavy become bleeding, amount not recorded)"
+   },
+   {
+    "id": "negatives(bleeding)",
+    "option": "negatives:bleeding",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 31,
+    "pctAlone": 2.68630849220104,
+    "savedAfterMilder": 8,
+    "changes": {
+     "factsLeftOut": 561
+    },
+    "lost": "explicit no-bleeding days (they become not recorded)"
+   },
+   {
+    "id": "negatives(pain)",
+    "option": "negatives:pain",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 22,
+    "pctAlone": 1.9064124783362217,
+    "savedAfterMilder": 22,
+    "changes": {
+     "factsLeftOut": 46
+    },
+    "lost": "explicit pain 0 days"
+   },
+   {
+    "id": "negatives(sex)",
+    "option": "negatives:sex",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 5,
+    "pctAlone": 0.43327556325823224,
+    "savedAfterMilder": 5,
+    "changes": {
+     "factsLeftOut": 7
+    },
+    "lost": "explicit no-intercourse days"
+   },
+   {
+    "id": "omit(source)",
+    "option": "omit:source",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 21,
+    "pctAlone": 1.8197573656845754,
+    "savedAfterMilder": 22,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "the whole source application"
+   },
+   {
+    "id": "omit(energy)",
+    "option": "omit:energy",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 92,
+    "pctAlone": 7.9722703639514725,
+    "savedAfterMilder": 92,
+    "changes": {
+     "factsLeftOut": 266
+    },
+    "lost": "the whole energy series"
+   },
+   {
+    "id": "omit(mood)",
+    "option": "omit:mood",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 108,
+    "pctAlone": 9.358752166377817,
+    "savedAfterMilder": 108,
+    "changes": {
+     "factsLeftOut": 276
+    },
+    "lost": "the whole mood series"
+   },
+   {
+    "id": "omit(sleep)",
+    "option": "omit:sleep",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 179,
+    "pctAlone": 15.511265164644714,
+    "savedAfterMilder": 179,
+    "changes": {
+     "factsLeftOut": 324
+    },
+    "lost": "the whole sleep series"
+   },
+   {
+    "id": "omit(sex)",
+    "option": "omit:sex",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 45,
+    "pctAlone": 3.8994800693240896,
+    "savedAfterMilder": 45,
+    "changes": {
+     "factsLeftOut": 72
+    },
+    "lost": "the whole sex series"
+   },
+   {
+    "id": "omit(mucus)",
+    "option": "omit:mucus",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 72,
+    "pctAlone": 6.239168110918544,
+    "savedAfterMilder": 72,
+    "changes": {
+     "factsLeftOut": 218
+    },
+    "lost": "the whole mucus series"
+   },
+   {
+    "id": "omit(symptoms)",
+    "option": "omit:symptoms",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 175,
+    "pctAlone": 15.164644714038127,
+    "savedAfterMilder": 175,
+    "changes": {
+     "factsLeftOut": 328
+    },
+    "lost": "the whole symptoms series"
+   },
+   {
+    "id": "omit(ovulationTest)",
+    "option": "omit:ovulationTest",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 33,
+    "pctAlone": 2.859618717504333,
+    "savedAfterMilder": 33,
+    "changes": {
+     "factsLeftOut": 86
+    },
+    "lost": "the whole ovulationTest series"
+   },
+   {
+    "id": "omit(progesteroneTest)",
+    "option": "omit:progesteroneTest",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 12,
+    "pctAlone": 1.0398613518197575,
+    "savedAfterMilder": 12,
+    "changes": {
+     "factsLeftOut": 20
+    },
+    "lost": "the whole progesteroneTest series"
+   },
+   {
+    "id": "omit(medications)",
+    "option": "omit:medications",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 25,
+    "pctAlone": 2.166377816291161,
+    "savedAfterMilder": 25,
+    "changes": {
+     "factsLeftOut": 181
+    },
+    "lost": "the whole medications series"
+   },
+   {
+    "id": "omit(pain)",
+    "option": "omit:pain",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 52,
+    "pctAlone": 4.506065857885615,
+    "savedAfterMilder": 52,
+    "changes": {
+     "factsLeftOut": 92
+    },
+    "lost": "the whole pain series"
+   },
+   {
+    "id": "omit(pregnancyTest)",
+    "option": "omit:pregnancyTest",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 7,
+    "pctAlone": 0.6065857885615251,
+    "savedAfterMilder": 7,
+    "changes": {
+     "factsLeftOut": 6
+    },
+    "lost": "the whole pregnancyTest series"
+   },
+   {
+    "id": "omit(bleeding)",
+    "option": "omit:bleeding",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": -23,
+    "pctAlone": -1.9930675909878681,
+    "savedAfterMilder": -46,
+    "changes": {
+     "factsLeftOut": 662
+    },
+    "lost": "the whole bleeding series"
+   },
+   {
+    "id": "omit(bbt)",
+    "option": "omit:bbt",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 250,
+    "pctAlone": 21.663778162911612,
+    "savedAfterMilder": 251,
+    "changes": {
+     "factsLeftOut": 305
+    },
+    "lost": "the whole bbt series"
+   },
+   {
+    "id": "omit(intervals)",
+    "option": "omit:intervals",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 8,
+    "pctAlone": 0.6932409012131715,
+    "savedAfterMilder": 8,
+    "changes": {
+     "factsLeftOut": 3
+    },
+    "lost": "the whole intervals series"
+   },
+   {
+    "id": "window(window, 19)",
+    "option": "window:window:19",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 6,
+    "savedAlone": 51,
+    "pctAlone": 4.419410745233969,
+    "savedAfterMilder": 51,
+    "changes": {
+     "factsLeftOut": 140
+    },
+    "lost": "the oldest 19 days (window starts 2025-12-20)"
+   }
+  ]
+ },
+ {
+  "persona": "copper-iud",
+  "cardBytes": 293,
+  "baselineBytes": 289,
+  "rows": [
+   {
+    "id": "times(bbt, 60)",
+    "option": "times:round:60:bbt",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": 0,
+    "pctAlone": 0,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 47,
+     "changed": 47,
+     "maxAbs": 15,
+     "meanAbs": 15,
+     "unit": "min"
+    },
+    "lost": "the times of bbt to the nearest 60 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(bbt, drop)",
+    "option": "times:drop:bbt",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 4,
+    "pctAlone": 1.3651877133105803,
+    "savedAfterMilder": null,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "the times of bbt: the facts keep their day"
+   },
+   {
+    "id": "grid(bbt, 10)",
+    "option": "grid:bbt:0.1",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 3,
+    "savedAlone": 6,
+    "pctAlone": 2.04778156996587,
+    "savedAfterMilder": 5,
+    "changes": {
+     "values": 47,
+     "changed": 17,
+     "maxAbs": 0.05,
+     "meanAbs": 0.018
+    },
+    "lost": "BBT to 0.1 °C (was 0.05)"
+   },
+   {
+    "id": "history(history, month)",
+    "option": "history:history:month",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 1,
+    "pctAlone": 0.3412969283276451,
+    "savedAfterMilder": 0,
+    "changes": {
+     "values": 1,
+     "changed": 1
+    },
+    "lost": "day of month of procedures before the window, condition onsets and the birth date"
+   },
+   {
+    "id": "history(history, year)",
+    "option": "history:history:year",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 1,
+    "pctAlone": 0.3412969283276451,
+    "savedAfterMilder": 1,
+    "changes": {
+     "values": 1,
+     "changed": 1
+    },
+    "lost": "month and day of procedures before the window, condition onsets and the birth date"
+   },
+   {
+    "id": "bands(pain)",
+    "option": "bands:pain",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 8,
+    "pctAlone": 2.7303754266211606,
+    "savedAfterMilder": 7,
+    "changes": {
+     "values": 47,
+     "changed": 30,
+     "into": {
+      "2": {
+       "1": 4,
+       "2": 7,
+       "3": 14
+      },
+      "5": {
+       "4": 6,
+       "5": 7,
+       "6": 3
+      },
+      "8": {
+       "7": 3,
+       "8": 3
+      }
+     }
+    },
+    "lost": "pain as none / mild / moderate / severe (0, 1–3 → 2, 4–6 → 5, 7–10 → 8)"
+   },
+   {
+    "id": "flow(bleeding)",
+    "option": "flow:bleeding",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": -1,
+    "pctAlone": -0.3412969283276451,
+    "savedAfterMilder": -2,
+    "changes": {
+     "values": 256,
+     "changed": 92,
+     "into": {
+      "bleeding": {
+       "light": 20,
+       "heavy": 31,
+       "moderate": 26,
+       "spotting": 15
+      },
+      "no-bleeding": {
+       "no-bleeding": 164
+      }
+     }
+    },
+    "lost": "flow categories (spotting / light / moderate / heavy become bleeding, amount not recorded)"
+   },
+   {
+    "id": "negatives(bleeding)",
+    "option": "negatives:bleeding",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 36,
+    "pctAlone": 12.286689419795222,
+    "savedAfterMilder": 36,
+    "changes": {
+     "factsLeftOut": 164
+    },
+    "lost": "explicit no-bleeding days (they become not recorded)"
+   },
+   {
+    "id": "omit(sex)",
+    "option": "omit:sex",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 9,
+    "pctAlone": 3.0716723549488054,
+    "savedAfterMilder": 10,
+    "changes": {
+     "factsLeftOut": 9
+    },
+    "lost": "the whole sex series"
+   },
+   {
+    "id": "omit(mucus)",
+    "option": "omit:mucus",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 4,
+    "pctAlone": 1.3651877133105803,
+    "savedAfterMilder": 5,
+    "changes": {
+     "factsLeftOut": 3
+    },
+    "lost": "the whole mucus series"
+   },
+   {
+    "id": "omit(symptoms)",
+    "option": "omit:symptoms",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 90,
+    "pctAlone": 30.716723549488055,
+    "savedAfterMilder": 90,
+    "changes": {
+     "factsLeftOut": 226
+    },
+    "lost": "the whole symptoms series"
+   },
+   {
+    "id": "omit(ovulationTest)",
+    "option": "omit:ovulationTest",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 3,
+    "pctAlone": 1.023890784982935,
+    "savedAfterMilder": 3,
+    "changes": {
+     "factsLeftOut": 2
+    },
+    "lost": "the whole ovulationTest series"
+   },
+   {
+    "id": "omit(medications)",
+    "option": "omit:medications",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 6,
+    "pctAlone": 2.04778156996587,
+    "savedAfterMilder": 6,
+    "changes": {
+     "factsLeftOut": 8
+    },
+    "lost": "the whole medications series"
+   },
+   {
+    "id": "omit(pain)",
+    "option": "omit:pain",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 26,
+    "pctAlone": 8.873720136518772,
+    "savedAfterMilder": 26,
+    "changes": {
+     "factsLeftOut": 47
+    },
+    "lost": "the whole pain series"
+   },
+   {
+    "id": "omit(bleeding)",
+    "option": "omit:bleeding",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 55,
+    "pctAlone": 18.771331058020476,
+    "savedAfterMilder": 55,
+    "changes": {
+     "factsLeftOut": 348
+    },
+    "lost": "the whole bleeding series"
+   },
+   {
+    "id": "omit(bbt)",
+    "option": "omit:bbt",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 48,
+    "pctAlone": 16.38225255972696,
+    "savedAfterMilder": 44,
+    "changes": {
+     "factsLeftOut": 47
+    },
+    "lost": "the whole bbt series"
+   },
+   {
+    "id": "omit(procedures)",
+    "option": "omit:procedures",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 2,
+    "pctAlone": 0.6825938566552902,
+    "savedAfterMilder": 2,
+    "changes": {
+     "factsLeftOut": 1
+    },
+    "lost": "the whole procedures series"
+   },
+   {
+    "id": "omit(intervals)",
+    "option": "omit:intervals",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 5,
+    "pctAlone": 1.7064846416382253,
+    "savedAfterMilder": 5,
+    "changes": {
+     "factsLeftOut": 2
+    },
+    "lost": "the whole intervals series"
+   },
+   {
+    "id": "window(window, 28)",
+    "option": "window:window:28",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 6,
+    "savedAlone": 22,
+    "pctAlone": 7.508532423208192,
+    "savedAfterMilder": 22,
+    "changes": {
+     "factsLeftOut": 59
+    },
+    "lost": "the oldest 28 days (window starts 2026-01-05)"
+   }
+  ]
+ },
+ {
+  "persona": "pcos",
+  "cardBytes": 280,
+  "baselineBytes": 280,
+  "rows": [
+   {
+    "id": "grid(bbt, 5)",
+    "option": "grid:bbt:0.05",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 3,
+    "savedAlone": 15,
+    "pctAlone": 5.357142857142857,
+    "savedAfterMilder": 15,
+    "changes": {
+     "values": 46,
+     "changed": 36,
+     "maxAbs": 0.02,
+     "meanAbs": 0.011
+    },
+    "lost": "BBT to 0.05 °F (was 0.01)"
+   },
+   {
+    "id": "grid(bbt, 10)",
+    "option": "grid:bbt:0.1",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 3,
+    "savedAlone": 21,
+    "pctAlone": 7.5,
+    "savedAfterMilder": 21,
+    "changes": {
+     "values": 46,
+     "changed": 41,
+     "maxAbs": 0.05,
+     "meanAbs": 0.025
+    },
+    "lost": "BBT to 0.1 °F (was 0.01)"
+   },
+   {
+    "id": "parent(sex, unspecified)",
+    "option": "parent:sex:unspecified",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 4,
+    "pctAlone": 1.4285714285714286,
+    "savedAfterMilder": 4,
+    "changes": {
+     "values": 28,
+     "changed": 28,
+     "into": {
+      "unspecified": {
+       "unprotected": 20,
+       "protected": 8
+      }
+     }
+    },
+    "lost": "whether intercourse was protected (63537005 and 2314005 are-a 70256003)"
+   },
+   {
+    "id": "bands(pain)",
+    "option": "bands:pain",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 3,
+    "pctAlone": 1.0714285714285714,
+    "savedAfterMilder": 3,
+    "changes": {
+     "values": 26,
+     "changed": 10,
+     "into": {
+      "0": {
+       "0": 10
+      },
+      "2": {
+       "1": 4,
+       "2": 2,
+       "3": 3
+      },
+      "5": {
+       "4": 2,
+       "5": 4,
+       "6": 1
+      }
+     }
+    },
+    "lost": "pain as none / mild / moderate / severe (0, 1–3 → 2, 4–6 → 5, 7–10 → 8)"
+   },
+   {
+    "id": "flow(bleeding)",
+    "option": "flow:bleeding",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 9,
+    "pctAlone": 3.214285714285714,
+    "savedAfterMilder": 9,
+    "changes": {
+     "values": 84,
+     "changed": 37,
+     "into": {
+      "no-bleeding": {
+       "no-bleeding": 47
+      },
+      "bleeding": {
+       "light": 8,
+       "moderate": 12,
+       "spotting": 7,
+       "heavy": 10
+      }
+     }
+    },
+    "lost": "flow categories (spotting / light / moderate / heavy become bleeding, amount not recorded)"
+   },
+   {
+    "id": "negatives(bleeding)",
+    "option": "negatives:bleeding",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 32,
+    "pctAlone": 11.428571428571429,
+    "savedAfterMilder": 32,
+    "changes": {
+     "factsLeftOut": 47
+    },
+    "lost": "explicit no-bleeding days (they become not recorded)"
+   },
+   {
+    "id": "negatives(pain)",
+    "option": "negatives:pain",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 5,
+    "pctAlone": 1.7857142857142856,
+    "savedAfterMilder": 5,
+    "changes": {
+     "factsLeftOut": 10
+    },
+    "lost": "explicit pain 0 days"
+   },
+   {
+    "id": "omit(sex)",
+    "option": "omit:sex",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 25,
+    "pctAlone": 8.928571428571429,
+    "savedAfterMilder": 25,
+    "changes": {
+     "factsLeftOut": 28
+    },
+    "lost": "the whole sex series"
+   },
+   {
+    "id": "omit(symptoms)",
+    "option": "omit:symptoms",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 38,
+    "pctAlone": 13.571428571428571,
+    "savedAfterMilder": 38,
+    "changes": {
+     "factsLeftOut": 32
+    },
+    "lost": "the whole symptoms series"
+   },
+   {
+    "id": "omit(ovulationTest)",
+    "option": "omit:ovulationTest",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 32,
+    "pctAlone": 11.428571428571429,
+    "savedAfterMilder": 32,
+    "changes": {
+     "factsLeftOut": 41
+    },
+    "lost": "the whole ovulationTest series"
+   },
+   {
+    "id": "omit(medications)",
+    "option": "omit:medications",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 31,
+    "pctAlone": 11.071428571428571,
+    "savedAfterMilder": 31,
+    "changes": {
+     "factsLeftOut": 186
+    },
+    "lost": "the whole medications series"
+   },
+   {
+    "id": "omit(pain)",
+    "option": "omit:pain",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 20,
+    "pctAlone": 7.142857142857142,
+    "savedAfterMilder": 20,
+    "changes": {
+     "factsLeftOut": 26
+    },
+    "lost": "the whole pain series"
+   },
+   {
+    "id": "omit(pregnancyTest)",
+    "option": "omit:pregnancyTest",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 9,
+    "pctAlone": 3.214285714285714,
+    "savedAfterMilder": 9,
+    "changes": {
+     "factsLeftOut": 9
+    },
+    "lost": "the whole pregnancyTest series"
+   },
+   {
+    "id": "omit(bleeding)",
+    "option": "omit:bleeding",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 46,
+    "pctAlone": 16.428571428571427,
+    "savedAfterMilder": 46,
+    "changes": {
+     "factsLeftOut": 121
+    },
+    "lost": "the whole bleeding series"
+   },
+   {
+    "id": "omit(bbt)",
+    "option": "omit:bbt",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 62,
+    "pctAlone": 22.142857142857142,
+    "savedAfterMilder": 62,
+    "changes": {
+     "factsLeftOut": 46
+    },
+    "lost": "the whole bbt series"
+   },
+   {
+    "id": "omit(answers)",
+    "option": "omit:answers",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 4,
+    "pctAlone": 1.4285714285714286,
+    "savedAfterMilder": 4,
+    "changes": {
+     "factsLeftOut": 2
+    },
+    "lost": "the whole answers series"
+   },
+   {
+    "id": "omit(conditions)",
+    "option": "omit:conditions",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 2,
+    "pctAlone": 0.7142857142857143,
+    "savedAfterMilder": 2,
+    "changes": {
+     "factsLeftOut": 1
+    },
+    "lost": "the whole conditions series"
+   },
+   {
+    "id": "omit(procedures)",
+    "option": "omit:procedures",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 2,
+    "pctAlone": 0.7142857142857143,
+    "savedAfterMilder": 2,
+    "changes": {
+     "factsLeftOut": 1
+    },
+    "lost": "the whole procedures series"
+   },
+   {
+    "id": "window(window, 54)",
+    "option": "window:window:54",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 6,
+    "savedAlone": 30,
+    "pctAlone": 10.714285714285714,
+    "savedAfterMilder": 30,
+    "changes": {
+     "factsLeftOut": 28
+    },
+    "lost": "the oldest 54 days (window starts 2025-12-08)"
+   }
+  ]
+ },
+ {
+  "persona": "minimal",
+  "cardBytes": 34,
+  "baselineBytes": 34,
+  "rows": [
+   {
+    "id": "negatives(bleeding)",
+    "option": "negatives:bleeding",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 8,
+    "pctAlone": 23.52941176470588,
+    "savedAfterMilder": 8,
+    "changes": {
+     "factsLeftOut": 10
+    },
+    "lost": "explicit no-bleeding days (they become not recorded)"
+   },
+   {
+    "id": "omit(bleeding)",
+    "option": "omit:bleeding",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 26,
+    "pctAlone": 76.47058823529412,
+    "savedAfterMilder": 26,
+    "changes": {
+     "factsLeftOut": 60
+    },
+    "lost": "the whole bleeding series"
+   },
+   {
+    "id": "window(window, 15)",
+    "option": "window:window:15",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 6,
+    "savedAlone": 0,
+    "pctAlone": 0,
+    "savedAfterMilder": 0,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "the oldest 15 days (window starts 2026-01-16)"
+   }
+  ]
+ },
+ {
+  "persona": "perimenopause",
+  "cardBytes": 693,
+  "baselineBytes": 693,
+  "rows": [
+   {
+    "id": "grid(sleep, 30)",
+    "option": "grid:sleep:30",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 44,
+    "pctAlone": 6.349206349206349,
+    "savedAfterMilder": 44,
+    "changes": {
+     "values": 333,
+     "changed": 172,
+     "maxAbs": 15,
+     "meanAbs": 7.748
+    },
+    "lost": "sleep to 30 minutes (was 15)"
+   },
+   {
+    "id": "grid(sleep, 60)",
+    "option": "grid:sleep:60",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 83,
+    "pctAlone": 11.976911976911978,
+    "savedAfterMilder": 83,
+    "changes": {
+     "values": 333,
+     "changed": 247,
+     "maxAbs": 30,
+     "meanAbs": 14.505
+    },
+    "lost": "sleep to 60 minutes (was 15)"
+   },
+   {
+    "id": "points(mood, 5)",
+    "option": "points:mood:5",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 7,
+    "pctAlone": 1.0101010101010102,
+    "savedAfterMilder": 7,
+    "changes": {
+     "values": 169,
+     "changed": 85,
+     "into": {
+      "unpleasant": {
+       "slightly-unpleasant": 32,
+       "unpleasant": 7
+      },
+      "pleasant": {
+       "slightly-pleasant": 53,
+       "pleasant": 7
+      },
+      "neutral": {
+       "neutral": 70
+      }
+     }
+    },
+    "lost": "mood on a 5-point scale (slightly (un)pleasant merged into (un)pleasant)"
+   },
+   {
+    "id": "points(mood, 3)",
+    "option": "points:mood:3",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 7,
+    "pctAlone": 1.0101010101010102,
+    "savedAfterMilder": 7,
+    "changes": {
+     "values": 169,
+     "changed": 85,
+     "into": {
+      "unpleasant": {
+       "slightly-unpleasant": 32,
+       "unpleasant": 7
+      },
+      "pleasant": {
+       "slightly-pleasant": 53,
+       "pleasant": 7
+      },
+      "neutral": {
+       "neutral": 70
+      }
+     }
+    },
+    "lost": "mood on a 3-point scale (unpleasant, neutral, pleasant)"
+   },
+   {
+    "id": "bands(pain)",
+    "option": "bands:pain",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 3,
+    "pctAlone": 0.4329004329004329,
+    "savedAfterMilder": 3,
+    "changes": {
+     "values": 29,
+     "changed": 11,
+     "into": {
+      "0": {
+       "0": 15
+      },
+      "2": {
+       "1": 3,
+       "2": 2,
+       "3": 2
+      },
+      "5": {
+       "4": 5,
+       "5": 1,
+       "6": 1
+      }
+     }
+    },
+    "lost": "pain as none / mild / moderate / severe (0, 1–3 → 2, 4–6 → 5, 7–10 → 8)"
+   },
+   {
+    "id": "flow(bleeding)",
+    "option": "flow:bleeding",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 12,
+    "pctAlone": 1.7316017316017316,
+    "savedAfterMilder": 12,
+    "changes": {
+     "values": 140,
+     "changed": 64,
+     "into": {
+      "bleeding": {
+       "light": 12,
+       "spotting": 10,
+       "moderate": 15,
+       "heavy": 27
+      },
+      "no-bleeding": {
+       "no-bleeding": 76
+      }
+     }
+    },
+    "lost": "flow categories (spotting / light / moderate / heavy become bleeding, amount not recorded)"
+   },
+   {
+    "id": "negatives(bleeding)",
+    "option": "negatives:bleeding",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 38,
+    "pctAlone": 5.483405483405483,
+    "savedAfterMilder": 38,
+    "changes": {
+     "factsLeftOut": 76
+    },
+    "lost": "explicit no-bleeding days (they become not recorded)"
+   },
+   {
+    "id": "negatives(pain)",
+    "option": "negatives:pain",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 8,
+    "pctAlone": 1.1544011544011543,
+    "savedAfterMilder": 8,
+    "changes": {
+     "factsLeftOut": 15
+    },
+    "lost": "explicit pain 0 days"
+   },
+   {
+    "id": "omit(mood)",
+    "option": "omit:mood",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 89,
+    "pctAlone": 12.842712842712842,
+    "savedAfterMilder": 89,
+    "changes": {
+     "factsLeftOut": 169
+    },
+    "lost": "the whole mood series"
+   },
+   {
+    "id": "omit(sleep)",
+    "option": "omit:sleep",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 198,
+    "pctAlone": 28.57142857142857,
+    "savedAfterMilder": 198,
+    "changes": {
+     "factsLeftOut": 333
+    },
+    "lost": "the whole sleep series"
+   },
+   {
+    "id": "omit(symptoms)",
+    "option": "omit:symptoms",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 248,
+    "pctAlone": 35.78643578643579,
+    "savedAfterMilder": 248,
+    "changes": {
+     "factsLeftOut": 480
+    },
+    "lost": "the whole symptoms series"
+   },
+   {
+    "id": "omit(medications)",
+    "option": "omit:medications",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 55,
+    "pctAlone": 7.936507936507936,
+    "savedAfterMilder": 55,
+    "changes": {
+     "factsLeftOut": 217
+    },
+    "lost": "the whole medications series"
+   },
+   {
+    "id": "omit(pain)",
+    "option": "omit:pain",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 23,
+    "pctAlone": 3.318903318903319,
+    "savedAfterMilder": 23,
+    "changes": {
+     "factsLeftOut": 29
+    },
+    "lost": "the whole pain series"
+   },
+   {
+    "id": "omit(bleeding)",
+    "option": "omit:bleeding",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 60,
+    "pctAlone": 8.658008658008658,
+    "savedAfterMilder": 60,
+    "changes": {
+     "factsLeftOut": 204
+    },
+    "lost": "the whole bleeding series"
+   },
+   {
+    "id": "omit(conditions)",
+    "option": "omit:conditions",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 2,
+    "pctAlone": 0.2886002886002886,
+    "savedAfterMilder": 2,
+    "changes": {
+     "factsLeftOut": 1
+    },
+    "lost": "the whole conditions series"
+   },
+   {
+    "id": "window(window, 20)",
+    "option": "window:window:20",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 6,
+    "savedAlone": 32,
+    "pctAlone": 4.617604617604617,
+    "savedAfterMilder": 32,
+    "changes": {
+     "factsLeftOut": 46
+    },
+    "lost": "the oldest 20 days (window starts 2025-12-10)"
+   }
+  ]
+ },
+ {
+  "persona": "combined-pill",
+  "cardBytes": 236,
+  "baselineBytes": 236,
+  "rows": [
+   {
+    "id": "points(mood, 5)",
+    "option": "points:mood:5",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 11,
+    "pctAlone": 4.661016949152542,
+    "savedAfterMilder": 11,
+    "changes": {
+     "values": 137,
+     "changed": 62,
+     "into": {
+      "neutral": {
+       "neutral": 36
+      },
+      "pleasant": {
+       "slightly-pleasant": 60,
+       "pleasant": 33
+      },
+      "unpleasant": {
+       "slightly-unpleasant": 2
+      },
+      "very-pleasant": {
+       "very-pleasant": 6
+      }
+     }
+    },
+    "lost": "mood on a 5-point scale (slightly (un)pleasant merged into (un)pleasant)"
+   },
+   {
+    "id": "points(mood, 3)",
+    "option": "points:mood:3",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 16,
+    "pctAlone": 6.779661016949152,
+    "savedAfterMilder": 16,
+    "changes": {
+     "values": 137,
+     "changed": 68,
+     "into": {
+      "neutral": {
+       "neutral": 36
+      },
+      "pleasant": {
+       "slightly-pleasant": 60,
+       "pleasant": 33,
+       "very-pleasant": 6
+      },
+      "unpleasant": {
+       "slightly-unpleasant": 2
+      }
+     }
+    },
+    "lost": "mood on a 3-point scale (unpleasant, neutral, pleasant)"
+   },
+   {
+    "id": "parent(sex, unspecified)",
+    "option": "parent:sex:unspecified",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 4,
+    "pctAlone": 1.694915254237288,
+    "savedAfterMilder": 4,
+    "changes": {
+     "values": 45,
+     "changed": 45,
+     "into": {
+      "unspecified": {
+       "unprotected": 38,
+       "protected": 7
+      }
+     }
+    },
+    "lost": "whether intercourse was protected (63537005 and 2314005 are-a 70256003)"
+   },
+   {
+    "id": "bands(pain)",
+    "option": "bands:pain",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 2,
+    "pctAlone": 0.847457627118644,
+    "savedAfterMilder": 2,
+    "changes": {
+     "values": 7,
+     "changed": 6,
+     "into": {
+      "2": {
+       "1": 4,
+       "2": 1,
+       "3": 2
+      }
+     }
+    },
+    "lost": "pain as none / mild / moderate / severe (0, 1–3 → 2, 4–6 → 5, 7–10 → 8)"
+   },
+   {
+    "id": "flow(bleeding)",
+    "option": "flow:bleeding",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 9,
+    "pctAlone": 3.8135593220338984,
+    "savedAfterMilder": 9,
+    "changes": {
+     "values": 76,
+     "changed": 54,
+     "into": {
+      "bleeding": {
+       "light": 20,
+       "heavy": 1,
+       "spotting": 21,
+       "moderate": 12
+      },
+      "no-bleeding": {
+       "no-bleeding": 22
+      }
+     }
+    },
+    "lost": "flow categories (spotting / light / moderate / heavy become bleeding, amount not recorded)"
+   },
+   {
+    "id": "negatives(bleeding)",
+    "option": "negatives:bleeding",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 19,
+    "pctAlone": 8.050847457627118,
+    "savedAfterMilder": 19,
+    "changes": {
+     "factsLeftOut": 22
+    },
+    "lost": "explicit no-bleeding days (they become not recorded)"
+   },
+   {
+    "id": "omit(mood)",
+    "option": "omit:mood",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 78,
+    "pctAlone": 33.05084745762712,
+    "savedAfterMilder": 78,
+    "changes": {
+     "factsLeftOut": 137
+    },
+    "lost": "the whole mood series"
+   },
+   {
+    "id": "omit(sex)",
+    "option": "omit:sex",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 30,
+    "pctAlone": 12.711864406779661,
+    "savedAfterMilder": 30,
+    "changes": {
+     "factsLeftOut": 45
+    },
+    "lost": "the whole sex series"
+   },
+   {
+    "id": "omit(symptoms)",
+    "option": "omit:symptoms",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 37,
+    "pctAlone": 15.677966101694915,
+    "savedAfterMilder": 37,
+    "changes": {
+     "factsLeftOut": 43
+    },
+    "lost": "the whole symptoms series"
+   },
+   {
+    "id": "omit(pill)",
+    "option": "omit:pill",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 22,
+    "pctAlone": 9.322033898305085,
+    "savedAfterMilder": 22,
+    "changes": {
+     "factsLeftOut": 266
+    },
+    "lost": "the whole pill series"
+   },
+   {
+    "id": "omit(pain)",
+    "option": "omit:pain",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 7,
+    "pctAlone": 2.9661016949152543,
+    "savedAfterMilder": 7,
+    "changes": {
+     "factsLeftOut": 7
+    },
+    "lost": "the whole pain series"
+   },
+   {
+    "id": "omit(bleeding)",
+    "option": "omit:bleeding",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 44,
+    "pctAlone": 18.64406779661017,
+    "savedAfterMilder": 44,
+    "changes": {
+     "factsLeftOut": 130
+    },
+    "lost": "the whole bleeding series"
+   },
+   {
+    "id": "omit(intervals)",
+    "option": "omit:intervals",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 1,
+    "pctAlone": 0.423728813559322,
+    "savedAfterMilder": 1,
+    "changes": {
+     "factsLeftOut": 1
+    },
+    "lost": "the whole intervals series"
+   },
+   {
+    "id": "window(window, 18)",
+    "option": "window:window:18",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 6,
+    "savedAlone": 7,
+    "pctAlone": 2.9661016949152543,
+    "savedAfterMilder": 7,
+    "changes": {
+     "factsLeftOut": 22
+    },
+    "lost": "the oldest 18 days (window starts 2026-01-23)"
+   }
+  ]
+ },
+ {
+  "persona": "near-empty",
+  "cardBytes": 18,
+  "baselineBytes": 19,
+  "rows": [
+   {
+    "id": "flow(bleeding)",
+    "option": "flow:bleeding",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 0,
+    "pctAlone": 0,
+    "savedAfterMilder": 1,
+    "changes": {
+     "values": 3,
+     "changed": 3,
+     "into": {
+      "bleeding": {
+       "light": 2,
+       "moderate": 1
+      }
+     }
+    },
+    "lost": "flow categories (spotting / light / moderate / heavy become bleeding, amount not recorded)"
+   },
+   {
+    "id": "omit(bleeding)",
+    "option": "omit:bleeding",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 4,
+    "pctAlone": 22.22222222222222,
+    "savedAfterMilder": 5,
+    "changes": {
+     "factsLeftOut": 6
+    },
+    "lost": "the whole bleeding series"
+   },
+   {
+    "id": "omit(intervals)",
+    "option": "omit:intervals",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 5,
+    "pctAlone": 27.77777777777778,
+    "savedAfterMilder": 6,
+    "changes": {
+     "factsLeftOut": 2
+    },
+    "lost": "the whole intervals series"
+   },
+   {
+    "id": "window(window, 258)",
+    "option": "window:window:258",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 6,
+    "savedAlone": 5,
+    "pctAlone": 27.77777777777778,
+    "savedAfterMilder": 6,
+    "changes": {
+     "factsLeftOut": 1
+    },
+    "lost": "the oldest 258 days (window starts 2026-09-16)"
+   }
+  ]
+ },
+ {
+  "persona": "own-vocabulary",
+  "cardBytes": 1573,
+  "baselineBytes": 1437,
+  "rows": [
+   {
+    "id": "labels(redundant)",
+    "option": "labels:redundant",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 0,
+    "savedAlone": 19,
+    "pctAlone": 1.2078830260648443,
+    "savedAfterMilder": null,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "3 display text(s) that only repeat their code"
+   },
+   {
+    "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|cervix-position)",
+    "option": "labels:https://flowly.invalid/fhir/CodeSystem/flowly|cervix-position",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 2,
+    "savedAlone": 17,
+    "pctAlone": 1.080737444373808,
+    "savedAfterMilder": null,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "4 display text(s) of custom series https://flowly.invalid/fhir/CodeSystem/flowly|cervix-position; the codes stay"
+   },
+   {
+    "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|emotions)",
+    "option": "labels:https://flowly.invalid/fhir/CodeSystem/flowly|emotions",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 2,
+    "savedAlone": 41,
+    "pctAlone": 2.6064844246662426,
+    "savedAfterMilder": null,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "9 display text(s) of custom series https://flowly.invalid/fhir/CodeSystem/flowly|emotions; the codes stay"
+   },
+   {
+    "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|energy)",
+    "option": "labels:https://flowly.invalid/fhir/CodeSystem/flowly|energy",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 2,
+    "savedAlone": 46,
+    "pctAlone": 2.9243483788938334,
+    "savedAfterMilder": null,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "6 display text(s) of custom series https://flowly.invalid/fhir/CodeSystem/flowly|energy; the codes stay"
+   },
+   {
+    "id": "labels(other)",
+    "option": "labels:other",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 2,
+    "savedAlone": 21,
+    "pctAlone": 1.3350286077558804,
+    "savedAfterMilder": null,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "2 display text(s) of app codes outside custom series (symptoms, values, ...); the codes stay"
+   },
+   {
+    "id": "flow-none(bleeding)",
+    "option": "flow-none:bleeding",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 2,
+    "savedAlone": 0,
+    "pctAlone": 0,
+    "savedAfterMilder": null,
+    "changes": {
+     "factsLeftOut": 152
+    },
+    "lost": "that an explicit \"no bleeding\" was entered on the flow scale's \"none\" option (it stays an explicit \"no bleeding\")"
+   },
+   {
+    "id": "grid(skinTemp, 5)",
+    "option": "grid:skinTemp:0.05",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 3,
+    "savedAlone": 99,
+    "pctAlone": 6.293706293706294,
+    "savedAfterMilder": 99,
+    "changes": {
+     "values": 326,
+     "changed": 252,
+     "maxAbs": 0.02,
+     "meanAbs": 0.011
+    },
+    "lost": "wearable temperature to 0.05 °C (was 0.01)"
+   },
+   {
+    "id": "grid(skinTemp, 10)",
+    "option": "grid:skinTemp:0.1",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 3,
+    "savedAlone": 136,
+    "pctAlone": 8.645899554990464,
+    "savedAfterMilder": 136,
+    "changes": {
+     "values": 326,
+     "changed": 293,
+     "maxAbs": 0.05,
+     "meanAbs": 0.026
+    },
+    "lost": "wearable temperature to 0.1 °C (was 0.01)"
+   },
+   {
+    "id": "grid(sleep, 5)",
+    "option": "grid:sleep:5",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 3,
+    "savedAlone": 106,
+    "pctAlone": 6.738715829624921,
+    "savedAfterMilder": 106,
+    "changes": {
+     "values": 345,
+     "changed": 272,
+     "maxAbs": 2,
+     "meanAbs": 1.162
+    },
+    "lost": "sleep to 5 minutes (was 1)"
+   },
+   {
+    "id": "grid(sleep, 15)",
+    "option": "grid:sleep:15",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 174,
+    "pctAlone": 11.061665607120153,
+    "savedAfterMilder": 174,
+    "changes": {
+     "values": 345,
+     "changed": 320,
+     "maxAbs": 7,
+     "meanAbs": 3.713
+    },
+    "lost": "sleep to 15 minutes (was 1)"
+   },
+   {
+    "id": "grid(sleep, 30)",
+    "option": "grid:sleep:30",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 217,
+    "pctAlone": 13.795295613477432,
+    "savedAfterMilder": 217,
+    "changes": {
+     "values": 345,
+     "changed": 333,
+     "maxAbs": 15,
+     "meanAbs": 7.528
+    },
+    "lost": "sleep to 30 minutes (was 1)"
+   },
+   {
+    "id": "grid(sleep, 60)",
+    "option": "grid:sleep:60",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 249,
+    "pctAlone": 15.82962492053401,
+    "savedAfterMilder": 249,
+    "changes": {
+     "values": 345,
+     "changed": 342,
+     "maxAbs": 30,
+     "meanAbs": 15.539
+    },
+    "lost": "sleep to 60 minutes (was 1)"
+   },
+   {
+    "id": "history(history, year)",
+    "option": "history:history:year",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 0,
+    "pctAlone": 0,
+    "savedAfterMilder": 0,
+    "changes": {
+     "values": 1,
+     "changed": 1
+    },
+    "lost": "month and day of procedures before the window, condition onsets and the birth date"
+   },
+   {
+    "id": "parent(sex, unspecified)",
+    "option": "parent:sex:unspecified",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 0,
+    "pctAlone": 0,
+    "savedAfterMilder": 0,
+    "changes": {
+     "values": 35,
+     "changed": 29,
+     "into": {
+      "unspecified": {
+       "protected": 29
+      },
+      "https://flowly.invalid/fhir/CodeSystem/flowly|sex-solo": {
+       "https://flowly.invalid/fhir/CodeSystem/flowly|sex-solo": 6
+      }
+     }
+    },
+    "lost": "whether intercourse was protected (63537005 and 2314005 are-a 70256003)"
+   },
+   {
+    "id": "flow(bleeding)",
+    "option": "flow:bleeding",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 11,
+    "pctAlone": 0.6993006993006993,
+    "savedAfterMilder": 12,
+    "changes": {
+     "values": 209,
+     "changed": 57,
+     "into": {
+      "flow-none": {
+       "flow-none": 152
+      },
+      "bleeding": {
+       "moderate": 18,
+       "heavy": 16,
+       "light": 19,
+       "spotting": 4
+      }
+     }
+    },
+    "lost": "flow categories (spotting / light / moderate / heavy become bleeding, amount not recorded)"
+   },
+   {
+    "id": "negatives(bleeding)",
+    "option": "negatives:bleeding",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 42,
+    "pctAlone": 2.670057215511761,
+    "savedAfterMilder": 42,
+    "changes": {
+     "factsLeftOut": 304
+    },
+    "lost": "explicit no-bleeding days (they become not recorded)"
+   },
+   {
+    "id": "omit(sleep)",
+    "option": "omit:sleep",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 352,
+    "pctAlone": 22.377622377622377,
+    "savedAfterMilder": 352,
+    "changes": {
+     "factsLeftOut": 345
+    },
+    "lost": "the whole sleep series"
+   },
+   {
+    "id": "omit(sex)",
+    "option": "omit:sex",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 47,
+    "pctAlone": 2.9879211697393515,
+    "savedAfterMilder": 32,
+    "changes": {
+     "factsLeftOut": 35
+    },
+    "lost": "the whole sex series"
+   },
+   {
+    "id": "omit(symptoms)",
+    "option": "omit:symptoms",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 89,
+    "pctAlone": 5.657978385251113,
+    "savedAfterMilder": 82,
+    "changes": {
+     "factsLeftOut": 123
+    },
+    "lost": "the whole symptoms series"
+   },
+   {
+    "id": "omit(medications)",
+    "option": "omit:medications",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 27,
+    "pctAlone": 1.7164653528289893,
+    "savedAfterMilder": 27,
+    "changes": {
+     "factsLeftOut": 28
+    },
+    "lost": "the whole medications series"
+   },
+   {
+    "id": "omit(bleeding)",
+    "option": "omit:bleeding",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 17,
+    "pctAlone": 1.080737444373808,
+    "savedAfterMilder": 16,
+    "changes": {
+     "factsLeftOut": 418
+    },
+    "lost": "the whole bleeding series"
+   },
+   {
+    "id": "omit(skinTemp)",
+    "option": "omit:skinTemp",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 276,
+    "pctAlone": 17.546090273363003,
+    "savedAfterMilder": 276,
+    "changes": {
+     "factsLeftOut": 326
+    },
+    "lost": "the whole skinTemp series"
+   },
+   {
+    "id": "omit(custom:25064002)",
+    "option": "omit:25064002",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 18,
+    "pctAlone": 1.1443102352193262,
+    "savedAfterMilder": 18,
+    "changes": {
+     "factsLeftOut": 18
+    },
+    "lost": "the whole custom series 25064002"
+   },
+   {
+    "id": "omit(custom:431416001)",
+    "option": "omit:431416001",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 21,
+    "pctAlone": 1.3350286077558804,
+    "savedAfterMilder": 20,
+    "changes": {
+     "factsLeftOut": 30
+    },
+    "lost": "the whole custom series 431416001"
+   },
+   {
+    "id": "omit(custom:https://flowly.invalid/fhir/CodeSystem/flowly|cervix-position)",
+    "option": "omit:https://flowly.invalid/fhir/CodeSystem/flowly|cervix-position",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 100,
+    "pctAlone": 6.357279084551812,
+    "savedAfterMilder": 82,
+    "changes": {
+     "factsLeftOut": 102
+    },
+    "lost": "the whole custom series https://flowly.invalid/fhir/CodeSystem/flowly|cervix-position"
+   },
+   {
+    "id": "omit(custom:https://flowly.invalid/fhir/CodeSystem/flowly|emotions)",
+    "option": "omit:https://flowly.invalid/fhir/CodeSystem/flowly|emotions",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 320,
+    "pctAlone": 20.3432930705658,
+    "savedAfterMilder": 275,
+    "changes": {
+     "factsLeftOut": 509
+    },
+    "lost": "the whole custom series https://flowly.invalid/fhir/CodeSystem/flowly|emotions"
+   },
+   {
+    "id": "omit(custom:https://flowly.invalid/fhir/CodeSystem/flowly|energy)",
+    "option": "omit:https://flowly.invalid/fhir/CodeSystem/flowly|energy",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 173,
+    "pctAlone": 10.998092816274635,
+    "savedAfterMilder": 123,
+    "changes": {
+     "factsLeftOut": 289
+    },
+    "lost": "the whole custom series https://flowly.invalid/fhir/CodeSystem/flowly|energy"
+   },
+   {
+    "id": "omit(intervals)",
+    "option": "omit:intervals",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 12,
+    "pctAlone": 0.7628734901462174,
+    "savedAfterMilder": 12,
+    "changes": {
+     "factsLeftOut": 1
+    },
+    "lost": "the whole intervals series"
+   },
+   {
+    "id": "window(window, 23)",
+    "option": "window:window:23",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 6,
+    "savedAlone": 77,
+    "pctAlone": 4.895104895104895,
+    "savedAfterMilder": 77,
+    "changes": {
+     "factsLeftOut": 142
+    },
+    "lost": "the oldest 23 days (window starts 2026-02-24)"
+   }
+  ]
+ },
+ {
+  "persona": "wellness-diary",
+  "cardBytes": 1862,
+  "baselineBytes": 1784,
+  "rows": [
+   {
+    "id": "labels(redundant)",
+    "option": "labels:redundant",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 0,
+    "savedAlone": 10,
+    "pctAlone": 0.5370569280343717,
+    "savedAfterMilder": null,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "1 display text(s) that only repeat their code"
+   },
+   {
+    "id": "labels(custom:https://diary.invalid/codes|caffeine)",
+    "option": "labels:https://diary.invalid/codes|caffeine",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 2,
+    "savedAlone": 10,
+    "pctAlone": 0.5370569280343717,
+    "savedAfterMilder": null,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "1 display text(s) of custom series https://diary.invalid/codes|caffeine; the codes stay"
+   },
+   {
+    "id": "labels(custom:https://diary.invalid/codes|migraine-triggers)",
+    "option": "labels:https://diary.invalid/codes|migraine-triggers",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 2,
+    "savedAlone": 55,
+    "pctAlone": 2.9538131041890443,
+    "savedAfterMilder": null,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "8 display text(s) of custom series https://diary.invalid/codes|migraine-triggers; the codes stay"
+   },
+   {
+    "id": "labels(custom:https://diary.invalid/codes|resting-heart-rate)",
+    "option": "labels:https://diary.invalid/codes|resting-heart-rate",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 2,
+    "savedAlone": 10,
+    "pctAlone": 0.5370569280343717,
+    "savedAfterMilder": null,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "1 display text(s) of custom series https://diary.invalid/codes|resting-heart-rate; the codes stay"
+   },
+   {
+    "id": "grid(sleep, 5)",
+    "option": "grid:sleep:5",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 3,
+    "savedAlone": 111,
+    "pctAlone": 5.961331901181525,
+    "savedAfterMilder": 110,
+    "changes": {
+     "values": 355,
+     "changed": 292,
+     "maxAbs": 2,
+     "meanAbs": 1.27
+    },
+    "lost": "sleep to 5 minutes (was 1)"
+   },
+   {
+    "id": "grid(sleep, 15)",
+    "option": "grid:sleep:15",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 181,
+    "pctAlone": 9.720730397422127,
+    "savedAfterMilder": 181,
+    "changes": {
+     "values": 355,
+     "changed": 341,
+     "maxAbs": 7,
+     "meanAbs": 3.67
+    },
+    "lost": "sleep to 15 minutes (was 1)"
+   },
+   {
+    "id": "grid(sleep, 30)",
+    "option": "grid:sleep:30",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 227,
+    "pctAlone": 12.191192266380236,
+    "savedAfterMilder": 226,
+    "changes": {
+     "values": 355,
+     "changed": 350,
+     "maxAbs": 15,
+     "meanAbs": 7.732
+    },
+    "lost": "sleep to 30 minutes (was 1)"
+   },
+   {
+    "id": "grid(sleep, 60)",
+    "option": "grid:sleep:60",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 270,
+    "pctAlone": 14.500537056928033,
+    "savedAfterMilder": 270,
+    "changes": {
+     "values": 355,
+     "changed": 352,
+     "maxAbs": 30,
+     "meanAbs": 14.921
+    },
+    "lost": "sleep to 60 minutes (was 1)"
+   },
+   {
+    "id": "grid(custom:http://loinc.org|41950-7, 2)",
+    "option": "grid:http://loinc.org|41950-7:2",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 39,
+    "pctAlone": 2.0945220193340495,
+    "savedAfterMilder": 39,
+    "changes": {
+     "values": 341,
+     "changed": 167,
+     "maxAbs": 1,
+     "meanAbs": 0.49
+    },
+    "lost": "custom series http://loinc.org|41950-7 to steps of 2 /d (was 1)"
+   },
+   {
+    "id": "grid(custom:http://loinc.org|41950-7, 5)",
+    "option": "grid:http://loinc.org|41950-7:5",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 97,
+    "pctAlone": 5.209452201933405,
+    "savedAfterMilder": 97,
+    "changes": {
+     "values": 341,
+     "changed": 275,
+     "maxAbs": 2,
+     "meanAbs": 1.205
+    },
+    "lost": "custom series http://loinc.org|41950-7 to steps of 5 /d (was 1)"
+   },
+   {
+    "id": "grid(custom:http://loinc.org|41950-7, 10)",
+    "option": "grid:http://loinc.org|41950-7:10",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 140,
+    "pctAlone": 7.518796992481203,
+    "savedAfterMilder": 140,
+    "changes": {
+     "values": 341,
+     "changed": 310,
+     "maxAbs": 5,
+     "meanAbs": 2.566
+    },
+    "lost": "custom series http://loinc.org|41950-7 to steps of 10 /d (was 1)"
+   },
+   {
+    "id": "grid(custom:http://loinc.org|41950-7, 20)",
+    "option": "grid:http://loinc.org|41950-7:20",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 184,
+    "pctAlone": 9.881847475832437,
+    "savedAfterMilder": 183,
+    "changes": {
+     "values": 341,
+     "changed": 329,
+     "maxAbs": 10,
+     "meanAbs": 5.194
+    },
+    "lost": "custom series http://loinc.org|41950-7 to steps of 20 /d (was 1)"
+   },
+   {
+    "id": "grid(custom:http://loinc.org|41950-7, 50)",
+    "option": "grid:http://loinc.org|41950-7:50",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 241,
+    "pctAlone": 12.943071965628356,
+    "savedAfterMilder": 240,
+    "changes": {
+     "values": 341,
+     "changed": 334,
+     "maxAbs": 25,
+     "meanAbs": 12.572
+    },
+    "lost": "custom series http://loinc.org|41950-7 to steps of 50 /d (was 1)"
+   },
+   {
+    "id": "grid(custom:http://loinc.org|41950-7, 100)",
+    "option": "grid:http://loinc.org|41950-7:100",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 285,
+    "pctAlone": 15.306122448979592,
+    "savedAfterMilder": 284,
+    "changes": {
+     "values": 341,
+     "changed": 338,
+     "maxAbs": 50,
+     "meanAbs": 25.845
+    },
+    "lost": "custom series http://loinc.org|41950-7 to steps of 100 /d (was 1)"
+   },
+   {
+    "id": "grid(custom:http://loinc.org|41950-7, 200)",
+    "option": "grid:http://loinc.org|41950-7:200",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 329,
+    "pctAlone": 17.669172932330827,
+    "savedAfterMilder": 328,
+    "changes": {
+     "values": 341,
+     "changed": 340,
+     "maxAbs": 100,
+     "meanAbs": 48.73
+    },
+    "lost": "custom series http://loinc.org|41950-7 to steps of 200 /d (was 1)"
+   },
+   {
+    "id": "grid(custom:http://loinc.org|41950-7, 500)",
+    "option": "grid:http://loinc.org|41950-7:500",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 385,
+    "pctAlone": 20.676691729323306,
+    "savedAfterMilder": 384,
+    "changes": {
+     "values": 341,
+     "changed": 341,
+     "maxAbs": 250,
+     "meanAbs": 123.874
+    },
+    "lost": "custom series http://loinc.org|41950-7 to steps of 500 /d (was 1)"
+   },
+   {
+    "id": "grid(custom:https://diary.invalid/codes|caffeine, 2)",
+    "option": "grid:https://diary.invalid/codes|caffeine:2",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": -51,
+    "pctAlone": -2.7389903329752956,
+    "savedAfterMilder": -51,
+    "changes": {
+     "values": 285,
+     "changed": 146,
+     "maxAbs": 1,
+     "meanAbs": 0.512
+    },
+    "lost": "custom series https://diary.invalid/codes|caffeine to steps of 2 mg (was 1)"
+   },
+   {
+    "id": "grid(custom:https://diary.invalid/codes|caffeine, 10)",
+    "option": "grid:https://diary.invalid/codes|caffeine:10",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 38,
+    "pctAlone": 2.0408163265306123,
+    "savedAfterMilder": 37,
+    "changes": {
+     "values": 285,
+     "changed": 146,
+     "maxAbs": 5,
+     "meanAbs": 2.561
+    },
+    "lost": "custom series https://diary.invalid/codes|caffeine to steps of 10 mg (was 1)"
+   },
+   {
+    "id": "grid(custom:https://diary.invalid/codes|resting-heart-rate, 2)",
+    "option": "grid:https://diary.invalid/codes|resting-heart-rate:2",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 41,
+    "pctAlone": 2.201933404940924,
+    "savedAfterMilder": 41,
+    "changes": {
+     "values": 347,
+     "changed": 174,
+     "maxAbs": 1,
+     "meanAbs": 0.501
+    },
+    "lost": "custom series https://diary.invalid/codes|resting-heart-rate to steps of 2 /min (was 1)"
+   },
+   {
+    "id": "grid(custom:https://diary.invalid/codes|resting-heart-rate, 5)",
+    "option": "grid:https://diary.invalid/codes|resting-heart-rate:5",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 79,
+    "pctAlone": 4.242749731471536,
+    "savedAfterMilder": 78,
+    "changes": {
+     "values": 347,
+     "changed": 290,
+     "maxAbs": 2,
+     "meanAbs": 1.297
+    },
+    "lost": "custom series https://diary.invalid/codes|resting-heart-rate to steps of 5 /min (was 1)"
+   },
+   {
+    "id": "bands(pain)",
+    "option": "bands:pain",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 12,
+    "pctAlone": 0.644468313641246,
+    "savedAfterMilder": 11,
+    "changes": {
+     "values": 54,
+     "changed": 37,
+     "into": {
+      "5": {
+       "4": 5,
+       "5": 6,
+       "6": 14
+      },
+      "8": {
+       "7": 7,
+       "8": 11,
+       "9": 11
+      }
+     }
+    },
+    "lost": "pain as none / mild / moderate / severe (0, 1–3 → 2, 4–6 → 5, 7–10 → 8)"
+   },
+   {
+    "id": "negatives(custom:37796009)",
+    "option": "negatives:37796009",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 18,
+    "pctAlone": 0.966702470461869,
+    "savedAfterMilder": 18,
+    "changes": {
+     "factsLeftOut": 283
+    },
+    "lost": "explicit \"no\" days of custom series 37796009"
+   },
+   {
+    "id": "omit(sleep)",
+    "option": "omit:sleep",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 366,
+    "pctAlone": 19.656283566058004,
+    "savedAfterMilder": 366,
+    "changes": {
+     "factsLeftOut": 355
+    },
+    "lost": "the whole sleep series"
+   },
+   {
+    "id": "omit(medications)",
+    "option": "omit:medications",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 108,
+    "pctAlone": 5.800214822771213,
+    "savedAfterMilder": 107,
+    "changes": {
+     "factsLeftOut": 602
+    },
+    "lost": "the whole medications series"
+   },
+   {
+    "id": "omit(pain)",
+    "option": "omit:pain",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 49,
+    "pctAlone": 2.631578947368421,
+    "savedAfterMilder": 48,
+    "changes": {
+     "factsLeftOut": 54
+    },
+    "lost": "the whole pain series"
+   },
+   {
+    "id": "omit(bleeding)",
+    "option": "omit:bleeding",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 10,
+    "pctAlone": 0.5370569280343717,
+    "savedAfterMilder": 10,
+    "changes": {
+     "factsLeftOut": 31
+    },
+    "lost": "the whole bleeding series"
+   },
+   {
+    "id": "omit(custom:37796009)",
+    "option": "omit:37796009",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 47,
+    "pctAlone": 2.524167561761547,
+    "savedAfterMilder": 46,
+    "changes": {
+     "factsLeftOut": 332
+    },
+    "lost": "the whole custom series 37796009"
+   },
+   {
+    "id": "omit(custom:http://loinc.org|41950-7)",
+    "option": "omit:http://loinc.org|41950-7",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 615,
+    "pctAlone": 33.02900107411386,
+    "savedAfterMilder": 614,
+    "changes": {
+     "factsLeftOut": 341
+    },
+    "lost": "the whole custom series http://loinc.org|41950-7"
+   },
+   {
+    "id": "omit(custom:https://diary.invalid/codes|caffeine)",
+    "option": "omit:https://diary.invalid/codes|caffeine",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 278,
+    "pctAlone": 14.930182599355533,
+    "savedAfterMilder": 268,
+    "changes": {
+     "factsLeftOut": 285
+    },
+    "lost": "the whole custom series https://diary.invalid/codes|caffeine"
+   },
+   {
+    "id": "omit(custom:https://diary.invalid/codes|migraine-triggers)",
+    "option": "omit:https://diary.invalid/codes|migraine-triggers",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 163,
+    "pctAlone": 8.754027926960257,
+    "savedAfterMilder": 107,
+    "changes": {
+     "factsLeftOut": 68
+    },
+    "lost": "the whole custom series https://diary.invalid/codes|migraine-triggers"
+   },
+   {
+    "id": "omit(custom:https://diary.invalid/codes|resting-heart-rate)",
+    "option": "omit:https://diary.invalid/codes|resting-heart-rate",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 182,
+    "pctAlone": 9.774436090225564,
+    "savedAfterMilder": 171,
+    "changes": {
+     "factsLeftOut": 347
+    },
+    "lost": "the whole custom series https://diary.invalid/codes|resting-heart-rate"
+   },
+   {
+    "id": "window(window, 37)",
+    "option": "window:window:37",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 6,
+    "savedAlone": 161,
+    "pctAlone": 8.646616541353383,
+    "savedAfterMilder": 160,
+    "changes": {
+     "factsLeftOut": 221
+    },
+    "lost": "the oldest 37 days (window starts 2026-02-16)"
+   }
+  ]
+ },
+ {
+  "persona": "calendar-only",
+  "cardBytes": 50,
+  "baselineBytes": 50,
+  "rows": [
+   {
+    "id": "flow(bleeding)",
+    "option": "flow:bleeding",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": -1,
+    "pctAlone": -2,
+    "savedAfterMilder": -1,
+    "changes": {
+     "values": 58,
+     "changed": 7,
+     "into": {
+      "bleeding": {
+       "bleeding": 51,
+       "spotting": 2,
+       "heavy": 5
+      }
+     }
+    },
+    "lost": "flow categories (spotting / light / moderate / heavy become bleeding, amount not recorded)"
+   },
+   {
+    "id": "omit(source)",
+    "option": "omit:source",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 12,
+    "pctAlone": 24,
+    "savedAfterMilder": 12,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "the whole source application"
+   },
+   {
+    "id": "omit(bleeding)",
+    "option": "omit:bleeding",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 24,
+    "pctAlone": 48,
+    "savedAfterMilder": 24,
+    "changes": {
+     "factsLeftOut": 68
+    },
+    "lost": "the whole bleeding series"
+   },
+   {
+    "id": "omit(answers)",
+    "option": "omit:answers",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 4,
+    "pctAlone": 8,
+    "savedAfterMilder": 4,
+    "changes": {
+     "factsLeftOut": 2
+    },
+    "lost": "the whole answers series"
+   },
+   {
+    "id": "window(window, 30)",
+    "option": "window:window:30",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 6,
+    "savedAlone": 6,
+    "pctAlone": 12,
+    "savedAfterMilder": 6,
+    "changes": {
+     "factsLeftOut": 7
+    },
+    "lost": "the oldest 30 days (window starts 2026-01-31)"
+   }
+  ]
+ },
+ {
+  "persona": "smart-cup-hmb",
+  "cardBytes": 308,
+  "baselineBytes": 308,
+  "rows": [
+   {
+    "id": "grid(volume, 5)",
+    "option": "grid:volume:5",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 23,
+    "pctAlone": 7.467532467532467,
+    "savedAfterMilder": 23,
+    "changes": {
+     "values": 78,
+     "changed": 54,
+     "maxAbs": 2,
+     "meanAbs": 1.128
+    },
+    "lost": "measured volume to 5 mL (was 1)"
+   },
+   {
+    "id": "grid(volume, 10)",
+    "option": "grid:volume:10",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 34,
+    "pctAlone": 11.03896103896104,
+    "savedAfterMilder": 34,
+    "changes": {
+     "values": 78,
+     "changed": 70,
+     "maxAbs": 5,
+     "meanAbs": 2.744
+    },
+    "lost": "measured volume to 10 mL (was 1)"
+   },
+   {
+    "id": "history(history, year)",
+    "option": "history:history:year",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 0,
+    "pctAlone": 0,
+    "savedAfterMilder": 0,
+    "changes": {
+     "values": 2,
+     "changed": 1
+    },
+    "lost": "month and day of procedures before the window, condition onsets and the birth date"
+   },
+   {
+    "id": "bands(pain)",
+    "option": "bands:pain",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 8,
+    "pctAlone": 2.5974025974025974,
+    "savedAfterMilder": 8,
+    "changes": {
+     "values": 39,
+     "changed": 22,
+     "into": {
+      "0": {
+       "0": 6
+      },
+      "2": {
+       "1": 2,
+       "2": 4,
+       "3": 5
+      },
+      "5": {
+       "4": 6,
+       "5": 6,
+       "6": 7
+      },
+      "8": {
+       "7": 1,
+       "8": 1,
+       "9": 1
+      }
+     }
+    },
+    "lost": "pain as none / mild / moderate / severe (0, 1–3 → 2, 4–6 → 5, 7–10 → 8)"
+   },
+   {
+    "id": "flow(bleeding)",
+    "option": "flow:bleeding",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 12,
+    "pctAlone": 3.896103896103896,
+    "savedAfterMilder": 12,
+    "changes": {
+     "values": 200,
+     "changed": 91,
+     "into": {
+      "no-bleeding": {
+       "no-bleeding": 109
+      },
+      "bleeding": {
+       "heavy": 39,
+       "light": 15,
+       "moderate": 25,
+       "spotting": 12
+      }
+     }
+    },
+    "lost": "flow categories (spotting / light / moderate / heavy become bleeding, amount not recorded)"
+   },
+   {
+    "id": "negatives(bleeding)",
+    "option": "negatives:bleeding",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 38,
+    "pctAlone": 12.337662337662337,
+    "savedAfterMilder": 38,
+    "changes": {
+     "factsLeftOut": 109
+    },
+    "lost": "explicit no-bleeding days (they become not recorded)"
+   },
+   {
+    "id": "negatives(pain)",
+    "option": "negatives:pain",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 0,
+    "pctAlone": 0,
+    "savedAfterMilder": 0,
+    "changes": {
+     "factsLeftOut": 6
+    },
+    "lost": "explicit pain 0 days"
+   },
+   {
+    "id": "omit(source)",
+    "option": "omit:source",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 19,
+    "pctAlone": 6.1688311688311686,
+    "savedAfterMilder": 19,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "the whole source application"
+   },
+   {
+    "id": "omit(symptoms)",
+    "option": "omit:symptoms",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 44,
+    "pctAlone": 14.285714285714285,
+    "savedAfterMilder": 44,
+    "changes": {
+     "factsLeftOut": 87
+    },
+    "lost": "the whole symptoms series"
+   },
+   {
+    "id": "omit(medications)",
+    "option": "omit:medications",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 55,
+    "pctAlone": 17.857142857142858,
+    "savedAfterMilder": 55,
+    "changes": {
+     "factsLeftOut": 316
+    },
+    "lost": "the whole medications series"
+   },
+   {
+    "id": "omit(volume)",
+    "option": "omit:volume",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 77,
+    "pctAlone": 25,
+    "savedAfterMilder": 77,
+    "changes": {
+     "factsLeftOut": 79
+    },
+    "lost": "the whole volume series"
+   },
+   {
+    "id": "omit(pain)",
+    "option": "omit:pain",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 21,
+    "pctAlone": 6.8181818181818175,
+    "savedAfterMilder": 21,
+    "changes": {
+     "factsLeftOut": 39
+    },
+    "lost": "the whole pain series"
+   },
+   {
+    "id": "omit(bleeding)",
+    "option": "omit:bleeding",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 44,
+    "pctAlone": 14.285714285714285,
+    "savedAfterMilder": 44,
+    "changes": {
+     "factsLeftOut": 291
+    },
+    "lost": "the whole bleeding series"
+   },
+   {
+    "id": "omit(answers)",
+    "option": "omit:answers",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 3,
+    "pctAlone": 0.974025974025974,
+    "savedAfterMilder": 3,
+    "changes": {
+     "factsLeftOut": 2
+    },
+    "lost": "the whole answers series"
+   },
+   {
+    "id": "omit(conditions)",
+    "option": "omit:conditions",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 3,
+    "pctAlone": 0.974025974025974,
+    "savedAfterMilder": 3,
+    "changes": {
+     "factsLeftOut": 2
+    },
+    "lost": "the whole conditions series"
+   },
+   {
+    "id": "omit(procedures)",
+    "option": "omit:procedures",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 1,
+    "pctAlone": 0.3246753246753247,
+    "savedAfterMilder": 1,
+    "changes": {
+     "factsLeftOut": 1
+    },
+    "lost": "the whole procedures series"
+   },
+   {
+    "id": "window(window, 17)",
+    "option": "window:window:17",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 6,
+    "savedAlone": 13,
+    "pctAlone": 4.220779220779221,
+    "savedAfterMilder": 13,
+    "changes": {
+     "factsLeftOut": 25
+    },
+    "lost": "the oldest 17 days (window starts 2026-02-01)"
+   }
+  ]
+ },
+ {
+  "persona": "wearable",
+  "cardBytes": 676,
+  "baselineBytes": 676,
+  "rows": [
+   {
+    "id": "grid(skinTemp, 5)",
+    "option": "grid:skinTemp:0.05",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 3,
+    "savedAlone": 103,
+    "pctAlone": 15.236686390532544,
+    "savedAfterMilder": 103,
+    "changes": {
+     "values": 339,
+     "changed": 270,
+     "maxAbs": 0.02,
+     "meanAbs": 0.012
+    },
+    "lost": "wearable temperature to 0.05 °C (was 0.01)"
+   },
+   {
+    "id": "grid(skinTemp, 10)",
+    "option": "grid:skinTemp:0.1",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 3,
+    "savedAlone": 144,
+    "pctAlone": 21.301775147928996,
+    "savedAfterMilder": 144,
+    "changes": {
+     "values": 339,
+     "changed": 301,
+     "maxAbs": 0.05,
+     "meanAbs": 0.025
+    },
+    "lost": "wearable temperature to 0.1 °C (was 0.01)"
+   },
+   {
+    "id": "grid(sleep, 5)",
+    "option": "grid:sleep:5",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 3,
+    "savedAlone": 104,
+    "pctAlone": 15.384615384615385,
+    "savedAfterMilder": 104,
+    "changes": {
+     "values": 340,
+     "changed": 268,
+     "maxAbs": 2,
+     "meanAbs": 1.156
+    },
+    "lost": "sleep to 5 minutes (was 1)"
+   },
+   {
+    "id": "grid(sleep, 15)",
+    "option": "grid:sleep:15",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 175,
+    "pctAlone": 25.88757396449704,
+    "savedAfterMilder": 175,
+    "changes": {
+     "values": 340,
+     "changed": 313,
+     "maxAbs": 7,
+     "meanAbs": 3.562
+    },
+    "lost": "sleep to 15 minutes (was 1)"
+   },
+   {
+    "id": "grid(sleep, 30)",
+    "option": "grid:sleep:30",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 213,
+    "pctAlone": 31.50887573964497,
+    "savedAfterMilder": 213,
+    "changes": {
+     "values": 340,
+     "changed": 324,
+     "maxAbs": 15,
+     "meanAbs": 7.076
+    },
+    "lost": "sleep to 30 minutes (was 1)"
+   },
+   {
+    "id": "grid(sleep, 60)",
+    "option": "grid:sleep:60",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 256,
+    "pctAlone": 37.8698224852071,
+    "savedAfterMilder": 256,
+    "changes": {
+     "values": 340,
+     "changed": 332,
+     "maxAbs": 30,
+     "meanAbs": 15.4
+    },
+    "lost": "sleep to 60 minutes (was 1)"
+   },
+   {
+    "id": "omit(source)",
+    "option": "omit:source",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 19,
+    "pctAlone": 2.8106508875739644,
+    "savedAfterMilder": 19,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "the whole source application"
+   },
+   {
+    "id": "omit(sleep)",
+    "option": "omit:sleep",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 352,
+    "pctAlone": 52.071005917159766,
+    "savedAfterMilder": 352,
+    "changes": {
+     "factsLeftOut": 340
+    },
+    "lost": "the whole sleep series"
+   },
+   {
+    "id": "omit(symptoms)",
+    "option": "omit:symptoms",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 7,
+    "pctAlone": 1.0355029585798818,
+    "savedAfterMilder": 7,
+    "changes": {
+     "factsLeftOut": 9
+    },
+    "lost": "the whole symptoms series"
+   },
+   {
+    "id": "omit(bleeding)",
+    "option": "omit:bleeding",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 10,
+    "pctAlone": 1.4792899408284024,
+    "savedAfterMilder": 10,
+    "changes": {
+     "factsLeftOut": 54
+    },
+    "lost": "the whole bleeding series"
+   },
+   {
+    "id": "omit(skinTemp)",
+    "option": "omit:skinTemp",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 271,
+    "pctAlone": 40.0887573964497,
+    "savedAfterMilder": 271,
+    "changes": {
+     "factsLeftOut": 339
+    },
+    "lost": "the whole skinTemp series"
+   },
+   {
+    "id": "window(window, 16)",
+    "option": "window:window:16",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 6,
+    "savedAlone": 30,
+    "pctAlone": 4.437869822485207,
+    "savedAfterMilder": 30,
+    "changes": {
+     "factsLeftOut": 30
+    },
+    "lost": "the oldest 16 days (window starts 2026-03-17)"
+   }
+  ]
+ },
+ {
+  "persona": "post-ablation",
+  "cardBytes": 458,
+  "baselineBytes": 458,
+  "rows": [
+   {
+    "id": "grid(bbt, 5)",
+    "option": "grid:bbt:0.05",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 3,
+    "savedAlone": 88,
+    "pctAlone": 19.213973799126638,
+    "savedAfterMilder": 88,
+    "changes": {
+     "values": 286,
+     "changed": 237,
+     "maxAbs": 0.02,
+     "meanAbs": 0.013
+    },
+    "lost": "BBT to 0.05 °C (was 0.01)"
+   },
+   {
+    "id": "grid(bbt, 10)",
+    "option": "grid:bbt:0.1",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 3,
+    "savedAlone": 125,
+    "pctAlone": 27.292576419213976,
+    "savedAfterMilder": 125,
+    "changes": {
+     "values": 286,
+     "changed": 266,
+     "maxAbs": 0.05,
+     "meanAbs": 0.025
+    },
+    "lost": "BBT to 0.1 °C (was 0.01)"
+   },
+   {
+    "id": "history(history, year)",
+    "option": "history:history:year",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 0,
+    "pctAlone": 0,
+    "savedAfterMilder": 0,
+    "changes": {
+     "values": 3,
+     "changed": 1
+    },
+    "lost": "month and day of procedures before the window, condition onsets and the birth date"
+   },
+   {
+    "id": "points(mood, 5)",
+    "option": "points:mood:5",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 11,
+    "pctAlone": 2.4017467248908297,
+    "savedAfterMilder": 11,
+    "changes": {
+     "values": 142,
+     "changed": 75,
+     "into": {
+      "neutral": {
+       "neutral": 32
+      },
+      "pleasant": {
+       "slightly-pleasant": 63,
+       "pleasant": 28
+      },
+      "unpleasant": {
+       "slightly-unpleasant": 12,
+       "unpleasant": 3
+      },
+      "very-pleasant": {
+       "very-pleasant": 4
+      }
+     }
+    },
+    "lost": "mood on a 5-point scale (slightly (un)pleasant merged into (un)pleasant)"
+   },
+   {
+    "id": "points(mood, 3)",
+    "option": "points:mood:3",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 15,
+    "pctAlone": 3.2751091703056767,
+    "savedAfterMilder": 15,
+    "changes": {
+     "values": 142,
+     "changed": 79,
+     "into": {
+      "neutral": {
+       "neutral": 32
+      },
+      "pleasant": {
+       "slightly-pleasant": 63,
+       "pleasant": 28,
+       "very-pleasant": 4
+      },
+      "unpleasant": {
+       "slightly-unpleasant": 12,
+       "unpleasant": 3
+      }
+     }
+    },
+    "lost": "mood on a 3-point scale (unpleasant, neutral, pleasant)"
+   },
+   {
+    "id": "flow(bleeding)",
+    "option": "flow:bleeding",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": -4,
+    "pctAlone": -0.8733624454148471,
+    "savedAfterMilder": -4,
+    "changes": {
+     "values": 71,
+     "changed": 4,
+     "into": {
+      "no-bleeding": {
+       "no-bleeding": 67
+      },
+      "bleeding": {
+       "spotting": 4
+      }
+     }
+    },
+    "lost": "flow categories (spotting / light / moderate / heavy become bleeding, amount not recorded)"
+   },
+   {
+    "id": "negatives(bleeding)",
+    "option": "negatives:bleeding",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 33,
+    "pctAlone": 7.20524017467249,
+    "savedAfterMilder": 33,
+    "changes": {
+     "factsLeftOut": 67
+    },
+    "lost": "explicit no-bleeding days (they become not recorded)"
+   },
+   {
+    "id": "omit(mood)",
+    "option": "omit:mood",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 83,
+    "pctAlone": 18.12227074235808,
+    "savedAfterMilder": 83,
+    "changes": {
+     "factsLeftOut": 142
+    },
+    "lost": "the whole mood series"
+   },
+   {
+    "id": "omit(symptoms)",
+    "option": "omit:symptoms",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 56,
+    "pctAlone": 12.22707423580786,
+    "savedAfterMilder": 56,
+    "changes": {
+     "factsLeftOut": 107
+    },
+    "lost": "the whole symptoms series"
+   },
+   {
+    "id": "omit(bleeding)",
+    "option": "omit:bleeding",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 39,
+    "pctAlone": 8.51528384279476,
+    "savedAfterMilder": 39,
+    "changes": {
+     "factsLeftOut": 76
+    },
+    "lost": "the whole bleeding series"
+   },
+   {
+    "id": "omit(bbt)",
+    "option": "omit:bbt",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 260,
+    "pctAlone": 56.76855895196506,
+    "savedAfterMilder": 260,
+    "changes": {
+     "factsLeftOut": 286
+    },
+    "lost": "the whole bbt series"
+   },
+   {
+    "id": "omit(answers)",
+    "option": "omit:answers",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 3,
+    "pctAlone": 0.6550218340611353,
+    "savedAfterMilder": 3,
+    "changes": {
+     "factsLeftOut": 2
+    },
+    "lost": "the whole answers series"
+   },
+   {
+    "id": "omit(conditions)",
+    "option": "omit:conditions",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 2,
+    "pctAlone": 0.43668122270742354,
+    "savedAfterMilder": 2,
+    "changes": {
+     "factsLeftOut": 1
+    },
+    "lost": "the whole conditions series"
+   },
+   {
+    "id": "omit(procedures)",
+    "option": "omit:procedures",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 2,
+    "pctAlone": 0.43668122270742354,
+    "savedAfterMilder": 2,
+    "changes": {
+     "factsLeftOut": 1
+    },
+    "lost": "the whole procedures series"
+   },
+   {
+    "id": "window(window, 46)",
+    "option": "window:window:46",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 6,
+    "savedAlone": 58,
+    "pctAlone": 12.663755458515283,
+    "savedAfterMilder": 58,
+    "changes": {
+     "factsLeftOut": 81
+    },
+    "lost": "the oldest 46 days (window starts 2026-03-19)"
+   }
+  ]
+ },
+ {
+  "persona": "vitals-follow-up",
+  "cardBytes": 701,
+  "baselineBytes": 701,
+  "rows": [
+   {
+    "id": "grid(custom:http://loinc.org|29463-7, 0.2)",
+    "option": "grid:http://loinc.org|29463-7:0.2",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 7,
+    "pctAlone": 0.9985734664764622,
+    "savedAfterMilder": 7,
+    "changes": {
+     "values": 44,
+     "changed": 19,
+     "maxAbs": 0.1,
+     "meanAbs": 0.043
+    },
+    "lost": "custom series http://loinc.org|29463-7 to steps of 0.2 kg (was 0.1)"
+   },
+   {
+    "id": "grid(custom:http://loinc.org|29463-7, 0.5)",
+    "option": "grid:http://loinc.org|29463-7:0.5",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 13,
+    "pctAlone": 1.8544935805991443,
+    "savedAfterMilder": 13,
+    "changes": {
+     "values": 44,
+     "changed": 29,
+     "maxAbs": 0.2,
+     "meanAbs": 0.095
+    },
+    "lost": "custom series http://loinc.org|29463-7 to steps of 0.5 kg (was 0.1)"
+   },
+   {
+    "id": "grid(custom:http://loinc.org|29463-7, 1)",
+    "option": "grid:http://loinc.org|29463-7:1",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 22,
+    "pctAlone": 3.138373751783167,
+    "savedAfterMilder": 22,
+    "changes": {
+     "values": 44,
+     "changed": 34,
+     "maxAbs": 0.5,
+     "meanAbs": 0.22
+    },
+    "lost": "custom series http://loinc.org|29463-7 to steps of 1 kg (was 0.1)"
+   },
+   {
+    "id": "grid(custom:http://loinc.org|29463-7, 2)",
+    "option": "grid:http://loinc.org|29463-7:2",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 23,
+    "pctAlone": 3.2810271041369474,
+    "savedAfterMilder": 23,
+    "changes": {
+     "values": 44,
+     "changed": 40,
+     "maxAbs": 1,
+     "meanAbs": 0.552
+    },
+    "lost": "custom series http://loinc.org|29463-7 to steps of 2 kg (was 0.1)"
+   },
+   {
+    "id": "grid(custom:http://loinc.org|29463-7, 5)",
+    "option": "grid:http://loinc.org|29463-7:5",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 23,
+    "pctAlone": 3.2810271041369474,
+    "savedAfterMilder": 23,
+    "changes": {
+     "values": 44,
+     "changed": 44,
+     "maxAbs": 2.5,
+     "meanAbs": 1.752
+    },
+    "lost": "custom series http://loinc.org|29463-7 to steps of 5 kg (was 0.1)"
+   },
+   {
+    "id": "grid(custom:http://loinc.org|85354-9 > http://loinc.org|8462-4, 2)",
+    "option": "grid:http://loinc.org|85354-9>http://loinc.org|8462-4:2",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 26,
+    "pctAlone": 3.7089871611982885,
+    "savedAfterMilder": 26,
+    "changes": {
+     "values": 198,
+     "changed": 106,
+     "maxAbs": 1,
+     "meanAbs": 0.535
+    },
+    "lost": "component http://loinc.org|8462-4 of http://loinc.org|85354-9 to steps of 2 mm[Hg] (was 1)"
+   },
+   {
+    "id": "grid(custom:http://loinc.org|85354-9 > http://loinc.org|8462-4, 5)",
+    "option": "grid:http://loinc.org|85354-9>http://loinc.org|8462-4:5",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 58,
+    "pctAlone": 8.273894436519258,
+    "savedAfterMilder": 58,
+    "changes": {
+     "values": 198,
+     "changed": 156,
+     "maxAbs": 2,
+     "meanAbs": 1.207
+    },
+    "lost": "component http://loinc.org|8462-4 of http://loinc.org|85354-9 to steps of 5 mm[Hg] (was 1)"
+   },
+   {
+    "id": "grid(custom:http://loinc.org|85354-9 > http://loinc.org|8480-6, 2)",
+    "option": "grid:http://loinc.org|85354-9>http://loinc.org|8480-6:2",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 27,
+    "pctAlone": 3.851640513552068,
+    "savedAfterMilder": 27,
+    "changes": {
+     "values": 198,
+     "changed": 94,
+     "maxAbs": 1,
+     "meanAbs": 0.475
+    },
+    "lost": "component http://loinc.org|8480-6 of http://loinc.org|85354-9 to steps of 2 mm[Hg] (was 1)"
+   },
+   {
+    "id": "grid(custom:http://loinc.org|85354-9 > http://loinc.org|8480-6, 5)",
+    "option": "grid:http://loinc.org|85354-9>http://loinc.org|8480-6:5",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 59,
+    "pctAlone": 8.416547788873038,
+    "savedAfterMilder": 59,
+    "changes": {
+     "values": 198,
+     "changed": 162,
+     "maxAbs": 2,
+     "meanAbs": 1.237
+    },
+    "lost": "component http://loinc.org|8480-6 of http://loinc.org|85354-9 to steps of 5 mm[Hg] (was 1)"
+   },
+   {
+    "id": "grid(custom:http://loinc.org|85354-9 > http://loinc.org|8480-6, 10)",
+    "option": "grid:http://loinc.org|85354-9>http://loinc.org|8480-6:10",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 83,
+    "pctAlone": 11.840228245363766,
+    "savedAfterMilder": 83,
+    "changes": {
+     "values": 198,
+     "changed": 177,
+     "maxAbs": 5,
+     "meanAbs": 2.505
+    },
+    "lost": "component http://loinc.org|8480-6 of http://loinc.org|85354-9 to steps of 10 mm[Hg] (was 1)"
+   },
+   {
+    "id": "grid(custom:http://loinc.org|8867-4, 2)",
+    "option": "grid:http://loinc.org|8867-4:2",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 40,
+    "pctAlone": 5.706134094151213,
+    "savedAfterMilder": 40,
+    "changes": {
+     "values": 323,
+     "changed": 172,
+     "maxAbs": 1,
+     "meanAbs": 0.533
+    },
+    "lost": "custom series http://loinc.org|8867-4 to steps of 2 /min (was 1)"
+   },
+   {
+    "id": "grid(custom:http://loinc.org|8867-4, 5)",
+    "option": "grid:http://loinc.org|8867-4:5",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 82,
+    "pctAlone": 11.697574893009985,
+    "savedAfterMilder": 82,
+    "changes": {
+     "values": 323,
+     "changed": 273,
+     "maxAbs": 2,
+     "meanAbs": 1.235
+    },
+    "lost": "custom series http://loinc.org|8867-4 to steps of 5 /min (was 1)"
+   },
+   {
+    "id": "history(history, year)",
+    "option": "history:history:year",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 0,
+    "pctAlone": 0,
+    "savedAfterMilder": 0,
+    "changes": {
+     "values": 1,
+     "changed": 1
+    },
+    "lost": "month and day of procedures before the window, condition onsets and the birth date"
+   },
+   {
+    "id": "bands(pain)",
+    "option": "bands:pain",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 3,
+    "pctAlone": 0.42796005706134094,
+    "savedAfterMilder": 3,
+    "changes": {
+     "values": 16,
+     "changed": 11,
+     "into": {
+      "2": {
+       "2": 2,
+       "3": 5
+      },
+      "5": {
+       "4": 3,
+       "5": 3,
+       "6": 3
+      }
+     }
+    },
+    "lost": "pain as none / mild / moderate / severe (0, 1–3 → 2, 4–6 → 5, 7–10 → 8)"
+   },
+   {
+    "id": "flow(bleeding)",
+    "option": "flow:bleeding",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 12,
+    "pctAlone": 1.7118402282453637,
+    "savedAfterMilder": 12,
+    "changes": {
+     "values": 64,
+     "changed": 64,
+     "into": {
+      "bleeding": {
+       "light": 27,
+       "heavy": 15,
+       "moderate": 21,
+       "spotting": 1
+      }
+     }
+    },
+    "lost": "flow categories (spotting / light / moderate / heavy become bleeding, amount not recorded)"
+   },
+   {
+    "id": "omit(source)",
+    "option": "omit:source",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 21,
+    "pctAlone": 2.9957203994293864,
+    "savedAfterMilder": 21,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "the whole source application"
+   },
+   {
+    "id": "omit(symptoms)",
+    "option": "omit:symptoms",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 8,
+    "pctAlone": 1.1412268188302426,
+    "savedAfterMilder": 8,
+    "changes": {
+     "factsLeftOut": 12
+    },
+    "lost": "the whole symptoms series"
+   },
+   {
+    "id": "omit(medications)",
+    "option": "omit:medications",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 44,
+    "pctAlone": 6.276747503566334,
+    "savedAfterMilder": 44,
+    "changes": {
+     "factsLeftOut": 321
+    },
+    "lost": "the whole medications series"
+   },
+   {
+    "id": "omit(pain)",
+    "option": "omit:pain",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 13,
+    "pctAlone": 1.8544935805991443,
+    "savedAfterMilder": 13,
+    "changes": {
+     "factsLeftOut": 16
+    },
+    "lost": "the whole pain series"
+   },
+   {
+    "id": "omit(bleeding)",
+    "option": "omit:bleeding",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 22,
+    "pctAlone": 3.138373751783167,
+    "savedAfterMilder": 22,
+    "changes": {
+     "factsLeftOut": 128
+    },
+    "lost": "the whole bleeding series"
+   },
+   {
+    "id": "omit(custom:http://loinc.org|29463-7)",
+    "option": "omit:http://loinc.org|29463-7",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 62,
+    "pctAlone": 8.84450784593438,
+    "savedAfterMilder": 62,
+    "changes": {
+     "factsLeftOut": 44
+    },
+    "lost": "the whole custom series http://loinc.org|29463-7"
+   },
+   {
+    "id": "omit(custom:http://loinc.org|85354-9)",
+    "option": "omit:http://loinc.org|85354-9",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 313,
+    "pctAlone": 44.650499286733236,
+    "savedAfterMilder": 313,
+    "changes": {
+     "factsLeftOut": 396
+    },
+    "lost": "the whole custom series http://loinc.org|85354-9"
+   },
+   {
+    "id": "omit(custom:http://loinc.org|8867-4)",
+    "option": "omit:http://loinc.org|8867-4",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 192,
+    "pctAlone": 27.38944365192582,
+    "savedAfterMilder": 192,
+    "changes": {
+     "factsLeftOut": 323
+    },
+    "lost": "the whole custom series http://loinc.org|8867-4"
+   },
+   {
+    "id": "omit(conditions)",
+    "option": "omit:conditions",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 5,
+    "pctAlone": 0.7132667617689016,
+    "savedAfterMilder": 5,
+    "changes": {
+     "factsLeftOut": 1
+    },
+    "lost": "the whole conditions series"
+   },
+   {
+    "id": "window(window, 18)",
+    "option": "window:window:18",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 6,
+    "savedAlone": 32,
+    "pctAlone": 4.56490727532097,
+    "savedAfterMilder": 32,
+    "changes": {
+     "factsLeftOut": 53
+    },
+    "lost": "the oldest 18 days (window starts 2026-02-07)"
+   }
+  ]
+ },
+ {
+  "persona": "timestamped",
+  "cardBytes": 1937,
+  "baselineBytes": 730,
+  "rows": [
+   {
+    "id": "times(bleeding, 5)",
+    "option": "times:round:5:bleeding",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 17,
+    "pctAlone": 0.8776458440887971,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 72,
+     "changed": 57,
+     "maxAbs": 2,
+     "meanAbs": 1.25,
+     "unit": "min"
+    },
+    "lost": "the times of bleeding to the nearest 5 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(bleeding, 15)",
+    "option": "times:round:15:bleeding",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": 29,
+    "pctAlone": 1.497160557563242,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 72,
+     "changed": 67,
+     "maxAbs": 7,
+     "meanAbs": 3.708,
+     "unit": "min"
+    },
+    "lost": "the times of bleeding to the nearest 15 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(bleeding, 60)",
+    "option": "times:round:60:bleeding",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": 42,
+    "pctAlone": 2.1683014971605576,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 72,
+     "changed": 71,
+     "maxAbs": 29,
+     "meanAbs": 15.611,
+     "unit": "min"
+    },
+    "lost": "the times of bleeding to the nearest 60 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(bleeding, drop)",
+    "option": "times:drop:bleeding",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 97,
+    "pctAlone": 5.007743933918431,
+    "savedAfterMilder": null,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "the times of bleeding: the facts keep their day"
+   },
+   {
+    "id": "times(pain, 5)",
+    "option": "times:round:5:pain",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": -7,
+    "pctAlone": -0.3613835828600929,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 62,
+     "changed": 51,
+     "maxAbs": 2,
+     "meanAbs": 1.21,
+     "unit": "min"
+    },
+    "lost": "the times of pain to the nearest 5 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(pain, 15)",
+    "option": "times:round:15:pain",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": -3,
+    "pctAlone": -0.15487867836861124,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 62,
+     "changed": 59,
+     "maxAbs": 7,
+     "meanAbs": 3.516,
+     "unit": "min"
+    },
+    "lost": "the times of pain to the nearest 15 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(pain, 60)",
+    "option": "times:round:60:pain",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": 11,
+    "pctAlone": 0.5678884873515746,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 62,
+     "changed": 61,
+     "maxAbs": 30,
+     "meanAbs": 15.839,
+     "unit": "min"
+    },
+    "lost": "the times of pain to the nearest 60 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(pain, drop)",
+    "option": "times:drop:pain",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 64,
+    "pctAlone": 3.304078471863707,
+    "savedAfterMilder": null,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "the times of pain: the facts keep their day"
+   },
+   {
+    "id": "times(symptoms, 5)",
+    "option": "times:round:5:symptoms",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 29,
+    "pctAlone": 1.497160557563242,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 146,
+     "changed": 123,
+     "maxAbs": 2,
+     "meanAbs": 1.267,
+     "unit": "min"
+    },
+    "lost": "the times of symptoms to the nearest 5 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(symptoms, 15)",
+    "option": "times:round:15:symptoms",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": 48,
+    "pctAlone": 2.47805885389778,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 146,
+     "changed": 140,
+     "maxAbs": 7,
+     "meanAbs": 3.959,
+     "unit": "min"
+    },
+    "lost": "the times of symptoms to the nearest 15 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(symptoms, 60)",
+    "option": "times:round:60:symptoms",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": 86,
+    "pctAlone": 4.439855446566856,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 146,
+     "changed": 145,
+     "maxAbs": 29,
+     "meanAbs": 15.062,
+     "unit": "min"
+    },
+    "lost": "the times of symptoms to the nearest 60 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(symptoms, drop)",
+    "option": "times:drop:symptoms",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 199,
+    "pctAlone": 10.273618998451212,
+    "savedAfterMilder": null,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "the times of symptoms: the facts keep their day"
+   },
+   {
+    "id": "times(bbt, 5)",
+    "option": "times:round:5:bbt",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 50,
+    "pctAlone": 2.581311306143521,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 285,
+     "changed": 236,
+     "maxAbs": 2,
+     "meanAbs": 1.256,
+     "unit": "min"
+    },
+    "lost": "the times of bbt to the nearest 5 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(bbt, 15)",
+    "option": "times:round:15:bbt",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": 85,
+    "pctAlone": 4.388229220443986,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 285,
+     "changed": 264,
+     "maxAbs": 7,
+     "meanAbs": 3.811,
+     "unit": "min"
+    },
+    "lost": "the times of bbt to the nearest 15 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(bbt, 60)",
+    "option": "times:round:60:bbt",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": 122,
+    "pctAlone": 6.298399586990191,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 285,
+     "changed": 284,
+     "maxAbs": 30,
+     "meanAbs": 19.825,
+     "unit": "min"
+    },
+    "lost": "the times of bbt to the nearest 60 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(bbt, drop)",
+    "option": "times:drop:bbt",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 311,
+    "pctAlone": 16.0557563242127,
+    "savedAfterMilder": null,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "the times of bbt: the facts keep their day"
+   },
+   {
+    "id": "times(ovulationTest, 5)",
+    "option": "times:round:5:ovulationTest",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 8,
+    "pctAlone": 0.41300980898296336,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 77,
+     "changed": 57,
+     "maxAbs": 2,
+     "meanAbs": 1.104,
+     "unit": "min"
+    },
+    "lost": "the times of ovulationTest to the nearest 5 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(ovulationTest, 15)",
+    "option": "times:round:15:ovulationTest",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": 14,
+    "pctAlone": 0.7227671657201858,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 77,
+     "changed": 73,
+     "maxAbs": 7,
+     "meanAbs": 3.87,
+     "unit": "min"
+    },
+    "lost": "the times of ovulationTest to the nearest 15 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(ovulationTest, 60)",
+    "option": "times:round:60:ovulationTest",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": 26,
+    "pctAlone": 1.342281879194631,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 77,
+     "changed": 77,
+     "maxAbs": 30,
+     "meanAbs": 13.766,
+     "unit": "min"
+    },
+    "lost": "the times of ovulationTest to the nearest 60 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(ovulationTest, drop)",
+    "option": "times:drop:ovulationTest",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 88,
+    "pctAlone": 4.543107898812597,
+    "savedAfterMilder": null,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "the times of ovulationTest: the facts keep their day"
+   },
+   {
+    "id": "times(pregnancyTest, 1)",
+    "option": "times:round:1:pregnancyTest",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 2,
+    "pctAlone": 0.10325245224574084,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 1,
+     "changed": 1,
+     "maxAbs": 0.383,
+     "meanAbs": 0.383,
+     "unit": "min"
+    },
+    "lost": "the times of pregnancyTest to the minute (seconds dropped)"
+   },
+   {
+    "id": "times(pregnancyTest, 5)",
+    "option": "times:round:5:pregnancyTest",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 2,
+    "pctAlone": 0.10325245224574084,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 1,
+     "changed": 1,
+     "maxAbs": 2.383,
+     "meanAbs": 2.383,
+     "unit": "min"
+    },
+    "lost": "the times of pregnancyTest to the nearest 5 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(pregnancyTest, 15)",
+    "option": "times:round:15:pregnancyTest",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": 2,
+    "pctAlone": 0.10325245224574084,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 1,
+     "changed": 1,
+     "maxAbs": 7.383,
+     "meanAbs": 7.383,
+     "unit": "min"
+    },
+    "lost": "the times of pregnancyTest to the nearest 15 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(pregnancyTest, 60)",
+    "option": "times:round:60:pregnancyTest",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": 2,
+    "pctAlone": 0.10325245224574084,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 1,
+     "changed": 1,
+     "maxAbs": 7.383,
+     "meanAbs": 7.383,
+     "unit": "min"
+    },
+    "lost": "the times of pregnancyTest to the nearest 60 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(pregnancyTest, drop)",
+    "option": "times:drop:pregnancyTest",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 3,
+    "pctAlone": 0.15487867836861124,
+    "savedAfterMilder": null,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "the times of pregnancyTest: the facts keep their day"
+   },
+   {
+    "id": "times(sex, 5)",
+    "option": "times:round:5:sex",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 2,
+    "pctAlone": 0.10325245224574084,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 61,
+     "changed": 51,
+     "maxAbs": 2,
+     "meanAbs": 1.311,
+     "unit": "min"
+    },
+    "lost": "the times of sex to the nearest 5 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(sex, 15)",
+    "option": "times:round:15:sex",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": 4,
+    "pctAlone": 0.20650490449148168,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 61,
+     "changed": 59,
+     "maxAbs": 12,
+     "meanAbs": 4.279,
+     "unit": "min"
+    },
+    "lost": "the times of sex to the nearest 15 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(sex, 60)",
+    "option": "times:round:60:sex",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": 22,
+    "pctAlone": 1.1357769747031492,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 61,
+     "changed": 61,
+     "maxAbs": 57,
+     "meanAbs": 15.836,
+     "unit": "min"
+    },
+    "lost": "the times of sex to the nearest 60 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(sex, drop)",
+    "option": "times:drop:sex",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 60,
+    "pctAlone": 3.0975735673722253,
+    "savedAfterMilder": null,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "the times of sex: the facts keep their day"
+   },
+   {
+    "id": "times(mood, 5)",
+    "option": "times:round:5:mood",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": -84,
+    "pctAlone": -4.336602994321115,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 299,
+     "changed": 230,
+     "maxAbs": 2,
+     "meanAbs": 1.177,
+     "unit": "min"
+    },
+    "lost": "the times of mood to the nearest 5 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(mood, 15)",
+    "option": "times:round:15:mood",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": -59,
+    "pctAlone": -3.0459473412493545,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 299,
+     "changed": 281,
+     "maxAbs": 7,
+     "meanAbs": 3.769,
+     "unit": "min"
+    },
+    "lost": "the times of mood to the nearest 15 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(mood, 60)",
+    "option": "times:round:60:mood",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": -7,
+    "pctAlone": -0.3613835828600929,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 299,
+     "changed": 296,
+     "maxAbs": 30,
+     "meanAbs": 14.936,
+     "unit": "min"
+    },
+    "lost": "the times of mood to the nearest 60 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(mood, drop)",
+    "option": "times:drop:mood",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 152,
+    "pctAlone": 7.847186370676304,
+    "savedAfterMilder": null,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "the times of mood: the facts keep their day"
+   },
+   {
+    "id": "times(energy, 5)",
+    "option": "times:round:5:energy",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": -95,
+    "pctAlone": -4.9044914816726894,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 175,
+     "changed": 132,
+     "maxAbs": 2,
+     "meanAbs": 1.154,
+     "unit": "min"
+    },
+    "lost": "the times of energy to the nearest 5 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(energy, 15)",
+    "option": "times:round:15:energy",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": -91,
+    "pctAlone": -4.697986577181208,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 175,
+     "changed": 162,
+     "maxAbs": 7,
+     "meanAbs": 3.749,
+     "unit": "min"
+    },
+    "lost": "the times of energy to the nearest 15 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(energy, 60)",
+    "option": "times:round:60:energy",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": -65,
+    "pctAlone": -3.3557046979865772,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 175,
+     "changed": 172,
+     "maxAbs": 30,
+     "meanAbs": 15.034,
+     "unit": "min"
+    },
+    "lost": "the times of energy to the nearest 60 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(energy, drop)",
+    "option": "times:drop:energy",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 38,
+    "pctAlone": 1.961796592669076,
+    "savedAfterMilder": null,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "the times of energy: the facts keep their day"
+   },
+   {
+    "id": "times(medications, 5)",
+    "option": "times:round:5:medications",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 4,
+    "pctAlone": 0.20650490449148168,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 28,
+     "changed": 23,
+     "maxAbs": 2,
+     "meanAbs": 1.179,
+     "unit": "min"
+    },
+    "lost": "the times of medications to the nearest 5 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(medications, 15)",
+    "option": "times:round:15:medications",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": 8,
+    "pctAlone": 0.41300980898296336,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 28,
+     "changed": 26,
+     "maxAbs": 7,
+     "meanAbs": 3.393,
+     "unit": "min"
+    },
+    "lost": "the times of medications to the nearest 15 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(medications, 60)",
+    "option": "times:round:60:medications",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": 12,
+    "pctAlone": 0.619514713474445,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 28,
+     "changed": 27,
+     "maxAbs": 29,
+     "meanAbs": 14.536,
+     "unit": "min"
+    },
+    "lost": "the times of medications to the nearest 60 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(medications, drop)",
+    "option": "times:drop:medications",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 35,
+    "pctAlone": 1.8069179143004648,
+    "savedAfterMilder": null,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "the times of medications: the facts keep their day"
+   },
+   {
+    "id": "times(events, 5)",
+    "option": "times:round:5:events",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 2,
+    "pctAlone": 0.10325245224574084,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 3,
+     "changed": 2,
+     "maxAbs": 2,
+     "meanAbs": 1,
+     "unit": "min"
+    },
+    "lost": "the times of answers and procedures to the nearest 5 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(events, 15)",
+    "option": "times:round:15:events",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": 2,
+    "pctAlone": 0.10325245224574084,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 3,
+     "changed": 2,
+     "maxAbs": 4,
+     "meanAbs": 2.333,
+     "unit": "min"
+    },
+    "lost": "the times of answers and procedures to the nearest 15 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(events, 60)",
+    "option": "times:round:60:events",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": 2,
+    "pctAlone": 0.10325245224574084,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 3,
+     "changed": 3,
+     "maxAbs": 30,
+     "meanAbs": 22.333,
+     "unit": "min"
+    },
+    "lost": "the times of answers and procedures to the nearest 60 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(events, drop)",
+    "option": "times:drop:events",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 4,
+    "pctAlone": 0.20650490449148168,
+    "savedAfterMilder": null,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "the times of answers and procedures: the facts keep their day"
+   },
+   {
+    "id": "times(all, 1)",
+    "option": "times:round:1:all",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 2,
+    "pctAlone": 0.10325245224574084,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 1209,
+     "changed": 1,
+     "maxAbs": 0.383,
+     "meanAbs": 0,
+     "unit": "min"
+    },
+    "lost": "every time of day on the card to the minute (seconds dropped)"
+   },
+   {
+    "id": "times(all, 5)",
+    "option": "times:round:5:all",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 313,
+    "pctAlone": 16.159008776458442,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 1209,
+     "changed": 963,
+     "maxAbs": 2.383,
+     "meanAbs": 1.212,
+     "unit": "min"
+    },
+    "lost": "every time of day on the card to the nearest 5 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(all, 15)",
+    "option": "times:round:15:all",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": 487,
+    "pctAlone": 25.14197212183789,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 1209,
+     "changed": 1134,
+     "maxAbs": 12,
+     "meanAbs": 3.805,
+     "unit": "min"
+    },
+    "lost": "every time of day on the card to the nearest 15 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(all, 60)",
+    "option": "times:round:60:all",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": 676,
+    "pctAlone": 34.899328859060404,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 1209,
+     "changed": 1198,
+     "maxAbs": 57,
+     "meanAbs": 16.178,
+     "unit": "min"
+    },
+    "lost": "every time of day on the card to the nearest 60 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(all, drop)",
+    "option": "times:drop:all",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 1207,
+    "pctAlone": 62.312854930304596,
+    "savedAfterMilder": null,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "every time of day on the card: the facts keep their day"
+   },
+   {
+    "id": "grid(bbt, 5)",
+    "option": "grid:bbt:0.05",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 3,
+    "savedAlone": 89,
+    "pctAlone": 4.594734124935467,
+    "savedAfterMilder": 89,
+    "changes": {
+     "values": 285,
+     "changed": 218,
+     "maxAbs": 0.02,
+     "meanAbs": 0.011
+    },
+    "lost": "BBT to 0.05 °C (was 0.01)"
+   },
+   {
+    "id": "grid(bbt, 10)",
+    "option": "grid:bbt:0.1",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 3,
+    "savedAlone": 122,
+    "pctAlone": 6.298399586990191,
+    "savedAfterMilder": 122,
+    "changes": {
+     "values": 285,
+     "changed": 251,
+     "maxAbs": 0.05,
+     "meanAbs": 0.024
+    },
+    "lost": "BBT to 0.1 °C (was 0.01)"
+   },
+   {
+    "id": "history(history, year)",
+    "option": "history:history:year",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 1,
+    "pctAlone": 0.05162622612287042,
+    "savedAfterMilder": 1,
+    "changes": {
+     "values": 1,
+     "changed": 1
+    },
+    "lost": "month and day of procedures before the window, condition onsets and the birth date"
+   },
+   {
+    "id": "points(mood, 5)",
+    "option": "points:mood:5",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 23,
+    "pctAlone": 1.1874032008260196,
+    "savedAfterMilder": 22,
+    "changes": {
+     "values": 299,
+     "changed": 141,
+     "into": {
+      "pleasant": {
+       "slightly-pleasant": 125,
+       "pleasant": 65
+      },
+      "neutral": {
+       "neutral": 85
+      },
+      "unpleasant": {
+       "slightly-unpleasant": 16,
+       "unpleasant": 1
+      },
+      "very-pleasant": {
+       "very-pleasant": 7
+      }
+     }
+    },
+    "lost": "mood on a 5-point scale (slightly (un)pleasant merged into (un)pleasant)"
+   },
+   {
+    "id": "points(mood, 3)",
+    "option": "points:mood:3",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 29,
+    "pctAlone": 1.497160557563242,
+    "savedAfterMilder": 29,
+    "changes": {
+     "values": 299,
+     "changed": 148,
+     "into": {
+      "pleasant": {
+       "slightly-pleasant": 125,
+       "pleasant": 65,
+       "very-pleasant": 7
+      },
+      "neutral": {
+       "neutral": 85
+      },
+      "unpleasant": {
+       "slightly-unpleasant": 16,
+       "unpleasant": 1
+      }
+     }
+    },
+    "lost": "mood on a 3-point scale (unpleasant, neutral, pleasant)"
+   },
+   {
+    "id": "points(energy, 2)",
+    "option": "points:energy:2",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 17,
+    "pctAlone": 0.8776458440887971,
+    "savedAfterMilder": 17,
+    "changes": {
+     "values": 175,
+     "changed": 48,
+     "into": {
+      "low": {
+       "low": 41
+      },
+      "high": {
+       "high": 86,
+       "energized": 48
+      }
+     }
+    },
+    "lost": "energy on a 2-point scale (exhausted → low, energized → high)"
+   },
+   {
+    "id": "parent(sex, unspecified)",
+    "option": "parent:sex:unspecified",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 8,
+    "pctAlone": 0.41300980898296336,
+    "savedAfterMilder": 8,
+    "changes": {
+     "values": 61,
+     "changed": 61,
+     "into": {
+      "unspecified": {
+       "protected": 40,
+       "unprotected": 21
+      }
+     }
+    },
+    "lost": "whether intercourse was protected (63537005 and 2314005 are-a 70256003)"
+   },
+   {
+    "id": "bands(pain)",
+    "option": "bands:pain",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 11,
+    "pctAlone": 0.5678884873515746,
+    "savedAfterMilder": 9,
+    "changes": {
+     "values": 62,
+     "changed": 40,
+     "into": {
+      "0": {
+       "0": 2
+      },
+      "2": {
+       "1": 5,
+       "2": 8,
+       "3": 10
+      },
+      "5": {
+       "4": 14,
+       "5": 12,
+       "6": 7
+      },
+      "8": {
+       "7": 4
+      }
+     }
+    },
+    "lost": "pain as none / mild / moderate / severe (0, 1–3 → 2, 4–6 → 5, 7–10 → 8)"
+   },
+   {
+    "id": "flow(bleeding)",
+    "option": "flow:bleeding",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 39,
+    "pctAlone": 2.013422818791946,
+    "savedAfterMilder": 37,
+    "changes": {
+     "values": 72,
+     "changed": 72,
+     "into": {
+      "bleeding": {
+       "spotting": 13,
+       "moderate": 21,
+       "heavy": 16,
+       "light": 22
+      }
+     }
+    },
+    "lost": "flow categories (spotting / light / moderate / heavy become bleeding, amount not recorded)"
+   },
+   {
+    "id": "negatives(pain)",
+    "option": "negatives:pain",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 2,
+    "pctAlone": 0.10325245224574084,
+    "savedAfterMilder": 1,
+    "changes": {
+     "factsLeftOut": 2
+    },
+    "lost": "explicit pain 0 days"
+   },
+   {
+    "id": "thin(bleeding, first)",
+    "option": "thin:bleeding:first",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 15,
+    "pctAlone": 0.7743933918430563,
+    "savedAfterMilder": 6,
+    "changes": {
+     "factsLeftOut": 14
+    },
+    "lost": "all but the first entry of bleeding on each day"
+   },
+   {
+    "id": "thin(bleeding, last)",
+    "option": "thin:bleeding:last",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 40,
+    "pctAlone": 2.065049044914817,
+    "savedAfterMilder": 30,
+    "changes": {
+     "factsLeftOut": 14
+    },
+    "lost": "all but the last entry of bleeding on each day"
+   },
+   {
+    "id": "thin(pain, first)",
+    "option": "thin:pain:first",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 31,
+    "pctAlone": 1.600413009808983,
+    "savedAfterMilder": 14,
+    "changes": {
+     "factsLeftOut": 24
+    },
+    "lost": "all but the first entry of pain on each day"
+   },
+   {
+    "id": "thin(pain, last)",
+    "option": "thin:pain:last",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 48,
+    "pctAlone": 2.47805885389778,
+    "savedAfterMilder": 14,
+    "changes": {
+     "factsLeftOut": 24
+    },
+    "lost": "all but the last entry of pain on each day"
+   },
+   {
+    "id": "thin(pain, max)",
+    "option": "thin:pain:max",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 31,
+    "pctAlone": 1.600413009808983,
+    "savedAfterMilder": 14,
+    "changes": {
+     "factsLeftOut": 24
+    },
+    "lost": "all but the highest entry of pain on each day"
+   },
+   {
+    "id": "thin(symptoms, first)",
+    "option": "thin:symptoms:first",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 9,
+    "pctAlone": 0.46463603510583373,
+    "savedAfterMilder": 4,
+    "changes": {
+     "factsLeftOut": 4
+    },
+    "lost": "repeats of an item of symptoms on one day (each item kept once, at its first time)"
+   },
+   {
+    "id": "thin(medications, first)",
+    "option": "thin:medications:first",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 14,
+    "pctAlone": 0.7227671657201858,
+    "savedAfterMilder": 4,
+    "changes": {
+     "factsLeftOut": 8
+    },
+    "lost": "repeats of an item of medications on one day (each item kept once, at its first time)"
+   },
+   {
+    "id": "omit(source)",
+    "option": "omit:source",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 18,
+    "pctAlone": 0.9292720702116675,
+    "savedAfterMilder": 17,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "the whole source application"
+   },
+   {
+    "id": "omit(energy)",
+    "option": "omit:energy",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 120,
+    "pctAlone": 6.195147134744451,
+    "savedAfterMilder": 81,
+    "changes": {
+     "factsLeftOut": 175
+    },
+    "lost": "the whole energy series"
+   },
+   {
+    "id": "omit(mood)",
+    "option": "omit:mood",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 258,
+    "pctAlone": 13.319566339700566,
+    "savedAfterMilder": 106,
+    "changes": {
+     "factsLeftOut": 299
+    },
+    "lost": "the whole mood series"
+   },
+   {
+    "id": "omit(sex)",
+    "option": "omit:sex",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 99,
+    "pctAlone": 5.110996386164171,
+    "savedAfterMilder": 39,
+    "changes": {
+     "factsLeftOut": 61
+    },
+    "lost": "the whole sex series"
+   },
+   {
+    "id": "omit(symptoms)",
+    "option": "omit:symptoms",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 285,
+    "pctAlone": 14.713474445018068,
+    "savedAfterMilder": 86,
+    "changes": {
+     "factsLeftOut": 146
+    },
+    "lost": "the whole symptoms series"
+   },
+   {
+    "id": "omit(ovulationTest)",
+    "option": "omit:ovulationTest",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 120,
+    "pctAlone": 6.195147134744451,
+    "savedAfterMilder": 32,
+    "changes": {
+     "factsLeftOut": 77
+    },
+    "lost": "the whole ovulationTest series"
+   },
+   {
+    "id": "omit(medications)",
+    "option": "omit:medications",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 49,
+    "pctAlone": 2.5296850800206503,
+    "savedAfterMilder": 14,
+    "changes": {
+     "factsLeftOut": 28
+    },
+    "lost": "the whole medications series"
+   },
+   {
+    "id": "omit(pain)",
+    "option": "omit:pain",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 100,
+    "pctAlone": 5.162622612287042,
+    "savedAfterMilder": 36,
+    "changes": {
+     "factsLeftOut": 62
+    },
+    "lost": "the whole pain series"
+   },
+   {
+    "id": "omit(pregnancyTest)",
+    "option": "omit:pregnancyTest",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 5,
+    "pctAlone": 0.2581311306143521,
+    "savedAfterMilder": 2,
+    "changes": {
+     "factsLeftOut": 1
+    },
+    "lost": "the whole pregnancyTest series"
+   },
+   {
+    "id": "omit(bleeding)",
+    "option": "omit:bleeding",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 111,
+    "pctAlone": 5.730511099638616,
+    "savedAfterMilder": 14,
+    "changes": {
+     "factsLeftOut": 144
+    },
+    "lost": "the whole bleeding series"
+   },
+   {
+    "id": "omit(bbt)",
+    "option": "omit:bbt",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 567,
+    "pctAlone": 29.27207021166753,
+    "savedAfterMilder": 256,
+    "changes": {
+     "factsLeftOut": 285
+    },
+    "lost": "the whole bbt series"
+   },
+   {
+    "id": "omit(answers)",
+    "option": "omit:answers",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 6,
+    "pctAlone": 0.3097573567372225,
+    "savedAfterMilder": 3,
+    "changes": {
+     "factsLeftOut": 2
+    },
+    "lost": "the whole answers series"
+   },
+   {
+    "id": "omit(procedures)",
+    "option": "omit:procedures",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 6,
+    "pctAlone": 0.3097573567372225,
+    "savedAfterMilder": 4,
+    "changes": {
+     "factsLeftOut": 2
+    },
+    "lost": "the whole procedures series"
+   },
+   {
+    "id": "omit(intervals)",
+    "option": "omit:intervals",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 2,
+    "pctAlone": 0.10325245224574084,
+    "savedAfterMilder": 2,
+    "changes": {
+     "factsLeftOut": 1
+    },
+    "lost": "the whole intervals series"
+   },
+   {
+    "id": "window(window, 24)",
+    "option": "window:window:24",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 6,
+    "savedAlone": 114,
+    "pctAlone": 5.885389778007228,
+    "savedAfterMilder": 46,
+    "changes": {
+     "factsLeftOut": 76
+    },
+    "lost": "the oldest 24 days (window starts 2026-02-05)"
+   }
+  ]
+ },
+ {
+  "persona": "bp-twice-daily",
+  "cardBytes": 1801,
+  "baselineBytes": 1024,
+  "rows": [
+   {
+    "id": "times(medications, 5)",
+    "option": "times:round:5:medications",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 58,
+    "pctAlone": 3.220433092726263,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 335,
+     "changed": 261,
+     "maxAbs": 2,
+     "meanAbs": 1.176,
+     "unit": "min"
+    },
+    "lost": "the times of medications to the nearest 5 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(medications, 15)",
+    "option": "times:round:15:medications",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": 93,
+    "pctAlone": 5.163797890061077,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 335,
+     "changed": 309,
+     "maxAbs": 7,
+     "meanAbs": 3.722,
+     "unit": "min"
+    },
+    "lost": "the times of medications to the nearest 15 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(medications, 60)",
+    "option": "times:round:60:medications",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": 127,
+    "pctAlone": 7.051637978900612,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 335,
+     "changed": 332,
+     "maxAbs": 30,
+     "meanAbs": 17.869,
+     "unit": "min"
+    },
+    "lost": "the times of medications to the nearest 60 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(medications, drop)",
+    "option": "times:drop:medications",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 284,
+    "pctAlone": 15.769017212659634,
+    "savedAfterMilder": null,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "the times of medications: the facts keep their day"
+   },
+   {
+    "id": "times(custom:http://loinc.org|85354-9, 5)",
+    "option": "times:round:5:custom:http://loinc.org|85354-9",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": -58,
+    "pctAlone": -3.220433092726263,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 547,
+     "changed": 426,
+     "maxAbs": 2,
+     "meanAbs": 1.207,
+     "unit": "min"
+    },
+    "lost": "the times of custom series http://loinc.org|85354-9 to the nearest 5 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(custom:http://loinc.org|85354-9, 15)",
+    "option": "times:round:15:custom:http://loinc.org|85354-9",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": -7,
+    "pctAlone": -0.3886729594669628,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 547,
+     "changed": 512,
+     "maxAbs": 7,
+     "meanAbs": 3.793,
+     "unit": "min"
+    },
+    "lost": "the times of custom series http://loinc.org|85354-9 to the nearest 15 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(custom:http://loinc.org|85354-9, 60)",
+    "option": "times:round:60:custom:http://loinc.org|85354-9",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": 105,
+    "pctAlone": 5.830094392004441,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 547,
+     "changed": 542,
+     "maxAbs": 30,
+     "meanAbs": 14.199,
+     "unit": "min"
+    },
+    "lost": "the times of custom series http://loinc.org|85354-9 to the nearest 60 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(custom:http://loinc.org|85354-9, drop)",
+    "option": "times:drop:custom:http://loinc.org|85354-9",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 276,
+    "pctAlone": 15.324819544697391,
+    "savedAfterMilder": null,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "the times of custom series http://loinc.org|85354-9: the facts keep their day"
+   },
+   {
+    "id": "times(custom:http://loinc.org|8867-4, 5)",
+    "option": "times:round:5:custom:http://loinc.org|8867-4",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": -119,
+    "pctAlone": -6.607440310938367,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 306,
+     "changed": 230,
+     "maxAbs": 2,
+     "meanAbs": 1.15,
+     "unit": "min"
+    },
+    "lost": "the times of custom series http://loinc.org|8867-4 to the nearest 5 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(custom:http://loinc.org|8867-4, 15)",
+    "option": "times:round:15:custom:http://loinc.org|8867-4",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": -92,
+    "pctAlone": -5.108273181565797,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 306,
+     "changed": 285,
+     "maxAbs": 7,
+     "meanAbs": 3.85,
+     "unit": "min"
+    },
+    "lost": "the times of custom series http://loinc.org|8867-4 to the nearest 15 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(custom:http://loinc.org|8867-4, 60)",
+    "option": "times:round:60:custom:http://loinc.org|8867-4",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": 3,
+    "pctAlone": 0.1665741254858412,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 306,
+     "changed": 302,
+     "maxAbs": 30,
+     "meanAbs": 12.709,
+     "unit": "min"
+    },
+    "lost": "the times of custom series http://loinc.org|8867-4 to the nearest 60 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(custom:http://loinc.org|8867-4, drop)",
+    "option": "times:drop:custom:http://loinc.org|8867-4",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 60,
+    "pctAlone": 3.3314825097168237,
+    "savedAfterMilder": null,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "the times of custom series http://loinc.org|8867-4: the facts keep their day"
+   },
+   {
+    "id": "times(all, 5)",
+    "option": "times:round:5:all",
+    "effect": "alters",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 238,
+    "pctAlone": 13.214880621876734,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 1188,
+     "changed": 917,
+     "maxAbs": 2,
+     "meanAbs": 1.184,
+     "unit": "min"
+    },
+    "lost": "every time of day on the card to the nearest 5 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(all, 15)",
+    "option": "times:round:15:all",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": 371,
+    "pctAlone": 20.599666851749028,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 1188,
+     "changed": 1106,
+     "maxAbs": 7,
+     "meanAbs": 3.788,
+     "unit": "min"
+    },
+    "lost": "every time of day on the card to the nearest 15 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(all, 60)",
+    "option": "times:round:60:all",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 1,
+    "savedAlone": 518,
+    "pctAlone": 28.76179900055525,
+    "savedAfterMilder": null,
+    "changes": {
+     "values": 1188,
+     "changed": 1176,
+     "maxAbs": 30,
+     "meanAbs": 14.85,
+     "unit": "min"
+    },
+    "lost": "every time of day on the card to the nearest 60 minutes (seconds dropped)"
+   },
+   {
+    "id": "times(all, drop)",
+    "option": "times:drop:all",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 1,
+    "savedAlone": 777,
+    "pctAlone": 43.14269850083287,
+    "savedAfterMilder": null,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "every time of day on the card: the facts keep their day"
+   },
+   {
+    "id": "grid(custom:http://loinc.org|85354-9 > http://loinc.org|8462-4, 2)",
+    "option": "grid:http://loinc.org|85354-9>http://loinc.org|8462-4:2",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 50,
+    "pctAlone": 2.7762354247640197,
+    "savedAfterMilder": 52,
+    "changes": {
+     "values": 547,
+     "changed": 256,
+     "maxAbs": 1,
+     "meanAbs": 0.468
+    },
+    "lost": "component http://loinc.org|8462-4 of http://loinc.org|85354-9 to steps of 2 mm[Hg] (was 1)"
+   },
+   {
+    "id": "grid(custom:http://loinc.org|85354-9 > http://loinc.org|8462-4, 5)",
+    "option": "grid:http://loinc.org|85354-9>http://loinc.org|8462-4:5",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 122,
+    "pctAlone": 6.774014436424208,
+    "savedAfterMilder": 123,
+    "changes": {
+     "values": 547,
+     "changed": 425,
+     "maxAbs": 2,
+     "meanAbs": 1.152
+    },
+    "lost": "component http://loinc.org|8462-4 of http://loinc.org|85354-9 to steps of 5 mm[Hg] (was 1)"
+   },
+   {
+    "id": "grid(custom:http://loinc.org|85354-9 > http://loinc.org|8480-6, 2)",
+    "option": "grid:http://loinc.org|85354-9>http://loinc.org|8480-6:2",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 46,
+    "pctAlone": 2.5541365907828983,
+    "savedAfterMilder": 45,
+    "changes": {
+     "values": 547,
+     "changed": 275,
+     "maxAbs": 1,
+     "meanAbs": 0.503
+    },
+    "lost": "component http://loinc.org|8480-6 of http://loinc.org|85354-9 to steps of 2 mm[Hg] (was 1)"
+   },
+   {
+    "id": "grid(custom:http://loinc.org|85354-9 > http://loinc.org|8480-6, 5)",
+    "option": "grid:http://loinc.org|85354-9>http://loinc.org|8480-6:5",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 120,
+    "pctAlone": 6.662965019433647,
+    "savedAfterMilder": 120,
+    "changes": {
+     "values": 547,
+     "changed": 450,
+     "maxAbs": 2,
+     "meanAbs": 1.219
+    },
+    "lost": "component http://loinc.org|8480-6 of http://loinc.org|85354-9 to steps of 5 mm[Hg] (was 1)"
+   },
+   {
+    "id": "grid(custom:http://loinc.org|85354-9 > http://loinc.org|8480-6, 10)",
+    "option": "grid:http://loinc.org|85354-9>http://loinc.org|8480-6:10",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 161,
+    "pctAlone": 8.939478067740145,
+    "savedAfterMilder": 165,
+    "changes": {
+     "values": 547,
+     "changed": 495,
+     "maxAbs": 5,
+     "meanAbs": 2.444
+    },
+    "lost": "component http://loinc.org|8480-6 of http://loinc.org|85354-9 to steps of 10 mm[Hg] (was 1)"
+   },
+   {
+    "id": "grid(custom:http://loinc.org|8867-4, 2)",
+    "option": "grid:http://loinc.org|8867-4:2",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 37,
+    "pctAlone": 2.0544142143253747,
+    "savedAfterMilder": 36,
+    "changes": {
+     "values": 306,
+     "changed": 150,
+     "maxAbs": 1,
+     "meanAbs": 0.49
+    },
+    "lost": "custom series http://loinc.org|8867-4 to steps of 2 /min (was 1)"
+   },
+   {
+    "id": "grid(custom:http://loinc.org|8867-4, 5)",
+    "option": "grid:http://loinc.org|8867-4:5",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 80,
+    "pctAlone": 4.4419766796224325,
+    "savedAfterMilder": 79,
+    "changes": {
+     "values": 306,
+     "changed": 242,
+     "maxAbs": 2,
+     "meanAbs": 1.183
+    },
+    "lost": "custom series http://loinc.org|8867-4 to steps of 5 /min (was 1)"
+   },
+   {
+    "id": "history(history, year)",
+    "option": "history:history:year",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 1,
+    "pctAlone": 0.055524708495280406,
+    "savedAfterMilder": 0,
+    "changes": {
+     "values": 1,
+     "changed": 1
+    },
+    "lost": "month and day of procedures before the window, condition onsets and the birth date"
+   },
+   {
+    "id": "flow(bleeding)",
+    "option": "flow:bleeding",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 4,
+    "savedAlone": 12,
+    "pctAlone": 0.6662965019433648,
+    "savedAfterMilder": 11,
+    "changes": {
+     "values": 59,
+     "changed": 59,
+     "into": {
+      "bleeding": {
+       "light": 17,
+       "moderate": 22,
+       "heavy": 14,
+       "spotting": 6
+      }
+     }
+    },
+    "lost": "flow categories (spotting / light / moderate / heavy become bleeding, amount not recorded)"
+   },
+   {
+    "id": "thin(custom:http://loinc.org|85354-9, first)",
+    "option": "thin:http://loinc.org|85354-9:first",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 547,
+    "pctAlone": 30.37201554691838,
+    "savedAfterMilder": 307,
+    "changes": {
+     "factsLeftOut": 482
+    },
+    "lost": "all but the first entry of custom series http://loinc.org|85354-9 on each day"
+   },
+   {
+    "id": "thin(custom:http://loinc.org|85354-9, last)",
+    "option": "thin:http://loinc.org|85354-9:last",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 174,
+    "pctAlone": 9.66129927817879,
+    "savedAfterMilder": 313,
+    "changes": {
+     "factsLeftOut": 482
+    },
+    "lost": "all but the last entry of custom series http://loinc.org|85354-9 on each day"
+   },
+   {
+    "id": "thin(custom:http://loinc.org|85354-9, max)",
+    "option": "thin:http://loinc.org|85354-9:max",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 409,
+    "pctAlone": 22.70960577456968,
+    "savedAfterMilder": 315,
+    "changes": {
+     "factsLeftOut": 482
+    },
+    "lost": "all but the highest entry of custom series http://loinc.org|85354-9 on each day (a whole reading, by the sum of its numbers)"
+   },
+   {
+    "id": "omit(source)",
+    "option": "omit:source",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 21,
+    "pctAlone": 1.1660188784008885,
+    "savedAfterMilder": 21,
+    "changes": {
+     "factsLeftOut": 0
+    },
+    "lost": "the whole source application"
+   },
+   {
+    "id": "omit(symptoms)",
+    "option": "omit:symptoms",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 10,
+    "pctAlone": 0.5552470849528041,
+    "savedAfterMilder": 8,
+    "changes": {
+     "factsLeftOut": 14
+    },
+    "lost": "the whole symptoms series"
+   },
+   {
+    "id": "omit(medications)",
+    "option": "omit:medications",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 323,
+    "pctAlone": 17.93448084397557,
+    "savedAfterMilder": 39,
+    "changes": {
+     "factsLeftOut": 335
+    },
+    "lost": "the whole medications series"
+   },
+   {
+    "id": "omit(bleeding)",
+    "option": "omit:bleeding",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 25,
+    "pctAlone": 1.3881177123820099,
+    "savedAfterMilder": 24,
+    "changes": {
+     "factsLeftOut": 118
+    },
+    "lost": "the whole bleeding series"
+   },
+   {
+    "id": "omit(custom:http://loinc.org|85354-9)",
+    "option": "omit:http://loinc.org|85354-9",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 1002,
+    "pctAlone": 55.635757912270954,
+    "savedAfterMilder": 727,
+    "changes": {
+     "factsLeftOut": 1094
+    },
+    "lost": "the whole custom series http://loinc.org|85354-9"
+   },
+   {
+    "id": "omit(custom:http://loinc.org|8867-4)",
+    "option": "omit:http://loinc.org|8867-4",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 237,
+    "pctAlone": 13.159355913381454,
+    "savedAfterMilder": 175,
+    "changes": {
+     "factsLeftOut": 306
+    },
+    "lost": "the whole custom series http://loinc.org|8867-4"
+   },
+   {
+    "id": "omit(conditions)",
+    "option": "omit:conditions",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 5,
+    "savedAlone": 6,
+    "pctAlone": 0.3331482509716824,
+    "savedAfterMilder": 5,
+    "changes": {
+     "factsLeftOut": 1
+    },
+    "lost": "the whole conditions series"
+   },
+   {
+    "id": "window(window, 24)",
+    "option": "window:window:24",
+    "effect": "omits",
+    "approval": "approved",
+    "lossClass": 6,
+    "savedAlone": 118,
+    "pctAlone": 6.551915602443087,
+    "savedAfterMilder": 63,
+    "changes": {
+     "factsLeftOut": 128
+    },
+    "lost": "the oldest 24 days (window starts 2026-02-26)"
+   }
+  ]
+ }
+]

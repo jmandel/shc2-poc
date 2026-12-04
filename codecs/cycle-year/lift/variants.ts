@@ -12,7 +12,7 @@
 import { OBS, SYS, conceptKey, dayEntries, normalize, perDaySeries, type CycleYear } from "../model.ts";
 import { rng } from "../sample.ts";
 import type { AllowGroup } from "./lift.ts";
-import { PROFILE_URL, profileNameOf } from "../to-bundle.ts";
+import { PROFILE_URL, fromBundle, profileNameOf } from "../to-bundle.ts";
 
 type Json = any;
 export interface Variant {
@@ -164,7 +164,7 @@ export const VARIANTS: Variant[] = [
     x.entry = out;
     return n ? x : null;
   } },
-  { name: "states split into overlapping periods, exact duplicates", expect: "spelling", make: (b) => {
+  { name: "states split into overlapping periods", expect: "spelling", reasons: ["state-merged"], make: (b) => {
     const x = clone(b);
     const add: Json[] = [];
     for (const e of x.entry) {
@@ -175,9 +175,15 @@ export const VARIANTS: Variant[] = [
         r.effectivePeriod.start = mid;
       }
     }
-    for (const e of x.entry.filter((e: Json) => perDay(e.resource)).slice(0, 5)) add.push({ fullUrl: `${e.fullUrl}-dup`, resource: clone(e.resource) });
     x.entry.push(...add);
-    return x;
+    return add.length ? x : null;
+  } },
+  { name: "facts repeated (two identical facts are two entries)", expect: "same", model: (_m, v) => fromBundle(v), make: (b) => {
+    const x = clone(b);
+    const flow = conceptKey(OBS.flow.system, OBS.flow.code);
+    const facts = x.entry.filter((e: Json) => perDay(e.resource) && conceptKey(e.resource.code?.coding?.[0]?.system ?? "", e.resource.code?.coding?.[0]?.code ?? "") !== flow).slice(0, 5);
+    for (const e of facts) x.entry.push({ fullUrl: `${e.fullUrl}-again`, resource: clone(e.resource) });
+    return facts.length ? x : null;
   } },
   // ---- changes that keep the model ----
   { name: "times of day on per-day facts", expect: "same", make: (b) => {

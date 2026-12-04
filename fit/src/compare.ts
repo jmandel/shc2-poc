@@ -2,7 +2,7 @@
 // can check against their own app (days carried, resolution, scale levels used, dropped). No DOM.
 
 import { TERMS } from "../../site/shared/terms.ts";
-import { addDays, type CycleYear } from "../../codecs/cycle-year/model.ts";
+import { addDays, dayEntries, perDaySeries, type CycleYear } from "../../codecs/cycle-year/model.ts";
 import { partOf, presentParts } from "../../codecs/cycle-year/lift/steps.ts";
 import { labelOf, unitLabel } from "../../viewer/src/vocab.ts";
 
@@ -18,7 +18,6 @@ export const PART_NAMES: Record<string, string> = {
 
 const num = new Intl.NumberFormat("en-US");
 const plural = (n: number, one: string, many = `${one}s`) => `${num.format(n)} ${n === 1 ? one : many}`;
-const has = (v: unknown) => v != null && !(Array.isArray(v) && !v.length);
 
 /** A custom series' name: its label, else the code after the system. */
 export function customName(m: CycleYear, code: string): string {
@@ -31,104 +30,68 @@ export function partName(m: CycleYear, part: string): string {
   return `${customName(m, part.slice(7))} (${partOf(part) === "vitals" ? "vital sign" : "app series"})`;
 }
 
-/** The largest step from a list that every value is a multiple of. */
-function grid(values: (number | null)[], steps: number[]): number {
+/** "to 0.1 °C": the coarsest of `steps` every value sits on (1 when none), in the unit; `per`: stored units per unit. */
+function resolution(xs: number[], steps: number[], per: number, unit: string): string {
   let g = 1;
-  for (const s of steps) if (values.every((v) => v == null || v % s === 0)) g = s;
-  return g;
-}
-/** "to 0.1 °C"; with a single value, that value (a resolution of one value means nothing). */
-function gridText(values: (number | null)[], steps: number[], per: number, unit: string): string {
-  const v = [...new Set(values.filter((x): x is number => x != null))];
-  if (v.length === 1) return `${values.filter((x) => x != null).length === 1 ? "one value" : "every value"}: ${v[0] / per} ${unit}`;
-  return `to ${grid(values, steps) / per} ${unit}`;
-}
-/**
- * The resolution of stored integers (value × 10^-scale) on the planner's ladder of steps (1, 5, 10,
- * 50, … units): "to 5 mmHg". With one value only, a resolution means nothing (a single 128 is not
- * "to 128 mmHg"), so the value itself is given.
- */
-export function resolutionText(xs: number[], scale: number, unit: string): string {
-  const f = (v: number) => Number((v * 10 ** -scale).toPrecision(6));
-  const values = [...new Set(xs)];
-  if (!values.length) return "no values";
-  if (values.length === 1) return `${xs.length === 1 ? "one value" : "every value"}: ${f(values[0])} ${unit}`.trimEnd();
-  let best = 1;
-  for (let k = 1; k <= 1e9; k *= 10) for (const r of [k, 5 * k]) if (xs.every((v) => v % r === 0)) best = Math.max(best, r);
-  return `to ${f(best)} ${unit}`.trimEnd();
+  for (const st of steps) if (xs.length && xs.every((v) => v % st === 0)) g = st;
+  return `to ${Number((g / per).toPrecision(6))} ${unit}`;
 }
 /** Systolic before diastolic, as blood pressure is read; other components keep their order. */
 const rank = (code: string) => (code.endsWith("|8480-6") ? 0 : code.endsWith("|8462-4") ? 1 : 2);
-const distinct = (a: unknown[]) => new Set(a.filter((v) => v != null).map((v) => JSON.stringify(v))).size;
 
-/** One line describing a part of a model, or null when the model does not have it. */
+/**
+ * One line describing a part of a model, or null when the model does not have it: how much of it there is
+ * (days, entries, times of day), never a resolution or a set of levels. A reduction only leaves things out, so
+ * what changes between two models is how much is there.
+ */
 export function describePart(m: CycleYear, part: string): string | null {
   if (!presentParts(m).includes(part)) return null;
-  const days = (a: unknown[] | null | undefined) => (a ?? []).filter(has).length;
+  const series = (name: string) => perDaySeries(m).find((s) => s.name === name);
+  const amount = (name: string, unit = "day") => {
+    const s = series(name);
+    if (!s) return null;
+    const es = s.slots.map((x) => dayEntries(x, s.set));
+    const days = es.filter((x) => x.length).length, n = es.reduce((a, x) => a + x.length, 0), timed = es.reduce((a, x) => a + x.filter((e) => e.time != null).length, 0);
+    return `${n > days ? `${plural(n, "entry", "entries")} on ${plural(days, unit)}` : plural(days, unit)}${timed ? `, ${timed === n ? "all" : num.format(timed)} with a time of day` : ""}`;
+  };
+  const numbers = (name: string) => (series(name)?.slots ?? []).flatMap((x) => dayEntries(x, false).map((e) => e.value)).filter((v): v is number => typeof v === "number");
   switch (part) {
     case "source": return m.source ? `${m.source.name}${m.source.version ? ` ${m.source.version}` : ""}` : null;
     case "bleeding": {
-      const b = m.bleeding ?? [];
-      const flows = ["heavy", "moderate", "light", "spotting"].filter((f) => b.includes(f as never));
-      const bleed = b.filter((v) => v != null && v !== "no-bleeding" && v !== "flow-none").length;
-      const neg = b.filter((v) => v === "no-bleeding" || v === "flow-none").length;
-      const none = b.filter((v) => v === "flow-none").length;
-      return `${plural(bleed, "bleeding day")}${flows.length ? ` (flow: ${flows.join(", ")})` : " (amount not recorded)"}; ${plural(neg, "explicit no-bleeding day")}${none ? ` (${num.format(none)} of them entered as flow “none”)` : ""}`;
+      const es = (m.bleeding ?? []).map((x) => dayEntries(x, false));
+      const neg = (v: unknown) => v === "no-bleeding" || v === "flow-none";
+      const bleed = es.filter((x) => x.some((e) => !neg(e.value))).length;
+      const no = es.filter((x) => x.length && x.every((e) => neg(e.value))).length;
+      const none = es.filter((x) => x.some((e) => e.value === "flow-none")).length;
+      return `${amount("bleeding")}: ${plural(bleed, "bleeding day")}, ${plural(no, "explicit no-bleeding day")}${none ? ` (${num.format(none)} of them entered as flow “none”)` : ""}`;
     }
-    case "pain": {
-      const p = (m.pain ?? []).filter((v): v is number => v != null);
-      return `${plural(p.length, "day")}; values used: ${[...new Set(p)].sort((a, b) => a - b).join(", ")}`;
-    }
-    case "mood": case "energy": {
-      const a = (m[part] ?? []) as unknown[];
-      return `${plural(days(a), "day")}; ${plural(distinct(a), "level")} used`;
-    }
-    case "sleep": return `${plural(days(m.sleep), "night")}; ${gridText(m.sleep ?? [], [5, 15, 30, 60], 1, "minutes")}`;
-    case "volume": return `${plural(days(m.volume), "day")}; ${gridText(m.volume ?? [], [5, 10], 1, "mL")}`;
-    case "bbt": case "skinTemp": {
-      const t = m[part]!;
-      return `${plural(days(t.values), "day")}; ${gridText(t.values ?? [], [5, 10], 100, t.unit === "[degF]" ? "°F" : "°C")}`;
-    }
-    case "symptoms": return `${plural(days(m.symptoms), "day")}; ${plural(new Set((m.symptoms ?? []).flat().filter(Boolean)).size, "different symptom")}`;
     case "answers": return plural((m.answers ?? []).length, "answer");
     case "conditions": return plural((m.conditions ?? []).length, "condition");
     case "procedures": return plural((m.procedures ?? []).length, "procedure");
     case "intervals": return plural((m.intervals ?? []).length, "interval");
-    case "medications": return plural(days(m.medications), "day");
+    // the measures a plan may round (lift's approval table): their resolution beside the amount
+    case "sleep": return `${amount(part, "night")}; ${resolution(numbers("sleep"), [5], 1, "minutes")}`;
+    case "skinTemp": case "bbt": { const t = m[part]!; return `${amount(part, part === "bbt" ? "day" : "night")}; ${resolution(numbers(part), [5, 10], 100, t.unit === "[degF]" ? "°F" : "°C")}`; }
     default: {
       if (part.startsWith("custom:")) {
         const c: any = (m.custom ?? []).find((x) => `custom:${x.code}` === part);
         if (!c) return null;
-        const vals = (c.values ?? []) as unknown[];
-        if (c.shape === "quantity") {
-          const ints = vals.filter((v): v is number => typeof v === "number");
-          return `${plural(ints.length, "day")}; ${resolutionText(ints, c.scale, unitLabel(c.unit))}`;
-        }
         if (c.shape === "components") {
-          // a reading of several values: days with a reading, and each quantity part's resolution and how often it is missing
-          const days = vals.filter((v) => v != null) as unknown[][];
+          // a reading of several values: readings, and how often each component is missing
+          const rs = (c.values ?? []).flatMap((x: unknown) => dayEntries(x, false)).map((e: any) => e.value as unknown[]);
           const order = (c.components as any[]).map((k, j) => ({ k, j })).sort((a, b) => rank(a.k.code) - rank(b.k.code));
-          const cname = (k: any) => customName(m, k.code).replace(/ blood pressure$/, "").toLowerCase();
-          // a single reading: its values as they are read (128/82 mmHg), not a resolution
-          if (days.length === 1) {
-            const q = order.filter(({ k, j }) => k.shape === "quantity" && typeof days[0][j] === "number");
-            const val = ({ k, j }: { k: any; j: number }) => Number(((days[0][j] as number) * 10 ** -(k.scale ?? 0)).toPrecision(6));
-            const units = new Set(q.map(({ k }) => unitLabel(k.unit)));
-            const text = q.length > 1 && units.size === 1 ? `${q.map(val).join("/")} ${[...units][0]} (${q.map(({ k }) => cname(k)).join("/")})` : q.map((o) => `${cname(o.k)} ${val(o)} ${unitLabel(o.k.unit)}`).join(", ");
-            return `1 reading${text ? `: ${text}` : ""}`;
-          }
-          const parts = order.map(({ k, j }) => {
-            const xs = days.map((d) => d[j]).filter((x): x is number => typeof x === "number");
-            const missing = days.length - days.filter((d) => d[j] != null).length;
-            const res = k.shape === "quantity" ? ` ${resolutionText(xs, k.scale ?? 0, unitLabel(k.unit))}` : "";
-            return `${cname(k)}${res}${missing ? ` (missing in ${missing})` : ""}`;
-          });
-          return `${plural(days.length, "reading")}; ${parts.join(", ")}`;
+          const missing = order.map(({ k, j }) => ({ k, n: rs.filter((r: unknown[]) => r[j] == null).length })).filter((x) => x.n);
+          return `${amount(c.code, "day")?.replace(/entr(y|ies)/g, (w) => (w === "entry" ? "reading" : "readings")) ?? ""}${missing.length ? `; ${missing.map((x) => `${customName(m, x.k.code).replace(/ blood pressure$/, "").toLowerCase()} missing in ${x.n}`).join(", ")}` : ""}`;
         }
-        if (c.shape === "boolean") return `${plural(vals.filter((v) => v === true).length, "yes day")}, ${plural(vals.filter((v) => v === false).length, "explicit no day")}`;
-        return `${plural(days(vals), "day")}; ${plural(new Set(vals.flat().filter(Boolean)).size, "value")} used`;
+        if (c.shape === "boolean") {
+          const vs = (c.values ?? []).flatMap((x: unknown) => dayEntries(x, false)).map((e: any) => e.value);
+          return `${plural(vs.filter((v: unknown) => v === true).length, "yes")}, ${plural(vs.filter((v: unknown) => v === false).length, "explicit no", "explicit noes")}`;
+        }
+        // a body temperature kept as a custom series may be rounded like basal temperature
+        if (c.shape === "quantity" && (c.unit === "Cel" || c.unit === "[degF]")) return `${amount(c.code)}; ${resolution(numbers(c.code), [5, 10].map((x) => x * 10 ** ((c.scale ?? 2) - 2)), 10 ** (c.scale ?? 0), c.unit === "[degF]" ? "°F" : "°C")}`;
+        return amount(c.code);
       }
-      return plural(days((m as any)[part]), "day");
+      return amount(part === "medications" ? "medications" : part) ?? plural(0, "day");
     }
   }
 }

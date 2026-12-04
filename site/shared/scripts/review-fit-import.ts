@@ -3,12 +3,11 @@
  *
  *   fit    F1  a Bundle whose reading leaves resources out is never described as "nothing was lost";
  *              what was left out is named, and that a receiver will not know it existed
- *          F2  the starting point, target, rules and chosen point are in the address, survive a
- *              reload, and a pasted Bundle is asked for again rather than lost silently
- *          F3  a presentation step (flow "none" read as "no bleeding") marks its row as changed, and
- *              the receiver's entry count is explained kind by kind
- *          F4  the axes are explained; every frontier point is reachable with Previous and Next; steps
- *              are titled in words with their id beside them
+ *          F2  the starting point, target and rule table (order, switches) are in the address, survive
+ *              a reload, and a pasted Bundle is asked for again rather than lost silently
+ *          F3  flow "none" left out marks its row as changed, and the receiver's entry count is
+ *              explained kind by kind
+ *          F4  rules are named in words with what they save; a row moved by keyboard keeps the focus
  *          X1  without JavaScript the page says so instead of "Loading…"
  *          X2  the saved QR picture is named for the record's window
  *   import I1  titles the rule does not match are listed with the reason and can be ticked; the
@@ -57,7 +56,7 @@ export async function run(ctx: { p: Page; base: string; check: Check; out: strin
   };
   const openFit = async (hash: string) => {
     await p.goto("about:blank");
-    await p.goto(`${base}fit/${hash}`, "document.body.dataset.ready && document.body.dataset.settled && (document.querySelector('#frontier-note[data-done]') || document.getElementById('restore-note') || document.getElementById('unreachable') || document.getElementById('refused'))", 120000);
+    await p.goto(`${base}fit/${hash}`, "document.body.dataset.ready && document.body.dataset.settled && (document.getElementById('plan-table') || document.getElementById('restore-note') || document.getElementById('unreachable') || document.getElementById('refused'))", 120000);
     await Bun.sleep(100);
   };
   const paste = (text: string) => `(() => { const s = document.getElementById('start'); s.value = 'pasted'; s.dispatchEvent(new Event('change', { bubbles: true })); document.getElementById('paste').value = ${JSON.stringify(text)}; document.getElementById('read').click(); })()`;
@@ -112,45 +111,43 @@ export async function run(ctx: { p: Page; base: string; check: Check; out: strin
       && g1.on && /Period Tracking guide/.test(g1.report) && /guide=1/.test(g1.hash), `before ${noGuide}, ${JSON.stringify(g0)}, after ${g1.on} ${g1.hash}`);
   if (shots) await p.shot(`${out}/fit-guide-codes-390.png`, { viewport: true });
 
-  /* ---- F2: a sample with a target, a rule and a chosen point survives a reload ---- */
-  await openFit("#sample:power-tracker");
-  await settled("(() => { document.getElementById('rules-box').open = true; document.querySelector('[data-pin=\"bbt\"]').click(); })()");
-  await p.waitFor("document.querySelector('#frontier-note[data-done]')", 120000).catch(() => {});
-  await settled("document.getElementById('pt-next').click()", 60000);
-  const sel1 = await p.ev<{ hash: string; point: string; bytes: string; steps: string }>("({ hash: location.hash, point: document.querySelector('#frontier .pt[aria-pressed=true]')?.dataset.point ?? '', bytes: document.getElementById('result-bytes')?.textContent ?? '', steps: [...document.querySelectorAll('#plan-table code.id')].map((c) => c.textContent).join(',') })");
+  /* ---- F2: the rule table as set (a row moved, a row switched off) survives a reload ---- */
+  await openFit("#from=sample:power-tracker");
+  const tableOf = "[...document.querySelectorAll('#plan-table tr[data-rule]')].map((r) => r.dataset.rule + (r.querySelector('input[data-on]').checked ? '+' : '-')).join(',')";
+  await settled("document.querySelector('[data-down=\"0\"]').click()", 60000);
+  await settled("document.querySelector('[data-on=\"2\"]').click()", 60000);
+  const sel1 = await p.ev<{ hash: string; rows: string; bytes: string }>(`({ hash: location.hash, rows: ${tableOf}, bytes: document.getElementById('result-bytes')?.textContent ?? '' })`);
   await p.goto("about:blank");
-  await p.goto(`${base}fit/${sel1.hash}`, `document.body.dataset.settled && document.querySelector('#frontier .pt[aria-pressed=true]')?.dataset.point === ${JSON.stringify(sel1.point)}`, 120000).catch(() => {});
-  const sel2 = await p.ev<{ point: string; bytes: string; pinned: boolean; steps: string }>("({ point: document.querySelector('#frontier .pt[aria-pressed=true]')?.dataset.point ?? '', bytes: document.getElementById('result-bytes')?.textContent ?? '', pinned: !!document.querySelector('[data-pin=\"bbt\"]')?.checked, steps: [...document.querySelectorAll('#plan-table code.id')].map((c) => c.textContent).join(',') })");
-  check("fit F2: power-tracker with Basal temperature kept exact and the next frontier point chosen comes back the same after a reload (point, card bytes, rule, steps)",
-    /from=sample:power-tracker/.test(sel1.hash) && /pin=bbt/.test(sel1.hash) && /point=\d+/.test(sel1.hash) && sel2.point === sel1.point && sel2.bytes === sel1.bytes && sel2.pinned && sel2.steps === sel1.steps && !/bbt/.test(sel2.steps),
-    `${sel1.hash}; before ${sel1.point}/${sel1.bytes}, after ${sel2.point}/${sel2.bytes}, pinned ${sel2.pinned}`);
+  await p.goto(`${base}fit/${sel1.hash}`, "document.body.dataset.ready && document.body.dataset.settled && document.getElementById('plan-table')", 120000).catch(() => {});
+  const sel2 = await p.ev<{ rows: string; bytes: string; which: string }>(`({ rows: ${tableOf}, bytes: document.getElementById('result-bytes')?.textContent ?? '', which: document.getElementById('table-which')?.textContent ?? '' })`);
+  check("fit F2: power-tracker's rule table with a row moved and one switched off comes back the same after a reload (rows, switches, card bytes), and says it is the person's order",
+    /rules=/.test(sel1.hash) && sel2.rows === sel1.rows && sel2.bytes === sel1.bytes && /Your order/.test(sel2.which), `${sel1.rows} | ${sel2.rows}; ${sel1.bytes} / ${sel2.bytes}; ${sel2.which}`);
 
-  /* ---- F3: flow "none" read as "no bleeding" marks the Bleeding row; the entry count is explained ---- */
-  await openFit("#sample:power-tracker");
-  const f3 = await p.ev<{ bleeding: string; changed: boolean; note: string; firstStep: string }>("(() => { const tr = [...document.querySelectorAll('#compare tr')].find((r) => /^Bleeding/.test(r.querySelector('th')?.textContent ?? '')); return { bleeding: tr?.innerText.replace(/\\s+/g, ' ') ?? '', changed: !!tr?.classList.contains('changed'), note: document.getElementById('entry-note')?.innerText.replace(/\\s+/g, ' ') ?? '', firstStep: document.querySelector('#plan-table tbody tr:not(.start) code.id')?.textContent ?? '' }; })()");
-  check("fit F3: with flow-none(bleeding) in the plan, the Bleeding row is marked changed and names the step; the receiver's entries are explained by kind (the explicit flow \"none\" entries)",
-    f3.firstStep === "flow-none(bleeding)" && f3.changed && /Lost: that an explicit/i.test(f3.bleeding) && /flow/i.test(f3.note) && /−\d/.test(f3.note),
-    `${f3.firstStep}; ${f3.bleeding.slice(0, 200)}; ${f3.note.slice(0, 200)}`);
+  /* ---- F3: flow "none" left out marks the Bleeding row; the entry count is explained ---- */
+  await openFit("#from=sample:power-tracker");
+  const f3 = await p.ev<{ bleeding: string; changed: boolean; note: string; first: string }>("(() => { const tr = [...document.querySelectorAll('#compare tr')].find((r) => /^Bleeding/.test(r.querySelector('th')?.textContent ?? '')); return { bleeding: tr?.innerText.replace(/\\s+/g, ' ') ?? '', changed: !!tr?.classList.contains('changed'), note: document.getElementById('entry-note')?.innerText.replace(/\\s+/g, ' ') ?? '', first: document.querySelector('#plan-table tr[data-rule]')?.dataset.rule ?? '' }; })()");
+  check("fit F3: with flow \"none\" left out in the planner's rules, the Bleeding row is marked changed and names the rule; the receiver's entries are explained by kind",
+    f3.first === "flow-none" && f3.changed && /Lost: Flow/i.test(f3.bleeding) && /flow/i.test(f3.note) && /−\d/.test(f3.note),
+    `${f3.first}; ${f3.bleeding.slice(0, 200)}; ${f3.note.slice(0, 200)}`);
   await shotsAt("fit-f3-compare", "#compare");
 
-  /* ---- F4: axes explained, steps titled in words, every point reachable with Next ---- */
-  const f4 = await p.ev<{ axis: boolean; titles: string[]; ids: string[] }>("({ axis: /loss units/.test(document.getElementById('frontier-box')?.innerText ?? ''), titles: [...document.querySelectorAll('#plan-table td.step .title')].map((t) => t.textContent), ids: [...document.querySelectorAll('#plan-table td.step code.id')].map((t) => t.textContent) })");
-  check("fit F4: the chart's axes are explained in words, and each plan step is titled in words with its id beside it",
-    f4.axis && f4.titles.length > 0 && f4.titles.length === f4.ids.length && f4.titles.every((t, i) => t && !t.includes(f4.ids[i]) && !/^\w+\(/.test(t)), `${f4.titles.slice(0, 3).join(" | ")}`);
-  await shotsAt("fit-f4-frontier", "#frontier-box");
-  const total = await p.ev<number>("document.querySelectorAll('#frontier .pt').length");
-  if (await p.ev<string>("document.querySelector('#frontier .pt[aria-pressed=true]')?.dataset.point ?? ''") !== "0") await settled("document.querySelector('#frontier .pt[data-point=\"0\"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))", 60000).catch(() => {});
-  const visited: string[] = [await p.ev<string>("document.querySelector('#frontier .pt[aria-pressed=true]')?.dataset.point ?? ''")];
-  for (let i = 1; i < total; i++) {
-    await settled("document.getElementById('pt-next').click()", 30000).catch(() => {});
-    visited.push(await p.ev<string>("document.querySelector('#frontier .pt[aria-pressed=true]')?.dataset.point ?? ''"));
-  }
-  const nextDisabled = await p.ev<boolean>("!!document.getElementById('pt-next')?.disabled");
-  const readout = await p.ev<string>("document.getElementById('pt-readout')?.textContent ?? ''");
-  check(`fit F4: Next reaches every one of the ${total} frontier points in order, including those drawn on top of one another, and stops at the last`,
-    visited.join() === [...Array(total).keys()].join() && nextDisabled && new RegExp(`^Point ${total - 1} of ${total - 1}`).test(readout), `${visited.join(",")}; ${readout.slice(0, 120)}`);
+  /* ---- F4: rules in words; a row moved by keyboard keeps the focus ---- */
+  const f4 = await p.ev<{ rules: string[]; saves: string[] }>("({ rules: [...document.querySelectorAll('#plan-table td.rule')].map((t) => t.textContent.trim()), saves: [...document.querySelectorAll('#plan-table td[data-label=\"Saves\"]')].map((t) => t.textContent) })");
+  check("fit F4: each rule is named in words, with what it saves",
+    f4.rules.length > 0 && f4.rules.every((t) => t && !/^\w+\(/.test(t)) && f4.saves.length === f4.rules.length && f4.saves.every((x) => /^(\+?[\d,]+|nothing left to do)$/.test(x)), `${f4.rules.slice(0, 3).join(" | ")}; ${f4.saves.slice(0, 3).join(" | ")}`);
+  const second = await p.ev<string>("document.querySelectorAll('#plan-table tr[data-rule]')[1].dataset.rule");
+  await p.ev("document.querySelector('[data-up=\"1\"]').focus()");
+  const before4 = await p.ev<string>("document.body.dataset.ready ?? ''");
+  // Enter on a focused button, as a keyboard sends it (keyDown with its text activates the button)
+  await p.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+  await p.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await p.waitFor(`document.body.dataset.settled && document.body.dataset.ready !== ${JSON.stringify(before4)}`, 60000).catch(() => {});
+  const k4 = await p.ev<{ first: string; focusRow: string }>("({ first: document.querySelector('#plan-table tr[data-rule]').dataset.rule, focusRow: document.activeElement?.closest('tr')?.dataset.rule ?? '' })");
+  check("fit F4: Enter on a row's up button moves it up one place and the focus stays with the moved row", k4.first === second && k4.focusRow === second, `${second} → first ${k4.first}, focus on ${k4.focusRow}`);
 
   /* ---- X2: the saved picture is named for the record's window ---- */
+  await p.waitFor("document.body.dataset.settled && document.querySelector('#copy-link [data-save]')", 60000).catch(() => {});
+  await Bun.sleep(300);
   await p.send("Browser.setDownloadBehavior", { behavior: "deny" }).catch(() => {});
   const x2 = await p.ev<{ status: string; start: string }>("(() => { document.querySelector('#copy-link [data-save]')?.click(); return { status: document.querySelector('#copy-link [data-copy-status]')?.textContent ?? '', start: document.getElementById('summary-line')?.textContent ?? '' }; })()");
   check("fit X2: the saved QR picture is named cycle-record-<start>_<end>-qr.png (needs bindShare's file-name argument in site/shared/share.ts)",

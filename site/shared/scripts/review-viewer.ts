@@ -10,8 +10,9 @@
 import { CYCLE_YEAR_CS } from "../../../codecs/cycle-year/vocab.ts";
 import type { Page } from "./cdp.ts";
 import { SAMPLES } from "../../../codecs/cycle-year/sample.ts";
-import { normalize } from "../../../codecs/cycle-year/model.ts";
-import { encodeModel, load } from "../../../codecs/cycle-year/codec-host.ts";
+import { addDays, normalize } from "../../../codecs/cycle-year/model.ts";
+import { decodeCard, encodeModel, load } from "../../../codecs/cycle-year/codec-host.ts";
+import { REPEAT_DAYS, repeatsModel } from "../repeats-record.ts";
 import { apply } from "../../../codecs/cycle-year/lift/plan.ts";
 import { presentParts, type Step } from "../../../codecs/cycle-year/lift/steps.ts";
 import { stringify, toBundle } from "../../../codecs/cycle-year/to-bundle.ts";
@@ -31,13 +32,14 @@ function cardDigits(codec: Awaited<ReturnType<typeof load>>, model: any): string
   return bytesToDigits(pack({ codec: { id: 1 }, input: enc.bytes }));
 }
 
-/** power-tracker reduced the way the fit page reduces it far down its frontier. */
+/** power-tracker reduced far down: explicit negatives and most parts left out by the planner's steps, and (as another sender might) the flow amounts not sent. */
 function reducedModel() {
   const m = SAMPLES.find((s) => s.name === "power-tracker")!.model;
   const keep = new Set(["bleeding", "bbt", "pregnancyTest", "intervals", "progesteroneTest", "ovulationTest"]);
-  const steps: Step[] = [{ kind: "flow", scope: "bleeding" }, { kind: "negatives", scope: "bleeding" },
-    ...presentParts(m).filter((p) => !keep.has(p)).map((p) => ({ kind: "omit", scope: p }) as Step), { kind: "grid", scope: "bbt", param: 10 }];
-  return apply(m, steps);
+  const steps: Step[] = [{ kind: "negatives", scope: "bleeding" }, ...presentParts(m).filter((p) => !keep.has(p)).map((p) => ({ kind: "omit", scope: p }) as Step)];
+  const r = apply(m, steps);
+  r.bleeding = r.bleeding.map((v) => (v == null ? v : "bleeding")) as typeof r.bleeding;
+  return r;
 }
 
 /** A Bundle like one a person might paste (the usability review's my-bundle.json): bleeding with the Period Tracking
@@ -205,6 +207,33 @@ export async function run({ p, base, check, out, shots }: Ctx): Promise<void> {
   await p.ev("window.__w2?.close()");
   check("viewer → fit hand-off: following the report's link, the fit page reads the same Bundle and shows the same counts as the viewer's report",
     !!viewerCounts && linked.counts === viewerCounts && /the Bundle pasted in the viewer/.test(linked.source) && /\/fit\//.test(fitUrl), `viewer "${viewerCounts}" fit "${linked.counts}" source "${linked.source.slice(0, 80)}" stored ${linked.stored}`);
+
+  /* repeats and disagreements (MODEL.md §8): a card made from site/shared/repeats-record.ts; each day lists every entry the card holds */
+  {
+    const m = normalize(repeatsModel());
+    const enc = encodeModel(codec, JSON.stringify(m));
+    const b = JSON.parse(decodeCard(codec, enc.bytes).text);
+    await open(`#shc2:/${bytesToDigits(pack({ codec: { id: 1 }, input: enc.bytes }))}`);
+    const code = (r: any) => r.code?.coding?.[0]?.code ?? (r.resourceType === "MedicationStatement" ? "med" : "");
+    const LABEL: Record<string, string> = { "menstrual-bleeding": "Bleeding", "72514-3": "Pain, 0–10", symptom: "Symptoms", "8310-5": "Basal temperature", med: "Medications", "85354-9": "Blood pressure" };
+    const bad: string[] = [];
+    for (const d of [REPEAT_DAYS.untimedDisagrees, REPEAT_DAYS.sameTime, REPEAT_DAYS.identical, REPEAT_DAYS.bbtTwice, REPEAT_DAYS.bbtDiffer]) {
+      const date = addDays(m.start, d);
+      const want = new Map<string, number>();
+      for (const e of b.entry) { const r = e.resource; const k = code(r); if (LABEL[k] && String(r.effectiveDateTime ?? "").startsWith(date)) want.set(LABEL[k]!, (want.get(LABEL[k]!) ?? 0) + 1); }
+      await p.ev(`(() => { const c = document.querySelector('.cal [data-i="${d}"]'); c.scrollIntoView({ block: 'center' }); c.click(); })()`);
+      await Bun.sleep(150);
+      const got = await p.ev<Record<string, number>>(`Object.fromEntries([...document.querySelectorAll('#day dl.dp-rows > div')].map((r) => [r.querySelector('dt').textContent, r.querySelector('dd').classList.contains('nr') ? 0 : (r.querySelectorAll('li').length || 1)]))`);
+      for (const [label, n] of want) if (got[label] !== n && !(n > 1 && got[label] === 1 && (label === "Symptoms" || label === "Medications"))) bad.push(`${date} ${label}: ${got[label]} listed, ${n} in the card`);
+      if (d === REPEAT_DAYS.untimedDisagrees) {
+        const t = await p.ev<string>("document.getElementById('day').innerText");
+        if (!/Entries for this day disagree/.test(t)) bad.push(`${date}: no disagreement said`);
+        if (shots) await p.shot(`${out}/review-repeats-390.png`, { viewport: true });
+      }
+    }
+    const cell = await p.ev<boolean>(`document.querySelector('.cal [data-i="${REPEAT_DAYS.untimedDisagrees}"]').classList.contains('disagree')`);
+    check("viewer: a card whose entries repeat and disagree lists every entry of each day in the day panel, marks the disagreeing day and says so", !bad.length && cell, `${bad.join("; ")}${cell ? "" : "; cell not marked"}`);
+  }
 
   /* the viewer's own code has no rules for data outside the contract */
   const appJs = await (await fetch(`${view}app.js`)).text();

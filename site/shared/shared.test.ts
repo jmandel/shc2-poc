@@ -1,10 +1,11 @@
 // bun test site/shared — the non-DOM logic behind the lab and the explainer.
 import { describe, expect, test } from "bun:test";
-import { addDays, normalize, validate, type CycleYear } from "../../codecs/cycle-year/model.ts";
+import { addDays, dayEntries, normalize, perDaySeries, validate, type CycleYear } from "../../codecs/cycle-year/model.ts";
+import { repeatsModel } from "./repeats-record.ts";
 import { SAMPLES } from "../../codecs/cycle-year/sample.ts";
 import { stringify, toBundle } from "../../codecs/cycle-year/to-bundle.ts";
 import { compile, decodeInput, encodeModelJson, traceInput } from "./codec.ts";
-import { editModel, FULL_RESOLUTION, hasData, hasTimes, lastDays, multiEntryDays, oneEntryADay, roundTime, spans, TOGGLES, applyResolution, type TimesSetting, type ToggleId } from "./model-edit.ts";
+import { applyResolution, applyTimes, FULL_RESOLUTION, editModel, hasData, hasTimes, lastDays, multiEntryDays, oneEntryADay, spans, TOGGLES, type TimesSetting, type ToggleId } from "./model-edit.ts";
 import { capacity, digitCount, qrFor, versionFor } from "./qrfit.ts";
 import { categoryName, categoryRows, cycleRows, cycleSpans, moments, onsets, parseTrace, reconcile, symbolsForDay } from "./trace.ts";
 import { PAGE_NAMES, retiredTerms, sampleTitle, TERMS } from "./terms.ts";
@@ -74,7 +75,7 @@ describe("categories", () => {
     const m = sample("power-tracker");
     for (const t of TOGGLES) {
       if (!hasData(m, t.id)) continue;
-      const off = editModel(m, { spanDays: m.days, off: [t.id], resolution: FULL_RESOLUTION });
+      const off = editModel(m, { spanDays: m.days, off: [t.id] });
       valid(off);
       expect(hasData(off, t.id)).toBe(false);
       for (const other of TOGGLES) if (other.id !== t.id) expect(hasData(off, other.id)).toBe(hasData(m, other.id));
@@ -86,7 +87,7 @@ describe("categories", () => {
       const m = sample(name);
       for (const t of TOGGLES) {
         if (!hasData(m, t.id)) continue;
-        const off = editModel(m, { spanDays: m.days, off: [t.id], resolution: FULL_RESOLUTION });
+        const off = editModel(m, { spanDays: m.days, off: [t.id] });
         valid(off);
         expect(hasData(off, t.id)).toBe(false);
         for (const other of TOGGLES) if (other.id !== t.id) expect(hasData(off, other.id)).toBe(hasData(m, other.id));
@@ -96,7 +97,7 @@ describe("categories", () => {
 
   test("own-vocabulary: custom off removes the custom series; identity off removes the patient", () => {
     const m = sample("own-vocabulary");
-    const e = editModel(m, { spanDays: m.days, off: ["custom", "identity"] as ToggleId[], resolution: FULL_RESOLUTION });
+    const e = editModel(m, { spanDays: m.days, off: ["custom", "identity"] as ToggleId[] });
     expect(e.custom).toEqual([]);
     expect(e.patient).toBeNull();
     // labels only for concepts still mentioned
@@ -104,26 +105,34 @@ describe("categories", () => {
   });
 });
 
-describe("resolution", () => {
-  test("sleep, mood and temperature steps", () => {
+describe("resolution: only the roundings the owner approved", () => {
+  test("sleep to 5 minutes, basal and skin temperature to 0.05 or 0.1; nothing else changes", () => {
     const own = sample("own-vocabulary"); // minute-precision sleep
-    expect(own.sleep.some((v) => v != null && v % 15 !== 0)).toBe(true);
-    for (const step of [15, 30, 60] as const) {
-      const c = applyResolution(own, { ...FULL_RESOLUTION, sleepStep: step });
-      expect(c.sleep.every((v) => v == null || v % step === 0)).toBe(true);
-    }
+    expect(own.sleep.some((v) => v != null && v % 5 !== 0)).toBe(true);
+    const c = applyResolution(own, { ...FULL_RESOLUTION, sleepStep: 5 });
+    expect(c.sleep.every((v) => v == null || v % 5 === 0)).toBe(true);
     const p = sample("power-tracker");
-    const m3 = applyResolution(p, { ...FULL_RESOLUTION, moodPoints: 3 });
-    expect(new Set(m3.mood.filter((v) => v != null))).toEqual(new Set(["unpleasant", "neutral", "pleasant"]));
-    const t10 = applyResolution(p, { ...FULL_RESOLUTION, bbtStep: 10 });
-    expect(t10.bbt!.values.every((v) => v == null || v % 10 === 0)).toBe(true);
-    expect(applyResolution(p, FULL_RESOLUTION)).toEqual(p);
+    for (const step of [5, 10] as const) {
+      const t = applyResolution(p, { ...FULL_RESOLUTION, bbtStep: step });
+      expect(t.bbt!.values.every((v) => v == null || v % step === 0)).toBe(true);
+      expect(t.mood).toEqual(normalize(p).mood);
+    }
+    expect(applyResolution(p, FULL_RESOLUTION)).toEqual(normalize(p));
     const w = applyResolution(sample("wearable"), { ...FULL_RESOLUTION, skinTempStep: 10 });
     expect(w.skinTemp!.values.every((v) => v == null || v % 10 === 0)).toBe(true);
-    const v = applyResolution(sample("smart-cup-hmb"), { ...FULL_RESOLUTION, volumeStep: 5 });
-    expect(v.volume.every((x) => x == null || x % 5 === 0)).toBe(true);
+  });
+  test("times to the minute or to 5 minutes, as the planner rounds them", () => {
+    const m = normalize(sample("timestamped"));
+    for (const g of [1, 5] as const) {
+      const e = applyTimes(m, g);
+      for (const sr of perDaySeries(e)) for (const slot of sr.slots) for (const x of dayEntries(slot, sr.set)) if (x.time) {
+        expect(x.time.length, x.time).toBe(11);
+        expect(+x.time.slice(3, 5) % g).toBe(0);
+      }
+    }
   });
 });
+
 
 describe("QR fit", () => {
   test("capacity is the largest card that fits, and versionFor agrees with the real encoder", () => {
@@ -256,29 +265,39 @@ describe("the shared picture's file name", () => {
 describe("times of day and several entries a day in the lab's edits", () => {
   const named = (n: string) => normalize(SAMPLES.find((s) => s.name === n)!.model);
   const errorsOf = (m: CycleYear) => validate(m).filter((p) => p.level === "error").map((p) => `${p.path}: ${p.message}`);
-  const timesSettings: TimesSetting[] = ["keep", 5, 15, 60, "drop"];
+  const timesSettings: TimesSetting[] = ["keep", 1, 5, "drop"];
   for (const name of ["timestamped", "bp-twice-daily"]) {
     test(`${name}: every span, category off, times setting and one entry a day gives a model the codec accepts`, () => {
       const m = named(name);
       expect(hasTimes(m)).toBe(true);
       expect(multiEntryDays(m)).toBeGreaterThan(0);
-      for (const sp of spans(m)) expect(errorsOf(editModel(m, { spanDays: sp.days, off: [], resolution: FULL_RESOLUTION }))).toEqual([]);
-      for (const t of TOGGLES) expect(errorsOf(editModel(m, { spanDays: m.days, off: [t.id], resolution: FULL_RESOLUTION }))).toEqual([]);
+      for (const sp of spans(m)) expect(errorsOf(editModel(m, { spanDays: sp.days, off: [] }))).toEqual([]);
+      for (const t of TOGGLES) expect(errorsOf(editModel(m, { spanDays: m.days, off: [t.id] }))).toEqual([]);
       for (const times of timesSettings) for (const oneEntry of [false, true]) {
-        const e = editModel(m, { spanDays: m.days, off: [], resolution: { sleepStep: 30, moodPoints: 3, bbtStep: 10, skinTempStep: 10, volumeStep: 10 }, times, oneEntry });
+        const e = editModel(m, { spanDays: m.days, off: [], resolution: { sleepStep: 5, bbtStep: 10, skinTempStep: 10 }, times, oneEntry });
         expect(errorsOf(e), `${times} ${oneEntry}`).toEqual([]);
         if (times === "drop") expect(hasTimes(e)).toBe(false);
         if (oneEntry) expect(multiEntryDays(e)).toBe(0);
       }
-      expect(errorsOf(editModel(m, { spanDays: 30, off: ["bbt", "context", "answers"], resolution: FULL_RESOLUTION, times: 15 }))).toEqual([]);
+      expect(errorsOf(editModel(m, { spanDays: 30, off: ["bbt", "context", "answers"], times: "drop" }))).toEqual([]);
     });
   }
-  test("a time rounds to the nearest step, seconds dropped, never past 23:59", () => {
-    expect(roundTime("07:52-05:00", 15)).toBe("07:45-05:00");
-    expect(roundTime("07:53-05:00", 15)).toBe("08:00-05:00");
-    expect(roundTime("07:07:31+01:00", 5)).toBe("07:10+01:00");
-    expect(roundTime("23:58-04:00", 60)).toBe("23:00-04:00");
+  test("dropping times keeps every entry: twice-daily blood pressure stays two readings a day, untimed; repeats and disagreements stay", () => {
+    const m = named("bp-twice-daily");
+    const bp = (x: CycleYear) => x.custom.find((c) => c.code === "http://loinc.org|85354-9")!.values;
+    const count = (x: CycleYear) => bp(x).reduce((n: number, slot) => n + dayEntries(slot, false).length, 0);
+    const dropped = applyTimes(m, "drop");
+    expect(count(dropped)).toBe(count(m));
+    expect(errorsOf(dropped)).toEqual([]);
+    const r = normalize(repeatsModel());
+    for (const times of timesSettings) {
+      const e = editModel(r, { spanDays: r.days, off: [], times });
+      expect(errorsOf(e)).toEqual([]);
+      expect(e.bleeding.reduce((n: number, slot) => n + dayEntries(slot, false).length, 0)).toBe(r.bleeding.reduce((n: number, slot) => n + dayEntries(slot, false).length, 0));
+      expect(e.answers.length).toBe(r.answers.length);
+    }
   });
+
   test("one entry a day: bleeding keeps the heaviest, a single-valued series the latest, and a day ends in the plain form", () => {
     const m = named("timestamped");
     const e = oneEntryADay(m);

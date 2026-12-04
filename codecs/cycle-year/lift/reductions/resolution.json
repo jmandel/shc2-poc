@@ -1,0 +1,1277 @@
+[
+ {
+  "measure": "bbt",
+  "unit": "Cel",
+  "persona": "power-tracker",
+  "values": 305,
+  "days": 365,
+  "perDay": 0.8356164383561644,
+  "rows": [
+   {
+    "resolution": "as recorded",
+    "bitsPerValue": 6.6209144467213115,
+    "seriesBytes": 252.42236328125,
+    "cardBytes": 1154,
+    "bytesPerYear": 252.42236328125
+   },
+   {
+    "resolution": "0.05 Cel",
+    "option": "grid:bbt:0.05",
+    "bitsPerValue": 4.225730020491803,
+    "seriesBytes": 161.10595703125,
+    "cardBytes": 1063,
+    "bytesPerYear": 161.10595703125
+   },
+   {
+    "resolution": "0.1 Cel",
+    "option": "grid:bbt:0.1",
+    "bitsPerValue": 3.2642546106557377,
+    "seriesBytes": 124.44970703125,
+    "cardBytes": 1027,
+    "bytesPerYear": 124.44970703125
+   },
+   {
+    "resolution": "omit",
+    "option": "omit:bbt",
+    "bitsPerValue": 0,
+    "seriesBytes": 0,
+    "cardBytes": 904,
+    "bytesPerYear": 0
+   }
+  ]
+ },
+ {
+  "measure": "sleep",
+  "unit": "min",
+  "persona": "wellness-diary",
+  "values": 355,
+  "days": 365,
+  "perDay": 0.9726027397260274,
+  "rows": [
+   {
+    "resolution": "as recorded",
+    "bitsPerValue": 8.28559639084507,
+    "seriesBytes": 367.67333984375,
+    "cardBytes": 1862,
+    "bytesPerYear": 367.67333984375
+   },
+   {
+    "resolution": "5 min",
+    "option": "grid:sleep:5",
+    "bitsPerValue": 5.783516725352112,
+    "seriesBytes": 256.6435546875,
+    "cardBytes": 1751,
+    "bytesPerYear": 256.6435546875
+   },
+   {
+    "resolution": "15 min",
+    "option": "grid:sleep:15",
+    "bitsPerValue": 4.183692781690141,
+    "seriesBytes": 185.6513671875,
+    "cardBytes": 1681,
+    "bytesPerYear": 185.6513671875
+   },
+   {
+    "resolution": "30 min",
+    "option": "grid:sleep:30",
+    "bitsPerValue": 3.151573503521127,
+    "seriesBytes": 139.85107421875,
+    "cardBytes": 1635,
+    "bytesPerYear": 139.85107421875
+   },
+   {
+    "resolution": "60 min",
+    "option": "grid:sleep:60",
+    "bitsPerValue": 2.185794454225352,
+    "seriesBytes": 96.99462890625,
+    "cardBytes": 1592,
+    "bytesPerYear": 96.99462890625
+   },
+   {
+    "resolution": "omit",
+    "option": "omit:sleep",
+    "bitsPerValue": 0,
+    "seriesBytes": 0,
+    "cardBytes": 1496,
+    "bytesPerYear": 0
+   }
+  ]
+ },
+ {
+  "measure": "mood",
+  "unit": "level",
+  "persona": "timestamped",
+  "values": 299,
+  "days": 365,
+  "perDay": 0.8191780821917808,
+  "rows": [
+   {
+    "resolution": "as recorded",
+    "bitsPerValue": 2.852659908026756,
+    "seriesBytes": 106.6181640625,
+    "cardBytes": 1937,
+    "bytesPerYear": 106.61816406250001
+   },
+   {
+    "resolution": "5-point scale",
+    "option": "points:mood:5",
+    "bitsPerValue": 2.254141408862876,
+    "seriesBytes": 84.24853515625,
+    "cardBytes": 1914,
+    "bytesPerYear": 84.24853515625
+   },
+   {
+    "resolution": "3-point scale",
+    "option": "points:mood:3",
+    "bitsPerValue": 2.092273724916388,
+    "seriesBytes": 78.19873046875,
+    "cardBytes": 1908,
+    "bytesPerYear": 78.19873046875
+   },
+   {
+    "resolution": "omit",
+    "option": "omit:mood",
+    "bitsPerValue": 0,
+    "seriesBytes": 0,
+    "cardBytes": 1679,
+    "bytesPerYear": 0
+   }
+  ]
+ },
+ {
+  "measure": "energy",
+  "unit": "level",
+  "persona": "power-tracker",
+  "values": 266,
+  "days": 365,
+  "perDay": 0.7287671232876712,
+  "rows": [
+   {
+    "resolution": "as recorded",
+    "bitsPerValue": 2.7840842340225564,
+    "seriesBytes": 92.57080078125,
+    "cardBytes": 1154,
+    "bytesPerYear": 92.57080078125
+   },
+   {
+    "resolution": "2-point scale",
+    "option": "points:energy:2",
+    "bitsPerValue": 2.1796728148496243,
+    "seriesBytes": 72.47412109375,
+    "cardBytes": 1134,
+    "bytesPerYear": 72.47412109375
+   },
+   {
+    "resolution": "omit",
+    "option": "omit:energy",
+    "bitsPerValue": 0,
+    "seriesBytes": 0,
+    "cardBytes": 1062,
+    "bytesPerYear": 0
+   }
+  ]
+ },
+ {
+  "measure": "pain",
+  "unit": "level",
+  "persona": "power-tracker",
+  "values": 92,
+  "days": 365,
+  "perDay": 0.25205479452054796,
+  "rows": [
+   {
+    "resolution": "as recorded",
+    "bitsPerValue": 4.496390964673913,
+    "seriesBytes": 51.70849609375,
+    "cardBytes": 1154,
+    "bytesPerYear": 51.70849609375
+   },
+   {
+    "resolution": "4 bands (0, 2, 5, 8)",
+    "option": "bands:pain",
+    "bitsPerValue": 3.6492017663043477,
+    "seriesBytes": 41.9658203125,
+    "cardBytes": 1144,
+    "bytesPerYear": 41.9658203125
+   },
+   {
+    "resolution": "omit",
+    "option": "omit:pain",
+    "bitsPerValue": 0,
+    "seriesBytes": 0,
+    "cardBytes": 1102,
+    "bytesPerYear": 0
+   }
+  ]
+ },
+ {
+  "measure": "bleeding (flow level)",
+  "unit": "level",
+  "persona": "power-tracker",
+  "values": 351,
+  "days": 365,
+  "perDay": 0.9616438356164384,
+  "rows": [
+   {
+    "resolution": "as recorded",
+    "bitsPerValue": 1.349002849002849,
+    "seriesBytes": 59.1875,
+    "cardBytes": 1154,
+    "bytesPerYear": 59.1875
+   },
+   {
+    "resolution": "bleeding, amount not recorded",
+    "option": "flow:bleeding",
+    "bitsPerValue": 1.1319778311965811,
+    "seriesBytes": 49.66552734375,
+    "cardBytes": 1144,
+    "bytesPerYear": 49.66552734375
+   }
+  ]
+ },
+ {
+  "measure": "times of day: bbt",
+  "unit": "time",
+  "persona": "timestamped",
+  "values": 285,
+  "days": 365,
+  "perDay": 0.7808219178082192,
+  "rows": [
+   {
+    "resolution": "as recorded",
+    "bitsPerValue": 8.704989035087719,
+    "seriesBytes": 310.115234375,
+    "cardBytes": 1937,
+    "bytesPerYear": 310.115234375
+   },
+   {
+    "resolution": "5 min",
+    "option": "times:round:5:bbt",
+    "bitsPerValue": 6.904166666666667,
+    "seriesBytes": 245.9609375,
+    "cardBytes": 1887,
+    "bytesPerYear": 245.9609375
+   },
+   {
+    "resolution": "15 min",
+    "option": "times:round:15:bbt",
+    "bitsPerValue": 5.670901864035088,
+    "seriesBytes": 202.02587890625,
+    "cardBytes": 1852,
+    "bytesPerYear": 202.02587890625
+   },
+   {
+    "resolution": "60 min",
+    "option": "times:round:60:bbt",
+    "bitsPerValue": 4.405893640350877,
+    "seriesBytes": 156.9599609375,
+    "cardBytes": 1815,
+    "bytesPerYear": 156.9599609375
+   },
+   {
+    "resolution": "none",
+    "option": "times:drop:bbt",
+    "bitsPerValue": 0.010526315789473684,
+    "seriesBytes": 0.375,
+    "cardBytes": 1626,
+    "bytesPerYear": 0.375
+   }
+  ]
+ },
+ {
+  "measure": "skinTemp",
+  "unit": "Cel",
+  "persona": "wearable",
+  "values": 339,
+  "days": 365,
+  "perDay": 0.9287671232876712,
+  "rows": [
+   {
+    "resolution": "as recorded",
+    "bitsPerValue": 6.428247142330384,
+    "seriesBytes": 272.39697265625,
+    "cardBytes": 676,
+    "bytesPerYear": 272.39697265625
+   },
+   {
+    "resolution": "0.05 Cel",
+    "option": "grid:skinTemp:0.05",
+    "bitsPerValue": 3.9871520095870205,
+    "seriesBytes": 168.95556640625,
+    "cardBytes": 573,
+    "bytesPerYear": 168.95556640625
+   },
+   {
+    "resolution": "0.1 Cel",
+    "option": "grid:skinTemp:0.1",
+    "bitsPerValue": 3.025638366519174,
+    "seriesBytes": 128.21142578125,
+    "cardBytes": 532,
+    "bytesPerYear": 128.21142578125
+   },
+   {
+    "resolution": "omit",
+    "option": "omit:skinTemp",
+    "bitsPerValue": 0,
+    "seriesBytes": 0,
+    "cardBytes": 405,
+    "bytesPerYear": 0
+   }
+  ]
+ },
+ {
+  "measure": "LOINC 41950-7",
+  "unit": "/d",
+  "persona": "wellness-diary",
+  "values": 341,
+  "days": 365,
+  "perDay": 0.9342465753424658,
+  "rows": [
+   {
+    "resolution": "as recorded",
+    "bitsPerValue": 14.393053519061583,
+    "seriesBytes": 613.50390625,
+    "cardBytes": 1862,
+    "bytesPerYear": 613.50390625
+   },
+   {
+    "resolution": "2 /d",
+    "option": "grid:http://loinc.org|41950-7:2",
+    "bitsPerValue": 13.469735153958945,
+    "seriesBytes": 574.1474609375,
+    "cardBytes": 1823,
+    "bytesPerYear": 574.1474609375
+   },
+   {
+    "resolution": "5 /d",
+    "option": "grid:http://loinc.org|41950-7:5",
+    "bitsPerValue": 12.115629582111437,
+    "seriesBytes": 516.4287109375,
+    "cardBytes": 1765,
+    "bytesPerYear": 516.4287109375
+   },
+   {
+    "resolution": "10 /d",
+    "option": "grid:http://loinc.org|41950-7:10",
+    "bitsPerValue": 11.085124175219942,
+    "seriesBytes": 472.50341796875,
+    "cardBytes": 1722,
+    "bytesPerYear": 472.50341796875006
+   },
+   {
+    "resolution": "20 /d",
+    "option": "grid:http://loinc.org|41950-7:20",
+    "bitsPerValue": 10.070644703079179,
+    "seriesBytes": 429.26123046875,
+    "cardBytes": 1678,
+    "bytesPerYear": 429.26123046875
+   },
+   {
+    "resolution": "50 /d",
+    "option": "grid:http://loinc.org|41950-7:50",
+    "bitsPerValue": 8.722427144428153,
+    "seriesBytes": 371.79345703125,
+    "cardBytes": 1621,
+    "bytesPerYear": 371.79345703125
+   },
+   {
+    "resolution": "100 /d",
+    "option": "grid:http://loinc.org|41950-7:100",
+    "bitsPerValue": 7.69121151026393,
+    "seriesBytes": 327.837890625,
+    "cardBytes": 1577,
+    "bytesPerYear": 327.837890625
+   },
+   {
+    "resolution": "200 /d",
+    "option": "grid:http://loinc.org|41950-7:200",
+    "bitsPerValue": 6.652275018328446,
+    "seriesBytes": 283.55322265625,
+    "cardBytes": 1533,
+    "bytesPerYear": 283.55322265625
+   },
+   {
+    "resolution": "500 /d",
+    "option": "grid:http://loinc.org|41950-7:500",
+    "bitsPerValue": 5.332294721407624,
+    "seriesBytes": 227.2890625,
+    "cardBytes": 1477,
+    "bytesPerYear": 227.2890625
+   },
+   {
+    "resolution": "omit",
+    "option": "omit:http://loinc.org|41950-7",
+    "bitsPerValue": 0,
+    "seriesBytes": 0,
+    "cardBytes": 1247,
+    "bytesPerYear": 0
+   }
+  ]
+ },
+ {
+  "measure": "codes|caffeine",
+  "unit": "mg",
+  "persona": "wellness-diary",
+  "values": 285,
+  "days": 365,
+  "perDay": 0.7808219178082192,
+  "rows": [
+   {
+    "resolution": "as recorded",
+    "bitsPerValue": 7.386992872807017,
+    "seriesBytes": 263.16162109375,
+    "cardBytes": 1862,
+    "bytesPerYear": 263.16162109375
+   },
+   {
+    "resolution": "2 mg",
+    "option": "grid:https://diary.invalid/codes|caffeine:2",
+    "bitsPerValue": 8.828412828947368,
+    "seriesBytes": 314.51220703125,
+    "cardBytes": 1913,
+    "bytesPerYear": 314.51220703125
+   },
+   {
+    "resolution": "10 mg",
+    "option": "grid:https://diary.invalid/codes|caffeine:10",
+    "bitsPerValue": 6.346299342105263,
+    "seriesBytes": 226.0869140625,
+    "cardBytes": 1824,
+    "bytesPerYear": 226.0869140625
+   },
+   {
+    "resolution": "omit",
+    "option": "omit:https://diary.invalid/codes|caffeine",
+    "bitsPerValue": 0,
+    "seriesBytes": 0,
+    "cardBytes": 1584,
+    "bytesPerYear": 0
+   }
+  ]
+ },
+ {
+  "measure": "codes|resting-heart-rate",
+  "unit": "/min",
+  "persona": "wellness-diary",
+  "values": 347,
+  "days": 365,
+  "perDay": 0.9506849315068493,
+  "rows": [
+   {
+    "resolution": "as recorded",
+    "bitsPerValue": 3.741050522334294,
+    "seriesBytes": 162.26806640625,
+    "cardBytes": 1862,
+    "bytesPerYear": 162.26806640625
+   },
+   {
+    "resolution": "2 /min",
+    "option": "grid:https://diary.invalid/codes|resting-heart-rate:2",
+    "bitsPerValue": 2.8026837175792507,
+    "seriesBytes": 121.56640625,
+    "cardBytes": 1821,
+    "bytesPerYear": 121.56640625
+   },
+   {
+    "resolution": "5 /min",
+    "option": "grid:https://diary.invalid/codes|resting-heart-rate:5",
+    "bitsPerValue": 1.9228093479827089,
+    "seriesBytes": 83.40185546875,
+    "cardBytes": 1783,
+    "bytesPerYear": 83.40185546875
+   },
+   {
+    "resolution": "omit",
+    "option": "omit:https://diary.invalid/codes|resting-heart-rate",
+    "bitsPerValue": 0,
+    "seriesBytes": 0,
+    "cardBytes": 1680,
+    "bytesPerYear": 0
+   }
+  ]
+ },
+ {
+  "measure": "volume",
+  "unit": "mL",
+  "persona": "smart-cup-hmb",
+  "values": 78,
+  "days": 365,
+  "perDay": 0.2136986301369863,
+  "rows": [
+   {
+    "resolution": "as recorded",
+    "bitsPerValue": 7.759665464743589,
+    "seriesBytes": 75.65673828125,
+    "cardBytes": 308,
+    "bytesPerYear": 75.65673828125
+   },
+   {
+    "resolution": "5 mL",
+    "option": "grid:volume:5",
+    "bitsPerValue": 5.255058092948718,
+    "seriesBytes": 51.23681640625,
+    "cardBytes": 285,
+    "bytesPerYear": 51.23681640625
+   },
+   {
+    "resolution": "10 mL",
+    "option": "grid:volume:10",
+    "bitsPerValue": 4.213741987179487,
+    "seriesBytes": 41.083984375,
+    "cardBytes": 274,
+    "bytesPerYear": 41.083984375
+   },
+   {
+    "resolution": "omit",
+    "option": "omit:volume",
+    "bitsPerValue": 0,
+    "seriesBytes": 0,
+    "cardBytes": 231,
+    "bytesPerYear": 0
+   }
+  ]
+ },
+ {
+  "measure": "LOINC 29463-7",
+  "unit": "kg",
+  "persona": "vitals-follow-up",
+  "values": 44,
+  "days": 365,
+  "perDay": 0.12054794520547946,
+  "rows": [
+   {
+    "resolution": "as recorded",
+    "bitsPerValue": 10.865500710227273,
+    "seriesBytes": 59.76025390625,
+    "cardBytes": 701,
+    "bytesPerYear": 59.76025390625
+   },
+   {
+    "resolution": "0.2 kg",
+    "option": "grid:http://loinc.org|29463-7:0.2",
+    "bitsPerValue": 9.512162642045455,
+    "seriesBytes": 52.31689453125,
+    "cardBytes": 694,
+    "bytesPerYear": 52.31689453125
+   },
+   {
+    "resolution": "0.5 kg",
+    "option": "grid:http://loinc.org|29463-7:0.5",
+    "bitsPerValue": 8.380060369318182,
+    "seriesBytes": 46.09033203125,
+    "cardBytes": 688,
+    "bytesPerYear": 46.09033203125
+   },
+   {
+    "resolution": "1 kg",
+    "option": "grid:http://loinc.org|29463-7:1",
+    "bitsPerValue": 6.979137073863637,
+    "seriesBytes": 38.38525390625,
+    "cardBytes": 679,
+    "bytesPerYear": 38.38525390625
+   },
+   {
+    "resolution": "2 kg",
+    "option": "grid:http://loinc.org|29463-7:2",
+    "bitsPerValue": 6.7942116477272725,
+    "seriesBytes": 37.3681640625,
+    "cardBytes": 678,
+    "bytesPerYear": 37.3681640625
+   },
+   {
+    "resolution": "5 kg",
+    "option": "grid:http://loinc.org|29463-7:5",
+    "bitsPerValue": 6.763050426136363,
+    "seriesBytes": 37.19677734375,
+    "cardBytes": 678,
+    "bytesPerYear": 37.19677734375
+   },
+   {
+    "resolution": "omit",
+    "option": "omit:http://loinc.org|29463-7",
+    "bitsPerValue": 0,
+    "seriesBytes": 0,
+    "cardBytes": 639,
+    "bytesPerYear": 0
+   }
+  ]
+ },
+ {
+  "measure": "LOINC 85354-9 > LOINC 8462-4",
+  "unit": "mm[Hg]",
+  "persona": "bp-twice-daily",
+  "values": 547,
+  "days": 365,
+  "perDay": 1.4986301369863013,
+  "rows": [
+   {
+    "resolution": "as recorded",
+    "bitsPerValue": 6.155278793418647,
+    "seriesBytes": 420.8671875,
+    "cardBytes": 1801,
+    "bytesPerYear": 420.8671875
+   },
+   {
+    "resolution": "2 mm[Hg]",
+    "option": "grid:http://loinc.org|85354-9>http://loinc.org|8462-4:2",
+    "bitsPerValue": 5.581567070383913,
+    "seriesBytes": 381.6396484375,
+    "cardBytes": 1751,
+    "bytesPerYear": 381.6396484375
+   },
+   {
+    "resolution": "5 mm[Hg]",
+    "option": "grid:http://loinc.org|85354-9>http://loinc.org|8462-4:5",
+    "bitsPerValue": 4.841536220292505,
+    "seriesBytes": 331.0400390625,
+    "cardBytes": 1679,
+    "bytesPerYear": 331.0400390625
+   },
+   {
+    "resolution": "omit (the whole reading series)",
+    "option": "omit:http://loinc.org|85354-9",
+    "bitsPerValue": 0,
+    "seriesBytes": 0,
+    "cardBytes": 799,
+    "bytesPerYear": 0
+   }
+  ]
+ },
+ {
+  "measure": "LOINC 85354-9 > LOINC 8480-6",
+  "unit": "mm[Hg]",
+  "persona": "bp-twice-daily",
+  "values": 547,
+  "days": 365,
+  "perDay": 1.4986301369863013,
+  "rows": [
+   {
+    "resolution": "as recorded",
+    "bitsPerValue": 6.155278793418647,
+    "seriesBytes": 420.8671875,
+    "cardBytes": 1801,
+    "bytesPerYear": 420.8671875
+   },
+   {
+    "resolution": "2 mm[Hg]",
+    "option": "grid:http://loinc.org|85354-9>http://loinc.org|8480-6:2",
+    "bitsPerValue": 5.588658306672761,
+    "seriesBytes": 382.12451171875,
+    "cardBytes": 1755,
+    "bytesPerYear": 382.12451171875
+   },
+   {
+    "resolution": "5 mm[Hg]",
+    "option": "grid:http://loinc.org|85354-9>http://loinc.org|8480-6:5",
+    "bitsPerValue": 4.8169347006398535,
+    "seriesBytes": 329.35791015625,
+    "cardBytes": 1681,
+    "bytesPerYear": 329.35791015625
+   },
+   {
+    "resolution": "10 mm[Hg]",
+    "option": "grid:http://loinc.org|85354-9>http://loinc.org|8480-6:10",
+    "bitsPerValue": 4.341614773765996,
+    "seriesBytes": 296.85791015625,
+    "cardBytes": 1640,
+    "bytesPerYear": 296.85791015625
+   },
+   {
+    "resolution": "omit (the whole reading series)",
+    "option": "omit:http://loinc.org|85354-9",
+    "bitsPerValue": 0,
+    "seriesBytes": 0,
+    "cardBytes": 799,
+    "bytesPerYear": 0
+   }
+  ]
+ },
+ {
+  "measure": "LOINC 8867-4",
+  "unit": "/min",
+  "persona": "vitals-follow-up",
+  "values": 323,
+  "days": 365,
+  "perDay": 0.8849315068493151,
+  "rows": [
+   {
+    "resolution": "as recorded",
+    "bitsPerValue": 4.71749226006192,
+    "seriesBytes": 190.46875,
+    "cardBytes": 701,
+    "bytesPerYear": 190.46875
+   },
+   {
+    "resolution": "2 /min",
+    "option": "grid:http://loinc.org|8867-4:2",
+    "bitsPerValue": 3.7244461106811144,
+    "seriesBytes": 150.37451171875,
+    "cardBytes": 661,
+    "bytesPerYear": 150.37451171875
+   },
+   {
+    "resolution": "5 /min",
+    "option": "grid:http://loinc.org|8867-4:5",
+    "bitsPerValue": 2.6841621517027865,
+    "seriesBytes": 108.373046875,
+    "cardBytes": 619,
+    "bytesPerYear": 108.373046875
+   },
+   {
+    "resolution": "omit",
+    "option": "omit:http://loinc.org|8867-4",
+    "bitsPerValue": 0,
+    "seriesBytes": 0,
+    "cardBytes": 509,
+    "bytesPerYear": 0
+   }
+  ]
+ },
+ {
+  "measure": "times of day: bleeding",
+  "unit": "time",
+  "persona": "timestamped",
+  "values": 72,
+  "days": 365,
+  "perDay": 0.19726027397260273,
+  "rows": [
+   {
+    "resolution": "as recorded",
+    "bitsPerValue": 11.819986979166666,
+    "seriesBytes": 106.3798828125,
+    "cardBytes": 1937,
+    "bytesPerYear": 106.3798828125
+   },
+   {
+    "resolution": "5 min",
+    "option": "times:round:5:bleeding",
+    "bitsPerValue": 9.589680989583334,
+    "seriesBytes": 86.30712890625,
+    "cardBytes": 1920,
+    "bytesPerYear": 86.30712890625
+   },
+   {
+    "resolution": "15 min",
+    "option": "times:round:15:bleeding",
+    "bitsPerValue": 7.917805989583333,
+    "seriesBytes": 71.26025390625,
+    "cardBytes": 1908,
+    "bytesPerYear": 71.26025390625
+   },
+   {
+    "resolution": "60 min",
+    "option": "times:round:60:bleeding",
+    "bitsPerValue": 6.025444878472222,
+    "seriesBytes": 54.22900390625,
+    "cardBytes": 1895,
+    "bytesPerYear": 54.22900390625
+   },
+   {
+    "resolution": "none",
+    "option": "times:drop:bleeding",
+    "bitsPerValue": 0.013888888888888888,
+    "seriesBytes": 0.125,
+    "cardBytes": 1840,
+    "bytesPerYear": 0.125
+   }
+  ]
+ },
+ {
+  "measure": "times of day: pain",
+  "unit": "time",
+  "persona": "timestamped",
+  "values": 62,
+  "days": 365,
+  "perDay": 0.16986301369863013,
+  "rows": [
+   {
+    "resolution": "as recorded",
+    "bitsPerValue": 10.15007560483871,
+    "seriesBytes": 78.6630859375,
+    "cardBytes": 1937,
+    "bytesPerYear": 78.6630859375
+   },
+   {
+    "resolution": "5 min",
+    "option": "times:round:5:pain",
+    "bitsPerValue": 8.176033266129032,
+    "seriesBytes": 63.3642578125,
+    "cardBytes": 1944,
+    "bytesPerYear": 63.3642578125
+   },
+   {
+    "resolution": "15 min",
+    "option": "times:round:15:pain",
+    "bitsPerValue": 6.91179435483871,
+    "seriesBytes": 53.56640625,
+    "cardBytes": 1940,
+    "bytesPerYear": 53.56640625
+   },
+   {
+    "resolution": "60 min",
+    "option": "times:round:60:pain",
+    "bitsPerValue": 5.175403225806452,
+    "seriesBytes": 40.109375,
+    "cardBytes": 1926,
+    "bytesPerYear": 40.109375
+   },
+   {
+    "resolution": "none",
+    "option": "times:drop:pain",
+    "bitsPerValue": 0.03225806451612903,
+    "seriesBytes": 0.25,
+    "cardBytes": 1873,
+    "bytesPerYear": 0.25
+   }
+  ]
+ },
+ {
+  "measure": "times of day: symptoms",
+  "unit": "time",
+  "persona": "timestamped",
+  "values": 146,
+  "days": 365,
+  "perDay": 0.4,
+  "rows": [
+   {
+    "resolution": "as recorded",
+    "bitsPerValue": 10.907320205479452,
+    "seriesBytes": 199.05859375,
+    "cardBytes": 1937,
+    "bytesPerYear": 199.05859375
+   },
+   {
+    "resolution": "5 min",
+    "option": "times:round:5:symptoms",
+    "bitsPerValue": 8.91015625,
+    "seriesBytes": 162.6103515625,
+    "cardBytes": 1908,
+    "bytesPerYear": 162.6103515625
+   },
+   {
+    "resolution": "15 min",
+    "option": "times:round:15:symptoms",
+    "bitsPerValue": 7.6278360445205475,
+    "seriesBytes": 139.2080078125,
+    "cardBytes": 1889,
+    "bytesPerYear": 139.2080078125
+   },
+   {
+    "resolution": "60 min",
+    "option": "times:round:60:symptoms",
+    "bitsPerValue": 5.457619863013699,
+    "seriesBytes": 99.6015625,
+    "cardBytes": 1851,
+    "bytesPerYear": 99.6015625
+   },
+   {
+    "resolution": "none",
+    "option": "times:drop:symptoms",
+    "bitsPerValue": 0.017711900684931507,
+    "seriesBytes": 0.3232421875,
+    "cardBytes": 1738,
+    "bytesPerYear": 0.3232421875
+   }
+  ]
+ },
+ {
+  "measure": "times of day: ovulationTest",
+  "unit": "time",
+  "persona": "timestamped",
+  "values": 77,
+  "days": 365,
+  "perDay": 0.21095890410958903,
+  "rows": [
+   {
+    "resolution": "as recorded",
+    "bitsPerValue": 9.203632305194805,
+    "seriesBytes": 88.5849609375,
+    "cardBytes": 1937,
+    "bytesPerYear": 88.5849609375
+   },
+   {
+    "resolution": "5 min",
+    "option": "times:round:5:ovulationTest",
+    "bitsPerValue": 8.49903612012987,
+    "seriesBytes": 81.80322265625,
+    "cardBytes": 1929,
+    "bytesPerYear": 81.80322265625
+   },
+   {
+    "resolution": "15 min",
+    "option": "times:round:15:ovulationTest",
+    "bitsPerValue": 7.861556412337662,
+    "seriesBytes": 75.66748046875,
+    "cardBytes": 1923,
+    "bytesPerYear": 75.66748046875
+   },
+   {
+    "resolution": "60 min",
+    "option": "times:round:60:ovulationTest",
+    "bitsPerValue": 6.160663555194805,
+    "seriesBytes": 59.29638671875,
+    "cardBytes": 1911,
+    "bytesPerYear": 59.29638671875
+   },
+   {
+    "resolution": "none",
+    "option": "times:drop:ovulationTest",
+    "bitsPerValue": 0.04317167207792208,
+    "seriesBytes": 0.41552734375,
+    "cardBytes": 1849,
+    "bytesPerYear": 0.41552734375
+   }
+  ]
+ },
+ {
+  "measure": "times of day: pregnancyTest",
+  "unit": "time",
+  "persona": "timestamped",
+  "values": 1,
+  "days": 365,
+  "perDay": 0.0027397260273972603,
+  "rows": [
+   {
+    "resolution": "as recorded",
+    "bitsPerValue": 24.05859375,
+    "seriesBytes": 3.00732421875,
+    "cardBytes": 1937,
+    "bytesPerYear": 3.00732421875
+   },
+   {
+    "resolution": "1 min",
+    "option": "times:round:1:pregnancyTest",
+    "bitsPerValue": 14.69140625,
+    "seriesBytes": 1.83642578125,
+    "cardBytes": 1935,
+    "bytesPerYear": 1.83642578125
+   },
+   {
+    "resolution": "5 min",
+    "option": "times:round:5:pregnancyTest",
+    "bitsPerValue": 14.69140625,
+    "seriesBytes": 1.83642578125,
+    "cardBytes": 1935,
+    "bytesPerYear": 1.83642578125
+   },
+   {
+    "resolution": "15 min",
+    "option": "times:round:15:pregnancyTest",
+    "bitsPerValue": 14.69140625,
+    "seriesBytes": 1.83642578125,
+    "cardBytes": 1935,
+    "bytesPerYear": 1.83642578125
+   },
+   {
+    "resolution": "60 min",
+    "option": "times:round:60:pregnancyTest",
+    "bitsPerValue": 14.69140625,
+    "seriesBytes": 1.83642578125,
+    "cardBytes": 1935,
+    "bytesPerYear": 1.83642578125
+   },
+   {
+    "resolution": "none",
+    "option": "times:drop:pregnancyTest",
+    "bitsPerValue": 3.5859375,
+    "seriesBytes": 0.4482421875,
+    "cardBytes": 1934,
+    "bytesPerYear": 0.4482421875
+   }
+  ]
+ },
+ {
+  "measure": "times of day: sex",
+  "unit": "time",
+  "persona": "timestamped",
+  "values": 61,
+  "days": 365,
+  "perDay": 0.16712328767123288,
+  "rows": [
+   {
+    "resolution": "as recorded",
+    "bitsPerValue": 7.887359118852459,
+    "seriesBytes": 60.14111328125,
+    "cardBytes": 1937,
+    "bytesPerYear": 60.14111328125
+   },
+   {
+    "resolution": "5 min",
+    "option": "times:round:5:sex",
+    "bitsPerValue": 7.683273565573771,
+    "seriesBytes": 58.5849609375,
+    "cardBytes": 1935,
+    "bytesPerYear": 58.5849609375
+   },
+   {
+    "resolution": "15 min",
+    "option": "times:round:15:sex",
+    "bitsPerValue": 7.190829918032787,
+    "seriesBytes": 54.830078125,
+    "cardBytes": 1933,
+    "bytesPerYear": 54.830078125
+   },
+   {
+    "resolution": "60 min",
+    "option": "times:round:60:sex",
+    "bitsPerValue": 4.558657786885246,
+    "seriesBytes": 34.759765625,
+    "cardBytes": 1915,
+    "bytesPerYear": 34.759765625
+   },
+   {
+    "resolution": "none",
+    "option": "times:drop:sex",
+    "bitsPerValue": 0.0624359631147541,
+    "seriesBytes": 0.47607421875,
+    "cardBytes": 1877,
+    "bytesPerYear": 0.47607421875
+   }
+  ]
+ },
+ {
+  "measure": "times of day: mood",
+  "unit": "time",
+  "persona": "timestamped",
+  "values": 299,
+  "days": 365,
+  "perDay": 0.8191780821917808,
+  "rows": [
+   {
+    "resolution": "as recorded",
+    "bitsPerValue": 7.543230037625418,
+    "seriesBytes": 281.92822265625,
+    "cardBytes": 1937,
+    "bytesPerYear": 281.92822265625
+   },
+   {
+    "resolution": "5 min",
+    "option": "times:round:5:mood",
+    "bitsPerValue": 6.666610054347826,
+    "seriesBytes": 249.16455078125,
+    "cardBytes": 2021,
+    "bytesPerYear": 249.16455078125
+   },
+   {
+    "resolution": "15 min",
+    "option": "times:round:15:mood",
+    "bitsPerValue": 5.472421091137123,
+    "seriesBytes": 204.53173828125,
+    "cardBytes": 1996,
+    "bytesPerYear": 204.53173828125
+   },
+   {
+    "resolution": "60 min",
+    "option": "times:round:60:mood",
+    "bitsPerValue": 3.9017819816053514,
+    "seriesBytes": 145.8291015625,
+    "cardBytes": 1944,
+    "bytesPerYear": 145.8291015625
+   },
+   {
+    "resolution": "none",
+    "option": "times:drop:mood",
+    "bitsPerValue": 0.013377926421404682,
+    "seriesBytes": 0.5,
+    "cardBytes": 1785,
+    "bytesPerYear": 0.5
+   }
+  ]
+ },
+ {
+  "measure": "times of day: energy",
+  "unit": "time",
+  "persona": "timestamped",
+  "values": 175,
+  "days": 365,
+  "perDay": 0.4794520547945205,
+  "rows": [
+   {
+    "resolution": "as recorded",
+    "bitsPerValue": 1.7702678571428572,
+    "seriesBytes": 38.724609375,
+    "cardBytes": 1937,
+    "bytesPerYear": 38.724609375
+   },
+   {
+    "resolution": "5 min",
+    "option": "times:round:5:energy",
+    "bitsPerValue": 6.084174107142857,
+    "seriesBytes": 133.09130859375,
+    "cardBytes": 2032,
+    "bytesPerYear": 133.09130859375
+   },
+   {
+    "resolution": "15 min",
+    "option": "times:round:15:energy",
+    "bitsPerValue": 5.91046875,
+    "seriesBytes": 129.29150390625,
+    "cardBytes": 2028,
+    "bytesPerYear": 129.29150390625
+   },
+   {
+    "resolution": "60 min",
+    "option": "times:round:60:energy",
+    "bitsPerValue": 4.712901785714286,
+    "seriesBytes": 103.0947265625,
+    "cardBytes": 2002,
+    "bytesPerYear": 103.09472656250001
+   },
+   {
+    "resolution": "none",
+    "option": "times:drop:energy",
+    "bitsPerValue": 0.023839285714285716,
+    "seriesBytes": 0.521484375,
+    "cardBytes": 1899,
+    "bytesPerYear": 0.521484375
+   }
+  ]
+ },
+ {
+  "measure": "times of day: medications",
+  "unit": "time",
+  "persona": "bp-twice-daily",
+  "values": 335,
+  "days": 365,
+  "perDay": 0.9178082191780822,
+  "rows": [
+   {
+    "resolution": "as recorded",
+    "bitsPerValue": 6.494251399253732,
+    "seriesBytes": 271.94677734375,
+    "cardBytes": 1801,
+    "bytesPerYear": 271.94677734375
+   },
+   {
+    "resolution": "5 min",
+    "option": "times:round:5:medications",
+    "bitsPerValue": 4.271187033582089,
+    "seriesBytes": 178.85595703125,
+    "cardBytes": 1743,
+    "bytesPerYear": 178.85595703125
+   },
+   {
+    "resolution": "15 min",
+    "option": "times:round:15:medications",
+    "bitsPerValue": 2.94502098880597,
+    "seriesBytes": 123.32275390625,
+    "cardBytes": 1708,
+    "bytesPerYear": 123.32275390624999
+   },
+   {
+    "resolution": "60 min",
+    "option": "times:round:60:medications",
+    "bitsPerValue": 1.7503264925373134,
+    "seriesBytes": 73.294921875,
+    "cardBytes": 1674,
+    "bytesPerYear": 73.294921875
+   },
+   {
+    "resolution": "none",
+    "option": "times:drop:medications",
+    "bitsPerValue": 0.000792910447761194,
+    "seriesBytes": 0.033203125,
+    "cardBytes": 1517,
+    "bytesPerYear": 0.033203125
+   }
+  ]
+ },
+ {
+  "measure": "times of day: LOINC 85354-9",
+  "unit": "time",
+  "persona": "bp-twice-daily",
+  "values": 547,
+  "days": 365,
+  "perDay": 1.4986301369863013,
+  "rows": [
+   {
+    "resolution": "as recorded",
+    "bitsPerValue": 6.548346092321755,
+    "seriesBytes": 447.7431640625,
+    "cardBytes": 1801,
+    "bytesPerYear": 447.7431640625
+   },
+   {
+    "resolution": "5 min",
+    "option": "times:round:5:custom:http://loinc.org|85354-9",
+    "bitsPerValue": 4.786248857404022,
+    "seriesBytes": 327.259765625,
+    "cardBytes": 1859,
+    "bytesPerYear": 327.259765625
+   },
+   {
+    "resolution": "15 min",
+    "option": "times:round:15:custom:http://loinc.org|85354-9",
+    "bitsPerValue": 3.826275422760512,
+    "seriesBytes": 261.62158203125,
+    "cardBytes": 1808,
+    "bytesPerYear": 261.62158203125
+   },
+   {
+    "resolution": "60 min",
+    "option": "times:round:60:custom:http://loinc.org|85354-9",
+    "bitsPerValue": 2.19724063071298,
+    "seriesBytes": 150.236328125,
+    "cardBytes": 1696,
+    "bytesPerYear": 150.236328125
+   },
+   {
+    "resolution": "none",
+    "option": "times:drop:custom:http://loinc.org|85354-9",
+    "bitsPerValue": 0.001242573126142596,
+    "seriesBytes": 0.0849609375,
+    "cardBytes": 1525,
+    "bytesPerYear": 0.0849609375
+   }
+  ]
+ },
+ {
+  "measure": "times of day: LOINC 8867-4",
+  "unit": "time",
+  "persona": "bp-twice-daily",
+  "values": 306,
+  "days": 365,
+  "perDay": 0.8383561643835616,
+  "rows": [
+   {
+    "resolution": "as recorded",
+    "bitsPerValue": 1.5783420138888888,
+    "seriesBytes": 60.37158203125,
+    "cardBytes": 1801,
+    "bytesPerYear": 60.37158203125
+   },
+   {
+    "resolution": "5 min",
+    "option": "times:round:5:custom:http://loinc.org|8867-4",
+    "bitsPerValue": 4.728579452614379,
+    "seriesBytes": 180.8681640625,
+    "cardBytes": 1920,
+    "bytesPerYear": 180.8681640625
+   },
+   {
+    "resolution": "15 min",
+    "option": "times:round:15:custom:http://loinc.org|8867-4",
+    "bitsPerValue": 4.008846507352941,
+    "seriesBytes": 153.33837890625,
+    "cardBytes": 1893,
+    "bytesPerYear": 153.33837890625
+   },
+   {
+    "resolution": "60 min",
+    "option": "times:round:60:custom:http://loinc.org|8867-4",
+    "bitsPerValue": 1.5044806985294117,
+    "seriesBytes": 57.54638671875,
+    "cardBytes": 1798,
+    "bytesPerYear": 57.54638671875
+   },
+   {
+    "resolution": "none",
+    "option": "times:drop:custom:http://loinc.org|8867-4",
+    "bitsPerValue": 0.0032679738562091504,
+    "seriesBytes": 0.125,
+    "cardBytes": 1741,
+    "bytesPerYear": 0.125
+   }
+  ]
+ }
+]

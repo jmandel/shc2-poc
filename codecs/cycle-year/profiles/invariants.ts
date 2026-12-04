@@ -87,6 +87,12 @@ const re = (s: string) => new RegExp(s, "u");
 const cp = (s: string) => [...s].length;
 /** At most `n` decimals, trailing zeros aside. */
 const decimalsRe = (n: number) => `^-?[0-9]+(\\.[0-9]{0,${n}}0*)?$`;
+/**
+ * A number as a FHIRPath literal. A negative one is written (0 - n): the HL7 validator's FHIRPath engine
+ * evaluates a comparison with a negative literal (value >= -9) as false (found with a skin-temperature
+ * deviation of -7.81 [degF]).
+ */
+const num = (x: number) => (x < 0 ? `(0 - ${-x})` : String(x));
 const decimalsOk = (v: unknown, n: number) => typeof v === "number" && Number.isFinite(v) && Math.abs(v * 10 ** n - Math.round(v * 10 ** n)) < 1e-6;
 
 /** Displays fixed by position (the displays OBS fixes on Observation.code, the vital-signs category, the SUBSETTED tag): never labels. */
@@ -215,7 +221,7 @@ export const RESOURCE_INVARIANTS: Invariant[] = [
   {
     key: "cy-decimals",
     human: `A custom quantity has at most ${LIMITS.quantityMaxScale} decimals and a magnitude below ${LIMITS.quantityLimit.toLocaleString("en-US")}.`,
-    expression: `(value.ofType(Quantity) | component.value.ofType(Quantity)).value.all(toString().matches(${lit(decimalsRe(LIMITS.quantityMaxScale))}) and $this < ${LIMITS.quantityLimit} and $this > -${LIMITS.quantityLimit})`,
+    expression: `(value.ofType(Quantity) | component.value.ofType(Quantity)).value.all(toString().matches(${lit(decimalsRe(LIMITS.quantityMaxScale))}) and $this < ${LIMITS.quantityLimit} and $this > ${num(-LIMITS.quantityLimit)})`,
     check: ({ res }) => quantities(res).every((q) => decimalsOk(q.value, LIMITS.quantityMaxScale) && Math.abs(q.value) < LIMITS.quantityLimit),
   },
   {
@@ -267,7 +273,7 @@ function quantities(v: Json, out: Json[] = []): Json[] {
   return out;
 }
 function rangeByUnit(r: Record<string, [number, number]>): string {
-  return Object.entries(r).map(([u, [a, b]]) => `(value.code = ${lit(u)} and value.value >= ${a / 100} and value.value <= ${b / 100})`).join(" or ");
+  return Object.entries(r).map(([u, [a, b]]) => `(value.code = ${lit(u)} and value.value >= ${num(a / 100)} and value.value <= ${num(b / 100)})`).join(" or ");
 }
 function inRange(q: Json, r: Record<string, [number, number]>): boolean {
   const b = r[q?.code];
@@ -310,6 +316,12 @@ const CUSTOM_FP = `entry.resource.ofType(Observation).where(effective.ofType(dat
 const shapeTag = (r: Json) => (typeof r.valueBoolean === "boolean" ? "b" : r.valueCodeableConcept ? "c" : r.valueQuantity ? `q:${r.valueQuantity.code}` : "r");
 const SHAPE_FP = `iif(value.ofType(boolean).exists(), 'b', iif(value.ofType(CodeableConcept).exists(), 'c', iif(value.ofType(Quantity).exists(), 'q:' & value.code, 'r')))`;
 
+const FLOW_NONE_FP = `${codeIs(OBS.flow)} and value.coding.code = 'flow-none'`;
+const FLOW_LEVEL_FP = `${codeIs(OBS.flow)} and value.coding.code != 'flow-none'`;
+/** How many Observations matching `where` share the outer fact's effective string %t. */
+const countAt = (where: string) => `%resource.entry.resource.ofType(Observation).where(${where} and effective.toString() = %t).count()`;
+const COV_KEY = "component.value.coding.select(system & '|' & code)";
+const INTERVALS_FP = `entry.resource.ofType(Observation).where(effective.ofType(Period).exists() and ${codeIs(OBS.window)}.not() and ${codeIs(OBS.coverage)}.not())`;
 /** Readings with components (custom series): every Observation with components except coverage statements. */
 const READINGS_FP = `entry.resource.ofType(Observation).where(component.exists() and ${codeIs(OBS.coverage)}.not())`;
 /** The model's fact count (countFacts in model.ts) from a Bundle. */
@@ -318,11 +330,6 @@ const factCount = (b: Json) => resources(b).reduce((n, r) => {
   return ["MedicationStatement", "Procedure", "Condition"].includes(r.resourceType) ? n + 1 : n;
 }, 0);
 
-const QUESTION_KEYS = QUESTION_NAMES.map((q) => sysCode(QUESTIONS[q].code));
-const DATED_FP = "entry.resource.ofType(Observation).where(effective.ofType(dateTime).exists())";
-/** A fact's value as a string: a concept key, a quantity's number and unit, or a boolean. */
-const VALUE_FP = `iif(value.ofType(CodeableConcept).exists(), ${keyOf("value")}, iif(value.ofType(Quantity).exists(), value.value.toString() & ' ' & value.code, value.toString()))`;
-const valueKey = (r: Json) => (r.valueCodeableConcept ? ccKey(r.valueCodeableConcept) : r.valueQuantity ? `${r.valueQuantity.value} ${r.valueQuantity.code}` : String(r.valueBoolean));
 
 export const BUNDLE_INVARIANTS: Invariant[] = [
   {
@@ -372,35 +379,8 @@ export const BUNDLE_INVARIANTS: Invariant[] = [
     },
   },
   {
-    key: "cy-b-entries",
-    human: "No two facts of a series on one day are identical: the same value with the same time, or both without a time (a medication is the same whatever its status). A screening question is answered at most once per day and time. Bleeding has at most one fact per time and at most one without a time, and so has flow; a timed bleeding fact does not contradict the day's untimed one. A reading with components is identified by its time: at most one reading of a series per time and one without a time.",
-    expression: [
-      `${DATED_FP}.where(${codeIs(OBS.bleeding)}.not() and ${codeIs(OBS.flow)}.not() and (${keyOf("code")} in ${list(QUESTION_KEYS)}).not() and component.empty()).select(${keyOf("code")} & '@' & effective.toString() & '=' & ${VALUE_FP}).isDistinct()`,
-      `${DATED_FP}.where(${codeIs(OBS.bleeding)} or ${codeIs(OBS.flow)} or (${keyOf("code")} in ${list(QUESTION_KEYS)}) or component.exists()).select(${keyOf("code")} & '@' & effective.toString()).isDistinct()`,
-      `entry.resource.ofType(MedicationStatement).select(effective.toString() & '=' & ${keyOf("medication")}).isDistinct()`,
-      `entry.resource.${isObs(OBS.bleeding)}.where(effective.toString().length() > 10).select(${CY_DAY("effective")} & '=' & value.toString()).intersect(entry.resource.${isObs(OBS.bleeding)}.where(effective.toString().length() = 10).select(effective.toString() & '=' & value.not().toString())).empty()`,
-    ].join(" and "),
-    check: ({ res }) => {
-      const dated = obsOf(res).filter((r) => typeof r.effectiveDateTime === "string");
-      const special = (r: Json) => is(r, OBS.bleeding) || is(r, OBS.flow) || QUESTION_KEYS.includes(ccKey(r.code) ?? "") || !!r.component;
-      const bl = obsOf(res).filter((r) => is(r, OBS.bleeding));
-      const untimed = new Set(bl.filter((r) => r.effectiveDateTime.length === 10).map((r) => `${r.effectiveDateTime}=${!r.valueBoolean}`));
-      return distinct(dated.filter((r) => !special(r) && !r.component).map((r) => `${ccKey(r.code)}@${r.effectiveDateTime}=${valueKey(r)}`))
-        && distinct(dated.filter(special).map((r) => `${ccKey(r.code)}@${r.effectiveDateTime}`))
-        && distinct(resources(res).filter((r) => r.resourceType === "MedicationStatement").map((r) => `${r.effectiveDateTime}=${ccKey(r.medicationCodeableConcept)}`))
-        && bl.filter((r) => r.effectiveDateTime.length > 10).every((r) => !untimed.has(`${day(r.effectiveDateTime)}=${r.valueBoolean}`));
-    },
-  },
-  {
-    key: "cy-b-unique",
-    human: "Each condition code appears once; each procedure appears once per date.",
-    expression: `entry.resource.ofType(Condition).select(${keyOf("code")}).isDistinct() and entry.resource.ofType(Procedure).select(${keyOf("code")} & '@' & performed.toString()).isDistinct()`,
-    check: ({ res }) => distinct(resources(res).filter((r) => r.resourceType === "Condition").map((r) => ccKey(r.code) ?? "?"))
-      && distinct(resources(res).filter((r) => r.resourceType === "Procedure").map((r) => `${ccKey(r.code)}@${r.performedDateTime}`)),
-  },
-  {
     key: "cy-b-bleeding-flow",
-    human: "Every flow fact has the bleeding fact of the same day: false with flow-none, true with any other flow.",
+    human: "Every flow fact has a bleeding fact of the same day and time: false with flow-none, true with any other flow. (That there are at least as many such bleeding facts as flow facts is a count per day and time: residual.)",
     expression: `entry.resource.${isObs(OBS.flow)}.select(effective.toString() & iif(value.coding.code = 'flow-none', '=false', '=true')).subsetOf(entry.resource.${isObs(OBS.bleeding)}.select(effective.toString() & '=' & value.toString()))`,
     check: ({ res }) => {
       const bl = new Set(obsOf(res).filter((r) => is(r, OBS.bleeding)).map((r) => `${r.effectiveDateTime}=${r.valueBoolean}`));
@@ -418,6 +398,39 @@ export const BUNDLE_INVARIANTS: Invariant[] = [
     human: "Skin temperature readings are of one kind (deviation or absolute) and one unit.",
     expression: `entry.resource.ofType(Observation).where(${codeIs(OBS.skinTempDeviation)} or ${codeIs(OBS.skinTempAbsolute)}).select(code.coding.code & '/' & value.code).distinct().count() <= 1`,
     check: ({ res }) => new Set(obsOf(res).filter((r) => is(r, OBS.skinTempDeviation) || is(r, OBS.skinTempAbsolute)).map((r) => `${r.code.coding[0].code}/${r.valueQuantity?.code}`)).size <= 1,
+  },
+  {
+    key: "cy-b-flow-count",
+    human: "Per day and time, there are no more flow-none facts than false bleeding facts, and no more flow-level facts (spotting to heavy) than true bleeding facts: each flow fact pairs with its own bleeding fact. (Stated with FHIRPath 3.0 defineVariable, which the HL7 validator supports.)",
+    expression: [[FLOW_NONE_FP, `${codeIs(OBS.bleeding)} and value = false`], [FLOW_LEVEL_FP, `${codeIs(OBS.bleeding)} and value = true`]].map(([f, b]) =>
+      `entry.resource.ofType(Observation).where(${f}).all(effective.toString().defineVariable('t').select(${countAt(f)} <= ${countAt(b)}))`).join(" and "),
+    check: ({ res }) => {
+      const n = new Map<string, number>();
+      const bump = (k: string, d: number) => n.set(k, (n.get(k) ?? 0) + d);
+      for (const r of obsOf(res)) {
+        if (is(r, OBS.flow)) bump(`${r.effectiveDateTime}/${r.valueCodeableConcept?.coding?.[0]?.code === "flow-none" ? "f" : "t"}`, 1);
+        if (is(r, OBS.bleeding)) bump(`${r.effectiveDateTime}/${r.valueBoolean ? "t" : "f"}`, -1);
+      }
+      return [...n.values()].every((v) => v <= 0);
+    },
+  },
+  {
+    key: "cy-b-coverage-overlap",
+    human: "Coverage statements for the same series do not overlap (a series has one status per day). (Stated with FHIRPath 3.0 defineVariable, which the HL7 validator supports.)",
+    expression: `entry.resource.${isObs(OBS.coverage)}.all(defineVariable('k', ${COV_KEY}).defineVariable('s', effective.start).defineVariable('e', effective.end).select(%resource.entry.resource.${isObs(OBS.coverage)}.where(${COV_KEY} = %k and effective.start <= %e and effective.end >= %s).count() = 1))`,
+    check: ({ res }) => {
+      const cs = obsOf(res).filter((r) => is(r, OBS.coverage)).map((r) => ({ k: ccKey(r.component?.[0]?.valueCodeableConcept), s: r.effectivePeriod.start, e: r.effectivePeriod.end }));
+      return cs.every((a, i) => cs.every((b, j) => i === j || a.k !== b.k || b.s > a.e || b.e < a.s));
+    },
+  },
+  {
+    key: "cy-b-interval-merge",
+    human: "Intervals of one state (the same code and value) neither overlap nor touch: the decoder writes their union as one interval. (Stated with FHIRPath 3.0 defineVariable, which the HL7 validator supports.)",
+    expression: `${INTERVALS_FP}.all(defineVariable('k', ${keyOf("code")} & '=' & ${keyOf("value")}).defineVariable('s', effective.start).defineVariable('e', effective.end).select(${INTERVALS_FP.replace("entry.", "%resource.entry.")}.where((${keyOf("code")} & '=' & ${keyOf("value")}) = %k and effective.start <= (%e + 1 day) and effective.end >= (%s - 1 day)).count() = 1))`,
+    check: ({ res }) => {
+      const iv = obsOf(res).filter((r) => r.effectivePeriod && !is(r, OBS.window) && !is(r, OBS.coverage)).map((r) => ({ k: `${ccKey(r.code)}=${ccKey(r.valueCodeableConcept)}`, s: r.effectivePeriod.start, e: r.effectivePeriod.end }));
+      return iv.every((a, i) => iv.every((b, j) => i === j || a.k !== b.k || b.s > addDays(a.e, 1) || b.e < addDays(a.s, -1)));
+    },
   },
   {
     key: "cy-b-components",

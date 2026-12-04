@@ -424,8 +424,7 @@ function appendAll(): void {
 function secLimits(): string {
   return `<h2>12. Limits</h2>
 <ul class="dense">
-<li><b>Day precision.</b> Facts are per calendar day. Only basal temperature may carry a time, one time shared by every reading.</li>
-<li><b>One value per day</b> per series (sets such as symptoms and medications hold up to 64 items a day). Several readings a day, or sub-daily streams from a wearable, do not fit.</li>
+<li><b>Days and entries.</b> Facts belong to calendar days. A day can hold several entries of a series, each with an optional time of day and its UTC offset; repeated entries are each carried. Sub-daily streams from a wearable do not fit.</li>
 <li><b>No ceiling on work.</b> The format sets no budget for time, memory or output. A decode always finishes, because every loop is bounded by a limit of the model itself (days, series, facts). The only refusal for size is a card over 4,096 bytes, which is more than any QR code holds. The worst cards that can be constructed take about half a second to decode on a desktop; real records take milliseconds.</li>
 <li><b>Size.</b> A card is at most what a Version 40 QR code holds: ${num.format(capacity(40, "bare"))} bytes with the bare scheme, ${num.format(capacity(40, "viewer"))} with the viewer link. Free text, per-reading device or exclusion flags, predictions and the order of an app's own ordinal levels are not carried.</li>
 </ul>

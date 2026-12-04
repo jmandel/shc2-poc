@@ -28,6 +28,8 @@ export interface FitUrlState {
   steps: Step[] | null;
   /** The frontier point shown, when it is not the planner's choice. */
   point: number | null;
+  /** The rule table as the person set it (order, switches, rungs, which rows are under "More rules"); null: the planner's. */
+  rules: { key: string; rung: string; on: boolean; more?: boolean }[] | null;
 }
 
 export const DEFAULT_TARGET: FitTarget = { kind: "qr", version: 22, level: "L", form: "viewer" };
@@ -47,6 +49,7 @@ export function encodeState(s: FitUrlState): string {
   if (s.preferWindowOverSeries) q.set("prefer-window", "1");
   if (s.steps) q.set("steps", JSON.stringify(s.steps));
   if (s.point != null) q.set("point", String(s.point));
+  if (s.rules) q.set("rules", JSON.stringify(s.rules.map((r) => [r.key, r.rung, r.on ? 1 : 0, r.more ? 1 : 0])));
   // keep the address readable: the characters URLSearchParams escapes but a fragment allows
   return q.toString().replace(/%3A/g, ":").replace(/%2C/g, ",").replace(/%28/g, "(").replace(/%29/g, ")").replace(/%7C/g, "|").replace(/%2F/g, "/");
 }
@@ -55,7 +58,7 @@ export function encodeState(s: FitUrlState): string {
 export function decodeState(hash: string): FitUrlState | null {
   const h = hash.replace(/^#/, "");
   if (!h) return null;
-  const base: FitUrlState = { from: "", target: { ...DEFAULT_TARGET }, pin: [], forbid: [], order: null, maxLossClass: MAX_CLASS, preferWindowOverSeries: false, allow: [], strict: false, guide: false, steps: null, point: null };
+  const base: FitUrlState = { from: "", target: { ...DEFAULT_TARGET }, pin: [], forbid: [], order: null, maxLossClass: MAX_CLASS, preferWindowOverSeries: false, allow: [], strict: false, guide: false, steps: null, point: null, rules: null };
   if (!h.includes("=")) {
     const from = decodeURIComponent(h);
     return /^(sample|variant):/.test(from) ? { ...base, from } : null;
@@ -75,6 +78,11 @@ export function decodeState(hash: string): FitUrlState | null {
     if (Array.isArray(j) && j.length && j.every((s) => s && typeof s.kind === "string" && typeof s.scope === "string")) steps = j;
   } catch { /* not a plan: ignored */ }
   const point = q.get("point") == null ? null : Number(q.get("point"));
+  let rules: FitUrlState["rules"] = null;
+  try {
+    const j = JSON.parse(q.get("rules") ?? "null");
+    if (Array.isArray(j) && j.every((r) => Array.isArray(r) && typeof r[0] === "string" && typeof r[1] === "string")) rules = j.map((r) => ({ key: r[0], rung: r[1], on: r[2] === 1, ...(r[3] === 1 ? { more: true } : {}) }));
+  } catch { /* not a table: ignored */ }
   return {
     from, target,
     pin: q.getAll("pin"),
@@ -87,5 +95,6 @@ export function decodeState(hash: string): FitUrlState | null {
     guide: q.get("guide") === "1",
     steps,
     point: point != null && Number.isInteger(point) && point >= 0 ? point : null,
+    rules,
   };
 }

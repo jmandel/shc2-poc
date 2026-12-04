@@ -97,7 +97,7 @@ The decoder still writes `resource:N` fullUrls and references, the identity-free
 
 `check.ts` reads every rule from the generated snapshots: which elements exist and which are max 0, cardinality, JSON array-ness from the base cardinality, choice types and type slices, fixed values, required bindings (membership in the generated ValueSets), `maxLength` (in code points), `minValue` / `maxValue`, primitive syntax including real calendar dates, the closed profile slicing of `Bundle.entry` (each entry must conform to exactly one entry profile), and primitive extensions (`_status`). Invariants with a `cy-` key run their TypeScript twin; an unknown `cy-` key is an issue. The R4 base invariants (`ele-1`, `dom-*`, `obs-*`, `bdl-*`, `vs-*`) are not evaluated, except what the closed structure already decides (empty values are reported; `bdl-7`'s fullUrl uniqueness is `cy-b-fullurl`). Pattern values are not evaluated (the profiles use none). The largest persona (1.15 MB of Bundle) checks in under a second.
 
-Invariants (35). On resources: `cy-coding` (concept keys), `cy-label` (labels only outside the well-known systems and never on built-in concepts), `cy-time` (a fact's date, with or without a time of day) and `cy-day` (a Period's days), `cy-partial-date`, `cy-birthdate`, `cy-patient-id` (an identity-free Patient has an id), `cy-name-text`, `cy-name-part`, `cy-quantity-unit`, `cy-integer`, `cy-hundredths`, `cy-bbt-range`, `cy-skin-deviation-range`, `cy-skin-absolute-range`, `cy-decimals`, `cy-not-reserved`, `cy-interval-not-vital`, `cy-vital-category`, `cy-vital-shape`, `cy-component-codes`, `cy-window`. On the Bundle: `cy-b-fullurl`, `cy-b-references`, `cy-b-in-window`, `cy-b-entries`, `cy-b-unique`, `cy-b-bleeding-flow`, `cy-b-components`, `cy-b-bbt`, `cy-b-skin`, `cy-b-custom-shape`, `cy-b-labels`, `cy-b-limits` (including the 20,000-fact limit). The HL7 validator evaluated the FHIRPath of each one it met and agreed with the TypeScript on every case run (below).
+Invariants (35). On resources: `cy-coding` (concept keys), `cy-label` (labels only outside the well-known systems and never on built-in concepts), `cy-time` (a fact's date, with or without a time of day) and `cy-day` (a Period's days), `cy-partial-date`, `cy-birthdate`, `cy-patient-id` (an identity-free Patient has an id), `cy-name-text`, `cy-name-part`, `cy-quantity-unit`, `cy-integer`, `cy-hundredths`, `cy-bbt-range`, `cy-skin-deviation-range`, `cy-skin-absolute-range`, `cy-decimals`, `cy-not-reserved`, `cy-interval-not-vital`, `cy-vital-category`, `cy-vital-shape`, `cy-component-codes`, `cy-window`. On the Bundle: `cy-b-fullurl`, `cy-b-references`, `cy-b-in-window`, `cy-b-bleeding-flow`, `cy-b-flow-count`, `cy-b-coverage-overlap`, `cy-b-interval-merge`, `cy-b-components`, `cy-b-bbt`, `cy-b-skin`, `cy-b-custom-shape`, `cy-b-labels`, `cy-b-limits` (including the 20,000-fact limit). The HL7 validator evaluated the FHIRPath of each one it met and agreed with the TypeScript on every case run (below).
 
 ## Residual rules
 
@@ -112,30 +112,25 @@ What the profiles do not state. The model's own list of rules a JSON Schema cann
 | `partial-date-before-window` | yes: `cy-b-in-window` (string comparison of the partial date with the window start's prefix; a procedure with a time is inside the window) |
 | `snomed-check-digit` | no (residual, inherent) |
 | `no-unpaired-surrogates` | not applicable to well-formed UTF-8 JSON |
-| `unique-per-day` | yes: `cy-b-entries` (a concept at most once per day and time) |
-| `unique-conditions`, `unique-procedure` | yes: `cy-b-unique` (a procedure at most once per date and time) |
-| `unique-answer` | yes: `cy-b-entries` (a question at most once per day and time) |
-| `entries` | yes: `cy-b-entries` (no two identical facts of a series on a day, a medication the same whatever its status; bleeding, flow and each components series at most one fact per time and one untimed; a timed bleeding fact does not contradict the untimed one) and `cy-b-bleeding-flow` (each flow fact pairs with the bleeding fact of the same day and time) |
-| `unique-custom-code` | not applicable (a Bundle has facts, not series) |
+| `entries` | yes: a reading records at least one component (component 1..16); every flow fact has a bleeding fact of the same day and time, false with flow-none and true with a level (`cy-b-bleeding-flow`), and per day and time there are no more flow-none facts than false bleeding facts and no more levels than true ones (`cy-b-flow-count`). Identical and disagreeing entries are all valid. |
+| `unique-custom-code` | yes, as `cy-b-custom-shape`: facts under one custom code have one shape (and one unit); a Bundle has facts, not series, so two series under one code cannot be told apart |
 | `component-reading` | yes: component 1..16, `cy-component-codes` (distinct codes in a reading), `cy-b-components` (one shape and, as a quantity, one unit per component code on the card) |
 | `vital-sign-profile` | yes: `cy-vital-shape` |
 | `quantity-magnitude` | yes: `cy-decimals` (at most 6 decimals, magnitude below 1,000,000,000, per value) |
-| `no-overlap-coverage` | no (residual, inherent) |
+| `no-overlap-coverage` | yes: `cy-b-coverage-overlap` (FHIRPath 3.0 `defineVariable`) |
 | `fact-limit` | yes: `cy-b-limits` counts facts as the model does (components of a reading count one each) |
 | `number-spelling` | not applicable (model JSON only) |
 | `time-on-a-value` | not applicable: in a Bundle a time is always on a fact (`cy-time`) |
 
 Label white space is no longer a gap: the regular expressions spell out the set ECMAScript `trim()` removes, so Java and the model agree. Canonical order and numbering are not rules of the contract (order is free; addressing is open).
 
-**The residual list** (`residual.ts`, published in `index.json`): three rules, all inherent to R4 FHIRPath.
+**The residual list** (`residual.ts`, published in `index.json`): one rule.
 
 | rule | why outside | what covers it |
 |---|---|---|
 | `snomed-check-digit` | no loops or table lookups in FHIRPath; an unrolled expression would run to kilobytes | the HL7 validator with a terminology server rejects SNOMED CT codes that do not exist |
-| `no-overlap-coverage` | pairwise comparison; R4 FHIRPath has no variables (`defineVariable` and `sort` are FHIRPath 3.0) | `validate`; FHIRPath 3.0, which the HL7 validator supports but R4 does not define. Overlapping statements with different statuses contradict each other. |
-| `no-overlap-intervals` (intervals of one state neither overlap nor touch) | as above | the model merges such intervals, so a Bundle with them says the same days another way: the lifter reports the merge as a spelling change and the Bundle is not conformant. The decoder never writes them. |
 
-Wave 6 brought the other four inside: the per-day entry cap is gone from the model, a reading is identified by its time (`cy-b-entries`), component consistency is card-wide (`cy-b-components`), and quantity magnitude is per value (`cy-decimals`).
+**Three rules use FHIRPath 3.0.** `cy-b-flow-count`, `cy-b-coverage-overlap` and `cy-b-interval-merge` (intervals of one state neither overlap nor touch; the decoder writes their union) compare each fact with the others of its group, which needs a variable for the outer fact: they use `defineVariable` (FHIRPath 3.0, not in the FHIRPath that R4 references). The HL7 validator evaluates them (checked: it accepts the valid cases and rejects flow-none beyond the false bleeding facts, a flow level beyond the true ones, overlapping coverage statements, and same-state Periods that overlap or touch, while a one-day gap conforms). A validator without `defineVariable` would report an error evaluating these three rather than skip them. Wave 6 brought four other rules inside (no per-day entry cap, card-wide component consistency as `cy-b-components`, quantity magnitude per value in `cy-decimals`); wave 8 removed every uniqueness and contradiction rule.
 
 
 ## The two-way test
@@ -144,13 +139,13 @@ One predicate, shared with `lift/lift.test.ts` (`agrees` in `agreement.ts`): **a
 
 **(a) The decoder's output conforms** (`profiles.test.ts`): all 16 personas, 120 random models, 6 at the limits and one coverage model, with every allowed element used, and `profileNameOf` / `PROFILE_URL` in `to-bundle.ts` naming the same profile the checker matches for every resource.
 
-**(c) Non-conformant is detected.** `mutate.ts` generates, for each profile, from the generated snapshot: one addition per closed path (every max-0 element whose parent is allowed, with a minimal valid R4 value of its type; Meta once per child, narrative as generated and as additional), one replacement per choice type the profile removed, another value for every fixed value (including `meta.profile` naming another URL and naming a sibling profile of this project), and every value of every modifier's R4 binding the profile does not allow. 3,535 cases: every closed-path addition and every disallowed modifier value fails the checker, and **all 3,535 agree** with the lifter.
+**(c) Non-conformant is detected.** `mutate.ts` generates, for each profile, from the generated snapshot: one addition per closed path (every max-0 element whose parent is allowed, with a minimal valid R4 value of its type; Meta once per child, narrative as generated and as additional), one replacement per choice type the profile removed, another value for every fixed value (including `meta.profile` naming another URL and naming a sibling profile of this project), and every value of every modifier's R4 binding the profile does not allow. 3,530 cases: every closed-path addition and every disallowed modifier value fails the checker, and **all 3,530 agree** with the lifter.
 
-**Rule-level violations** (`RULE_MUTATIONS`, 37 hand-written cases: repeated and contradicting bleeding facts, flow without bleeding, times of day spelled several ways, facts outside the window, values out of range, labels, addressing including the reference forms R4 does not resolve, ...): **all 37 agree**.
+**Rule-level violations** (`RULE_MUTATIONS`, 40 hand-written cases: repeated and disagreeing entries, which conform; flow without bleeding and flow beyond its bleeding facts; overlapping coverage statements; same-state Periods that touch; times of day spelled several ways; facts outside the window; values out of range; labels; addressing): 39 agree. The one that does not is pending on the lifter (below).
 
-**(b) The lifter's reshapings** (`lift/variants.ts`, 242 variant-and-base cases): **all agree**, and every variant expected "same" conforms on every base it changes.
+**(b) The lifter's reshapings** (`lift/variants.ts`, 247 variant-and-base cases): all agree except "states split into overlapping periods".
 
-The agreed exceptions in `agreement.test.ts` are all empty.
+**Pending on the lifter** (pinned in `agreement.test.ts`): same-state Periods that overlap or touch are outside the contract (`cy-b-interval-merge`; the decoder writes their union, and treating them as conformant would make lifting differ from the identity on conformant Bundles). The lifter now lifts them exactly; it should report the merge as `state-merged` (a spelling change, as before wave 8), and the variant "states split into overlapping periods" should expect "spelling".
 
 ## Reconciliation with the equivalence list
 
@@ -186,13 +181,13 @@ No longer seen by the agreement test (fixed in the lifter, `equiv.ts`, `to-bundl
 
 ## The HL7 validator
 
-`validate.ts` runs the ValidationEngine from the IG Publisher jar the way `../hl7-validate/` does, with terminology from tx.fhir.org, loading the generated StructureDefinitions **as differentials only** (the validator builds the snapshots), the ValueSets and the cycle-year CodeSystem. Latest run (wave 6 profiles, widened addressing):
+`validate.ts` runs the ValidationEngine from the IG Publisher jar the way `../hl7-validate/` does, with terminology from tx.fhir.org, loading the generated StructureDefinitions **as differentials only** (the validator builds the snapshots), the ValueSets and the cycle-year CodeSystem. Latest run (wave 8 profiles):
 
 - **The definitions**: all 40 StructureDefinitions and 23 ValueSets validate with 0 errors.
-- **Bundles**: near-empty, copper-iud, vitals-follow-up, timestamped, bp-twice-daily and a random model at the limits give 0 errors against the Bundle profile (warnings: no narrative, no performer, unknown app code systems, `{score}`).
-- **Addressing**: urn:uuid fullUrls with references by fullUrl, RESTful fullUrls with relative references, `meta.profile` naming each resource's own profile, an id on a fact, a Patient id other than "0", and SUBSETTED without its display all conform. `meta.profile` naming another profile, a subject that does not resolve, a version-specific reference, relative references from urn:uuid entries, and two entries with one fullUrl are rejected. The validator itself reports "Unable to resolve resource with reference" for the version-specific and the urn:uuid-relative forms, which is what decided the rule (R4 Bundle resolution).
-- **Negatives**: a note, status preliminary, a coding version, an extension on `status`, pain 11 and 3.5, three-decimal BBT, BBT 45 °C, a time without seconds, bleeding and flow at different times, a display on a SNOMED CT value, a duplicate bleeding fact, a fact after the window, flow without bleeding, a Practitioner entry, a 401-day window, the vital-signs category removed, a Bundle timestamp: all rejected by both.
-- **38 cases, the validator and the checker agree on all** (once the checker's reference resolution was aligned with R4: it had also resolved relative references from urn:uuid entries by type and id). The validator evaluated the FHIRPath of `cy-b-references`, `cy-b-entries`, `cy-b-in-window`, `cy-b-bleeding-flow`, `cy-b-fullurl` and the resource invariants, and reached the checker's verdict each time.
+- **Bundles**: timestamped, bp-twice-daily, a random model at the limits, and a Bundle with repeats and disagreements (same-time differing bleeding states, an identical repeat, a medication taken and not taken, two untimed readings) give 0 errors.
+- **Addressing and negatives**: 35 Bundles in all; the validator and the checker agree on every one.
+- **Found by the validator**: its FHIRPath engine evaluates a comparison with a negative literal (`value.value >= -9`) as false, which rejected every negative skin-temperature deviation. Negative bounds are now written `(0 - 9)`.
+- **The three `defineVariable` invariants** were checked separately on nine small Bundles (flow count, coverage overlap, same-state Periods overlapping, touching and with a gap); the validator and the checker agree on all nine.
 - **The `PROJECT_PROFILES` pass of `../hl7-validate/run.ts`** (point it at `generated/` with `../CodeSystem-cycle-year.json` copied beside it) adds `meta.profile` to the Bundle and to each fact with a fixed code; with `meta.profile` allowed it gave 0 errors on timestamped. `run.ts` needs no change.
 - A run takes 10 to 20 minutes (profile slicing makes the validator try up to 40 profiles per entry). It is a script, not a test, because it needs the jar and the network.
 
@@ -212,8 +207,7 @@ The model carries any number of facts of a series on a day, each with an optiona
 
 - `DATE_RULE` in `shapes.ts` picks the rule for every dated fact: `cy-time`, a day `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM:SS±HH:MM` (seconds always written; offset hours at most 14, minutes 00/15/30/45; never `Z`, never `-00:00`). Periods (the window, coverage statements, intervals) stay days (`cy-day`).
 - `cy-partial-date`: a procedure is a partial date, a day, or a day with a time; `cy-b-in-window` adds that a procedure with a time is inside the window. Condition onsets have no time.
-- `cy-b-entries` replaces the earlier "one fact a day" and "one time per series and day": no two identical facts of a series on a day (value and time, or both untimed; a medication whatever its status); a question at most once per day and time; bleeding and flow at most one fact per time and one untimed; a timed bleeding fact does not contradict the day's untimed one. `cy-b-bleeding-flow` pairs each flow fact with the bleeding fact of the same day and time (the whole `effective` string). `cy-b-unique` keys procedures by date and time. `cy-b-bbt` requires one unit.
-- A reading with components is identified by its time: at most one reading of a series per time and one untimed (`cy-b-entries`).
+- Entries repeat freely: a day may hold identical facts, disagreeing facts (bleeding true and false at one time, a medication taken and not taken), several readings untimed or at one time, and repeated answers, procedures and conditions. Each is its own fact; no uniqueness or contradiction rule applies. The one pairing left is flow with bleeding: `cy-b-bleeding-flow` requires a matching bleeding fact (same day and time) for every flow fact, and `cy-b-flow-count` requires no more flow-none facts than false bleeding facts and no more levels than true ones, per day and time.
 
 A time without seconds or in `Z` is rejected (the first is not even an R4 dateTime). A day is the local date as written, which is what the model and the lifter use; two facts written in different offsets near midnight are the one case where that differs from the instant.
 
@@ -222,4 +216,4 @@ A time without seconds or in `Z` is rejected (the first is not even an R4 dateTi
 1. A label present on some codings of a concept: part of the contract, or a spelling change the lifter reports?
 2. The guide's Bundle invariant: should the model require a bleeding fact, or the guide drop the invariant?
 3. Which of `Bundle.timestamp`, a name's `use`, `Device.status`, `Device.type` belong in the model?
-4. The inherent residual rules (the overlaps, the SNOMED CT check digit) could be stated with FHIRPath 3.0 (`defineVariable`), which the HL7 validator supports but R4 does not define. Worth it, or keep them in `validate` only?
+4. Three invariants use FHIRPath 3.0 `defineVariable` (the HL7 validator supports it). Keep them, or move them to `validate` only so the published profiles use R4's FHIRPath alone?

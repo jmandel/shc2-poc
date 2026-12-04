@@ -3,7 +3,7 @@
 //! nearly the same messages. The one deliberate difference: a field the model
 //! does not define is refused (the encoder never drops information).
 
-use crate::concepts::{merge_sort, Concepts, Sref, MAX_CONCEPTS};
+use crate::concepts::{Concepts, Sref, MAX_CONCEPTS};
 use crate::json::{Kind, Num, J};
 use crate::model::*;
 use crate::util::*;
@@ -242,10 +242,8 @@ pub struct P<'a, M: Mem> {
     ekey: Option<usize>,
     ent: Option<usize>,
     ek: Buf,
-    /// one day's entries, and index scratch to sort them
+    /// one day's entries
     ents: &'static mut [Ent],
-    six: &'static mut [u32],
-    stmp: &'static mut [u32],
     /// per concept: its item's position + 1 in the pool, for the day being read
     dpos: &'static mut [u32],
 }
@@ -269,8 +267,6 @@ pub fn parse<'a, M: Mem>(mem: &'a mut M, input: &'a [u8]) -> R<P<'a, M>> {
     let path = Buf::new(mem, 1024)?;
     let ek = Buf::new(mem, 8192)?;
     let ents: &'static mut [Ent] = alloc(mem, DAY_CAP)?;
-    let six: &'static mut [u32] = alloc(mem, DAY_CAP)?;
-    let stmp: &'static mut [u32] = alloc(mem, DAY_CAP)?;
     let dpos: &'static mut [u32] = alloc(mem, MAX_CONCEPTS + 1)?;
     let mut p = P {
         j: J::new(input),
@@ -288,8 +284,6 @@ pub fn parse<'a, M: Mem>(mem: &'a mut M, input: &'a [u8]) -> R<P<'a, M>> {
         ent: None,
         ek,
         ents,
-        six,
-        stmp,
         dpos,
     };
     p.number_spellings();
@@ -734,73 +728,7 @@ impl<'a, M: Mem> P<'a, M> {
             j += 1;
             more = self.j.arr_next()?;
         }
-        // identical entries (the same value and time, or both without one; a reading is
-        // identified by its time alone) are adjacent once sorted by (time, value, position)
-        for q in 0..ng {
-            put(self.six, q, q as u32);
-        }
-        {
-            let (six, stmp, ents) = (&mut *self.six, &mut *self.stmp, &*self.ents);
-            let k = |q: u32| {
-                let e = at(ents, q as usize);
-                (e.t, if comp { 0 } else { e.v }, e.j)
-            };
-            merge_sort(six.get_mut(..ng).unwrap_or(&mut []), stmp.get_mut(..ng).unwrap_or(&mut []), |a, b| k(a) < k(b));
-        }
-        let ent = |p: &Self, q: usize| at(p.ents, at(p.six, q) as usize);
-        let dup = (1..ng).any(|q| {
-            let (x, y) = (ent(self, q - 1), ent(self, q));
-            x.t == y.t && (comp || x.v == y.v)
-        });
-        if dup {
-            self.err_ent(rk, name, i, usize::MAX, b"", b"two identical entries on one day (the same value, and the same time or both without a time)");
-        }
-        if key == T_BLEEDING {
-            let bleeds = |v: i64| v != 1 && v != 2;
-            // one state per time: every timed entry after the first (in input order) at its time
-            let mut q = 0usize;
-            while q < ng {
-                let t = ent(self, q).t;
-                let mut r = q;
-                let mut first = u32::MAX;
-                while r < ng && ent(self, r).t == t {
-                    first = first.min(ent(self, r).j);
-                    r += 1;
-                }
-                if t != TNONE {
-                    for s in q..r {
-                        let jj = ent(self, s).j;
-                        if jj != first {
-                            self.err_ent(rk, name, i, jj as usize, b"", b"a second bleeding entry at the same time; one bleeding state per time");
-                        }
-                    }
-                }
-                q = r;
-            }
-            // untimed entries, in input order (ents are in input order)
-            let mut untimed = [usize::MAX; 2];
-            let mut nu = 0usize;
-            for a in 0..ng {
-                if at(self.ents, a).t == TNONE {
-                    if nu < 2 {
-                        put(&mut untimed, nu, a);
-                    }
-                    nu += 1;
-                }
-            }
-            if nu > 1 {
-                let jj = at(self.ents, at(&untimed, 1)).j as usize;
-                self.err_ent(rk, name, i, jj, b"", b"a second bleeding entry without a time; a day has one bleeding state unless its entries carry times");
-            } else if nu == 1 {
-                let u = at(self.ents, at(&untimed, 0));
-                for a in 0..ng {
-                    let g = at(self.ents, a);
-                    if g.t != TNONE && bleeds(g.v) != bleeds(u.v) {
-                        self.err_ent(rk, name, i, g.j.max(u.j) as usize, b"", b"contradicts the day's bleeding entry without a time (bleeding against no bleeding); only timed entries can change during a day");
-                    }
-                }
-            }
-        }
+        // entries are what was recorded: identical ones and disagreeing ones are all kept
         if i >= MAXD || ng == 0 {
             return Ok(());
         }
@@ -1078,13 +1006,14 @@ impl<'a, M: Mem> P<'a, M> {
                 let item = if which == 1 { p.med_item(rk, i)? } else { p.concept(rk, i as i64, true)? };
                 if let Some(v) = item {
                     // duplicate check (by concept)
-                    let dup = p.day_has(day_start, v & !MISSED, true).is_some();
-                    if dup {
-                        let path = p.path.as_slice();
-                        p.e.add(rk, i as i64, |b| {
-                            b.s(path);
-                            b.s(b": duplicate concept on one day");
-                        });
+                    // an item listed twice is two entries: the repeat joins the day's further entries
+                    let key = match (which, ci) {
+                        (1, _) => T_MEDS,
+                        (2, Some(c)) => NTIMED + c,
+                        _ => T_SYMPTOMS,
+                    };
+                    if i < MAXD && p.day_has(day_start, v & if which == 1 { !MISSED } else { u32::MAX }, which == 1).is_some() {
+                        p.push_ex(key, i, v as i64, TNONE)?;
                     } else if i < MAXD {
                         p.card.m.push_item(v).map_err(|e| {
                             p.e.add(rank::FACTS, -1, |b| b.s(b"the model has more than 20000 facts (limit 20000); the Bundle would exceed the codec output limit"));
@@ -1121,7 +1050,6 @@ impl<'a, M: Mem> P<'a, M> {
         };
         let idm = move |x: u32| if which == 1 { x & !MISSED } else { x };
         let day_start = self.card.m.nitems;
-        let ex_start = self.card.m.ex.n;
         let mut j = 0usize;
         let mut more = self.j.arr_first()?;
         while more {
@@ -1175,39 +1103,6 @@ impl<'a, M: Mem> P<'a, M> {
             }
             j += 1;
             more = self.j.arr_next()?;
-        }
-        // identical entries (the same item and time; a medication whatever its status) are adjacent sorted by (item, time)
-        let mut n = 0usize;
-        for q in day_start..self.card.m.nitems {
-            if n < DAY_CAP {
-                put(self.ents, n, Ent { v: idm(at(self.card.m.items, q)) as i64, t: self.card.m.item_tm_get(q), j: 0 });
-                n += 1;
-            }
-        }
-        for q in ex_start..self.card.m.ex.n {
-            let x = self.card.m.ex.get(q);
-            if n < DAY_CAP {
-                put(self.ents, n, Ent { v: idm(x.val as u32) as i64, t: x.tm, j: 0 });
-                n += 1;
-            }
-        }
-        for q in 0..n {
-            put(self.six, q, q as u32);
-        }
-        {
-            let (six, stmp, ents) = (&mut *self.six, &mut *self.stmp, &*self.ents);
-            let k = |q: u32| {
-                let e = at(ents, q as usize);
-                (e.v, e.t)
-            };
-            merge_sort(six.get_mut(..n).unwrap_or(&mut []), stmp.get_mut(..n).unwrap_or(&mut []), |a, b| k(a) < k(b));
-        }
-        let dup = (1..n).any(|q| {
-            let (x, y) = (at(self.ents, at(self.six, q - 1) as usize), at(self.ents, at(self.six, q) as usize));
-            x.v == y.v && x.t == y.t
-        });
-        if dup {
-            self.err_ent(rk, name, i, usize::MAX, b"", b"two identical entries on one day (the same value, and the same time or both without a time)");
         }
         Ok(())
     }

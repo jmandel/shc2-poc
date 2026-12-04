@@ -352,6 +352,45 @@ describe("the encoder refuses exactly what validate() rejects", () => {
     const big = structuredClone(m); big.custom[1].values[2] = 1000000000;
     expect(encodeModel(mod, json(big)).status).toBe(ST.MALFORMED);
   });
+  test("repeats and disagreements are separate facts, carried as recorded, both ways", () => {
+    const L = "http://loinc.org", T = "09:00-05:00";
+    const bp = { code: `${L}|85354-9`, shape: "components", components: [{ code: `${L}|8480-6`, shape: "quantity", unit: "mm[Hg]", scale: 0 }, { code: `${L}|8462-4`, shape: "quantity", unit: "mm[Hg]", scale: 0 }] };
+    const m: any = emptyModel("2026-01-01", 6);
+    // two identical untimed readings; twice-daily readings with no times; one reading repeated at one time
+    m.custom = [{ ...bp, values: [[{ value: [120, 80] }, { value: [120, 80] }], [{ value: [128, 84] }, { value: [121, 79] }], [{ value: [118, 76], time: T }, { value: [118, 76], time: T }]] }];
+    // bleeding: disagreeing states at one time; an untimed state disagreeing with a timed one; every state at one time
+    m.bleeding = [[{ value: "light", time: T }, { value: "heavy", time: T }], [{ value: "no-bleeding" }, { value: "light", time: "20:00-05:00" }],
+      [{ value: "flow-none" }, { value: "no-bleeding" }, { value: "bleeding" }, { value: "spotting" }, { value: "spotting" }, { value: "heavy" }], [{ value: "light" }, { value: "light" }]];
+    // a medication taken and not taken at one time; the same one twice untimed; one symptom in two spellings
+    m.medications[0] = [{ value: { code: "38268001", status: "taken" }, time: T }, { value: { code: "38268001", status: "not-taken" }, time: T }];
+    m.medications[1] = [{ code: "38268001", status: "taken" }, { code: "38268001", status: "taken" }];
+    m.symptoms[0] = ["25064002", "http://snomed.info/sct|25064002"];
+    m.pain[0] = [{ value: 3 }, { value: 3 }];
+    m.conditions = [{ code: "95315005", status: "active" }, { code: "95315005", status: "resolved" }, { code: "95315005" }, { code: "95315005" }];
+    m.procedures = [{ kind: "iud-insertion", date: "2026-01-02" }, { code: "65200003", date: "2026-01-02" }];
+    m.answers = [{ question: "periods-per-year", day: 0, value: 12, time: T }, { question: "periods-per-year", day: 0, value: 11, time: T }, { question: "periods-per-year", day: 0, value: 12, time: T }];
+    expect(errors(m)).toEqual([]);
+    const n: any = normalize(m);
+    // (normalize orders components by code: diastolic 8462-4 before systolic 8480-6)
+    expect(n.custom[0].values[0]).toEqual([{ value: [80, 120] }, { value: [80, 120] }]);
+    expect(n.custom[0].values[1]).toEqual([{ value: [79, 121] }, { value: [84, 128] }]);
+    expect(n.symptoms[0]).toEqual([{ value: "25064002" }, { value: "25064002" }]);
+    expect(n.pain[0]).toEqual([{ value: 3 }, { value: 3 }]);
+    expect(n.conditions).toHaveLength(4);
+    expect(n.procedures).toHaveLength(2);
+    expect(n.answers.map((a: any) => a.value)).toEqual([11, 12, 12]);
+    const { e, d } = roundTrip(m);
+    expect(e.status).toBe(ST.OK);
+    const b = toBundle(m);
+    expect(d.text).toBe(stringify(b));
+    expect(fromBundle(JSON.parse(d.text))).toEqual(n);
+    expect(encodeModel(mod, json(n)).bytes).toEqual(e.bytes);
+    // each repeat is its own Observation
+    const obs = b.entry.map((x: any) => x.resource).filter((r: any) => r.resourceType === "Observation");
+    expect(obs.filter((r: any) => r.code.coding[0].code === "85354-9")).toHaveLength(6);
+    expect(obs.filter((r: any) => r.code.coding[0].code === "menstrual-bleeding")).toHaveLength(12);
+    expect(b.entry.filter((x: any) => x.resource.resourceType === "Condition")).toHaveLength(4);
+  });
   test("one time for a whole series costs a few bytes", () => {
     const m: any = emptyModel("2026-01-01", 365);
     m.bbt = { unit: "Cel", values: Array.from({ length: 365 }, (_, d) => 3640 + (d % 9)) };

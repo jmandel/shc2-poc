@@ -67,6 +67,8 @@ ul.series .hm { margin-top: 0.2rem; }
 .c.multi::before, .c.multi::after { content: ""; position: absolute; top: 0; right: 0; clip-path: polygon(0 0, 100% 0, 100% 100%); }
 .c.multi::before { width: 55%; height: 55%; background: var(--fg-1); }
 .c.multi::after { width: 38%; height: 38%; background: #fff; }
+/* the day's bleeding entries disagree (bleeding and no bleeding): a diagonal stripe, white edged in ink, over the fill */
+.c.disagree { background-image: linear-gradient(to top right, transparent 38%, #fff 38% 43%, var(--fg-1) 43% 57%, #fff 57% 62%, transparent 62%); }
 .c[data-i] { cursor: pointer; }
 .legend { display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; font-size: 0.85rem; color: var(--fg-2); margin: 0.4rem 0; }
 .lg { display: inline-flex; align-items: baseline; gap: 0.3em; }
@@ -153,6 +155,7 @@ dl.dp-rows dt, dl.dp-rows dd { margin: 0; padding: 3px 0; border-top: 1px solid 
 dl.dp-rows dt { color: var(--fg-2); }
 dl.dp-rows dd.nr { color: var(--fg-3); font-style: italic; }
 ul.dp-entries { list-style: none; margin: 0; padding: 0; }
+.dp-disagree { font-weight: 600; }
 ul.dp-entries li { margin: 0; }
 .dp-time { color: var(--fg-2); white-space: nowrap; }
 /* very narrow screens or large text: label above value, so values never break inside a word */

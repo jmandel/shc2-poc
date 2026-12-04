@@ -7,6 +7,9 @@
 //   plan  { target, hints }                   → progress messages { progress } (with each new frontier point), then { result, card, bundle }
 //   point { steps }                           → { model, card, bundle } for a frontier point (its steps, replayed)
 //   abort {}                                  stops the plan running
+//   catalog {}                                → { rules } the rules that apply to the lifted record (rules.ts)
+//   table { rows: [{ steps, on }] }           → { start, rows: [{ bytes, saved, phrase, nothing, error }], model, card, bundle }:
+//                                               each row measured after the checked rows above it, by encoding
 
 import { lift, type LiftOptions } from "../../codecs/cycle-year/lift/lift.ts";
 import { apply, moduleEncoder, plan, type PlanHints, type Target } from "../../codecs/cycle-year/lift/plan.ts";
@@ -14,6 +17,7 @@ import type { Step } from "../../codecs/cycle-year/lift/steps.ts";
 import { normalize, type CycleYear } from "../../codecs/cycle-year/model.ts";
 import { pack } from "../../src/card.ts";
 import { entryKinds } from "./entries.ts";
+import { catalog, effectPhrase } from "./rules.ts";
 
 type Json = any;
 let mod: WebAssembly.Module | null = null;
@@ -21,6 +25,8 @@ let codecId = 1;
 let parsed: { text: string; value: Json } | null = null;
 let original: CycleYear | null = null;
 let running: AbortController | null = null;
+/** Models after a list of steps, by the list: reordering recomputes only what changed. Cleared with each new lift. */
+let tableCache = new Map<string, { m: CycleYear | null; bytes: number; text: string; error?: string }>();
 
 function call(fn: string, input: Uint8Array): { status: number; bytes: Uint8Array; text: string } {
   const ex = new WebAssembly.Instance(mod!, {}).exports as any;
@@ -66,6 +72,7 @@ self.onmessage = async (ev: MessageEvent) => {
       // the lifter reports each such code it reads as guide-code, so read it once more with the option on
       const guideCodes = opts.guideCodes ? (r.report.byReason["guide-code"] ?? 0) > 0 : guideSeen(parsed);
       original = r.ok ? r.model : null;
+      tableCache = new Map();
       // the untouched card's Bundle, counted by kind of entry: what the page explains a reduced card's Bundle against
       let untouchedKinds = null;
       try { if (original) untouchedKinds = entryKinds(JSON.parse(card(original).bundle)); } catch { /* the plan reports a codec failure itself */ }
@@ -86,6 +93,33 @@ self.onmessage = async (ev: MessageEvent) => {
       });
       if (running === ctl) running = null;
       reply({ result, ...card(result.model) });
+      return;
+    }
+    if (type === "catalog") { reply({ rules: catalog(original) }); return; }
+    if (type === "table") {
+      const at = (steps: Step[]) => {
+        const k = JSON.stringify(steps);
+        let hit = tableCache.get(k);
+        if (!hit) {
+          try {
+            const m = steps.length ? apply(original!, steps) : normalize(original!);
+            const e = call("shc_encode", new TextEncoder().encode(JSON.stringify(m)));
+            hit = e.status ? { m, bytes: NaN, text: "", error: e.text } : { m, bytes: e.bytes.length + 3, text: JSON.stringify(m) };
+          } catch (err) { hit = { m: null, bytes: NaN, text: "", error: (err as Error).message }; }
+          tableCache.set(k, hit);
+        }
+        return hit;
+      };
+      const start = at([]);
+      let above: Step[] = [];
+      const rows = (ev.data.rows as { steps: Step[]; on: boolean }[]).map((r) => {
+        const base = at(above), t = at([...above, ...r.steps]);
+        const out = { bytes: t.bytes, saved: base.bytes - t.bytes, phrase: t.m && base.m ? effectPhrase(base.m, t.m) : "", nothing: !t.error && t.text === base.text, error: t.error ?? null };
+        if (r.on && !t.error) above = [...above, ...r.steps];
+        return out;
+      });
+      const fin = at(above);
+      reply({ start: start.bytes, rows, ...(fin.m ? { model: fin.m, ...card(fin.m) } : {}) });
       return;
     }
     if (type === "point") {

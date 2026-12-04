@@ -10,16 +10,25 @@
  * reduced card holds: a step that removes or thins a part removes or narrows the
  * statements about it (see narrowCoverage).
  *
- * Loss classes (LIFT.md has the rationale; the order is a proposal for the owner):
- *   0 none          representation only
- *   1 presentation  display text, the scale control a negative was logged with
- *   2 precision     numeric resolution and history dates
- *   3 scale         ordinal scales collapsed, codes merged into a verified parent
- *   4 omission      a whole series (or its explicit negatives), least important first
- *   5 window        the tracking window shortened from the oldest end
+ * The owner decides which reductions a card may use. Every step kind is classified by what it
+ * does to the data (STEP_KINDS: "omits" leaves something out and carries the rest exactly as
+ * recorded; "alters" would carry a value, time or date that was not recorded). Each option (a kind
+ * on a part at a rung: optionKey) has a status in APPROVED_STEPS, the one place the owner's
+ * decisions are recorded. candidates() offers approved options only, so plan() never proposes
+ * another; applyStep() and apply() refuse any other unless called with `experimental: true`
+ * (measurement only; the fit page does not use it).
+ *
+ * Loss classes (the order the planner tries them in):
+ *   0 none          representation only (a display text that repeats its code)
+ *   1 time of day   times rounded to the minute or 5 minutes, or dropped
+ *   2 presentation  display text; the flow scale's "none" fact beside an explicit no-bleeding
+ *   3 precision     temperatures to 0.05 / 0.1, sleep to 5 minutes (other rungs rejected)
+ *   4 scale         (rejected) ordinal scales collapsed, codes merged into a parent
+ *   5 omission      several entries a day thinned to one, explicit negatives, a component, a whole series
+ *   6 window        the tracking window shortened from the oldest end
  */
 import {
-  PER_DAY_SERIES, dayEntries, perDaySeries, type DayEntry, BUILTIN_CONCEPTS, COVERAGE_SERIES, MOOD, R4_VITAL_SIGN_CODES, VITAL_SIGN_PROFILES, WELL_KNOWN_SYSTEMS, addDays, coverageSeriesKey, lastDayOf, normalize, parseConcept,
+  PER_DAY_SERIES, dayEntries, daySlot as modelDaySlot, perDaySeries, type DayEntry, BUILTIN_CONCEPTS, COVERAGE_SERIES, MOOD, R4_VITAL_SIGN_CODES, VITAL_SIGN_PROFILES, WELL_KNOWN_SYSTEMS, addDays, coverageSeriesKey, lastDayOf, normalize, parseConcept,
   type ConceptKey, type Coverage, type CycleYear,
 } from "../model.ts";
 import { MOOD_MAP } from "../coarsen.ts";
@@ -28,6 +37,98 @@ export type LossClass = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 export const LOSS_CLASSES: Record<LossClass, string> = {
   0: "none: representation only", 1: "time of day", 2: "presentation", 3: "precision", 4: "scale", 5: "omission", 6: "window",
 };
+/**
+ * Every step kind the planner has had, by what it does to the data. "omits": the card does not carry
+ * something that was recorded, and carries the rest exactly as recorded. "alters": the card would
+ * carry a value, time or date that was not recorded, presented as if it were. `flag`: arguable, for
+ * the owner's review. A time step is classified by its param: "drop" omits, a rung alters.
+ */
+export const STEP_KINDS: Record<string, { effect: "omits" | "alters"; why: string; flag?: string }> = {
+  times: { effect: "omits", why: "with param drop: the time of day is left out and the fact keeps its recorded day" },
+  "times-round": { effect: "alters", why: "a time rounded to 5, 15 or 60 minutes is a time that was not recorded" },
+  labels: { effect: "omits", why: "a display text is left out; the code stays as recorded", flag: "a receiver may not know an app's own code without its text, so the fact can become unreadable though nothing in it changes" },
+  "flow-none": { effect: "omits", why: "the flow fact \"none\" is left out; the bleeding fact \"no bleeding\" stays as recorded", flag: "the receiver no longer sees that \"no bleeding\" was entered on the flow scale" },
+  negatives: { effect: "omits", why: "explicit negative entries (no bleeding, pain 0, no intercourse, a custom \"no\") are left out", flag: "a recorded \"no\" becomes \"not recorded\"; absence is not a negative, so the receiver loses a statement, not a value" },
+  thin: { effect: "omits", why: "all but one entry of a day (first, last, or the highest whole reading) are left out; the kept entry is exactly as recorded", flag: "the kept entry is real, but the receiver cannot tell other entries existed (the highest reading looks like the only one)" },
+  omit: { effect: "omits", why: "a whole series, the source application, or one component of a reading (never of a profiled one such as blood pressure) is left out", flag: "one component of a reading: the rest of the reading may read as complete" },
+  window: { effect: "omits", why: "the oldest days of the window are left out with everything dated on them", flag: "an interval or completeness statement that began before the new start is clipped to it, so the card says only that it held from the new start" },
+  grid: { effect: "alters", why: "rounds a recorded number (BBT, skin temperature, sleep, volume, custom quantities, reading components such as blood pressure) to a coarser grid" },
+  history: { effect: "alters", why: "replaces a recorded date with its month or year" },
+  points: { effect: "alters", why: "replaces a recorded mood or energy level with a level of a shorter scale" },
+  parent: { effect: "alters", why: "replaces a recorded code with a broader parent code" },
+  bands: { effect: "alters", why: "replaces a recorded pain score with a band's representative score" },
+  flow: { effect: "alters", why: "replaces a recorded flow level with plain \"bleeding\"", flag: "in FHIR this only leaves out the flow Observation (the bleeding fact \"true\" stays), like flow-none; classed as altering because the card's value changes from a level to \"bleeding\"" },
+};
+/** The kinds that only omit. */
+export const OMITTING_KINDS = Object.keys(STEP_KINDS).filter((k) => STEP_KINDS[k].effect === "omits");
+/** What a step does to the data: its kind's effect ("times" by its param). */
+export const effectOf = (s: Step): "omits" | "alters" => (s.kind === "times" && s.param !== "drop" ? "alters" : STEP_KINDS[s.kind]?.effect ?? "alters");
+
+export type Approval = "approved" | "rejected" | "provisional" | "unapproved";
+/**
+ * The owner's decisions: the one place they are recorded. A key is an option (optionKey: kind,
+ * part and rung), a kind and part ("grid:bbt"), or a kind ("grid"); the most specific key that is
+ * present decides. An option no key covers is unapproved. The planner uses approved (and
+ * provisional) options only.
+ */
+export const APPROVED_STEPS: Record<string, { status: Approval }> = {
+  // omissions
+  "times:drop": { status: "approved" },
+  thin: { status: "approved" },
+  labels: { status: "approved" },
+  "flow-none": { status: "approved" },
+  negatives: { status: "approved" },
+  omit: { status: "approved" },
+  window: { status: "approved" },
+  // times of day: to the minute (seconds dropped) and to 5 minutes
+  "times:round:1": { status: "approved" },
+  "times:round:5": { status: "approved" },
+  "times:round": { status: "rejected" },
+  // temperatures to 0.05 and 0.1 degree (°C, or °F with the same rungs): basal, wearable skin (absolute and deviation), body-temperature vital signs
+  "grid:bbt:0.05": { status: "approved" },
+  "grid:bbt:0.1": { status: "approved" },
+  "grid:skinTemp:0.05": { status: "approved" },
+  "grid:skinTemp:0.1": { status: "approved" },
+  "grid:body-temperature:0.05": { status: "approved" },
+  "grid:body-temperature:0.1": { status: "approved" },
+  // blood pressure as recorded
+  "grid:http://loinc.org|85354-9": { status: "rejected" },
+  // numeric and ordinal scales unchanged
+  points: { status: "rejected" },
+  bands: { status: "rejected" },
+  flow: { status: "rejected" },
+  parent: { status: "rejected" },
+  // extrapolated, awaiting confirmation: sleep duration follows times of day (5 minutes)
+  "grid:sleep:5": { status: "approved" },
+  // extrapolated, awaiting confirmation: other measurements and custom quantities as recorded (heart rate, respiratory rate,
+  // SpO2, weight, height, BMI, menstrual volume, step count, caffeine, ...); sleep to 15, 30, 60 minutes
+  grid: { status: "rejected" },
+  // extrapolated, awaiting confirmation: history dates as recorded
+  history: { status: "rejected" },
+};
+const TEMP_PARTS = new Set(["bbt", "skinTemp"]);
+/** Body-temperature codes of the R4 vital-signs profile other than 8310-5 (the built-in BBT), as custom series. */
+const BODY_TEMPERATURE = new Set(["60834-9", "60835-6", "60836-4", "60838-0", "60955-2", "61009-7", "75539-7", "75987-8", "76010-8", "76011-6", "76278-1", "8309-7", "8328-7", "8329-5", "8330-3", "8331-1", "8332-9", "8333-7", "8334-5", "91371-5", "98657-0", "98663-8"].map((c) => `custom:http://loinc.org|${c}`));
+/**
+ * An option's keys, most specific first: kind:part:rung, kind:part, kind. The part names the series
+ * (and component) the step touches; the rung is in the series' own unit (°C or °F for temperatures,
+ * minutes, mL, the custom unit). A body-temperature vital sign also answers to "body-temperature".
+ */
+export function optionKeys(s: Step): string[] {
+  if (s.kind === "times") return s.param === "drop" ? [`times:drop:${s.scope}`, "times:drop"] : [`times:round:${s.param}:${s.scope}`, `times:round:${s.param}`, "times:round"];
+  const part = `${s.scope.replace(/^custom:/, "")}${s.component ? `>${s.component}` : ""}`;
+  const rung = s.param == null ? null : s.kind === "grid" && TEMP_PARTS.has(s.scope) ? String(Number(s.param) / 100) : String(s.param);
+  const keys = [...(rung != null ? [`${s.kind}:${part}:${rung}`] : []), `${s.kind}:${part}`];
+  if (s.kind === "grid" && !s.component && BODY_TEMPERATURE.has(s.scope)) keys.push(...(rung != null ? [`grid:body-temperature:${rung}`] : []), "grid:body-temperature");
+  return [...keys, s.kind];
+}
+export const optionKey = (s: Step) => optionKeys(s)[0];
+/** An option's approval: the most specific key in APPROVED_STEPS; an option no key covers is unapproved. */
+export function approvalOf(s: Step): Approval {
+  for (const k of optionKeys(s)) if (APPROVED_STEPS[k]) return APPROVED_STEPS[k].status;
+  return "unapproved";
+}
+export const allowed = (s: Step) => { const a = approvalOf(s); return a === "approved" || a === "provisional"; };
 export interface Step {
   kind: "times" | "thin" | "labels" | "flow-none" | "grid" | "history" | "points" | "parent" | "flow" | "bands" | "negatives" | "omit" | "window";
   /** Which part of the card: a series name, "custom:<code>", "history", "window", or "other" / "redundant" for labels. */
@@ -36,11 +137,11 @@ export interface Step {
   component?: string;
   param?: number | string;
 }
-export interface RankedStep extends Step { id: string; lossClass: LossClass; loss: number; lost: string }
+export interface RankedStep extends Step { id: string; lossClass: LossClass; loss: number; lost: string; effect: "omits" | "alters"; approval: Approval }
 
 /**
  * Parts of the card from least to most clinically important (the default priority).
- * Omission (class 4) drops them in this order; the weight of a part (its position, 1-based)
+ * Omission (class 5) drops them in this order; the weight of a part (its position, 1-based)
  * also scales the loss units of every finer step on it. One table, easy to change.
  */
 export const PRIORITY: { part: string; why: string }[] = [
@@ -138,7 +239,7 @@ const column = (c: any, j: number) => ({ scale: c.components[j].scale, values: v
 const labelsOf = (m: CycleYear, keys: Iterable<ConceptKey>) => [...new Set(keys)].filter((k) => m.labels?.[k] != null);
 
 /** Ladder rungs for a quantity grid, in the series' unit (hundredths for temperatures). */
-const LADDERS: Record<string, number[]> = { bbt: [5, 10], skinTemp: [5, 10], sleep: [15, 30, 60], volume: [5, 10] };
+const LADDERS: Record<string, number[]> = { bbt: [5, 10], skinTemp: [5, 10], sleep: [5, 15, 30, 60], volume: [5, 10] };
 const UNIT_TEXT: Record<string, (g: number, m: CycleYear) => string> = {
   bbt: (g, m) => `BBT to ${g / 100} ${m.bbt?.unit === "[degF]" ? "°F" : "°C"}`,
   skinTemp: (g, m) => `wearable temperature to ${g / 100} ${m.skinTemp?.unit === "[degF]" ? "°F" : "°C"}`,
@@ -151,14 +252,14 @@ function currentGrid(values: (number | null)[], rungs: number[]): number {
   for (const r of rungs) if (values.every((v) => v == null || v % r === 0)) g = r;
   return g;
 }
-/** Custom quantity rungs: 5 and 10 times powers of ten above the current resolution, keeping two significant digits of the typical value. */
+/** Custom quantity rungs: 1, 2 and 5 times powers of ten above the current resolution, at most a tenth of the typical value. */
 function customRungs(c: any): number[] {
   const xs = vals(c.values).filter((v): v is number => v != null).map((v) => Math.abs(v) / 10 ** c.scale);
   if (!xs.length) return [];
   const typical = [...xs].sort((a, b) => a - b)[xs.length >> 1];
   const res = 10 ** -c.scale;
   const out: number[] = [];
-  for (let k = -6; k <= 9; k++) for (const f of [5, 10]) {
+  for (let k = -6; k <= 9; k++) for (const f of [1, 2, 5]) {
     const g = f * 10 ** k;
     if (g > res * 1.0001 && g <= typical / 10 + 1e-12 && !xs.every((v) => Math.abs(v / g - Math.round(v / g)) < 1e-9)) out.push(Number(g.toPrecision(6)));
   }
@@ -169,25 +270,31 @@ function customRungs(c: any): number[] {
 /* candidates                                                          */
 /* ------------------------------------------------------------------ */
 
-/** Every step that can still be taken on this model, with its loss class, loss units and what it loses. Several rungs of one ladder may be offered. */
-export function candidates(m: CycleYear, h: StepHints = {}): RankedStep[] {
+/**
+ * Every approved step that can still be taken on this model, with its loss class, loss units and what
+ * it loses. Several rungs of one ladder may be offered. `opts.unapproved` adds the unapproved options
+ * too (measurement only: plan() never passes it).
+ */
+export function candidates(m: CycleYear, h: StepHints = {}, opts: { unapproved?: boolean } = {}): RankedStep[] {
   const out: RankedStep[] = [];
   const add = (s: Step, lossClass: LossClass, severity: number, lost: string) => {
+    const approval = approvalOf(s);
+    if (!allowed(s) && !opts.unapproved) return;
     const id = stepId(s);
     const pinned = (h.pin ?? []).some((p) => p === s.scope || (p === partOf(s.scope) && !(s.kind === "labels" && (s.scope === "other" || s.scope === "redundant"))) || (s.kind === "window" && p === "window") || (s.kind === "labels" && p === "labels") || (s.kind === "times" && (p === "times" || (s.scope === "all" && p !== "window" && p !== "labels"))));
     const forbidden = (h.forbid ?? []).some((f) => (typeof f === "number" ? f === lossClass : id === f || id.startsWith(f) || s.kind === f));
     if (pinned || forbidden || lossClass > (h.maxLossClass ?? 6)) return;
     const loss = lossClass === 5 ? weight(s.scope, h) - (s.kind === "thin" ? 0.75 : s.kind === "negatives" ? 0.5 : s.component ? 0.25 : 0) : lossClass === 6 ? severity
       : s.kind === "times" && s.scope === "all" ? severity * timedScopes(m).reduce((a, x) => a + weight(x, h), 0) : severity * weight(s.scope, h);
-    out.push({ ...s, id, lossClass, loss, lost });
+    out.push({ ...s, id, lossClass, loss, lost, effect: effectOf(s), approval });
   };
-  // 1 time of day: round to a coarser grid, then drop; per series, for answers and procedures ("events"), or card-wide ("all")
+  // 1 time of day: dropped; or (unapproved) rounded to a coarser grid; per series, for answers and procedures ("events"), or card-wide ("all")
   const scopes = timedScopes(m);
   for (const sc of [...scopes, ...(scopes.length > 1 ? ["all"] : [])]) {
     const ts = timesOf(m, sc);
     if (!ts.length) continue;
     const name = sc === "all" ? "every time of day on the card" : sc === "events" ? "the times of answers and procedures" : `the times of ${sc.startsWith("custom:") ? `custom series ${sc.slice(7)}` : sc}`;
-    TIME_GRID.forEach((g) => { if (ts.some((t) => !onGrid(t, g))) add({ kind: "times", scope: sc, param: g }, 1, Math.log2(g), `${name} to the nearest ${g} minutes (seconds dropped)`); });
+    TIME_GRID.forEach((g) => { if (ts.some((t) => !onGrid(t, g))) add({ kind: "times", scope: sc, param: g }, 1, g === 1 ? 0.1 : Math.log2(g), g === 1 ? `${name} to the minute (seconds dropped)` : `${name} to the nearest ${g} minutes (seconds dropped)`); });
     add({ kind: "times", scope: sc, param: "drop" }, 1, Math.log2(1440), `${name}: the facts keep their day`);
   }
   // 0 none: labels that only repeat their own code
@@ -202,7 +309,7 @@ export function candidates(m: CycleYear, h: StepHints = {}): RankedStep[] {
   const other = Object.keys(m.labels ?? {}).filter((k) => !inCustom.has(k));
   if (other.length) add({ kind: "labels", scope: "other" }, 2, 1, `${other.length} display text(s) of app codes outside custom series (symptoms, values, ...); the codes stay`);
   if (vals(m.bleeding).includes("flow-none")) add({ kind: "flow-none", scope: "bleeding" }, 2, 1, `that an explicit "no bleeding" was entered on the flow scale's "none" option (it stays an explicit "no bleeding")`);
-  // 2 precision
+  // 3 precision (unapproved until the owner decides)
   for (const s of ["bbt", "skinTemp", "sleep", "volume"] as const) {
     const values: (number | null)[] = vals(s === "bbt" ? m.bbt?.values : s === "skinTemp" ? m.skinTemp?.values : (m[s] as any));
     if (!some(values)) continue;
@@ -218,7 +325,7 @@ export function candidates(m: CycleYear, h: StepHints = {}): RankedStep[] {
   const history = [...(m.procedures ?? []).filter((p) => p.date < m.start).map((p) => p.date), ...(m.conditions ?? []).map((c) => c.onset ?? ""), m.patient?.birthDate ?? ""].filter(Boolean);
   if (history.some((d) => d.length === 10)) add({ kind: "history", scope: "history", param: "month" }, 3, 1, "day of month of procedures before the window, condition onsets and the birth date");
   if (history.some((d) => d.length >= 7)) add({ kind: "history", scope: "history", param: "year" }, 3, 2, "month and day of procedures before the window, condition onsets and the birth date");
-  // 3 scale
+  // 4 scale (unapproved until the owner decides)
   const moodLevels = new Set(vals(m.mood).filter((v) => v && (MOOD as readonly string[]).includes(v)));
   if ([...moodLevels].some((v) => !["very-unpleasant", "unpleasant", "neutral", "pleasant", "very-pleasant"].includes(v!))) add({ kind: "points", scope: "mood", param: 5 }, 4, 1, "mood on a 5-point scale (slightly (un)pleasant merged into (un)pleasant)");
   if ([...moodLevels].some((v) => !["unpleasant", "neutral", "pleasant"].includes(v!))) add({ kind: "points", scope: "mood", param: 3 }, 4, 2, "mood on a 3-point scale (unpleasant, neutral, pleasant)");
@@ -229,6 +336,7 @@ export function candidates(m: CycleYear, h: StepHints = {}): RankedStep[] {
   }
   if (vals(m.pain).some((v) => v != null && ![0, 2, 5, 8].includes(v))) add({ kind: "bands", scope: "pain" }, 4, 1, "pain as none / mild / moderate / severe (0, 1–3 → 2, 4–6 → 5, 7–10 → 8)");
   if (vals(m.bleeding).some((v) => v === "spotting" || v === "light" || v === "moderate" || v === "heavy")) add({ kind: "flow", scope: "bleeding" }, 4, 1, "flow categories (spotting / light / moderate / heavy become bleeding, amount not recorded)");
+  // 5 omission: explicit negatives, then whole parts
   // 4 omission: explicit negatives, then whole parts
   if (vals(m.bleeding).some((v) => v === "no-bleeding" || v === "flow-none")) add({ kind: "negatives", scope: "bleeding" }, 5, 1, "explicit no-bleeding days (they become not recorded)");
   if (vals(m.pain).some((v) => v === 0)) add({ kind: "negatives", scope: "pain" }, 5, 1, "explicit pain 0 days");
@@ -249,7 +357,7 @@ export function candidates(m: CycleYear, h: StepHints = {}): RankedStep[] {
   for (const c of m.custom ?? []) if (c.shape === "components" && c.components.length > 1 && !VITAL_SIGN_PROFILES[c.code]?.components)
     for (const k of c.components) add({ kind: "omit", scope: `custom:${c.code}`, component: k.code }, 5, 1, `component ${k.code} of every ${c.code} reading`);
   for (const part of presentParts(m)) add({ kind: "omit", scope: part }, 5, 1, `the whole ${part.startsWith("custom:") ? `custom series ${part.slice(7)}` : part === "source" ? "source application" : `${part} series`}`);
-  // 5 window: start at the next bleeding onset (whole cycles), else 30 days later
+  // 6 window: start at the next bleeding onset (whole cycles), else 30 days later
   const cut = windowCut(m);
   if (cut) add({ kind: "window", scope: "window", param: cut }, 6, cut / 30, `the oldest ${cut} days (window starts ${addDays(m.start, cut)})`);
   return out;
@@ -278,21 +386,32 @@ const round = (v: number, g: number) => Math.floor(v / g + 0.5) * g;
 const ENERGY2: Record<string, string> = { exhausted: "low", low: "low", high: "high", energized: "high" };
 const PAIN_BAND = (v: number) => (v === 0 ? 0 : v <= 3 ? 2 : v <= 6 ? 5 : 8);
 
-export function applyStep(model: CycleYear, s: Step): CycleYear {
+/** Why a step may not be applied, or null: an unknown kind, or an unapproved option without `experimental`. */
+/** Two grid steps on the same series (and component): a later rung replaces an earlier one, so values are rounded once, from the recorded ones. */
+export const sameGrid = (a: Step, b: Step) => a.kind === "grid" && b.kind === "grid" && a.scope === b.scope && (a.component ?? "") === (b.component ?? "");
+/** The steps that take effect: a grid step followed by another rung on the same part is replaced by it (rounding twice could move a value further than either rung). */
+export const effectiveSteps = (steps: Step[]): Step[] => steps.filter((s, i) => !steps.slice(i + 1).some((t) => sameGrid(s, t)));
+
+export function stepRefusal(s: Step, opts: { experimental?: boolean } = {}): string | null {
+  if (!STEP_KINDS[s.kind as string]) return `${stepId(s)}: unknown step kind ${JSON.stringify(s.kind)}`;
+  if (opts.experimental || allowed(s)) return null;
+  return `${stepId(s)} (${optionKey(s)}) is ${approvalOf(s) === "rejected" ? "rejected" : "not approved"} by the owner`;
+}
+
+export function applyStep(model: CycleYear, s: Step, opts: { experimental?: boolean } = {}): CycleYear {
+  const refusal = stepRefusal(s, opts);
+  if (refusal) throw new Error(refusal);
   const m: CycleYear = structuredClone(normalize(model));
   const removed: string[] = []; // parts removed or thinned (for coverage)
   switch (s.kind) {
     case "times": {
-      const f = (e: DayEntry): DayEntry => ({ value: e.value, time: e.time == null ? null : s.param === "drop" ? null : roundTime(e.time, Number(s.param)) });
+      const g = (t: string | null | undefined) => (t == null ? null : s.param === "drop" ? null : roundTime(t, Number(s.param)));
+      const f = (e: DayEntry): DayEntry => ({ value: e.value, time: g(e.time) });
       for (const sr of seriesIn(m, s.scope)) sr.set(mapSeries(sr.get(), sr.isSet, f, sr.kind));
       if (s.scope === "all" || s.scope === "events") {
-        const g = (t: string | null | undefined) => (t == null ? null : s.param === "drop" ? null : roundTime(t, Number(s.param)));
-        // two answers or procedures that would become identical (the same question or procedure, the same time) merge
-        const seenA = new Set<string>(), seenP = new Set<string>();
-        m.answers = m.answers!.map((a) => { const t = g(a.time); const { time: _, ...rest } = a; return t ? { ...rest, time: t } : rest; })
-          .filter((a) => { const k = `${a.question}@${a.day}@${a.time ?? ""}`; if (seenA.has(k)) return false; seenA.add(k); return true; });
-        m.procedures = m.procedures!.map((p) => { const t = g(p.time); const { time: _, ...rest } = p as any; return t ? { ...rest, time: t } : rest; })
-          .filter((p: any) => { const k = `${"kind" in p ? p.kind : p.code}@${p.date}@${p.time ?? ""}`; if (seenP.has(k)) return false; seenP.add(k); return true; });
+        // answers or procedures that become alike stay separate statements (repeats are never merged)
+        m.answers = m.answers!.map((a) => { const t = g(a.time); const { time: _, ...rest } = a; return t ? { ...rest, time: t } : rest; });
+        m.procedures = m.procedures!.map((p) => { const t = g((p as any).time); const { time: _, ...rest } = p as any; return t ? { ...rest, time: t } : rest; });
       }
       break;
     }
@@ -340,10 +459,8 @@ export function applyStep(model: CycleYear, s: Step): CycleYear {
     case "history": {
       const len = s.param === "year" ? 4 : 7;
       const cut = (d: string) => d.slice(0, len);
-      // a coarsened procedure date that would overlap the window keeps its precision; two that become equal merge
-      const seen = new Set<string>();
-      m.procedures = m.procedures!.map((p) => (p.date < m.start && p.date.length > len && lastDayOf(cut(p.date)) < m.start ? { ...p, date: cut(p.date) } : p))
-        .filter((p) => { const k = JSON.stringify(p); if (seen.has(k)) return false; seen.add(k); return true; });
+      // a coarsened procedure date that would overlap the window keeps its precision; two that become equal stay two
+      m.procedures = m.procedures!.map((p) => (p.date < m.start && p.date.length > len && lastDayOf(cut(p.date)) < m.start ? { ...p, date: cut(p.date) } : p));
       m.conditions = m.conditions!.map((c) => (c.onset && c.onset.length > (s.param === "year" ? 4 : 7) ? { ...c, onset: cut(c.onset) } : c));
       if (m.patient?.birthDate && m.patient.birthDate.length > (s.param === "year" ? 4 : 7)) m.patient = { ...m.patient, birthDate: cut(m.patient.birthDate) };
       break;
@@ -441,46 +558,21 @@ export function narrowCoverage(m: CycleYear, removed: string[]): Coverage[] {
 
 /* ---- entries and times of day ---- */
 
-const bleeds = (v: string) => v !== "no-bleeding" && v !== "flow-none";
-/** The identity of an entry's value: a medication is the same entry whatever its status. */
-const entryKey = (v: any, med: boolean) => (med ? v?.code : JSON.stringify(v));
+/** The identity of an entry's value (a medication's status is part of it). */
+const entryKey = (v: any, _med?: boolean) => JSON.stringify(v);
 /** One day in the model's spelling: the plain form when it can say it, else entries (normalize sorts them). */
-function toSlot(es: DayEntry[], set: boolean): any {
-  if (!es.length) return set ? [] : null;
-  if (es.every((e) => e.time == null) && (set || es.length === 1)) return set ? es.map((e) => e.value) : es[0].value;
-  return es.map((e) => (e.time == null ? { value: e.value } : { value: e.value, time: e.time }));
-}
-/** A day of bleeding entries the model accepts: one state per time, one untimed state, and no untimed state against a timed one. */
-function bleedingOk(es: DayEntry[]): boolean {
-  const at = new Set<string>(); let untimed: string | undefined;
-  for (const e of es) { if (e.time == null) { if (untimed !== undefined) return false; untimed = e.value; } else { if (at.has(e.time)) return false; at.add(e.time); } }
-  return untimed === undefined || es.every((e) => e.time == null || bleeds(e.value) === bleeds(untimed!));
-}
-/** A day of readings (a components series) the model accepts: a reading is identified by its time, so one per time and one untimed. */
-function readingsOk(es: DayEntry[]): boolean {
-  const at = new Set<string>();
-  for (const e of es) { const k = e.time ?? ""; if (at.has(k)) return false; at.add(k); }
-  return true;
-}
+const toSlot = (es: DayEntry[], set: boolean): any => modelDaySlot(es, set);
 type SeriesKind = "plain" | "bleeding" | "med" | "reading";
 /**
- * Map every entry of a series. Entries that become identical merge (for medications: the same product at the same time);
- * a bleeding or readings day that would then break the model's rules (two states or two readings at one time) is kept as it was.
+ * Map every entry of a series. Entries that become alike stay separate entries: they are separate facts
+ * (MODEL.md §8), and the model has no rule between the entries of a day.
  */
-export function mapSeries(slots: any[] | null | undefined, set: boolean, f: (e: DayEntry) => DayEntry | null, kind: SeriesKind = "plain"): any[] | null | undefined {
+export function mapSeries(slots: any[] | null | undefined, set: boolean, f: (e: DayEntry) => DayEntry | null, _kind: SeriesKind = "plain"): any[] | null | undefined {
   if (!slots) return slots;
   return slots.map((slot) => {
     if (slot == null) return slot;
-    const out: DayEntry[] = [], seen = new Set<string>();
-    for (const e of dayEntries(slot, set)) {
-      const x = f(e);
-      if (!x || x.value == null) continue;
-      const k = `${entryKey(x.value, kind === "med")}@${x.time ?? ""}`;
-      if (seen.has(k)) continue;
-      seen.add(k); out.push(x);
-    }
-    if (kind === "bleeding" && !bleedingOk(out)) return slot;
-    if (kind === "reading" && !readingsOk(out)) return slot;
+    const out: DayEntry[] = [];
+    for (const e of dayEntries(slot, set)) { const x = f(e); if (x && x.value != null) out.push(x); }
     return toSlot(out, set);
   });
 }
@@ -507,9 +599,10 @@ const isReading = (m: CycleYear, name: string) => (m.custom ?? []).some((c) => c
 
 /**
  * The rungs of the time-of-day ladder, in minutes; "drop" follows them. A rung's loss is the information it removes
- * from each time: log2 of its grid in minutes (5 min: 2.3 bits, 15: 3.9, 60: 5.9), dropping log2 1440 = 10.5 bits.
+ * from each time: log2 of its grid in minutes (5 min: 2.3 bits, 15: 3.9, 60: 5.9), dropping log2 1440 = 10.5 bits; the
+ * minute rung only drops seconds (0.1).
  */
-export const TIME_GRID = [5, 15, 60] as const;
+export const TIME_GRID = [1, 5, 15, 60] as const;
 /** Scopes with times on this card: built-in series names, custom:<code>, and "events" (answers and in-window procedures). */
 export function timedScopes(m: CycleYear): string[] {
   const out: string[] = [];

@@ -25,17 +25,18 @@ const page = (b: any, origin: "sample" | "pasted" = "sample") => {
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
 const section = (html: string, id: string) => { const m = new RegExp(`<section id="${id}">([\\s\\S]*?)</section>`).exec(html); return m ? m[1] : ""; };
 
-/** power-tracker reduced the way the fit page reduces it far down its frontier: flow collapsed, explicit
- *  negatives and every part but bleeding, temperatures, tests and intervals removed. */
+/** power-tracker reduced far down: explicit negatives and every part but bleeding, temperatures, tests and
+ *  intervals left out by the planner's steps, and (as another sender might) the flow amounts not sent. */
 function reducedPowerTracker() {
   const m = SAMPLES.find((s) => s.name === "power-tracker")!.model;
   const keep = new Set(["bleeding", "bbt", "pregnancyTest", "intervals", "progesteroneTest", "ovulationTest"]);
   const steps: Step[] = [
-    { kind: "flow", scope: "bleeding" }, { kind: "negatives", scope: "bleeding" },
+    { kind: "negatives", scope: "bleeding" },
     ...presentParts(m).filter((p) => !keep.has(p)).map((p) => ({ kind: "omit", scope: p }) as Step),
-    { kind: "grid", scope: "bbt", param: 10 },
   ];
-  const b = JSON.parse(stringify(toBundle(apply(m, steps))));
+  const r = apply(m, steps);
+  r.bleeding = r.bleeding.map((v) => (v == null ? v : "bleeding")) as typeof r.bleeding;
+  const b = JSON.parse(stringify(toBundle(r)));
   return b;
 }
 

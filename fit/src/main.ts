@@ -8,10 +8,9 @@ import { sampleTitle } from "../../site/shared/terms.ts";
 import { SAMPLES } from "../../viewer/src/generated/samples.ts";
 import { VARIANTS } from "../../codecs/cycle-year/lift/variants.ts";
 import { ALLOW_GROUPS, REASONS, type AllowGroup, type LiftReport } from "../../codecs/cycle-year/lift/lift.ts";
-import { capacity, explainRows, versionFor, type Form, type PlanResult, type Point } from "../../codecs/cycle-year/lift/plan.ts";
-import { LOSS_CLASSES, PARTS, partOf, presentParts, priorityOrder, type LossClass, type Step } from "../../codecs/cycle-year/lift/steps.ts";
+import { capacity, versionFor, type Form, type PlanResult } from "../../codecs/cycle-year/lift/plan.ts";
+import { LOSS_CLASSES, presentParts, type LossClass, type Step } from "../../codecs/cycle-year/lift/steps.ts";
 import { addDays, type CycleYear } from "../../codecs/cycle-year/model.ts";
-import { hasTimes } from "../../site/shared/model-edit.ts";
 import type { QrEcLevel } from "../../src/qr.ts";
 import { bytesToDigits, SCHEME, toLinkText, toQr, toViewerQr, VIEWER } from "../../src/transport.ts";
 import { qrToSvg } from "../../src/qr.ts";
@@ -19,10 +18,10 @@ import { CODEC_ID, esc, loadModules, missingFeatures, num } from "../../site/sha
 import { QR_LINES } from "../../site/shared/qrfit.ts";
 import { bindShare, shareHtml } from "../../site/shared/share.ts";
 import { bindFhirJson, fhirJsonActions } from "../../site/shared/fhir-json.ts";
-import { compare, partName, PART_NAMES } from "./compare.ts";
-import { frontierChart, bindChart } from "./chart.ts";
+import { compare, partName } from "./compare.ts";
+import { planRows, ruleSteps, type RowState, type Rule } from "./rules.ts";
 import { allowBoxHtml, blockedHtml, byReasonHtml, codeText, countsHtml, DIFFERENCES_EXPECTED, guideBoxHtml, reasonText, refusalText, windowHtml } from "../../site/shared/lift-report.ts";
-import { completeness, liftLoss, lostNothing } from "./carried.ts";
+import { completeness, liftLoss } from "./carried.ts";
 import { decodeState, encodeState, type FitUrlState } from "./url-state.ts";
 import { stepTitle } from "./titles.ts";
 import { entryDiff, entryKinds, type Kinds } from "./entries.ts";
@@ -46,7 +45,7 @@ function ask<T = any>(type: string, body: object = {}, progress?: (p: any) => vo
 let busyCount = 0;
 let busyTimer: ReturnType<typeof setTimeout> | null = null;
 /** body[data-settled]: nothing is running or scheduled, the background frontier included (for tests and anyone waiting on the page). */
-function markSettled() { if (busyCount === 0 && !planTimer && !frontierRunning) document.body.dataset.settled = "1"; else delete document.body.dataset.settled; }
+function markSettled() { if (busyCount === 0 && !planTimer && !measureTimer) document.body.dataset.settled = "1"; else delete document.body.dataset.settled; }
 /**
  * The sticky "Working…" bar covers only what the person is waiting for: reading the Bundle and
  * finding the plan for the target. It appears after 200 ms and is cleared when the last such
@@ -62,7 +61,6 @@ async function busy<T>(p: Promise<T>, label = "Working…"): Promise<T> {
   }
 }
 const status = (t: string) => { const e = document.getElementById("busy"); if (e) e.textContent = t; };
-let frontierRunning = false;
 
 /* ---------------- state ---------------- */
 
@@ -83,43 +81,25 @@ const st = {
   hints: { pin: [], forbid: [], order: null, maxLossClass: MAX_CLASS, preferWindowOverSeries: false } as Hints,
   steps: null as Step[] | null, // an explicit plan to replay
   plan: null as PlanResult | null,
-  planned: -1, // the frontier index of the planner's choice
-  selected: -1, // the frontier index shown
   card: null as Card | null,
-  /** The background search for the rest of the frontier. */
-  frontierNote: null as { found: number; smallest: number; done: boolean } | null,
+  /** The rules that apply to this record (the lifter's approved options, grouped: rules.ts), by key. */
+  rules: new Map<string, Rule>(),
+  /** The rule table as set: null for the planner's own order (the default). */
+  rows: null as RowState[] | null,
+  /** The planner's table: its plan's rows checked at the top, then the other rules by what they save. */
+  defaultRows: [] as RowState[],
+  /** Each row measured after the checked rows above it (the worker's "table"). */
+  table: null as TableReply | null,
 };
+interface TableRow { bytes: number; saved: number; phrase: string; nothing: boolean; error: string | null }
+interface TableReply { start: number; rows: TableRow[] }
 
-/** What each loss class takes away, in words; the classes themselves are lift's (LOSS_CLASSES). */
-const CLASS_TEXT: Record<LossClass, string> = {
-  0: "nothing: a label that only repeats its code",
-  1: "when facts were logged: times of day rounded or dropped; every fact stays",
-  2: "display text and how a value was entered; the codes stay",
-  3: "numeric resolution, and the day or month of dates before the window",
-  4: "distinctions within a scale (flow amounts, pain or mood levels), codes merged into a parent",
-  5: "explicit negatives, then whole series",
-  6: "the oldest days of the record",
-};
-/** Every loss class, in order, and the highest (the default "at most"). */
-const CLASS_IDS = Object.keys(LOSS_CLASSES).map(Number).sort((a, b) => a - b) as LossClass[];
-const MAX_CLASS = CLASS_IDS[CLASS_IDS.length - 1]!;
-const className = (c: number) => (c < 0 ? "none" : LOSS_CLASSES[c as LossClass].split(":")[0]);
+/** The highest loss class (lift's LOSS_CLASSES): the address's default "at most", kept for old addresses. */
+const MAX_CLASS = Math.max(...Object.keys(LOSS_CLASSES).map(Number)) as LossClass;
+st.hints.maxLossClass = MAX_CLASS;
 const targetOf = (t: Target) => (t.kind === "qr" ? { version: t.version, level: t.level, form: t.form } : { bytes: t.bytes });
 const targetBytes = (t: Target) => (t.kind === "qr" ? capacity(t.version, t.level, t.form) : t.bytes);
-const qrLabel = (bytes: number) => { const lv = st.plan?.qr.level ?? "L", form = st.plan?.qr.form ?? "bare"; const v = versionFor(bytes, lv, form); return v == null ? "too large for any QR code" : `Version ${v}\u2011${lv}`; };
-/** The full drop order, first dropped first (lift's priorityOrder: listed entries, then the default order). */
-const fullPriority = () => priorityOrder(st.hints.order ? { priority: st.hints.order } : {});
-function planHints(): object {
-  const h: Record<string, unknown> = {};
-  if (st.hints.pin.length) h.pin = st.hints.pin;
-  if (st.hints.forbid.length) h.forbid = st.hints.forbid;
-  if (st.hints.order) h.priority = st.hints.order;
-  if (st.hints.maxLossClass < MAX_CLASS) h.maxLossClass = st.hints.maxLossClass;
-  if (st.hints.preferWindowOverSeries) h.preferWindowOverSeries = true;
-  if (st.steps) h.steps = st.steps;
-  return h;
-}
-const stepOnly = (s: Step): Step => ({ kind: s.kind, scope: s.scope, ...(s.component ? { component: s.component } : {}), ...(s.param != null ? { param: s.param } : {}) });
+const qrLabel = (bytes: number) => { const lv = st.target.kind === "qr" ? st.target.level : "L", form = st.target.form; const v = versionFor(bytes, lv, form); return v == null ? "too large for any QR code" : `Version ${v}\u2011${lv}`; };
 
 /* ---------------- starting points ---------------- */
 
@@ -179,13 +159,9 @@ function shell(): string {
 
 <section id="target" aria-labelledby="target-h"><h2 id="target-h">3. The target</h2><div id="target-body"></div></section>
 
-<section id="plan" aria-labelledby="plan-h"><h2 id="plan-h">4. The plan</h2><div id="plan-body"></div></section>
+<section id="plan" aria-labelledby="plan-h"><h2 id="plan-h">4. The rules</h2><div id="plan-body"></div></section>
 
-<section id="result" aria-labelledby="result-h"><h2 id="result-h">5. The card</h2><div id="result-body"></div></section>
-
-<section id="rules" aria-labelledby="rules-h"><h2 id="rules-h">6. Change how it is reduced</h2>
-<p>The planner takes the step that loses least first: nothing, then times of day, presentation, precision, scale, omission and, last, the window. Rules narrow its choices; the plan is worked out again on every change.</p>
-<details id="rules-box"><summary id="rules-summary">Rules</summary><div id="rules-body"></div></details></section>`;
+<section id="result" aria-labelledby="result-h"><h2 id="result-h">5. The card</h2><div id="result-body"></div></section>`;
 }
 
 /* ---------------- 2. the lift report ---------------- */
@@ -205,8 +181,8 @@ function reportHtml(l: LiftReply): string {
 
 function targetHtml(): string {
   const t = st.target;
-  const untouched = st.plan?.frontier[0];
-  const head = untouched ? `<p class="big" id="untouched">Untouched, the card is <b>${num.format(untouched.bytes)}</b> bytes: ${untouched.version == null ? "too large for any QR code" : `Version ${untouched.version}\u2011${st.plan!.qr.level}`}${st.plan!.qr.form === "viewer" ? " with the viewer link" : ""}.</p>` : "";
+  const u = st.table?.start;
+  const head = u ? `<p class="big" id="untouched">Untouched, the card is <b>${num.format(u)}</b> bytes: ${qrLabel(u)}${t.form === "viewer" ? " with the viewer link" : ""}.</p>` : "";
   const presets = QR_LINES.filter((l) => l.version < 40).map((l) => `<button type="button" class="small" data-preset="${l.version}" aria-pressed="${t.kind === "qr" && t.version === l.version && t.level === "L"}">Version ${l.version}\u2011L<span class="note"> ${esc(l.label)}</span></button>`).join("");
   const levels = (["L", "M", "Q", "H"] as const).map((lv) => `<option${t.kind === "qr" && t.level === lv ? " selected" : ""}>${lv}</option>`).join("");
   return `${head}
@@ -223,130 +199,60 @@ function targetHtml(): string {
 <p class="note" id="target-line">${t.kind === "qr" ? `Version ${t.version}-${t.level} holds ${num.format(targetBytes(t))} card bytes ${t.form === "viewer" ? "with the viewer link" : "as bare digits"}.` : `A budget of ${num.format(t.bytes)} card bytes.`} A card is the codec's output plus 3 bytes: the codec reference and a 2-byte check.</p>`;
 }
 
-/* ---------------- 4. the rules (hints) ---------------- */
+/* ---------------- 4. the rule table ---------------- */
 
-/** The parts on this card in drop order, each custom series on its own: one not listed by its code takes its part's place ("custom", or "vitals" for a vital sign). */
-function partsOnCard(): string[] {
+/** A row's rule (a rule of the catalog, or the planner's own steps that match none). */
+function ruleOf(r: RowState): Rule | null {
+  const hit = st.rules.get(r.key);
+  if (hit) return hit;
+  if (!r.key.startsWith("steps:")) return null;
+  const steps = ruleSteps(r, st.rules);
   const m = st.lift?.model;
-  if (!m) return [];
-  const present = presentParts(m);
-  const out: string[] = [];
-  for (const e of fullPriority()) {
-    if (e.startsWith("custom:")) { if (present.includes(e) && !out.includes(e)) out.push(e); continue; }
-    if (e === "custom" || e === "vitals") { for (const c of present) if (c.startsWith("custom:") && partOf(c) === e && !fullPriority().includes(c) && !out.includes(c)) out.push(c); continue; }
-    if (present.includes(e)) out.push(e);
-  }
-  return out;
+  const t = (x: Step) => stepTitle({ ...x, lost: "" } as any, m);
+  return { key: r.key, label: steps.length === 1 ? t(steps[0]!) : `${t(steps[0]!)}, and ${steps.length - 1} more of the same kind`, rungs: [{ key: "", label: "", steps }], main: true };
 }
-function rulesHtml(): string {
-  const m = st.lift?.model;
-  if (!m) return `<p>Rules appear once a Bundle has been read.</p>`;
-  const present = presentParts(m);
-  const timed = hasTimes(m);
-  const pins = [...present, "window", "labels", ...(timed ? ["times"] : [])].map((p) => `<label class="check"><input type="checkbox" data-pin="${esc(p)}"${st.hints.pin.includes(p) ? " checked" : ""}> <span>${esc(partName(m, p))}</span></label>`).join("");
-  const classes = CLASS_IDS.map((c) => `<label class="check"><input type="checkbox" data-forbid-class="${c}"${st.hints.forbid.includes(c) ? " checked" : ""}> <span><b>${c} ${esc(className(c))}</b>: ${esc(CLASS_TEXT[c])}</span></label>`).join("");
-  const steps = st.hints.forbid.filter((f) => typeof f === "string") as string[];
-  const order = partsOnCard();
-  const orderList = order.map((p, i) => `<li data-part="${esc(p)}"><span class="pos">${i + 1}</span> <span class="pname">${esc(partName(m, p))}</span>
-<span class="moves"><button type="button" class="small" data-move="up" aria-label="Drop ${esc(partName(m, p))} earlier"${i === 0 ? " disabled" : ""}>▲</button><button type="button" class="small" data-move="down" aria-label="Drop ${esc(partName(m, p))} later"${i === order.length - 1 ? " disabled" : ""}>▼</button></span></li>`).join("");
-  return `<div class="rules-grid">
-<fieldset><legend>Keep exact</legend><div class="checks">${pins}</div></fieldset>
-<fieldset><legend>Never use these kinds of step</legend><div class="checks">${classes}</div>
-${steps.length ? `<p class="note">Steps you ruled out:</p><ul class="forbidden">${steps.map((s) => `<li><code>${esc(s)}</code> <button type="button" class="small" data-unforbid="${esc(s)}">Allow again</button></li>`).join("")}</ul>` : `<p class="note">To rule out a single step, use "Don't use" in the plan's table.</p>`}</fieldset>
-<fieldset><legend>Order in which series are dropped</legend><p class="note">First dropped at the top. The order also weighs the finer steps on each series.</p><ol class="order" id="order">${orderList}</ol>
-${st.hints.order ? `<p><button type="button" class="small" id="order-reset">Back to the default order</button></p>` : ""}</fieldset>
-<fieldset><legend>How far to go</legend>
-<label for="maxclass">At most</label> <select id="maxclass">${CLASS_IDS.map((c) => `<option value="${c}"${st.hints.maxLossClass === c ? " selected" : ""}>${c} ${esc(className(c))}</option>`).join("")}</select>
-<label class="check"><input type="checkbox" id="prefer-window"${st.hints.preferWindowOverSeries ? " checked" : ""}> <span>Shorten the window before dropping a series</span></label></fieldset>
-</div>
-<details class="advanced" id="advanced"><summary>The plan and rules as JSON</summary>
-<p class="note">Edit and apply. With a <code>steps</code> list the page replays exactly those steps; without it the planner chooses.</p>
-<textarea id="json" rows="10" spellcheck="false" aria-label="The target, rules and steps as JSON">${esc(advancedJson())}</textarea>
-<p class="actions"><button type="button" class="small" id="json-apply">Apply</button> <span class="note" id="json-status" role="status"></span></p></details>`;
-}
-function advancedJson(): string {
-  const h = planHints() as Record<string, unknown>;
-  delete h.steps;
-  const steps = st.steps ?? st.plan?.frontier[st.selected]?.steps.map(stepOnly) ?? [];
-  return JSON.stringify({ target: targetOf(st.target), hints: h, steps }, null, 1);
-}
-
-/* ---------------- 5. the plan ---------------- */
-
+const rowsNow = () => st.rows ?? st.defaultRows;
 function planHtml(): string {
-  const r = st.plan;
-  if (!r) return `<p>The plan appears once a Bundle has been read.</p>`;
-  const pt = r.frontier[st.selected] ?? r.frontier[r.frontier.length - 1];
-  const start = r.frontier[0];
-  const limit = r.target;
-  const met = pt.bytes <= limit;
-  const smallest = r.frontier[r.frontier.length - 1];
-  const head = st.steps ? `<p class="note">Replaying an explicit plan of ${st.steps.length} step${st.steps.length === 1 ? "" : "s"}. <button type="button" class="small" id="replan">Let the planner choose again</button></p>`
-    : !r.met ? `<div class="refused" role="alert" id="unreachable"><p><b>The target cannot be reached with these rules.</b> The smallest card they allow is ${num.format(smallest.bytes)} bytes (QR ${qrLabel(smallest.bytes)}), against ${num.format(limit)} for the target. At that point the card still holds: ${esc(remaining(smallest))}. Relax a rule (section 6), or aim at a larger code.</p></div>`
-    : st.selected !== st.planned ? `<p class="note">Showing point ${st.selected} of the frontier, which you chose; the planner's choice for the target is point ${st.planned}. <button type="button" class="small" id="to-planned">Back to the planner's choice</button></p>`
-    : start.bytes <= limit ? `<p class="big" id="fits-as-is"><b>Fits as it is: no reduction step is needed.</b> The untouched card, ${num.format(start.bytes)} bytes, is within the target of ${num.format(limit)}.${st.lift && !lostNothing(liftLoss(st.lift.report)) ? ` What reading the Bundle left out or changed is still not on it (section 2, and below the card).` : ""}</p>` : `<p>The planner's choice: the first point on the frontier that fits, after ${pt.steps.length} step${pt.steps.length === 1 ? "" : "s"}.</p>`;
-  // the planner's choice: lift's own rows (explainRows); another point: the same columns from its steps
-  const ex = explainRows(r);
-  const stepRows = st.selected === st.planned ? ex.steps.map((x) => ({ n: x.n, id: x.id, step: x.step, lossClass: x.lossClass, className: x.className, lost: x.lost, before: x.before, after: x.after }))
-    : pt.steps.map((x, i) => ({ n: i + 1, id: x.id, step: x as Step, lossClass: x.lossClass, className: className(x.lossClass), lost: x.lost, before: x.before, after: x.bytes }));
-  // each step by what it loses, in words; its id (such as grid(sleep, 30)) under it as the exact reference
-  const rows = stepRows.map((s) => `<tr><td class="n">${s.n}</td><td class="step"><span class="title">${esc(stepTitle({ ...s.step, lost: s.lost }, st.lift?.model))}</span> <code class="id">${esc(s.id)}</code></td><td data-label="Kind of loss"><span class="cls cls-${s.lossClass}">${s.lossClass} ${esc(s.className)}</span></td><td class="n" data-label="Card bytes">${num.format(s.before)} → ${num.format(s.after)}${s.after > s.before ? ` <span class="note grows">(+${num.format(s.after - s.before)} bytes; pays off only with a later step)</span>` : ""}</td><td data-label="QR">${esc(qrLabel(s.after))}</td><td>${st.steps ? "" : `<button type="button" class="small" data-forbid="${esc(s.id)}">Don't use</button>`}</td></tr>`).join("");
-  const lossy = pt.steps.some((x) => x.lossClass > 0);
-  const table = `<div class="tablewrap"><table class="plan" id="plan-table"><thead><tr><th class="n">#</th><th>What the step loses</th><th>Kind of loss</th><th class="n">Card bytes</th><th>QR</th><th><span class="sr">Rule out</span></th></tr></thead>
-<tbody><tr class="start"><td class="n">0</td><td>(untouched)</td><td class="empty">–</td><td class="n" data-label="Card bytes">${num.format(start.bytes)}</td><td data-label="QR">${esc(qrLabel(start.bytes))}</td><td class="empty"></td></tr>${rows}</tbody></table></div>
-<p class="note">${met ? `${num.format(pt.bytes)} of ${num.format(limit)} card bytes.` : `${num.format(pt.bytes)} card bytes, over the target of ${num.format(limit)}.`} A step can make the card larger by itself when it only pays off with a later one; every size here is measured by encoding the card, not estimated.</p>
-${lossy ? `<p class="receiver" id="receiver"><b>What a receiver learns:</b> the card carries one flag, reduced (the Bundle tag SUBSETTED). The steps above are this page's record and are not in the card, so a receiver learns only that values may be coarser than logged and that some tracked series may be absent, not which.</p>` : ""}
-<p><button type="button" class="small" id="open-rules">Change how it is reduced</button></p>`;
-  return head + table + `<div id="frontier-box">${frontierHtml()}</div>`;
+  const rows = rowsNow(), tb = st.table;
+  if (!st.lift?.ok || !tb) return `<p>The rules appear once a Bundle has been read.</p>`;
+  const limit = targetBytes(st.target);
+  const main = rows.map((r, i) => ({ r, i })).filter((x) => !x.r.more), more = rows.map((r, i) => ({ r, i })).filter((x) => x.r.more);
+  // the size line: after the first checked row whose card fits (before the first row when the untouched card fits)
+  let crossed = tb.start <= limit ? -1 : null as number | null;
+  if (crossed == null) for (const { r, i } of main) if (r.on && !tb.rows[i]?.error && tb.rows[i]!.bytes <= limit) { crossed = i; break; }
+  const fin = st.card?.card.length ?? tb.start;
+  const marker = `<tr class="size-line" id="size-line"><td colspan="7">Fits ${esc(targetName())}: ${num.format(limit)} bytes</td></tr>`;
+  const row = ({ r, i }: { r: RowState; i: number }, k: number, n: number, inMore: boolean) => {
+    const rule = ruleOf(r), x = tb.rows[i];
+    if (!rule || !x) return "";
+    const rungs = rule.rungs.length > 1 ? ` <select data-rung="${i}" aria-label="${esc(rule.label)}: how">${rule.rungs.map((u) => `<option value="${esc(u.key)}"${u.key === r.rung ? " selected" : ""}>${esc(u.label)}</option>`).join("")}</select>`
+      : rule.rungs[0]!.label ? ` <span class="rung">${esc(rule.rungs[0]!.label)}</span>` : "";
+    const saved = x.error ? `<span class="refused-inline">${esc(x.error)}</span>` : x.nothing ? "nothing left to do" : x.saved < 0 ? `+${num.format(-x.saved)}` : num.format(x.saved);
+    const moves = inMore ? "" : `<button type="button" class="small" data-up="${i}" aria-label="Move ${esc(rule.label)} up"${k === 0 ? " disabled" : ""}>▲</button><button type="button" class="small" data-down="${i}" aria-label="Move ${esc(rule.label)} down"${k === n - 1 ? " disabled" : ""}>▼</button>`;
+    // on a phone the row is two lines: the rule with its controls, then this line in place of the four columns
+    const bytes = Number.isFinite(x.bytes) ? `${num.format(x.bytes)}\u00a0B · ${qrLabel(x.bytes).replace(/ /g, "\u00a0")}` : "";
+    const phone = [x.phrase, x.error ? x.error : x.nothing ? "nothing left to do" : x.saved < 0 ? `grows +${num.format(-x.saved)}` : `saves ${num.format(x.saved)}`, bytes].filter(Boolean).join(" · ");
+    return `<tr class="${r.on ? "on" : "off"}" data-rule="${esc(r.key)}" data-i="${i}"><td class="n">${k + 1}</td><td class="on-cell"><label class="tap"><input type="checkbox" data-on="${i}"${r.on ? " checked" : ""} aria-label="Apply: ${esc(rule.label)}"></label></td><td class="rule">${esc(rule.label)}${rungs}</td><td class="phone-line">${esc(phone)}</td>
+<td data-label="Leaves out or rounds">${esc(x.phrase || "–")}</td><td class="n" data-label="Saves">${saved}</td><td class="n" data-label="Card bytes">${Number.isFinite(x.bytes) ? num.format(x.bytes) : "–"}</td><td data-label="QR">${Number.isFinite(x.bytes) ? esc(qrLabel(x.bytes)) : "–"}</td><td class="moves">${moves}</td></tr>`;
+  };
+  const body = (list: { r: RowState; i: number }[], inMore: boolean) => list.map((x, k) => row(x, k, list.length, inMore) + (!inMore && crossed === x.i ? marker : "")).join("");
+  const head = `<thead><tr><th class="n">#</th><th><span class="sr">Apply</span></th><th>Rule</th><th>Leaves out or rounds</th><th class="n">Saves, bytes</th><th class="n">Card bytes</th><th>QR</th><th><span class="sr">Move</span></th></tr></thead>`;
+  const phoneHead = `<p class="note phone-only" id="table-phone-head">Under each rule: what it leaves out or rounds · bytes it saves · card bytes after it · QR version.</p>`;
+  const which = st.rows ? `<p class="note" id="table-which">Your order. <button type="button" class="small" id="planner-order">Planner's order</button></p>` : `<p class="note" id="table-which">The planner's order.</p>`;
+  const fits = tb.start <= limit ? `<p class="big" id="fits-as-is"><b>Fits as it is.</b> The untouched card, ${num.format(tb.start)} bytes, is within ${esc(targetName())}.</p>`
+    : fin > limit ? `<p class="refused" id="unreachable" role="status"><b>The target cannot be reached with these rules.</b> The smallest card they allow is ${num.format(fin)} bytes, against ${num.format(limit)} for the target.</p>` : "";
+  return `${fits}<p class="note" id="table-line">Rules apply in order, top to bottom, checked ones only; each row shows what it saves after the checked rows above it.</p>${which}${phoneHead}
+<div class="tablewrap stacks"><table class="plan rules" id="plan-table">${head}<tbody>${crossed === -1 ? marker : ""}${body(main, false)}</tbody></table></div>
+${more.length ? `<details id="more-rules"><summary>More rules (${more.length})</summary><div class="tablewrap stacks"><table class="plan rules">${head}<tbody>${body(more, true)}</tbody></table></div></details>` : ""}
+<p class="note">Untouched: ${num.format(tb.start)} bytes. Now: ${num.format(fin)} bytes, ${esc(qrLabel(fin))}.</p>`;
 }
-function frontierHtml(): string {
-  const r = st.plan;
-  if (!r) return "";
-  const n = st.frontierNote;
-  const note = n && !n.done ? `<p class="note" id="frontier-note" role="status">Looking for smaller versions: ${num.format(n.found)} found so far, the smallest ${num.format(n.smallest)} bytes…</p>`
-    : `<p class="note" id="frontier-note" role="status" data-done="1">${num.format(r.frontier.length)} versions, from ${num.format(r.frontier[0].bytes)} bytes down to ${num.format(r.frontier[r.frontier.length - 1].bytes)}.</p>`;
-  return `<h3>Smaller and larger versions of this card</h3>
-<p class="note" id="axes">Up: card bytes. Across: loss, the steps' loss units added up (a step counts more the coarser it is and the later its series comes in the drop order; the window counts 1 per 30 days).</p>
-<p class="note">Each point applies all the steps before it. Select a point to see its card, or move with the arrow keys or Previous and Next.</p>
-${note}${frontierChart(r, st.selected, st.planned, qrLabel, 0, (i) => { const s = r.frontier[i]?.steps.at(-1); return s ? stepTitle(s, st.lift?.model) : ""; })}${pointNavHtml()}`;
-}
-/** Previous and next point, for points drawn on top of one another and for touch screens. */
-function pointNavHtml(): string {
-  const r = st.plan;
-  if (!r) return "";
-  const i = Math.min(st.selected, r.frontier.length - 1), p = r.frontier[i];
-  const last = p.steps[p.steps.length - 1];
-  const what = last ? `last step: ${stepTitle(last, st.lift?.model)}` : "untouched";
-  return `<div class="pointnav" role="group" aria-label="Move between points"><button type="button" class="small" id="pt-prev"${i <= 0 ? " disabled" : ""}><span aria-hidden="true">◀</span> Previous point</button>
-<p class="note" id="pt-readout" aria-live="polite">Point ${i} of ${r.frontier.length - 1}${i === st.planned ? ", the planner's choice" : ""}: ${num.format(p.bytes)} bytes, ${esc(qrLabel(p.bytes))}; ${esc(what)}</p>
-<button type="button" class="small" id="pt-next"${i >= r.frontier.length - 1 ? " disabled" : ""}>Next point <span aria-hidden="true">▶</span></button></div>`;
-}
-/** Redraw only the frontier (as points arrive), keeping the keyboard focus on the same point. */
-function drawFrontier() {
-  const box = document.getElementById("frontier-box");
-  if (!box || !st.plan) return;
-  const focusIdx = box.contains(document.activeElement) ? document.activeElement?.getAttribute("data-point") : null;
-  const navFocus = box.contains(document.activeElement) && document.activeElement?.id ? document.activeElement.id : null;
-  box.innerHTML = frontierHtml();
-  bindChart(box, (i) => void selectPoint(i));
-  if (focusIdx != null) box.querySelector<HTMLElement>(`[data-point="${focusIdx}"]`)?.focus();
-  else if (navFocus) document.getElementById(navFocus)?.focus();
-  writeUrl();
-  document.body.dataset.ready = String(Number(document.body.dataset.ready ?? 0) + 1);
-}
-function remaining(p: Point): string {
-  const m = st.lift?.model;
-  if (!m) return "";
-  const omitted = new Set(p.steps.filter((s) => s.kind === "omit").map((s) => s.scope));
-  const left = presentParts(m).filter((x) => !omitted.has(x)).map((x) => partName(m, x));
-  return left.length ? left.join(", ") : "nothing but the window";
-}
+const targetName = () => (st.target.kind === "qr" ? `Version ${st.target.version}\u2011${st.target.level}${st.target.form === "viewer" ? " with the viewer link" : ""}` : `${num.format(st.target.bytes)} bytes`);
 
-/* ---------------- 6. the result ---------------- */
+/* ---------------- 5. the result ---------------- */
 
 function resultHtml(): string {
-  const c = st.card, r = st.plan;
-  if (!c || !r || !st.lift?.model) return `<p>The card appears once a plan has been made.</p>`;
+  const c = st.card;
+  if (!c || !st.table || !st.lift?.model) return `<p>The card appears once the rules have been measured.</p>`;
   const form = st.target.form, level = st.target.kind === "qr" ? st.target.level : "L";
   let qr = null;
   try { qr = form === "viewer" ? toViewerQr(c.card, { ecLevel: level, maxVersion: 40 }) : toQr(c.card, { ecLevel: level, maxVersion: 40 }); } catch { qr = null; }
@@ -355,12 +261,12 @@ function resultHtml(): string {
   const bundleBytes = new TextEncoder().encode(c.bundle).length;
   const received = JSON.parse(c.bundle);
   const entries = (received.entry ?? []).length;
-  const pt = r.frontier[Math.min(st.selected, r.frontier.length - 1)];
-  const taken = (pt?.steps ?? []).map((s) => ({ kind: s.kind, scope: s.scope, title: stepTitle(s, st.lift!.model) }));
+  // the steps of the checked rows, each with its row's words
+  const taken = rowsNow().filter((x) => x.on).flatMap((x) => { const rule = ruleOf(x); return ruleSteps(x, st.rules).map((s) => ({ kind: s.kind, scope: s.scope, title: rule?.label ?? s.kind })); });
   const rows = compare(st.lift.model, c.model, taken).map((x) => `<tr${x.changed ? ' class="changed"' : ""}><th scope="row">${esc(x.name)}</th><td data-label="Before">${x.before == null ? "–" : esc(x.before)}</td><td data-label="After">${x.after == null ? (x.before == null ? "–" : "<b>dropped</b>") : x.changed ? `<b>${esc(x.after)}</b>` : esc(x.after)}${x.by.length ? `<span class="by">Lost: ${x.by.map(esc).join("; ")}</span>` : ""}</td></tr>`).join("");
   const kept = presentParts(c.model).map((p) => partName(c.model, p));
   const dropped = presentParts(st.lift.model).filter((p) => !presentParts(c.model).includes(p)).map((p) => partName(st.lift!.model!, p));
-  const words = completeness(liftLoss(st.lift.report), !!c.model.reduced, (pt?.steps ?? []).some((s) => s.lossClass > 0), reasonText);
+  const words = completeness(liftLoss(st.lift.report), !!c.model.reduced, taken.length > 0, reasonText);
   // the receiver's Bundle against the untouched card's, kind by kind; and the Bundle given against both
   const diff = st.lift.untouchedKinds ? entryDiff(st.lift.untouchedKinds, entryKinds(received)) : null;
   const given = st.lift.inputEntries;
@@ -390,10 +296,10 @@ ${fhirJsonActions("fit-json", entries, bundleBytes)}`;
 /** `keepRules`: the rules came with the address (a reload or a shared link) and apply to this Bundle; otherwise a new Bundle starts with none. */
 async function readSource(keepRules = false) {
   // a new Bundle: anything still planning for the old one is dropped and stopped
-  planSeq++; frontierRunning = false; st.frontierNote = null; void ask("abort");
-  st.lift = null; st.plan = null; st.card = null;
+  planSeq++; void ask("abort");
+  st.lift = null; st.plan = null; st.card = null; st.table = null; st.rules = new Map(); st.defaultRows = [];
   if (!keepRules) {
-    st.steps = null; pendingPoint = null;
+    st.steps = null; st.rows = null;
     st.groupsSeen = new Set(); st.allow = new Set(); st.guide = false; st.hints.pin = []; st.hints.forbid = []; st.hints.order = null;
   } else st.groupsSeen = new Set(st.allow);
   document.getElementById("restore-note")?.remove();
@@ -430,80 +336,68 @@ function schedulePlan() {
   markSettled();
 }
 /**
- * Two calls. First the plan up to the target (hints.frontier false): the answer, shown at once.
- * Then, in the background, the rest of the frontier down to the smallest card, with an inline
- * note in the frontier section and points added to the chart as they arrive. Every plan has a
- * number; replies and progress from an older plan are dropped, and a newer plan aborts it in the worker.
+ * The rule table. With a new record: the rules that apply (the worker's catalog), the planner's plan for the target
+ * as the default rows (its steps checked, in its order), then every other rule unchecked; one measurement places the
+ * unchecked rules by what they save, the larger first, and puts the small ones under "More rules". Then (and on every
+ * change) the worker measures each row after the checked rows above it. Every request has a number; an older reply is
+ * dropped.
  */
 async function runPlan() {
   if (!st.lift?.ok) return;
   const mine = ++planSeq;
-  frontierRunning = false;
-  let first: any;
   try {
-    first = await busy(ask("plan", { target: targetOf(st.target), hints: { ...planHints(), frontier: false } }), "Finding the plan…");
+    if (!st.rules.size) {
+      const c = await busy(ask<{ rules: Rule[] }>("catalog"), "Listing the rules…");
+      if (mine !== planSeq) return;
+      st.rules = new Map(c.rules.map((r) => [r.key, r]));
+    }
+    if (!st.rows || !st.defaultRows.length) {
+      const first = await busy(ask("plan", { target: targetOf(st.target), hints: { frontier: false } }), "Finding the plan…");
+      if (mine !== planSeq) return;
+      const pr = planRows((first.result as PlanResult).plan as any, [...st.rules.values()], st.lift.model!);
+      for (const x of pr.extra) st.rules.set(x.key, x);
+      const used = new Set(pr.rows.map((r) => r.key));
+      const rest: RowState[] = [...st.rules.values()].filter((r) => !used.has(r.key) && !r.key.startsWith("steps:")).map((r) => ({ key: r.key, rung: r.rungs[0]!.key, on: false }));
+      const all = [...pr.rows, ...rest];
+      const t = await busy(ask<TableReply>("table", { rows: all.map((r) => ({ steps: ruleSteps(r, st.rules), on: r.on })) }), "Measuring the rules…");
+      if (mine !== planSeq) return;
+      // the unchecked rules by what they save after the plan, the larger first; small ones and per-series variants under "More rules"
+      const min = Math.max(10, Math.round(t.start / 100));
+      const scored = rest.map((r, k) => ({ r, saved: t.rows[pr.rows.length + k]?.saved ?? 0 })).sort((a, b) => b.saved - a.saved);
+      let omits = 0;
+      for (const x of scored) {
+        const rule = st.rules.get(x.r.key)!;
+        const big = rule.main && x.saved >= min && (!x.r.key.startsWith("omit:") || ++omits <= 3);
+        if (!big) x.r.more = true;
+      }
+      st.defaultRows = [...pr.rows, ...scored.filter((x) => !x.r.more).map((x) => x.r), ...scored.filter((x) => x.r.more).map((x) => x.r)];
+    }
+    await measure(mine);
   } catch (e) {
     if (mine !== planSeq || e instanceof Aborted) return;
-    st.plan = null; st.card = null;
-    document.getElementById("plan-body")!.innerHTML = `<p class="refused" role="alert">The planner stopped: ${esc((e as Error).message)}</p>`;
-    return;
+    st.table = null; st.card = null;
+    document.getElementById("plan-body")!.innerHTML = `<p class="refused" role="alert">The rules could not be measured: ${esc((e as Error).message)}</p>`;
   }
-  if (mine !== planSeq) return; // a newer plan is on its way
-  const r: PlanResult = first.result;
-  st.plan = r;
-  st.planned = st.steps ? r.frontier.length - 1 : plannedIndex(r);
-  st.selected = st.planned;
-  st.card = { model: r.model, card: first.card, bundle: first.bundle };
-  // the frontier is complete when the search ran to the smallest card (target out of reach) or replayed explicit steps
-  const more = !st.steps && r.met;
-  st.frontierNote = more ? { found: r.frontier.length, smallest: r.frontier[r.frontier.length - 1].bytes, done: false } : null;
-  frontierRunning = more;
-  drawAll();
-  if (!more) { restorePoint(); return; }
-  let full: any;
-  try {
-    let last = 0;
-    full = await ask("plan", { target: targetOf(st.target), hints: planHints() }, (pr) => {
-      if (mine !== planSeq || !pr.point || !st.plan) return;
-      if (pr.point.bytes < st.plan.frontier[st.plan.frontier.length - 1].bytes) st.plan.frontier.push(pr.point);
-      st.frontierNote = { found: st.plan.frontier.length, smallest: st.plan.frontier[st.plan.frontier.length - 1].bytes, done: false };
-      if (performance.now() - last > 250) { last = performance.now(); drawFrontier(); }
-    });
-  } catch (e) {
-    if (mine === planSeq) { frontierRunning = false; st.frontierNote = null; drawFrontier(); markSettled(); }
-    return;
-  }
+}
+/** Measure the rows as set, and show them and the card they make. */
+async function measure(mine = ++planSeq) {
+  const rows = rowsNow();
+  const t = await busy(ask<TableReply & { model?: CycleYear; card?: Uint8Array; bundle?: string }>("table", { rows: rows.map((r) => ({ steps: ruleSteps(r, st.rules), on: r.on })) }), "Measuring the rules…");
   if (mine !== planSeq) return;
-  frontierRunning = false;
-  // the complete frontier; the planner's choice is the same point, so the card shown stays
-  const keepSel = st.selected !== st.planned ? st.plan!.frontier[st.selected]?.steps.length : null;
-  st.plan = full.result;
-  st.planned = plannedIndex(full.result);
-  st.selected = keepSel != null ? Math.max(0, full.result.frontier.findIndex((p: Point) => p.steps.length === keepSel)) : st.planned;
-  st.frontierNote = { found: full.result.frontier.length, smallest: full.result.frontier[full.result.frontier.length - 1].bytes, done: true };
-  drawFrontier();
-  markSettled();
-  restorePoint();
+  st.table = { start: t.start, rows: t.rows };
+  st.card = t.model && t.card && t.bundle ? { model: t.model, card: t.card, bundle: t.bundle } : null;
+  drawAll();
 }
-/** The point named in the address (a reload or a shared link), once the frontier that holds it is known. */
-let pendingPoint: number | null = null;
-function restorePoint() {
-  const i = pendingPoint;
-  pendingPoint = null;
-  if (i != null && st.plan && i < st.plan.frontier.length && i !== st.selected) void selectPoint(i);
+let measureTimer: ReturnType<typeof setTimeout> | null = null;
+/** After a change to the table: the person's own order from now on; measured shortly after the last change. */
+function tableChanged(focus?: string) {
+  if (!st.rows) st.rows = st.defaultRows.map((r) => ({ ...r }));
+  pendingFocus = focus ?? null;
+  if (measureTimer) clearTimeout(measureTimer);
+  delete document.body.dataset.settled;
+  measureTimer = setTimeout(() => { measureTimer = null; void measure(); }, 150);
 }
-const plannedIndex = (r: PlanResult) => Math.max(0, r.frontier.findIndex((p) => p.steps.length === r.plan.length && p.bytes === r.card));
-let pointSeq = 0;
-async function selectPoint(i: number) {
-  const r = st.plan;
-  if (!r || i < 0 || i >= r.frontier.length || i === st.selected) return;
-  st.selected = i;
-  const mine = ++pointSeq, plan = planSeq;
-  const d = await busy(ask("point", { steps: r.frontier[i].steps.map(stepOnly) }));
-  if (mine !== pointSeq || plan !== planSeq) return;
-  st.card = { model: d.model, card: d.card, bundle: d.bundle };
-  drawAll(true);
-}
+let pendingFocus: string | null = null;
 
 /* ---------------- the address ---------------- */
 
@@ -513,7 +407,7 @@ function urlState(): FitUrlState {
   return {
     from: st.source.key, target: st.target, pin: st.hints.pin, forbid: st.hints.forbid, order: st.hints.order, maxLossClass: st.hints.maxLossClass,
     preferWindowOverSeries: st.hints.preferWindowOverSeries, allow: [...st.allow], strict: st.strict, guide: st.guide, steps: st.steps,
-    point: st.plan && st.selected !== st.planned ? st.selected : pendingPoint,
+    point: null, rules: st.rows,
   };
 }
 function writeUrl() {
@@ -528,13 +422,13 @@ async function applyState(s: FitUrlState | null) {
   if (s) {
     st.target = s.target;
     st.hints = { pin: s.pin, forbid: s.forbid, order: s.order, maxLossClass: s.maxLossClass as LossClass, preferWindowOverSeries: s.preferWindowOverSeries };
-    st.steps = s.steps; st.allow = new Set(s.allow as AllowGroup[]); st.strict = s.strict; st.guide = s.guide; pendingPoint = s.point;
+    st.steps = s.steps; st.allow = new Set(s.allow as AllowGroup[]); st.strict = s.strict; st.guide = s.guide; st.rows = s.rules;
   }
   const start = document.getElementById("start") as HTMLSelectElement;
   start.value = from;
   document.getElementById("paste-box")!.hidden = from !== "pasted";
   if (from === "pasted") {
-    planSeq++; liftSeq++; void ask("abort"); frontierRunning = false;
+    planSeq++; liftSeq++; void ask("abort");
     st.source = { key: "pasted", label: "the pasted Bundle", text: "" };
     st.lift = null; st.plan = null; st.card = null; st.groupsSeen = new Set(st.allow);
     keepRulesForPaste = true;
@@ -550,21 +444,12 @@ async function applyState(s: FitUrlState | null) {
 /** Set when the address named a pasted Bundle: the next Bundle pasted keeps the address's rules. */
 let keepRulesForPaste = false;
 
-function drawAll(keepChartFocus = false) {
-  const focusIdx = keepChartFocus ? document.activeElement?.getAttribute("data-point") : null;
-  const navFocus = document.activeElement?.id === "pt-prev" || document.activeElement?.id === "pt-next" ? document.activeElement.id : null;
+function drawAll() {
   document.getElementById("target-body")!.innerHTML = targetHtml();
-  const rules = document.getElementById("rules-body")!;
-  const advOpen = (document.getElementById("advanced") as HTMLDetailsElement | null)?.open;
-  rules.innerHTML = rulesHtml();
-  const n = st.hints.pin.length + st.hints.forbid.length + (st.hints.order ? 1 : 0) + (st.hints.maxLossClass < MAX_CLASS ? 1 : 0) + (st.hints.preferWindowOverSeries ? 1 : 0) + (st.steps ? 1 : 0);
-  document.getElementById("rules-summary")!.textContent = n ? `Rules: ${n} set` : "Set rules (none set: the planner's defaults)";
-  if (advOpen) (document.getElementById("advanced") as HTMLDetailsElement).open = true;
   document.getElementById("plan-body")!.innerHTML = planHtml();
   document.getElementById("result-body")!.innerHTML = resultHtml();
-  if (st.plan) bindChart(document.getElementById("frontier-box") ?? document.getElementById("plan-body")!, (i) => void selectPoint(i));
-  if (focusIdx != null) document.querySelector<HTMLElement>(`[data-point="${focusIdx}"]`)?.focus();
-  if (navFocus) { const b = document.getElementById(navFocus) as HTMLButtonElement | null; (b && !b.disabled ? b : document.querySelector<HTMLButtonElement>(".pointnav button:not([disabled])"))?.focus(); }
+  // the focus follows a moved row, and stays on a switch or a rung choice that was used
+  if (pendingFocus) { const el = document.querySelector<HTMLElement>(pendingFocus); (el && !(el as HTMLButtonElement).disabled ? el : el?.closest("tr")?.querySelector<HTMLElement>("button:not([disabled]), input"))?.focus(); pendingFocus = null; }
   writeUrl();
   if (st.card) {
     const form = st.target.form, level = st.target.kind === "qr" ? st.target.level : "L";
@@ -617,25 +502,40 @@ function wire() {
     if (el.id === "strict") { st.strict = el.checked; void runLift(); return; }
     if (el.id === "guide") { st.guide = el.checked; void runLift(); return; }
     if (el.name === "tkind" || el.name === "tform" || el.id === "tver" || el.id === "tlevel" || el.id === "tbytes") { readTarget(); return; }
-    if (el.dataset.pin) { const p = el.dataset.pin; st.hints.pin = el.checked ? [...st.hints.pin, p] : st.hints.pin.filter((x) => x !== p); st.steps = null; schedulePlan(); return; }
-    if (el.dataset.forbidClass) { const c = Number(el.dataset.forbidClass); st.hints.forbid = el.checked ? [...st.hints.forbid, c] : st.hints.forbid.filter((x) => x !== c); st.steps = null; schedulePlan(); return; }
-    if (el.id === "maxclass") { st.hints.maxLossClass = Number((el as unknown as HTMLSelectElement).value) as LossClass; st.steps = null; schedulePlan(); return; }
-    if (el.id === "prefer-window") { st.hints.preferWindowOverSeries = el.checked; st.steps = null; schedulePlan(); return; }
+    // the rule table: a switch, or a rung; a row switched on under "More rules" joins the list, at its end
+    if (el.dataset.on != null) {
+      const i = Number(el.dataset.on);
+      tableChanged();
+      const rows = st.rows!, r = rows[i]!;
+      r.on = el.checked;
+      if (r.on && r.more) { rows.splice(i, 1); delete r.more; const at = rows.findIndex((x) => x.more); rows.splice(at < 0 ? rows.length : at, 0, r); pendingFocus = `[data-on="${at < 0 ? rows.length - 1 : at}"]`; }
+      else pendingFocus = `[data-on="${i}"]`;
+      return;
+    }
+    if (el.dataset.rung != null) { const i = Number(el.dataset.rung); tableChanged(`[data-rung="${i}"]`); st.rows![i]!.rung = (el as unknown as HTMLSelectElement).value; return; }
   });
   app.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest("button");
     if (!b) return;
-    if (b.dataset.preset) { st.target = { kind: "qr", version: Number(b.dataset.preset), level: "L", form: st.target.form }; drawAll(); schedulePlan(); return; }
-    if (b.dataset.forbid) { st.hints.forbid = [...st.hints.forbid, b.dataset.forbid]; st.steps = null; schedulePlan(); return; }
-    if (b.dataset.unforbid) { st.hints.forbid = st.hints.forbid.filter((x) => x !== b.dataset.unforbid); schedulePlan(); return; }
-    if (b.dataset.move) { move(b.closest("li")!.dataset.part!, b.dataset.move === "up" ? -1 : 1); return; }
-    if (b.id === "order-reset") { st.hints.order = null; schedulePlan(); return; }
-    if (b.id === "replan") { st.steps = null; schedulePlan(); return; }
-    if (b.id === "to-planned") { void selectPoint(st.planned); return; }
-    if (b.id === "pt-prev" || b.id === "pt-next") { void selectPoint(st.selected + (b.id === "pt-prev" ? -1 : 1)); return; }
-    if (b.id === "json-apply") { applyJson(); return; }
-    if (b.id === "open-rules") { const d = document.getElementById("rules-box") as HTMLDetailsElement; d.open = true; document.getElementById("rules")!.scrollIntoView({ block: "start" }); d.querySelector<HTMLElement>("summary")?.focus(); return; }
+    if (b.dataset.preset) { st.target = { kind: "qr", version: Number(b.dataset.preset), level: "L", form: st.target.form }; drawAll(); targetChanged(); return; }
+    // moving a row one place up or down among the listed rows; the focus follows it
+    if (b.dataset.up != null || b.dataset.down != null) {
+      const i = Number(b.dataset.up ?? b.dataset.down), dir = b.dataset.up != null ? -1 : 1;
+      tableChanged();
+      const rows = st.rows!, j = i + dir;
+      if (j < 0 || j >= rows.length || rows[j]!.more) return;
+      [rows[i], rows[j]] = [rows[j]!, rows[i]!];
+      pendingFocus = `[data-${dir < 0 ? "up" : "down"}="${j}"]`;
+      return;
+    }
+    if (b.id === "planner-order") { st.rows = null; pendingFocus = "#table-which"; void measure(); return; }
   });
+}
+/** A new target: the planner's order is planned again for it; a person's own order stays and its size line moves. */
+function targetChanged() {
+  if (st.rows) { drawAll(); return; }
+  st.defaultRows = [];
+  schedulePlan();
 }
 function readTarget() {
   const kind = (document.querySelector<HTMLInputElement>("input[name=tkind]:checked")?.value ?? "qr") as "qr" | "bytes";
@@ -644,47 +544,8 @@ function readTarget() {
   const level = (document.getElementById("tlevel") as HTMLSelectElement).value as QrEcLevel;
   const bytes = Math.max(8, Math.min(4000, Number((document.getElementById("tbytes") as HTMLInputElement).value) || 949));
   st.target = kind === "qr" ? { kind, version, level, form } : { kind, bytes, form };
-  schedulePlan();
+  targetChanged();
 }
-/** Move a part one place earlier or later among the parts on this card, keeping every other part where it is in the full order. */
-function move(part: string, dir: -1 | 1) {
-  const order = partsOnCard();
-  const i = order.indexOf(part), j = i + dir;
-  if (i < 0 || j < 0 || j >= order.length) return;
-  // the card's parts, in the new order, are listed first; every part not on the card follows in the default order
-  const before = order.join();
-  [order[i], order[j]] = [order[j], order[i]];
-  const wasDefault = !st.hints.order;
-  st.hints.order = order;
-  if (!wasDefault && partsOnCardDefault().join() === order.join()) st.hints.order = null;
-  void before;
-  st.steps = null;
-  schedulePlan();
-  // keep the focus on the moved part's button once the rules are drawn again
-  pendingFocus = { part, dir };
-}
-let pendingFocus: { part: string; dir: number } | null = null;
-function partsOnCardDefault(): string[] { const keep = st.hints.order; st.hints.order = null; const o = partsOnCard(); st.hints.order = keep; return o; }
-function applyJson() {
-  const out = document.getElementById("json-status")!;
-  try {
-    const j = JSON.parse((document.getElementById("json") as HTMLTextAreaElement).value);
-    const t = j.target ?? {};
-    const form: Form = t.form === "bare" ? "bare" : "viewer";
-    st.target = typeof t.bytes === "number" ? { kind: "bytes", bytes: t.bytes, form } : { kind: "qr", version: Number(t.version ?? 22), level: (t.level ?? "L") as QrEcLevel, form };
-    const h = j.hints ?? {};
-    st.hints = {
-      pin: Array.isArray(h.pin) ? h.pin : [], forbid: Array.isArray(h.forbid) ? h.forbid : [], order: Array.isArray(h.priority) && h.priority.length ? h.priority : null,
-      maxLossClass: typeof h.maxLossClass === "number" ? h.maxLossClass : MAX_CLASS, preferWindowOverSeries: !!h.preferWindowOverSeries,
-    };
-    st.steps = Array.isArray(j.steps) && j.steps.length ? j.steps.map(stepOnly) : null;
-    out.textContent = "Applied.";
-    void runPlan();
-  } catch (e) {
-    out.textContent = `Not applied: ${(e as Error).message}`;
-  }
-}
-
 /* ---------------- boot ---------------- */
 
 async function boot() {
@@ -726,19 +587,4 @@ async function boot() {
     if (s) void applyState(s);
   });
 }
-new MutationObserver(() => {
-  if (!pendingFocus) return;
-  const li = document.querySelector<HTMLElement>(`#order li[data-part="${CSS.escape(pendingFocus.part)}"]`);
-  if (!li) return;
-  const btn = li.querySelector<HTMLButtonElement>(`[data-move="${pendingFocus.dir < 0 ? "up" : "down"}"]`);
-  (btn && !btn.disabled ? btn : li.querySelector<HTMLButtonElement>("[data-move]:not([disabled])"))?.focus();
-  pendingFocus = null;
-}).observe(app, { childList: true, subtree: true });
-let lastWidth = 0;
-addEventListener("resize", () => {
-  const w = document.getElementById("plan-body")?.clientWidth ?? 0;
-  if (!st.plan || Math.abs(w - lastWidth) < 8) return;
-  lastWidth = w;
-  drawFrontier();
-});
 void boot();

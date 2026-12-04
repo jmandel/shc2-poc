@@ -114,15 +114,15 @@ Every card emits a Patient as the first entry, and every fact refers to it. With
 Card sizes include the one-byte codec reference and the 2-byte check. QR versions are for the bare `shc2:/` form; with the site's link in front, a code is about one version larger. DEFLATE is the browser's default level. `bun demo.ts` reproduces the card sizes end to end: encode, draw, scan with `zbarimg`, decode, compare. The site's home page shows the same records with the link in front.
 
 - The codec's constants were tuned on three personas. Three were tuned on and eleven held out. Held-out cards came to 84% of an independent per-category entropy estimate, tuned ones to 91%. One held-out persona is 2% over its estimate.
-- Removing the cycle-phase modelling costs about 7%. Most of a heavy tracker's bytes are day-to-day variation in numeric series, which no model removes. Resolution is the lever: the power tracker with sleep to the hour, a 3-point mood scale and temperature to 0.1 is about 920 bytes.
+- Removing the cycle-phase modelling costs about 7%. Most of a heavy tracker's bytes are day-to-day variation in numeric series, which no model removes.
 - Leaving the built-in vocabulary costs text. The own-vocabulary persona spends about 300 bytes declaring codes and labels.
 - A card is never larger than a plain fixed-width coding of the same model.
 
 ## Fitting an existing Bundle
 
-`codecs/cycle-year/lift/` is a prototype of the other direction. A lifter reads a FHIR Bundle however it is shaped into the model and reports every resource as carried exactly, carried with a named change, or left out with a reason; elements that change meaning (a modifier extension, entered-in-error) are refused unless the caller allows them. A planner then fits the model to a target size with named steps ordered by how much meaning they lose: presentation, precision, scale, whole series, the window. The default is greedy, and a caller can pin series, forbid steps, reorder priorities or supply a plan.
+`codecs/cycle-year/lift/` is a prototype of the other direction. A lifter reads a FHIR Bundle however it is shaped into the model and reports every resource as carried exactly, carried with a named change, or left out with a reason; elements that change meaning (a modifier extension, entered-in-error) are refused unless the caller allows them. A planner then fits the model to a target size by named steps. Leaving things out comes first: times of day, display text, extra entries on a day, whole series, the oldest days. Steps that change a recorded value are offered only where the project owner has approved that kind for that measure; none is approved yet. The default takes the mildest omissions first, and a caller can protect series, forbid steps, reorder priorities or supply a plan.
 
-A card reduced this way carries one flag, emitted as the Bundle tag SUBSETTED. The steps stay with the sender: a receiver learns that values may be coarser than logged and that tracked series may be absent, not which. The `fit/` page on the site runs all of this in the browser. `lift/LIFT.md` has the rules and the judgment calls.
+A card reduced this way carries one flag, emitted as the Bundle tag SUBSETTED. The steps stay with the sender: a receiver learns that things that were recorded may be absent, not which. The `fit/` page on the site runs all of this in the browser. `lift/LIFT.md` has the rules and the judgment calls.
 
 ## How large a QR is practical
 

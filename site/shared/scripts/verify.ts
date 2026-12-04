@@ -113,10 +113,9 @@ await act("span all", click(`input[name=span][value="all"]`), () => (settings.sp
 const toggles = await p.ev<string[]>("[...document.querySelectorAll('input[name=cat]:not(:disabled)')].map(i => i.value)");
 for (const t of toggles) await act(`category ${t} off`, click(`input[name=cat][value="${t}"]`), () => settings.off.push(t as ToggleId));
 for (const t of [...toggles].reverse()) await act(`category ${t} on`, click(`input[name=cat][value="${t}"]`), () => (settings.off = settings.off.filter((x) => x !== t)));
-for (const v of ["15", "30", "60"] as const) await act(`sleep ${v}`, choose("sleep", v), () => (settings.resolution.sleepStep = Number(v) as 15));
-for (const v of ["5", "3"] as const) await act(`mood ${v}`, choose("mood", v), () => (settings.resolution.moodPoints = Number(v) as 5));
-for (const v of ["5", "10"] as const) await act(`temperature ${v}`, choose("temp", v), () => (settings.resolution.bbtStep = Number(v) as 5));
-record["power-tracker, sleep 60, mood 3, temp 0.1"] = (await shown());
+await act("sleep 5", choose("sleep", "5"), () => (settings.resolution!.sleepStep = 5));
+for (const v of ["5", "10"] as const) await act(`temperature ${v}`, choose("temp", v), () => (settings.resolution!.bbtStep = Number(v) as 5));
+record["power-tracker, sleep 5, temp 0.1"] = (await shown());
 await act("bare QR form", click(`input[name=form][value="bare"]`), () => (settings.form = "bare"));
 await act("combination: 6 months, no BBT, no sleep", `${click('input[name=span][value="6m"]')}; ${click('input[name=cat][value="bbt"]')}; ${click('input[name=cat][value="sleep"]')}`, () => { settings.spanDays = span("6m"); settings.off = ["bbt", "sleep"]; });
 record["power-tracker, 6 months, no BBT, no sleep, coarse, bare"] = await shown();

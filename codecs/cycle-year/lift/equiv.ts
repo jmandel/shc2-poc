@@ -33,7 +33,6 @@ export const SPELLING = [
   { id: "S6", reason: "contained-patient", text: "A Patient contained in a fact versus an entry of its own." },
   { id: "S7", reason: "subject-added / patient-added", text: "A fact without a subject when the Bundle has one Patient; no Patient at all versus the identity-free Patient." },
   { id: "S8", reason: "category-added / fixed-display-added", text: "The vital-signs category absent on BBT or a vital-sign code; a fixed display absent." },
-  { id: "S9", reason: "exact-duplicate", text: "The same resource content twice." },
   { id: "S10", reason: "wrapped", text: "A single resource versus a collection Bundle holding only it." },
   { id: "S11", reason: "window-from-facts", text: "No tracking-window Observation versus one whose period is the span of the dated facts." },
   { id: "S12", reason: "state-merged", text: "A state over days (contraception, pregnancy, lactation, or a coded Period) as daily facts or as Periods that overlap or touch, versus their union." },
@@ -65,7 +64,7 @@ const DATE_KEYS = /^(effectiveDateTime|effectiveInstant|performedDateTime|onsetD
 
 interface R { r: Json; key: string; parentKey?: string; fullUrl?: string }
 
-/** The canonical form of a Bundle under CONFORMANT and SPELLING: sorted canonical JSON strings, one per distinct resource, plus the Bundle's own remaining elements. */
+/** The canonical form of a Bundle under CONFORMANT and SPELLING: sorted canonical JSON strings, one per fact (repeats kept) and one per distinct Patient, Device or Medication, plus the Bundle's own remaining elements. */
 export function canonicalBundle(input: Json): { bundle: string; entries: string[] } {
   const bundle = input?.resourceType === "Bundle" ? input : { resourceType: "Bundle", type: "collection", entry: [{ resource: input }] }; // S10
   // S6: hoist contained resources (a contained Patient becomes an entry; other contained resources stay content of their container)
@@ -199,13 +198,20 @@ export function canonicalBundle(input: Json): { bundle: string; entries: string[
     return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deref(x, depth)]));
   };
   let cs: Json[] = kept.map((i) => deref(i.c));
-  // S15: the bleeding fact a flow fact implies
-  const bleedingDays = new Set(cs.filter((c) => c.resourceType === "Observation" && codeKey(c) === BLEEDING).map((c) => c.effectiveDateTime));
-  for (const c of [...cs]) if (c.resourceType === "Observation" && codeKey(c) === FLOW && typeof c.effectiveDateTime === "string" && !bleedingDays.has(c.effectiveDateTime)) {
-    const none = c.valueCodeableConcept?.coding?.[0]?.key === conceptKey(SYS.proposed, "flow-none");
+  // S15: the bleeding fact a flow fact implies. At one day and time the facts are a multiset (MAPPING.md): each
+  // flow-none fact needs a false bleeding fact and each flow level a true one; a flow fact with none left gets its own.
+  const NONE = conceptKey(SYS.proposed, "flow-none");
+  const bleedAt = new Map<string, { f: number; t: number }>();
+  for (const c of cs) if (c.resourceType === "Observation" && codeKey(c) === BLEEDING && typeof c.effectiveDateTime === "string") {
+    const n = bleedAt.get(c.effectiveDateTime) ?? { f: 0, t: 0 }; if (c.valueBoolean === true) n.t++; else if (c.valueBoolean === false) n.f++; bleedAt.set(c.effectiveDateTime, n);
+  }
+  for (const c of [...cs]) if (c.resourceType === "Observation" && codeKey(c) === FLOW && typeof c.effectiveDateTime === "string") {
+    const none = c.valueCodeableConcept?.coding?.[0]?.key === NONE;
+    const n = bleedAt.get(c.effectiveDateTime) ?? { f: 0, t: 0 };
+    bleedAt.set(c.effectiveDateTime, n);
+    if (none ? n.f > 0 : n.t > 0) { if (none) n.f--; else n.t--; continue; }
     const { valueCodeableConcept, code, ...rest } = c;
     cs.push({ ...rest, code: { coding: [{ key: BLEEDING, display: FIXED.get(BLEEDING) }] }, valueBoolean: !none });
-    bleedingDays.add(c.effectiveDateTime);
   }
   // S4: a one-day Period of dates on a per-day fact is that day
   const dateOnly = (s: unknown) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
@@ -243,8 +249,8 @@ export function canonicalBundle(input: Json): { bundle: string; entries: string[
   dates.sort();
   cs = cs.filter((c) => !(c.resourceType === "Observation" && codeKey(c) === WINDOW && dates.length && c.effectivePeriod?.start === dates[0] && c.effectivePeriod?.end === dates[dates.length - 1]
     && Object.keys(c).every((k) => ["resourceType", "status", "code", "subject", "effectivePeriod", "device"].includes(k))));
-  // C1, S9
-  const entries = [...new Set(cs.map(stable))].sort();
+  // C1: a multiset of facts (two identical facts are two); the Patient, Device and Medications once each
+  const entries = [...new Set(cs.filter((c) => !isFact(c)).map(stable)), ...cs.filter(isFact).map(stable)].sort();
   const b: Json = Object.fromEntries(Object.entries(bundle).filter(([k]) => k !== "entry"));
   if (b.meta) { const m = canonMeta(b.meta, "bundle"); if (m) b.meta = m; else delete b.meta; }
   return { bundle: JSON.stringify(sortKeys(b)), entries };
@@ -266,8 +272,9 @@ const ownMetaOnly = (meta: Json, name: string | null) => canonMeta(meta, name) =
 /** Equal modulo CONFORMANT and SPELLING; on a difference, the canonical entries found on one side only. */
 export function equivalentBundles(a: Json, b: Json): { equal: boolean; bundle: [string, string] | null; onlyInA: string[]; onlyInB: string[] } {
   const ca = canonicalBundle(a), cb = canonicalBundle(b);
-  const sb = new Set(cb.entries), sa = new Set(ca.entries);
-  const onlyInA = ca.entries.filter((x) => !sb.has(x)), onlyInB = cb.entries.filter((x) => !sa.has(x));
+  // multiset difference: a fact twice on one side and once on the other is a difference
+  const minus = (x: string[], y: string[]) => { const n = new Map<string, number>(); for (const k of y) n.set(k, (n.get(k) ?? 0) + 1); return x.filter((k) => { const c = n.get(k) ?? 0; if (c) { n.set(k, c - 1); return false; } return true; }); };
+  const onlyInA = minus(ca.entries, cb.entries), onlyInB = minus(cb.entries, ca.entries);
   const bundle: [string, string] | null = ca.bundle === cb.bundle ? null : [ca.bundle, cb.bundle];
   return { equal: !onlyInA.length && !onlyInB.length && !bundle, bundle, onlyInA, onlyInB };
 }

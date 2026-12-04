@@ -129,7 +129,7 @@ describe("boundaries", () => {
     expect(diary).toMatchObject({ resourceType: "Observation", outcome: "excluded", code: { system: APP, code: "diary" }, date: "2026-01-03" });
   });
 
-  test("several entries on one day: each carried with its time; identical ones merge; only true contradictions are left out", () => {
+  test("several entries on one day: each carried with its time; repeats and disagreements are separate entries", () => {
     const pain = [OBS.pain.system, OBS.pain.code] as [string, string];
     const q = (v: number) => ({ valueQuantity: { value: v, unit: "{score}", system: SYS.ucum, code: "{score}" } });
     const timed = lift(B(obs(pain, "2026-01-01T08:00:00+00:00", q(3)), obs(pain, "2026-01-01T20:00:00+00:00", q(7)), obs(BLEED, "2026-01-01", { valueBoolean: true })));
@@ -138,25 +138,31 @@ describe("boundaries", () => {
     const untimed = lift(B(obs(pain, "2026-01-01", q(3)), obs(pain, "2026-01-01", q(7)), obs(BLEED, "2026-01-01", { valueBoolean: true })));
     expect(untimed.model!.pain![0]).toEqual([{ value: 3 }, { value: 7 }]); // the model allows two untimed values of a single-valued series
     const same = lift(B(obs(pain, "2026-01-01", q(3)), obs(pain, "2026-01-01", q(3)), obs(BLEED, "2026-01-01", { valueBoolean: true })));
-    expect(same.model!.pain![0]).toBe(3);
-    expect(same.report.byReason["exact-duplicate"]).toBe(1);
-    expect(same.report.loses).toBe(false);
-    // bleeding: one state per time; an untimed state may not contradict a timed one
+    expect(same.model!.pain![0]).toEqual([{ value: 3 }, { value: 3 }]);
+    expect(lossless(same)).toBe(true);
+    // bleeding: what was recorded, disagreements included
     const two = lift(B(obs(BLEED, "2026-01-01", { valueBoolean: true }), obs(BLEED, "2026-01-01", { valueBoolean: false }), obs(BLEED, "2026-01-02", { valueBoolean: true })));
-    expect(two.model!.bleeding![0]).toBeNull();
-    expect(two.report.byReason["bleeding-conflict"]).toBe(2);
+    expect(two.model!.bleeding![0]).toEqual([{ value: "no-bleeding" }, { value: "bleeding" }]);
+    expect(lossless(two)).toBe(true);
     const against = lift(B(obs(BLEED, "2026-01-01", { valueBoolean: false }), obs(BLEED, "2026-01-01T09:00:00+00:00", { valueBoolean: true }), obs(BLEED, "2026-01-02", { valueBoolean: true })));
-    expect(against.model!.bleeding![0]).toBeNull();
-    expect(against.report.byReason["bleeding-conflict"]).toBe(2);
+    expect(against.model!.bleeding![0]).toEqual([{ value: "no-bleeding" }, { value: "bleeding", time: "09:00+00:00" }]);
+    expect(lossless(against)).toBe(true);
     const during = lift(B(obs(BLEED, "2026-01-01T07:00:00+00:00", { valueBoolean: false }), obs(BLEED, "2026-01-01T15:00:00+00:00", { valueBoolean: true })));
     expect(during.model!.bleeding![0]).toEqual([{ value: "no-bleeding", time: "07:00+00:00" }, { value: "bleeding", time: "15:00+00:00" }]);
   });
 
-  test("bleeding and flow that contradict each other are left out together", () => {
+  test("bleeding and flow at one day and time are a multiset of states; a flow fact with no bleeding fact to pair with implies its own", () => {
     const flow = (c: string) => obs([OBS.flow.system, OBS.flow.code], "2026-01-01", { valueCodeableConcept: { coding: [{ system: SYS.proposed, code: c }] } });
     const r = lift(B(obs(BLEED, "2026-01-01", { valueBoolean: false }), flow("flow-heavy"), obs(BLEED, "2026-01-02", { valueBoolean: true })));
-    expect(r.model!.bleeding![0]).toBeNull();
-    expect(r.report.byReason["bleeding-conflict"]).toBe(2);
+    expect(r.model!.bleeding![0]).toEqual([{ value: "no-bleeding" }, { value: "heavy" }]);
+    expect(r.report.byReason["layer0-added"]).toBe(1);
+    expect(r.report.loses).toBe(false);
+    // two true facts, one level, one flow-none and one false: heavy, bleeding, flow-none
+    const m = lift(B(obs(BLEED, "2026-01-01", { valueBoolean: true }), obs(BLEED, "2026-01-01", { valueBoolean: true }), obs(BLEED, "2026-01-01", { valueBoolean: false }), flow("flow-heavy"), flow("flow-none")));
+    expect(m.model!.bleeding![0]).toEqual([{ value: "flow-none" }, { value: "bleeding" }, { value: "heavy" }]);
+    expect(lossless(m)).toBe(true);
+    // a round trip of the multiset
+    expect(canon(lift(toBundle(m.model!), { strict: true }).model!)).toBe(canon(m.model!));
   });
 
   test("times of day: one entry per fact with its time; Z and zero fractions are spelling; what cannot be held is named", () => {
@@ -306,7 +312,6 @@ describe("reduced is reduced: the lift flags any loss", () => {
     ["an element dropped (Patient.gender)", () => { const b: any = B(bleed("2026-01-01")); b.entry[0].resource.gender = "unknown"; return b; }],
     ["a Bundle-level element (timestamp)", () => ({ ...B(bleed("2026-01-01")), timestamp: "2026-01-02T00:00:00Z" })],
     ["a blocked item left out because its group was allowed", () => { const b: any = B(bleed("2026-01-01")); b.entry.push({ fullUrl: "urn:uuid:e", resource: { ...bleed("2026-01-02"), status: "entered-in-error" } }); return b; }, { allow: ["retracted"] }],
-    ["contradicting bleeding facts at one time (bleeding-conflict)", () => B(bleed("2026-01-01T08:00:00Z"), obs(BLEED, "2026-01-01T08:00:00Z", { valueBoolean: false }), bleed("2026-01-02"))],
     ["the window capped at 400 days", () => B(bleed("2024-01-01"), bleed("2025-06-30"))],
   ];
   for (const [name, make, opts] of cases) test(`flagged: ${name}`, () => {
@@ -593,7 +598,7 @@ describe.skipIf(!R4)("agreement with the closed profiles", () => {
 describe("wave 6 rules", () => {
   const comp = (code: string, v: any) => ({ code: { coding: [{ system: APP, code }] }, ...v });
   const reading = (code: string, date: string, comps: any[]) => obs([APP, code], date, {}, { component: comps });
-  test("a reading is identified by its time: two different untimed readings of one series on one day are both left out", () => {
+  test("readings: repeats and several readings at one time or untimed are separate entries", () => {
     const r = lift(B(
       reading("panel", "2026-01-01", [comp("a", { valueQuantity: q(1, "kg") })]),
       reading("panel", "2026-01-01", [comp("a", { valueQuantity: q(2, "kg") })]),
@@ -601,11 +606,9 @@ describe("wave 6 rules", () => {
       reading("panel", "2026-01-02", [comp("a", { valueQuantity: q(4, "kg") })]),
       reading("panel", "2026-01-02", [comp("a", { valueQuantity: q(4, "kg") })]),
     ));
-    expect(r.ok).toBe(true);
-    expect(r.report.byReason["conflict"]).toBe(2);
-    expect(r.report.byReason["exact-duplicate"]).toBe(1);
+    expect(lossless(r)).toBe(true);
     const c = r.model!.custom!.find((x) => x.code === `${APP}|panel`)!;
-    expect(c.values).toEqual([[{ value: [3], time: "08:00+01:00" }], [4]]);
+    expect(c.values).toEqual([[{ value: [1] }, { value: [2] }, { value: [3], time: "08:00+01:00" }], [{ value: [4] }, { value: [4] }]]);
   });
   test("a component code has one unit on the card: an exact conversion is a spelling change, another unit leaves the component out", () => {
     const r = lift(B(

@@ -252,7 +252,7 @@ for (const n of ["contraception", "pregnancy", "lactation"] as const) {
     "Observation.component.value[x]:valueQuantity": { min: 0, max: "1" },
   };
   const r = customObs(undefined, comp);
-  add({ name: "custom-reading", title: "Custom reading with components", type: "Observation", model: "custom (components)", description: "A reading of a card-declared series, at most one per time of day, with one component per recorded value (blood pressure, an app's multi-part check-in).", rules: r.rules, invariants: [...r.invariants, ...common, "cy-component-codes", "cy-quantity-unit", "cy-decimals"] });
+  add({ name: "custom-reading", title: "Custom reading with components", type: "Observation", model: "custom (components)", description: "A reading of a card-declared series, one per entry, with one component per recorded value (blood pressure, an app's multi-part check-in).", rules: r.rules, invariants: [...r.invariants, ...common, "cy-component-codes", "cy-quantity-unit", "cy-decimals"] });
 }
 add({
   name: "medication", title: "Medication taken or not taken", type: "MedicationStatement", model: "medications",
@@ -309,7 +309,7 @@ add({
     "Bundle.entry.fullUrl": { ...one },
     "Bundle.entry.resource": { ...one },
   },
-  invariants: ["cy-b-fullurl", "cy-b-references", "cy-b-in-window", "cy-b-entries", "cy-b-unique", "cy-b-bleeding-flow", "cy-b-components", "cy-b-bbt", "cy-b-skin", "cy-b-custom-shape", "cy-b-labels", "cy-b-limits"],
+  invariants: ["cy-b-fullurl", "cy-b-references", "cy-b-in-window", "cy-b-bleeding-flow", "cy-b-flow-count", "cy-b-coverage-overlap", "cy-b-interval-merge", "cy-b-components", "cy-b-bbt", "cy-b-skin", "cy-b-custom-shape", "cy-b-labels", "cy-b-limits"],
 });
 
 /**

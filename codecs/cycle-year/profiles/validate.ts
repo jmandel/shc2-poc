@@ -48,7 +48,7 @@ const NEGATIVE: [string, string, (b: Json) => void][] = [
   ["copper-iud", "a time without seconds", (b) => { const r = res(b, OBS.bleeding); r.effectiveDateTime = r.effectiveDateTime.slice(0, 10) + "T08:30+02:00"; }],
   ["copper-iud", "bleeding and its flow fact at different times", (b) => { const f = res(b, OBS.flow); f.effectiveDateTime = f.effectiveDateTime.slice(0, 10) + "T08:30:00+02:00"; }],
   ["copper-iud", "display on a SNOMED CT symptom", (b) => { res(b, OBS.symptom).valueCodeableConcept.coding[0].display = "Looked up"; }],
-  ["copper-iud", "duplicate bleeding fact", (b) => { b.entry.push({ fullUrl: `resource:${b.entry.length}`, resource: structuredClone(res(b, OBS.bleeding)) }); }],
+  ["copper-iud", "(now allowed) a duplicate bleeding fact", (b) => { b.entry.push({ fullUrl: `resource:${b.entry.length}`, resource: structuredClone(res(b, OBS.bleeding)) }); }],
   ["copper-iud", "fact after the window", (b) => { const r = structuredClone(res(b, OBS.bleeding)); r.effectiveDateTime = addDays(res(b, OBS.window).effectivePeriod.end, 1); b.entry.push({ fullUrl: `resource:${b.entry.length}`, resource: r }); }],
   ["copper-iud", "flow without bleeding", (b) => { const f = res(b, OBS.flow); b.entry = b.entry.filter((e: Json) => !(isCode(e.resource, OBS.bleeding) && e.resource.effectiveDateTime === f.effectiveDateTime)); }],
   ["copper-iud", "a Practitioner entry", (b) => { b.entry.push({ fullUrl: `resource:${b.entry.length}`, resource: { resourceType: "Practitioner", name: [{ family: "X" }] } }); }],
@@ -70,6 +70,17 @@ const POSITIVE: [string, string, (b: Json) => void][] = [
     ["copper-iud", "RESTful fullUrls and relative references", (b) => { const m = new Map<string, string>(); b.entry.forEach((e: Json, i: number) => { e.resource.id = `x${i}`; m.set(e.fullUrl, `${e.resource.resourceType}/x${i}`); e.fullUrl = `https://fhir.app.invalid/r4/${e.resource.resourceType}/x${i}`; }); for (const e of b.entry) for (const k of ["subject", "asserter", "device"]) if (e.resource[k]) e.resource[k] = { reference: m.get(e.resource[k].reference) }; }],
   ["copper-iud", "meta.profile naming each resource's own profile", (b) => { b.meta = { ...(b.meta ?? {}), profile: [SD_URL(`${PREFIX}bundle`)] }; for (const e of b.entry) { const u = checkMatch(e.resource); if (u) e.resource.meta = { profile: [u] }; } }],
   ["copper-iud", "the SUBSETTED tag without its display", (b) => { b.meta = { tag: [{ system: "http://terminology.hl7.org/CodeSystem/v3-ObservationValue", code: "SUBSETTED" }] }; }],
+];
+/** Repeats and disagreements the model carries as recorded (wave 8): each must conform. */
+const REPEATS: [string, string, (b: Json) => void][] = [
+  ["vitals-follow-up", "same-time differing bleeding states, taken and not-taken, two untimed readings", (b) => {
+    const rs = b.entry.map((e: Json) => e.resource);
+    const add = (r: Json) => b.entry.push({ fullUrl: `resource:${b.entry.length}`, resource: r });
+    const bl = rs.find((r: Json) => isCode(r, OBS.bleeding)); add({ ...structuredClone(bl), valueBoolean: !bl.valueBoolean });
+    const med = rs.find((r: Json) => r.resourceType === "MedicationStatement"); if (med) add({ ...structuredClone(med), status: med.status === "completed" ? "not-taken" : "completed" });
+    const rd = rs.find((r: Json) => r.component && !r.effectivePeriod); if (rd) { const x = structuredClone(rd); x.effectiveDateTime = x.effectiveDateTime.slice(0, 10); rd.effectiveDateTime = x.effectiveDateTime; x.component[0].valueQuantity.value += 1; add(x); }
+    add(structuredClone(bl)); // an identical repeat
+  }],
 ];
 const NEGATIVE_ADDRESSING: [string, string, (b: Json) => void][] = [
   ["copper-iud", "urn:uuid fullUrls with relative Type/id references (R4: relative references resolve only against a RESTful base)", (b) => urnAll(b, true)],
@@ -97,13 +108,14 @@ async function main() {
     await Bun.write(file, JSON.stringify(b));
     files.push({ file, label, checker: (() => { const r = [...new Set(checkBundle(b, p).map((i) => i.rule))]; return r.length > 1 ? r.filter((x) => x !== "slicing") : r; })() });
   };
-  for (const n of ["near-empty", "copper-iud", "vitals-follow-up", "timestamped", "bp-twice-daily"]) await add(`persona ${n}`, emit(SAMPLES.find((s) => s.name === n)!.model));
+  for (const n of ["timestamped", "bp-twice-daily"]) await add(`persona ${n}`, emit(SAMPLES.find((s) => s.name === n)!.model));
   await add("random at the limits 1", emit((randomModel as any)(1, true)));
   for (const [base, label, f] of NEGATIVE) { const b = emit(SAMPLES.find((s) => s.name === base)!.model); f(b); await add(`negative ${label}`, b); }
   // the profile each decoder entry matches, for the meta.profile case
   { const b = emit(SAMPLES.find((s) => s.name === "copper-iud")!.model); p.trace = { hits: new Map(), matched: new Map() }; checkBundle(b, p); const tr = p.trace; p.trace = undefined;
     const byJson = new Map<string, string>([...tr.matched].map(([r, u]) => [JSON.stringify(r), u])); checkMatch = (r) => byJson.get(JSON.stringify(r)); }
   for (const [base, label, f] of POSITIVE) { const b = emit(SAMPLES.find((s) => s.name === base)!.model); f(b); await add(`positive ${label}`, b); }
+  for (const [base, label, f] of REPEATS) { const b = emit(SAMPLES.find((s) => s.name === base)!.model); f(b); await add(`positive ${label}`, b); }
   for (const [base, label, f] of NEGATIVE_ADDRESSING) { const b = emit(SAMPLES.find((s) => s.name === base)!.model); f(b); await add(`negative ${label}`, b); }
 
   const run = async (profile: string, list: string[]) => {

@@ -5,7 +5,7 @@
  * DEFLATE for comparison, and breaks the card down by category with cy_trace.
  *
  * Settings live in the URL fragment, so a configuration can be linked:
- *   #p=<persona>&span=<3m|all>&off=bbt,sleep&sleep=30&mood=5&temp=5&skin=5&vol=5&qr=bare
+ *   #p=<persona>&span=<3m|all>&off=bbt,sleep&sleep=5&temp=5&skin=5&times=5&qr=bare
  */
 import { validate, type CycleYear } from "../../codecs/cycle-year/model.ts";
 import { stringify, toBundle } from "../../codecs/cycle-year/to-bundle.ts";
@@ -28,7 +28,7 @@ const app = document.getElementById("app")!;
 const utf8 = new TextEncoder();
 
 interface State { persona: string; span: string; off: Set<ToggleId>; res: Resolution; form: QrForm; times: TimesSetting; oneEntry: boolean }
-const TIMES_OPTIONS: [TimesSetting, string][] = [["keep", "as recorded"], [5, "rounded to 5 minutes"], [15, "rounded to 15 minutes"], [60, "rounded to the hour"], ["drop", "dropped (each entry keeps its day)"]];
+const TIMES_OPTIONS: [TimesSetting, string][] = [["keep", "as recorded"], [1, "to the minute"], [5, "to the nearest 5 minutes"], ["drop", "dropped (each entry keeps its day)"]];
 const DEFAULT_PERSONA = "power-tracker";
 
 function readHash(): State {
@@ -41,8 +41,8 @@ function readHash(): State {
     span: q.get("span") ?? "all",
     off: new Set((q.get("off") ?? "").split(",").filter((x) => ids.has(x)) as ToggleId[]),
     res: {
-      sleepStep: pick(q.get("sleep"), [1, 15, 30, 60] as const, 1), moodPoints: pick(q.get("mood"), [7, 5, 3] as const, 7), bbtStep: pick(q.get("temp"), [1, 5, 10] as const, 1),
-      skinTempStep: pick(q.get("skin"), [1, 5, 10] as const, 1), volumeStep: pick(q.get("vol"), [1, 5, 10] as const, 1),
+      sleepStep: pick(q.get("sleep"), [1, 5] as const, 1), bbtStep: pick(q.get("temp"), [1, 5, 10] as const, 1),
+      skinTempStep: pick(q.get("skin"), [1, 5, 10] as const, 1),
     },
     form: q.get("qr") === "bare" ? "bare" : "viewer",
     times: (TIMES_OPTIONS.map(([v]) => v).find((v) => String(v) === q.get("times")) ?? "keep") as TimesSetting,
@@ -54,10 +54,8 @@ function writeHash(s: State) {
   if (s.span !== "all") q.set("span", s.span);
   if (s.off.size) q.set("off", [...s.off].join(","));
   if (s.res.sleepStep !== 1) q.set("sleep", String(s.res.sleepStep));
-  if (s.res.moodPoints !== 7) q.set("mood", String(s.res.moodPoints));
   if (s.res.bbtStep !== 1) q.set("temp", String(s.res.bbtStep));
   if (s.res.skinTempStep !== 1) q.set("skin", String(s.res.skinTempStep));
-  if (s.res.volumeStep !== 1) q.set("vol", String(s.res.volumeStep));
   if (s.form === "bare") q.set("qr", "bare");
   if (s.times !== "keep") q.set("times", String(s.times));
   if (s.oneEntry) q.set("one", "1");
@@ -129,16 +127,14 @@ function controls(): string {
     `<label class="row"${enabled ? "" : " hidden"}><span>${label}</span> <select id="${id}">${opts.map(([v, l]) => `<option value="${v}"${v === cur ? " selected" : ""}>${l}</option>`).join("")}</select></label>`;
   const unit = base.bbt?.unit === "[degF]" ? "°F" : "°C";
   const skinUnit = base.skinTemp?.unit === "[degF]" ? "°F" : "°C";
-  const res = sel("sleep", "Sleep", hasData(base, "sleep"), [[1, "as recorded"], [15, "15 minutes"], [30, "30 minutes"], [60, "60 minutes"]], state.res.sleepStep)
-    + sel("mood", "Mood", hasData(base, "mood"), [[7, "7-point"], [5, "5-point"], [3, "3-point"]], state.res.moodPoints)
+  const res = sel("sleep", "Sleep", hasData(base, "sleep"), [[1, "as recorded"], [5, "5 minutes"]], state.res.sleepStep)
     + sel("temp", "Temperature grid", hasData(base, "bbt"), [[1, `0.01 ${unit}`], [5, `0.05 ${unit}`], [10, `0.1 ${unit}`]], state.res.bbtStep)
-    + sel("skin", "Skin temperature grid", hasData(base, "skinTemp"), [[1, `0.01 ${skinUnit}`], [5, `0.05 ${skinUnit}`], [10, `0.1 ${skinUnit}`]], state.res.skinTempStep)
-    + sel("vol", "Volume grid", hasData(base, "volume"), [[1, "1 mL"], [5, "5 mL"], [10, "10 mL"]], state.res.volumeStep);
+    + sel("skin", "Skin temperature grid", hasData(base, "skinTemp"), [[1, `0.01 ${skinUnit}`], [5, `0.05 ${skinUnit}`], [10, `0.1 ${skinUnit}`]], state.res.skinTempStep);
   const form = (["viewer", "bare"] as const).map((f) => `<label class="opt"><input type="radio" name="form" value="${f}"${f === state.form ? " checked" : ""}> <span>${f === "viewer" ? `Viewer link in front: <code>${esc(prefixFor("viewer"))}</code>…` : `Bare: <code>${SCHEME}</code>…`}</span></label>`).join("");
   return `<h2>Change the data</h2>${persona}
 <fieldset><legend>Time span, ending on the window's last day</legend><div class="opts">${sp}</div></fieldset>
 <fieldset><legend>Categories</legend><div class="opts cols">${cats}</div></fieldset>
-<fieldset><legend>Resolution</legend>${res}${(["sleep", "mood", "bbt", "skinTemp", "volume"] as const).some((k) => hasData(base, k)) ? "" : '<p class="note">This record has no sleep, mood, temperature or measured volume.</p>'}</fieldset>
+<fieldset><legend>Resolution</legend>${res}${(["sleep", "bbt", "skinTemp"] as const).some((k) => hasData(base, k)) ? "" : '<p class="note">This record has no sleep or temperature.</p>'}</fieldset>
 ${timesControls()}
 <fieldset><legend>QR text</legend><div class="opts">${form}</div></fieldset>
 <p><button type="button" id="reset">Back to the unedited ${TERMS.sample}</button></p>`;
@@ -257,7 +253,7 @@ ${fhirJsonActions("fhir-json", entries, bundleBytes.length)}
   bindFhirJson(document.getElementById("fhir")!, "fhir-json", decoded, file);
 }
 
-const editedNow = () => !(state.span === "all" && state.off.size === 0 && state.times === "keep" && !state.oneEntry && state.res.sleepStep === 1 && state.res.moodPoints === 7 && state.res.bbtStep === 1 && state.res.skinTempStep === 1 && state.res.volumeStep === 1);
+const editedNow = () => !(state.span === "all" && state.off.size === 0 && state.times === "keep" && !state.oneEntry && state.res.sleepStep === 1 && state.res.bbtStep === 1 && state.res.skinTempStep === 1);
 
 
 function renderBreakdown(t: Trace, input: Uint8Array) {
@@ -334,8 +330,7 @@ function readControls() {
   state.off = new Set([...form.querySelectorAll<HTMLInputElement>('input[name="cat"]:not(:disabled)')].filter((i) => !i.checked).map((i) => i.value as ToggleId));
   const v = (id: string) => Number((document.getElementById(id) as HTMLSelectElement).value);
   state.res = {
-    sleepStep: v("sleep") as Resolution["sleepStep"], moodPoints: v("mood") as Resolution["moodPoints"], bbtStep: v("temp") as Resolution["bbtStep"],
-    skinTempStep: v("skin") as Resolution["skinTempStep"], volumeStep: v("vol") as Resolution["volumeStep"],
+    sleepStep: v("sleep") as Resolution["sleepStep"], bbtStep: v("temp") as Resolution["bbtStep"], skinTempStep: v("skin") as Resolution["skinTempStep"],
   };
   const tv = (document.getElementById("times") as HTMLSelectElement | null)?.value;
   state.times = (TIMES_OPTIONS.map(([x]) => x).find((x) => String(x) === tv) ?? "keep") as TimesSetting;

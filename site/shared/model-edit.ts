@@ -1,12 +1,10 @@
-// Pure model edits for the squeeze lab: take a time span from the end of the window, switch
-// categories off, change the resolution of sleep, mood, temperatures and measured volume, round or
-// drop times of day, and keep one entry a day. No DOM; tested in shared.test.ts. Every day is read
-// with dayEntries() (plain or entries form alike) and the result always goes through the model's own
-// normalize(), which writes a day back in the plain form when one untimed entry remains.
+// Pure model edits for the squeeze lab: take a time span from the end of the window, switch categories off,
+// round temperatures and sleep to an approved grid, round or drop times of day, and keep one entry a day. No DOM; tested in shared.test.ts. Every day is read with dayEntries() (plain or entries form alike) and the result always goes
+// through the model's own normalize().
 
-import { addDays, dayDiff, dayEntries, MOOD, normalize, PER_DAY_SERIES, perDaySeries, timeSecs, type CycleYear, type DayEntry } from "../../codecs/cycle-year/model.ts";
+import { addDays, dayDiff, dayEntries, normalize, PER_DAY_SERIES, perDaySeries, timeSecs, type CycleYear, type DayEntry } from "../../codecs/cycle-year/model.ts";
 import { BLEEDING } from "../../codecs/cycle-year/vocab.ts";
-import { MOOD_MAP } from "../../codecs/cycle-year/coarsen.ts";
+import { roundTime } from "../../codecs/cycle-year/lift/steps.ts";
 import { TERMS } from "./terms.ts";
 
 /** Categories a reader can switch off, in the order the lab lists them. */
@@ -150,43 +148,29 @@ export function pruneTimes(m: CycleYear): CycleYear {
 }
 
 
+/** The roundings the owner has approved (lift's approval table): temperatures to 0.05 or 0.1, sleep to 5 minutes. */
 export interface Resolution {
   /** Sleep step in minutes; 1 keeps the values as recorded. */
-  sleepStep: 1 | 15 | 30 | 60;
-  moodPoints: 7 | 5 | 3;
+  sleepStep: 1 | 5;
   /** Basal temperature grid in hundredths of a degree. */
   bbtStep: 1 | 5 | 10;
   /** Wearable skin temperature grid in hundredths of a degree. */
   skinTempStep: 1 | 5 | 10;
-  /** Measured volume grid in mL. */
-  volumeStep: 1 | 5 | 10;
 }
-export const FULL_RESOLUTION: Resolution = { sleepStep: 1, moodPoints: 7, bbtStep: 1, skinTempStep: 1, volumeStep: 1 };
+export const FULL_RESOLUTION: Resolution = { sleepStep: 1, bbtStep: 1, skinTempStep: 1 };
 
 /* ---- per-day entries ---- */
 
 /** The heaviness of a bleeding value (BLEEDING is in rising order: no bleeding, flow none, bleeding of unknown amount, spotting … heavy). */
 const heaviness = (v: unknown) => (BLEEDING as readonly unknown[]).indexOf(v);
-const bleeds = (v: unknown) => v !== "no-bleeding" && v !== "flow-none";
-const key = (e: DayEntry) => `${JSON.stringify(e.value)}@${e.time}`;
 
 /**
- * One day's entries made valid again after an edit: identical entries once; a reading with components, one per
- * time and one untimed; for bleeding, one state per time
- * (the heaviest), at most one entry without a time (the heaviest), and timed entries that agree with it.
+ * One day's entries after an edit. Every entry is a fact of its own (MODEL.md §8: repeats are never merged, and
+ * entries may disagree), so nothing is merged or chosen here; only a reading left with no component recorded is
+ * no entry at all.
  */
-function tidy(name: string, es: DayEntry[], reading = false): DayEntry[] {
-  const seen = new Set<string>();
-  let out = es.filter((e) => (seen.has(key(e)) ? false : (seen.add(key(e)), true)));
-  // a reading with components is identified by its time: one per time, and one without a time (the last given)
-  if (reading) { const at = new Map<string | null, DayEntry>(); for (const e of out) at.set(e.time, e); return [...at.values()]; }
-  if (name !== "bleeding") return out;
-  const best = new Map<string | null, DayEntry>();
-  for (const e of out) { const b = best.get(e.time); if (!b || heaviness(e.value) > heaviness(b.value)) best.set(e.time, e); }
-  out = [...best.values()];
-  const untimed = best.get(null);
-  if (untimed) out = out.filter((e) => e.time == null || bleeds(e.value) === bleeds(untimed.value));
-  return out;
+function tidy(es: DayEntry[], reading = false): DayEntry[] {
+  return reading ? es.filter((e) => Array.isArray(e.value) && e.value.some((v) => v != null)) : es;
 }
 
 /** Rewrites every per-day series day by day (built-ins and custom series); `f` gets and returns the day's entries. */
@@ -195,7 +179,7 @@ function eachDay(m: CycleYear, f: (name: string, set: boolean, es: DayEntry[]) =
     const slots = s.slots.map((slot) => {
       const es = dayEntries(slot, s.set);
       if (!es.length) return slot;
-      const next = tidy(s.name, f(s.name, s.set, es), m.custom.some((c) => c.code === s.name && c.shape === "components"));
+      const next = tidy(f(s.name, s.set, es), m.custom.some((c) => c.code === s.name && c.shape === "components"));
       return next.length ? next.map((e) => (e.time == null ? { value: e.value } : { value: e.value, time: e.time })) : s.set ? [] : null;
     });
     if (s.name === "bbt" || s.name === "skinTemp") { const x = (m as any)[s.name]; if (x) x.values = slots; }
@@ -208,23 +192,15 @@ function mapValues(m: CycleYear, series: string, f: (v: any) => any): void {
   eachDay(m, (name, _set, es) => (name === series ? es.map((e) => ({ ...e, value: f(e.value) })) : es));
 }
 
-/** Times of day on the card: as recorded, rounded to 5, 15 or 60 minutes (seconds dropped), or dropped. */
-export type TimesSetting = "keep" | 5 | 15 | 60 | "drop";
-/** A time rounded to `step` minutes, ties upward, never past 23:59 (a time that would round to midnight is rounded down). */
-export function roundTime(t: string, step: number): string {
-  const mins = Math.floor(timeSecs(t) / 60 + (timeSecs(t) % 60 >= 30 ? 1 : 0));
-  let r = Math.floor(mins / step + 0.5) * step;
-  if (r >= 1440) r = Math.floor((1439) / step) * step;
-  return `${String(Math.floor(r / 60)).padStart(2, "0")}:${String(r % 60).padStart(2, "0")}${t.slice(-6)}`;
-}
+/** Times of day on the card: as recorded, to the minute (seconds dropped), to the nearest 5 minutes, or left out (each entry keeps its day). */
+export type TimesSetting = "keep" | 1 | 5 | "drop";
 export function applyTimes(model: CycleYear, setting: TimesSetting): CycleYear {
   if (setting === "keep") return model;
   const m = structuredClone(model);
-  const f = (t: string | null | undefined) => (t == null ? null : setting === "drop" ? null : roundTime(t, setting));
+  // rounded as the planner rounds (lift's roundTime), always from the recorded time
+  const f = (t: string | null | undefined) => (t == null || setting === "drop" ? null : roundTime(t, setting));
   eachDay(m, (_n, _s, es) => es.map((e) => ({ ...e, time: f(e.time) })));
   m.answers = m.answers.map((a) => { const t = f(a.time); const { time: _t, ...rest } = a; return t == null ? rest : { ...rest, time: t }; }) as typeof m.answers;
-  // two answers to one question on one day are told apart by their times: without them, the latest stays
-  if (setting === "drop") { const by = new Map<string, number>(); m.answers.forEach((a, i) => by.set(`${a.question}@${a.day}`, i)); m.answers = m.answers.filter((a, i) => by.get(`${a.question}@${a.day}`) === i); }
   m.procedures = m.procedures.map((p) => { const t = f(p.time); const { time: _t, ...rest } = p; return t == null ? rest : { ...rest, time: t }; }) as typeof m.procedures;
   return normalize(m);
 }
@@ -261,22 +237,21 @@ export function hasTimes(m: CycleYear): boolean {
     || m.answers.some((a) => a.time != null) || m.procedures.some((p) => p.time != null);
 }
 
-/** Changes the resolution of sleep, mood, basal and skin temperature and measured volume, entry by entry (as coarsen.ts does for plain days). */
+/** Rounds sleep, basal and skin temperature to an approved grid, entry by entry. */
 export function applyResolution(model: CycleYear, r: Resolution): CycleYear {
   const m = normalize(model);
   const round = (v: number, step: number) => Math.floor(v / step + 0.5) * step;
   const num = (step: number, max = Infinity) => (v: any) => (typeof v === "number" ? Math.min(max, round(v, step)) : v);
   if (r.sleepStep !== 1) mapValues(m, "sleep", num(r.sleepStep, 1440));
-  if (r.moodPoints !== 7) { const map = MOOD_MAP[r.moodPoints]; mapValues(m, "mood", (v) => { const i = (MOOD as readonly string[]).indexOf(v); return i < 0 ? v : MOOD[map[i] - 1]; }); }
   if (r.bbtStep !== 1) mapValues(m, "bbt", num(r.bbtStep));
   if (r.skinTempStep !== 1) mapValues(m, "skinTemp", num(r.skinTempStep));
-  if (r.volumeStep !== 1) mapValues(m, "volume", num(r.volumeStep, 500));
   return normalize(m);
 }
 
 export interface LabSettings {
-  spanDays: number; off: ToggleId[]; resolution: Resolution;
-  /** Times of day: as recorded (default), rounded, or dropped. */
+  spanDays: number; off: ToggleId[];
+  resolution?: Resolution;
+  /** Times of day: as recorded (default), or left out. */
   times?: TimesSetting;
   /** Keep one entry a day for every series. */
   oneEntry?: boolean;
@@ -286,7 +261,7 @@ export interface LabSettings {
 export function editModel(m: CycleYear, s: LabSettings): CycleYear {
   let w = applyTimes(m, s.times ?? "keep");
   if (s.oneEntry) w = oneEntryADay(w);
-  const sliced = lastDays(applyResolution(w, s.resolution), s.spanDays);
+  const sliced = lastDays(s.resolution ? applyResolution(w, s.resolution) : w, s.spanDays);
   const work = structuredClone(sliced);
   for (const id of s.off) clear(work, id);
   return normalize(pruneTimes(work));

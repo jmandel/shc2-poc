@@ -342,14 +342,15 @@ export function analyse(vm: ViewModel): Analysis {
     const [a, b] = firstLast(ds);
     const es = ds.map((d) => (d.entries[ENTRY_KEY[id] ?? id] ?? []).filter((e) => id !== "flow" || (e.value as any)?.flow != null));
     // a set series' items untimed on one day are one entry each but not "several entries" of one thing
-    const multi = es.filter((x) => x.length > 1 && (!(id === "symptoms" || id === "meds") || x.some((e) => e.time))).length;
+    // a set series' distinct untimed items are one day's set; its repeats and timed items are several entries
+    const multi = es.filter((x) => x.length > 1 && (!(id === "symptoms" || id === "meds") || x.some((e) => e.time) || new Set(x.map((e) => e.text)).size < x.length)).length;
     const entries = es.reduce((n, x) => n + Math.max(1, x.length), 0);
     const timed = es.reduce((n, x) => n + x.filter((e) => e.time).length, 0);
-    // untimed items of a set series are the day's set, counted as days
-    tracking.push({ label, days: ds.length, first: a, last: b, note: note(ds), entries: (id === "symptoms" || id === "meds") && !timed ? ds.length : entries, multiDays: multi, timed });
+    // every entry counts, a repeat as often as it was recorded
+    tracking.push({ label, days: ds.length, first: a, last: b, note: note(ds), entries, multiDays: multi, timed });
   };
   const n = (ds: DayRec[], f: (d: DayRec) => boolean) => ds.filter(f).length;
-  track("bleeding", "Bleeding (yes/no)", (d) => d.bleeding != null, (ds) => `${n(ds, (d) => d.bleeding === true)} bleeding, ${n(ds, (d) => d.bleeding === false)} explicit no bleeding`);
+  track("bleeding", "Bleeding (yes/no)", (d) => d.bleeding != null, (ds) => `${n(ds, (d) => d.bleeding === true)} bleeding, ${n(ds, (d) => d.bleeding === false)} explicit no bleeding${n(ds, (d) => d.bleedDisagree) ? `, ${plural(n(ds, (d) => d.bleedDisagree), "day")} whose entries disagree (counted as bleeding)` : ""}`);
   track("flow", "Flow amount", (d) => d.flow != null, (ds) => `${n(ds, (d) => d.flow === 0)} explicit "no flow"`);
   track("pain", "Pain score 0–10", (d) => d.pain != null, (ds) => `${n(ds, (d) => d.pain === 0)} explicit 0`);
   track("symptoms", "Symptoms", (d) => d.symptoms.length > 0, (ds) => `${new Set(ds.flatMap((d) => d.symptoms)).size} different`);

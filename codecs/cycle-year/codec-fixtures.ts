@@ -10,7 +10,7 @@
 import {
   BLEEDING, BUILTIN_CONDITIONS, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, COVERAGE_SERIES, COVERAGE_STATUS, ENERGY, INTERVAL_KIND, LIMITS, MAX_DAYS,
   MED_STATUS, MOOD, MUCUS, OVULATION_TEST, PILL_LOG, PROCEDURE, QUESTIONS, QUESTION_NAMES, SEX, TEST_RESULT, addDays, answerNames, emptyModel,
-  isCodedQuestion, normalize, canonTime, dayEntries, perDaySeries, type CycleYear,
+  isCodedQuestion, normalize, dayEntries, perDaySeries, type CycleYear,
 } from "./model.ts";
 import { rng } from "./sample.ts";
 
@@ -79,13 +79,13 @@ function randomModel(seed: number, atLimits = false): CycleYear {
     const y = r.int(1950, +start.slice(0, 4) - 1);
     const date = r.chance(0.5) ? addDays(start, r.int(0, days - 1)) : r.pick([`${y}`, `${y}-0${r.int(1, 9)}`, `${y}-1${r.int(0, 2)}-1${r.int(0, 9)}`]);
     const p = r.chance(0.6) ? { kind: r.pick(PROCEDURE), date } : { code: r.pick(["176837007", appConcept(3000 + k)]), date };
-    if (!m.procedures.some((x) => JSON.stringify(x) === JSON.stringify(p))) m.procedures.push(p as any);
+    m.procedures.push(p as any); // the same procedure twice is two procedures
   }
   // source, conditions, coverage, answers, volume, wearable temperature
   if (atLimits || r.chance(0.3)) m.source = { name: atLimits ? ("App " + weird).padEnd(64, "x") : "App", ...(atLimits || r.chance(0.5) ? { version: atLimits ? "v".repeat(32) : "1.0" } : {}) };
-  const conds = new Set<string>();
-  for (let k = atLimits ? 18 : r.int(0, 4); k > 0; k--) conds.add(r.chance(0.7) ? r.pick(BUILTIN_CONDITIONS).id : r.pick([...ESC_SCT, appConcept(4000 + k)]));
-  m.conditions = [...conds].map((code) => ({ code, ...(r.chance(0.6) ? { status: r.pick(["active", "resolved"] as const) } : {}), ...(r.chance(0.5) ? { onset: r.pick(["1999", "1990-04", "1985-12-31"]) } : {}) }));
+  const conds: string[] = []; // a condition may be stated more than once, even differently
+  for (let k = atLimits ? 18 : r.int(0, 4); k > 0; k--) conds.push(r.chance(0.7) ? r.pick(BUILTIN_CONDITIONS).id : r.pick([...ESC_SCT, appConcept(4000 + k)]));
+  m.conditions = conds.map((code) => ({ code, ...(r.chance(0.6) ? { status: r.pick(["active", "resolved"] as const) } : {}), ...(r.chance(0.5) ? { onset: r.pick(["1999", "1990-04", "1985-12-31"]) } : {}) }));
   for (let k = atLimits ? 30 : r.int(0, 4); k > 0; k--) {
     const series = r.chance(0.8) ? r.pick(COVERAGE_SERIES) : r.pick([...m.custom.map((c) => c.code), appConcept(5000)]);
     const a = r.int(0, days - 1), b = r.int(a, days - 1);
@@ -93,7 +93,8 @@ function randomModel(seed: number, atLimits = false): CycleYear {
   }
   for (let k = atLimits ? 30 : r.int(0, 3); k > 0; k--) {
     const question = r.pick(QUESTION_NAMES), day = r.int(0, days - 1);
-    if (m.answers.some((x) => x.question === question && x.day === day)) continue;
+    // a question may be answered more than once on a day, even differently (at the limits, once: the cards are near full)
+    if (atLimits && m.answers.some((x) => x.question === question && x.day === day)) continue;
     const range = (QUESTIONS[question] as any).range;
     const value = isCodedQuestion(question) ? (r.chance(0.85) ? r.pick(answerNames(question)) : appConcept(6000 + k)) : r.int(range[0], range[1]);
     m.answers.push({ question, day, value });
@@ -165,13 +166,17 @@ function addTimes(m: CycleYear, seed: number, atLimits: boolean) {
       const es = dayEntries(slot, sr.set).filter((e) => !(Array.isArray(e.value) && !sr.set && e.value.every((v: unknown) => v == null))); // a reading records something
       if (!es.length || (atLimits && d > 0)) return; // at limits: the first day of each series (the cards are already near full)
       const out: { value: any; time: string | null }[] = es.map((e, i) => ({ value: e.value, time: (atLimits ? i < 1 : r.chance(fill)) ? time(d) : null }));
-      // a repeat of one of the day's entries at another time (never two identical entries)
+      // a repeat of one of the day's entries: at another time, at the same time, or untimed (identical
+      // entries are separate facts); sometimes another day's value, so entries at one time disagree
+      let extra = false;
       if (r.chance(repeat)) {
-        const e = r.pick(out), t = time(d);
-        // a reading is identified by its time alone
-        if (!out.some((x) => x.time != null && canonTime(x.time) === canonTime(t) && (JSON.stringify(x.value) === JSON.stringify(e.value) || (!sr.set && Array.isArray(e.value))))) out.push({ value: e.value, time: t });
+        const e = r.pick(out), k = r.int(0, 3);
+        const other = sr.slots.flatMap((s) => dayEntries(s, sr.set)).map((x) => x.value).filter((v) => !(Array.isArray(v) && !sr.set && v.every((c: unknown) => c == null)));
+        const value = k === 3 && other.length ? r.pick(other) : e.value;
+        out.push({ value, time: k === 0 ? time(d) : k === 1 ? e.time : k === 2 ? null : r.chance(0.5) ? e.time : null });
+        extra = true;
       }
-      if (out.every((x) => x.time == null)) return;
+      if (!extra && out.every((x) => x.time == null)) return;
       sr.slots[d] = out.map((x) => (x.time == null ? { value: x.value } : { value: x.value, time: x.time }));
     });
   }
@@ -196,7 +201,6 @@ export function badCases(): { base: () => CycleYear; bad: [string, (m: any) => v
     ["pain 2.5", (m) => { m.pain[1] = 2.5; }, "pain[1]", /integer/],
     ["bad SCTID check digit", (m) => { m.symptoms[2] = ["431416002"]; }, "symptoms[2][0]", /Verhoeff.*2026-01-03/],
     ["description id, not a concept", (m) => { m.symptoms[2] = ["2154741012"]; }, "symptoms[2][0]", /partition/],
-    ["duplicate symptom", (m) => { m.symptoms[2] = ["25064002", "http://snomed.info/sct|25064002"]; }, "symptoms[2][1]", /duplicate/],
     ["concept without system", (m) => { m.symptoms[2] = ["headache"]; }, "symptoms[2][0]", /neither a SNOMED CT id nor/],
     ["relative system", (m) => { m.symptoms[2] = ["codes|x"]; }, "symptoms[2][0]", /absolute URI/],
     ["code too long", (m) => { m.symptoms[2] = ["urn:x|" + "a".repeat(LIMITS.codeMaxChars + 1)]; }, "symptoms[2][0]", /limit 128/],
@@ -210,14 +214,7 @@ export function badCases(): { base: () => CycleYear; bad: [string, (m: any) => v
     ["an entry's value out of range", (m) => { m.pain[1] = [{ value: 11, time: "07:00+00:00" }]; }, "pain[1][0].value", /0\.\.10/],
     ["an entry without a value", (m) => { m.pain[1] = [{ value: 3 }, { time: "07:00+00:00" }]; }, "pain[1][1]", /must be an entry/],
     ["an entry with another field", (m) => { m.pain[1] = [{ value: 3, note: "x" }]; }, "pain[1][0].note", /unknown field/],
-    ["two identical timed entries", (m) => { m.pain[1] = [{ value: 3, time: "07:00-05:00" }, { value: 3, time: "07:00-05:00" }]; }, "pain[1]", /identical/],
-    ["the same symptom twice without a time", (m) => { m.symptoms[1] = [{ value: "25064002", time: "09:00-05:00" }, { value: "25064002" }, { value: "http://snomed.info/sct|25064002" }]; }, "symptoms[1]", /identical/],
-    ["the same medication twice at one time", (m) => { m.medications[1] = [{ value: { code: "38268001", status: "taken" }, time: "09:00-05:00" }, { value: { code: "38268001", status: "not-taken" }, time: "09:00-05:00" }]; }, "medications[1]", /identical/],
-    ["two bleeding entries without a time", (m) => { m.bleeding[1] = [{ value: "light" }, { value: "heavy" }]; }, "bleeding[1][1]", /without a time/],
-    ["two bleeding entries at one time", (m) => { m.bleeding[1] = [{ value: "light", time: "09:00-05:00" }, { value: "heavy", time: "09:00-05:00" }]; }, "bleeding[1][1]", /same time/],
-    ["a timed bleeding entry contradicting the untimed one", (m) => { m.bleeding[1] = [{ value: "no-bleeding" }, { value: "light", time: "20:00-05:00" }]; }, "bleeding[1][1]", /contradicts/],
     ["one component code with two units on the card", (m) => { m.custom = [{ code: "urn:x|r", shape: "components", components: [{ code: "urn:x|a", shape: "quantity", unit: "mg", scale: 0 }], values: [[1]] }, { code: "urn:x|s", shape: "components", components: [{ code: "urn:x|a", shape: "quantity", unit: "g", scale: 0 }], values: [[1]] }]; }, "custom[1].components[0]", /one shape and unit/],
-    ["two readings without a time", (m) => { m.custom = [{ code: "urn:x|r", shape: "components", components: [{ code: "urn:x|a", shape: "quantity", unit: "mg", scale: 0 }], values: [[{ value: [1] }, { value: [2] }]] }]; }, "custom[0].values[0]", /identified by its time/],
     ["a reading entry with no component", (m) => { m.custom = [{ code: "urn:x|r", shape: "components", components: [{ code: "urn:x|a", shape: "boolean" }], values: [[{ value: [null], time: "07:00+00:00" }]] }]; }, "custom[0].values[0][0].value", /records no component/],
     ["procedure time before the window", (m) => { m.procedures = [{ kind: "hysterectomy", date: "2019-05-01", time: "07:00+00:00" }]; }, "procedures[0].time", /inside the window/],
     ["answer time malformed", (m) => { m.answers = [{ question: "periods-per-year", day: 0, value: 12, time: "7:00+00:00" }]; }, "answers[0].time", /not a time of day/],
@@ -228,7 +225,6 @@ export function badCases(): { base: () => CycleYear; bad: [string, (m: any) => v
     ["series too long", (m) => { m.pain = Array(11).fill(null); }, "pain", /11 entries/],
     ["interval outside window", (m) => { m.intervals = [{ kind: "pregnant", start: 5, end: 10 }]; }, "intervals[0]", /≤ 9/],
     ["interval with a per-day built-in code", (m) => { m.intervals = [{ code: "http://loinc.org|72514-3", value: "urn:x|y", start: 0, end: 1 }]; }, "intervals[0].code", /per-day series code/],
-    ["duplicate procedure", (m) => { m.procedures = [{ kind: "iud-insertion", date: "2026-01-02" }, { code: "65200003", date: "2026-01-02" }]; }, "procedures[1]", /twice/],
     ["procedure partial date overlapping the window", (m) => { m.procedures = [{ kind: "hysterectomy", date: "2026" }]; }, "procedures[0].date", /needs a full date/],
     ["procedure after the window", (m) => { m.procedures = [{ kind: "hysterectomy", date: "2026-02-01" }]; }, "procedures[0].date", /after the window/],
     ["procedure date not a date", (m) => { m.procedures = [{ kind: "hysterectomy", date: "2021-13" }]; }, "procedures[0].date", /FHIR date/],
@@ -237,7 +233,6 @@ export function badCases(): { base: () => CycleYear; bad: [string, (m: any) => v
     ["skin temperature kind", (m) => { m.skinTemp = { kind: "relative", unit: "Cel", values: [10] }; }, "skinTemp.kind", /deviation or absolute/],
     ["condition status", (m) => { m.conditions = [{ code: "95315005", status: "confirmed" }]; }, "conditions[0].status", /active or resolved/],
     ["condition onset after the window", (m) => { m.conditions = [{ code: "95315005", onset: "2027" }]; }, "conditions[0].onset", /after the window/],
-    ["duplicate condition", (m) => { m.conditions = [{ code: "95315005" }, { code: "http://snomed.info/sct|95315005" }]; }, "conditions[1].code", /duplicate/],
     ["coverage overlap", (m) => { m.coverage = [{ series: "bleeding", start: 0, end: 5, status: "complete" }, { series: "bleeding", start: 5, end: 9, status: "unsure" }]; }, "coverage[1]", /overlaps/],
     ["coverage series", (m) => { m.coverage = [{ series: "flow", start: 0, end: 5, status: "complete" }]; }, "coverage[0].series", /custom series code/],
     ["coverage status", (m) => { m.coverage = [{ series: "bleeding", start: 0, end: 5, status: "partial" }]; }, "coverage[0].status", /complete, incomplete, unsure/],
@@ -353,7 +348,7 @@ export function corrupt(m: CycleYear, seed: number): any {
     () => (x.symptoms[d] = [r.pick(["431416002", "headache", "codes|x", "urn:x|a  b", "urn:x|a\nb"])]),
     () => (x.medications[d] = [{ code: "38268001", status: r.pick(["maybe", null, 1]) }]),
     () => (x.bbt = { unit: r.pick(["Cel", "K"]), values: [r.pick([3300, 4300, 3650.5])], ...(r.chance(0.3) ? { time: "06:00" } : {}) }),
-    // entries: malformed times, values, fields and spellings; identical entries; bleeding contradictions; times outside the window
+    // entries: malformed times, values, fields and spellings; times outside the window; and valid ones (identical entries, disagreeing bleeding), which must be accepted
     () => {
       const k = r.pick(["bleeding", "pain", "symptoms", "medications", "mood", "sleep"]);
       const t = r.pick(["6:00+00:00", "24:00+00:00", "07:60+00:00", "07:00:60+00:00", "07:00", "07:00-00:00", "07:00+15:00", "07:00+05:20", "07:00Z", 700, "07:00+00:00", "07:00:00+00:00", null]);

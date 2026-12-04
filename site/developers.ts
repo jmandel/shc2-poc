@@ -141,7 +141,7 @@ ${refusals.map((r) => `<tr><td><code>${esc(r.change)}</code></td><td><code>${esc
 <section id="limits">
 <h2>Limits and what is not available yet</h2>
 <ul class="dense prose">
-<li>One registered codec, cycle-year: a window of 1 to 400 days starting in 2000 to 2099, day precision, one value per day for each series, at most ${num.format(v40)} bytes of card with this site's link in front.</li>
+<li>One registered codec, cycle-year: a window of 1 to 400 days starting in 2000 to 2099, facts by calendar day (several entries a day allowed, each with an optional time of day), at most ${num.format(v40)} bytes of card with this site's link in front.</li>
 <li>The codec runs wherever WebAssembly runs: browsers, Node, Bun, and WebAssembly runtimes for iOS and Android. There are no native iOS or Android encoder packages. The codec's Rust core could be compiled natively, but that has not been done.</li>
 <li>Nothing is signed. The registry, its ids and the <code>${SCHEME}</code> prefix are provisional.</li>
 </ul>

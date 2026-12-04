@@ -7,7 +7,7 @@
  *
  * Every candidate step is measured by really encoding the reduced model with the codec,
  * never estimated. The default chooser is greedy: among the candidates that save bytes, take
- * the lowest loss class; within it the most bytes saved per loss unit (class 4: the least
+ * the lowest loss class; within it the most bytes saved per loss unit (class 5: the least
  * important part first, steps.ts PRIORITY). The plan is the shortest prefix that meets the
  * target; the search carries on to the smallest reachable card for the frontier, so a caller
  * or a UI can pick another point.
@@ -23,7 +23,7 @@
 import { normalize, type CycleYear } from "../model.ts";
 import { qrDataCapacityBits, qrSegmentsBitLength, type QrEcLevel } from "../../../src/qr.ts";
 import { SCHEME, VIEWER } from "../../../src/transport.ts";
-import { LOSS_CLASSES, applyStep, candidates, stepId, type LossClass, type RankedStep, type Step, type StepHints } from "./steps.ts";
+import { LOSS_CLASSES, applyStep, approvalOf, candidates, effectOf, effectiveSteps, sameGrid, stepId, stepRefusal, type LossClass, type RankedStep, type Step, type StepHints } from "./steps.ts";
 
 /* ------------------------------------------------------------------ */
 /* Targets                                                             */
@@ -133,10 +133,16 @@ export async function cardBytes(m: CycleYear, codec?: Codec): Promise<number> {
 
 /** Steps that lose nothing (class 0) and so do not make a card "reduced". */
 export const lossless = (s: Step) => s.kind === "labels" && s.scope === "redundant";
-/** Apply steps in order. Any step of class 1 or higher sets `reduced`; an already reduced model stays reduced. */
-export function apply(model: CycleYear, steps: Step[]): CycleYear {
+/**
+ * Apply steps in order. Any step of class 1 or higher sets `reduced`; an already reduced model stays
+ * reduced. A plan with an option the owner has not approved (steps.ts APPROVED_STEPS) is refused whole,
+ * before anything is applied, unless `experimental` (measurement only; the fit page does not pass it).
+ */
+export function apply(model: CycleYear, steps: Step[], opts: { experimental?: boolean } = {}): CycleYear {
+  const refused = steps.map((s) => stepRefusal(s, opts)).filter((x): x is string => !!x);
+  if (refused.length) throw new Error(`plan refused: ${refused.join("; ")}`);
   let m = normalize(model);
-  for (const s of steps) m = applyStep(m, s);
+  for (const s of effectiveSteps(steps)) m = applyStep(m, s, opts);
   return markReduced(m, steps);
 }
 /** `m` is normalized (applyStep's output), so setting the flag keeps it canonical. */
@@ -159,7 +165,7 @@ export interface Point {
 }
 export interface ChooseContext { model: CycleYear; bytes: number; target: number; applied: Measured[] }
 export interface PlanHints extends StepHints {
-  /** Consider shortening the window (class 5) before omitting series (class 4). */
+  /** Consider shortening the window (class 6) before omitting series (class 5). */
   preferWindowOverSeries?: boolean;
   /** Execute these steps as given (no search); the target is only checked. */
   steps?: Step[];
@@ -215,7 +221,7 @@ export interface PlanResult {
   rounds?: { chosen: string; candidates: { id: string; lossClass: LossClass; loss: number; bytes: number; saved: number; fresh: boolean }[] }[];
 }
 
-/** The default chooser: lowest loss class that saves bytes; within it most bytes per loss unit (class 4: the priority order). */
+/** The default chooser: lowest loss class that saves bytes; within it most bytes per loss unit (class 5: the priority order). */
 export function greedy(cands: Measured[], ctx: ChooseContext, hints: PlanHints = {}): Measured | null {
   void ctx;
   const helpful = cands.filter((c) => c.saved > 0);
@@ -256,10 +262,12 @@ export async function plan(model: CycleYear, target: Target, hints: PlanHints = 
   progress(path[0]);
 
   if (hints.steps) {
+    const refused = hints.steps.map((s) => stepRefusal(s)).filter((x): x is string => !!x);
+    if (refused.length) throw new Error(`plan refused: ${refused.join("; ")}`);
     for (const s of hints.steps) {
       check();
-      const ranked = candidates(state, {}).find((c) => c.id === stepId(s)) ?? { ...s, id: stepId(s), lossClass: 4 as LossClass, loss: 0, lost: "(not offered for this card; applied as given)" };
-      const reduced = applyStep(state, s);
+      const ranked = candidates(state, {}).find((c) => c.id === stepId(s)) ?? { ...s, id: stepId(s), lossClass: 5 as LossClass, loss: 0, lost: "(not offered for this card; applied as given)", effect: effectOf(s), approval: approvalOf(s) };
+      const reduced = applied.some((x) => sameGrid(x, s)) ? apply(original, [...applied, s]) : applyStep(state, s);
       const after = measure(reduced, [...applied, s]);
       applied.push({ ...ranked, before: bytes, bytes: after, saved: bytes - after, fresh: true });
       state = reduced; bytes = after;
@@ -277,7 +285,8 @@ export async function plan(model: CycleYear, target: Target, hints: PlanHints = 
       if (interactive) { await yieldToEvents(); check(); }
       const reducedOf = new Map<string, CycleYear>();
       const fresh = (c: RankedStep): Measured => {
-        const reduced = applyStep(state, c);
+        // a coarser rung on a part already rounded replaces the earlier rung: it is applied to the recorded values
+        const reduced = applied.some((a) => sameGrid(a, c)) ? apply(original, [...applied, c]) : applyStep(state, c);
         reducedOf.set(c.id, reduced);
         const after = measure(reduced, [...applied, c]);
         return { ...c, before: bytes, bytes: after, saved: bytes - after, fresh: true };

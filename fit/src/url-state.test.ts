@@ -4,7 +4,7 @@ import { decodeState, encodeState, type FitUrlState } from "./url-state.ts";
 const full: FitUrlState = {
   from: "variant:entered-in-error rows", target: { kind: "bytes", bytes: 300, form: "bare" },
   pin: ["bbt", "custom:http://loinc.org|85354-9"], forbid: [2, "grid(sleep, 30)"], order: ["mood", "bbt"], maxLossClass: 4,
-  preferWindowOverSeries: true, allow: ["retracted"], strict: true, guide: true, steps: [{ kind: "omit", scope: "sleep" }, { kind: "grid", scope: "bbt", param: 10 }], point: 7,
+  preferWindowOverSeries: true, allow: ["retracted"], strict: true, guide: true, steps: [{ kind: "omit", scope: "sleep" }, { kind: "grid", scope: "bbt", param: 10 }], point: 7, rules: [{ key: "times", rung: "5", on: true }, { key: "omit:sleep", rung: "", on: false, more: true }],
 };
 
 test("every part of the state survives the address", () => {

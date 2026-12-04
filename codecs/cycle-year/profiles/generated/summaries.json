@@ -3560,7 +3560,7 @@
   "url": "https://joshuamandel.com/shc2-poc/StructureDefinition/cycle-year-custom-reading",
   "resourceType": "Observation",
   "model": "custom (components)",
-  "description": "A reading of a card-declared series, at most one per time of day, with one component per recorded value (blood pressure, an app's multi-part check-in).",
+  "description": "A reading of a card-declared series, one per entry, with one component per recorded value (blood pressure, an app's multi-part check-in).",
   "elements": [
    {
     "path": "status",
@@ -4057,16 +4057,20 @@
     "text": "Every dated fact lies in the tracking window: per-day facts and medication statements on one of its days, intervals and coverage statements within it; a procedure dated before the window by year or month ends before it, a procedure with a time of day is in the window, and no procedure, condition onset or birth date comes after it (a birth date not after its first day)."
    },
    {
-    "key": "cy-b-entries",
-    "text": "No two facts of a series on one day are identical: the same value with the same time, or both without a time (a medication is the same whatever its status). A screening question is answered at most once per day and time. Bleeding has at most one fact per time and at most one without a time, and so has flow; a timed bleeding fact does not contradict the day's untimed one. A reading with components is identified by its time: at most one reading of a series per time and one without a time."
-   },
-   {
-    "key": "cy-b-unique",
-    "text": "Each condition code appears once; each procedure appears once per date."
-   },
-   {
     "key": "cy-b-bleeding-flow",
-    "text": "Every flow fact has the bleeding fact of the same day: false with flow-none, true with any other flow."
+    "text": "Every flow fact has a bleeding fact of the same day and time: false with flow-none, true with any other flow. (That there are at least as many such bleeding facts as flow facts is a count per day and time: residual.)"
+   },
+   {
+    "key": "cy-b-flow-count",
+    "text": "Per day and time, there are no more flow-none facts than false bleeding facts, and no more flow-level facts (spotting to heavy) than true bleeding facts: each flow fact pairs with its own bleeding fact. (Stated with FHIRPath 3.0 defineVariable, which the HL7 validator supports.)"
+   },
+   {
+    "key": "cy-b-coverage-overlap",
+    "text": "Coverage statements for the same series do not overlap (a series has one status per day). (Stated with FHIRPath 3.0 defineVariable, which the HL7 validator supports.)"
+   },
+   {
+    "key": "cy-b-interval-merge",
+    "text": "Intervals of one state (the same code and value) neither overlap nor touch: the decoder writes their union as one interval. (Stated with FHIRPath 3.0 defineVariable, which the HL7 validator supports.)"
    },
    {
     "key": "cy-b-components",

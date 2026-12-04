@@ -68,7 +68,7 @@ export interface CycleYear {
   /**
    * Conditions the person reports having (background context such as PCOS or
    * fibroids). Not recorded: [] or absent. Explicit negative: status "resolved".
-   * Each code at most once.
+   * A condition stated more than once (even differently) is carried as stated.
    */
   conditions?: ConditionEntry[] | null;
   /**
@@ -161,15 +161,15 @@ export interface CycleYear {
   intervals?: Interval[] | null;
   /**
    * Procedures: inside the window (a full date) and surgical history before it (a
-   * year, month or full date). Not recorded: [] or absent. The same procedure twice
-   * on one date carries a different time on each.
+   * year, month or full date). Not recorded: [] or absent. A procedure listed twice
+   * is two procedures.
    * @maxItems 512
    */
   procedures?: Procedure[] | null;
   /**
    * Screening questions the person answered, each on the day they answered it.
    * What they said, never a value computed from the log. Not recorded: [] or absent.
-   * A question answered twice on one day carries a different time on each answer.
+   * A question answered more than once (even differently, at one time) is carried as answered.
    */
   answers?: Answer[] | null;
   /**
@@ -235,7 +235,9 @@ export type TimeOfDay = string;
  * One entry of a per-day series: a value, with the time of day when the source app
  * recorded one. Used only when a day cannot be written in the plain form: when an
  * entry has a time, when a single-valued series has more than one entry that day, or
- * when an item of a set repeats. In a set series each entry holds one item.
+ * when an item of a set repeats. In a set series each entry holds one item. Entries
+ * are what was recorded: identical entries and entries that disagree are all carried,
+ * each its own fact, never merged.
  */
 export interface Entry<T> {
   /** The value: what the plain form would hold (for a set series, one item). */

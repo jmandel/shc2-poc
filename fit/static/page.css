@@ -89,3 +89,28 @@ table.compare tr.changed th[scope=row]::after { content: " (changed)"; font-weig
   table.plan td[data-label]::before, table.compare td[data-label]::before { content: attr(data-label) ": "; color: var(--fg-2); }
   table.plan td button { margin-top: var(--space-1); }
 }
+
+/* the rule table: an unchecked row in a lighter weight; the target's size line between rows */
+table.rules tr.off td { color: var(--fg-2); }
+table.rules tr.size-line td { border-top: 3px solid var(--fg-1); font-weight: 600; padding-top: 4px; }
+table.rules td.moves { white-space: nowrap; }
+table.rules td.rule select { margin-left: 0.3em; }
+table.rules td[data-label="QR"] { white-space: nowrap; }
+table.rules td.phone-line, .phone-only { display: none; }
+table.rules label.tap { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: -10px -8px; cursor: pointer; }
+/* a phone: each rule on two lines (number, switch, rule and rung, moves; then one small line of what it does), the
+   column meanings said once above the list */
+@media (max-width: 40rem) {
+  .phone-only { display: block; }
+  .tablewrap.stacks > table.rules > tbody > tr:not(.size-line) { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; column-gap: var(--space-1); align-items: center; padding: var(--space-1) 0; }
+  .tablewrap.stacks > table.rules > tbody > tr > td { padding: 0; }
+  table.rules td[data-label] { display: none !important; }
+  table.rules td.n:first-child { grid-column: 1; grid-row: 1; }
+  table.rules td.on-cell { grid-column: 2; grid-row: 1; }
+  table.rules td.rule { grid-column: 3; grid-row: 1; }
+  table.rules td.moves { grid-column: 4; grid-row: 1; display: flex; gap: 2px; }
+  table.rules td.phone-line { display: block; grid-column: 3 / 5; grid-row: 2; font-size: var(--fs-sm); color: var(--fg-2); }
+  table.rules td.rule select { padding-top: 2px; padding-bottom: 2px; min-height: 0; }
+  table.rules td.moves button { min-width: 44px; min-height: 44px; padding: 0; }
+  table.rules td.rule select { max-width: 100%; }
+}

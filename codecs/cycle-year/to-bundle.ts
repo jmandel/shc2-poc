@@ -497,20 +497,21 @@ export function fromBundle(bundle: Json): CycleYear {
     }
   }
 
-  // bleeding: each bleeding fact with the flow fact of the same day and time, if any
-  const flowAt = new Map<string, string>();
-  for (const x of flowSeen) { const k = `${x.d}@${x.time}`; if (flowAt.has(k)) throw new Error(`two flow facts on day ${x.d} at one time`); flowAt.set(k, x.f); }
-  for (const x of bleedSeen) {
-    const k = `${x.d}@${x.time}`, f = flowAt.get(k);
-    flowAt.delete(k);
-    let s: Bleeding;
-    if (f == null) s = x.b ? "bleeding" : "no-bleeding";
-    else if (f === "flow-none") { if (x.b) throw new Error(`bleeding=true with flow-none on day ${x.d}`); s = "flow-none"; }
-    else { if (!x.b) throw new Error(`bleeding=false with flow ${f} on day ${x.d}`); s = f as Bleeding; }
-    if (!BLEEDING.includes(s)) throw new Error("bad bleeding state");
-    entry("bleeding", x.d, s, `${addDays(start, x.d)}${x.time ? stamp("", x.time) : ""}`);
+  // bleeding: at each day and time the facts determine the multiset of states. Each flow-none
+  // fact pairs with a false bleeding fact and each flow level with a true one (which ones does not
+  // matter: the facts carry nothing else); the unpaired false facts are no-bleeding, the unpaired
+  // true ones "bleeding" (amount not given).
+  const at = new Map<string, { d: number; time: string | null; f: number; t: number; none: number; levels: string[] }>();
+  const slot = (d: number, time: string | null) => { const k = `${d}@${time}`; let x = at.get(k); if (!x) at.set(k, (x = { d, time, f: 0, t: 0, none: 0, levels: [] })); return x; };
+  for (const x of bleedSeen) { const g = slot(x.d, x.time); if (x.b) g.t++; else g.f++; }
+  for (const x of flowSeen) { const g = slot(x.d, x.time); if (x.f === "flow-none") g.none++; else g.levels.push(x.f); }
+  for (const g of at.values()) {
+    if (g.none > g.f) throw new Error(`a flow-none fact without a false bleeding fact on day ${g.d}`);
+    if (g.levels.length > g.t) throw new Error(`a flow fact without a true bleeding fact on day ${g.d}`);
+    const dt = `${addDays(start, g.d)}${g.time ? stamp("", g.time) : ""}`;
+    const states: Bleeding[] = [...Array(g.none).fill("flow-none"), ...Array(g.f - g.none).fill("no-bleeding"), ...(g.levels as Bleeding[]), ...Array(g.t - g.levels.length).fill("bleeding")];
+    for (const st of states) { if (!BLEEDING.includes(st)) throw new Error(`bad bleeding state ${st}`); entry("bleeding", g.d, st, dt); }
   }
-  if (flowAt.size) throw new Error("a flow fact without its bleeding fact");
   const slots = (name: string) => (entries.get(name) ?? Array.from({ length: days }, () => [])).map((es) => (es.length ? es.map((e) => ({ value: e.value, ...(e.time ? { time: e.time } : {}) })) : null));
   for (const k of ["bleeding", "volume", "pain", "sleep", "pill", ...CODED_SERIES]) (m as any)[k] = slots(k);
   m.symptoms = slots("symptoms").map((x) => x ?? []) as any;

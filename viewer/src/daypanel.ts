@@ -56,7 +56,7 @@ export function rowsFor(vm: ViewModel, a: Analysis): Row[] {
   const temp = (v: number) => `${v.toFixed(vm.bbtUnit === "[degF]" ? 1 : 2)} ${unit}`;
   const bleedEntry = (e: Entry) => { const v = e.value as { bleeding: boolean | null; flow: number | null }; return v.bleeding === false ? (v.flow === 0 ? "No (recorded), flow none" : "No (recorded)") : v.flow != null && v.flow > 0 ? FLOW_NAMES[v.flow]! : "Yes, amount not given"; };
   const several = (k: string) => (d: DayRec) => (d.entries[k]?.length ?? 0) > 1;
-  rows.push({ label: "Bleeding", value: (d) => (d.bleeding === true ? "Yes" : d.bleeding === false ? "No (recorded)" : d.bleedInferred ? "No (inferred: the log is stated to be complete)" : null), key: "bleeding", fmt: bleedEntry });
+  rows.push({ label: "Bleeding", value: (d) => (d.bleedDisagree ? "Entries for this day disagree" : d.bleeding === true ? "Yes" : d.bleeding === false ? "No (recorded)" : d.bleedInferred ? "No (inferred: the log is stated to be complete)" : null), key: "bleeding", fmt: bleedEntry });
   if (has("flow")) rows.push({ label: "Flow", value: (d) => (d.flow != null ? `${FLOW_NAMES[d.flow]!}${several("bleeding")(d) && d.bleeding ? " (the day's heaviest)" : ""}` : null) });
   if (has("volume")) rows.push({ label: "Measured fluid", value: (d) => (d.volume != null ? `${d.volume} mL${several("volume")(d) ? " (the day's total)" : ""}` : null), key: "volume", fmt: (e) => `${e.num} mL` });
   if (has("pain")) rows.push({ label: "Pain, 0–10", value: (d) => (d.pain != null ? (d.pain === 0 ? "0 (no pain)" : String(d.pain)) : null), key: "pain", fmt: (e) => (e.num === 0 ? "0 (no pain)" : String(e.num)) });
@@ -123,10 +123,14 @@ function rowValue(vm: ViewModel, r: Row, d: DayRec, i: number, nr: string): stri
   if (v == null) return `<dd class="nr">${nr}</dd>`;
   const es = r.key ? d.entries[r.key] ?? [] : [];
   const at = (t: Stamp | null) => (t ? ` <span class="dp-time">at ${esc(stampText(t, vm.usualOffset))}</span>` : "");
-  // several untimed items of a set series are one value; anything else with more than one entry is listed
-  const list = es.length > 1 && r.fmt && (!r.set || es.some((e) => e.time));
+  // several distinct untimed items of a set series are one value; anything else with more than one entry is listed,
+  // a repeat as often as it was recorded (two pain scores of 5 are two entries), and nothing is merged
+  const repeats = r.set && new Set(es.map((e) => JSON.stringify(e.value ?? e.text))).size < es.length;
+  const list = es.length > 1 && r.fmt && (!r.set || repeats || es.some((e) => e.time));
   if (!list) return `<dd>${esc(v)}${es.length === 1 || (r.set && es.length) ? at(es[0]!.time) : ""}</dd>`;
-  return `<dd><span class="sr">${es.length} entries: </span><ul class="dp-entries">${es.map((e) => `<li>${esc(r.fmt!(e))}${at(e.time)}</li>`).join("")}</ul></dd>`;
+  const mixed = es.some((e) => e.time) && es.some((e) => !e.time);
+  const disagree = r.key === "bleeding" && d.bleedDisagree ? `<span class="dp-disagree">Entries for this day disagree:</span> ` : "";
+  return `<dd>${disagree}<span class="sr">${es.length} entries: </span><ul class="dp-entries">${es.map((e) => `<li>${esc(r.fmt!(e))}${e.time ? at(e.time) : mixed ? ` <span class="dp-time">(no time)</span>` : ""}</li>`).join("")}</ul></dd>`;
 }
 
 /** The same cycle day in the previous (-1) or next (+1) cycle, or null when there is none. */

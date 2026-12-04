@@ -23,7 +23,7 @@ import {
   BLEEDING, BUILTIN_CONCEPTS, CODED_SERIES, COVERAGE_COMPONENT, COVERAGE_SERIES, COVERAGE_VALUE, FLOW_VALUE, LIMITS, MAX_DAYS, MAX_FACTS,
   MAX_START, MIN_START, OBS, QUESTIONS, QUESTION_NAMES, R4_VITAL_SIGN_CODES, RESERVED_SERIES_CODES, SYS, UCUM_VITALS_COMMON, VITAL_SIGNS, VITAL_SIGN_PROFILES, WELL_KNOWN_SYSTEMS,
   addDays, answerKey, answerNames, conceptKey, countFacts, conceptProblem, coverageSeriesKey, dayDiff, emptyModel, errors, isCodedQuestion, isDate,
-  isPartialDate, labelProblem, lastDayOf, normalize, type Bleeding, type CodedSeries, type ComponentValue, type ConceptKey, type CustomComponent, type CycleYear, type Question,
+  isPartialDate, labelProblem, lastDayOf, normalize, daySlot as modelDaySlot, type DayEntry, type Bleeding, type CodedSeries, type ComponentValue, type ConceptKey, type CustomComponent, type CycleYear, type Question,
 } from "../model.ts";
 import { PROFILE_URL, profileNameOf } from "../to-bundle.ts";
 
@@ -89,15 +89,14 @@ export const REASONS: Record<string, { text: string; group?: AllowGroup }> = {
   "out-of-range": { text: "a value outside the model's range for the field" },
   "unit": { text: "a unit the field cannot take and that does not convert exactly" },
   "precision": { text: "more decimals than the field holds" },
-  "conflict": { text: "conflicting values for one series on one day (or one date), none later than the others" },
+  "conflict": { text: "statements the model cannot hold together: coverage statements of one series that overlap with different statuses; skin temperature of another kind than the card's" },
   "flow-unknown": { text: "a flow value outside the model's flow categories" },
-  "bleeding-conflict": { text: "a bleeding fact and a flow fact that contradict each other on one day" },
   "partial-date-in-window": { text: "a year or month date that overlaps the window (inside it the model needs a full date)" },
   "limit": { text: "over a model limit (32 custom series, 16 components, 256 intervals, 512 procedures, 20,000 facts)" },
   "window-duplicate": { text: "a second tracking-window Observation" },
   "malformed": { text: "not a well-formed resource of its type" },
   // changes (carried)
-  "time-dropped": { text: "a time of day not carried: the detail says why (several times for one series on one day, no UTC offset, an offset the model cannot hold, a procedure before the window, an interval or a Period)" },
+  "time-dropped": { text: "a time of day not carried: the detail says why (no seconds, no UTC offset, an offset the model cannot hold, a procedure before the window, an interval or a Period)" },
   "time-fraction": { text: "fractional seconds dropped from a time of day (the model holds whole seconds)" },
   "guide-code": { text: "a Period Tracking guide code (https://cycle.fhir.me/CodeSystem/cycle) recoded to the project's own concept, with the guideCodes option" },
   "period-to-day": { text: "a Period within one day read as that day" },
@@ -132,9 +131,8 @@ export const REASONS: Record<string, { text: string; group?: AllowGroup }> = {
   "patient-added": { text: "no Patient in the Bundle, or an empty one (not valid R4: bdl-5); the card writes the identity-free Patient" },
   "category-added": { text: "the vital-signs category absent on BBT or a vital-sign code; the card writes it" },
   "contained-patient": { text: "the Patient contained in a fact rather than an entry of its own" },
-  "exact-duplicate": { text: "the same fact twice, identical; the card has it once" },
   "reference-spelling": { text: "a reference R4 does not resolve in a Bundle (relative Type/id without a RESTful base, or version-specific), read by its type and id: one entry has them" },
-  "state-merged": { text: "a state over days given as daily facts, or as Periods that overlap or touch; the card writes one Period" },
+  "state-merged": { text: "a state over days given as daily facts or as Periods that overlap or touch (or coverage statements of one status that overlap); the card writes one Period" },
   "window-from-facts": { text: "no tracking-window Observation; the window is the span of the dated facts" },
   "wrapped": { text: "a single resource rather than a collection Bundle" },
   "identity-left-out": { text: "the person's Patient was left out for a modifier: the card carries the identity-free Patient, with no name and no birth date" },
@@ -214,9 +212,8 @@ export const LOSES: Record<string, { loses: boolean; why: string }> = {
   "out-of-range": { loses: true, why: "the fact is left out" },
   "unit": { loses: true, why: "the fact is left out" },
   "precision": { loses: true, why: "the fact is left out" },
-  "conflict": { loses: true, why: "the conflicting facts are left out" },
+  "conflict": { loses: true, why: "the statements are left out" },
   "flow-unknown": { loses: true, why: "the fact is left out" },
-  "bleeding-conflict": { loses: true, why: "the contradicting facts are left out" },
   "partial-date-in-window": { loses: true, why: "the procedure is left out" },
   "limit": { loses: true, why: "facts over a model limit are left out" },
   "window-duplicate": { loses: true, why: "a second window is left out" },
@@ -257,7 +254,6 @@ export const LOSES: Record<string, { loses: boolean; why: string }> = {
   "patient-added": { loses: false, why: "the identity-free Patient asserts nothing" },
   "category-added": { loses: false, why: "R4 fixes the category for these codes" },
   "contained-patient": { loses: false, why: "the same Patient" },
-  "exact-duplicate": { loses: false, why: "one fact said twice" },
   "reference-spelling": { loses: false, why: "the reference points at one entry; the card writes the entry's fullUrl" },
   "state-merged": { loses: false, why: "the same days in the same state" },
   "window-from-facts": { loses: false, why: "the window is what the facts span" },
@@ -1129,25 +1125,10 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
   };
   const cv = (it: Item) => it.cand as any;
   const tk = (it: Item) => (cv(it).time as string) || "";
-  /** Facts that are the same entry (same identity and same time, or both without one): the first is carried, the rest are exact duplicates (a spelling change). */
-  const dedupe = (group: Item[], id: (it: Item) => string): Item[] => {
-    const seen = new Set<string>(), out: Item[] = [];
-    for (const it of group) {
-      const k = `${id(it)}@${tk(it)}`;
-      if (seen.has(k)) { it.report.notes.push({ path: "", reason: "exact-duplicate" }); continue; }
-      seen.add(k); out.push(it);
-    }
-    return out;
-  };
-  /** Leave out facts that contradict each other, all of them: the model has one answer and the lifter never picks one. */
+  /** Leave out facts the model cannot hold together (only coverage statements of one series that overlap, and a second kind of skin temperature). */
   const conflict = (xs: Item[], reason = "conflict", detail?: string) => { for (const it of xs) { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason, ...(detail ? { detail } : {}) }); } };
-  /** One day of a series from its entries: normalize() writes the plain form when it can. */
-  const daySlot = (xs: Item[], val: (it: Item) => any, set: boolean): any => {
-    const es = xs.map((it) => ({ value: val(it), time: tk(it) || null }));
-    if (!es.length) return set ? [] : null;
-    if (es.every((x) => x.time == null) && (set || es.length === 1)) return set ? es.map((x) => x.value) : es[0].value;
-    return es.map((x) => (x.time ? { value: x.value, time: x.time } : { value: x.value }));
-  };
+  /** One day of a series: every fact is an entry, repeats and disagreements included (MODEL.md §8); normalize() writes the plain form when it can. */
+  const daySlot = (xs: Item[], val: (it: Item) => any, set: boolean): any => modelDaySlot(xs.map((it) => ({ value: val(it), time: tk(it) || null })), set);
 
   // dated facts: check the window
   for (const it of live()) {
@@ -1165,51 +1146,34 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
   }
 
   /* ---- per-day series: one entry per fact, with its time (wave 5) ---- */
-  const bleeds = (v: string) => v !== "no-bleeding" && v !== "flow-none";
-  // bleeding: each flow fact pairs with the bleeding fact of the same day and time
+  // bleeding: at each day and time the facts are a multiset of states (MAPPING.md): each flow-none fact pairs with
+  // a false bleeding fact and each flow level with a true one; the unpaired false facts are no-bleeding, the unpaired
+  // true ones "bleeding". A flow fact with no bleeding fact left to pair with implies its own (layer0-added).
   for (const [, group] of byKey(live().filter((it) => it.cand!.t === "bleeding" || it.cand!.t === "flow"), (it) => cv(it).date)) {
     const d = dayOf(cv(group[0]).date);
-    const states: { time: string; state: Bleeding; facts: Item[] }[] = [];
+    const es: DayEntry[] = [];
     for (const [time, at] of byKey(group, tk)) {
-      const bs = dedupe(at.filter((g) => g.cand!.t === "bleeding"), (g) => String(cv(g).v));
-      const fs = dedupe(at.filter((g) => g.cand!.t === "flow"), (g) => String(cv(g).v));
-      if (bs.length > 1 || fs.length > 1) { conflict([...bs, ...fs], "bleeding-conflict", `several bleeding states at ${time || "no time"}`); continue; }
-      const b = bs[0], f = fs[0];
-      let state: Bleeding;
-      if (b && !f) state = cv(b).v ? "bleeding" : "no-bleeding";
-      else if (f && !b) { state = cv(f).v; f.report.notes.push({ path: "", reason: "layer0-added" }); }
-      else if ((cv(f).v === "flow-none") === !cv(b).v) state = cv(f).v;
-      else { conflict([b, f], "bleeding-conflict"); continue; }
-      states.push({ time, state, facts: [b, f].filter(Boolean) });
+      const fs = at.filter((g) => g.cand!.t === "bleeding" && !cv(g).v), ts = at.filter((g) => g.cand!.t === "bleeding" && cv(g).v);
+      const nones = at.filter((g) => g.cand!.t === "flow" && cv(g).v === "flow-none"), levels = at.filter((g) => g.cand!.t === "flow" && cv(g).v !== "flow-none");
+      const push = (state: Bleeding) => es.push({ value: state, time: time || null });
+      nones.forEach((g, i) => { if (i >= fs.length) g.report.notes.push({ path: "", reason: "layer0-added" }); push("flow-none"); });
+      for (let i = nones.length; i < fs.length; i++) push("no-bleeding");
+      levels.forEach((g, i) => { if (i >= ts.length) g.report.notes.push({ path: "", reason: "layer0-added" }); push(cv(g).v); });
+      for (let i = levels.length; i < ts.length; i++) push("bleeding");
     }
-    // an untimed state may not contradict a timed one (only timed entries change during a day): leave out every fact involved
-    const untimed = states.find((x) => !x.time);
-    const against = untimed ? states.filter((x) => x.time && bleeds(x.state) !== bleeds(untimed.state)) : [];
-    if (untimed && against.length) { conflict([untimed, ...against].flatMap((x) => x.facts), "bleeding-conflict", "an untimed state contradicts a timed one"); }
-    const kept = states.filter((x) => !(untimed && against.length && (x === untimed || against.includes(x))));
-    if (!kept.length) continue;
-    const es = kept.map((x) => (x.time ? { value: x.state, time: x.time } : { value: x.state }));
-    m.bleeding[d] = es.length === 1 && !kept[0].time ? kept[0].state : es;
-    for (const x of kept) for (const g of x.facts) g.report.carried = `bleeding day ${d}`;
+    m.bleeding[d] = modelDaySlot(es, false);
+    for (const g of group) g.report.carried = `bleeding day ${d}`;
   }
   // single-valued series: several entries a day are carried, each with its own time
   for (const [, group] of byKey(live().filter((it) => it.cand!.t === "one"), (it) => `${cv(it).series} ${cv(it).date}`)) {
-    const xs = dedupe(group, (g) => JSON.stringify(cv(g).v));
-    (m as any)[cv(xs[0]).series][dayOf(cv(xs[0]).date)] = daySlot(xs, (g) => cv(g).v, false);
+    (m as any)[cv(group[0]).series][dayOf(cv(group[0]).date)] = daySlot(group, (g) => cv(g).v, false);
   }
   for (const [, group] of byKey(live().filter((it) => it.cand!.t === "set"), (it) => cv(it).date)) {
-    const xs = dedupe(group, (g) => cv(g).v);
-    m.symptoms[dayOf(cv(xs[0]).date)] = daySlot(xs, (g) => cv(g).v, true);
+    m.symptoms[dayOf(cv(group[0]).date)] = daySlot(group, (g) => cv(g).v, true);
   }
-  // medications: one entry per product and time, whatever its status; two statuses at one time contradict each other
-  for (const [, group] of byKey(live().filter((it) => it.cand!.t === "med"), (it) => cv(it).date)) {
-    const xs: Item[] = [];
-    for (const [, same] of byKey(group, (g) => `${cv(g).code}@${tk(g)}`)) {
-      const one = dedupe(same, (g) => cv(g).status);
-      if (one.length > 1) conflict(one, "conflict", "taken and not taken at one time"); else xs.push(one[0]);
-    }
-    if (xs.length) m.medications[dayOf(cv(xs[0]).date)] = daySlot(xs, (g) => ({ code: cv(g).code, status: cv(g).status }), true);
-  }
+  // medications: one entry per statement (its status is part of the entry)
+  for (const [, group] of byKey(live().filter((it) => it.cand!.t === "med"), (it) => cv(it).date))
+    m.medications[dayOf(cv(group[0]).date)] = daySlot(group, (g) => ({ code: cv(g).code, status: cv(g).status }), true);
   // BBT: one unit (8310-5 is BBT, MODEL.md §5; several readings a day are several entries)
   {
     const all = live().filter((it) => it.cand!.t === "bbt");
@@ -1223,7 +1187,7 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     }
     if (kept.length) {
       m.bbt = { unit: unit as any, values: Array(days).fill(null) };
-      for (const [, group] of byKey(kept, (it) => cv(it).date)) { const xs = dedupe(group, (g) => String(cv(g).v)); m.bbt.values![dayOf(cv(xs[0]).date)] = daySlot(xs, (g) => cv(g).v, false); }
+      for (const [, group] of byKey(kept, (it) => cv(it).date)) m.bbt.values![dayOf(cv(group[0]).date)] = daySlot(group, (g) => cv(g).v, false);
     }
   }
   // skin temperature: one kind and unit per card
@@ -1233,24 +1197,19 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     const unit = majority(all.filter((it) => cv(it).kind === kind).map((it) => cv(it).unit));
     const kept: Item[] = [];
     for (const it of all) {
-      if (cv(it).kind !== kind) { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason: "conflict", detail: "the card holds one kind of skin temperature" }); continue; }
+      if (cv(it).kind !== kind) { conflict([it], "conflict", "the card holds one kind of skin temperature"); continue; }
       const h = cv(it).unit === unit ? cv(it).v : kind === "deviation" ? null : convertTemp(cv(it).v, cv(it).unit, unit!);
       if (h == null) { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason: "unit" }); continue; }
       cv(it).v = h; kept.push(it);
     }
     if (kept.length) {
       m.skinTemp = { kind: kind as any, unit: unit as any, values: Array(days).fill(null) };
-      for (const [, group] of byKey(kept, (it) => cv(it).date)) { const xs = dedupe(group, (g) => String(cv(g).v)); m.skinTemp.values![dayOf(cv(xs[0]).date)] = daySlot(xs, (g) => cv(g).v, false); }
+      for (const [, group] of byKey(kept, (it) => cv(it).date)) m.skinTemp.values![dayOf(cv(group[0]).date)] = daySlot(group, (g) => cv(g).v, false);
     }
   }
-  // answers: a question answered twice on one day needs two different times
-  for (const [, group] of byKey(live().filter((it) => it.cand!.t === "answer"), (it) => `${cv(it).question} ${cv(it).date}`)) {
-    for (const [, at] of byKey(dedupe(group, (g) => JSON.stringify(cv(g).v)), tk)) {
-      if (at.length > 1) { conflict(at, "conflict", "the same question answered differently at one time"); continue; }
-      const w = at[0];
-      m.answers!.push({ question: cv(w).question, day: dayOf(cv(w).date), value: cv(w).v, ...(cv(w).time ? { time: cv(w).time } : {}) });
-    }
-  }
+  // answers: every answer, repeats and different answers at one time included
+  for (const w of live().filter((it) => it.cand!.t === "answer"))
+    m.answers!.push({ question: cv(w).question, day: dayOf(cv(w).date), value: cv(w).v, ...(cv(w).time ? { time: cv(w).time } : {}) });
   // intervals: clip to the window, merge same state that overlaps or touches
   {
     const all = live().filter((it) => it.cand!.t === "interval");
@@ -1264,6 +1223,7 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
         else merged.push({ ...x });
       }
       for (const x of merged) m.intervals!.push({ code: cv(group[0]).code, value: cv(group[0]).value, start: x.s, end: x.e });
+      // Periods (or daily facts) of one state that overlap or touch: the card writes their union, a spelling change (the profiles' cy-b-interval-merge)
       if (merged.length < spans.length || spans.some((x) => x.day)) for (const it of group) if (it.report.outcome !== "excluded") it.report.notes.push({ path: "", reason: "state-merged" });
     }
     if (m.intervals!.length > LIMITS.maxIntervals) {
@@ -1288,23 +1248,18 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     }
   }
 
-  // procedures: the same procedure twice on one date needs two different times
+  // procedures: every statement (the same procedure twice is two)
   for (const [, group] of byKey(live().filter((it) => it.cand!.t === "procedure"), (it) => `${cv(it).code} ${cv(it).date}`)) {
     const date: string = cv(group[0]).date;
     if (date.length < 10 && lastDayOf(date) >= start) { for (const g of group) { g.report.outcome = "excluded"; g.report.notes.push({ path: "", reason: "partial-date-in-window", detail: date }); } continue; }
-    const xs = dedupe(group, () => "");
-    for (const g of xs) {
+    for (const g of group) {
       let time: string = cv(g).time;
       if (time && date < start) { g.report.notes.push({ path: "Procedure.performedDateTime", reason: "time-dropped", detail: "a procedure before the window carries no time" }); time = ""; }
-      if (date < start && g !== xs[0]) { g.report.outcome = "excluded"; g.report.notes.push({ path: "", reason: "time-dropped", detail: "the same procedure before the window at another time; without times they are one" }); continue; }
       m.procedures!.push({ code: cv(g).code, date, ...(time ? { time } : {}) });
     }
   }
-  // conditions: one per code
-  for (const [, group] of byKey(live().filter((it) => it.cand!.t === "condition"), (it) => cv(it).code)) {
-    const xs = dedupe(group, (g) => JSON.stringify([cv(g).status, cv(g).onset]));
-    if (xs.length > 1) { conflict(xs, "conflict", "the same condition with different status or onset"); continue; }
-    const w = xs[0];
+  // conditions: every statement (the same condition stated twice, alike or not, is two)
+  for (const w of live().filter((it) => it.cand!.t === "condition")) {
     let onset: string | null = cv(w).onset;
     if (onset && (onset < "1900" || onset.slice(0, 10) > end)) { w.report.notes.push({ path: "Condition.onset", reason: "onset-dropped", detail: onset }); onset = null; }
     m.conditions!.push({ code: cv(w).code, ...(cv(w).status ? { status: cv(w).status } : {}), ...(onset ? { onset } : {}) });
@@ -1324,9 +1279,8 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     }
   }
   /**
-   * A components series from its readings (each reading one entry), at most 16 components. A reading
-   * is identified by its time: two different readings at one time, or two without a time, on one day
-   * contradict each other and are both left out.
+   * A components series from its readings (each reading one entry, repeats included), at most 16
+   * components. A reading with no component left is no entry (the model's one rule for readings).
    */
   function componentsSeries(code: ConceptKey, kept: Item[]): CycleYear["custom"][number] | null {
     const count = new Map<ConceptKey, number>();
@@ -1360,15 +1314,7 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
       if (row.some((v) => v != null)) readings.push(it);
       else { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason: "component-dropped", detail: "no component left" }); }
     }
-    // one reading per time a day (and one without a time)
-    const carried: Item[] = [];
-    for (const [, g] of byKey(readings, (it) => cv(it).date)) {
-      const xs = dedupe(g, (x) => JSON.stringify(cv(x).row));
-      for (const [t, same] of byKey(xs, tk)) {
-        if (same.length > 1) conflict(same, "conflict", t ? `${same.length} different readings of one series at ${t}` : `${same.length} different readings of one series on one day without a time`);
-        else carried.push(same[0]);
-      }
-    }
+    const carried = readings;
     for (const d of defs) if (d.shape === "quantity") (d as any).scale = Math.max(0, ...carried.map((it) => cv(it).row[index.get(d.code)!]).filter((v: any) => v != null).map((v: number) => decimals(v)));
     const values: any[] = Array(days).fill(null);
     for (const [, xs] of byKey(carried, (it) => cv(it).date))
@@ -1402,7 +1348,7 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
       const val = (g: Item) => (shape === "quantity" ? Math.round(cv(g).v * 10 ** scale) : cv(g).v);
       const values: any[] = Array.from({ length: days }, () => (shape === "coded" ? [] : null));
       for (const [, g] of byKey(kept, (it) => cv(it).date)) {
-        const xs = dedupe(g, (x) => JSON.stringify(cv(x).v));
+        const xs = g;
         if (xs.length) values[dayOf(cv(xs[0]).date)] = daySlot(xs, val, shape === "coded");
       }
       series.push(shape === "quantity" ? { code, shape, unit: unit!, scale, values } : { code, shape, values } as any);

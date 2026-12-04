@@ -49,5 +49,5 @@ test("reading that loses anything marks the card reduced, and the sentence gives
   const c = completeness(liftLoss(r.report), true, false, reasonText);
   expect(c.flag).toMatch(/^The card is marked as reduced, because reading the Bundle left out or changed the items above:/);
   const both = completeness(liftLoss(r.report), true, true, reasonText);
-  expect(both.flag).toContain("and the plan's reduction steps removed or coarsened data");
+  expect(both.flag).toContain("and the plan's reduction steps left data out");
 });

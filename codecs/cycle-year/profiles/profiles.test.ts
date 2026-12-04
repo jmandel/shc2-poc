@@ -18,6 +18,7 @@ import { ADDRESSING, BASE_URL, PREFIX, RESTATED, SD_URL, SHAPES, VALUE_SETS } fr
 import { GENERATED_DIR, outputs, vsConcepts } from "./make-profiles.ts";
 import { readdirSync, readFileSync } from "node:fs";
 import { publication } from "./publish.ts";
+import { retiredTerms } from "../../../site/shared/terms.ts";
 import { CROSS_FIELD_RULES } from "../make-schema.ts";
 import { RESIDUAL } from "./residual.ts";
 
@@ -226,6 +227,12 @@ describe.skipIf(!R4_DEFINITIONS)("closed profiles", () => {
 
 // Needs no R4 definitions: what the site build runs.
 describe("publication from the committed files", () => {
+  test("the published index and summaries use none of the site's retired terms (site/shared/terms.ts)", () => {
+    const p = publication();
+    const hits = retiredTerms(JSON.stringify(p.index) + "\n" + JSON.stringify(p.summaries));
+    expect(hits.map((h) => `${h.found} → ${h.use}: …${h.context}…`)).toEqual([]);
+  });
+
   test("every profile and value set at its canonical path and with .json, with the index and summaries", () => {
     const p = publication();
     for (const f of p.files.filter((f) => /^(StructureDefinition|ValueSet)\//.test(f.path))) {

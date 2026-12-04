@@ -445,7 +445,7 @@ describe("a reduced card", () => {
     const v = view(tagged);
     expect(v.vm.reduced).toBe(true);
     const html = renderRecord(v.vm, v.a, "test").html;
-    expect(html).toContain("This record was reduced to fit.");
+    expect(html).toContain("This record was reduced to fit:");
     expect(html.indexOf("reduced-note")).toBeLessThan(html.indexOf('id="summary"'));
   });
 });

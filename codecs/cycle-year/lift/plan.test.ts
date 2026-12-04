@@ -4,14 +4,14 @@
  *   bun test codecs/cycle-year/lift/plan.test.ts
  */
 import { describe, expect, test } from "bun:test";
-import { dayEntries, errors, normalize, perDaySeries, type CycleYear } from "../model.ts";
+import { addDays, dayEntries, errors, normalize, perDaySeries, type CycleYear } from "../model.ts";
 import { toBundle } from "../to-bundle.ts";
 import { SAMPLES } from "../sample.ts";
 import { randomModel } from "../codec-fixtures.ts";
 import { MODULE, encodeModel, load } from "../codec-host.ts";
 import { lift } from "./lift.ts";
 import { apply, capacity, cardBytes, explain, explainRows, moduleEncoder, parseTarget, plan, pointModel, versionFor, type PlanResult } from "./plan.ts";
-import { PARTS, PRIORITY, applyStep, candidates, partOf, priorityOrder, weight } from "./steps.ts";
+import { APPROVED_STEPS, OMITTING_KINDS, PARTS, PRIORITY, STEP_KINDS, applyStep, approvalOf, candidates, effectOf, optionKey, partOf, priorityOrder, vals, weight, type Step } from "./steps.ts";
 
 const sample = (n: string) => structuredClone(SAMPLES.find((s) => s.name === n)!.model);
 const canon = (m: CycleYear) => JSON.stringify(normalize(m));
@@ -53,18 +53,11 @@ describe("steps", () => {
     }
   }, 120_000);
 
-  test("components: a precision step per quantity component; blood pressure is never split, other readings may lose one component", () => {
+  test("components: blood pressure is never split, other readings may lose one component", () => {
     const m = sample("vitals-follow-up");
     const cs = candidates(m);
-    const bpGrids = cs.filter((c) => c.kind === "grid" && c.scope === `custom:${BP}`);
-    expect(new Set(bpGrids.map((c) => c.component))).toEqual(new Set(["http://loinc.org|8480-6", "http://loinc.org|8462-4"]));
-    expect(bpGrids.some((c) => c.param === 5)).toBe(true);
     expect(cs.some((c) => c.kind === "omit" && c.scope === `custom:${BP}` && c.component)).toBe(false);
     expect(cs.some((c) => c.kind === "omit" && c.scope === `custom:${BP}` && !c.component)).toBe(true);
-    const five = applyStep(m, bpGrids.find((c) => c.param === 5 && c.component === "http://loinc.org|8480-6")!);
-    const s: any = five.custom!.find((c) => c.code === BP);
-    const j = s.components.findIndex((k: any) => k.code === "http://loinc.org|8480-6");
-    expect(s.values.every((r: any) => r == null || r[j] == null || r[j] % 5 === 0)).toBe(true);
     // an app's own reading with several components may lose one
     const app: CycleYear = { ...normalize(m), custom: [{ code: "https://app.invalid/cs|check-in", shape: "components",
       components: [{ code: "https://app.invalid/cs|stress", shape: "quantity", unit: "{score}", scale: 0 }, { code: "https://app.invalid/cs|slept-well", shape: "boolean" }],
@@ -112,23 +105,20 @@ describe("steps", () => {
 });
 
 describe("times of day", () => {
-  test("time steps: class 1, a 5 / 15 / 60 minute ladder then drop, per series, for answers and procedures, and card-wide", () => {
+  test("time steps: class 1, to the minute or 5 minutes, or dropped; per series, for answers and procedures, and card-wide", () => {
     const m = sample("timestamped");
     const ts = candidates(m).filter((c) => c.kind === "times");
-    expect(ts.every((c) => c.lossClass === 1)).toBe(true);
-    expect(ts.some((c) => c.scope === "all" && c.param === "drop")).toBe(true);
-    expect(ts.some((c) => c.scope === "bbt" && c.param === 15)).toBe(true);
+    expect(ts.every((c) => c.lossClass === 1 && ["drop", 1, 5].includes(c.param as any))).toBe(true);
+    expect(ts.some((c) => c.param === 5)).toBe(true);
+    const five = applyStep(m, { kind: "times", scope: "all", param: 5 });
+    expect(errors(five)).toEqual([]);
+    expect(ts.some((c) => c.scope === "all")).toBe(true);
     expect(ts.some((c) => c.scope === "events")).toBe(true);
     const times = (x: CycleYear) => perDaySeries(x).flatMap((sr) => sr.slots.flatMap((d) => dayEntries(d, sr.set).map((e) => e.time))).filter((t): t is string => t != null);
-    const r15 = applyStep(m, { kind: "times", scope: "all", param: 15 });
-    expect(errors(r15)).toEqual([]);
-    for (const t of times(r15)) expect(+t.slice(3, 5) % 15).toBe(0);
     const none = applyStep(m, { kind: "times", scope: "all", param: "drop" });
     expect(errors(none)).toEqual([]);
     expect(none.answers!.some((a) => a.time)).toBe(false);
-    // the timed bleeding entries that change state during a day keep their times: dropping them would leave two untimed states
-    const left = times(none);
-    for (const t of left) expect(typeof t).toBe("string");
+    expect(times(none)).toEqual([]);
     const cut = applyStep(m, candidates(m).find((c) => c.kind === "window")!);
     expect(errors(cut)).toEqual([]);
   });
@@ -195,10 +185,10 @@ describe("plan", () => {
     classRule(r);
   }, 60_000);
 
-  test("vitals-follow-up: blood pressure is coarsened per component and dropped only whole", async () => {
+  test("vitals-follow-up: blood pressure is dropped only whole, never coarsened", async () => {
     const r = await plan(sample("vitals-follow-up"), { version: 12, level: "L", form: "viewer" });
     expect(r.met).toBe(true);
-    for (const p of r.frontier) for (const s of p.steps) if (s.scope === `custom:${BP}` && s.kind === "omit") expect(s.component).toBeUndefined();
+    for (const p of r.frontier) for (const s of p.steps) if (s.scope === `custom:${BP}`) { expect(s.kind === "omit" || s.kind === "thin" || s.kind === "times").toBe(true); expect(s.component).toBeUndefined(); }
     classRule(r);
   }, 60_000);
 
@@ -221,8 +211,8 @@ describe("plan", () => {
 
   test("an explicit plan is executed as given; a caller's chooser decides", async () => {
     const m = sample("wearable");
-    const given = await plan(m, V22, { steps: [{ kind: "grid", scope: "sleep", param: 60 }, { kind: "omit", scope: "source" }] });
-    expect(given.plan.map((s) => s.id)).toEqual(["grid(sleep, 60)", "omit(source)"]);
+    const given = await plan(m, V22, { steps: [{ kind: "omit", scope: "sleep" }, { kind: "omit", scope: "source" }] });
+    expect(given.plan.map((s) => s.id)).toEqual(["omit(sleep)", "omit(source)"]);
     const onlyWindow = await plan(m, { version: 10, level: "L" }, { choose: (c) => c.find((x) => x.kind === "window") ?? null, frontier: false });
     expect(onlyWindow.plan.length).toBeGreaterThan(0);
     expect(onlyWindow.plan.every((s) => s.kind === "window")).toBe(true);
@@ -295,4 +285,178 @@ describe("API: injected codec, progress, cancelling, result shape", () => {
       expect(lazy.met).toBe(full.met);
     }
   }, 120_000);
+});
+
+/* ------------------------------------------------------------------ */
+/* The owner's rule: a card never carries a value that was not recorded */
+/* ------------------------------------------------------------------ */
+
+/** The owner's approved altering options: temperatures to 0.05 / 0.1, times to 1 / 5 minutes, sleep to 5 minutes. */
+const TEMPERATURE_CODES = ["60834-9", "60835-6", "60836-4", "60838-0", "60955-2", "61009-7", "75539-7", "75987-8", "76010-8", "76011-6", "76278-1", "8309-7", "8328-7", "8329-5", "8330-3", "8331-1", "8332-9", "8333-7", "8334-5", "91371-5", "98657-0", "98663-8"].map((c) => `custom:http://loinc.org|${c}`);
+const APPROVED_ALTERING = (s: Step) => (s.kind === "times" && (s.param === 1 || s.param === 5))
+  || (s.kind === "grid" && (s.scope === "bbt" || s.scope === "skinTemp") && (s.param === 5 || s.param === 10))
+  || (s.kind === "grid" && !s.component && TEMPERATURE_CODES.includes(s.scope) && (s.param === 0.05 || s.param === 0.1))
+  || (s.kind === "grid" && s.scope === "sleep" && s.param === 5);
+/** Every step kind (Step["kind"]); a new kind must be classified in STEP_KINDS. */
+const KINDS: Step["kind"][] = ["times", "thin", "labels", "flow-none", "grid", "history", "points", "parent", "flow", "bands", "negatives", "omit", "window"];
+
+/** A bleeding state as the facts it is written as (MAPPING.md): a reduced state may only leave facts out. */
+const BLEED_FACTS: Record<string, string[]> = { "no-bleeding": ["b:false"], "flow-none": ["b:false", "f:none"], bleeding: ["b:true"], spotting: ["b:true", "f:spotting"], light: ["b:true", "f:light"], moderate: ["b:true", "f:moderate"], heavy: ["b:true", "f:heavy"] };
+/**
+ * Where `reduced` says anything `original` does not, entry by entry in absolute dates: every entry of
+ * the reduced card is an entry of the original with the same value (or, for a bleeding state, a subset
+ * of its facts; for a reading, a subset of its components) and the same time or none; repeats match
+ * one each. The owner's approved roundings are the only differences allowed: a temperature within
+ * 0.05 degree, sleep within 2.5 minutes, a time of day within 2.5 minutes (same offset). Labels, patient, source, conditions, procedures, answers, intervals and completeness
+ * statements likewise. Returns the problems found (empty: reduced ⊆ original).
+ */
+function notInOriginal(reduced: CycleYear, original: CycleYear): string[] {
+  const r = normalize(reduced), o = normalize(original), out: string[] = [];
+  type E = { key: string; v: any; time: string | null; num?: number; tol?: number };
+  const entriesOf = (m: CycleYear) => {
+    const es: E[] = [];
+    for (const sr of perDaySeries(m)) {
+      const c: any = (m.custom ?? []).find((x) => x.code === sr.name);
+      const unit = sr.name === "bbt" ? m.bbt?.unit : sr.name === "skinTemp" ? `${m.skinTemp?.kind} ${m.skinTemp?.unit}` : c?.shape === "quantity" ? c.unit : "";
+      const val = (v: any): any => {
+        if (sr.name === "bleeding") return BLEED_FACTS[v];
+        if (c?.shape === "quantity") return `${v / 10 ** c.scale} ${unit}`;
+        if (c?.shape === "components") return Object.fromEntries(c.components.map((k: any, j: number) => [k.code, v[j] == null ? null : k.shape === "quantity" ? `${v[j] / 10 ** k.scale} ${k.unit}` : v[j]]).filter(([, x]: any) => x != null));
+        return `${JSON.stringify(v)} ${unit ?? ""}`;
+      };
+      const num = (v: any): { num?: number; tol?: number } =>
+        sr.name === "bbt" || sr.name === "skinTemp" ? { num: v / 100, tol: 0.05 } : sr.name === "sleep" ? { num: v, tol: 2.5 }
+        : c?.shape === "quantity" && TEMPERATURE_CODES.includes(`custom:${c.code}`) ? { num: v / 10 ** c.scale, tol: 0.05 } : {};
+      sr.slots.forEach((slot, d) => { for (const e of dayEntries(slot, sr.set)) es.push({ key: `${sr.name}@${addDays(m.start, d)}`, v: val(e.value), time: e.time, ...num(e.value) }); });
+    }
+    return es;
+  };
+  const covers = (x: any, y: any) => Array.isArray(x) ? x.every((f: string) => y.includes(f)) : typeof x === "object" ? Object.entries(x).every(([k, v]) => y[k] === v) : x === y;
+  const minutes = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3, 5) + (t.length === 14 ? +t.slice(6, 8) / 60 : 0);
+  const sameTime = (a: string | null | undefined, b: string | null | undefined) => a == null || a === b || (b != null && a.slice(-6) === b.slice(-6) && Math.abs(minutes(a) - minutes(b)) <= 2.5);
+  const sameValue = (e: E, p: E) => (e.num != null && p.num != null ? Math.abs(e.num - p.num) <= e.tol! + 1e-9 && e.v.split(" ").slice(1).join(" ") === p.v.split(" ").slice(1).join(" ") : covers(e.v, p.v));
+  const pool = entriesOf(o);
+  const used = new Set<number>();
+  const rs = entriesOf(r).sort((a, b) => (a.time == null ? 1 : 0) - (b.time == null ? 1 : 0));
+  for (const e of rs) {
+    const i = pool.findIndex((p, j) => !used.has(j) && p.key === e.key && sameValue(e, p) && sameTime(e.time, p.time));
+    if (i < 0) out.push(`entry ${e.key} ${JSON.stringify(e.v)} ${e.time ?? ""}`); else used.add(i);
+  }
+  for (const [k, l] of Object.entries(r.labels ?? {})) if (o.labels?.[k] !== l) out.push(`label ${k}`);
+  if (r.patient && JSON.stringify(r.patient) !== JSON.stringify(o.patient)) out.push("patient");
+  if (r.source && JSON.stringify(r.source) !== JSON.stringify(o.source)) out.push("source");
+  const multiset = (name: string, xs: any[], ys: any[], same: (x: any, y: any) => boolean) => {
+    const u = new Set<number>();
+    for (const x of xs) { const i = ys.findIndex((y, j) => !u.has(j) && same(x, y)); if (i < 0) out.push(`${name} ${JSON.stringify(x)}`); else u.add(i); }
+  };
+  multiset("condition", r.conditions ?? [], o.conditions ?? [], (x, y) => JSON.stringify(x) === JSON.stringify(y));
+  const proc = (p: any) => JSON.stringify({ ...p, time: undefined });
+  multiset("procedure", r.procedures ?? [], o.procedures ?? [], (x, y) => proc(x) === proc(y) && sameTime(x.time, y.time));
+  const ans = (m: CycleYear) => (m.answers ?? []).map((a) => ({ ...a, day: addDays(m.start, a.day) }));
+  multiset("answer", ans(r), ans(o), (x, y) => x.question === y.question && x.day === y.day && JSON.stringify(x.value) === JSON.stringify(y.value) && sameTime(x.time, y.time));
+  const ivKey = (x: any) => ("kind" in x ? x.kind : `${x.code}=${x.value}`);
+  for (const iv of r.intervals ?? []) {
+    const s = addDays(r.start, iv.start), e = addDays(r.start, iv.end);
+    if (!(o.intervals ?? []).some((y) => ivKey(y) === ivKey(iv) && addDays(o.start, y.start) <= s && addDays(o.start, y.end) >= e)) out.push(`interval ${ivKey(iv)} ${s}..${e}`);
+  }
+  for (const c of r.coverage ?? []) for (let d = c.start; d <= c.end; d++) {
+    const day = addDays(r.start, d);
+    const by = (series: string) => (o.coverage ?? []).find((y) => y.series === series && addDays(o.start, y.start) <= day && addDays(o.start, y.end) >= day);
+    const own = by(c.series), all = by("all");
+    if (!(own ? own.status === c.status : c.status === "complete" && all?.status === "complete")) { out.push(`coverage ${c.series} ${day} ${c.status}`); break; }
+  }
+  return out;
+}
+
+describe("the approval gate: only the owner's approved options", () => {
+  test("every step kind is classified, with a reason; approved: omissions, temperatures to 0.1, times to 5 minutes, sleep to 5 minutes", () => {
+    for (const k of KINDS) expect(["omits", "alters"]).toContain(STEP_KINDS[k].effect);
+    for (const k of Object.keys(STEP_KINDS)) expect(STEP_KINDS[k].why.length).toBeGreaterThan(20);
+    expect([...OMITTING_KINDS].sort()).toEqual(["flow-none", "labels", "negatives", "omit", "thin", "times", "window"]);
+    for (const k of ["grid", "history", "points", "parent", "bands", "flow", "times-round"]) expect(STEP_KINDS[k].effect).toBe("alters");
+    for (const v of Object.values(APPROVED_STEPS)) expect(["approved", "rejected"]).toContain(v.status);
+    for (const smp of SAMPLES) for (const c of candidates(normalize(smp.model), {}, { unapproved: true })) {
+      expect(c.effect).toBe(effectOf(c));
+      if (c.effect === "omits") expect(c.approval).toBe("approved");
+      else expect(c.approval).toBe(APPROVED_ALTERING(c) ? "approved" : "rejected");
+    }
+  });
+
+  test("option keys name the part and rung, so the table can decide per rung", () => {
+    expect(optionKey({ kind: "grid", scope: "bbt", param: 5 })).toBe("grid:bbt:0.05");
+    expect(optionKey({ kind: "grid", scope: `custom:${BP}`, component: "http://loinc.org|8462-4", param: 5 })).toBe(`grid:${BP}>http://loinc.org|8462-4:5`);
+    expect(optionKey({ kind: "times", scope: "all", param: 15 })).toBe("times:round:15:all");
+    expect(approvalOf({ kind: "times", scope: "bbt", param: "drop" })).toBe("approved");
+    expect(approvalOf({ kind: "times", scope: "all", param: 1 })).toBe("approved");
+    expect(approvalOf({ kind: "times", scope: "all", param: 5 })).toBe("approved");
+    expect(approvalOf({ kind: "times", scope: "all", param: 15 })).toBe("rejected");
+    expect(approvalOf({ kind: "grid", scope: "bbt", param: 5 })).toBe("approved");
+    expect(approvalOf({ kind: "grid", scope: "bbt", param: 10 })).toBe("approved");
+    expect(approvalOf({ kind: "grid", scope: "skinTemp", param: 10 })).toBe("approved");
+    expect(approvalOf({ kind: "grid", scope: "custom:http://loinc.org|8331-1", param: 0.1 })).toBe("approved");
+    expect(approvalOf({ kind: "grid", scope: "custom:http://loinc.org|8331-1", param: 0.2 })).toBe("rejected");
+    expect(approvalOf({ kind: "grid", scope: "sleep", param: 5 })).toBe("approved");
+    expect(approvalOf({ kind: "grid", scope: "sleep", param: 15 })).toBe("rejected");
+    expect(approvalOf({ kind: "grid", scope: `custom:${BP}`, component: "http://loinc.org|8462-4", param: 2 })).toBe("rejected");
+    expect(approvalOf({ kind: "grid", scope: "custom:http://loinc.org|8867-4", param: 2 })).toBe("rejected");
+    expect(approvalOf({ kind: "grid", scope: "volume", param: 5 })).toBe("rejected");
+  });
+
+  test("apply() and an explicit plan refuse an unapproved option; experimental: true applies it (measurement only)", async () => {
+    const m = sample("bp-twice-daily");
+    const altering: any[] = [
+      { kind: "grid", scope: `custom:${BP}`, component: "http://loinc.org|8462-4", param: 5 }, { kind: "grid", scope: "volume", param: 10 },
+      { kind: "history", scope: "history", param: "year" }, { kind: "points", scope: "mood", param: 3 }, { kind: "bands", scope: "pain" },
+      { kind: "flow", scope: "bleeding" }, { kind: "parent", scope: "sex", param: "unspecified" }, { kind: "times", scope: "all", param: 15 },
+    ];
+    for (const s of altering) {
+      expect(() => apply(m, [{ kind: "omit", scope: "source" }, s])).toThrow(/plan refused: .*rejected by the owner/);
+      expect(() => applyStep(m, s)).toThrow(/rejected by the owner/);
+      await expect(plan(m, V22, { steps: [s] })).rejects.toThrow(/plan refused/);
+    }
+    const r = apply(m, [altering[0]], { experimental: true });
+    const c: any = r.custom!.find((x) => x.code === BP);
+    const j = c.components.findIndex((k: any) => k.code === "http://loinc.org|8462-4");
+    expect(vals(c.values).every((x: any) => x == null || x[j] == null || x[j] % 5 === 0)).toBe(true);
+  }, 60_000);
+
+  test("plan() proposes approved options only, whatever the hints", async () => {
+    for (const n of ["bp-twice-daily", "power-tracker"]) {
+      const r = await plan(sample(n), { version: 5, level: "L" }, { maxLossClass: 6, forbid: [] });
+      for (const p of r.frontier) for (const s of p.steps) expect(approvalOf(s)).toBe("approved");
+      for (const round of r.rounds!) for (const c of round.candidates) expect(c.id).not.toMatch(/^(history|points|parent|bands|flow)\(|^times\(.*, (15|60)\)$|^grid\((sleep, (15|30|60)|volume|custom)/);
+    }
+  }, 120_000);
+
+  test("every frontier point of every persona and of random models: reduced ⊆ original, entry by entry", async () => {
+    const models: [string, CycleYear][] = [...SAMPLES.map((s) => [s.name, s.model] as [string, CycleYear]), ...[5, 9, 17].map((s) => [`random ${s}`, randomModel(s)] as [string, CycleYear])];
+    for (const [name, m] of models) {
+      const r = await plan(m, V22, {}, { compact: true, pointModels: true });
+      for (const p of r.frontier) {
+        for (const s of p.steps) expect(approvalOf(s)).toBe("approved");
+        const bad = notInOriginal(p.model!, r.original);
+        if (bad.length) throw new Error(`${name}, point with ${p.steps.map((s) => s.id).join(" + ") || "no steps"}: ${bad.slice(0, 3).join("; ")}`);
+      }
+    }
+  }, 600_000);
+
+  test("a coarser rung replaces an earlier one: values are rounded once, from the recorded ones", () => {
+    const m = normalize(sample("power-tracker"));
+    const twice = apply(m, [{ kind: "grid", scope: "bbt", param: 5 }, { kind: "grid", scope: "bbt", param: 10 }]);
+    expect(canon(twice)).toBe(canon(apply(m, [{ kind: "grid", scope: "bbt", param: 10 }])));
+    const before = vals(m.bbt!.values), after = vals(twice.bbt!.values);
+    expect(after.length).toBe(before.length);
+    expect(notInOriginal(twice, m)).toEqual([]);
+  });
+
+  test("the subset check catches an altered value", () => {
+    const m = normalize(sample("bp-twice-daily"));
+    const changed: any = structuredClone(m);
+    const c = changed.custom.find((x: any) => x.code === BP);
+    const d = c.values.findIndex((v: any) => v != null);
+    const es = dayEntries(c.values[d], false);
+    c.values[d] = es.map((e, i) => ({ ...e, value: i === 0 ? e.value.map((v: any) => (v == null ? v : v + 1)) : e.value, ...(e.time == null ? {} : { time: e.time }) }));
+    expect(notInOriginal(changed, m).length).toBeGreaterThan(0);
+    expect(notInOriginal(m, m)).toEqual([]);
+  });
 });

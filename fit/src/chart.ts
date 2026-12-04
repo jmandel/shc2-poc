@@ -9,16 +9,15 @@ import { LOSS_CLASSES } from "../../codecs/cycle-year/lift/steps.ts";
 
 const num = new Intl.NumberFormat("en-US");
 const className = (c: number) => (c < 0 ? "nothing yet" : LOSS_CLASSES[c as 0].split(":")[0]);
-/** Marker shapes by the highest loss class at a point. */
-/** Marker shapes by the highest loss class at a point (classes 0–6, LOSS_CLASSES): none, time of day and presentation share the circle. */
+/** Marker shapes by the highest loss class at a point (classes 0–4, LOSS_CLASSES): none, time of day and display text share the circle; omission a triangle; window a cross. */
 function marker(c: number, x: number, y: number, s: number): string {
-  if (c <= 2) return `<circle cx="${x}" cy="${y}" r="${s * 0.9}"/>`;
-  if (c === 3) return `<rect x="${x - s * 0.8}" y="${y - s * 0.8}" width="${s * 1.6}" height="${s * 1.6}"/>`;
-  if (c === 4) return `<path d="M${x} ${y - s * 1.15}L${x + s * 1.15} ${y}L${x} ${y + s * 1.15}L${x - s * 1.15} ${y}Z"/>`;
-  if (c === 5) return `<path d="M${x} ${y - s * 1.1}L${x + s * 1.05} ${y + s * 0.8}L${x - s * 1.05} ${y + s * 0.8}Z"/>`;
+  const name = c < 0 ? "none" : String(LOSS_CLASSES[c as 0] ?? "").split(":")[0];
+  if (name !== "omission" && name !== "window") return `<circle cx="${x}" cy="${y}" r="${s * 0.9}"/>`;
+  if (name === "omission") return `<path d="M${x} ${y - s * 1.1}L${x + s * 1.05} ${y + s * 0.8}L${x - s * 1.05} ${y + s * 0.8}Z"/>`;
   return `<path d="M${x - s} ${y - s}L${x + s} ${y + s}M${x + s} ${y - s}L${x - s} ${y + s}" class="cross"/>`;
 }
-export const LEGEND = [[0, "nothing, time of day or presentation"], [3, "precision"], [4, "scale"], [5, "omission"], [6, "window"]] as const;
+const classOf = (name: string) => Number(Object.entries(LOSS_CLASSES).find(([, n]) => String(n).split(":")[0] === name)?.[0] ?? -1);
+export const LEGEND = [[0, "nothing, time of day or display text"], [classOf("omission"), "omission"], [classOf("window"), "window"]] as const;
 
 export function frontierChart(r: PlanResult, selected: number, planned: number, qrLabel: (bytes: number) => string, width = 0, lastStep: (i: number) => string = () => ""): string {
   const host = document.getElementById("plan-body");
@@ -69,7 +68,7 @@ ${i === selected ? `<circle class="ring" cx="${x}" cy="${y}" r="${s * 2}"/>` : "
   const legend = LEGEND.map(([c, t]) => `<li><svg viewBox="-8 -8 16 16" width="14" height="14" aria-hidden="true" class="lg">${marker(c, 0, 0, 5)}</svg> ${t}</li>`).join("");
   return `<div class="chartwrap"><svg class="frontier" id="frontier" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="group" aria-label="The frontier: ${pts.length} points from ${num.format(pts[0].bytes)} bytes down to ${num.format(pts[pts.length - 1].bytes)} bytes">${parts.join("")}</svg></div>
 <ul class="legend inline"><li><b>Shape: the most severe step so far</b></li>${legend}</ul>
-<ul class="legend inline"><li><svg viewBox="-8 -8 16 16" width="14" height="14" aria-hidden="true" class="lg planned">${marker(3, 0, 0, 5)}</svg> filled: the planner's choice</li><li><svg viewBox="-12 -12 24 24" width="18" height="18" aria-hidden="true" class="lg"><circle class="ring" r="9"/>${marker(3, 0, 0, 4)}</svg> ringed: the card shown below</li><li><svg viewBox="0 0 24 10" width="24" height="10" aria-hidden="true"><line class="target" x1="0" x2="24" y1="5" y2="5"/></svg> the target, ${num.format(r.target)} bytes</li></ul>`;
+<ul class="legend inline"><li><svg viewBox="-8 -8 16 16" width="14" height="14" aria-hidden="true" class="lg planned">${marker(classOf("omission"), 0, 0, 5)}</svg> filled: the planner's choice</li><li><svg viewBox="-12 -12 24 24" width="18" height="18" aria-hidden="true" class="lg"><circle class="ring" r="9"/>${marker(classOf("omission"), 0, 0, 4)}</svg> ringed: the card shown below</li><li><svg viewBox="0 0 24 10" width="24" height="10" aria-hidden="true"><line class="target" x1="0" x2="24" y1="5" y2="5"/></svg> the target, ${num.format(r.target)} bytes</li></ul>`;
 }
 
 function niceTicks(max: number, n: number): number[] {

@@ -80,8 +80,10 @@ export interface DayRec {
   volume: number | null;
   /** wearable nightly skin temperature (deviation or absolute; see ViewModel.skinTemp) */
   skinTemp: number | null;
-  /** no bleeding entry, but inside a range where the person states the bleeding log is complete */
+  /** no bleeding entry at all, but inside a range where the person states the bleeding log is complete */
   bleedInferred: boolean;
+  /** the day's bleeding entries disagree: some say bleeding, some say no bleeding (each is kept; the day counts as a bleeding day) */
+  bleedDisagree: boolean;
   mucus: Mucus | null;
   ovTest: OvTest | null;
   pdgTest: TestResult | null;
@@ -190,7 +192,7 @@ const hasValue = (r: any) => Object.keys(r).some((k) => k.startsWith("value"));
 
 function emptyDay(date: string): DayRec {
   return {
-    date, bleeding: null, flow: null, pain: null, symptoms: [], bbt: null, volume: null, skinTemp: null, bleedInferred: false, mucus: null, ovTest: null, pdgTest: null,
+    date, bleeding: null, flow: null, pain: null, symptoms: [], bbt: null, volume: null, skinTemp: null, bleedInferred: false, bleedDisagree: false, mucus: null, ovTest: null, pdgTest: null,
     pregTest: null, sex: null, mood: null, energy: null, sleep: null, pill: null, meds: [], other: [], vitals: {}, entries: {}, n: 0,
   };
 }
@@ -232,6 +234,7 @@ function summarise(d: DayRec, bbtUnit: string | null): void {
   const bl = (E.bleeding ?? []).map((e) => e.value as { bleeding: boolean | null; flow: number | null });
   if (bl.length) {
     d.bleeding = bl.some((b) => b.bleeding === true) ? true : bl.some((b) => b.bleeding === false) ? false : null;
+    d.bleedDisagree = bl.some((b) => b.bleeding === true) && bl.some((b) => b.bleeding === false);
     const flows = bl.filter((b) => (d.bleeding ? b.bleeding === true && b.flow != null && b.flow > 0 : b.flow != null)).map((b) => b.flow!);
     d.flow = flows.length ? Math.max(...flows) : null;
   }

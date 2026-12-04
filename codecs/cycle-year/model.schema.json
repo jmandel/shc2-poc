@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://joshuamandel.com/shc2-poc/codecs/cycle-year/model.schema.json",
   "title": "cycle-year model",
-  "description": "The input of the cycle-year codec: one tracking window of consumer menstrual-cycle tracking, as JSON. Derived from the TypeScript types in model.d.ts (https://joshuamandel.com/shc2-poc/codecs/cycle-year/model.d.ts), which are the normative definition; where this schema and the types or validate() in model.ts differ, the types and validate() win.\nThis schema is necessary, not sufficient. A model that validate() accepts always satisfies it, but these cross-field rules are checked only by validate() / validateJson() and the codec's encoder:\n- series-length: Every per-day array (the built-in series, `bbt.values`, `skinTemp.values` and each custom series' `values`) has at most `days` entries; a shorter array leaves the remaining days not recorded.\n- day-in-window: Every day offset (`coverage`, `intervals` and `answers`) is less than `days`, and every range has `start` ≤ `end`.\n- calendar-date: `start`, and every full date in `patient.birthDate`, condition `onset` and procedure `date`, is a real calendar date (no 2026-02-30; 29 February only in leap years).\n- not-after-window: `patient.birthDate` is not after `start`; condition onsets and procedure dates do not begin after the window's last day (`start` + `days` − 1).\n- partial-date-before-window: A procedure dated by year or month alone must end before `start`; a procedure inside the window has a full date. Only a procedure inside the window has a `time`.\n- snomed-check-digit: A SNOMED CT id, bare or as `http://snomed.info/sct|<id>`, passes the Verhoeff check digit and is a concept id (partition 00 or 10), not a description or relationship id.\n- no-unpaired-surrogates: Codes, labels and names contain no unpaired UTF-16 surrogate (possible only through a `\\ud800`-style escape in JSON text).\n- unique-per-day: Within one day's set (`symptoms`, `medications`, a custom coded series), each concept appears once; `http://snomed.info/sct|<id>` and the bare id are the same concept.\n- unique-conditions: Each condition code appears once (same spelling rule).\n- unique-answer: Each question is answered at most once per day and time (two answers without a time count as the same time).\n- unique-procedure: A procedure appears at most once per date and time; a built-in kind and its SNOMED CT code are the same procedure.\n- unique-custom-code: Each custom series has a different code.\n- quantity-magnitude: A custom quantity (or a quantity component) is below 1,000,000,000 in magnitude as a decimal: |v| < 1,000,000,000 × 10^scale.\n- entries: In a day written as entries, no two entries are identical (the same value, and the same time or both without a time; a medication is the same whatever its status; the same concept spelled two ways is the same); a reading records at least one component; bleeding has at most one entry per time, at most one without a time, and no timed entry contradicts the one without a time (bleeding against no bleeding).\n- component-reading: A components series has at least one component, its components have different codes, and each day's reading has exactly one entry per component, of that component's shape (null: not recorded). A component code has one shape, and as a quantity one unit, on the whole card.\n- vital-sign-profile: A custom series whose code has its own R4 vital-signs profile has that profile's shape: 8867-4 and 9279-1 in /min, 2708-6 in %, 8302-2 and 9843-4 in cm or [in_i], 29463-7 in kg, g or [lb_av], 39156-5 in kg/m2 (quantity series), and 85354-9 a components series whose 8480-6 and 8462-4 components are quantities in mm[Hg]; in any R4 vital-sign series a quantity component's unit is one of %, cm, [in_i], kg, g, [lb_av], Cel, [degF], mm[Hg], /min, kg/m2, m2.\n- no-overlap-coverage: Coverage statements for the same series do not overlap; a series name and its built-in Observation code name the same series, except that a skin-temperature code names `skinTemp` only when it is the code the card's readings use (the absolute code when `skinTemp` is absolute with a reading, otherwise the deviation code) and the other code is a separate series.\n- fact-limit: The model has at most 20,000 facts in all (a bound on encoder and decoder work, far above real use).\n- number-spelling: In JSON text every number is a plain integer `-?(0|[1-9][0-9]*)`: never `2.0`, `1e3` or `-0`, which JSON Schema treats as integers but `validateJson` rejects.\nOrder inside arrays of statements and per-day sets is free, and non-canonical spellings (http://snomed.info/sct|<id>, a concept equal to a built-in value) are accepted: the encoder normalizes.\nPatterns are ECMA-262 regular expressions with Unicode (u flag) semantics.",
+  "description": "The input of the cycle-year codec: one tracking window of consumer menstrual-cycle tracking, as JSON. Derived from the TypeScript types in model.d.ts (https://joshuamandel.com/shc2-poc/codecs/cycle-year/model.d.ts), which are the normative definition; where this schema and the types or validate() in model.ts differ, the types and validate() win.\nThis schema is necessary, not sufficient. A model that validate() accepts always satisfies it, but these cross-field rules are checked only by validate() / validateJson() and the codec's encoder:\n- series-length: Every per-day array (the built-in series, `bbt.values`, `skinTemp.values` and each custom series' `values`) has at most `days` entries; a shorter array leaves the remaining days not recorded.\n- day-in-window: Every day offset (`coverage`, `intervals` and `answers`) is less than `days`, and every range has `start` ≤ `end`.\n- calendar-date: `start`, and every full date in `patient.birthDate`, condition `onset` and procedure `date`, is a real calendar date (no 2026-02-30; 29 February only in leap years).\n- not-after-window: `patient.birthDate` is not after `start`; condition onsets and procedure dates do not begin after the window's last day (`start` + `days` − 1).\n- partial-date-before-window: A procedure dated by year or month alone must end before `start`; a procedure inside the window has a full date. Only a procedure inside the window has a `time`.\n- snomed-check-digit: A SNOMED CT id, bare or as `http://snomed.info/sct|<id>`, passes the Verhoeff check digit and is a concept id (partition 00 or 10), not a description or relationship id.\n- no-unpaired-surrogates: Codes, labels and names contain no unpaired UTF-16 surrogate (possible only through a `\\ud800`-style escape in JSON text).\n- unique-custom-code: Each custom series has a different code.\n- quantity-magnitude: A custom quantity (or a quantity component) is below 1,000,000,000 in magnitude as a decimal: |v| < 1,000,000,000 × 10^scale.\n- entries: A reading with components written as an entry records at least one component (identical entries, and entries that disagree, are all valid: each is its own fact).\n- component-reading: A components series has at least one component, its components have different codes, and each day's reading has exactly one entry per component, of that component's shape (null: not recorded). A component code has one shape, and as a quantity one unit, on the whole card.\n- vital-sign-profile: A custom series whose code has its own R4 vital-signs profile has that profile's shape: 8867-4 and 9279-1 in /min, 2708-6 in %, 8302-2 and 9843-4 in cm or [in_i], 29463-7 in kg, g or [lb_av], 39156-5 in kg/m2 (quantity series), and 85354-9 a components series whose 8480-6 and 8462-4 components are quantities in mm[Hg]; in any R4 vital-sign series a quantity component's unit is one of %, cm, [in_i], kg, g, [lb_av], Cel, [degF], mm[Hg], /min, kg/m2, m2.\n- no-overlap-coverage: Coverage statements for the same series do not overlap; a series name and its built-in Observation code name the same series, except that a skin-temperature code names `skinTemp` only when it is the code the card's readings use (the absolute code when `skinTemp` is absolute with a reading, otherwise the deviation code) and the other code is a separate series.\n- fact-limit: The model has at most 20,000 facts in all (a bound on encoder and decoder work, far above real use).\n- number-spelling: In JSON text every number is a plain integer `-?(0|[1-9][0-9]*)`: never `2.0`, `1e3` or `-0`, which JSON Schema treats as integers but `validateJson` rejects.\nOrder inside arrays of statements and per-day sets is free, and non-canonical spellings (http://snomed.info/sct|<id>, a concept equal to a built-in value) are accepted: the encoder normalizes.\nPatterns are ECMA-262 regular expressions with Unicode (u flag) semantics.",
   "type": "object",
   "properties": {
     "patient": {
@@ -52,7 +52,7 @@
     },
     "conditions": {
       "title": "Conditions the person reports having (background context such as PCOS or fibroids)",
-      "description": "Conditions the person reports having (background context such as PCOS or fibroids). Not recorded: [] or absent. Explicit negative: status \"resolved\". Each code at most once.",
+      "description": "Conditions the person reports having (background context such as PCOS or fibroids). Not recorded: [] or absent. Explicit negative: status \"resolved\". A condition stated more than once (even differently) is carried as stated.",
       "type": [
         "array",
         "null"
@@ -94,7 +94,7 @@
             "description": "The day's entries (see Entry).",
             "items": {
               "title": "Entry",
-              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item.",
+              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
               "type": "object",
               "required": [
                 "value"
@@ -148,7 +148,7 @@
             "description": "The day's entries (see Entry).",
             "items": {
               "title": "Entry",
-              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item.",
+              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
               "type": "object",
               "required": [
                 "value"
@@ -204,7 +204,7 @@
             "description": "The day's entries (see Entry).",
             "items": {
               "title": "Entry",
-              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item.",
+              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
               "type": "object",
               "required": [
                 "value"
@@ -268,7 +268,7 @@
             "description": "The day's entries (see Entry).",
             "items": {
               "title": "Entry",
-              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item.",
+              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
               "type": "object",
               "required": [
                 "value"
@@ -358,7 +358,7 @@
             "description": "The day's entries (see Entry).",
             "items": {
               "title": "Entry",
-              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item.",
+              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
               "type": "object",
               "required": [
                 "value"
@@ -424,7 +424,7 @@
             "description": "The day's entries (see Entry).",
             "items": {
               "title": "Entry",
-              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item.",
+              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
               "type": "object",
               "required": [
                 "value"
@@ -490,7 +490,7 @@
             "description": "The day's entries (see Entry).",
             "items": {
               "title": "Entry",
-              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item.",
+              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
               "type": "object",
               "required": [
                 "value"
@@ -556,7 +556,7 @@
             "description": "The day's entries (see Entry).",
             "items": {
               "title": "Entry",
-              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item.",
+              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
               "type": "object",
               "required": [
                 "value"
@@ -622,7 +622,7 @@
             "description": "The day's entries (see Entry).",
             "items": {
               "title": "Entry",
-              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item.",
+              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
               "type": "object",
               "required": [
                 "value"
@@ -688,7 +688,7 @@
             "description": "The day's entries (see Entry).",
             "items": {
               "title": "Entry",
-              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item.",
+              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
               "type": "object",
               "required": [
                 "value"
@@ -754,7 +754,7 @@
             "description": "The day's entries (see Entry).",
             "items": {
               "title": "Entry",
-              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item.",
+              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
               "type": "object",
               "required": [
                 "value"
@@ -815,7 +815,7 @@
             "description": "The day's entries (see Entry).",
             "items": {
               "title": "Entry",
-              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item.",
+              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
               "type": "object",
               "required": [
                 "value"
@@ -869,7 +869,7 @@
             "description": "The day's entries (see Entry).",
             "items": {
               "title": "Entry",
-              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item.",
+              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
               "type": "object",
               "required": [
                 "value"
@@ -924,7 +924,7 @@
             "description": "The day's entries (see Entry).",
             "items": {
               "title": "Entry",
-              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item.",
+              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
               "type": "object",
               "required": [
                 "value"
@@ -975,7 +975,7 @@
     },
     "procedures": {
       "title": "Procedures: inside the window (a full date) and surgical history before it (a year, month or full date)",
-      "description": "Procedures: inside the window (a full date) and surgical history before it (a year, month or full date). Not recorded: [] or absent. The same procedure twice on one date carries a different time on each.",
+      "description": "Procedures: inside the window (a full date) and surgical history before it (a year, month or full date). Not recorded: [] or absent. A procedure listed twice is two procedures.",
       "type": [
         "array",
         "null"
@@ -994,7 +994,7 @@
     },
     "answers": {
       "title": "Screening questions the person answered, each on the day they answered it",
-      "description": "Screening questions the person answered, each on the day they answered it. What they said, never a value computed from the log. Not recorded: [] or absent. A question answered twice on one day carries a different time on each answer.",
+      "description": "Screening questions the person answered, each on the day they answered it. What they said, never a value computed from the log. Not recorded: [] or absent. A question answered more than once (even differently, at one time) is carried as answered.",
       "type": [
         "array",
         "null"
@@ -1249,7 +1249,7 @@
                     "description": "The day's entries (see Entry).",
                     "items": {
                       "title": "Entry",
-                      "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item.",
+                      "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
                       "type": "object",
                       "required": [
                         "value"
@@ -1305,7 +1305,7 @@
                     "description": "The day's entries (see Entry).",
                     "items": {
                       "title": "Entry",
-                      "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item.",
+                      "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
                       "type": "object",
                       "required": [
                         "value"
@@ -1368,7 +1368,7 @@
                 "description": "The day's entries (see Entry).",
                 "items": {
                   "title": "Entry",
-                  "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item.",
+                  "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
                   "type": "object",
                   "required": [
                     "value"
@@ -2119,7 +2119,7 @@
                 "description": "The day's entries (see Entry).",
                 "items": {
                   "title": "Entry",
-                  "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item.",
+                  "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
                   "type": "object",
                   "required": [
                     "value"
@@ -2227,7 +2227,7 @@
                 "description": "The day's entries (see Entry).",
                 "items": {
                   "title": "Entry",
-                  "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item.",
+                  "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
                   "type": "object",
                   "required": [
                     "value"
@@ -2348,7 +2348,7 @@
                 "description": "The day's entries (see Entry).",
                 "items": {
                   "title": "Entry",
-                  "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item.",
+                  "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
                   "type": "object",
                   "required": [
                     "value"
@@ -2514,7 +2514,7 @@
                 "description": "The day's entries (see Entry).",
                 "items": {
                   "title": "Entry",
-                  "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item.",
+                  "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
                   "type": "object",
                   "required": [
                     "value"
@@ -3222,7 +3222,7 @@
                     "description": "The day's entries (see Entry).",
                     "items": {
                       "title": "Entry",
-                      "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item.",
+                      "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
                       "type": "object",
                       "required": [
                         "value"
@@ -3281,7 +3281,7 @@
                     "description": "The day's entries (see Entry).",
                     "items": {
                       "title": "Entry",
-                      "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item.",
+                      "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
                       "type": "object",
                       "required": [
                         "value"
@@ -3340,7 +3340,7 @@
                     "description": "The day's entries (see Entry).",
                     "items": {
                       "title": "Entry",
-                      "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item.",
+                      "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
                       "type": "object",
                       "required": [
                         "value"
@@ -3399,7 +3399,7 @@
                     "description": "The day's entries (see Entry).",
                     "items": {
                       "title": "Entry",
-                      "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item.",
+                      "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
                       "type": "object",
                       "required": [
                         "value"
@@ -3467,7 +3467,7 @@
                 "description": "The day's entries (see Entry).",
                 "items": {
                   "title": "Entry",
-                  "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item.",
+                  "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
                   "type": "object",
                   "required": [
                     "value"

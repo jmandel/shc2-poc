@@ -41,6 +41,7 @@ export function docList(): Doc[] {
     { src: "codecs/cycle-year/FORMAT.md", out: "codecs/cycle-year/format/", label: "Wire format", group: "codec", line: "The bit-level format: the range coder, its probability models and the order of the walk, precise enough to reimplement." },
     { src: "codecs/cycle-year/EXPRESSIVENESS.md", out: "codecs/cycle-year/expressiveness/", label: "What the model carries", group: "codec", line: "What common tracking apps record, field by field, and which of it the model carries, approximates or leaves out." },
     { src: "codecs/cycle-year/lift/LIFT.md", out: "codecs/cycle-year/lift/", label: "Lifting and fitting", group: "codec", line: "Reading any FHIR Bundle into the model with a report on every resource, and reducing a record step by step to fit a QR code (experimental)." },
+    { src: "codecs/cycle-year/lift/REDUCTIONS.md", out: "codecs/cycle-year/reductions/", label: "Reductions measured", group: "codec", line: "Each kind of reduction step measured on the samples: the bytes it saves and what it changes or leaves out." },
   ];
   const research = join(repo, "research");
   if (existsSync(research)) {

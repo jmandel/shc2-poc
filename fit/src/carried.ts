@@ -53,7 +53,7 @@ export function completeness(loss: LiftLoss, reduced: boolean, stepsLossy: boole
     ? `${loss.changed.length ? `${plural(loss.changed.length, "resource")} ${loss.changed.length === 1 ? "was" : "were"} carried with a change` : ""}${loss.changed.length && loss.bundle ? ", and " : ""}${loss.bundle ? `${plural(loss.bundle, "detail")} of the Bundle itself ${loss.bundle === 1 ? "was" : "were"} dropped` : ""} when it was read (section 2 says which and how). A receiver sees only the changed form and is not told what changed.`
     : null;
   let flag: string;
-  const why = [loss.loses ? "reading the Bundle left out or changed the items above" : "", stepsLossy ? "the plan's reduction steps removed or coarsened data" : ""].filter(Boolean);
+  const why = [loss.loses ? "reading the Bundle left out or changed the items above" : "", stepsLossy ? "the plan's reduction steps left data out" : ""].filter(Boolean);
   if (reduced) flag = `The card is marked as reduced${why.length ? `, because ${why.join(", and ")}` : ""}: a receiver's viewer says the record was reduced to fit, that values may be coarser than logged and that some tracked series may be absent. It does not say what was removed or changed.`;
   else if (lostNothing(loss) && !stepsLossy) flag = "The card is not marked as reduced, and nothing was lost: every resource was carried as it was and no reduction step was taken.";
   else flag = `The card is not marked as reduced, so a receiver's viewer will not say that anything is missing.`;

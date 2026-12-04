@@ -200,7 +200,7 @@ pub fn validate<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts, e: &mut Errs, dec
             }
         }
     }
-    // procedures: dates against the window, and the same procedure twice on one date
+    // procedures: dates against the window
     let start = m.start as i64;
     let wend = start + n as i64 - 1;
     for j in 0..m.npr {
@@ -229,15 +229,6 @@ pub fn validate<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts, e: &mut Errs, dec
                 b.s(b"].time: a time of day only on a procedure dated inside the window");
             });
         }
-        for i in 0..j {
-            if at(m.pr_code, i) == at(m.pr_code, j) && at(m.pr_date, i) == k && tget(m.pr_tm, i) == tget(m.pr_tm, j) {
-                e.add(rank::PROCEDURES, -1, |b| {
-                    b.s(b"procedures[");
-                    b.u(j as u64);
-                    b.s(b"]: the same procedure twice on one date at the same time (or both without a time)");
-                });
-            }
-        }
     }
     if !e.any() {
         let f = m.count_facts();
@@ -262,9 +253,9 @@ pub fn tm_key(t: u32) -> u64 {
     }
 }
 
-/// A decoded model's entries obey the model's rules (model.ts checkEntries): at most 64
-/// a day per series, no two identical, a reading records something, and bleeding has
-/// one state per time and no untimed contradiction. (`ex` is in decoding order: by key, then day.)
+/// A decoded model's entries obey the model's rules (model.ts checkEntries): each belongs to a
+/// series and a day in the window after that day's first entry, and a reading records something.
+/// Repeats and disagreements are what was recorded. (`ex` is in decoding order: by key, then day.)
 fn validate_entries<M: Mem>(mem: &mut M, m: &Model, e: &mut Errs) -> R<()> {
     use crate::parse::rank;
     let nex = m.ex.n;
@@ -340,26 +331,6 @@ fn validate_entries<M: Mem>(mem: &mut M, m: &Model, e: &mut Errs) -> R<()> {
                 (x.t, x.v)
             };
             merge_sort(six.get_mut(..na).unwrap_or(&mut []), stmp.get_mut(..na).unwrap_or(&mut []), |a, b| key(a) < key(b));
-        }
-        let ent = |q: usize| at(ents, at(six, q) as usize);
-        for q in 1..na {
-            let (x, y) = (ent(q - 1), ent(q));
-            if x.t == y.t && x.v == y.v {
-                bad(e, b"two identical entries");
-            }
-            if k == T_BLEEDING && x.t == y.t {
-                bad(e, b"two bleeding entries at one time");
-            }
-        }
-        if k == T_BLEEDING {
-            let bleeds = |v: i64| v != 1 && v != 2;
-            let untimed = (0..na).filter(|&a| at(ents, a).t == TNONE).count();
-            if let Some(u) = (0..na).find(|&a| at(ents, a).t == TNONE) {
-                let ub = bleeds(at(ents, u).v);
-                if untimed == 1 && (0..na).any(|a| at(ents, a).t != TNONE && bleeds(at(ents, a).v) != ub) {
-                    bad(e, b"a bleeding entry without a time contradicts a timed one");
-                }
-            }
         }
         i = j;
     }
@@ -492,13 +463,9 @@ fn validate_wave2<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts, e: &mut Errs, d
         e.add(rank::SOURCE, -1, |b| b.s(b"source: a name or version is not valid"));
     }
     // conditions: one entry per concept; onset not after the window
-    let seen: &'static mut [u8] = alloc(mem, cs.n.max(1))?;
     for j in 0..m.cond.n {
         let g = m.cond.get(j);
-        if at(seen, g as usize) != 0 {
-            e.add(rank::CONDITIONS, -1, |b| ext(b, b"conditions", j, b".code", b"duplicate condition"));
-        }
-        put(seen, g as usize, 1);
+        let _ = g;
         let k = m.cond_onset.get(j);
         if decoded && (m.cond_status.get(j) > 2 || (k != 0 && (!pdate_valid(k) || k < 1900_0000))) {
             e.add(rank::CONDITIONS, -1, |b| ext(b, b"conditions", j, b"", b"not a valid condition"));
@@ -551,25 +518,11 @@ fn validate_wave2<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts, e: &mut Errs, d
         }
     }
     // answers: inside the window, each question once a day, values in range
-    // the same question twice at one time on one day: adjacent once sorted by (day, question, time)
-    let na = m.ans_q.n;
-    let akey = |i: usize| ((m.ans_day.get(i) as u64) << 48) | ((m.ans_q.get(i) as u64) << 40) | tm_key(m.ans_tm.get(i));
-    let idx = sorted_index(mem, na, akey)?;
-    let twice: &'static mut [u8] = alloc(mem, na.max(1))?;
-    for q in 1..na {
-        let (a, b) = (at(idx, q - 1) as usize, at(idx, q) as usize);
-        if akey(a) == akey(b) {
-            put(twice, a.max(b), 1);
-        }
-    }
     for j in 0..m.ans_q.n {
         let (d, q, v) = (m.ans_day.get(j) as usize, m.ans_q.get(j) as usize, m.ans_val.get(j));
         if d >= n || q >= 7 {
             e.add(rank::ANSWERS, -1, |b| ext(b, b"answers", j, b".day", b"is not an integer 0..days-1"));
             continue;
-        }
-        if at(twice, j) != 0 {
-            e.add(rank::ANSWERS, d as i64, |b| ext(b, b"answers", j, b"", b"the same question answered twice on one day at the same time (or both without a time)"));
         }
         if decoded {
             let qq = vocab::QUESTIONS.get(q);
@@ -787,7 +740,8 @@ pub fn normalize<M: Mem>(mem: &mut M, m: &mut Model, cs: &mut Concepts, rank: &[
     // conditions (table order, then canonical concept order)
     let cond_tab = cs.cond_g;
     let nc = m.cond.n;
-    let idx = sorted_index(mem, nc, |i| rank_key(rank, &cond_tab, m.cond.get(i)) as u64)?;
+    // the same condition stated more than once: by status (unstated first), then onset (unstated first)
+    let idx = sorted_index(mem, nc, |i| ((rank_key(rank, &cond_tab, m.cond.get(i)) as u64) << 32) | ((m.cond_status.get(i) as u64) << 27) | m.cond_onset.get(i) as u64)?;
     permute_grow(mem, &mut m.cond, idx)?;
     permute_grow(mem, &mut m.cond_status, idx)?;
     permute_grow(mem, &mut m.cond_onset, idx)?;
@@ -811,7 +765,25 @@ pub fn normalize<M: Mem>(mem: &mut M, m: &mut Model, cs: &mut Concepts, rank: &[
         let v = ans_canon(cs, m.ans_q.get(j) as usize, m.ans_val.get(j));
         m.ans_val.set(j, v);
     }
-    let idx = sorted_index(mem, m.ans_q.n, |i| ((m.ans_day.get(i) as u64) << 48) | ((m.ans_q.get(i) as u64) << 40) | tm_key(m.ans_tm.get(i)))?;
+    // by day, question, time, then value (a coded answer by its place in the list, then concepts)
+    let nq = m.ans_q.n;
+    let akey = |i: usize| ((m.ans_day.get(i) as u64) << 48) | ((m.ans_q.get(i) as u64) << 40) | tm_key(m.ans_tm.get(i));
+    let aval = |i: usize| {
+        let v = m.ans_val.get(i);
+        let coded = vocab::QUESTIONS.get(m.ans_q.get(i) as usize).map(|q| !q.answers.is_empty()).unwrap_or(false);
+        if coded && v & ESC != 0 {
+            (1u64 << 40) | at(rank, (v & !ESC) as usize) as u64
+        } else {
+            v as u64
+        }
+    };
+    let idx: &'static mut [u32] = alloc(mem, nq)?;
+    let itmp: &'static mut [u32] = alloc(mem, nq)?;
+    for i in 0..nq {
+        put(idx, i, i as u32);
+    }
+    merge_sort(idx, itmp, |a, b| (akey(a as usize), aval(a as usize)) < (akey(b as usize), aval(b as usize)));
+    let idx: &[u32] = idx;
     permute_grow(mem, &mut m.ans_day, idx)?;
     permute_grow(mem, &mut m.ans_q, idx)?;
     permute_grow(mem, &mut m.ans_val, idx)?;
