@@ -22,7 +22,7 @@ The project's stated principles include: nothing is dropped or approximated sile
 
 ## Where things are
 
-The repository is at `/home/jmandel/hobby/cryptographic-agility/dense-qr`. Treat it as read-only. Run `git -C /home/jmandel/hobby/cryptographic-agility/dense-qr log --oneline -3` and `git status --short` first; the tree may contain uncommitted work in progress, and if a tool you need fails for that reason, say so in your report and carry on with what works.
+The repository is at `<repository root>`. Treat it as read-only. Run `git -C <repository root> log --oneline -3` and `git status --short` first; the tree may contain uncommitted work in progress, and if a tool you need fails for that reason, say so in your report and carry on with what works.
 
 Read these before generating anything:
 
@@ -43,9 +43,9 @@ Tools you can run (Bun is installed; run from the repository root):
 - Turn a model into a Bundle: `toBundle` in `codecs/cycle-year/to-bundle.ts`.
 - Lift a FHIR Bundle: `bun codecs/cycle-year/lift/cli.ts <bundle.json>` prints the report; add `--target v22-L --viewer` to also plan a reduction to QR Version 22 at error-correction level L with the viewer link in front (949 bytes of card). Run it with `--help` or read `cli.ts` for options, including the groups that must be explicitly allowed before blocked items are left out.
 - QR capacity for a card size: `site/shared/qrfit.ts`.
-- Some tests need `R4_DEFINITIONS=/home/jmandel/hobby/cryptographic-agility/specs/fhiredaction-studio/fhir/.cache`. You should not need to run the test suites.
+- Some tests need `R4_DEFINITIONS=<directory holding the FHIR R4 definitions>`. You should not need to run the test suites.
 
-Put every file you create under `/home/jmandel/hobby/.agent-scratch/adversarial-histories/` (create it). Do not write inside the repository and do not use `/tmp`. The disk is nearly full: keep your output small, in the low megabytes, and delete intermediate files. The machine has no swap; do not run many heavy processes at once.
+Put every file you create under `<a scratch directory outside the repository>/` (create it). Do not write inside the repository and do not use `/tmp`. The disk is nearly full: keep your output small, in the low megabytes, and delete intermediate files. The machine has no swap; do not run many heavy processes at once.
 
 ## What to produce
 
@@ -75,7 +75,7 @@ Do not invent clinical facts you are unsure of to make a history look authoritat
 
 ## Report
 
-Write `/home/jmandel/hobby/.agent-scratch/adversarial-histories/REPORT.md`, and give the same content as your final message in case the file cannot be read. Keep each history's input beside it as `NN-short-name.model.json` or `NN-short-name.bundle.json`, with any script you used to generate it, so every number can be reproduced. If you cannot write the report file, say so and put the full report in your final message.
+Write `<a scratch directory outside the repository>/REPORT.md`, and give the same content as your final message in case the file cannot be read. Keep each history's input beside it as `NN-short-name.model.json` or `NN-short-name.bundle.json`, with any script you used to generate it, so every number can be reproduced. If you cannot write the report file, say so and put the full report in your final message.
 
 Structure:
 
