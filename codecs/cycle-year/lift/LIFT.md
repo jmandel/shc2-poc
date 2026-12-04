@@ -43,7 +43,7 @@ The boundary is the model (`model.d.ts`), not the shapes `toBundle` happens to w
 | any other Observation code with `valueBoolean`, `valueCodeableConcept`, `valueQuantity` (a UCUM unit) or `valueInteger` (unit `1`, named change) on one day | a custom series of that shape (one per code; the most common shape wins; at most 32, the largest kept) |
 | any Observation with a coded value and a Period over several days | a custom interval (a built-in interval when the code and value are one) |
 | `Coding.display` on a code from a system outside the well-known terminologies | a label (the most frequent display wins) |
-| `MedicationStatement` (`medicationCodeableConcept`, or `medicationReference` to a Medication with a code) on one day | `medications` |
+| `MedicationStatement` (`medicationCodeableConcept`, or `medicationReference` to a Medication with a code; optional `dosage[0].doseAndRate[0].doseQuantity` in a UCUM unit) on one day | `medications` (including exact `dose` when recorded) |
 | `Procedure` with a code and a date (any precision before the window, a full date inside it) | `procedures` |
 | `Condition` with a code | `conditions` with the stated status and onset |
 | a custom quantity | magnitude below 10^9 and at most 6 decimals (MODEL.md `quantity-magnitude`); otherwise left out (`out-of-range`, `precision`) |
@@ -53,7 +53,7 @@ The boundary is the model (`model.d.ts`), not the shapes `toBundle` happens to w
 | a reading that lacks one blood-pressure component | carried as it is (the model allows it; MAPPING.md §1 notes it then does not conform to the bp profile) |
 | Bundle.meta.tag SUBSETTED (v3-ObservationValue) | `reduced: true`, exact (any loss in the lift also sets it, below) |
 | SUBSETTED on one resource | `reduced: true`, a named change (the model's flag is card-wide) |
-| LOINC 8310-5 | BBT, as MODEL.md §5 defines it; several readings on one day are several BBT entries |
+| proposed `basal-body-temperature` | BBT (`bbt`), including optional `reading-excluded` and `reading-exclusion-reason` components; several readings on one day are several BBT entries. LOINC 8310-5 (clinical body temperature / fever) lifts as a separate vital-sign custom series so fever readings never mix into fertility BBT. |
 | `effectiveDateTime` with a time, `effectiveInstant`, a Period within one day | that day (the date as written, in the offset given); the time is a named change, except BBT readings that all share one time and offset, which the model carries |
 | a time of day on a fact (`effectiveDateTime` / `performedDateTime` with a time) | the entry's `time` (one entry per fact; MODEL.md wave 5), `answers[].time`, `procedures[].time` inside the window. `Z` and zero fractional seconds are a spelling change (`time-spelling`). A loss: a non-zero fraction (`time-fraction`), no seconds (not an R4 dateTime), no UTC offset, an offset the model cannot hold, a procedure before the window, an interval or a Period (`time-dropped`, the detail says which) |
 | several facts of one series on one day, procedures, answers, conditions | every fact is carried (MODEL.md §8, §14): one entry each, with its time; identical facts are two entries, and disagreeing ones (two bleeding states at one time, an untimed state beside a timed one, a medication taken and not taken at one time, two readings at one time, a question answered differently, a condition stated twice differently) are all carried as recorded. Bleeding and flow facts at one day and time are a multiset (MAPPING.md): each flow-none fact pairs with a false bleeding fact and each flow level with a true one; a flow fact with none left to pair with implies its own bleeding fact (`layer0-added`, a spelling change). There is no limit per day; over 20,000 facts on the card the lift is refused (`limit`): which facts to leave out would be a choice the lifter does not make |
@@ -153,38 +153,42 @@ The project is self-contained: its built-in concepts, bleeding and flow included
 
 A target is a card byte budget, or a QR symbol: version, error-correction level, and form (bare `shc2:/`, or with the viewer link in front). A card is the codec input plus 3 bytes: the 1-byte codec reference and the 2-byte check (`src/card.ts` `pack()`). Capacity is computed from `src/qr.ts` for any level (the site's `qrfit.ts` covers level L only). Version 22-L holds 983 card bytes bare and 949 with the viewer link.
 
-### The owner's decisions
+### The owner's decisions (strictly omission-only)
 
-`APPROVED_STEPS` in `steps.ts` records them; the planner uses approved options only, and `apply()` refuses any other (`experimental: true` is for `reductions.ts` only). An option is a kind on a part at a rung (`optionKey`); the most specific key present decides.
+`APPROVED_STEPS` in `steps.ts` records them; the planner uses approved options only, and `apply()` refuses any other (`experimental: true` is for `reductions.ts` measurement only). **Every approved reduction is strictly omission-only**: no step ever alters a recorded value, rounds a temperature (`0.01 °C` / `0.01 °F` preserved verbatim), rounds sleep duration, rounds times of day, collapses a scale, or coarsens a date. Every fact remaining on a reduced card is verbatim as recorded.
 
 | measure | approved | rejected |
 |---|---|---|
-| times of day | to the minute (seconds dropped), to 5 minutes, dropped | 15, 60 minutes |
-| basal temperature, wearable skin temperature (absolute and deviation), body-temperature vital signs | 0.05, 0.1 degree (°C, or °F with the same rungs) | coarser |
-| sleep duration | 5 minutes | 15, 30, 60 minutes |
-| blood pressure | as recorded | every rung |
+| times of day | dropped (facts keep their dates) | every rounding rung (1, 5, 15, 60 minutes) |
+| basal temperature, wearable skin temperature (absolute and deviation), body-temperature vital signs | as recorded (`0.01°` preserved) | every grid rung (0.05, 0.1, coarser) |
+| sleep duration | as recorded (exact minutes) | every grid rung (5, 15, 30, 60 minutes) |
+| blood pressure | as recorded (dropped only whole, never split or `max`-thinned) | every rung, component drop, `thin(max)` |
 | other measurements and custom quantities (heart rate, respiratory rate, SpO2, weight, height, BMI, menstrual volume, step count, ...) | as recorded | every rung |
 | numeric and ordinal scales (pain, mood, energy, flow level), codes | as recorded | bands, shorter scales, flow levels as "bleeding", parent codes |
 | history dates | as recorded | month, year |
-| omissions: display text, the flow scale's "none" fact, explicit negatives, one entry a day, a component, a series, the oldest days | approved | |
+| omissions: display text (with opaque-code and rich free-text guard), the flow scale's "none" fact, explicit negatives, one entry a day (narrowing `coverage`), a component (not BP), a series (keeping `source` above `skinTemp`), the oldest days | approved | |
 
-A coarser rung on a part already rounded replaces the earlier rung: values are rounded once, from the recorded ones (`effectiveSteps`).
+Four clinical guardrails apply on top of the omission ladder:
+- **Thinning narrows completeness**: thinning a multi-entry series to one entry per day narrows any `"complete"` logging-completeness statement on that series to `"incomplete"`, so a receiver never sees a thinned day marked complete.
+- **No `max`-thinning on multi-component readings**: blood pressure and other component panels cannot be thinned with `max` (which has no single scalar maximum); only `first` or `last` whole readings are allowed, and BP components are never split.
+- **Wearable device attribution preserved**: while `skinTemp` remains on the card, `omit(source)` is weighted above `skinTemp` so the wearable device name is not stripped before its temperature series.
+- **Opaque-code and rich free-text label guard**: labels whose codes are opaque identifiers (UUIDs, numeric IDs, hashes) or whose display text carries multi-word free-text meaning beyond the code are moved from presentation (class 2) to omission (class 5) so meaningful text is not silently stripped early.
 
 | kind | effect |
 |---|---|
 | `times` with `drop`; `labels`; `flow-none`; `negatives`; `thin`; `omit`; `window` | omits |
-| `times` with a rung; `grid`; `history`; `points`; `parent`; `bands`; `flow` | alters |
+| `times` with a rung; `grid`; `history`; `points`; `parent`; `bands`; `flow` | alters (all rejected) |
 
 ### Loss classes
 
 | class | name | approved options |
 |---|---|---|
 | 0 | none | a label that only repeats its code |
-| 1 | time of day | times to the minute or 5 minutes, or dropped; per series, for answers and procedures, or card-wide |
-| 2 | presentation | display text of app codes; the flow scale's "none" fact |
-| 3 | precision | temperatures to 0.05 / 0.1, sleep to 5 minutes |
-| 4 | scale | none |
-| 5 | omission | several entries a day thinned to one, explicit negatives, one component of a reading (not blood pressure), a whole series, least important first |
+| 1 | time of day | times dropped; per series, for answers and procedures, or card-wide |
+| 2 | presentation | display text of human-readable app codes; the flow scale's "none" fact |
+| 3 | precision | none (all value-altering precision rungs rejected) |
+| 4 | scale | none (all scale collapses rejected) |
+| 5 | omission | several entries a day thinned to one, explicit negatives, opaque/rich labels, one component of a reading (not blood pressure), a whole series, least important first |
 | 6 | window | the oldest days, in whole cycles (to the next bleeding onset; 30 days when there is none) |
 
 Within classes 0–4 the loss of a step is its rung on its ladder times the weight of its part (its position in the drop order); a time rung's loss is log2 of its grid in minutes (the minute rung, which only drops seconds, 0.1; dropping 10.5). Within class 5 a step's loss is the part's position, so omission follows the order strictly; a card-wide time step weighs the sum of the timed parts' weights; thinning comes three quarters of a place before the part, its explicit negatives half a place, one component a quarter place. A step is taken only when it makes the card smaller.

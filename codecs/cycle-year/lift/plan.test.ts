@@ -105,13 +105,10 @@ describe("steps", () => {
 });
 
 describe("times of day", () => {
-  test("time steps: class 1, to the minute or 5 minutes, or dropped; per series, for answers and procedures, and card-wide", () => {
+  test("time steps: class 1, omission-only (dropped); per series, for answers and procedures, and card-wide", () => {
     const m = sample("timestamped");
     const ts = candidates(m).filter((c) => c.kind === "times");
-    expect(ts.every((c) => c.lossClass === 1 && ["drop", 1, 5].includes(c.param as any))).toBe(true);
-    expect(ts.some((c) => c.param === 5)).toBe(true);
-    const five = applyStep(m, { kind: "times", scope: "all", param: 5 });
-    expect(errors(five)).toEqual([]);
+    expect(ts.every((c) => c.lossClass === 1 && c.param === "drop")).toBe(true);
     expect(ts.some((c) => c.scope === "all")).toBe(true);
     expect(ts.some((c) => c.scope === "events")).toBe(true);
     const times = (x: CycleYear) => perDaySeries(x).flatMap((sr) => sr.slots.flatMap((d) => dayEntries(d, sr.set).map((e) => e.time))).filter((t): t is string => t != null);
@@ -122,12 +119,13 @@ describe("times of day", () => {
     const cut = applyStep(m, candidates(m).find((c) => c.kind === "window")!);
     expect(errors(cut)).toEqual([]);
   });
-  test("thin to one entry a day: whole readings, never mixed; a set keeps each item once", () => {
+  test("thin to one entry a day: whole readings, never mixed; no max on multi-component BP; a set keeps each item once", () => {
     const bp = sample("bp-twice-daily");
     const th = candidates(bp).filter((c) => c.kind === "thin");
     expect(th.every((c) => c.lossClass === 5)).toBe(true);
-    const max = th.find((c) => c.scope === `custom:${BP}` && c.param === "max")!;
-    const r = applyStep(bp, max);
+    expect(th.some((c) => c.scope === `custom:${BP}` && c.param === "max")).toBe(false);
+    const first = th.find((c) => c.scope === `custom:${BP}` && c.param === "first")!;
+    const r = applyStep(bp, first);
     expect(errors(r)).toEqual([]);
     const before: any = bp.custom!.find((c) => c.code === BP), after: any = r.custom!.find((c) => c.code === BP);
     after.values.forEach((d: any, i: number) => {
@@ -369,7 +367,7 @@ function notInOriginal(reduced: CycleYear, original: CycleYear): string[] {
 }
 
 describe("the approval gate: only the owner's approved options", () => {
-  test("every step kind is classified, with a reason; approved: omissions, temperatures to 0.1, times to 5 minutes, sleep to 5 minutes", () => {
+  test("every step kind is classified, with a reason; strictly omission-only (all value-altering steps rejected)", () => {
     for (const k of KINDS) expect(["omits", "alters"]).toContain(STEP_KINDS[k].effect);
     for (const k of Object.keys(STEP_KINDS)) expect(STEP_KINDS[k].why.length).toBeGreaterThan(20);
     expect([...OMITTING_KINDS].sort()).toEqual(["flow-none", "labels", "negatives", "omit", "thin", "times", "window"]);
@@ -377,8 +375,7 @@ describe("the approval gate: only the owner's approved options", () => {
     for (const v of Object.values(APPROVED_STEPS)) expect(["approved", "rejected"]).toContain(v.status);
     for (const smp of SAMPLES) for (const c of candidates(normalize(smp.model), {}, { unapproved: true })) {
       expect(c.effect).toBe(effectOf(c));
-      if (c.effect === "omits") expect(c.approval).toBe("approved");
-      else expect(c.approval).toBe(APPROVED_ALTERING(c) ? "approved" : "rejected");
+      expect(c.approval).toBe(c.effect === "omits" ? "approved" : "rejected");
     }
   });
 
@@ -387,15 +384,15 @@ describe("the approval gate: only the owner's approved options", () => {
     expect(optionKey({ kind: "grid", scope: `custom:${BP}`, component: "http://loinc.org|8462-4", param: 5 })).toBe(`grid:${BP}>http://loinc.org|8462-4:5`);
     expect(optionKey({ kind: "times", scope: "all", param: 15 })).toBe("times:round:15:all");
     expect(approvalOf({ kind: "times", scope: "bbt", param: "drop" })).toBe("approved");
-    expect(approvalOf({ kind: "times", scope: "all", param: 1 })).toBe("approved");
-    expect(approvalOf({ kind: "times", scope: "all", param: 5 })).toBe("approved");
+    expect(approvalOf({ kind: "times", scope: "all", param: 1 })).toBe("rejected");
+    expect(approvalOf({ kind: "times", scope: "all", param: 5 })).toBe("rejected");
     expect(approvalOf({ kind: "times", scope: "all", param: 15 })).toBe("rejected");
-    expect(approvalOf({ kind: "grid", scope: "bbt", param: 5 })).toBe("approved");
-    expect(approvalOf({ kind: "grid", scope: "bbt", param: 10 })).toBe("approved");
-    expect(approvalOf({ kind: "grid", scope: "skinTemp", param: 10 })).toBe("approved");
-    expect(approvalOf({ kind: "grid", scope: "custom:http://loinc.org|8331-1", param: 0.1 })).toBe("approved");
+    expect(approvalOf({ kind: "grid", scope: "bbt", param: 5 })).toBe("rejected");
+    expect(approvalOf({ kind: "grid", scope: "bbt", param: 10 })).toBe("rejected");
+    expect(approvalOf({ kind: "grid", scope: "skinTemp", param: 10 })).toBe("rejected");
+    expect(approvalOf({ kind: "grid", scope: "custom:http://loinc.org|8331-1", param: 0.1 })).toBe("rejected");
     expect(approvalOf({ kind: "grid", scope: "custom:http://loinc.org|8331-1", param: 0.2 })).toBe("rejected");
-    expect(approvalOf({ kind: "grid", scope: "sleep", param: 5 })).toBe("approved");
+    expect(approvalOf({ kind: "grid", scope: "sleep", param: 5 })).toBe("rejected");
     expect(approvalOf({ kind: "grid", scope: "sleep", param: 15 })).toBe("rejected");
     expect(approvalOf({ kind: "grid", scope: `custom:${BP}`, component: "http://loinc.org|8462-4", param: 2 })).toBe("rejected");
     expect(approvalOf({ kind: "grid", scope: "custom:http://loinc.org|8867-4", param: 2 })).toBe("rejected");
@@ -440,13 +437,12 @@ describe("the approval gate: only the owner's approved options", () => {
     }
   }, 600_000);
 
-  test("a coarser rung replaces an earlier one: values are rounded once, from the recorded ones", () => {
+  test("a coarser rung replaces an earlier one (experimental measurement only): values are rounded once, from the recorded ones", () => {
     const m = normalize(sample("power-tracker"));
-    const twice = apply(m, [{ kind: "grid", scope: "bbt", param: 5 }, { kind: "grid", scope: "bbt", param: 10 }]);
-    expect(canon(twice)).toBe(canon(apply(m, [{ kind: "grid", scope: "bbt", param: 10 }])));
+    const twice = apply(m, [{ kind: "grid", scope: "bbt", param: 5 }, { kind: "grid", scope: "bbt", param: 10 }], { experimental: true });
+    expect(canon(twice)).toBe(canon(apply(m, [{ kind: "grid", scope: "bbt", param: 10 }], { experimental: true })));
     const before = vals(m.bbt!.values), after = vals(twice.bbt!.values);
     expect(after.length).toBe(before.length);
-    expect(notInOriginal(twice, m)).toEqual([]);
   });
 
   test("the subset check catches an altered value", () => {

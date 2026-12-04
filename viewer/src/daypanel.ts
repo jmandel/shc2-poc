@@ -53,7 +53,9 @@ export function rowsFor(vm: ViewModel, a: Analysis): Row[] {
   const has = (k: string) => (a.present[k] ?? 0) > 0;
   const unit = vm.bbtUnit === "[degF]" ? "°F" : "°C";
   const rows: Row[] = [];
-  const temp = (v: number) => `${v.toFixed(vm.bbtUnit === "[degF]" ? 1 : 2)} ${unit}`;
+  const temp = (v: number) => `${v.toFixed(2)} ${unit}`;
+  const exclSuffix = (e: Entry | undefined) => (e?.excluded ? ` (excluded${e.excludeReason ? `: ${e.excludeReason.toLowerCase()}` : ""})` : "");
+  const tempEntry = (e: Entry) => `${temp(e.num!)}${exclSuffix(e)}`;
   const bleedEntry = (e: Entry) => { const v = e.value as { bleeding: boolean | null; flow: number | null }; return v.bleeding === false ? (v.flow === 0 ? "No (recorded), flow none" : "No (recorded)") : v.flow != null && v.flow > 0 ? FLOW_NAMES[v.flow]! : "Yes, amount not given"; };
   const several = (k: string) => (d: DayRec) => (d.entries[k]?.length ?? 0) > 1;
   rows.push({ label: "Bleeding", value: (d) => (d.bleedDisagree ? "Entries for this day disagree" : d.bleeding === true ? "Yes" : d.bleeding === false ? "No (recorded)" : d.bleedInferred ? "No (inferred: the log is stated to be complete)" : null), key: "bleeding", fmt: bleedEntry });
@@ -61,11 +63,11 @@ export function rowsFor(vm: ViewModel, a: Analysis): Row[] {
   if (has("volume")) rows.push({ label: "Measured fluid", value: (d) => (d.volume != null ? `${d.volume} mL${several("volume")(d) ? " (the day's total)" : ""}` : null), key: "volume", fmt: (e) => `${e.num} mL` });
   if (has("pain")) rows.push({ label: "Pain, 0–10", value: (d) => (d.pain != null ? (d.pain === 0 ? "0 (no pain)" : String(d.pain)) : null), key: "pain", fmt: (e) => (e.num === 0 ? "0 (no pain)" : String(e.num)) });
   if (has("symptoms")) rows.push({ label: "Symptoms", value: (d) => (d.symptoms.length ? d.symptoms.map((s) => vm.labels.get(s)?.label ?? s).join(", ") : null), key: "symptoms", fmt: (e) => e.text, set: true });
-  if (has("bbt")) rows.push({ label: "Basal temperature", value: (d) => (d.bbt != null ? temp(d.bbt) : null), key: "bbt", fmt: (e) => temp(e.num!) });
+  if (has("bbt")) rows.push({ label: "Basal temperature", value: (d) => (d.bbt != null ? `${temp(d.bbt)}${exclSuffix(d.entries.bbt?.find((e) => !e.excluded) ?? d.entries.bbt?.[0])}` : null), key: "bbt", fmt: tempEntry });
   if (has("skinTemp") && vm.skinTemp) {
     const su = vm.skinTemp.unit === "[degF]" ? "°F" : "°C";
     const st = (v: number) => `${vm.skinTemp!.kind === "deviation" && v > 0 ? "+" : ""}${v.toFixed(2)} ${su}`;
-    rows.push({ label: vm.skinTemp.kind === "deviation" ? "Skin temperature, from baseline" : "Skin temperature", value: (d) => (d.skinTemp != null ? st(d.skinTemp) : null), key: "skinTemp", fmt: (e) => st(e.num!) });
+    rows.push({ label: vm.skinTemp.kind === "deviation" ? "Skin temperature, from baseline" : "Skin temperature", value: (d) => (d.skinTemp != null ? `${st(d.skinTemp)}${exclSuffix(d.entries.skinTemp?.find((e) => !e.excluded) ?? d.entries.skinTemp?.[0])}` : null), key: "skinTemp", fmt: (e) => `${st(e.num!)}${exclSuffix(e)}` });
   }
   const coded = (k: "mucus" | "ovTest" | "pdgTest" | "pregTest" | "sex" | "mood" | "energy", label: string, names: Record<string, string> | readonly string[]) => {
     if (has(k)) rows.push({ label, value: (d) => (d[k] != null ? (names as any)[d[k] as any] ?? null : null), key: k, fmt: (e) => (names as any)[e.value as any] ?? String(e.value) });
@@ -79,7 +81,7 @@ export function rowsFor(vm: ViewModel, a: Analysis): Row[] {
   coded("energy", "Energy", ENERGY_NAMES);
   if (has("sleep")) rows.push({ label: "Sleep", value: (d) => (d.sleep != null ? hm(d.sleep) : null), key: "sleep", fmt: (e) => hm(e.num!) });
   if (has("pill")) rows.push({ label: "Contraceptive pill", value: (d) => (d.pill != null ? (d.pill ? "Taken" : "Missed") : null), key: "pill", fmt: (e) => (e.value ? "Taken" : "Missed") });
-  if (has("meds")) rows.push({ label: "Medications", value: (d) => (d.meds.length ? d.meds.map((m) => `${m.label}${m.taken ? "" : " (not taken)"}`).join(", ") : null), key: "meds", fmt: (e) => e.text, set: true });
+  if (has("meds")) rows.push({ label: "Medications", value: (d) => (d.meds.length ? d.meds.map((m) => `${m.label}${m.dose ? ` ${m.dose}` : ""}${m.taken ? "" : " (not taken)"}`).join(", ") : null), key: "meds", fmt: (e) => e.text, set: true });
   if (vm.intervals.length) rows.push({ label: "Context", value: (d) => { const iv = vm.intervals.filter((x) => x.start <= d.date && d.date <= x.end); return iv.length ? iv.map((x) => x.label).join(", ") : null; } });
   // several facts on one day: in order of their times, each with its time
   const byTime = <T extends { time?: Stamp | null }>(xs: T[]) => [...xs].sort((a, b) => (a.time?.minutes ?? 1e9) - (b.time?.minutes ?? 1e9));

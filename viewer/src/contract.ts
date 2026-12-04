@@ -15,7 +15,7 @@ export const CODEC_KEYS = [
   "resourceType", "id", "meta", "tag", "name", "type", "entry", "fullUrl", "resource", "deviceName", "version",
   "status", "clinicalStatus", "category", "coding", "value", "unit", "system", "code", "display",
   "medicationCodeableConcept", "subject", "reference",
-  "effectiveDateTime", "effectivePeriod", "start", "end", "performedDateTime", "onsetDateTime",
+  "effectiveDateTime", "effectivePeriod", "start", "end", "dosage", "doseAndRate", "doseQuantity", "performedDateTime", "onsetDateTime",
   "valueBoolean", "valueCodeableConcept", "valueQuantity", "device", "component", "asserter",
   "family", "given", "birthDate",
 ];

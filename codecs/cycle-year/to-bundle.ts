@@ -17,8 +17,9 @@ import {
   BLEEDING, CODED_SERIES, FLOW_VALUE, INTERVAL_CODE, LEVELS, LEVEL_NAMES, OBS, PROCEDURE, PROCEDURE_CODE, SYS,
   VITAL_SIGNS, BUILTIN_CONCEPTS, R4_VITAL_SIGN_CODES, addDays, conceptKey, dayDiff, emptyModel, errors, normalize, parseConcept,
   COVERAGE_COMPONENT, COVERAGE_SERIES, COVERAGE_VALUE, QUESTIONS, QUESTION_NAMES, coverageSeriesKey, isCodedQuestion, answerKey, answerNames,
-  dayEntries, type DayEntry, type ComponentValue,
-  type Bbt, type Bleeding, type Code, type ConceptKey, type CustomSeries, type CycleYear, type Interval, type Procedure, type Question, type SkinTemp,
+  EXCLUDE_REASON, EXCLUDED_COMP, EXCLUDE_REASON_COMP, EXCLUDE_REASON_KEY, EXCLUDE_REASON_BY_KEY,
+  dayEntries, tempDayEntries, type DayEntry, type ComponentValue, type NormTempEntry,
+  type Bbt, type Bleeding, type Code, type ConceptKey, type CustomSeries, type CycleYear, type Interval, type MedDose, type Procedure, type Question, type SkinTemp,
 } from "./model.ts";
 
 type Json = any;
@@ -130,18 +131,43 @@ export function toBundle(model: CycleYear): Json {
     E(m.volume[d]).forEach((e, j) => push(d, RANK.volume, j, quantityFact(ccOf(OBS.volume), onDay(d, e), e.value, "mL", 0)));
     E(m.pain[d]).forEach((e, j) => push(d, RANK.pain, j, quantityFact(ccOf(OBS.pain), onDay(d, e), e.value, "{score}", 0)));
     E(m.symptoms[d], true).forEach((e, j) => push(d, RANK.symptom, j, codedFact(ccOf(OBS.symptom), onDay(d, e), e.value)));
-    if (m.bbt) { const unit = m.bbt.unit; E(m.bbt.values[d]).forEach((e, j) => push(d, RANK.bbt, j, obs(ccOf(OBS.bbt), onDay(d, e), qty(e.value / 100, unit), { category: [ccOf(VITAL_SIGNS)] }))); }
-    if (m.skinTemp) { const t = m.skinTemp; E(t.values[d]).forEach((e, j) => push(d, RANK.skinTemp, j, obs(ccOf(skinTempCode(t)), onDay(d, e), qty(e.value / 100, t.unit)))); }
+    const tempComp = (e: NormTempEntry) => {
+      if (!e.excluded) return {};
+      const comp: Json[] = [{ code: ccOf(EXCLUDED_COMP), valueBoolean: true }];
+      if (e.excludeReason) {
+        const rk = (EXCLUDE_REASON as readonly string[]).includes(e.excludeReason)
+          ? EXCLUDE_REASON_KEY[e.excludeReason as (typeof EXCLUDE_REASON)[number]]
+          : e.excludeReason;
+        comp.push({ code: ccOf(EXCLUDE_REASON_COMP), valueCodeableConcept: cc(rk) });
+      }
+      return { component: comp };
+    };
+    if (m.bbt) {
+      const unit = m.bbt.unit;
+      tempDayEntries(m.bbt.values?.[d]).forEach((e, j) =>
+        push(d, RANK.bbt, j, obs(ccOf(OBS.bbt), { effectiveDateTime: stamp(date(d), e.time) }, qty(e.value / 100, unit), tempComp(e))));
+    }
+    if (m.skinTemp) {
+      const t = m.skinTemp;
+      tempDayEntries(t.values?.[d]).forEach((e, j) =>
+        push(d, RANK.skinTemp, j, obs(ccOf(skinTempCode(t)), { effectiveDateTime: stamp(date(d), e.time) }, qty(e.value / 100, t.unit), tempComp(e))));
+    }
     for (const s of CODED_SERIES) E(m[s][d]).forEach((e, j) => {
       const li = (LEVEL_NAMES[s] as readonly string[]).indexOf(e.value);
       push(d, RANK[s], j, codedFact(ccOf(OBS[s]), onDay(d, e), li >= 0 ? LEVELS[s][li] : e.value));
     });
     E(m.sleep[d]).forEach((e, j) => push(d, RANK.sleep, j, quantityFact(ccOf(OBS.sleep), onDay(d, e), e.value, "min", 0)));
     E(m.pill[d]).forEach((e, j) => push(d, RANK.pill, j, booleanFact(ccOf(OBS.pill), onDay(d, e), e.value === "taken")));
-    E(m.medications[d], true).forEach((e, j) => push(d, RANK.medication, j, {
-      resourceType: "MedicationStatement", status: e.value.status === "taken" ? "completed" : "not-taken",
-      medicationCodeableConcept: cc(e.value.code), subject: subject(), ...onDay(d, e),
-    }));
+    E(m.medications[d], true).forEach((e, j) => {
+      const dose = e.value.dose as MedDose | null | undefined;
+      const dosage = dose
+        ? { dosage: [{ doseAndRate: [{ doseQuantity: { value: Number((dose.value / 10 ** dose.scale).toFixed(dose.scale)), unit: dose.unit, system: SYS.ucum, code: dose.unit } }] }] }
+        : {};
+      push(d, RANK.medication, j, {
+        resourceType: "MedicationStatement", status: e.value.status === "taken" ? "completed" : "not-taken",
+        medicationCodeableConcept: cc(e.value.code), subject: subject(), ...onDay(d, e), ...dosage,
+      });
+    });
     m.custom.forEach((c, i) => {
       const code = cc(c.code);
       // a vital-sign code: the R4 vital-signs category (MAPPING.md §1)
@@ -197,7 +223,7 @@ export const KEY_ORDER = [
   "resourceType", "id", "meta", "tag", "name", "type", "entry", "fullUrl", "resource", "deviceName", "version",
   "status", "clinicalStatus", "category", "coding", "value", "unit", "system", "code", "display",
   "medicationCodeableConcept", "subject", "reference",
-  "effectiveDateTime", "effectivePeriod", "start", "end", "performedDateTime", "onsetDateTime",
+  "effectiveDateTime", "effectivePeriod", "start", "end", "dosage", "doseAndRate", "doseQuantity", "performedDateTime", "onsetDateTime",
   "valueBoolean", "valueCodeableConcept", "valueQuantity", "device", "component", "asserter",
   "family", "given", "birthDate",
 ];
@@ -398,7 +424,19 @@ export function fromBundle(bundle: Json): CycleYear {
     if (r?.resourceType === "MedicationStatement") {
       const status = r.status === "completed" ? "taken" : r.status === "not-taken" ? "not-taken" : null;
       if (!status) throw new Error(`MedicationStatement status ${r.status}`);
-      entry("medications", dayOf(r.effectiveDateTime), { code: cKey(r.medicationCodeableConcept), status }, r.effectiveDateTime);
+      let dose: MedDose | undefined;
+      if (r.dosage != null) {
+        if (!Array.isArray(r.dosage) || r.dosage.length !== 1) throw new Error("MedicationStatement.dosage must have 1 element");
+        const dr = r.dosage[0]?.doseAndRate;
+        if (!Array.isArray(dr) || dr.length !== 1 || !dr[0]?.doseQuantity) throw new Error("MedicationStatement.dosage.doseAndRate must carry 1 doseQuantity");
+        const dq = dr[0].doseQuantity;
+        if (dq.system !== SYS.ucum || dq.unit !== dq.code || typeof dq.value !== "number") throw new Error("malformed doseQuantity");
+        const s = String(dq.value);
+        if (/e/i.test(s)) throw new Error("doseQuantity in exponent form");
+        const scale = (s.split(".")[1] ?? "").length;
+        dose = { value: Math.round(dq.value * 10 ** scale), scale, unit: dq.code };
+      }
+      entry("medications", dayOf(r.effectiveDateTime), { code: cKey(r.medicationCodeableConcept), status, ...(dose ? { dose } : {}) }, r.effectiveDateTime);
       continue;
     }
     if (r?.resourceType !== "Observation" || r.status !== "final") throw new Error(`unexpected ${r?.resourceType}`);
@@ -411,10 +449,11 @@ export function fromBundle(bundle: Json): CycleYear {
       m.coverage.push({ series: coverageSeriesOfKey.get(sk) ?? sk, start: dayOf(r.effectivePeriod.start), end: dayOf(r.effectivePeriod.end), status });
       continue;
     }
-    const vital = name === "bbt" || (!name && R4_VITAL_SIGN_CODES.has(code));
+    const vital = !name && R4_VITAL_SIGN_CODES.has(code);
     if (JSON.stringify(r.category) !== JSON.stringify(vital ? [{ coding: [{ system: VITAL_SIGNS.system, code: VITAL_SIGNS.code, display: VITAL_SIGNS.display }] }] : undefined))
-      throw new Error(`${code}: category vital-signs exactly on BBT and vital-sign custom series`);
-    if (r.component && (name || r.effectivePeriod)) throw new Error("component only on coverage statements and custom readings");
+      throw new Error(`${code}: category vital-signs exactly on vital-sign custom series`);
+    const isTempObs = name === "bbt" || name === "skinTempDeviation" || name === "skinTempAbsolute";
+    if (r.component && ((name && !isTempObs) || r.effectivePeriod)) throw new Error("component only on coverage statements, temp exclusions, and custom readings");
     if (r.effectivePeriod) {
       const value = cKey(r.valueCodeableConcept);
       const kind = ivByPair.get(`${code} ${value}`);
@@ -446,19 +485,36 @@ export function fromBundle(bundle: Json): CycleYear {
     else if (name === "symptom") once("symptoms", valueKey());
     else if (name === "sleep") once("sleep", r.valueQuantity.value);
     else if (name === "volume") once("volume", r.valueQuantity.value);
-    else if (name === "skinTempDeviation" || name === "skinTempAbsolute") {
-      const kind = name === "skinTempDeviation" ? "deviation" : "absolute", unit = r.valueQuantity.code;
-      if (!m.skinTemp) m.skinTemp = { kind, unit, values: Array(days).fill(null) };
-      else if (m.skinTemp.kind !== kind || m.skinTemp.unit !== unit) throw new Error("skin temperature readings disagree on kind or unit");
-      once("skinTemp", Math.round(r.valueQuantity.value * 100));
-    }
-    else if (name === "pill") { if (typeof r.valueBoolean !== "boolean") throw new Error("pill log without valueBoolean"); once("pill", r.valueBoolean ? "taken" : "missed"); }
-    else if (name === "bbt") {
+    else if (name === "skinTempDeviation" || name === "skinTempAbsolute" || name === "bbt") {
       const unit = r.valueQuantity.code;
-      if (!bbt) bbt = { unit, values: Array(days).fill(null) };
-      else if (bbt.unit !== unit) throw new Error("BBT readings disagree on unit");
-      once("bbt", Math.round(r.valueQuantity.value * 100));
-    } else if (name && (CODED_SERIES as string[]).includes(name)) {
+      let excluded = false;
+      let excludeReason: string | undefined;
+      if (r.component) {
+        if (!Array.isArray(r.component) || r.component.length < 1 || r.component.length > 2) throw new Error("malformed temp exclusion component");
+        for (const cp of r.component) {
+          const ck = cKey(cp.code);
+          if (ck === key(EXCLUDED_COMP) && cp.valueBoolean === true) excluded = true;
+          else if (ck === key(EXCLUDE_REASON_COMP) && cp.valueCodeableConcept) {
+            const rk = cKey(cp.valueCodeableConcept);
+            excludeReason = EXCLUDE_REASON_BY_KEY.get(rk) ?? rk;
+          } else throw new Error(`unexpected temp component ${ck}`);
+        }
+        if (!excluded) throw new Error("temp exclusion component without reading-excluded=true");
+      }
+      const val = Math.round(r.valueQuantity.value * 100);
+      const tObj: any = { value: val, ...(excluded ? { excluded: true, ...(excludeReason ? { excludeReason } : {}) } : {}) };
+      if (name === "bbt") {
+        if (!bbt) bbt = { unit, values: Array(days).fill(null) };
+        else if (bbt.unit !== unit) throw new Error("BBT readings disagree on unit");
+        once("bbt", tObj);
+      } else {
+        const kind = name === "skinTempDeviation" ? "deviation" : "absolute";
+        if (!m.skinTemp) m.skinTemp = { kind, unit, values: Array(days).fill(null) };
+        else if (m.skinTemp.kind !== kind || m.skinTemp.unit !== unit) throw new Error("skin temperature readings disagree on kind or unit");
+        once("skinTemp", tObj);
+      }
+    }
+    else if (name === "pill") { if (typeof r.valueBoolean !== "boolean") throw new Error("pill log without valueBoolean"); once("pill", r.valueBoolean ? "taken" : "missed"); } else if (name && (CODED_SERIES as string[]).includes(name)) {
       const v = valueKey();
       const s = name as (typeof CODED_SERIES)[number];
       const li = (LEVELS[s] as readonly string[]).indexOf(v);
@@ -516,8 +572,11 @@ export function fromBundle(bundle: Json): CycleYear {
   for (const k of ["bleeding", "volume", "pain", "sleep", "pill", ...CODED_SERIES]) (m as any)[k] = slots(k);
   m.symptoms = slots("symptoms").map((x) => x ?? []) as any;
   m.medications = slots("medications").map((x) => x ?? []) as any;
-  if (bbt) { bbt.values = slots("bbt") as any; m.bbt = bbt; }
-  if (m.skinTemp) m.skinTemp.values = slots("skinTemp") as any;
+  const tempSlots = (name: string) =>
+    (entries.get(name) ?? Array.from({ length: days }, () => [])).map((es) =>
+      es.length ? es.map((e) => ({ ...e.value, ...(e.time ? { time: e.time } : {}) })) : null);
+  if (bbt) { bbt.values = tempSlots("bbt") as any; m.bbt = bbt; }
+  if (m.skinTemp) m.skinTemp.values = tempSlots("skinTemp") as any;
   const decimals = (x: number) => { const s = String(x); if (/e/i.test(s)) throw new Error(`quantity ${s} in exponent form`); return (s.split(".")[1] ?? "").length; };
   const daysOf = (facts: { d: number; dt: unknown }[], value: (i: number) => any) => {
     const out: any[] = Array.from({ length: days }, () => null);

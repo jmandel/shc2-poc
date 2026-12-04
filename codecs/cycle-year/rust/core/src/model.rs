@@ -1,741 +1,1036 @@
-//! The in-memory model: the same information as `CycleYear` in `model.ts`,
-//! with concepts as ids into a `Concepts` table.
+//! Core data structures, concept interning, validation, and canonical normalization.
+//! Zero unsafe, zero floats, zero panics.
 
-use crate::concepts::{Concepts, Sref};
 use crate::util::*;
+use crate::vocab::*;
+use core::cmp::Ordering;
 
-pub const MAXD: usize = 400;
+pub const MAX_DAYS: usize = 400;
 pub const MAX_FACTS: usize = 20_000;
-pub const MAX_IV: usize = 256;
-pub const MAX_PR: usize = 512;
 pub const MAX_CUSTOM: usize = 32;
-/// Entries of one series on one day are not limited apart from the fact limit; this is the
-/// size of per-day scratch (a day's set items and their repeats).
-pub const DAY_CAP: usize = 2 * MAX_FACTS + 2;
-/// One entry while a day is being read or ordered: value, time, input position.
-#[derive(Clone, Copy, Default)]
-pub struct Ent {
-    pub v: i64,
-    pub t: u32,
-    pub j: u32,
-}
-impl Pod for Ent {}
-pub const MAX_LABELS: usize = 512;
-/// Flag on a coded-series value: the low bits are a concept id (an escape).
-pub const ESC: u32 = 1 << 31;
-/// Flag on a medication set item: status not-taken.
-pub const MISSED: u32 = 1 << 31;
-pub const NONE16: u16 = 0xFFFF;
-pub const QNONE: i64 = i64::MIN;
-pub const SH_BOOL: u8 = 0;
-pub const SH_CODED: u8 = 1;
-pub const SH_QTY: u8 = 2;
-/// A reading of several components (`shape: "components"`).
-pub const SH_COMP: u8 = 3;
-/// Components per series (`LIMITS.maxComponents`).
 pub const MAX_COMP: usize = 16;
-/// Time of day not recorded.
-pub const TNONE: u32 = u32::MAX;
-/// Built-in series that can carry times of day (`TIMED_SERIES`), in canonical order.
-pub const NTIMED: usize = 16;
-pub const T_BLEEDING: usize = 0;
-pub const T_VOLUME: usize = 1;
-pub const T_PAIN: usize = 2;
-pub const T_SYMPTOMS: usize = 3;
-pub const T_BBT: usize = 4;
-pub const T_SKINTEMP: usize = 5;
-pub const T_CODED0: usize = 6; // ..=12
-pub const T_SLEEP: usize = 13;
-pub const T_PILL: usize = 14;
-pub const T_MEDS: usize = 15;
-pub const TIMED_NAMES: [&[u8]; NTIMED] = [
-    b"bleeding", b"volume", b"pain", b"symptoms", b"bbt", b"skinTemp", b"mucus", b"ovulationTest", b"progesteroneTest", b"pregnancyTest",
-    b"sex", b"mood", b"energy", b"sleep", b"pill", b"medications",
-];
-/// A time of day packed: seconds since midnight (0..86399) in bits 0..17, the
-/// offset index (sign·60 + hours·4 + quarter, 0..119, not 60) in bits 17..24.
-pub fn tpack(secs: u32, off: u32) -> u32 {
-    (off << 17) | secs
-}
-pub fn tsecs(t: u32) -> u32 {
-    t & 0x1_FFFF
-}
-pub fn toff(t: u32) -> u32 {
-    (t >> 17) & 0x7F
-}
-/// A growable-on-first-use per-day (or per-entry) array of times.
-pub fn tget(a: &[u32], i: usize) -> u32 {
-    match a.get(i) {
-        Some(v) => *v,
-        None => TNONE,
+pub const MAX_INTERVALS: usize = 256;
+pub const MAX_PROCS: usize = 512;
+pub const MAX_LABELS: usize = 512;
+pub const QNONE: i64 = i64::MIN;
+pub const QTY_LIMIT: i64 = 1_000_000_000;
+pub const QTY_MAX_ABS: i64 = 999_999_999_999_999;
+
+pub fn pow10(s: u8) -> i64 {
+    match s {
+        0 => 1,
+        1 => 10,
+        2 => 100,
+        3 => 1_000,
+        4 => 10_000,
+        5 => 100_000,
+        6 => 1_000_000,
+        _ => 1,
     }
 }
-/// Series keys of entries: the built-in per-day series 0..16 (the T_* order), then
-/// custom series 16 + their index.
-pub const NKEY: usize = NTIMED + MAX_CUSTOM;
-/// One entry of a per-day series beyond the day's first canonical entry (for a set
-/// series: an item that repeats). `val` as the series stores it (a components reading:
-/// the index of its first value in `Model::ex_cv`); `tm` its time of day or TNONE.
+
+pub fn qty_max_for_scale(scale: u8) -> i64 {
+    let p = pow10(scale);
+    let m = (QTY_LIMIT as i128 * p as i128 - 1).min(QTY_MAX_ABS as i128);
+    m as i64
+}
+
+pub fn temp_bounds(kind: u8, deg_f: bool) -> (i64, i64) {
+    // kind: 0 = bbt, 1 = skin deviation, 2 = skin absolute
+    match (kind, deg_f) {
+        (0, false) => (3400, 4200),
+        (0, true) => (9300, 10760),
+        (1, false) => (-500, 500),
+        (1, true) => (-900, 900),
+        (_, false) => (2500, 4000),
+        (_, true) => (7700, 10400),
+    }
+}
+
 #[derive(Clone, Copy, Default)]
-pub struct Ex {
-    pub key: u8,
+pub struct Concept {
+    pub sys: u16,
+    pub code: Sref,
+    pub label: Sref,
+    pub is_sct: bool,
+}
+impl Pod for Concept {}
+
+pub struct Concepts {
+    pub st: StrTab,
+    pub sys: Av<Sref>,
+    pub list: Av<Concept>,
+    pub n_builtins: usize,
+    pub sym_tab: [u32; 35],
+    pub med_tab: [u32; 7],
+    pub cond_tab: [u32; 15],
+}
+
+impl Concepts {
+    pub fn new<M: Mem>(m: &mut M) -> R<Self> {
+        let mut st = StrTab::new(m)?;
+        let mut sys = Av::with_cap(m, 16)?;
+        for s in WELL_KNOWN_SYSTEMS.iter() {
+            let sr = st.add(m, s.as_bytes())?;
+            sys.push(m, sr)?;
+        }
+        let mut cs = Self {
+            st,
+            sys,
+            list: Av::with_cap(m, 256)?,
+            n_builtins: 0,
+            sym_tab: [0; 35],
+            med_tab: [0; 7],
+            cond_tab: [0; 15],
+        };
+        // Intern all built-ins in the EXACT order of src/vocab.ts::allBuiltinConcepts()
+        for &(s, c, _) in OBS_CODES.iter() { cs.intern(m, s.as_bytes(), c.as_bytes())?; }
+        for &c in FLOW_CODES.iter() { cs.intern(m, CS_V2.as_bytes(), c.as_bytes())?; }
+        for ser in 0..7 {
+            for idx in 0..level_count(ser) {
+                let (s, c) = level_pair(ser, idx);
+                cs.intern(m, s.as_bytes(), c.as_bytes())?;
+            }
+        }
+        for (i, &(s, c)) in BUILTIN_SYMPTOMS.iter().enumerate() {
+            let id = cs.intern(m, s.as_bytes(), c.as_bytes())?;
+            put(&mut cs.sym_tab, i, id);
+        }
+        for (i, &c) in BUILTIN_MEDS.iter().enumerate() {
+            let id = cs.intern(m, SYS_SCT.as_bytes(), c.as_bytes())?;
+            put(&mut cs.med_tab, i, id);
+        }
+        for &(c, v) in INTERVAL_PAIRS.iter() {
+            cs.intern(m, SYS_LOINC.as_bytes(), c.as_bytes())?;
+            cs.intern(m, SYS_LOINC.as_bytes(), v.as_bytes())?;
+        }
+        for &c in PROCEDURE_CODES.iter() { cs.intern(m, SYS_SCT.as_bytes(), c.as_bytes())?; }
+        for (i, &c) in BUILTIN_CONDS.iter().enumerate() {
+            let id = cs.intern(m, SYS_SCT.as_bytes(), c.as_bytes())?;
+            put(&mut cs.cond_tab, i, id);
+        }
+        for i in 0..17 {
+            let (s, c) = coverage_series_pair(i, false);
+            cs.intern(m, s.as_bytes(), c.as_bytes())?;
+        }
+        cs.intern(m, CS_V2.as_bytes(), b"logged-series")?;
+        cs.intern(m, CS_V2.as_bytes(), b"logging-complete")?;
+        cs.intern(m, CS_V2.as_bytes(), b"logging-incomplete")?;
+        cs.intern(m, CS_V2.as_bytes(), b"logging-unsure")?;
+        cs.intern(m, CS_V2.as_bytes(), b"reading-excluded")?;
+        cs.intern(m, CS_V2.as_bytes(), b"reading-exclusion-reason")?;
+        for &(s, c) in EXCLUDE_REASON_CODES.iter() { cs.intern(m, s.as_bytes(), c.as_bytes())?; }
+        for q in 0..7 {
+            cs.intern(m, SYS_LOINC.as_bytes(), at(&QUESTION_LOINC, q).as_bytes())?;
+            for &(_, a) in q_answers(q) {
+                cs.intern(m, SYS_LOINC.as_bytes(), a.as_bytes())?;
+            }
+        }
+        cs.n_builtins = cs.list.n;
+        Ok(cs)
+    }
+
+    pub fn intern_sys<M: Mem>(&mut self, m: &mut M, s: &[u8]) -> R<u16> {
+        for i in 0..self.sys.n {
+            if self.st.get(self.sys.get(i)) == s {
+                return Ok(i as u16);
+            }
+        }
+        let sr = self.st.add(m, s)?;
+        let id = self.sys.n as u16;
+        self.sys.push(m, sr)?;
+        Ok(id)
+    }
+
+    pub fn intern<M: Mem>(&mut self, m: &mut M, sys_b: &[u8], code_b: &[u8]) -> R<u32> {
+        let is_sct = sys_b == SYS_SCT.as_bytes() && is_valid_sctid(code_b);
+        let sid = self.intern_sys(m, sys_b)?;
+        for i in 0..self.list.n {
+            let c = self.list.get(i);
+            if c.sys == sid && self.st.get(c.code) == code_b {
+                return Ok(i as u32);
+            }
+        }
+        let cr = self.st.add(m, code_b)?;
+        let id = self.list.n as u32;
+        self.list.push(m, Concept { sys: sid, code: cr, label: Sref::default(), is_sct })?;
+        Ok(id)
+    }
+
+    pub fn intern_key<M: Mem>(&mut self, m: &mut M, key: &[u8]) -> R<u32> {
+        if key.is_empty() { return Err(malformed("empty concept key")); }
+        if key.iter().all(|b| b.is_ascii_digit()) {
+            if !is_valid_sctid(key) { return Err(malformed("invalid SNOMED CT id")); }
+            return self.intern(m, SYS_SCT.as_bytes(), key);
+        }
+        let mut bar = None;
+        for (i, &b) in key.iter().enumerate() {
+            if b == b'|' { bar = Some(i); break; }
+        }
+        let Some(p) = bar else { return Err(malformed("concept key missing '|'")); };
+        let sys_b = key.get(..p).unwrap_or(&[]);
+        let code_b = key.get(p + 1..).unwrap_or(&[]);
+        if sys_b.is_empty() || sys_b.len() > 255 || !is_valid_uri(sys_b) {
+            return Err(malformed("invalid concept system URI"));
+        }
+        if code_b.is_empty() || !is_valid_fhir_code(code_b) {
+            return Err(malformed("invalid concept code"));
+        }
+        if sys_b == SYS_SCT.as_bytes() && !is_valid_sctid(code_b) {
+            return Err(malformed("invalid SNOMED CT id"));
+        }
+        self.intern(m, sys_b, code_b)
+    }
+
+    pub fn sys_bytes(&self, id: u32) -> &[u8] {
+        let c = self.list.get(id as usize);
+        self.st.get(self.sys.get(c.sys as usize))
+    }
+    pub fn code_bytes(&self, id: u32) -> &[u8] {
+        let c = self.list.get(id as usize);
+        self.st.get(c.code)
+    }
+    pub fn label_bytes(&self, id: u32) -> &[u8] {
+        let c = self.list.get(id as usize);
+        self.st.get(c.label)
+    }
+    pub fn set_label<M: Mem>(&mut self, m: &mut M, id: u32, lbl: &[u8]) -> R<()> {
+        let sr = self.st.add(m, lbl)?;
+        let mut c = self.list.get(id as usize);
+        c.label = sr;
+        self.list.set(id as usize, c);
+        Ok(())
+    }
+
+    pub fn cmp_any(&self, a: u32, b: u32) -> Ordering {
+        if a == b { return Ordering::Equal; }
+        let ca = self.list.get(a as usize);
+        let cb = self.list.get(b as usize);
+        if ca.is_sct && cb.is_sct {
+            let ba = self.st.get(ca.code);
+            let bb = self.st.get(cb.code);
+            return ba.len().cmp(&bb.len()).then_with(|| ba.cmp(bb));
+        }
+        if ca.is_sct != cb.is_sct {
+            return if ca.is_sct { Ordering::Less } else { Ordering::Greater };
+        }
+        let sa = self.sys_bytes(a);
+        let sb = self.sys_bytes(b);
+        let ka = self.code_bytes(a);
+        let kb = self.code_bytes(b);
+        // Compare "sys|code" in UTF-8 byte order (= Unicode code-point order!)
+        let mut i = 0usize;
+        let la = sa.len() + 1 + ka.len();
+        let lb = sb.len() + 1 + kb.len();
+        let ml = la.min(lb);
+        while i < ml {
+            let ba = if i < sa.len() { at(sa, i) } else if i == sa.len() { b'|' } else { at(ka, i - sa.len() - 1) };
+            let bb = if i < sb.len() { at(sb, i) } else if i == sb.len() { b'|' } else { at(kb, i - sb.len() - 1) };
+            if ba != bb { return ba.cmp(&bb); }
+            i += 1;
+        }
+        la.cmp(&lb)
+    }
+
+    pub fn cmp_with_table(&self, a: u32, b: u32, tab: &[u32]) -> Ordering {
+        let ia = tab.iter().position(|&x| x == a);
+        let ib = tab.iter().position(|&x| x == b);
+        match (ia, ib) {
+            (Some(x), Some(y)) => x.cmp(&y),
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (None, None) => self.cmp_any(a, b),
+        }
+    }
+}
+
+pub fn is_valid_uri(s: &[u8]) -> bool {
+    if s.len() < 3 || s.len() > 255 { return false; }
+    if !at(s, 0).is_ascii_alphabetic() { return false; }
+    let mut colon = None;
+    for (i, &b) in s.iter().enumerate() {
+        if !(0x21..=0x7E).contains(&b) || b == b'|' { return false; }
+        if colon.is_none() {
+            if b == b':' { colon = Some(i); }
+            else if !(b.is_ascii_alphanumeric() || b == b'+' || b == b'-' || b == b'.') { return false; }
+        }
+    }
+    match colon {
+        Some(p) => p + 1 < s.len(),
+        None => false,
+    }
+}
+
+pub fn is_valid_fhir_code(s: &[u8]) -> bool {
+    if s.is_empty() { return false; }
+    let Ok(st) = core::str::from_utf8(s) else { return false; };
+    let mut chars = 0usize;
+    let mut prev_space = true;
+    for ch in st.chars() {
+        chars += 1;
+        if chars > 128 { return false; }
+        if (ch as u32) < 0x20 || ch == '\x7F' { return false; }
+        if ch == ' ' {
+            if prev_space { return false; }
+            prev_space = true;
+        } else if ch.is_whitespace() {
+            return false;
+        } else {
+            prev_space = false;
+        }
+    }
+    !prev_space
+}
+
+pub fn is_valid_text(s: &[u8], max_chars: usize) -> bool {
+    if s.is_empty() { return false; }
+    let Ok(st) = core::str::from_utf8(s) else { return false; };
+    if st.trim() != st { return false; }
+    let mut chars = 0usize;
+    for ch in st.chars() {
+        chars += 1;
+        if chars > max_chars { return false; }
+        if (ch as u32) < 0x20 || ch == '\x7F' { return false; }
+    }
+    true
+}
+
+pub fn is_valid_unit(s: &[u8]) -> bool {
+    !s.is_empty() && s.len() <= 64 && s.iter().all(|&b| (0x21..=0x7E).contains(&b))
+}
+
+/* ---- Model structs ----------------------------------------------------- */
+
+#[derive(Clone, Copy, Default)]
+pub struct Cond {
+    pub code: u32,
+    pub status: u8, // 0=none, 1=active, 2=resolved
+    pub onset: u32, // PDATE
+}
+impl Pod for Cond {}
+
+#[derive(Clone, Copy, Default)]
+pub struct Cov {
+    pub built_idx: i8, // 0..16 or -1 for custom concept
+    pub series_concept: u32,
+    pub start: u16,
+    pub end: u16,
+    pub status: u8, // 0=complete, 1=incomplete, 2=unsure
+}
+impl Pod for Cov {}
+
+#[derive(Clone, Copy, Default)]
+pub struct Iv {
+    pub kind: i8, // 0..14 or -1 for custom
+    pub code: u32,
+    pub val: u32,
+    pub start: u16,
+    pub end: u16,
+}
+impl Pod for Iv {}
+
+#[derive(Clone, Copy, Default)]
+pub struct Proc {
+    pub kind: i8, // 0..12 or -1 for custom
+    pub code: u32,
+    pub date: u32, // PDATE
+    pub tm: u32,   // TNONE or packed tod
+}
+impl Pod for Proc {}
+
+#[derive(Clone, Copy, Default)]
+pub struct Ans {
+    pub q: u8,
+    pub day: u16,
+    pub is_esc: bool,
+    pub val: i64, // int value, or answer index, or concept id if is_esc
+    pub tm: u32,
+}
+impl Pod for Ans {}
+
+#[derive(Clone, Copy, Default)]
+pub struct ScalarItem {
+    pub day: u16,
+    pub val: i64, // for coded series: >=0 built-in index, <0 => -(concept_id + 1)
+    pub tm: u32,
+}
+impl Pod for ScalarItem {}
+
+#[derive(Clone, Copy, Default)]
+pub struct TempItem {
     pub day: u16,
     pub val: i64,
     pub tm: u32,
+    pub excluded: u8,
+    pub reason: i32, // -1 none, 0..7 built-in, >=8 => 8 + concept_id
 }
-impl Pod for Ex {}
-/// The offset of a packed time in seconds east of UTC.
-pub fn toff_secs(t: u32) -> i64 {
-    let o = toff(t) as i64;
-    let a = (o % 60) / 4 * 3600 + (o % 4) * 900;
-    if o >= 60 {
-        -a
-    } else {
-        a
-    }
-}
-/// The canonical order of two times of entries: none first, then by instant, then by local time.
-pub fn tm_cmp(a: u32, b: u32) -> core::cmp::Ordering {
-    use core::cmp::Ordering::*;
-    match (a == TNONE, b == TNONE) {
-        (true, true) => Equal,
-        (true, false) => Less,
-        (false, true) => Greater,
-        _ => {
-            let ia = tsecs(a) as i64 - toff_secs(a);
-            let ib = tsecs(b) as i64 - toff_secs(b);
-            ia.cmp(&ib).then(tsecs(a).cmp(&tsecs(b)))
-        }
-    }
-}
-/// The largest |v| of a quantity at a scale: the value v / 10^scale is below 10^9 (model.ts quantityLimit).
-pub fn qty_max(scale: u32) -> i64 {
-    10i64.pow(9 + scale.min(6)) - 1
-}
-pub const IV_CUSTOM: u8 = 15;
-pub const PR_CUSTOM: u8 = 13;
-/// Skin temperature not recorded.
-pub const STNONE: i32 = i32::MIN;
-/// Number of coverage series names; a coverage entry's series is a name index below
-/// this, or ESC | concept id.
-pub const NCOV: u32 = 17;
-/// Skin temperature ranges in hundredths by (kind, unit) (`SKIN_TEMP_RANGE`).
-pub fn skin_range(kind: u8, unit: u8) -> (i64, i64) {
-    match (kind, unit) {
-        (0, 0) => (-500, 500),
-        (0, _) => (-900, 900),
-        (_, 0) => (2500, 4000),
-        _ => (7700, 10400),
-    }
-}
+impl Pod for TempItem {}
 
-/// A list that grows (doubling) in the arena.
-pub struct Grow<T: Pod> {
-    pub v: &'static mut [T],
-    pub n: usize,
+#[derive(Clone, Copy, Default)]
+pub struct SetItem {
+    pub day: u16,
+    pub concept: u32,
+    pub tm: u32,
 }
-impl<T: Pod> Grow<T> {
-    pub fn new() -> Self {
-        Grow { v: <&mut [T]>::default(), n: 0 }
-    }
-    pub fn push<M: Mem>(&mut self, m: &mut M, x: T) -> R<()> {
-        if self.n >= self.v.len() {
-            let nv: &'static mut [T] = alloc(m, (self.v.len() * 2).max(16))?;
-            for (d, s) in nv.iter_mut().zip(self.v.iter()) {
-                *d = *s;
-            }
-            self.v = nv;
-        }
-        put(self.v, self.n, x);
-        self.n += 1;
-        Ok(())
-    }
-    #[inline]
-    pub fn get(&self, i: usize) -> T {
-        at(self.v, i)
-    }
-    #[inline]
-    pub fn set(&mut self, i: usize, x: T) {
-        put(self.v, i, x)
-    }
-    pub fn as_slice(&self) -> &[T] {
-        self.v.get(..self.n).unwrap_or(&[])
-    }
-}
+impl Pod for SetItem {}
 
-/// A per-day set series: day d's items are items[off[d]..off[d+1]].
-pub struct SetS {
-    pub off: &'static mut [u32],
+#[derive(Clone, Copy, Default)]
+pub struct MedItem {
+    pub day: u16,
+    pub concept: u32,
+    pub missed: u8,
+    pub tm: u32,
+    pub has_dose: u8,
+    pub dose_val: i64,
+    pub dose_scale: u8,
+    pub dose_unit: Sref,
 }
-impl SetS {
-    pub fn new<M: Mem>(m: &mut M) -> R<SetS> {
-        Ok(SetS { off: alloc(m, MAXD + 1)? })
-    }
-    pub fn range(&self, d: usize) -> (usize, usize) {
-        let a = at(self.off, d) as usize;
-        let b = at(self.off, d + 1) as usize;
-        (a, b.max(a))
-    }
-}
+impl Pod for MedItem {}
 
-pub struct Custom {
+#[derive(Clone, Copy, Default)]
+pub struct CompDef {
     pub code: u32,
-    pub shape: u8,
+    pub shape: u8, // 0=bool, 1=coded, 2=quantity
     pub unit: Sref,
-    pub scale: u32,
-    /// boolean: 0 not recorded, 1 false, 2 true; quantity: QNONE or the integer
-    pub v: &'static mut [i64],
-    pub set: SetS,
-    /// components (shape SH_COMP), allocated on the first: code, shape (SH_BOOL /
-    /// SH_CODED / SH_QTY), unit, scale; their values in `cv`, MAXD per component
+    pub scale: u8,
+}
+impl Pod for CompDef {}
+
+#[derive(Clone, Copy, Default)]
+pub struct CompReading {
+    pub day: u16,
+    pub tm: u32,
+    pub vals_off: u32,
+}
+impl Pod for CompReading {}
+
+pub struct CustomSer {
+    pub code: u32,
+    pub shape: u8, // 0=bool, 1=coded, 2=quantity, 3=components
+    pub unit: Sref,
+    pub scale: u8,
+    pub scalar: Av<ScalarItem>,
+    pub set: Av<SetItem>,
+    pub comps: [CompDef; MAX_COMP],
     pub ncomp: usize,
-    pub comp: &'static mut [Comp],
-    pub cv: &'static mut [i64],
-    /// times of day per day; empty until set
-    pub tm: &'static mut [u32],
-    /// the index this series had when its entries were read (entry keys use it until normalize)
-    pub uid: u8,
+    pub readings: Av<CompReading>,
+    pub comp_vals: Av<i64>,
 }
-/// One component of a components series. Values (in `Custom::cv`): QNONE not
-/// recorded; boolean 0 false / 1 true; coded the concept id; quantity the integer.
-#[derive(Clone, Copy, Default)]
-pub struct Comp {
-    pub code: u32,
-    pub shape: u8,
-    pub unit: Sref,
-    pub scale: u32,
-}
-impl Pod for Comp {}
-impl Custom {
-    #[inline]
-    pub fn k(&self, k: usize) -> Comp {
-        at(self.comp, k)
-    }
-    #[inline]
-    pub fn cval(&self, k: usize, d: usize) -> i64 {
-        match self.cv.get(k * MAXD + d) {
-            Some(v) => *v,
-            None => QNONE,
+impl CustomSer {
+    pub fn empty() -> Self {
+        Self {
+            code: 0,
+            shape: 0,
+            unit: Sref::default(),
+            scale: 0,
+            scalar: Av::empty(),
+            set: Av::empty(),
+            comps: [CompDef::default(); MAX_COMP],
+            ncomp: 0,
+            readings: Av::empty(),
+            comp_vals: Av::empty(),
         }
-    }
-    #[inline]
-    pub fn set_cval(&mut self, k: usize, d: usize, v: i64) {
-        put(self.cv, k * MAXD + d, v)
-    }
-    /// Whether day d has a reading (components: any component recorded).
-    pub fn reading(&self, d: usize) -> bool {
-        (0..self.ncomp).any(|k| self.cval(k, d) != QNONE)
-    }
-    /// Swaps components a and b with their values.
-    pub fn swap_comp(&mut self, a: usize, b: usize) {
-        let (x, y) = (self.k(a), self.k(b));
-        put(self.comp, a, y);
-        put(self.comp, b, x);
-        for d in 0..MAXD {
-            let (u, v) = (self.cval(a, d), self.cval(b, d));
-            self.set_cval(a, d, v);
-            self.set_cval(b, d, u);
-        }
-    }
-    /// Adds a component slot (storage allocated with the first).
-    pub fn add_comp<M: Mem>(&mut self, m: &mut M) -> R<usize> {
-        if self.ncomp >= MAX_COMP {
-            return Err(malformed("more than 16 components"));
-        }
-        if self.comp.is_empty() {
-            self.comp = alloc(m, MAX_COMP)?;
-            let cv: &'static mut [i64] = alloc(m, MAX_COMP * MAXD)?;
-            cv.fill(QNONE);
-            self.cv = cv;
-        }
-        let k = self.ncomp;
-        put(self.comp, k, Comp::default());
-        self.ncomp += 1;
-        Ok(k)
-    }
-}
-
-/// Optional identity (model.ts `PatientInfo`).
-#[derive(Clone, Copy, Default)]
-pub struct Patient {
-    pub on: bool,
-    pub family: Option<Sref>,
-    pub given: [Sref; 3],
-    pub ngiven: usize,
-    /// 0 none, 1 YYYY, 2 YYYY-MM, 3 YYYY-MM-DD
-    pub bform: u8,
-    pub by: u32,
-    pub bm: u32,
-    pub bd: u32,
-}
-impl Patient {
-    /// The birth date as text.
-    pub fn birth(&self, b: &mut [u8; 10]) -> usize {
-        let y = self.by.min(9999);
-        let d4 = [y / 1000, y / 100 % 10, y / 10 % 10, y % 10];
-        for (i, x) in d4.iter().enumerate() {
-            put(b, i, b'0' + *x as u8);
-        }
-        if self.bform == 1 {
-            return 4;
-        }
-        put(b, 4, b'-');
-        put(b, 5, b'0' + (self.bm / 10 % 10) as u8);
-        put(b, 6, b'0' + (self.bm % 10) as u8);
-        if self.bform == 2 {
-            return 7;
-        }
-        put(b, 7, b'-');
-        put(b, 8, b'0' + (self.bd / 10 % 10) as u8);
-        put(b, 9, b'0' + (self.bd % 10) as u8);
-        10
     }
 }
 
 pub struct Model {
-    pub patient: Patient,
-    /// times of day of the built-in series (TIMED_NAMES order), per day; empty until set
-    pub tm: [&'static mut [u32]; NTIMED],
-    /// times of day of answers and procedures, per entry
-    pub ans_tm: Grow<u32>,
-    pub pr_tm: &'static mut [u32],
-    /// entries beyond each day's first (sorted by key, day, canonical order once normalized)
-    pub ex: Grow<Ex>,
-    /// component readings of entries in `ex`
-    pub ex_cv: Grow<i64>,
-    /// times of day of set items, parallel to `items`; empty until set
-    pub item_tm: &'static mut [u32],
-    /// `ex` index by (key, day): entries of key k on day d are ex[off[k*(MAXD+1)+d]..off[..+1]]
-    pub ex_off: &'static mut [u32],
-    /// the sender coarsened or left out data to fit a size (Bundle tag SUBSETTED)
+    pub start: u32, // days since 2000-01-01
+    pub days: u16,
     pub reduced: bool,
-    /// the source application (a Device): name, optional version
+    // Patient
+    pub pat_on: bool,
+    pub pat_family: Sref,
+    pub pat_given: [Sref; 3],
+    pub pat_ngiven: usize,
+    pub pat_bd: u32, // PDATE
+    // Source
     pub src_on: bool,
     pub src_name: Sref,
-    pub src_ver: Option<Sref>,
-    /// conditions: concept, status (0 not stated, 1 active, 2 resolved), onset date key (0 none)
-    pub cond: Grow<u32>,
-    pub cond_status: Grow<u8>,
-    pub cond_onset: Grow<u32>,
-    /// coverage: series (name index < NCOV, or ESC | concept), day range, status index
-    pub cov_series: Grow<u32>,
-    pub cov_start: Grow<u16>,
-    pub cov_end: Grow<u16>,
-    pub cov_status: Grow<u8>,
-    /// answers: day, question index, value (coded: answer index + 1 or ESC | concept; else the integer)
-    pub ans_day: Grow<u16>,
-    pub ans_q: Grow<u8>,
-    pub ans_val: Grow<u32>,
-    /// whole mL or NONE16
-    pub volume: &'static mut [u16],
-    /// skin temperature: kind (0 deviation, 1 absolute), unit (0 Cel, 1 [degF]), hundredths or STNONE
-    pub st_on: bool,
-    pub st_kind: u8,
-    pub st_unit: u8,
-    pub st: &'static mut [i32],
-    pub start: u32,
-    pub days: u32,
-    /// 0 not recorded, 1..=7 index into BLEEDING + 1
-    pub bleeding: &'static mut [u8],
-    /// 0 not recorded, v + 1
-    pub pain: &'static mut [u8],
-    /// 0 not recorded, 1..=K level + 1, or ESC | concept id
-    pub coded: [&'static mut [u32]; 7],
-    /// minutes or NONE16
-    pub sleep: &'static mut [u16],
-    /// 0 not recorded, 1 taken, 2 missed
-    pub pill: &'static mut [u8],
+    pub src_ver: Sref,
+    // Lists
+    pub conds: Av<Cond>,
+    pub covs: Av<Cov>,
+    pub ivs: Av<Iv>,
+    pub procs: Av<Proc>,
+    pub ans: Av<Ans>,
+    // Built-in per-day series
+    pub bleeding: Av<ScalarItem>,
+    pub volume: Av<ScalarItem>,
+    pub pain: Av<ScalarItem>,
+    pub symptoms: Av<SetItem>,
     pub bbt_on: bool,
-    /// 0 Cel, 1 [degF]
-    pub bbt_unit: u8,
-    /// hundredths, 0 = not recorded
-    pub bbt: &'static mut [u16],
-    pub symptoms: SetS,
-    pub meds: SetS,
-    pub items: &'static mut [u32],
-    pub nitems: usize,
-    pub niv: usize,
-    pub iv_start: &'static mut [u16],
-    pub iv_end: &'static mut [u16],
-    pub iv_kind: &'static mut [u8],
-    pub iv_code: &'static mut [u32],
-    pub iv_val: &'static mut [u32],
-    pub npr: usize,
-    /// date key (util::pdate_*): a full date inside the window, any precision before it
-    pub pr_date: &'static mut [u32],
-    pub pr_kind: &'static mut [u8],
-    pub pr_code: &'static mut [u32],
+    pub bbt_degf: bool,
+    pub bbt: Av<TempItem>,
+    pub skin_on: bool,
+    pub skin_abs: bool,
+    pub skin_degf: bool,
+    pub skin: Av<TempItem>,
+    pub coded: [Av<ScalarItem>; 7],
+    pub sleep: Av<ScalarItem>,
+    pub pill: Av<ScalarItem>,
+    pub meds: Av<MedItem>,
+    // Custom series
+    pub custom: [CustomSer; MAX_CUSTOM],
     pub ncustom: usize,
-    pub custom: [Custom; MAX_CUSTOM],
 }
 
 impl Model {
-    pub fn new<M: Mem>(m: &mut M) -> R<Model> {
-        let mut coded: [&'static mut [u32]; 7] = core::array::from_fn(|_| <&mut [u32]>::default());
-        for c in coded.iter_mut() {
-            *c = alloc(m, MAXD)?;
-        }
-        let sleep: &'static mut [u16] = alloc(m, MAXD)?;
-        sleep.fill(NONE16);
-        let volume: &'static mut [u16] = alloc(m, MAXD)?;
-        volume.fill(NONE16);
-        let st: &'static mut [i32] = alloc(m, MAXD)?;
-        st.fill(STNONE);
-        let pr_tm: &'static mut [u32] = alloc(m, MAX_PR)?;
-        pr_tm.fill(TNONE);
-        Ok(Model {
-            patient: Patient::default(),
-            tm: core::array::from_fn(|_| <&mut [u32]>::default()),
-            ans_tm: Grow::new(),
-            pr_tm,
-            ex: Grow::new(),
-            ex_cv: Grow::new(),
-            item_tm: <&mut [u32]>::default(),
-            ex_off: <&mut [u32]>::default(),
-            reduced: false,
-            src_on: false,
-            src_name: Sref::default(),
-            src_ver: None,
-            cond: Grow::new(),
-            cond_status: Grow::new(),
-            cond_onset: Grow::new(),
-            cov_series: Grow::new(),
-            cov_start: Grow::new(),
-            cov_end: Grow::new(),
-            cov_status: Grow::new(),
-            ans_day: Grow::new(),
-            ans_q: Grow::new(),
-            ans_val: Grow::new(),
-            volume,
-            st_on: false,
-            st_kind: 0,
-            st_unit: 0,
-            st,
+    pub fn new() -> Self {
+        Self {
             start: 0,
             days: 1,
-            bleeding: alloc(m, MAXD)?,
-            pain: alloc(m, MAXD)?,
-            coded,
-            sleep,
-            pill: alloc(m, MAXD)?,
+            reduced: false,
+            pat_on: false,
+            pat_family: Sref::default(),
+            pat_given: [Sref::default(); 3],
+            pat_ngiven: 0,
+            pat_bd: PDATE_NONE,
+            src_on: false,
+            src_name: Sref::default(),
+            src_ver: Sref::default(),
+            conds: Av::empty(),
+            covs: Av::empty(),
+            ivs: Av::empty(),
+            procs: Av::empty(),
+            ans: Av::empty(),
+            bleeding: Av::empty(),
+            volume: Av::empty(),
+            pain: Av::empty(),
+            symptoms: Av::empty(),
             bbt_on: false,
-            bbt_unit: 0,
-            bbt: alloc(m, MAXD)?,
-            symptoms: SetS::new(m)?,
-            meds: SetS::new(m)?,
-            items: alloc(m, MAX_FACTS + 1)?,
-            nitems: 0,
-            niv: 0,
-            iv_start: alloc(m, MAX_IV)?,
-            iv_end: alloc(m, MAX_IV)?,
-            iv_kind: alloc(m, MAX_IV)?,
-            iv_code: alloc(m, MAX_IV)?,
-            iv_val: alloc(m, MAX_IV)?,
-            npr: 0,
-            pr_date: alloc(m, MAX_PR)?,
-            pr_kind: alloc(m, MAX_PR)?,
-            pr_code: alloc(m, MAX_PR)?,
+            bbt_degf: false,
+            bbt: Av::empty(),
+            skin_on: false,
+            skin_abs: false,
+            skin_degf: false,
+            skin: Av::empty(),
+            coded: [Av::empty(), Av::empty(), Av::empty(), Av::empty(), Av::empty(), Av::empty(), Av::empty()],
+            sleep: Av::empty(),
+            pill: Av::empty(),
+            meds: Av::empty(),
+            custom: core::array::from_fn(|_| CustomSer::empty()),
             ncustom: 0,
-            custom: core::array::from_fn(|_| Custom {
-                code: 0,
-                shape: 0,
-                unit: Sref::default(),
-                scale: 0,
-                v: <&mut [i64]>::default(),
-                set: SetS { off: <&mut [u32]>::default() },
-                ncomp: 0,
-                comp: <&mut [Comp]>::default(),
-                cv: <&mut [i64]>::default(),
-                tm: <&mut [u32]>::default(),
-                uid: 0,
-            }),
-        })
-    }
-    /// Adds a custom series slot (storage allocated now).
-    pub fn add_custom<M: Mem>(&mut self, m: &mut M) -> R<usize> {
-        if self.ncustom >= MAX_CUSTOM {
-            return Err(malformed("more than 32 custom series"));
         }
-        let i = self.ncustom;
-        let v: &'static mut [i64] = alloc(m, MAXD)?;
-        v.fill(QNONE);
-        let set = SetS::new(m)?;
-        if let Some(c) = self.custom.get_mut(i) {
-            c.v = v;
-            c.set = set;
-            c.code = 0;
-            c.shape = 0;
-            c.unit = Sref::default();
-            c.scale = 0;
-            c.ncomp = 0;
-            c.comp = <&mut [Comp]>::default();
-            c.cv = <&mut [i64]>::default();
-            c.tm = <&mut [u32]>::default();
-            c.uid = i as u8;
-        }
-        self.ncustom += 1;
-        Ok(i)
-    }
-    /// Sets the time of day of built-in series k on day d (allocating the series' times).
-    pub fn set_tm<M: Mem>(&mut self, m: &mut M, k: usize, d: usize, t: u32) -> R<()> {
-        let Some(a) = self.tm.get_mut(k) else { return Ok(()) };
-        if a.is_empty() {
-            let v: &'static mut [u32] = alloc(m, MAXD)?;
-            v.fill(TNONE);
-            *a = v;
-        }
-        put(a, d, t);
-        Ok(())
-    }
-    /// Sets the time of day of custom series ci on day d.
-    pub fn set_ctm<M: Mem>(&mut self, m: &mut M, ci: usize, d: usize, t: u32) -> R<()> {
-        let Some(c) = self.custom.get_mut(ci) else { return Ok(()) };
-        if c.tm.is_empty() {
-            let v: &'static mut [u32] = alloc(m, MAXD)?;
-            v.fill(TNONE);
-            c.tm = v;
-        }
-        put(c.tm, d, t);
-        Ok(())
-    }
-    /// Whether built-in timed series k has a value on day d.
-    pub fn has_value(&self, k: usize, d: usize) -> bool {
-        match k {
-            T_BLEEDING => at(self.bleeding, d) != 0,
-            T_VOLUME => at(self.volume, d) != NONE16,
-            T_PAIN => at(self.pain, d) != 0,
-            T_SYMPTOMS => !self.day_items(&self.symptoms, d).is_empty(),
-            T_BBT => self.bbt_on && at(self.bbt, d) != 0,
-            T_SKINTEMP => self.st_on && at(self.st, d) != STNONE,
-            T_SLEEP => at(self.sleep, d) != NONE16,
-            T_PILL => at(self.pill, d) != 0,
-            T_MEDS => !self.day_items(&self.meds, d).is_empty(),
-            _ => self.coded.get(k.wrapping_sub(T_CODED0)).map(|s| at(s, d) != 0).unwrap_or(false),
-        }
-    }
-    /// Whether custom series ci has a value on day d.
-    pub fn custom_has(&self, ci: usize, d: usize) -> bool {
-        match self.custom.get(ci) {
-            Some(c) => match c.shape {
-                SH_BOOL => matches!(at(c.v, d), 1 | 2),
-                SH_QTY => at(c.v, d) != QNONE,
-                SH_CODED => !self.day_items(&c.set, d).is_empty(),
-                _ => c.reading(d),
-            },
-            None => false,
-        }
-    }
-    /// Whether any fact on the card has a time of day.
-    pub fn any_times(&self) -> bool {
-        let n = (self.days as usize).min(MAXD);
-        self.tm.iter().any(|a| a.iter().take(n).any(|&t| t != TNONE))
-            || self.custom.iter().take(self.ncustom).any(|c| c.tm.iter().take(n).any(|&t| t != TNONE))
-            || self.ans_tm.as_slice().iter().any(|&t| t != TNONE)
-            || self.pr_tm.iter().take(self.npr).any(|&t| t != TNONE)
-            || self.item_tm.iter().take(self.nitems).any(|&t| t != TNONE)
-            || self.ex.as_slice().iter().any(|e| e.tm != TNONE)
-    }
-    /// Whether series `key` is a set series (symptoms, medications, custom coded).
-    pub fn is_set(&self, key: usize) -> bool {
-        key == T_SYMPTOMS || key == T_MEDS || (key >= NTIMED && self.custom.get(key - NTIMED).map(|c| c.shape == SH_CODED).unwrap_or(false))
-    }
-    /// Whether series `key` is a components series.
-    pub fn is_comp(&self, key: usize) -> bool {
-        key >= NTIMED && self.custom.get(key - NTIMED).map(|c| c.shape == SH_COMP).unwrap_or(false)
-    }
-    /// The set of a set series.
-    pub fn set_of(&self, key: usize) -> Option<&SetS> {
-        match key {
-            T_SYMPTOMS => Some(&self.symptoms),
-            T_MEDS => Some(&self.meds),
-            _ if key >= NTIMED => self.custom.get(key - NTIMED).filter(|c| c.shape == SH_CODED).map(|c| &c.set),
-            _ => None,
-        }
-    }
-    /// The first (base) value of single-valued series `key` on day d, as stored; None if none.
-    pub fn base_get(&self, key: usize, d: usize) -> Option<i64> {
-        let v: i64 = match key {
-            T_BLEEDING => at(self.bleeding, d) as i64,
-            T_VOLUME => return Some(at(self.volume, d)).filter(|&v| v != NONE16).map(|v| v as i64),
-            T_PAIN => at(self.pain, d) as i64,
-            T_BBT => at(self.bbt, d) as i64,
-            T_SKINTEMP => return Some(at(self.st, d)).filter(|&v| v != STNONE).map(|v| v as i64),
-            T_SLEEP => return Some(at(self.sleep, d)).filter(|&v| v != NONE16).map(|v| v as i64),
-            T_PILL => at(self.pill, d) as i64,
-            T_SYMPTOMS | T_MEDS => 0,
-            _ if key < NTIMED => self.coded.get(key - T_CODED0).map(|s| at(s, d) as i64).unwrap_or(0),
-            _ => {
-                let c = self.custom.get(key - NTIMED)?;
-                return match c.shape {
-                    SH_BOOL => Some(at(c.v, d)).filter(|&v| v == 1 || v == 2),
-                    SH_QTY => Some(at(c.v, d)).filter(|&v| v != QNONE),
-                    _ => None,
-                };
-            }
-        };
-        if v == 0 {
-            None
-        } else {
-            Some(v)
-        }
-    }
-    /// Sets the base value of single-valued series `key` on day d (None: not recorded).
-    pub fn base_set(&mut self, key: usize, d: usize, v: Option<i64>) {
-        match key {
-            T_BLEEDING => put(self.bleeding, d, v.unwrap_or(0) as u8),
-            T_VOLUME => put(self.volume, d, v.map(|x| x as u16).unwrap_or(NONE16)),
-            T_PAIN => put(self.pain, d, v.unwrap_or(0) as u8),
-            T_BBT => put(self.bbt, d, v.unwrap_or(0) as u16),
-            T_SKINTEMP => put(self.st, d, v.map(|x| x as i32).unwrap_or(STNONE)),
-            T_SLEEP => put(self.sleep, d, v.map(|x| x as u16).unwrap_or(NONE16)),
-            T_PILL => put(self.pill, d, v.unwrap_or(0) as u8),
-            T_SYMPTOMS | T_MEDS => {}
-            _ if key < NTIMED => {
-                if let Some(s) = self.coded.get_mut(key - T_CODED0) {
-                    put(s, d, v.unwrap_or(0) as u32)
-                }
-            }
-            _ => {
-                if let Some(c) = self.custom.get_mut(key - NTIMED) {
-                    match c.shape {
-                        SH_BOOL => put(c.v, d, v.unwrap_or(0)),
-                        SH_QTY => put(c.v, d, v.unwrap_or(QNONE)),
-                        _ => {}
-                    }
-                }
-            }
-        }
-    }
-    /// The base time of day of single-valued series `key` on day d.
-    pub fn base_tm(&self, key: usize, d: usize) -> u32 {
-        if key < NTIMED {
-            tget(self.tm.get(key).map(|a| &**a).unwrap_or(&[]), d)
-        } else {
-            self.custom.get(key - NTIMED).map(|c| tget(c.tm, d)).unwrap_or(TNONE)
-        }
-    }
-    pub fn set_base_tm<M: Mem>(&mut self, m: &mut M, key: usize, d: usize, t: u32) -> R<()> {
-        if t == TNONE && self.base_tm(key, d) == TNONE {
-            return Ok(());
-        }
-        if key < NTIMED {
-            self.set_tm(m, key, d, t)
-        } else {
-            self.set_ctm(m, key - NTIMED, d, t)
-        }
-    }
-    /// Time of set item i (pool index).
-    pub fn item_tm_get(&self, i: usize) -> u32 {
-        tget(self.item_tm, i)
-    }
-    pub fn set_item_tm<M: Mem>(&mut self, m: &mut M, i: usize, t: u32) -> R<()> {
-        if self.item_tm.is_empty() {
-            if t == TNONE {
-                return Ok(());
-            }
-            let v: &'static mut [u32] = alloc(m, MAX_FACTS + 1)?;
-            v.fill(TNONE);
-            self.item_tm = v;
-        }
-        put(self.item_tm, i, t);
-        Ok(())
-    }
-    /// Builds `ex_off` (requires `ex` sorted by key, then day).
-    pub fn index_ex<M: Mem>(&mut self, m: &mut M) -> R<()> {
-        if self.ex_off.is_empty() {
-            self.ex_off = alloc(m, NKEY * (MAXD + 1) + 1)?;
-        }
-        let mut i = 0usize;
-        for k in 0..NKEY {
-            for d in 0..=MAXD {
-                put(self.ex_off, k * (MAXD + 1) + d, i as u32);
-                if d < MAXD {
-                    while i < self.ex.n && self.ex.get(i).key as usize == k && self.ex.get(i).day as usize == d {
-                        i += 1;
-                    }
-                }
-            }
-        }
-        put(self.ex_off, NKEY * (MAXD + 1), i as u32);
-        Ok(())
-    }
-    /// The range in `ex` of key k's entries on day d (after `index_ex`).
-    pub fn ex_day(&self, k: usize, d: usize) -> (usize, usize) {
-        if self.ex_off.is_empty() || k >= NKEY || d >= MAXD {
-            return (0, 0);
-        }
-        let a = at(self.ex_off, k * (MAXD + 1) + d) as usize;
-        let b = at(self.ex_off, k * (MAXD + 1) + d + 1) as usize;
-        (a, b.max(a))
     }
 
-    /// Appends an item to the shared set pool.
-    pub fn push_item(&mut self, v: u32) -> R<()> {
-        if self.nitems >= MAX_FACTS {
-            return Err(malformed("the model has more than 20000 facts (limit 20000); the Bundle would exceed the codec output limit"));
-        }
-        put(self.items, self.nitems, v);
-        self.nitems += 1;
-        Ok(())
+    #[inline]
+    pub fn cust(&self, i: usize) -> &CustomSer {
+        &self.custom[i.min(MAX_CUSTOM - 1)]
     }
-    pub fn day_items(&self, s: &SetS, d: usize) -> &[u32] {
-        let (a, b) = s.range(d);
-        self.items.get(a..b).unwrap_or(&[])
+    #[inline]
+    pub fn cust_mut(&mut self, i: usize) -> &mut CustomSer {
+        &mut self.custom[i.min(MAX_CUSTOM - 1)]
     }
-    /// Number of facts (Bundle entries minus the window), as `countFacts`.
+
     pub fn count_facts(&self) -> usize {
-        let n = self.days as usize;
-        let mut c = 0usize;
-        for d in 0..n {
-            let b = at(self.bleeding, d);
-            if b != 0 {
-                c += if b == 1 || b == 3 { 1 } else { 2 };
-            }
-            c += (at(self.pain, d) != 0) as usize;
-            c += (self.bbt_on && at(self.bbt, d) != 0) as usize;
-            c += (at(self.sleep, d) != NONE16) as usize;
-            c += (at(self.pill, d) != 0) as usize;
-            c += (at(self.volume, d) != NONE16) as usize;
-            c += (self.st_on && at(self.st, d) != STNONE) as usize;
-            for s in self.coded.iter() {
-                c += (at(s, d) != 0) as usize;
+        let mut n = self.conds.n + self.covs.n + self.ivs.n + self.procs.n + self.ans.n;
+        for i in 0..self.bleeding.n {
+            let v = self.bleeding.get(i).val;
+            n += if v == 0 || v == 2 { 1 } else { 2 };
+        }
+        n += self.volume.n + self.pain.n + self.symptoms.n + self.bbt.n + self.skin.n + self.sleep.n + self.pill.n + self.meds.n;
+        for k in 0..7 { n += self.coded[k].n; }
+        for ci in 0..self.ncustom.min(MAX_CUSTOM) {
+            let c = self.cust(ci);
+            match c.shape {
+                1 => n += c.set.n,
+                3 => {
+                    for ri in 0..c.readings.n {
+                        let off = c.readings.get(ri).vals_off as usize;
+                        for j in 0..c.ncomp.min(MAX_COMP) {
+                            if c.comp_vals.get(off + j) != QNONE { n += 1; }
+                        }
+                    }
+                }
+                _ => n += c.scalar.n,
             }
         }
-        c += self.nitems; // symptoms, medications and custom coded sets
-        for e in self.ex.as_slice() {
-            let k = e.key as usize;
-            c += if k == T_BLEEDING {
-                if e.val == 1 || e.val == 3 {
-                    1
-                } else {
-                    2
+        n
+    }
+
+    pub fn normalize<M: Mem>(&mut self, mem: &mut M, cs: &mut Concepts) -> R<()> {
+        if self.pat_family.len == 0 && self.pat_ngiven == 0 && self.pat_bd == PDATE_NONE {
+            self.pat_on = false;
+        }
+        if self.bbt.n == 0 { self.bbt_on = false; }
+        if self.skin.n == 0 { self.skin_on = false; }
+
+        // Canonicalize any escape concepts that match built-in values (guards against non-canonical cards on decode)
+        for k in 0..7 {
+            let n_lv = level_count(k);
+            for i in 0..self.coded[k].n {
+                let mut it = self.coded[k].get(i);
+                if it.val < 0 {
+                    let cid = (-it.val - 1) as u32;
+                    let s_b = cs.sys_bytes(cid);
+                    let c_b = cs.code_bytes(cid);
+                    for l in 0..n_lv {
+                        let (ls, lc) = level_pair(k, l);
+                        if s_b == ls.as_bytes() && c_b == lc.as_bytes() {
+                            it.val = l as i64;
+                            self.coded[k].set(i, it);
+                            break;
+                        }
+                    }
                 }
-            } else if k >= NTIMED && self.custom.get(k - NTIMED).map(|x| x.shape == SH_COMP).unwrap_or(false) {
-                let nc = self.custom.get(k - NTIMED).map(|x| x.ncomp).unwrap_or(0);
-                (0..nc).filter(|&j| self.ex_cv.get(e.val as usize + j) != QNONE).count()
-            } else {
-                1
+            }
+        }
+        for av in [&mut self.bbt, &mut self.skin] {
+            for i in 0..av.n {
+                let mut it = av.get(i);
+                if it.reason >= 8 {
+                    let cid = (it.reason - 8) as u32;
+                    let s_b = cs.sys_bytes(cid);
+                    let c_b = cs.code_bytes(cid);
+                    for (ri, &(es, ec)) in EXCLUDE_REASON_CODES.iter().enumerate() {
+                        if s_b == es.as_bytes() && c_b == ec.as_bytes() {
+                            it.reason = ri as i32;
+                            av.set(i, it);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        for i in 0..self.ivs.n {
+            let mut iv = self.ivs.get(i);
+            if iv.kind < 0 {
+                let cs_b = cs.sys_bytes(iv.code);
+                let cc_b = cs.code_bytes(iv.code);
+                if is_interval_reserved_code(cs_b, cc_b) {
+                    return Err(malformed("intervals: reserved or vital-sign code"));
+                }
+                let vs_b = cs.sys_bytes(iv.val);
+                let vc_b = cs.code_bytes(iv.val);
+                for (ki, &(kc, kv)) in INTERVAL_PAIRS.iter().enumerate() {
+                    if cs_b == SYS_LOINC.as_bytes() && cc_b == kc.as_bytes() && vs_b == SYS_LOINC.as_bytes() && vc_b == kv.as_bytes() {
+                        iv.kind = ki as i8;
+                        self.ivs.set(i, iv);
+                        break;
+                    }
+                }
+            }
+        }
+        for i in 0..self.procs.n {
+            let mut pr = self.procs.get(i);
+            if pr.kind < 0 && cs.list.get(pr.code as usize).is_sct {
+                let cb = cs.code_bytes(pr.code);
+                for (ki, &pc) in PROCEDURE_CODES.iter().enumerate() {
+                    if cb == pc.as_bytes() {
+                        pr.kind = ki as i8;
+                        self.procs.set(i, pr);
+                        break;
+                    }
+                }
+            }
+        }
+        for i in 0..self.ans.n {
+            let mut an = self.ans.get(i);
+            let qa = q_answers(an.q as usize);
+            if an.is_esc && !qa.is_empty() {
+                let cid = an.val as u32;
+                let s_b = cs.sys_bytes(cid);
+                let c_b = cs.code_bytes(cid);
+                for (ai, &(_, acode)) in qa.iter().enumerate() {
+                    if s_b == SYS_LOINC.as_bytes() && c_b == acode.as_bytes() {
+                        an.is_esc = false;
+                        an.val = ai as i64;
+                        self.ans.set(i, an);
+                        break;
+                    }
+                }
+            }
+        }
+
+        // Conditions
+        sort_by(mem, self.conds.as_mut_slice(), |a, b| {
+            cs.cmp_with_table(a.code, b.code, &cs.cond_tab)
+                .then(a.status.cmp(&b.status))
+                .then_with(|| cmp_pdate(a.onset, b.onset))
+        })?;
+
+        // Intervals: merge overlapping/touching identical states, then sort
+        if self.ivs.n > 0 {
+            sort_by(mem, self.ivs.as_mut_slice(), |a, b| {
+                a.kind.cmp(&b.kind)
+                    .then_with(|| if a.kind < 0 { cs.cmp_any(a.code, b.code).then_with(|| cs.cmp_any(a.val, b.val)) } else { Ordering::Equal })
+                    .then(a.start.cmp(&b.start))
+                    .then(a.end.cmp(&b.end))
+            })?;
+            let mut w = 0usize;
+            for i in 0..self.ivs.n {
+                let cur = self.ivs.get(i);
+                if w > 0 {
+                    let mut prev = self.ivs.get(w - 1);
+                    let same = prev.kind == cur.kind && (cur.kind >= 0 || (prev.code == cur.code && prev.val == cur.val));
+                    if same && cur.start <= prev.end + 1 {
+                        if cur.end > prev.end { prev.end = cur.end; self.ivs.set(w - 1, prev); }
+                        continue;
+                    }
+                }
+                self.ivs.set(w, cur);
+                w += 1;
+            }
+            self.ivs.n = w;
+            sort_by(mem, self.ivs.as_mut_slice(), |a, b| {
+                a.start.cmp(&b.start)
+                    .then_with(|| {
+                        let ka = if a.kind >= 0 { a.kind as usize } else { 1000 };
+                        let kb = if b.kind >= 0 { b.kind as usize } else { 1000 };
+                        ka.cmp(&kb)
+                    })
+                    .then_with(|| if a.kind < 0 && b.kind < 0 { cs.cmp_any(a.code, b.code).then_with(|| cs.cmp_any(a.val, b.val)) } else { Ordering::Equal })
+                    .then(a.end.cmp(&b.end))
+            })?;
+        }
+
+        // Procedures
+        sort_by(mem, self.procs.as_mut_slice(), |a, b| {
+            cmp_pdate(a.date, b.date)
+                .then_with(|| {
+                    let ka = if a.kind >= 0 { a.kind as usize } else { 1000 };
+                    let kb = if b.kind >= 0 { b.kind as usize } else { 1000 };
+                    ka.cmp(&kb)
+                })
+                .then_with(|| if a.kind < 0 && b.kind < 0 { cs.cmp_any(a.code, b.code) } else { Ordering::Equal })
+                .then_with(|| cmp_tod(a.tm, b.tm))
+        })?;
+
+        // Answers
+        sort_by(mem, self.ans.as_mut_slice(), |a, b| {
+            a.day.cmp(&b.day)
+                .then(a.q.cmp(&b.q))
+                .then_with(|| cmp_tod(a.tm, b.tm))
+                .then_with(|| {
+                    if a.is_esc != b.is_esc { return a.is_esc.cmp(&b.is_esc); }
+                    if a.is_esc { cs.cmp_any(a.val as u32, b.val as u32) } else { a.val.cmp(&b.val) }
+                })
+        })?;
+
+        // Scalar series
+        let sort_scalar = |mem: &mut M, av: &mut Av<ScalarItem>, coded_idx: Option<usize>| -> R<()> {
+            sort_by(mem, av.as_mut_slice(), |a, b| {
+                a.day.cmp(&b.day).then_with(|| cmp_tod(a.tm, b.tm)).then_with(|| {
+                    if coded_idx.is_some() {
+                        match (a.val >= 0, b.val >= 0) {
+                            (true, true) => a.val.cmp(&b.val),
+                            (true, false) => Ordering::Less,
+                            (false, true) => Ordering::Greater,
+                            (false, false) => cs.cmp_any((-a.val - 1) as u32, (-b.val - 1) as u32),
+                        }
+                    } else {
+                        a.val.cmp(&b.val)
+                    }
+                })
+            })
+        };
+        sort_scalar(mem, &mut self.bleeding, None)?;
+        sort_scalar(mem, &mut self.volume, None)?;
+        sort_scalar(mem, &mut self.pain, None)?;
+        sort_scalar(mem, &mut self.sleep, None)?;
+        sort_scalar(mem, &mut self.pill, None)?;
+        for k in 0..7 { sort_scalar(mem, &mut self.coded[k], Some(k))?; }
+
+        // Temps
+        let sort_temp = |mem: &mut M, av: &mut Av<TempItem>| -> R<()> {
+            sort_by(mem, av.as_mut_slice(), |a, b| {
+                a.day.cmp(&b.day)
+                    .then_with(|| cmp_tod(a.tm, b.tm))
+                    .then(a.val.cmp(&b.val))
+                    .then(a.excluded.cmp(&b.excluded))
+                    .then_with(|| cmp_excl_reason(cs, a.reason, b.reason))
+            })
+        };
+        sort_temp(mem, &mut self.bbt)?;
+        sort_temp(mem, &mut self.skin)?;
+
+        // Symptoms
+        sort_by(mem, self.symptoms.as_mut_slice(), |a, b| {
+            a.day.cmp(&b.day)
+                .then_with(|| cmp_tod(a.tm, b.tm))
+                .then_with(|| cs.cmp_with_table(a.concept, b.concept, &cs.sym_tab))
+        })?;
+
+        // Meds: reduce dose scale and sort
+        for i in 0..self.meds.n {
+            let mut it = self.meds.get(i);
+            if it.has_dose != 0 {
+                while it.dose_scale > 0 && it.dose_val % 10 == 0 {
+                    it.dose_val /= 10;
+                    it.dose_scale -= 1;
+                }
+                self.meds.set(i, it);
+            }
+        }
+        sort_by(mem, self.meds.as_mut_slice(), |a, b| {
+            a.day.cmp(&b.day)
+                .then_with(|| cmp_tod(a.tm, b.tm))
+                .then_with(|| cs.cmp_with_table(a.concept, b.concept, &cs.med_tab))
+                .then(a.missed.cmp(&b.missed))
+                .then(a.has_dose.cmp(&b.has_dose))
+                .then_with(|| {
+                    if a.has_dose == 0 { return Ordering::Equal; }
+                    cs.st.get(a.dose_unit).cmp(cs.st.get(b.dose_unit))
+                        .then_with(|| {
+                            let da = a.dose_val as i128 * pow10(6 - a.dose_scale) as i128;
+                            let db = b.dose_val as i128 * pow10(6 - b.dose_scale) as i128;
+                            da.cmp(&db)
+                        })
+                        .then(a.dose_scale.cmp(&b.dose_scale))
+                })
+        })?;
+
+        // Custom series: drop empty, reduce scales, sort components & entries, sort custom series by code
+        let mut keep = 0usize;
+        let nc_in = self.ncustom.min(MAX_CUSTOM);
+        for ci in 0..nc_in {
+            let empty = match self.cust(ci).shape {
+                1 => self.cust(ci).set.n == 0,
+                3 => self.cust(ci).readings.n == 0,
+                _ => self.cust(ci).scalar.n == 0,
             };
-        }
-        c += self.niv + self.npr + self.cond.n + self.cov_series.n + self.ans_q.n;
-        for cs in self.custom.iter().take(self.ncustom) {
-            if cs.shape == SH_COMP {
-                for k in 0..cs.ncomp {
-                    c += (0..n).filter(|&d| cs.cval(k, d) != QNONE).count();
+            if empty { continue; }
+            if keep != ci && keep < MAX_CUSTOM {
+                let t = core::mem::replace(self.cust_mut(keep), CustomSer::empty());
+                *self.cust_mut(keep) = core::mem::replace(self.cust_mut(ci), CustomSer::empty());
+                *self.cust_mut(ci) = t;
+            }
+            let c = self.cust_mut(keep);
+            if c.shape == 0 {
+                sort_by(mem, c.scalar.as_mut_slice(), |a, b| a.day.cmp(&b.day).then_with(|| cmp_tod(a.tm, b.tm)).then(a.val.cmp(&b.val)))?;
+            } else if c.shape == 1 {
+                sort_by(mem, c.set.as_mut_slice(), |a, b| a.day.cmp(&b.day).then_with(|| cmp_tod(a.tm, b.tm)).then_with(|| cs.cmp_any(a.concept, b.concept)))?;
+            } else if c.shape == 2 {
+                while c.scale > 0 {
+                    let mut all_div = true;
+                    for i in 0..c.scalar.n { if c.scalar.get(i).val % 10 != 0 { all_div = false; break; } }
+                    if !all_div { break; }
+                    for i in 0..c.scalar.n { let mut it = c.scalar.get(i); it.val /= 10; c.scalar.set(i, it); }
+                    c.scale -= 1;
                 }
-            } else if cs.shape != SH_CODED {
-                for d in 0..n {
-                    let v = at(cs.v, d);
-                    c += if cs.shape == SH_BOOL { (v == 1 || v == 2) as usize } else { (v != QNONE) as usize };
+                sort_by(mem, c.scalar.as_mut_slice(), |a, b| a.day.cmp(&b.day).then_with(|| cmp_tod(a.tm, b.tm)).then(a.val.cmp(&b.val)))?;
+            } else {
+                // Drop unused components, sort components canonically, reduce scales
+                let old_nc = c.ncomp.min(MAX_COMP);
+                let mut map_old = [0usize; MAX_COMP];
+                let mut new_nc = 0usize;
+                for j in 0..old_nc {
+                    let mut used = false;
+                    for ri in 0..c.readings.n {
+                        if c.comp_vals.get(c.readings.get(ri).vals_off as usize + j) != QNONE { used = true; break; }
+                    }
+                    if used { put(&mut map_old, new_nc, j); new_nc += 1; }
+                }
+                if new_nc == 0 { continue; }
+                // Sort map_old by component code
+                for i in 1..new_nc {
+                    let x = at(&map_old, i);
+                    let mut j = i;
+                    while j > 0 && cs.cmp_any(at(&c.comps, x).code, at(&c.comps, at(&map_old, j - 1)).code) == Ordering::Less {
+                        let prev = at(&map_old, j - 1);
+                        put(&mut map_old, j, prev);
+                        j -= 1;
+                    }
+                    put(&mut map_old, j, x);
+                }
+                let old_comps = c.comps;
+                let mut new_comps = [CompDef::default(); MAX_COMP];
+                let mut divs = [1i64; MAX_COMP];
+                for nj in 0..new_nc {
+                    let oj = at(&map_old, nj);
+                    let mut cd = at(&old_comps, oj);
+                    if cd.shape == 2 {
+                        while cd.scale > 0 {
+                            let d10 = at(&divs, nj).saturating_mul(10);
+                            if d10 <= 0 { break; }
+                            let mut ok = true;
+                            for ri in 0..c.readings.n {
+                                let v = c.comp_vals.get(c.readings.get(ri).vals_off as usize + oj);
+                                if v != QNONE && v.checked_rem(d10).unwrap_or(1) != 0 { ok = false; break; }
+                            }
+                            if !ok { break; }
+                            put(&mut divs, nj, d10);
+                            cd.scale -= 1;
+                        }
+                    }
+                    put(&mut new_comps, nj, cd);
+                }
+                let mut new_vals = Av::with_cap(mem, c.readings.n * new_nc)?;
+                for ri in 0..c.readings.n {
+                    let mut rd = c.readings.get(ri);
+                    let old_off = rd.vals_off as usize;
+                    rd.vals_off = new_vals.n as u32;
+                    for nj in 0..new_nc {
+                        let oj = at(&map_old, nj);
+                        let mut v = c.comp_vals.get(old_off + oj);
+                        if v != QNONE && at(&new_comps, nj).shape == 2 {
+                            let dv = at(&divs, nj).max(1);
+                            v = v.checked_div(dv).unwrap_or(v);
+                        }
+                        new_vals.push(mem, v)?;
+                    }
+                    c.readings.set(ri, rd);
+                }
+                c.comps = new_comps;
+                c.ncomp = new_nc;
+                c.comp_vals = new_vals;
+                let cv_slice = c.comp_vals.as_slice();
+                let comps_copy = c.comps;
+                sort_by(mem, c.readings.as_mut_slice(), |a, b| {
+                    a.day.cmp(&b.day).then_with(|| cmp_tod(a.tm, b.tm)).then_with(|| {
+                        for j in 0..new_nc {
+                            let va = at(cv_slice, a.vals_off as usize + j);
+                            let vb = at(cv_slice, b.vals_off as usize + j);
+                            if va == vb { continue; }
+                            if va == QNONE { return Ordering::Less; }
+                            if vb == QNONE { return Ordering::Greater; }
+                            if at(&comps_copy, j).shape == 1 {
+                                let o = cs.cmp_any(va as u32, vb as u32);
+                                if o != Ordering::Equal { return o; }
+                            } else {
+                                return va.cmp(&vb);
+                            }
+                        }
+                        Ordering::Equal
+                    })
+                })?;
+            }
+            keep += 1;
+        }
+        self.ncustom = keep.min(MAX_CUSTOM);
+        // Insertion sort custom series by code
+        for i in 1..self.ncustom {
+            let mut j = i;
+            while j > 0 && cs.cmp_any(self.cust(j).code, self.cust(j - 1).code) == Ordering::Less {
+                let t = core::mem::replace(self.cust_mut(j), CustomSer::empty());
+                *self.cust_mut(j) = core::mem::replace(self.cust_mut(j - 1), CustomSer::empty());
+                *self.cust_mut(j - 1) = t;
+                j -= 1;
+            }
+        }
+
+        // Validate custom series codes, uniqueness, and R4 vital-sign profile constraints (on both encode & decode)
+        for ci in 0..self.ncustom.min(MAX_CUSTOM) {
+            let c = self.cust(ci);
+            let s_b = cs.sys_bytes(c.code);
+            let c_b = cs.code_bytes(c.code);
+            if is_reserved_series_code(s_b, c_b) {
+                return Err(malformed("custom: uses reserved built-in series code"));
+            }
+            for cj in (ci + 1)..self.ncustom.min(MAX_CUSTOM) {
+                if self.cust(cj).code == c.code {
+                    return Err(malformed("custom: duplicate series code"));
+                }
+            }
+            if let Some(allowed_u) = vital_profile_units(s_b, c_b) {
+                if c.shape != 2 {
+                    return Err(malformed("custom: R4 vital-sign profile requires quantity shape"));
+                }
+                let u_b = cs.st.get(c.unit);
+                if !allowed_u.iter().any(|&au| au.as_bytes() == u_b) {
+                    return Err(malformed("custom: unit not allowed by R4 vital-sign profile"));
+                }
+            }
+            if is_bp_panel(s_b, c_b) {
+                if c.shape != 3 {
+                    return Err(malformed("custom: 85354-9 blood pressure requires components shape"));
+                }
+                for j in 0..c.ncomp.min(MAX_COMP) {
+                    let cd = at(&c.comps, j);
+                    if is_bp_component(cs.sys_bytes(cd.code), cs.code_bytes(cd.code)) {
+                        if cd.shape != 2 || cs.st.get(cd.unit) != b"mm[Hg]" {
+                            return Err(malformed("custom: blood pressure component must be quantity in mm[Hg]"));
+                        }
+                    }
+                }
+            }
+            if c.shape == 3 && is_r4_vital_sign(s_b, c_b) {
+                for j in 0..c.ncomp.min(MAX_COMP) {
+                    let cd = at(&c.comps, j);
+                    if cd.shape == 2 {
+                        let u_b = cs.st.get(cd.unit);
+                        if !UCUM_VITALS_COMMON.iter().any(|&au| au.as_bytes() == u_b) {
+                            return Err(malformed("custom: vital-sign component unit not in UCUM_VITALS_COMMON"));
+                        }
+                    }
+                }
+            }
+            if c.shape == 3 {
+                for ja in 0..c.ncomp.min(MAX_COMP) {
+                    let da = at(&c.comps, ja);
+                    for cj in ci..self.ncustom.min(MAX_CUSTOM) {
+                        let cb = self.cust(cj);
+                        if cb.shape != 3 { continue; }
+                        let jb_start = if ci == cj { ja + 1 } else { 0 };
+                        for jb in jb_start..cb.ncomp.min(MAX_COMP) {
+                            let db = at(&cb.comps, jb);
+                            if da.code == db.code {
+                                if ci == cj { return Err(malformed("custom: duplicate component code")); }
+                                if da.shape != db.shape { return Err(malformed("custom: component code has two shapes")); }
+                                if da.shape == 2 && cs.st.get(da.unit) != cs.st.get(db.unit) {
+                                    return Err(malformed("custom: component code has two units"));
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
-        c
+
+        // Coverage: canonicalize built-in series codes (using skinTemp kind) & sort
+        for i in 0..self.covs.n {
+            let mut cv = self.covs.get(i);
+            if cv.built_idx < 0 {
+                let s_b = cs.sys_bytes(cv.series_concept);
+                let c_b = cs.code_bytes(cv.series_concept);
+                for bi in 0..17 {
+                    let (bs, bc) = coverage_series_pair(bi, self.skin_on && self.skin_abs);
+                    if s_b == bs.as_bytes() && c_b == bc.as_bytes() {
+                        cv.built_idx = bi as i8;
+                        break;
+                    }
+                }
+                self.covs.set(i, cv);
+            }
+        }
+        sort_by(mem, self.covs.as_mut_slice(), |a, b| {
+            match (a.built_idx >= 0, b.built_idx >= 0) {
+                (true, true) => a.built_idx.cmp(&b.built_idx),
+                (true, false) => Ordering::Less,
+                (false, true) => Ordering::Greater,
+                (false, false) => cs.cmp_any(a.series_concept, b.series_concept),
+            }
+            .then(a.start.cmp(&b.start))
+            .then(a.end.cmp(&b.end))
+        })?;
+        // Check non-overlapping coverage statements
+        for i in 1..self.covs.n {
+            let p = self.covs.get(i - 1);
+            let q = self.covs.get(i);
+            let same = p.built_idx == q.built_idx && (p.built_idx >= 0 || p.series_concept == q.series_concept);
+            if same && q.start <= p.end {
+                return Err(malformed("overlapping coverage statements"));
+            }
+        }
+
+        if self.count_facts() > MAX_FACTS {
+            return Err(malformed("exceeds 20000 facts"));
+        }
+        Ok(())
     }
 }
 
-/// Everything about one card in memory.
-pub struct Card {
-    pub m: Model,
-    pub cs: Concepts,
+fn cmp_excl_reason(cs: &Concepts, a: i32, b: i32) -> Ordering {
+    if a == b { return Ordering::Equal; }
+    if a < 0 { return Ordering::Less; }
+    if b < 0 { return Ordering::Greater; }
+    let sa: &[u8] = if a < 8 { at(&EXCLUDE_REASON_NAMES, a as usize).as_bytes() } else { cs.code_bytes((a - 8) as u32) };
+    let sb: &[u8] = if b < 8 { at(&EXCLUDE_REASON_NAMES, b as usize).as_bytes() } else { cs.code_bytes((b - 8) as u32) };
+    // Match TS codePointCompare(ra, rb) on the string representation (built-in name vs concept key)
+    if a < 8 && b < 8 { return sa.cmp(sb); }
+    if a >= 8 && b >= 8 { return cs.cmp_any((a - 8) as u32, (b - 8) as u32); }
+    // Rare mixed built-in name vs escape concept key
+    let ka = if a < 8 { sa } else if cs.list.get((a - 8) as usize).is_sct { cs.code_bytes((a - 8) as u32) } else { cs.sys_bytes((a - 8) as u32) };
+    let kb = if b < 8 { sb } else if cs.list.get((b - 8) as usize).is_sct { cs.code_bytes((b - 8) as u32) } else { cs.sys_bytes((b - 8) as u32) };
+    ka.cmp(kb)
 }

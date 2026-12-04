@@ -20,10 +20,10 @@
  * their reason group. Strict mode refuses on any change or exclusion at all.
  */
 import {
-  BLEEDING, BUILTIN_CONCEPTS, CODED_SERIES, COVERAGE_COMPONENT, COVERAGE_SERIES, COVERAGE_VALUE, FLOW_VALUE, LIMITS, MAX_DAYS, MAX_FACTS,
+  BLEEDING, BUILTIN_CONCEPTS, CODED_SERIES, COVERAGE_COMPONENT, COVERAGE_SERIES, COVERAGE_VALUE, EXCLUDED_COMP, EXCLUDE_REASON_BY_KEY, EXCLUDE_REASON_COMP, FLOW_VALUE, LIMITS, MAX_DAYS, MAX_FACTS,
   MAX_START, MIN_START, OBS, QUESTIONS, QUESTION_NAMES, R4_VITAL_SIGN_CODES, RESERVED_SERIES_CODES, SYS, UCUM_VITALS_COMMON, VITAL_SIGNS, VITAL_SIGN_PROFILES, WELL_KNOWN_SYSTEMS,
   addDays, answerKey, answerNames, conceptKey, countFacts, conceptProblem, coverageSeriesKey, dayDiff, emptyModel, errors, isCodedQuestion, isDate,
-  isPartialDate, labelProblem, lastDayOf, normalize, daySlot as modelDaySlot, type DayEntry, type Bleeding, type CodedSeries, type ComponentValue, type ConceptKey, type CustomComponent, type CycleYear, type Question,
+  isPartialDate, labelProblem, lastDayOf, normalize, daySlot as modelDaySlot, tempDaySlot, type DayEntry, type Bleeding, type CodedSeries, type ComponentValue, type ConceptKey, type CustomComponent, type CycleYear, type ExcludeReason, type MedDose, type Question, type TempEntry,
 } from "../model.ts";
 import { PROFILE_URL, profileNameOf } from "../to-bundle.ts";
 
@@ -442,9 +442,9 @@ type Cand =
   | { t: "flow"; date: string; time: string; v: string }
   | { t: "one"; series: "pain" | "sleep" | "volume" | "pill" | CodedSeries; date: string; time: string; v: any }
   | { t: "set"; series: "symptoms"; date: string; time: string; v: ConceptKey }
-  | { t: "bbt"; date: string; time: string; unit: string; v: number }
-  | { t: "skinTemp"; kind: "deviation" | "absolute"; date: string; time: string; unit: string; v: number }
-  | { t: "med"; date: string; time: string; code: ConceptKey; status: "taken" | "not-taken" }
+  | { t: "bbt"; date: string; time: string; unit: string; v: number; excluded?: boolean; excludeReason?: ExcludeReason | ConceptKey }
+  | { t: "skinTemp"; kind: "deviation" | "absolute"; date: string; time: string; unit: string; v: number; excluded?: boolean; excludeReason?: ExcludeReason | ConceptKey }
+  | { t: "med"; date: string; time: string; code: ConceptKey; status: "taken" | "not-taken"; dose?: MedDose }
   | { t: "custom"; code: ConceptKey; shape: "boolean" | "coded" | "quantity" | "components"; date: string; time: string; v: any; unit?: string }
   | { t: "interval"; code: ConceptKey; value: ConceptKey; start: string; end: string | null; day: boolean }
   | { t: "procedure"; code: ConceptKey; date: string; time: string }
@@ -720,10 +720,10 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     const handled = new Set([...IGNORED, "status", "code", "subject", "effectiveDateTime", "effectivePeriod", "effectiveInstant", "valueBoolean", "valueCodeableConcept",
       "valueQuantity", "valueInteger", "device", "extension", "modifierExtension", "implicitRules", "dataAbsentReason", "focus", "component", "category"]);
     for (const k of Object.keys(r)) if (!handled.has(k)) note(`Observation.${k}`, "element-dropped");
-    // category: vital-signs on body temperature and on vital-sign codes is what toBundle writes (E10); anything else is dropped
+    // category: vital-signs on R4 vital-sign codes (including 8310-5) is what toBundle writes (E10); anything else is dropped
     const cats: Json[] = Array.isArray(r.category) ? r.category : [];
     const vital = (c: Json) => c?.coding?.length === 1 && c.coding[0].system === VITAL_SIGNS.system && c.coding[0].code === VITAL_SIGNS.code && !c.text;
-    const isVital = name === "bbt" || (!name && R4_VITAL_SIGN_CODES.has(code));
+    const isVital = !name && R4_VITAL_SIGN_CODES.has(code);
     if (cats.length && !(isVital && cats.length === 1 && vital(cats[0]))) note("Observation.category", "category-dropped");
     else if (cats.length) {
       take(it, "Observation.category[0].coding[0].system", "Observation.category[0].coding[0].code");
@@ -737,8 +737,9 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
       else takeRef(rs, it, "Observation.device.reference", r.device);
     } else if (sourceDevice) note("Observation.device", "device-attributed");
     const hasValue = Object.keys(r).some((k) => k.startsWith("value"));
+    const isTemp = name === "bbt" || name === "skinTempDeviation" || name === "skinTempAbsolute";
     const readingWithComponents = Array.isArray(r.component) && r.component.length && !name && !QUESTION_OF.has(code) && !hasValue;
-    if (r.component && name !== "coverage" && !readingWithComponents) {
+    if (r.component && name !== "coverage" && !isTemp && !readingWithComponents) {
       if (!name && VITAL_SIGN_PROFILES[code]?.components) return exclude("value-and-components", code);
       note("Observation.component", "element-dropped");
     }
@@ -923,17 +924,45 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
       let h = value.v * 100;
       if (Math.abs(h - Math.round(h)) > 1e-6) { note("Observation.valueQuantity.value", "rounded", `${value.v} → ${Math.round(h) / 100}`); }
       h = Math.round(h);
+      // Optional disturbance/exclusion components
+      let excluded = false;
+      let excludeReason: ExcludeReason | ConceptKey | undefined;
+      const exKey = key(EXCLUDED_COMP), reasonKey = key(EXCLUDE_REASON_COMP);
+      if (Array.isArray(r.component)) {
+        let rawReason: ConceptKey | null = null;
+        for (const [j, c] of (r.component as Json[]).entries()) {
+          const path = `Observation.component[${j}]`;
+          const kc = concept(it, c?.code, `${path}.code`);
+          if (kc === exKey && c?.valueBoolean === true) {
+            excluded = true;
+            take(it, `${path}.valueBoolean`);
+            for (const k of Object.keys(c)) if (!["code", "valueBoolean", "extension", "modifierExtension", "id"].includes(k)) note(`${path}.${k}`, "element-dropped");
+          } else if (kc === reasonKey && c?.valueCodeableConcept) {
+            const rv = concept(it, c.valueCodeableConcept, `${path}.valueCodeableConcept`, (k) => k in EXCLUDE_REASON_BY_KEY);
+            if (rv) rawReason = rv;
+            else note(`${path}.valueCodeableConcept`, "element-dropped", "exclusion reason coding");
+            for (const k of Object.keys(c)) if (!["code", "valueCodeableConcept", "extension", "modifierExtension", "id"].includes(k)) note(`${path}.${k}`, "element-dropped");
+          } else {
+            note(path, "element-dropped");
+          }
+        }
+        if (rawReason) {
+          if (excluded) excludeReason = (EXCLUDE_REASON_BY_KEY[rawReason] ?? rawReason) as ExcludeReason | ConceptKey;
+          else note("Observation.component", "element-dropped", "exclusion reason without reading-excluded = true");
+        }
+      }
+      const exFields = excluded ? { excluded: true, ...(excludeReason ? { excludeReason } : {}) } : {};
       if (name === "bbt") {
         const range = value.unit === "Cel" ? [3400, 4200] : [9300, 10760];
         if (h < range[0] || h > range[1]) return exclude("out-of-range", String(value.v));
-        it.cand = { t: "bbt", ...base, unit: value.unit, v: h };
+        it.cand = { t: "bbt", ...base, unit: value.unit, v: h, ...exFields };
         it.report.carried = "bbt";
         return; // time handled when the series is assembled
       }
       const kind = name === "skinTempDeviation" ? "deviation" : "absolute";
       const range = kind === "deviation" ? (value.unit === "Cel" ? [-500, 500] : [-900, 900]) : value.unit === "Cel" ? [2500, 4000] : [7700, 10400];
       if (h < range[0] || h > range[1]) return exclude("out-of-range", String(value.v));
-      it.cand = { t: "skinTemp", kind, ...base, unit: value.unit, v: h };
+      it.cand = { t: "skinTemp", kind, ...base, unit: value.unit, v: h, ...exFields };
     } else if (name) {
       return exclude("reserved-code", code);
     } else {
@@ -961,9 +990,44 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     if (r.status === "completed") status = "taken";
     else if (r.status === "not-taken") status = "not-taken";
     else if (r.status !== "entered-in-error") notes.push({ path: "MedicationStatement.status", reason: "status-not-final", detail: String(r.status) });
-    const handled = new Set([...IGNORED, "status", "subject", "medicationCodeableConcept", "medicationReference", "effectiveDateTime", "effectivePeriod", "extension", "modifierExtension", "implicitRules"]);
+    const handled = new Set([...IGNORED, "status", "subject", "medicationCodeableConcept", "medicationReference", "effectiveDateTime", "effectivePeriod", "dosage", "extension", "modifierExtension", "implicitRules"]);
     for (const k of Object.keys(r)) if (!handled.has(k)) notes.push({ path: `MedicationStatement.${k}`, reason: "element-dropped" });
     if (r.status === "completed" || r.status === "not-taken") take(it, "MedicationStatement.status");
+    // Optional exact dose: dosage[0].doseAndRate[0].doseQuantity
+    let dose: MedDose | undefined;
+    if (Array.isArray(r.dosage) && r.dosage.length) {
+      if (r.dosage.length > 1) notes.push({ path: "MedicationStatement.dosage", reason: "element-dropped", detail: "additional dosage entries" });
+      const d0 = r.dosage[0];
+      if (d0 && typeof d0 === "object") {
+        for (const k of Object.keys(d0)) if (!["doseAndRate", "extension", "modifierExtension", "id"].includes(k)) notes.push({ path: `MedicationStatement.dosage[0].${k}`, reason: "element-dropped" });
+        const dar = Array.isArray(d0.doseAndRate) ? d0.doseAndRate : [];
+        if (dar.length > 1) notes.push({ path: "MedicationStatement.dosage[0].doseAndRate", reason: "element-dropped", detail: "additional doseAndRate entries" });
+        const dr0 = dar[0];
+        if (dr0 && typeof dr0 === "object") {
+          for (const k of Object.keys(dr0)) if (!["doseQuantity", "extension", "modifierExtension", "id"].includes(k)) notes.push({ path: `MedicationStatement.dosage[0].doseAndRate[0].${k}`, reason: "element-dropped" });
+          const q = dr0.doseQuantity;
+          if (q && typeof q === "object") {
+            const qp = "MedicationStatement.dosage[0].doseAndRate[0].doseQuantity";
+            if (q.comparator) notes.push({ path: `${qp}.comparator`, reason: "comparator", detail: q.comparator });
+            for (const k of Object.keys(q)) if (!["value", "unit", "system", "code", "comparator", "extension", "id"].includes(k)) notes.push({ path: `${qp}.${k}`, reason: "element-dropped" });
+            const unit = q.system === SYS.ucum && typeof q.code === "string" ? q.code : q.system == null && q.code == null && typeof q.unit === "string" && /^[\x21-\x7e]+$/.test(q.unit) ? q.unit : null;
+            if (typeof q.value === "number" && Number.isFinite(q.value) && q.value > 0 && q.value < LIMITS.quantityLimit && unit && /^[\x21-\x7e]+$/.test(unit) && unit.length <= LIMITS.unitMaxChars) {
+              const sc = decimals(q.value);
+              if (sc <= LIMITS.quantityMaxScale) {
+                let v = Math.round(q.value * 10 ** sc), s = sc;
+                while (s > 0 && v % 10 === 0) { v /= 10; s--; }
+                dose = { value: v, scale: s, unit };
+                take(it, `${qp}.value`, `${qp}.system`, `${qp}.code`);
+                if (q.unit === q.code) take(it, `${qp}.unit`);
+                else if (unit !== q.code) { notes.push({ path: qp, reason: "unit-assumed", detail: unit }); take(it, `${qp}.unit`); }
+              } else notes.push({ path: `${qp}.value`, reason: "element-dropped", detail: "dose has more than 6 decimals" });
+            } else if (!q.comparator) {
+              notes.push({ path: qp, reason: "element-dropped", detail: "unusable doseQuantity" });
+            }
+          }
+        }
+      }
+    }
     let code: ConceptKey | null = null;
     if (r.medicationCodeableConcept) code = concept(it, r.medicationCodeableConcept, "MedicationStatement.medicationCodeableConcept");
     else if (r.medicationReference) {
@@ -983,7 +1047,7 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     if (r.effectivePeriod && String(r.effectivePeriod.start ?? "").slice(0, 10) !== String(r.effectivePeriod.end ?? "").slice(0, 10)) return exclude("spans-days");
     const w = when(it, r, "effective", "MedicationStatement.effective");
     if (!w) return exclude("no-date");
-    if (status) it.cand = { t: "med", date: w.date, time: w.time, ord: w.ord, code, status } as any;
+    if (status) it.cand = { t: "med", date: w.date, time: w.time, ord: w.ord, code, status, ...(dose ? { dose } : {}) } as any;
     it.report.carried = "medications";
   }
 
@@ -1171,10 +1235,15 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
   for (const [, group] of byKey(live().filter((it) => it.cand!.t === "set"), (it) => cv(it).date)) {
     m.symptoms[dayOf(cv(group[0]).date)] = daySlot(group, (g) => cv(g).v, true);
   }
-  // medications: one entry per statement (its status is part of the entry)
+  // medications: one entry per statement (its status and optional dose are part of the entry)
   for (const [, group] of byKey(live().filter((it) => it.cand!.t === "med"), (it) => cv(it).date))
-    m.medications[dayOf(cv(group[0]).date)] = daySlot(group, (g) => ({ code: cv(g).code, status: cv(g).status }), true);
-  // BBT: one unit (8310-5 is BBT, MODEL.md §5; several readings a day are several entries)
+    m.medications[dayOf(cv(group[0]).date)] = daySlot(group, (g) => ({ code: cv(g).code, status: cv(g).status, ...(cv(g).dose ? { dose: cv(g).dose } : {}) }), true);
+  const tempSlotFor = (group: Item[]) => tempDaySlot(group.map((g): TempEntry => ({
+    value: cv(g).v,
+    ...(cv(g).time ? { time: cv(g).time } : {}),
+    ...(cv(g).excluded ? { excluded: true, ...(cv(g).excludeReason ? { excludeReason: cv(g).excludeReason } : {}) } : {}),
+  })));
+  // BBT: one unit (basal-body-temperature, distinct from LOINC 8310-5 general body temperature)
   {
     const all = live().filter((it) => it.cand!.t === "bbt");
     const unit = majority(all.map((it) => cv(it).unit));
@@ -1187,7 +1256,7 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     }
     if (kept.length) {
       m.bbt = { unit: unit as any, values: Array(days).fill(null) };
-      for (const [, group] of byKey(kept, (it) => cv(it).date)) m.bbt.values![dayOf(cv(group[0]).date)] = daySlot(group, (g) => cv(g).v, false);
+      for (const [, group] of byKey(kept, (it) => cv(it).date)) m.bbt.values![dayOf(cv(group[0]).date)] = tempSlotFor(group);
     }
   }
   // skin temperature: one kind and unit per card
@@ -1204,7 +1273,7 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     }
     if (kept.length) {
       m.skinTemp = { kind: kind as any, unit: unit as any, values: Array(days).fill(null) };
-      for (const [, group] of byKey(kept, (it) => cv(it).date)) m.skinTemp.values![dayOf(cv(group[0]).date)] = daySlot(group, (g) => cv(g).v, false);
+      for (const [, group] of byKey(kept, (it) => cv(it).date)) m.skinTemp.values![dayOf(cv(group[0]).date)] = tempSlotFor(group);
     }
   }
   // answers: every answer, repeats and different answers at one time included

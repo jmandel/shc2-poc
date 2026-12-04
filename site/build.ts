@@ -28,6 +28,7 @@ import { bytesToDigits, toLinkText } from "../src/transport.ts";
 import { encodeModel, load } from "../codecs/cycle-year/codec-host.ts";
 import { pack } from "../src/card.ts";
 import { profilesPage } from "./profiles-page.ts";
+import { architecturePage } from "./architecture-page.ts";
 import { PAGE_NAMES } from "./shared/terms.ts";
 
 const root = join(import.meta.dir, "..");
@@ -71,6 +72,8 @@ write("CodeSystem/cycle-year", codeSystemText); // the exact path of its canonic
 const profiles = profilesPage();
 for (const f of profiles.files) write(f.path, f.text);
 write("reference/profiles/index.html", page({ title: `${PAGE_NAMES.profiles}: SHC vNext QR proof of concept`, description: "The cycle-year codec's FHIR R4 profiles, generated from the model: what a Bundle may hold to be exactly a card's record.", current: "reference", root: "../../", body: profiles.body, mainClass: "docpage" }));
+const arch = architecturePage({ wasmBytes: published[0]?.bytes ?? 0 });
+write("reference/architecture/index.html", page({ title: "Architecture & data flow: SHC vNext QR proof of concept", description: "Diagrams of the input model, lifting, omission-only planning, and the outlier-resilient cycle-year codec.", current: "reference", root: "../../", body: arch.body, mainClass: "docpage" }));
 
 /* ---- the input model: the normative types, the derived schema at its $id path, the examples ---- */
 if (!modelFilesPresent()) throw new Error("codecs/cycle-year needs model.d.ts, model.schema.json and examples/minimal-teaching.model.json");
@@ -185,7 +188,7 @@ const codeSystem = JSON.parse(codeSystemText);
   const fontBytes = fontFiles.reduce((a, f) => a + statSync(join(import.meta.dir, "fonts", f)).size, 0);
   const body = `<div class="pagehead"><h1>Reference</h1>
 <p class="lede">The design documents, the codec's model, mapping and format, the registry, and the raw files this site publishes.</p></div>
-<section id="design"><h2>Project documents</h2><dl class="facts">${group("project")}${item("registry/", "Codec registry", "The registered codecs with their module hashes, and the proposed codes cycle-year uses.")}${item("profiles/", PAGE_NAMES.profiles, `The cycle-year codec's FHIR R4 profiles (${profiles.index.profiles.length} profiles, ${profiles.index.valueSets.length} value sets), generated from the model: what a Bundle may hold to be exactly a card's record.`)}</dl></section>
+<section id="design"><h2>Project documents</h2><dl class="facts">${item("architecture/", "Architecture & data flow", "Four diagrams explaining the input model, lifting, omission-only planning, and how the codec packs a year into a QR code.")}${group("project")}${item("registry/", "Codec registry", "The registered codecs with their module hashes, and the proposed codes cycle-year uses.")}${item("profiles/", PAGE_NAMES.profiles, `The cycle-year codec's FHIR R4 profiles (${profiles.index.profiles.length} profiles, ${profiles.index.valueSets.length} value sets), generated from the model: what a Bundle may hold to be exactly a card's record.`)}</dl></section>
 <section id="codec"><h2>The cycle-year codec</h2><dl class="facts">${item("../codecs/cycle-year/input-model/", "Input model", "The JSON an app writes: the normative TypeScript definition, the derived JSON Schema, the smallest valid model and a field reference.")}${group("codec")}</dl></section>
 <section id="sample-files"><h2>Sample files</h2>
 <p class="prose">Each sample record three ways: the input model an app would write, the card the codec makes from it, and the FHIR Bundle the card expands to.</p>
@@ -210,7 +213,7 @@ ${item(REPO, "Source on GitHub", "Everything on this site, the codec's Rust sour
 }
 
 /* ---- every page has its header and footer ---- */
-for (const f of ["index.html", "view/index.html", "import/index.html", "fit/index.html", "codecs/cycle-year/input-model/index.html", "lab/index.html", "explain/index.html", "scan-test/index.html", "developers/index.html", "reference/index.html", "reference/profiles/index.html"]) {
+for (const f of ["index.html", "view/index.html", "import/index.html", "fit/index.html", "codecs/cycle-year/input-model/index.html", "lab/index.html", "explain/index.html", "scan-test/index.html", "developers/index.html", "reference/index.html", "reference/profiles/index.html", "reference/architecture/index.html"]) {
   const html = readFileSync(join(out, f), "utf8");
   if (html.includes("<!--site-")) throw new Error(`${f}: an unfilled header or footer marker`);
 }

@@ -1,6 +1,6 @@
 # cycle-year: FHIR representation
 
-`toBundle(model)` in `to-bundle.ts` returns the exact Bundle a cycle-year codec must emit, and `stringify(bundle)` returns its exact bytes. `fromBundle(bundle)` inverts it. The tests check `fromBundle(JSON.parse(stringify(toBundle(m))))` equals `normalize(m)` on all sixteen samples and on 300 random models that exercise every field, so the mapping is lossless for the model. Each sample's Bundle hash is pinned in `golden.json`.
+`toBundle(model)` in `to-bundle.ts` returns the exact Bundle a cycle-year codec must emit, and `stringify(bundle)` returns its exact bytes. `fromBundle(bundle)` inverts it. The tests check `fromBundle(JSON.parse(stringify(toBundle(m))))` equals `normalize(m)` on all eighteen samples and on 300 random models that exercise every field, so the mapping is lossless for the model. Each sample's Bundle hash is pinned in `golden.json`.
 
 Model semantics are in `MODEL.md`. This file covers the wire shape, the codes and the canonical form.
 
@@ -42,8 +42,8 @@ Bundle  type=collection, no id/timestamp/identifier; meta only on a reduced card
 | `volume` | proposed `menstrual-fluid-volume` | `valueQuantity` integer `mL` | date |
 | `pain` | LOINC 72514-3 + display | `valueQuantity` integer `{score}` | date |
 | `symptoms`, one fact per symptom | proposed `symptom` + display | `valueCodeableConcept` SNOMED CT (or proposed `hot-flash`) | date |
-| `bbt` | LOINC 8310-5 + display; `category` vital-signs + display | `valueQuantity` `Cel` or `[degF]` | date |
-| `skinTemp` | proposed `skin-temperature-deviation` (kind deviation) or `nightly-skin-temperature` (kind absolute); no category | `valueQuantity` `Cel` or `[degF]`, hundredths / 100 | date (the wake day) |
+| `bbt` | proposed `basal-body-temperature` + display (distinct from LOINC 8310-5 Body temperature, which stays a vital-sign custom series) | `valueQuantity` `Cel` or `[degF]` (hundredths / 100); optional `component`s `reading-excluded` (`valueBoolean: true`) and `reading-exclusion-reason` (`valueCodeableConcept`) | date |
+| `skinTemp` | proposed `skin-temperature-deviation` (kind deviation) or `nightly-skin-temperature` (kind absolute); no category | `valueQuantity` `Cel` or `[degF]`, hundredths / 100; optional `component`s `reading-excluded` and `reading-exclusion-reason` | date (the wake day) |
 | `mucus` | proposed `cervical-mucus` | proposed `mucus-*` | date |
 | `ovulationTest` | proposed `ovulation-test` | SNOMED CT Negative / Positive / Indeterminate, proposed `estrogen-surge` | date |
 | `progesteroneTest` | proposed `pdg-test` | SNOMED CT Negative / Positive / Indeterminate | date |
@@ -53,7 +53,7 @@ Bundle  type=collection, no id/timestamp/identifier; meta only on a reduced card
 | `energy` | proposed `energy-level` | proposed `energy-*` (4) | date |
 | `sleep` | LOINC 93832-4 | `valueQuantity` integer `min` | date (the wake day) |
 | `pill` | proposed `contraceptive-pill-taken` | `valueBoolean` (true = taken, false = explicitly missed) | date |
-| `medications`, one per (day, code) | **MedicationStatement**: `status` completed (taken) / not-taken; `medicationCodeableConcept` = the product | – | `effectiveDateTime` date |
+| `medications`, one per (day, code) | **MedicationStatement**: `status` completed (taken) / not-taken; `medicationCodeableConcept` = the product; optional `dosage[0].doseAndRate[0].doseQuantity` (exact UCUM quantity when `dose` is recorded) | – | `effectiveDateTime` date |
 | `intervals` contraception | LOINC 8659-5 | LOINC answer from LL4578-2 | `effectivePeriod` first..last day |
 | `intervals` pregnant | LOINC 82810-3 | LOINC LA15173-0 | `effectivePeriod` |
 | `intervals` lactating | LOINC 63895-7 | LOINC LA29252-6 | `effectivePeriod` |
@@ -116,7 +116,7 @@ What the profiles in hl7.fhir.r4.core 4.0.1 require (StructureDefinitions vitals
 - **8480-6 or 8462-4 as series of their own**, and the panel 85353-1 (which requires `hasMember`): carried, not conformant to the profiles the validator applies.
 - **A boolean or coded series under a vital-sign code**: carried with the category; the code-specific profiles expect a Quantity.
 
-The new persona `vitals-follow-up` (heart rate 8867-4 in `/min`, weight 29463-7 in `kg`, blood pressure 85354-9 with both components in `mm[Hg]`) validates with **0 errors** (§6.1). Body temperature as a vital sign is BBT (LOINC 8310-5, built-in, bodytemp profile): a custom series may not use 8310-5 (MODEL.md §5).
+The sample `vitals-follow-up` (heart rate 8867-4 in `/min`, weight 29463-7 in `kg`, blood pressure 85354-9 with both components in `mm[Hg]`) validates with **0 errors** (§6.1). Basal body temperature uses the proposed code `basal-body-temperature` (separate from LOINC 8310-5 "Body temperature", which stays available as an R4 vital-sign custom series for fever / clinical temperatures — demonstrated in `bbt-exclusions-and-fever`).
 
 ### Bleeding: the bleeding fact and the flow fact
 
@@ -149,7 +149,7 @@ These are all the combinations for one bleeding entry. A bleeding fact is writte
 - **Contraception, pregnancy and breastfeeding as Observations with `effectivePeriod`.** The period is the span inside the window during which the state held.
   - LOINC 8659-5, 82810-3 and 63895-7 are point-in-time codes, so the validator adds an information-level note.
   - The alternative, one dated Observation per day, would multiply entries about 300-fold.
-- **BBT** carries `category` vital-signs, as R4 vital-signs requires. Like every fact, it also has `subject` resource:0, which R4 bodytemp requires.
+- **BBT** uses the proposed code `basal-body-temperature` (separate from LOINC 8310-5 Body temperature, so fever readings recorded as vital signs never mix into fertility thermal-shift detection). Disturbed readings carry `reading-excluded` (`valueBoolean: true`) and an optional `reading-exclusion-reason` component (`fever`, `alcohol`, `poor-sleep`, `late-wake`, `travel`, `stress`, `medication`, `other`, or any escape concept).
 - **Condition for reported conditions.**
   - R4 requires only `subject`, plus `code` by convention.
   - `clinicalStatus` appears only when the person stated it.
@@ -176,7 +176,7 @@ These are all the combinations for one bleeding entry. A bleeding fact is writte
   resourceType id meta tag name type entry fullUrl resource deviceName version status clinicalStatus category coding
   value unit system code display medicationCodeableConcept subject reference effectiveDateTime effectivePeriod
   start end performedDateTime onsetDateTime valueBoolean valueCodeableConcept valueQuantity device component
-  asserter family given birthDate
+  asserter dosage doseAndRate doseQuantity family given birthDate
   ```
 - **Numbers** use the ECMAScript shortest round-trip form (`JSON.stringify`).
   - Pain, sleep, volume and numeric answers are integers.

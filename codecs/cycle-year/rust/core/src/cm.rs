@@ -1,68 +1,311 @@
-//! Adaptive binary context models (FORMAT.md section 3).
-//!
-//! Every modelled decision has a chain of contexts from coarse (level 0, the
-//! decision's own root) to fine. Each context keeps two counts n0, n1. The
-//! probability is computed down the chain: the root is the Krichevsky–Trofimov
-//! estimate (n0 + 1/2) / (n + 1); every finer level uses its parent's
-//! probability q as a prior of weight `alpha`:
-//!
-//!     p0 = (n0 + alpha * q) / (n0 + n1 + alpha)
-//!
-//! so an unseen context behaves like its parent and a well-seen one like its own
-//! counts. All levels are updated after the decision; counts are halved when
-//! their sum exceeds `limit`. Integer arithmetic only.
+//! Simple 2-level KT chains, adaptive Elias-gamma integers, and script-neutral LZ77 TextModel.
+//! Bit-identical to src/cm.ts; zero floats, zero panics.
 
-use crate::rc::{self, Dec, Enc};
+use crate::rc::{self, Dec, Enc, PROB_ONE};
 use crate::util::*;
 
-/// The structural constants of the model, all in one place (FORMAT.md 3.5).
-#[derive(Clone, Copy, Debug)]
-pub struct Params {
-    /// prior weight of the parent's probability at levels >= 1, in quarter counts
-    pub alpha: u32,
-    /// counts are halved when n0 + n1 exceeds this
-    pub limit: u32,
-    /// probabilities are clamped to [pmin, 65536 - pmin]
-    pub pmin: u32,
-    /// bleed-free days that separate two bleeding episodes
-    pub gap: u32,
-    /// cycle-length predictor: 0 last length, 1 mean of last 3, 2 median of last 3
-    pub pred: u32,
-    /// numeric level trackers move by 1/2^ema of the error
-    pub ema: u32,
-    /// predictor-selection error memory: decays by 1/2^decay per value
-    pub decay: u32,
-    /// cycle-phase features: 0 full, 1 coarse (menses / luteal / other), 2 none
-    pub phases: u32,
-    /// set items coded by presence flags (the rest by index)
-    pub scan: u32,
-}
-impl Params {
-    pub const DEFAULT: Params = Params { alpha: 8, limit: 255, pmin: 16, gap: 7, pred: 2, ema: 3, decay: 4, phases: 0, scan: 24 };
+const ALPHA: u64 = 8;
+const LIMIT: u32 = 255;
+const PMIN: u32 = 16;
+
+#[inline]
+fn clamp_prob(p: u32) -> u32 {
+    p.clamp(PMIN, PROB_ONE - PMIN)
 }
 
-/// The coding direction.
+pub struct Chain {
+    root0: &'static mut [u16],
+    root1: &'static mut [u16],
+    ctx0: &'static mut [u16],
+    ctx1: &'static mut [u16],
+    num_ctx: usize,
+    nodes: usize,
+}
+impl Chain {
+    pub fn new<M: Mem>(m: &mut M, plain: bool, num_ctx: usize, nodes: usize) -> R<Self> {
+        if plain {
+            return Ok(Self { root0: &mut [], root1: &mut [], ctx0: &mut [], ctx1: &mut [], num_ctx, nodes });
+        }
+        let cn = num_ctx.saturating_mul(nodes);
+        Ok(Self {
+            root0: alloc(m, nodes)?,
+            root1: alloc(m, nodes)?,
+            ctx0: alloc(m, cn)?,
+            ctx1: alloc(m, cn)?,
+            num_ctx,
+            nodes,
+        })
+    }
+    pub fn prob(&self, ctx: usize, node: usize) -> u32 {
+        let r0 = at(self.root0, node) as u64;
+        let r1 = at(self.root1, node) as u64;
+        let mut p = (r0 * 4 * PROB_ONE as u64 + 4 * 32768) / (4 * (r0 + r1) + 4);
+        if self.num_ctx > 0 && ctx < self.num_ctx {
+            let idx = ctx * self.nodes + node;
+            let c0 = at(self.ctx0, idx) as u64;
+            let c1 = at(self.ctx1, idx) as u64;
+            p = (c0 * 4 * PROB_ONE as u64 + ALPHA * p) / (4 * (c0 + c1) + ALPHA);
+        }
+        clamp_prob(p as u32)
+    }
+    pub fn update(&mut self, ctx: usize, node: usize, bit: bool) {
+        let (mut r0, mut r1) = (at(self.root0, node) as u32, at(self.root1, node) as u32);
+        if bit { r1 += 1; } else { r0 += 1; }
+        if r0 + r1 > LIMIT {
+            r0 = (r0 + 1) >> 1;
+            r1 = (r1 + 1) >> 1;
+        }
+        put(self.root0, node, r0 as u16);
+        put(self.root1, node, r1 as u16);
+        if self.num_ctx > 0 && ctx < self.num_ctx {
+            let idx = ctx * self.nodes + node;
+            let (mut c0, mut c1) = (at(self.ctx0, idx) as u32, at(self.ctx1, idx) as u32);
+            if bit { c1 += 1; } else { c0 += 1; }
+            if c0 + c1 > LIMIT {
+                c0 = (c0 + 1) >> 1;
+                c1 = (c1 + 1) >> 1;
+            }
+            put(self.ctx0, idx, c0 as u16);
+            put(self.ctx1, idx, c1 as u16);
+        }
+    }
+}
+
+pub fn tree_nodes(k: usize) -> usize {
+    let mut n = 1usize;
+    while n < k { n <<= 1; }
+    n * 2
+}
+
+pub struct IntModel {
+    pub zs: Chain,
+    pub len: Chain,
+    pub man: Chain,
+}
+impl IntModel {
+    pub fn new<M: Mem>(m: &mut M, plain: bool, num_ctx: usize, max_bits: usize) -> R<Self> {
+        Ok(Self {
+            zs: Chain::new(m, plain, num_ctx, 2)?,
+            len: Chain::new(m, plain, num_ctx, max_bits)?,
+            man: Chain::new(m, plain, num_ctx, max_bits * 4 + 4)?,
+        })
+    }
+}
+
+pub const CAT_NAMES: [&str; 26] = [
+    "header", "patient", "source", "conditions", "coverage", "intervals", "procedures",
+    "answers", "bleeding", "volume", "pain", "symptoms", "bbt", "skinTemp", "mucus",
+    "ovulationTest", "progesteroneTest", "pregnancyTest", "sex", "mood", "energy",
+    "sleep", "pill", "medications", "custom", "times",
+];
+pub const CAT_DECL: usize = 26;
+pub const NCATS: usize = 27;
+
+pub fn cat_name(idx: usize) -> &'static str {
+    if idx < CAT_NAMES.len() {
+        at(&CAT_NAMES, idx)
+    } else {
+        "declarations"
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct SymRec {
+    pub cat: u8,
+    pub day: i16,
+    pub days: u16,
+    pub what: Sref,
+    pub cost: u64,
+    pub merged: u8,
+}
+impl Pod for SymRec {}
+
+pub struct SymTracer {
+    pub syms: Av<SymRec>,
+    pub strs: StrTab,
+    pub stack: [(u8, i16, u64); 8],
+    pub depth: usize,
+    pub pend_on: bool,
+    pub pend_cat: u8,
+    pub pend_a: i16,
+    pub pend_b: i16,
+    pub pend_cost: u64,
+    pub loose: [u64; NCATS],
+    pub cat_bits256: [u64; NCATS],
+}
+
+impl SymTracer {
+    pub fn new<M: Mem>(mem: &mut M) -> R<Self> {
+        Ok(Self {
+            syms: Av::with_cap(mem, 256)?,
+            strs: StrTab::new(mem)?,
+            stack: [(0, -1, 0); 8],
+            depth: 0,
+            pend_on: false,
+            pend_cat: 0,
+            pend_a: 0,
+            pend_b: 0,
+            pend_cost: 0,
+            loose: [0; NCATS],
+            cat_bits256: [0; NCATS],
+        })
+    }
+    #[inline]
+    pub fn charge(&mut self, cur_cat: usize, cost: u64) {
+        if self.depth > 0 {
+            let d = (self.depth - 1).min(7);
+            self.stack[d].2 += cost;
+        } else {
+            let c = cur_cat.min(NCATS - 1);
+            self.loose[c] += cost;
+        }
+    }
+    #[inline]
+    pub fn begin(&mut self, cat: usize, day: i16) {
+        if self.depth < 8 {
+            self.stack[self.depth] = (cat.min(NCATS - 1) as u8, day, 0);
+            self.depth += 1;
+        }
+    }
+    pub fn flush<M: Mem>(&mut self, mem: &mut M) -> R<()> {
+        if self.pend_on {
+            let span = (self.pend_b as i32 - self.pend_a as i32 + 1).max(1) as u16;
+            self.syms.push(mem, SymRec {
+                cat: self.pend_cat,
+                day: self.pend_a,
+                days: span,
+                what: Sref::default(),
+                cost: self.pend_cost,
+                merged: 1,
+            })?;
+            self.pend_on = false;
+        }
+        Ok(())
+    }
+    pub fn end<M: Mem>(&mut self, mem: &mut M, desc: &[u8], merge: bool) -> R<()> {
+        if self.depth == 0 {
+            return Ok(());
+        }
+        self.depth -= 1;
+        let (cat, day, cost) = self.stack[self.depth.min(7)];
+        if cost == 0 {
+            return Ok(());
+        }
+        self.cat_bits256[(cat as usize).min(NCATS - 1)] += cost;
+        if merge && day >= 0 {
+            if self.pend_on && self.pend_cat == cat && self.pend_b + 1 == day {
+                self.pend_b = day;
+                self.pend_cost += cost;
+                return Ok(());
+            }
+            self.flush(mem)?;
+            self.pend_on = true;
+            self.pend_cat = cat;
+            self.pend_a = day;
+            self.pend_b = day;
+            self.pend_cost = cost;
+            return Ok(());
+        }
+        self.flush(mem)?;
+        let sr = self.strs.add(mem, desc)?;
+        self.syms.push(mem, SymRec { cat, day, days: 1, what: sr, cost, merged: 0 })?;
+        Ok(())
+    }
+    pub fn render_json<M: Mem>(&mut self, mem: &mut M, card_len: usize, plain: bool, decisions: u64, work: u64) -> R<&'static [u8]> {
+        self.flush(mem)?;
+        for i in 0..NCATS {
+            let l = at(&self.loose, i);
+            if l > 0 {
+                self.cat_bits256[i] += l;
+                let mut lb = Buf::new(mem, 48)?;
+                lb.s(mem, cat_name(i).as_bytes())?;
+                lb.s(mem, b": framing")?;
+                let sr = self.strs.add(mem, lb.as_slice())?;
+                self.syms.push(mem, SymRec { cat: i as u8, day: -1, days: 1, what: sr, cost: l, merged: 0 })?;
+            }
+        }
+        let mut b = Buf::new(mem, 16384)?;
+        b.s(mem, b"{\"bytes\":")?;
+        b.u(mem, card_len as u64)?;
+        b.s(mem, b",\"symbols\":[")?;
+        for i in 0..self.syms.n {
+            if i > 0 { b.byte(mem, b',')?; }
+            let s = self.syms.get(i);
+            let cname = cat_name(s.cat as usize);
+            b.s(mem, b"{\"cat\":\"")?;
+            b.s(mem, cname.as_bytes())?;
+            b.s(mem, b"\",\"day\":")?;
+            b.i(mem, s.day as i64)?;
+            if s.days != 1 || s.merged != 0 {
+                b.s(mem, b",\"days\":")?;
+                b.u(mem, s.days as u64)?;
+            }
+            b.s(mem, b",\"what\":")?;
+            if s.merged != 0 {
+                let mut wb = Buf::new(mem, 64)?;
+                if s.days > 1 {
+                    wb.s(mem, b"days ")?;
+                    wb.i(mem, s.day as i64)?;
+                    wb.s(mem, b"\xE2\x80\x93")?;
+                    wb.i(mem, s.day as i64 + s.days as i64 - 1)?;
+                } else {
+                    wb.s(mem, b"day ")?;
+                    wb.i(mem, s.day as i64)?;
+                }
+                wb.byte(mem, b' ')?;
+                wb.s(mem, cname.as_bytes())?;
+                wb.s(mem, b": not recorded")?;
+                b.json_str(mem, wb.as_slice())?;
+            } else {
+                b.json_str(mem, self.strs.get(s.what))?;
+            }
+            b.s(mem, b",\"cost\":")?;
+            b.u(mem, s.cost)?;
+            b.byte(mem, b'}')?;
+        }
+        b.s(mem, b"],\"categories\":{")?;
+        let mut total = 0u64;
+        for i in 0..NCATS {
+            if i > 0 { b.byte(mem, b',')?; }
+            b.byte(mem, b'"')?;
+            b.s(mem, cat_name(i).as_bytes())?;
+            b.s(mem, b"\":")?;
+            let v = at(&self.cat_bits256, i);
+            total += v;
+            b.u(mem, v)?;
+        }
+        let card_bits256 = (card_len as u64) * 2048;
+        b.s(mem, b"},\"modelledBits256\":")?;
+        b.u(mem, total)?;
+        b.s(mem, b",\"cardBits256\":")?;
+        b.u(mem, card_bits256)?;
+        b.s(mem, b",\"terminationBits256\":")?;
+        b.i(mem, card_bits256 as i64 - total as i64)?;
+        b.s(mem, b",\"mode\":\"")?;
+        b.s(mem, if plain { b"plain" as &[u8] } else { b"modelled" })?;
+        b.s(mem, b"\",\"decisions\":")?;
+        b.u(mem, decisions)?;
+        b.s(mem, b",\"work\":")?;
+        b.u(mem, work)?;
+        b.byte(mem, b'}')?;
+        let n = b.n;
+        Ok(b.b.get(..n).unwrap_or(&[]))
+    }
+}
+
 pub trait Io {
     const ENC: bool;
-    /// Bytes of output that are certain so far (encoder), for abandoning a losing pass.
-    fn progress(&self) -> usize {
-        0
-    }
-    /// Codes one binary decision with P(0) = p0 (1..=65535).
     fn code(&mut self, p0: u32, bit: &mut bool);
+    fn progress(&self) -> usize { 0 }
 }
 pub struct EncIo {
     pub e: Enc,
 }
 impl Io for EncIo {
     const ENC: bool = true;
-    fn progress(&self) -> usize {
-        self.e.nz
-    }
     #[inline]
-    fn code(&mut self, p0: u32, bit: &mut bool) {
-        self.e.bit(p0, *bit)
-    }
+    fn code(&mut self, p0: u32, bit: &mut bool) { self.e.bit(p0, *bit); }
+    fn progress(&self) -> usize { self.e.nz }
 }
 pub struct DecIo<'a> {
     pub d: Dec<'a>,
@@ -70,685 +313,267 @@ pub struct DecIo<'a> {
 impl<'a> Io for DecIo<'a> {
     const ENC: bool = false;
     #[inline]
-    fn code(&mut self, p0: u32, bit: &mut bool) {
-        *bit = self.d.bit(p0)
-    }
+    fn code(&mut self, p0: u32, bit: &mut bool) { *bit = self.d.bit(p0); }
 }
 
-/// Trace hooks (enabled only in the tools module).
-pub trait Tr {
-    const ON: bool;
-    fn cost(&mut self, c: u32);
-}
-pub struct NoTr;
-impl Tr for NoTr {
-    const ON: bool = false;
-    fn cost(&mut self, _c: u32) {}
-}
-
-/// The decision record of a decode: each decision's probability, in chunks that
-/// double in size, allocated as the decode proceeds (FORMAT.md 2.5).
-pub struct Rec {
-    ch: [&'static mut [u16]; 32],
-    nch: usize,
-    /// write cursor (chunk, offset) and count
-    wc: usize,
-    wo: usize,
-    pub n: usize,
-    /// read cursor
-    rc: usize,
-    ro: usize,
-    reads: usize,
-    pub grow: fn(usize) -> Option<&'static mut [u16]>,
-}
-fn no_grow(_: usize) -> Option<&'static mut [u16]> {
-    None
-}
-impl Rec {
-    pub fn new(grow: fn(usize) -> Option<&'static mut [u16]>) -> Rec {
-        Rec { ch: core::array::from_fn(|_| <&mut [u16]>::default()), nch: 0, wc: 0, wo: 0, n: 0, rc: 0, ro: 0, reads: 0, grow }
-    }
-    pub fn push(&mut self, v: u16) -> R<()> {
-        loop {
-            if let Some(slot) = self.ch.get_mut(self.wc).and_then(|c| c.get_mut(self.wo)) {
-                *slot = v;
-                self.wo += 1;
-                self.n += 1;
-                return Ok(());
-            }
-            if self.wc < self.nch {
-                self.wc += 1;
-                self.wo = 0;
-                continue;
-            }
-            if self.nch >= 32 {
-                return Err(limit("out of memory (decision record)"));
-            }
-            let size = 4096usize << self.nch.min(20);
-            let c = (self.grow)(size).ok_or(limit("out of memory"))?;
-            put(&mut self.ch, self.nch, c);
-            self.nch += 1;
-            if self.nch > 1 {
-                self.wc = self.nch - 1;
-                self.wo = 0;
-            }
-        }
-    }
-    /// The next recorded probability (sequential reads), None past the end.
-    pub fn next(&mut self) -> Option<u16> {
-        if self.reads >= self.n {
-            return None;
-        }
-        loop {
-            match self.ch.get(self.rc).and_then(|c| c.get(self.ro)) {
-                Some(v) => {
-                    self.ro += 1;
-                    self.reads += 1;
-                    return Some(*v);
-                }
-                None => {
-                    if self.rc + 1 >= self.nch {
-                        return None;
-                    }
-                    self.rc += 1;
-                    self.ro = 0;
-                }
-            }
-        }
-    }
-    pub fn all_read(&self) -> bool {
-        self.reads == self.n
-    }
-}
-
-/// The coding context: direction, mode, parameters, budget and trace.
-pub struct Cx<I: Io, T: Tr> {
+pub struct Coder<I: Io> {
     pub io: I,
-    pub tr: T,
     pub plain: bool,
-    pub p: Params,
     pub decisions: u64,
     pub work: u64,
-    /// abandon the pass once more than this many output bytes are certain
     pub abort_at: usize,
     pub aborted: bool,
-    /// decoding: every decision as p0 | bit << 16 | exact << 17 (exact = from `uni`)
-    pub rec: Rec,
-    pub recording: bool,
-    /// re-encoding check: probabilities are taken from `rec`
-    pub replaying: bool,
-    /// during the check of a modelled card: the same decisions in plain mode
-    pub plain_enc: Option<Enc>,
+    pub cat: usize,
+    pub tracer: Option<SymTracer>,
 }
-impl<I: Io, T: Tr> Cx<I, T> {
-    /// Counts `n` units of work that are not decisions (copied text bytes).
-    pub fn charge(&mut self, n: u64) -> R<()> {
-        self.work += n;
+
+impl<I: Io> Coder<I> {
+    pub fn new(io: I, plain: bool, tracer: Option<SymTracer>) -> Self {
+        Self {
+            io,
+            plain,
+            decisions: 0,
+            work: 0,
+            abort_at: usize::MAX,
+            aborted: false,
+            cat: 0,
+            tracer,
+        }
+    }
+    #[inline]
+    pub fn tr_begin(&mut self, cat: usize, day: i16) {
+        if let Some(t) = self.tracer.as_mut() {
+            t.begin(cat, day);
+        }
+    }
+    #[inline]
+    pub fn tr_end<M: Mem>(&mut self, mem: &mut M, desc: &[u8], merge: bool) -> R<()> {
+        if let Some(t) = self.tracer.as_mut() {
+            t.end(mem, desc, merge)?;
+        }
         Ok(())
     }
-    pub fn new(io: I, tr: T, plain: bool, p: Params) -> Self {
-        let mut p = p;
-        p.alpha = p.alpha.clamp(1, 64);
-        p.limit = p.limit.clamp(2, 8191);
-        p.pmin = p.pmin.clamp(1, 32767);
-        Cx { io, tr, plain, p, decisions: 0, work: 0, abort_at: usize::MAX, aborted: false, rec: Rec::new(no_grow), recording: false, replaying: false, plain_enc: None }
-    }
-}
-
-pub const NON_CANONICAL: E = malformed("not the canonical encoding of its content (re-encoding the decoded model gives different bytes)");
-
-#[inline(always)]
-fn kt(s: u32, q: u32, a: u32) -> u32 {
-    let n0 = (s & 0xFFFF) as u64;
-    let n1 = (s >> 16) as u64;
-    let num = n0 * 4 * 65536 + a as u64 * q as u64;
-    let den = 4 * (n0 + n1) + a as u64;
-    match num.checked_div(den) {
-        Some(v) => v as u32,
-        None => q,
-    }
-}
-#[inline(always)]
-fn upd(s: u32, bit: bool, limit: u32) -> u32 {
-    let (mut n0, mut n1) = (s & 0xFFFF, s >> 16);
-    if bit {
-        n1 += 1;
-    } else {
-        n0 += 1;
-    }
-    if n0 + n1 > limit {
-        n0 = (n0 + 1) >> 1;
-        n1 = (n1 + 1) >> 1;
-    }
-    (n1.min(0xFFFF) << 16) | n0.min(0xFFFF)
-}
-
-/// A chained context model: `levels` tables, each `ctxs[l] * nodes` counters.
-pub struct Cm {
-    t: [&'static mut [u32]; 5],
-    nodes: u32,
-    lv: usize,
-}
-impl Cm {
-    /// `ctxs`: number of contexts per level (level 0 is the root and has 1).
-    pub fn new<M: Mem>(m: &mut M, plain: bool, nodes: u32, ctxs: &[u32]) -> R<Cm> {
-        let mut t: [&'static mut [u32]; 5] = core::array::from_fn(|_| <&mut [u32]>::default());
-        let lv = ctxs.len().min(5);
-        if !plain {
-            for (l, &n) in ctxs.iter().take(5).enumerate() {
-                let size = (n as usize).saturating_mul(nodes as usize);
-                put(&mut t, l, alloc::<M, u32>(m, size)?);
-            }
-        }
-        Ok(Cm { t, nodes, lv })
-    }
-}
-
-impl<I: Io, T: Tr> Cx<I, T> {
-    /// A decision with explicit probability (no model).
     #[inline]
-    pub fn raw(&mut self, p0: u32, bit: &mut bool) -> R<()> {
-        self.raw_x(p0, bit, false)
-    }
-    /// A decision whose probability is exact (uniform values): kept as is in plain mode.
-    #[inline]
-    pub fn raw_x(&mut self, p0: u32, bit: &mut bool, exact: bool) -> R<()> {
-        let mut p0 = p0;
-        if self.replaying {
-            // the probability the decoder used; a decision beyond the record is not the card's
-            p0 = match self.rec.next() {
-                Some(v) => v as u32,
-                None => return Err(NON_CANONICAL),
-            };
-            if let Some(pe) = self.plain_enc.as_mut() {
-                let pp = if exact { p0 } else { 32768 };
-                // the first decision is the mode flag: plain = 1
-                pe.bit(pp.clamp(1, rc::ONE - 1), if self.decisions == 0 { true } else { *bit });
-            }
-        }
+    pub fn raw(&mut self, p0: u32, val: bool) -> R<bool> {
+        let p = p0.clamp(1, PROB_ONE - 1);
         self.decisions += 1;
         self.work += 1;
-        if self.decisions & 255 == 0 && self.io.progress() > self.abort_at {
+        if I::ENC && (self.decisions & 255) == 0 && self.io.progress() > self.abort_at {
             self.aborted = true;
             return Err(limit("pass abandoned"));
         }
-        let p0 = p0.clamp(1, rc::ONE - 1);
-        self.io.code(p0, bit);
-        if self.recording {
-            self.rec.push(p0 as u16)?;
+        let mut b = val;
+        self.io.code(p, &mut b);
+        if let Some(t) = self.tracer.as_mut() {
+            let pa = if b { PROB_ONE - p } else { p };
+            let c = rc::cost256(pa) as u64;
+            t.charge(self.cat, c);
         }
-        if T::ON {
-            self.tr.cost(rc::cost256(if *bit { rc::ONE - p0 } else { p0 }));
-        }
-        Ok(())
+        Ok(b)
     }
-    /// A modelled decision: `ctx[l]` is the context index at level l (ctx[0] ignored).
-    pub fn bit(&mut self, cm: &mut Cm, ctx: &[u32], node: u32, bit: &mut bool) -> R<()> {
-        if self.plain || self.replaying {
-            return self.raw(32768, bit);
-        }
-        let mut p = 32768u32;
-        let lv = cm.lv;
-        for l in 0..lv {
-            let c = if l == 0 { 0 } else { at(ctx, l) };
-            let idx = c as usize * cm.nodes as usize + node as usize;
-            let s = cm.t.get(l).map(|t| at(t, idx)).unwrap_or(0);
-            p = kt(s, p, if l == 0 { 4 } else { self.p.alpha });
-        }
-        let pm = self.p.pmin.clamp(1, 32767);
-        let p = p.clamp(pm, rc::ONE - pm);
-        self.raw(p, bit)?;
-        let limit = self.p.limit.clamp(2, 60000);
-        for l in 0..lv {
-            let c = if l == 0 { 0 } else { at(ctx, l) };
-            let idx = c as usize * cm.nodes as usize + node as usize;
-            if let Some(t) = cm.t.get_mut(l) {
-                if let Some(s) = t.get_mut(idx) {
-                    *s = upd(*s, *bit, limit);
-                }
-            }
-        }
-        Ok(())
+    #[inline]
+    pub fn flag(&mut self, val: bool) -> R<bool> {
+        self.raw(32768, val)
     }
-    /// `bit` with a fixed prior for the root level (P(0) in 1/65536), worth one observation.
-    pub fn bit_prior(&mut self, cm: &mut Cm, ctx: &[u32], node: u32, prior: u32, bit: &mut bool) -> R<()> {
-        if self.plain || self.replaying {
-            return self.raw(32768, bit);
+    #[inline]
+    pub fn bit(&mut self, ch: &mut Chain, ctx: usize, val: bool, node: usize) -> R<bool> {
+        if self.plain {
+            return self.raw(32768, val);
         }
-        let mut p = prior.clamp(1, rc::ONE - 1);
-        let lv = cm.lv;
-        for l in 0..lv {
-            let c = if l == 0 { 0 } else { at(ctx, l) };
-            let idx = c as usize * cm.nodes as usize + node as usize;
-            let s = cm.t.get(l).map(|t| at(t, idx)).unwrap_or(0);
-            p = kt(s, p, if l == 0 { PRIOR_WEIGHT } else { self.p.alpha });
-        }
-        let pm = self.p.pmin.clamp(1, 32767);
-        let p = p.clamp(pm, rc::ONE - pm);
-        self.raw(p, bit)?;
-        let limit = self.p.limit.clamp(2, 60000);
-        for l in 0..lv {
-            let c = if l == 0 { 0 } else { at(ctx, l) };
-            let idx = c as usize * cm.nodes as usize + node as usize;
-            if let Some(t) = cm.t.get_mut(l) {
-                if let Some(s) = t.get_mut(idx) {
-                    *s = upd(*s, *bit, limit);
-                }
-            }
-        }
-        Ok(())
+        let p = ch.prob(ctx, node);
+        let b = self.raw(p, val)?;
+        ch.update(ctx, node, b);
+        Ok(b)
     }
-    /// A byte through the 256-leaf tree, with the fixed text prior `BYTE_PRIOR` at the root level.
-    pub fn byte_sym(&mut self, cm: &mut Cm, ctx: &[u32], s: &mut u32) -> R<()> {
-        let (mut lo, mut hi, mut node) = (0u32, 256u32, 1u32);
-        let target = *s;
-        while hi - lo > 1 {
-            let mid = lo + (hi - lo) / 2;
-            let mut b = target >= mid;
-            let prior = at(&BYTE_PRIOR, node as usize) as u32;
-            self.bit_prior(cm, ctx, node, prior, &mut b)?;
-            if b {
-                lo = mid;
-            } else {
-                hi = mid;
-            }
-            node = node * 2 + b as u32;
-        }
-        if !I::ENC {
-            *s = lo;
-        }
-        Ok(())
-    }
-    /// A symbol 0..k-1 as a path in a balanced binary tree (nodes 1..2^ceil(log2 k)).
-    pub fn sym(&mut self, cm: &mut Cm, ctx: &[u32], k: u32, s: &mut u32) -> R<()> {
-        let (mut lo, mut hi, mut node) = (0u32, k.max(1), 1u32);
-        let target = *s;
-        while hi - lo > 1 {
-            let mid = lo + (hi - lo) / 2;
-            let mut b = target >= mid;
-            self.bit(cm, ctx, node, &mut b)?;
-            if b {
-                lo = mid;
-            } else {
-                hi = mid;
-            }
-            node = node * 2 + b as u32;
-        }
-        if !I::ENC {
-            *s = lo;
-        }
-        Ok(())
-    }
-    /// A uniformly distributed integer in [0, n): each bit's probability is the
-    /// exact share of the remaining values (FORMAT.md 2.3).
-    pub fn uni(&mut self, n: u64, v: &mut u64) -> R<()> {
+    pub fn uni(&mut self, n: u64, val: u64) -> R<u64> {
         if n <= 1 {
-            if !I::ENC {
-                *v = 0;
-            }
-            return Ok(());
+            return Ok(0);
         }
         let w = bitlen(n - 1);
         let mut base = 0u64;
-        let target = *v;
         for b in (0..w).rev() {
             let half = 1u64 << b;
             let c0 = n.min(base + half).saturating_sub(base);
             let c1 = n.min(base + 2 * half).saturating_sub(base + half);
-            let mut bit = (target >> b) & 1 == 1;
             if c1 == 0 {
-                bit = false;
-            } else {
-                let p0 = (c0 * 65536).checked_div(c0 + c1).unwrap_or(32768) as u32;
-                self.raw_x(p0, &mut bit, true)?;
+                continue;
             }
-            if bit {
+            let p0 = (c0 * PROB_ONE as u64).checked_div(c0 + c1).unwrap_or(32768) as u32;
+            let want = if I::ENC { ((val >> b) & 1) == 1 } else { false };
+            if self.raw(p0, want)? {
                 base += half;
             }
         }
-        if !I::ENC {
-            *v = base;
+        Ok(base)
+    }
+    pub fn sym(&mut self, ch: &mut Chain, ctx: usize, k: usize, val: usize) -> R<usize> {
+        if k <= 1 {
+            return Ok(0);
         }
-        Ok(())
-    }
-    /// A raw bit at probability 1/2.
-    pub fn flag(&mut self, b: &mut bool) -> R<()> {
-        self.raw(32768, b)
-    }
-}
-
-/// Relative frequencies of bytes in text (codes, URIs, labels, names): English
-/// letter frequencies for lowercase, and fixed weights for the other classes
-/// (FORMAT.md 6). Structural, not fitted to any sample.
-const fn byte_weight(c: usize) -> u32 {
-    const LOWER: [u32; 26] = [820, 150, 280, 430, 1270, 220, 200, 610, 700, 15, 80, 400, 240, 670, 750, 190, 10, 600, 630, 910, 280, 100, 240, 15, 200, 7];
-    match c {
-        0x20 => 1500,
-        0x2D => 600,
-        0x2E | 0x2F => 300,
-        0x3A | 0x5F => 150,
-        0x28 | 0x29 => 100,
-        0x30..=0x39 => 300,
-        0x41..=0x5A => 120,
-        0x61..=0x7A => LOWER[c - 0x61],
-        0x21..=0x7E => 60,
-        0x80..=0xFF => 8,
-        _ => 1,
-    }
-}
-/// P(bit 0) in 1/65536 at each node of the 256-leaf byte tree (node 1 is the root;
-/// node n at depth d covers leaves from (n - 2^d) * 2^(8-d), the lower half is bit 0).
-const fn byte_prior() -> [u16; 256] {
-    let mut t = [32768u16; 256];
-    let mut n = 1usize;
-    while n < 256 {
-        let mut d = 0usize;
-        while (1usize << (d + 1)) <= n {
-            d += 1;
+        let (mut lo, mut hi, mut node) = (0usize, k, 1usize);
+        while hi - lo > 1 {
+            let mid = lo + ((hi - lo) >> 1);
+            let b = self.bit(ch, ctx, val >= mid, node)?;
+            if b { lo = mid; } else { hi = mid; }
+            node = node * 2 + b as usize;
         }
-        let width = 256usize >> d;
-        let lo = (n - (1usize << d)) * width;
-        let (mut left, mut all) = (0u64, 0u64);
-        let mut i = 0usize;
-        while i < width {
-            let w = byte_weight(lo + i) as u64;
-            all += w;
-            if i < width / 2 {
-                left += w;
-            }
-            i += 1;
-        }
-        let p = left * 65536 / all;
-        t[n] = if p < 64 { 64 } else if p > 65472 { 65472 } else { p as u16 };
-        n += 1;
+        Ok(lo)
     }
-    t
-}
-pub static BYTE_PRIOR: [u16; 256] = byte_prior();
-/// Weight of the fixed text prior at the root, in quarter counts.
-pub const PRIOR_WEIGHT: u32 = 64;
-
-/// Adaptive Elias-gamma integers: unary bit length (one context per position)
-/// then the bits below the leading 1, the first two modelled, the rest at 1/2.
-pub struct IntCm {
-    cm: Cm,
-}
-const INT_NODES: u32 = 64 + 64 * 4;
-impl IntCm {
-    pub fn new<M: Mem>(m: &mut M, plain: bool, ctxs: &[u32]) -> R<IntCm> {
-        Ok(IntCm { cm: Cm::new(m, plain, INT_NODES, ctxs)? })
-    }
-}
-impl<I: Io, T: Tr> Cx<I, T> {
-    /// v >= 0 with at most `maxbits` bits in v + 1 (1..=64).
-    pub fn uint(&mut self, im: &mut IntCm, ctx: &[u32], maxbits: u32, v: &mut u64) -> R<()> {
-        let maxbits = maxbits.clamp(1, 64);
-        let n = v.wrapping_add(1);
+    pub fn uint(&mut self, im: &mut IntModel, ctx: usize, max_bits: u32, val: u64) -> R<u64> {
+        let n = if I::ENC { val.wrapping_add(1) } else { 0 };
         let nb = if I::ENC { bitlen(n).max(1) } else { 0 };
-        // unary length: bit 1 = "longer"
         let mut len = 1u32;
-        while len < maxbits {
-            let mut more = I::ENC && nb > len;
-            self.bit(&mut im.cm, ctx, len - 1, &mut more)?;
-            if !more {
-                break;
-            }
+        while len < max_bits {
+            let more = self.bit(&mut im.len, ctx, nb > len, (len - 1) as usize)?;
+            if !more { break; }
             len += 1;
         }
-        // mantissa
-        let mut out: u64 = 1;
-        let mut k = len - 1;
-        let mut prefix = 1u32;
-        let mut pos = 0u32;
-        while k > 0 {
-            k -= 1;
-            let mut b = (n >> k) & 1 == 1;
-            if pos < 2 {
-                let node = 64 + (len - 1) * 4 + prefix;
-                self.bit(&mut im.cm, ctx, node, &mut b)?;
-                prefix = (prefix << 1) | b as u32;
+        let mut out = 1u64;
+        let mut prefix = 1usize;
+        for pos in 0..(len - 1) {
+            let shift = len - 2 - pos;
+            let want = if I::ENC { ((n >> shift) & 1) == 1 } else { false };
+            let b = if pos < 2 {
+                let b = self.bit(&mut im.man, ctx, want, (len as usize - 1) * 4 + prefix)?;
+                prefix = (prefix << 1) | b as usize;
+                b
             } else {
-                self.raw(32768, &mut b)?;
-            }
-            pos += 1;
+                self.raw(32768, want)?
+            };
             out = (out << 1) | b as u64;
         }
-        if !I::ENC {
-            *v = out.wrapping_sub(1);
-        }
-        Ok(())
+        Ok(out.wrapping_sub(1))
     }
-    /// A signed integer: zero flag, sign, then |v| - 1 as `uint`.
-    pub fn sint(&mut self, zs: &mut Cm, im: &mut IntCm, ctx: &[u32], maxbits: u32, v: &mut i64) -> R<()> {
-        let mut nz = *v != 0;
-        self.bit(zs, ctx, 0, &mut nz)?;
-        if !nz {
-            if !I::ENC {
-                *v = 0;
+    pub fn sint(&mut self, im: &mut IntModel, ctx: usize, max_bits: u32, val: i64) -> R<i64> {
+        let nz = self.bit(&mut im.zs, ctx, val != 0, 0)?;
+        if !nz { return Ok(0); }
+        let neg = self.bit(&mut im.zs, ctx, val < 0, 1)?;
+        let mag = self.uint(im, ctx, max_bits, val.unsigned_abs().saturating_sub(1))?.saturating_add(1);
+        let a = mag.min(i64::MAX as u64) as i64;
+        Ok(if neg { -a } else { a })
+    }
+}
+
+fn utf8_class(prev: Option<u8>) -> usize {
+    match prev {
+        None => 0,
+        Some(b'a'..=b'z') => 1,
+        Some(b'A'..=b'Z') => 2,
+        Some(b'0'..=b'9') => 3,
+        Some(b'-' | b'_' | b'.' | b'/' | b':') => 4,
+        Some(b' ') => 5,
+        Some(0..=0x7F) => 6,
+        Some(0xC0..=0xFF) => 7,
+        Some(_) => 8,
+    }
+}
+
+const LZ_MAX_WIN: usize = 4096;
+const LZ_MAX_LEN: usize = 255;
+
+pub struct TextModel {
+    end_ch: Chain,
+    match_ch: Chain,
+    byte_ch: Chain,
+    len_im: IntModel,
+    dist_im: IntModel,
+    history: Av<u8>,
+}
+
+impl TextModel {
+    pub fn new<M: Mem>(m: &mut M, plain: bool) -> R<Self> {
+        Ok(Self {
+            end_ch: Chain::new(m, plain, 36, 1)?,
+            match_ch: Chain::new(m, plain, 2, 1)?,
+            byte_ch: Chain::new(m, plain, 257, 512)?,
+            len_im: IntModel::new(m, plain, 1, 9)?,
+            dist_im: IntModel::new(m, plain, 1, 13)?,
+            history: Av::with_cap(m, 512)?,
+        })
+    }
+    fn find_best_match(&self, src: &[u8], pos: usize) -> (usize, usize) {
+        let h_len = self.history.n;
+        let rem = LZ_MAX_LEN.min(src.len().saturating_sub(pos));
+        if rem < 3 || h_len < 3 { return (0, 0); }
+        let max_dist = h_len.min(LZ_MAX_WIN);
+        let hs = self.history.as_slice();
+        let b0 = at(src, pos);
+        let b1 = at(src, pos + 1);
+        let b2 = at(src, pos + 2);
+        let mut best_len = 0usize;
+        let mut best_dist = 0usize;
+        for dist in 1..=max_dist {
+            let start = h_len - dist;
+            if at(hs, start) != b0 { continue; }
+            let h1 = if start + 1 < h_len { at(hs, start + 1) } else { at(src, pos + (start + 1 - h_len)) };
+            if h1 != b1 { continue; }
+            let h2 = if start + 2 < h_len { at(hs, start + 2) } else { at(src, pos + (start + 2 - h_len)) };
+            if h2 != b2 { continue; }
+            let mut len = 3usize;
+            while len < rem {
+                let hb = if start + len < h_len { at(hs, start + len) } else { at(src, pos + (start + len - h_len)) };
+                if hb != at(src, pos + len) { break; }
+                len += 1;
             }
-            return Ok(());
-        }
-        let mut neg = *v < 0;
-        self.bit(zs, ctx, 1, &mut neg)?;
-        let mut mag = v.unsigned_abs().wrapping_sub(1);
-        self.uint(im, ctx, maxbits, &mut mag)?;
-        if !I::ENC {
-            let a = mag.saturating_add(1).min(i64::MAX as u64) as i64;
-            *v = if neg { -a } else { a };
-        }
-        Ok(())
-    }
-}
-
-/* ------------------------------------------------------------------ */
-/* Bayesian mixture of context chains (FORMAT.md 3.3)                  */
-/* ------------------------------------------------------------------ */
-
-/// 256 * -log2(p / 65536) for p = 16 * i + 8, i in 0..4096 (code lengths for mixture weights).
-const fn build_cost() -> [u16; 4096] {
-    let mut t = [0u16; 4096];
-    let mut i = 0;
-    while i < 4096 {
-        let p = (i as u32) * 16 + 8;
-        let ip = 31 - p.leading_zeros();
-        let mut m: u64 = (p as u64) << (16 - ip);
-        let mut frac: u32 = 0;
-        let mut k = 0;
-        while k < 8 {
-            m = (m * m) >> 16;
-            frac <<= 1;
-            if m >= 1 << 17 {
-                m >>= 1;
-                frac |= 1;
+            if len > best_len {
+                best_len = len;
+                best_dist = dist;
+                if best_len == rem { break; }
             }
-            k += 1;
         }
-        t[i] = (16 * 256 - (ip * 256 + frac)) as u16;
-        i += 1;
-    }
-    t
-}
-pub static COST: [u16; 4096] = build_cost();
-/// round(65536 * 2^(-k/256)), k in 0..256.
-pub static POW2: [u32; 256] = [
-    65536, 65359, 65182, 65006, 64830, 64655, 64480, 64306, 64132, 63958, 63785, 63613, 63441, 63269, 63098, 62928,
-    62757, 62588, 62419, 62250, 62081, 61914, 61746, 61579, 61413, 61247, 61081, 60916, 60751, 60587, 60423, 60260,
-    60097, 59934, 59772, 59611, 59449, 59289, 59128, 58968, 58809, 58650, 58491, 58333, 58176, 58018, 57861, 57705,
-    57549, 57393, 57238, 57083, 56929, 56775, 56622, 56468, 56316, 56163, 56012, 55860, 55709, 55558, 55408, 55258,
-    55109, 54960, 54811, 54663, 54515, 54368, 54221, 54074, 53928, 53782, 53637, 53492, 53347, 53203, 53059, 52916,
-    52773, 52630, 52488, 52346, 52204, 52063, 51922, 51782, 51642, 51502, 51363, 51224, 51085, 50947, 50810, 50672,
-    50535, 50399, 50262, 50126, 49991, 49856, 49721, 49586, 49452, 49319, 49185, 49052, 48920, 48787, 48655, 48524,
-    48393, 48262, 48131, 48001, 47871, 47742, 47613, 47484, 47356, 47228, 47100, 46973, 46846, 46719, 46593, 46467,
-    46341, 46216, 46091, 45966, 45842, 45718, 45594, 45471, 45348, 45225, 45103, 44981, 44859, 44738, 44617, 44497,
-    44376, 44256, 44137, 44017, 43898, 43780, 43661, 43543, 43425, 43308, 43191, 43074, 42958, 42841, 42726, 42610,
-    42495, 42380, 42265, 42151, 42037, 41923, 41810, 41697, 41584, 41472, 41360, 41248, 41136, 41025, 40914, 40804,
-    40693, 40583, 40473, 40364, 40255, 40146, 40037, 39929, 39821, 39714, 39606, 39499, 39392, 39286, 39180, 39074,
-    38968, 38863, 38757, 38653, 38548, 38444, 38340, 38236, 38133, 38030, 37927, 37824, 37722, 37620, 37518, 37417,
-    37316, 37215, 37114, 37014, 36914, 36814, 36715, 36615, 36516, 36417, 36319, 36221, 36123, 36025, 35928, 35831,
-    35734, 35637, 35541, 35445, 35349, 35253, 35158, 35063, 34968, 34874, 34779, 34685, 34591, 34498, 34405, 34312,
-    34219, 34126, 34034, 33942, 33850, 33759, 33667, 33576, 33486, 33395, 33305, 33215, 33125, 33035, 32946, 32857,
-];
-
-/// A mixture (FORMAT.md 3.3): NL context levels forming a tree (each level's
-/// prior is its parent's probability; the root's is the KT estimate), and up to
-/// 4 of them chosen as candidates whose predictions are mixed with weights
-/// 2^-(code length so far). The sequence costs at most the best candidate's code
-/// length plus log2(candidates) bits. The shape is a compile-time constant of each
-/// use (`PAR`: parent of level j in byte j, 0xFF = root; `CAND`: candidate levels
-/// in bytes 0..K), so the per-decision work is straight-line code.
-pub const ROOT: u8 = 0xFF;
-/// Straight-line repetition of `$body` for `$j` = 0..8 (constant-folded per use).
-macro_rules! unroll8 {
-    ($j:ident, $body:block) => {{
-        { const $j: usize = 0; $body }
-        { const $j: usize = 1; $body }
-        { const $j: usize = 2; $body }
-        { const $j: usize = 3; $body }
-        { const $j: usize = 4; $body }
-        { const $j: usize = 5; $body }
-        { const $j: usize = 6; $body }
-        { const $j: usize = 7; $body }
-    }};
-}
-macro_rules! unroll4 {
-    ($j:ident, $body:block) => {{
-        { const $j: usize = 0; $body }
-        { const $j: usize = 1; $body }
-        { const $j: usize = 2; $body }
-        { const $j: usize = 3; $body }
-    }};
-}
-pub struct Mix<const NL: usize> {
-    t: &'static mut [u32],
-    off: [u32; NL],
-    nctx: [u32; NL],
-    nodes: u32,
-    l: [u32; 4],
-}
-impl<const NL: usize> Mix<NL> {
-    /// `nctx[j]`: number of contexts of level j.
-    pub fn new<M: Mem>(m: &mut M, plain: bool, nodes: u32, nctx: [u32; NL]) -> R<Self> {
-        let mut off = [0u32; NL];
-        let mut total = 0u32;
-        for j in 0..NL {
-            off[j] = total;
-            total = total.saturating_add(nctx[j].saturating_mul(nodes));
+        if best_len >= 4 || (best_len == 3 && best_dist <= 128) {
+            (best_dist, best_len)
+        } else {
+            (0, 0)
         }
-        let t: &'static mut [u32] = if plain { &mut [] } else { alloc(m, total as usize)? };
-        Ok(Mix { t, off, nctx, nodes, l: [0; 4] })
     }
-}
-#[inline(always)]
-const fn par_of(par: u64, j: usize) -> usize {
-    ((par >> (8 * j)) & 0xFF) as usize
-}
-#[inline(always)]
-fn kt32(s: u32, q: u32, a: u32) -> u32 {
-    // n0 <= 16383 (limit is clamped), so the numerator fits in 32 bits
-    let n0 = s & 0xFFFF;
-    let n1 = s >> 16;
-    let num = (n0 << 18) + a * q;
-    let den = 4 * (n0 + n1) + a;
-    match num.checked_div(den) {
-        Some(v) => v,
-        None => q,
-    }
-}
-
-impl<I: Io, T: Tr> Cx<I, T> {
-    /// A decision predicted by a mixture; `ctx[j]` is the context index at level j.
-    #[inline(always)]
-    pub fn mbit<const NL: usize, const PAR: u64, const CAND: u32, const K: usize>(
+    pub fn code<M: Mem, I: Io>(
         &mut self,
-        mx: &mut Mix<NL>,
-        ctx: &[u32; NL],
-        node: u32,
-        bit: &mut bool,
+        m: &mut M,
+        c: &mut Coder<I>,
+        src: &[u8],
+        out: &mut Buf,
+        max_bytes: usize,
+        use_history: bool,
     ) -> R<()> {
-        if self.plain || self.replaying {
-            return self.raw(32768, bit);
-        }
-        let mut idx = [usize::MAX; NL];
-        let mut ps = [32768u32; NL];
-        let alpha = self.p.alpha;
-        unroll8!(J, {
-            if J < NL {
-                if ctx[J] < mx.nctx[J] {
-                    idx[J] = (mx.off[J] + ctx[J] * mx.nodes + node) as usize;
+        out.n = 0;
+        let mut prev_was_match = false;
+        while out.n < max_bytes {
+            let prev_b = if out.n == 0 { None } else { Some(at(out.as_slice(), out.n - 1)) };
+            let cl = utf8_class(prev_b);
+            let lb = if out.n == 0 { 0 } else if out.n <= 4 { 1 } else if out.n <= 16 { 2 } else { 3 };
+            let is_end = c.bit(&mut self.end_ch, cl * 4 + lb, I::ENC && out.n >= src.len(), 0)?;
+            if is_end { break; }
+            let can_match = use_history && self.history.n >= 3;
+            let (mdist, mlen) = if can_match && I::ENC { self.find_best_match(src, out.n) } else { (0, 0) };
+            let is_match = if can_match { c.bit(&mut self.match_ch, prev_was_match as usize, mlen > 0, 0)? } else { false };
+            if is_match {
+                let len = c.uint(&mut self.len_im, 0, 9, mlen.saturating_sub(3) as u64)? as usize + 3;
+                let max_dist = self.history.n.min(LZ_MAX_WIN);
+                let dist = c.uint(&mut self.dist_im, 0, 13, mdist.saturating_sub(1) as u64)? as usize + 1;
+                if dist < 1 || dist > max_dist || out.n + len > max_bytes {
+                    return Err(malformed("malformed text back-reference"));
                 }
-                let s = match mx.t.get(idx[J]) {
-                    Some(v) => *v,
-                    None => 0,
-                };
-                let par = par_of(PAR, J);
-                ps[J] = if par < NL { kt32(s, ps[par], alpha) } else { kt32(s, 32768, 4) };
-            }
-        });
-        let pm = self.p.pmin;
-        let lmin = if K > 1 { mx.l[0].min(mx.l[1]).min(if K > 2 { mx.l[2] } else { u32::MAX }).min(if K > 3 { mx.l[3] } else { u32::MAX }) } else { mx.l[0] };
-        let (mut num, mut den) = (0u64, 0u64);
-        let mut pc = [32768u32; 4];
-        unroll4!(I4, {
-            let i = I4;
-            if i < K {
-            let c = ((CAND >> (8 * i)) & 0xFF) as usize;
-            let p = if c < NL { ps[c] } else { 32768 };
-            let p = p.max(pm).min(rc::ONE - pm);
-            pc[i] = p;
-            let d = mx.l[i] - lmin;
-            let w = if d >= 24 * 256 { 0 } else { (POW2[(d & 255) as usize] >> (d >> 8)) as u64 };
-            num += w * p as u64;
-            den += w;
-            }
-        });
-        let p = num.checked_div(den).unwrap_or(32768) as u32;
-        self.raw(p.max(pm).min(rc::ONE - pm), bit)?;
-        let b = *bit;
-        let mut nmin = u32::MAX;
-        unroll4!(I4, {
-            if I4 < K {
-                let pb = if b { rc::ONE - pc[I4] } else { pc[I4] };
-                mx.l[I4] += COST[((pb >> 4) as usize) & 4095] as u32;
-                nmin = nmin.min(mx.l[I4]);
-            }
-        });
-        for i in 0..K.min(4) {
-            mx.l[i] -= nmin;
-        }
-        let limit = self.p.limit;
-        unroll8!(J, {
-            if J < NL {
-                if let Some(s) = mx.t.get_mut(idx[J]) {
-                    *s = upd(*s, b, limit);
+                c.work += len as u64;
+                for _ in 0..len {
+                    let b = self.history.get(self.history.n - dist);
+                    out.byte(m, b)?;
+                    self.history.push(m, b)?;
                 }
-            }
-        });
-        Ok(())
-    }
-    /// A symbol 0..k-1 through a balanced tree of mixed decisions.
-    #[inline(always)]
-    pub fn msym<const NL: usize, const PAR: u64, const CAND: u32, const K: usize>(
-        &mut self,
-        mx: &mut Mix<NL>,
-        ctx: &[u32; NL],
-        k: u32,
-        s: &mut u32,
-    ) -> R<()> {
-        let (mut lo, mut hi, mut node) = (0u32, k.max(1), 1u32);
-        let target = *s;
-        while hi - lo > 1 {
-            let mid = lo + (hi - lo) / 2;
-            let mut b = target >= mid;
-            self.mbit::<NL, PAR, CAND, K>(mx, ctx, node, &mut b)?;
-            if b {
-                lo = mid;
+                prev_was_match = true;
             } else {
-                hi = mid;
+                let ctx = match prev_b { Some(x) => x as usize, None => 256 };
+                let b = c.sym(&mut self.byte_ch, ctx, 256, if I::ENC { at(src, out.n) as usize } else { 0 })? as u8;
+                out.byte(m, b)?;
+                if use_history { self.history.push(m, b)?; }
+                prev_was_match = false;
             }
-            node = node * 2 + b as u32;
         }
-        if !I::ENC {
-            *s = lo;
+        if use_history && out.n > 0 {
+            self.history.push(m, 0)?;
+        }
+        if !I::ENC && core::str::from_utf8(out.as_slice()).is_err() {
+            return Err(malformed("invalid UTF-8 text"));
         }
         Ok(())
     }

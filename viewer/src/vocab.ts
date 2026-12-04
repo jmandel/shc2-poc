@@ -34,7 +34,7 @@ export const OBS = {
   flow: prop("menstrual-flow"),
   symptom: prop("symptom"),
   pain: loinc("72514-3"),
-  bbt: loinc("8310-5"),
+  bbt: prop("basal-body-temperature"),
   mucus: prop("cervical-mucus"),
   ovulationTest: prop("ovulation-test"),
   pdgTest: prop("pdg-test"),
@@ -109,10 +109,18 @@ const LABELS = new Map<string, string>([
   [loinc("41950-7"), "Steps in 24 hours"],
   // vital signs, as custom series (displays from codes-verified.json, tx.fhir.org, checked 2026-12-03;
   // "Blood pressure" shortens "Blood pressure panel with all children optional")
+  [loinc("8310-5"), "Body temperature"],
   [loinc("85354-9"), "Blood pressure"], [loinc("8480-6"), "Systolic blood pressure"], [loinc("8462-4"), "Diastolic blood pressure"],
   [loinc("8867-4"), "Heart rate"], [loinc("29463-7"), "Body weight"],
   [key(SYS.rxnorm, "314076"), "Lisinopril 10 mg tablet"],
+  // BBT / skin temperature exclusion reasons
+  [prop("exclude-fever"), "Fever"], [prop("exclude-alcohol"), "Alcohol"], [prop("exclude-poor-sleep"), "Poor sleep"],
+  [prop("exclude-late-wake"), "Late wake"], [prop("exclude-travel"), "Travel"], [prop("exclude-stress"), "Stress"],
+  [prop("exclude-medication"), "Medication"], [prop("exclude-other"), "Other"],
 ]);
+
+export const COMPONENT_READING_EXCLUDED = prop("reading-excluded");
+export const COMPONENT_EXCLUSION_REASON = prop("reading-exclusion-reason");
 
 /** The R4 vital-signs codes (from codecs/cycle-year/vocab.ts, which lists the R4 vital-signs profiles' codes), as LOINC concept keys. */
 export const VITAL_SIGN_CODES = new Set([...R4_VITAL_SIGN_CODES].map((c) => (c.includes("|") ? c : loinc(c)))); // the codec lists them as concept keys or bare LOINC codes

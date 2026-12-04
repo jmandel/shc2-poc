@@ -1,0 +1,7976 @@
+{
+  "patient": null,
+  "source": {
+    "name": "EndoLog (synthetic)",
+    "version": "2.0"
+  },
+  "reduced": false,
+  "start": "2026-01-01",
+  "days": 365,
+  "conditions": [
+    {
+      "code": "129103003",
+      "status": "active",
+      "onset": "2022"
+    }
+  ],
+  "coverage": [],
+  "bleeding": [null, null, null, null, null, "no-bleeding", null, null, null, null, null, null, null, null, null, null, null, null, null, "moderate", "heavy", "moderate", "moderate", "light", "light", "spotting", null, null, null, null, null, null, null, null, null, null, null, null, null, null, "no-bleeding", null, null, null, null, null, null, null, null, "heavy", "heavy", "heavy", "moderate", "moderate", "light", null, "no-bleeding", null, null, null, null, null, "no-bleeding", null, null, "no-bleeding", null, null, null, null, null, null, null, null, null, null, "heavy", "heavy", "heavy", "moderate", "heavy", "light", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "no-bleeding", null, "no-bleeding", "heavy", "heavy", "heavy", "moderate", "heavy", "spotting", "spotting", null, null, null, "no-bleeding", null, null, "no-bleeding", null, null, null, null, "no-bleeding", null, null, null, null, null, null, null, null, null, null, null, "heavy", "heavy", "heavy", "moderate", "moderate", "light", "spotting", null, "no-bleeding", null, null, null, null, "no-bleeding", null, null, "no-bleeding", null, null, null, null, null, null, null, null, null, null, null, "heavy", "heavy", "heavy", "moderate", "moderate", "light", null, null, "no-bleeding", null, null, null, null, null, null, null, null, null, null, null, "no-bleeding", null, null, null, null, null, null, "heavy", "heavy", "heavy", "moderate", "moderate", "light", "spotting", null, null, null, null, "no-bleeding", "no-bleeding", null, null, null, null, null, null, null, null, null, "no-bleeding", null, null, null, "no-bleeding", "moderate", "heavy", "heavy", "moderate", "moderate", "light", "spotting", null, null, null, null, null, null, null, null, null, null, "no-bleeding", null, null, null, "no-bleeding", null, "no-bleeding", null, null, "heavy", "heavy", "heavy", "heavy", "heavy", "light", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "moderate", "heavy", "moderate", "moderate", "moderate", "light", "light", null, null, null, null, null, null, null, null, null, null, null, null, "no-bleeding", null, null, "no-bleeding", null, null, null, null, null, "heavy", "heavy", "moderate", "moderate", "moderate", "light", "spotting", "spotting", null, null, null, null, null, null, null, null, null, null, null, null, "no-bleeding", null, null, null, null, null, null, "no-bleeding", null, null, "heavy", "heavy", "heavy", "moderate", "moderate", "light", "spotting", "spotting", null, null, null, null, null, null, null, null, null, null, "no-bleeding", null, null, null, null, null, null, null, null, null, null, "heavy"],
+  "volume": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "pain": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 7, 8, 6, 3, 2, 1, 1, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 10, 6, 4, 2, 1, 1, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 8, 7, 4, 3, 1, 1, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 8, 7, 5, 3, 2, 1, 1, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 8, 6, 6, 3, 1, 1, 1, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 7, 6, 5, 4, 3, 2, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 9, 5, 6, 3, 2, 1, 1, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 9, 7, 6, 4, 2, 1, 1, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 9, 6, 4, 4, 2, 1, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 7, 7, 6, 4, 2, 1, 1, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 8, 8, 5, 3, 2, 1, 1, 1, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 9, 7, 5, 3, 1, 2, 1, 1, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 8],
+  "symptoms": [[], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], ["431416001", "30473006"], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], ["431416001"], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001", "30473006"], ["431416001"], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], ["431416001"], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001", "30473006"], ["431416001"], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], ["431416001"], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], ["431416001"], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001", "30473006"], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["30473006"], ["431416001"], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["30473006"], ["431416001", "30473006"], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001", "30473006"]],
+  "bbt": null,
+  "skinTemp": {
+    "kind": "absolute",
+    "unit": "Cel",
+    "values": [
+      3622,
+      3610,
+      3613,
+      3623,
+      3615,
+      3616,
+      3614,
+      3645,
+      3622,
+      3634,
+      3663,
+      3648,
+      3637,
+      3654,
+      3647,
+      3649,
+      3641,
+      3638,
+      null,
+      3610,
+      3616,
+      3614,
+      3613,
+      3619,
+      3626,
+      3613,
+      3604,
+      3606,
+      3607,
+      null,
+      3620,
+      3600,
+      3615,
+      3603,
+      3618,
+      3598,
+      3615,
+      3632,
+      3636,
+      3631,
+      3633,
+      3639,
+      3649,
+      3641,
+      [
+        {
+          "value": 3694,
+          "excluded": true,
+          "excludeReason": "alcohol"
+        }
+      ],
+      3644,
+      3647,
+      3642,
+      3635,
+      3606,
+      null,
+      3605,
+      3612,
+      null,
+      3627,
+      3611,
+      3624,
+      3626,
+      null,
+      null,
+      3617,
+      3611,
+      3612,
+      3617,
+      3605,
+      3629,
+      3635,
+      null,
+      3642,
+      3637,
+      3649,
+      3647,
+      3636,
+      3652,
+      3644,
+      3643,
+      3623,
+      3620,
+      3613,
+      3603,
+      3613,
+      3607,
+      null,
+      3622,
+      3629,
+      3627,
+      3629,
+      3606,
+      3620,
+      3623,
+      3628,
+      3605,
+      3608,
+      null,
+      3625,
+      3614,
+      3606,
+      3617,
+      3615,
+      3637,
+      null,
+      3647,
+      3654,
+      3647,
+      3643,
+      3632,
+      3633,
+      3645,
+      3646,
+      null,
+      3605,
+      null,
+      3618,
+      3619,
+      3618,
+      3621,
+      3610,
+      null,
+      3629,
+      3612,
+      3602,
+      3611,
+      null,
+      3612,
+      3646,
+      null,
+      3609,
+      3611,
+      null,
+      3667,
+      3643,
+      3639,
+      3642,
+      3631,
+      null,
+      3647,
+      3644,
+      3644,
+      null,
+      3654,
+      3611,
+      3608,
+      3614,
+      3600,
+      3607,
+      3605,
+      3615,
+      3612,
+      3623,
+      3604,
+      3615,
+      3620,
+      3616,
+      3617,
+      3604,
+      3619,
+      3622,
+      null,
+      3639,
+      3637,
+      3635,
+      3637,
+      3635,
+      3644,
+      3644,
+      3646,
+      3662,
+      3645,
+      3600,
+      3627,
+      3608,
+      3613,
+      3602,
+      3600,
+      3623,
+      3607,
+      3611,
+      3608,
+      3612,
+      3600,
+      3609,
+      3618,
+      3613,
+      3608,
+      3632,
+      3633,
+      3641,
+      3635,
+      3644,
+      3634,
+      3650,
+      3638,
+      3643,
+      3653,
+      3649,
+      3606,
+      3624,
+      3634,
+      3597,
+      3616,
+      3620,
+      3612,
+      3608,
+      3603,
+      3609,
+      3605,
+      3625,
+      3619,
+      3619,
+      3615,
+      3647,
+      null,
+      3647,
+      3641,
+      3630,
+      [
+        {
+          "value": 3716,
+          "excluded": true,
+          "excludeReason": "https://flowly.invalid/fhir/CodeSystem/flowly|heated-pad"
+        }
+      ],
+      3633,
+      3643,
+      3640,
+      3634,
+      null,
+      3649,
+      3601,
+      3609,
+      3620,
+      3615,
+      3620,
+      null,
+      3608,
+      3631,
+      3607,
+      null,
+      3602,
+      3611,
+      3622,
+      null,
+      3645,
+      3636,
+      null,
+      3636,
+      3642,
+      3644,
+      3630,
+      3636,
+      3634,
+      3662,
+      3641,
+      null,
+      3613,
+      3614,
+      3600,
+      3618,
+      3605,
+      3614,
+      3616,
+      3626,
+      3613,
+      3610,
+      3620,
+      3620,
+      3604,
+      3598,
+      3612,
+      null,
+      3647,
+      3647,
+      3640,
+      3639,
+      3635,
+      3647,
+      3648,
+      3638,
+      3655,
+      3652,
+      3660,
+      3645,
+      3655,
+      null,
+      3636,
+      3607,
+      3615,
+      3606,
+      3623,
+      3612,
+      3618,
+      3615,
+      3631,
+      3619,
+      null,
+      3621,
+      3610,
+      3614,
+      3638,
+      3644,
+      null,
+      3637,
+      3643,
+      3644,
+      3642,
+      3635,
+      3641,
+      3640,
+      3648,
+      3643,
+      3634,
+      3613,
+      3616,
+      3604,
+      null,
+      3615,
+      3612,
+      3623,
+      3626,
+      3614,
+      3622,
+      null,
+      3615,
+      3611,
+      3595,
+      3625,
+      3606,
+      null,
+      3613,
+      3612,
+      3640,
+      3642,
+      3646,
+      3651,
+      3638,
+      3654,
+      3638,
+      3631,
+      null,
+      null,
+      3651,
+      3618,
+      3607,
+      3604,
+      3618,
+      null,
+      3618,
+      3610,
+      3622,
+      3623,
+      3620,
+      3609,
+      3612,
+      3620,
+      null,
+      3610,
+      3610,
+      3624,
+      3652,
+      null,
+      3641,
+      3645,
+      3650,
+      3655,
+      null,
+      3645,
+      null,
+      3639,
+      3651,
+      null,
+      3614
+    ]
+  },
+  "mucus": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "ovulationTest": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "progesteroneTest": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "pregnancyTest": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "sex": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "mood": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "energy": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "sleep": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "pill": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "medications": [
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "09:12-05:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "09:12-05:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "09:05-05:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:46-05:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:14-05:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:21-05:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:54-05:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:31-05:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:18-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "09:29-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "16:57-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 600,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:27-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:32-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:42-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "19:20-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "09:37-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:48-05:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:35-05:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:15-05:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:44-05:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:05-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:06-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:58-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:59-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:09-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:36-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:03-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:51-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:55-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:50-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:51-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:19-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "09:01-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:53-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "07:36-05:00"
+      },
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:54-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:48-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:07-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:54-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:50-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:24-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:49-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:04-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:56-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:46-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:14-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:16-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:38-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 600,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "09:27-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:08-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:45-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "09:09-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "09:31-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "17:02-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "18:54-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:15-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:23-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:51-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:34-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:12-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:10-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:00-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:07-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:35-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:39-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:50-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:27-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:54-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:02-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:53-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "07:48-05:00"
+      },
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:21-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:54-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:39-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:11-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:06-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:06-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:26-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:57-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:44-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:27-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:42-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:46-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:20-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:21-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:43-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:03-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:53-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "not-taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:04-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:42-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:30-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 600,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "09:51-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "18:16-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "19:08-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:11-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "09:59-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "16:52-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:00-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:11-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:38-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "19:20-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:01-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:50-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:47-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:57-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:09-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:00-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:10-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:32-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:50-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:08-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:42-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:12-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:02-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:44-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:19-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:06-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:53-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:44-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:00-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:17-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:10-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:09-05:00"
+      },
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:23-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:23-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:52-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:35-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:53-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:53-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:36-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:17-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:12-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:34-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:07-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:14-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:35-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:08-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:11-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:41-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:01-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:04-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:53-05:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:39-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:09-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:00-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:46-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 600,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:48-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:56-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:14-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "09:12-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "18:28-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:59-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:04-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:48-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "19:16-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:52-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:06-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:14-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:05-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:08-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:11-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "not-taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:44-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:20-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:54-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:24-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:52-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:39-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "09:53-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:14-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:38-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:56-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:52-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:03-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:54-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "not-taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:51-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "not-taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:04-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:59-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:08-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:30-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:24-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:51-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:18-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:55-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:51-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:10-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:13-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:20-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:44-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "not-taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:39-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:07-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:36-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:56-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:14-05:00"
+      },
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:28-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:41-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 600,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "09:24-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "19:18-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:18-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "09:30-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:48-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:32-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:41-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "09:07-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "17:20-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "18:51-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:05-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:20-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:26-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "not-taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:06-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:55-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:55-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:16-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:54-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:16-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:58-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:52-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:39-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:19-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:44-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "09:20-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "not-taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:40-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:26-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:06-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:14-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:16-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:52-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:55-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:32-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:53-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:10-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:04-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:23-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:10-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:58-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:07-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:14-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:08-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:53-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:49-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:37-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:44-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:51-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "18:31-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "18:56-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:53-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:09-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:22-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "17:47-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "18:57-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:01-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:10-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:34-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "20:00-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:54-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:50-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:09-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:52-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:29-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "not-taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:45-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:43-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:13-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:45-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:50-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:09-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:16-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:54-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "07:56-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:16-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:45-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:47-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:50-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:52-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:35-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:57-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:54-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:33-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:13-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:02-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:53-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:22-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:50-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:11-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:05-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "09:09-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:29-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:07-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "09:00-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:50-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:45-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 600,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "09:26-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "15:31-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:50-05:00"
+      },
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:16-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:51-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "19:26-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:55-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:36-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "09:03-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "17:24-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:54-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:30-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:55-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:44-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:26-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:30-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:08-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:54-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:53-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:17-05:00"
+      },
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:17-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:20-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "07:50-05:00"
+      },
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:08-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:44-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:53-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:33-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:42-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:05-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:46-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:57-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:28-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:27-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:55-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:12-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:55-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:53-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "09:07-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:07-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:08-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "09:01-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:20-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:58-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "not-taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:35-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:16-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 600,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:39-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:50-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "18:17-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:38-05:00"
+      },
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:07-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:47-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:58-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:17-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:36-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:49-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:10-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:04-05:00"
+      },
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "not-taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:31-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:43-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:13-05:00"
+      },
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:19-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "not-taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:11-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:42-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:55-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:42-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:09-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:33-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:14-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "not-taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:59-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "09:17-05:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:13-05:00"
+      },
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:16-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:18-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:22-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:32-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:02-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:54-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:25-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:09-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:46-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:12-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:48-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:03-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:01-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:48-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:07-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:42-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:30-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 600,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:41-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "09:04-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "18:48-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:47-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:05-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "09:30-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "18:57-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:34-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:45-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "09:19-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "18:57-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:25-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:48-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "19:06-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:48-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:43-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:50-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:15-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:07-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:54-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:45-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:02-05:00"
+      },
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:11-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:54-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:01-05:00"
+      },
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:13-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:48-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:22-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:38-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:01-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:09-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:56-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:02-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:25-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "not-taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:01-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "07:48-05:00"
+      },
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:49-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:17-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:10-05:00"
+      },
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:25-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:51-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:01-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:57-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:19-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:36-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:26-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:36-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:11-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "09:08-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:12-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:49-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "09:04-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:31-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "09:57-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:07-05:00"
+      },
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:10-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "09:04-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "09:44-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "16:56-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "18:52-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:56-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:42-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:59-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:36-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:06-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:38-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:41-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:12-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:16-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:50-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:33-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:28-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:29-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:46-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:26-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:03-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:32-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:56-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:09-05:00"
+      },
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:27-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:14-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:06-05:00"
+      },
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:08-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:15-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:01-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:08-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:01-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:59-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:36-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:36-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:21-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:36-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:04-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:12-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:52-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:29-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:32-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:01-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:23-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 600,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "09:22-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "17:22-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "19:29-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:00-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 600,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:55-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:58-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:03-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:24-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:01-05:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:08-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:07-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:25-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:42-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:23-05:00"
+      },
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:31-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:16-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "07:25-05:00"
+      },
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:06-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:41-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:09-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:51-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:00-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:24-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:33-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "not-taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:40-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:32-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:43-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:59-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:09-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:40-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:22-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:18-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:48-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:58-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:02-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:56-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:54-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:09-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:23-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:53-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:43-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:41-05:00"
+      },
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:14-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 600,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "09:37-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "18:40-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:59-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:07-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:22-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:40-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "18:00-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "not-taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:44-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:27-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "18:18-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:32-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:10-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:47-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:23-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:08-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:06-05:00"
+      },
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:06-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "not-taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:58-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:56-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:03-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:18-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:12-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:44-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:07-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:20-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:57-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:46-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:49-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:18-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:57-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:18-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:19-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:44-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:56-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:01-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:32-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:59-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:49-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "09:09-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:58-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "07:32-05:00"
+      },
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:11-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:30-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:41-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:20-05:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|198741",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "07:28-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:19-05:00"
+      },
+      {
+        "value": {
+          "code": "30729008",
+          "status": "taken",
+          "dose": {
+            "value": 325,
+            "scale": 1,
+            "unit": "mg"
+          }
+        },
+        "time": "08:19-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 600,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "08:28-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken",
+          "dose": {
+            "value": 400,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "17:04-05:00"
+      },
+      {
+        "value": {
+          "code": "109006003",
+          "status": "taken",
+          "dose": {
+            "value": 1300,
+            "scale": 0,
+            "unit": "mg"
+          }
+        },
+        "time": "18:46-05:00"
+      }
+    ]
+  ],
+  "intervals": [],
+  "procedures": [],
+  "answers": [],
+  "custom": [],
+  "labels": {
+    "https://flowly.invalid/fhir/CodeSystem/flowly|heated-pad": "Heating pad overnight"
+  }
+}

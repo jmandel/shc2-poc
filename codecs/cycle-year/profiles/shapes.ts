@@ -10,7 +10,7 @@
  * decoder can write.
  */
 import {
-  BBT_RANGE, BUILTIN_CONDITIONS, COVERAGE_COMPONENT, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, CODED_SERIES, CONDITION_STATUS, COVERAGE_SERIES, COVERAGE_VALUE, FLOW_VALUE,
+  BBT_RANGE, BUILTIN_CONDITIONS, COVERAGE_COMPONENT, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, CODED_SERIES, CONDITION_STATUS, COVERAGE_SERIES, COVERAGE_VALUE, EXCLUDE_REASON_KEY, FLOW_VALUE,
   INTERVAL_CODE, LEVELS, LIMITS, OBS, PROCEDURE_CODE, QUESTIONS, QUESTION_NAMES, SKIN_TEMP_RANGE, SLEEP_MAX_MIN, SOURCE_NAME_MAX, SOURCE_VERSION_MAX,
   SYS, VITAL_SIGNS, VOLUME_MAX_ML, answerKey, answerNames, conceptKey, coverageSeriesKey, isCodedQuestion, parseConcept, type Code, type ConceptKey,
 } from "../model.ts";
@@ -71,6 +71,7 @@ const cap1 = (s: string) => s[0].toUpperCase() + s.slice(1);
 const kebab = (s: string) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 export const VALUE_SETS: ValueSetSpec[] = [
   { name: "flow", title: "Menstrual flow categories", description: "The flow values the model's bleeding states write (FLOW_VALUE).", concepts: Object.values(FLOW_VALUE) },
+  { name: "exclude-reasons", title: "Temperature exclusion reasons", description: "Built-in disturbance/exclusion reasons for BBT and skin temperature readings (preferred; any concept is allowed).", concepts: Object.values(EXCLUDE_REASON_KEY) },
   { name: "logging-completeness", title: "Logging-completeness statuses", description: "The value of a coverage statement (COVERAGE_VALUE).", concepts: Object.values(COVERAGE_VALUE) },
   { name: "temperature-unit", title: "Temperature units", description: "The UCUM units of BBT and skin temperature (the units of BBT_RANGE).", concepts: Object.keys(BBT_RANGE).map((u) => conceptKey(SYS.ucum, u)) },
   { name: "medication-status", title: "Medication statement statuses", description: "taken and not-taken, as MedicationStatement.status.", concepts: Object.values(RESTATED.medicationStatus).map((c) => conceptKey("http://hl7.org/fhir/CodeSystem/medication-statement-status", c)) },
@@ -192,26 +193,34 @@ add({
 }
 
 // built-in per-day series, by the renderer to-bundle.ts uses for each
-type PerDay = { key: keyof typeof OBS; title: string; model: string; value: Rules; invariants?: string[]; category?: "fixed"; dateRule?: string };
+const tempExcludeComp: Rules = {
+  "Observation.component": { min: 0, max: "2" },
+  ...cc("Observation.component.code", { label: false }),
+  "Observation.component.value[x]": { ...one, types: ["boolean", "CodeableConcept"] },
+  "Observation.component.value[x]:valueBoolean": { min: 0, max: "1", fixed: true },
+  ...cc("Observation.component.value[x]:valueCodeableConcept", { label: true, min: 0, binding: vs("exclude-reasons") }),
+};
+type PerDay = { key: keyof typeof OBS; title: string; model: string; value: Rules; invariants?: string[]; category?: "fixed"; component?: Rules; dateRule?: string };
 const PER_DAY: PerDay[] = [
   { key: "bleeding", title: "Menstrual bleeding", model: "bleeding (yes/no)", value: valueBool },
   { key: "flow", title: "Menstrual flow", model: "bleeding (flow states)", value: valueCC(vs("flow", "required"), false) },
   { key: "volume", title: "Measured menstrual fluid volume", model: "volume", value: qty("Observation.value[x]", { unit: RESTATED.volumeUnit, minValue: 0, maxValue: VOLUME_MAX_ML }), invariants: ["cy-integer"] },
   { key: "pain", title: "Pain score", model: "pain", value: qty("Observation.value[x]", { unit: RESTATED.painUnit, minValue: 0, maxValue: 10 }), invariants: ["cy-integer"] },
   { key: "symptom", title: "Symptom", model: "symptoms", value: valueCC(vs("symptoms")) },
-  { key: "bbt", title: "Basal body temperature", model: "bbt", category: "fixed",
-    value: qty("Observation.value[x]", { unitBinding: vs("temperature-unit", "required") }), invariants: ["cy-quantity-unit", "cy-hundredths", "cy-bbt-range"] },
+  { key: "bbt", title: "Basal body temperature", model: "bbt",
+    value: qty("Observation.value[x]", { unitBinding: vs("temperature-unit", "required") }), component: tempExcludeComp,
+    invariants: ["cy-quantity-unit", "cy-hundredths", "cy-bbt-range", "cy-component-codes", "cy-temp-exclude"] },
   ...(["skinTempDeviation", "skinTempAbsolute"] as const).map((key): PerDay => ({
     key, title: key === "skinTempDeviation" ? "Skin temperature deviation" : "Nightly skin temperature", model: `skinTemp (${key === "skinTempDeviation" ? "deviation" : "absolute"})`,
-    value: qty("Observation.value[x]", { unitBinding: vs("temperature-unit", "required") }),
-    invariants: ["cy-quantity-unit", "cy-hundredths", `cy-skin-${key === "skinTempDeviation" ? "deviation" : "absolute"}-range`],
+    value: qty("Observation.value[x]", { unitBinding: vs("temperature-unit", "required") }), component: tempExcludeComp,
+    invariants: ["cy-quantity-unit", "cy-hundredths", `cy-skin-${key === "skinTempDeviation" ? "deviation" : "absolute"}-range`, "cy-component-codes", "cy-temp-exclude"],
   })),
   ...CODED_SERIES.map((s): PerDay => ({ key: s, title: s, model: s, value: valueCC(vs(kebab(s))) })),
   { key: "sleep", title: "Sleep duration", model: "sleep", value: qty("Observation.value[x]", { unit: RESTATED.sleepUnit, minValue: 0, maxValue: SLEEP_MAX_MIN }), invariants: ["cy-integer"] },
   { key: "pill", title: "Contraceptive pill log", model: "pill", value: valueBool },
 ];
 for (const d of PER_DAY) {
-  const o = observation({ code: obsCode(OBS[d.key]), effective: "dateTime", value: d.value, category: d.category, dateRule: d.dateRule });
+  const o = observation({ code: obsCode(OBS[d.key]), effective: "dateTime", value: d.value, category: d.category, component: d.component, dateRule: d.dateRule });
   add({ name: kebab(d.key), title: d.title, type: "Observation", model: d.model, description: `A ${d.title.toLowerCase()} fact: one per entry of the model's ${d.model}, dated by its day and, when it has one, its time.`, rules: o.rules, invariants: [...o.invariants, ...(d.invariants ?? [])] });
 }
 // screening answers, one profile per question
@@ -256,15 +265,18 @@ for (const n of ["contraception", "pregnancy", "lactation"] as const) {
 }
 add({
   name: "medication", title: "Medication taken or not taken", type: "MedicationStatement", model: "medications",
-  description: "One statement per medication entry: completed (taken) or not-taken, dated by its day and, when it has one, its time.",
+  description: "One statement per medication entry: completed (taken) or not-taken, dated by its day and, when it has one, its time, with an optional exact dose.",
   rules: {
     "MedicationStatement.status": { ...one, binding: vs("medication-status", "required") },
     ...cc("MedicationStatement.medication[x]", { label: true }),
     "MedicationStatement.medication[x]": { ...one, types: ["CodeableConcept"], binding: vs("medications") },
     ...ref("MedicationStatement.subject", SUBJECT.reference),
     "MedicationStatement.effective[x]": { ...one, types: ["dateTime"] },
+    "MedicationStatement.dosage": { min: 0, max: "1" },
+    "MedicationStatement.dosage.doseAndRate": { ...one },
+    ...qty("MedicationStatement.dosage.doseAndRate.dose[x]", {}),
   },
-  invariants: ["cy-coding", "cy-label", DATE_RULE.dated],
+  invariants: ["cy-coding", "cy-label", DATE_RULE.dated, "cy-quantity-unit", "cy-med-dose"],
 });
 add({
   name: "procedure", title: "Procedure", type: "Procedure", model: "procedures",

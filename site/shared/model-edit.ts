@@ -2,9 +2,8 @@
 // round temperatures and sleep to an approved grid, round or drop times of day, and keep one entry a day. No DOM; tested in shared.test.ts. Every day is read with dayEntries() (plain or entries form alike) and the result always goes
 // through the model's own normalize().
 
-import { addDays, dayDiff, dayEntries, normalize, PER_DAY_SERIES, perDaySeries, timeSecs, type CycleYear, type DayEntry } from "../../codecs/cycle-year/model.ts";
+import { addDays, dayDiff, dayEntries, normalize, PER_DAY_SERIES, perDaySeries, tempDayEntries, tempDaySlot, timeSecs, type CycleYear, type DayEntry, type TempEntry } from "../../codecs/cycle-year/model.ts";
 import { BLEEDING } from "../../codecs/cycle-year/vocab.ts";
-import { roundTime } from "../../codecs/cycle-year/lift/steps.ts";
 import { TERMS } from "./terms.ts";
 
 /** Categories a reader can switch off, in the order the lab lists them. */
@@ -176,32 +175,33 @@ function tidy(es: DayEntry[], reading = false): DayEntry[] {
 /** Rewrites every per-day series day by day (built-ins and custom series); `f` gets and returns the day's entries. */
 function eachDay(m: CycleYear, f: (name: string, set: boolean, es: DayEntry[]) => DayEntry[]): void {
   for (const s of perDaySeries(m)) {
+    const isTemp = s.name === "bbt" || s.name === "skinTemp";
     const slots = s.slots.map((slot) => {
+      if (isTemp) {
+        const es = tempDayEntries(slot as any);
+        if (!es.length) return slot;
+        const next = f(s.name, false, es as any) as unknown as TempEntry[];
+        return next.length ? tempDaySlot(next) : null;
+      }
       const es = dayEntries(slot, s.set);
       if (!es.length) return slot;
       const next = tidy(f(s.name, s.set, es), m.custom.some((c) => c.code === s.name && c.shape === "components"));
       return next.length ? next.map((e) => (e.time == null ? { value: e.value } : { value: e.value, time: e.time })) : s.set ? [] : null;
     });
-    if (s.name === "bbt" || s.name === "skinTemp") { const x = (m as any)[s.name]; if (x) x.values = slots; }
+    if (isTemp) { const x = (m as any)[s.name]; if (x) x.values = slots; }
     else if ((PER_DAY_SERIES as readonly string[]).includes(s.name)) (m as any)[s.name] = slots;
     else { const c = m.custom.find((x) => x.code === s.name); if (c) (c as any).values = slots; }
   }
 }
-/** Maps the values of one series, entry by entry. */
-function mapValues(m: CycleYear, series: string, f: (v: any) => any): void {
-  eachDay(m, (name, _set, es) => (name === series ? es.map((e) => ({ ...e, value: f(e.value) })) : es));
-}
 
-/** Times of day on the card: as recorded, to the minute (seconds dropped), to the nearest 5 minutes, or left out (each entry keeps its day). */
-export type TimesSetting = "keep" | 1 | 5 | "drop";
+/** Times of day on the card: strictly omission-only (as recorded, or dropped — each entry keeps its day). */
+export type TimesSetting = "keep" | "drop";
 export function applyTimes(model: CycleYear, setting: TimesSetting): CycleYear {
   if (setting === "keep") return model;
   const m = structuredClone(model);
-  // rounded as the planner rounds (lift's roundTime), always from the recorded time
-  const f = (t: string | null | undefined) => (t == null || setting === "drop" ? null : roundTime(t, setting));
-  eachDay(m, (_n, _s, es) => es.map((e) => ({ ...e, time: f(e.time) })));
-  m.answers = m.answers.map((a) => { const t = f(a.time); const { time: _t, ...rest } = a; return t == null ? rest : { ...rest, time: t }; }) as typeof m.answers;
-  m.procedures = m.procedures.map((p) => { const t = f(p.time); const { time: _t, ...rest } = p; return t == null ? rest : { ...rest, time: t }; }) as typeof m.procedures;
+  eachDay(m, (_n, _s, es) => es.map((e) => { const { time: _t, ...rest } = e as any; return rest; }));
+  m.answers = m.answers.map((a) => { const { time: _t, ...rest } = a; return rest; }) as typeof m.answers;
+  m.procedures = m.procedures.map((p) => { const { time: _t, ...rest } = p; return rest; }) as typeof m.procedures;
   return normalize(m);
 }
 
@@ -237,31 +237,19 @@ export function hasTimes(m: CycleYear): boolean {
     || m.answers.some((a) => a.time != null) || m.procedures.some((p) => p.time != null);
 }
 
-/** Rounds sleep, basal and skin temperature to an approved grid, entry by entry. */
-export function applyResolution(model: CycleYear, r: Resolution): CycleYear {
-  const m = normalize(model);
-  const round = (v: number, step: number) => Math.floor(v / step + 0.5) * step;
-  const num = (step: number, max = Infinity) => (v: any) => (typeof v === "number" ? Math.min(max, round(v, step)) : v);
-  if (r.sleepStep !== 1) mapValues(m, "sleep", num(r.sleepStep, 1440));
-  if (r.bbtStep !== 1) mapValues(m, "bbt", num(r.bbtStep));
-  if (r.skinTempStep !== 1) mapValues(m, "skinTemp", num(r.skinTempStep));
-  return normalize(m);
-}
-
 export interface LabSettings {
   spanDays: number; off: ToggleId[];
-  resolution?: Resolution;
-  /** Times of day: as recorded (default), or left out. */
+  /** Times of day: as recorded (default), or dropped. */
   times?: TimesSetting;
   /** Keep one entry a day for every series. */
   oneEntry?: boolean;
 }
 
-/** Times, one entry a day, resolution, then span, then categories off. */
+/** Omission-only edits: times, one entry a day, span, then categories off (recorded values are never altered). */
 export function editModel(m: CycleYear, s: LabSettings): CycleYear {
   let w = applyTimes(m, s.times ?? "keep");
   if (s.oneEntry) w = oneEntryADay(w);
-  const sliced = lastDays(s.resolution ? applyResolution(w, s.resolution) : w, s.spanDays);
+  const sliced = lastDays(w, s.spanDays);
   const work = structuredClone(sliced);
   for (const id of s.off) clear(work, id);
   return normalize(pruneTimes(work));

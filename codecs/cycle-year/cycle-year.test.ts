@@ -719,8 +719,9 @@ describe("Observation shape of the built-in facts", () => {
       expect(r.code.coding).toHaveLength(1);
       const values = Object.keys(r).filter((k) => k.startsWith("value"));
       if (is(r, OBS.window)) { expect(values).toHaveLength(0); continue; }
-      // a reading with components has no value of its own (vs-2: its components)
-      if (r.component && !is(r, OBS.coverage)) { expect(values).toHaveLength(0); expect(r.component.length).toBeGreaterThan(0); }
+      // a custom reading with components has no value of its own; coverage and temperature exclusion components accompany a value
+      const tempOrCov = is(r, OBS.coverage) || is(r, OBS.bbt) || is(r, OBS.skinTempDeviation) || is(r, OBS.skinTempAbsolute);
+      if (r.component && !tempOrCov) { expect(values).toHaveLength(0); expect(r.component.length).toBeGreaterThan(0); }
       else expect(values).toHaveLength(1);
       for (const [k, type] of [["bleeding", "valueBoolean"], ["flow", "valueCodeableConcept"], ["symptom", "valueCodeableConcept"], ["pain", "valueQuantity"], ["bbt", "valueQuantity"]] as const) {
         const c = (OBS as any)[k];
@@ -730,7 +731,7 @@ describe("Observation shape of the built-in facts", () => {
         expect(r.effectiveDateTime).toMatch(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2})?$/);
         if (k === "pain") { expect(r.valueQuantity).toEqual({ value: r.valueQuantity.value, unit: "{score}", system: SYS.ucum, code: "{score}" }); expect(Number.isInteger(r.valueQuantity.value)).toBe(true); }
         if (k === "bbt") {
-          expect(r.category).toEqual([{ coding: [{ system: SYS.obsCat, code: "vital-signs", display: "Vital Signs" }] }]);
+          expect(r.category).toBeUndefined();
           expect(["Cel", "[degF]"]).toContain(r.valueQuantity.code);
           expect(r.valueQuantity.unit).toBe(r.valueQuantity.code);
         }
@@ -738,7 +739,7 @@ describe("Observation shape of the built-in facts", () => {
       }
       expect(r.subject).toEqual(SUBJECT);
       const vital = R4_VITAL_SIGN_CODES.has(conceptKey(r.code.coding[0].system, r.code.coding[0].code));
-      if (is(r, OBS.bbt) || vital) expect(r.category).toEqual([{ coding: [{ system: SYS.obsCat, code: "vital-signs", display: "Vital Signs" }] }]);
+      if (vital) expect(r.category).toEqual([{ coding: [{ system: SYS.obsCat, code: "vital-signs", display: "Vital Signs" }] }]);
       else expect(r.category).toBeUndefined();
     }
   });

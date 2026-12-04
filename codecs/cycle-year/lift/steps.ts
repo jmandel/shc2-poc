@@ -28,7 +28,7 @@
  *   6 window        the tracking window shortened from the oldest end
  */
 import {
-  PER_DAY_SERIES, dayEntries, daySlot as modelDaySlot, perDaySeries, type DayEntry, BUILTIN_CONCEPTS, COVERAGE_SERIES, MOOD, R4_VITAL_SIGN_CODES, VITAL_SIGN_PROFILES, WELL_KNOWN_SYSTEMS, addDays, coverageSeriesKey, lastDayOf, normalize, parseConcept,
+  PER_DAY_SERIES, dayEntries, daySlot as modelDaySlot, perDaySeries, tempDayEntries, tempDaySlot, type DayEntry, type TempEntry, BUILTIN_CONCEPTS, COVERAGE_SERIES, MOOD, R4_VITAL_SIGN_CODES, VITAL_SIGN_PROFILES, WELL_KNOWN_SYSTEMS, addDays, coverageSeriesKey, lastDayOf, normalize, parseConcept,
   type ConceptKey, type Coverage, type CycleYear,
 } from "../model.ts";
 import { MOOD_MAP } from "../coarsen.ts";
@@ -72,7 +72,7 @@ export type Approval = "approved" | "rejected" | "provisional" | "unapproved";
  * provisional) options only.
  */
 export const APPROVED_STEPS: Record<string, { status: Approval }> = {
-  // omissions
+  // strictly omission-only: recorded values, times, and dates are never altered
   "times:drop": { status: "approved" },
   thin: { status: "approved" },
   labels: { status: "approved" },
@@ -80,35 +80,18 @@ export const APPROVED_STEPS: Record<string, { status: Approval }> = {
   negatives: { status: "approved" },
   omit: { status: "approved" },
   window: { status: "approved" },
-  // times of day: to the minute (seconds dropped) and to 5 minutes
-  "times:round:1": { status: "approved" },
-  "times:round:5": { status: "approved" },
+  // all value-altering steps are rejected (exact 0.01 °C / 0.01 °F temperatures, exact sleep, exact times)
   "times:round": { status: "rejected" },
-  // temperatures to 0.05 and 0.1 degree (°C, or °F with the same rungs): basal, wearable skin (absolute and deviation), body-temperature vital signs
-  "grid:bbt:0.05": { status: "approved" },
-  "grid:bbt:0.1": { status: "approved" },
-  "grid:skinTemp:0.05": { status: "approved" },
-  "grid:skinTemp:0.1": { status: "approved" },
-  "grid:body-temperature:0.05": { status: "approved" },
-  "grid:body-temperature:0.1": { status: "approved" },
-  // blood pressure as recorded
-  "grid:http://loinc.org|85354-9": { status: "rejected" },
-  // numeric and ordinal scales unchanged
+  grid: { status: "rejected" },
   points: { status: "rejected" },
   bands: { status: "rejected" },
   flow: { status: "rejected" },
   parent: { status: "rejected" },
-  // extrapolated, awaiting confirmation: sleep duration follows times of day (5 minutes)
-  "grid:sleep:5": { status: "approved" },
-  // extrapolated, awaiting confirmation: other measurements and custom quantities as recorded (heart rate, respiratory rate,
-  // SpO2, weight, height, BMI, menstrual volume, step count, caffeine, ...); sleep to 15, 30, 60 minutes
-  grid: { status: "rejected" },
-  // extrapolated, awaiting confirmation: history dates as recorded
   history: { status: "rejected" },
 };
 const TEMP_PARTS = new Set(["bbt", "skinTemp"]);
-/** Body-temperature codes of the R4 vital-signs profile other than 8310-5 (the built-in BBT), as custom series. */
-const BODY_TEMPERATURE = new Set(["60834-9", "60835-6", "60836-4", "60838-0", "60955-2", "61009-7", "75539-7", "75987-8", "76010-8", "76011-6", "76278-1", "8309-7", "8328-7", "8329-5", "8330-3", "8331-1", "8332-9", "8333-7", "8334-5", "91371-5", "98657-0", "98663-8"].map((c) => `custom:http://loinc.org|${c}`));
+/** Body-temperature codes of the R4 vital-signs profile (including LOINC 8310-5, which is a custom vital sign distinct from BBT). */
+const BODY_TEMPERATURE = new Set(["8310-5", "60834-9", "60835-6", "60836-4", "60838-0", "60955-2", "61009-7", "75539-7", "75987-8", "76010-8", "76011-6", "76278-1", "8309-7", "8328-7", "8329-5", "8330-3", "8331-1", "8332-9", "8333-7", "8334-5", "91371-5", "98657-0", "98663-8"].map((c) => `custom:http://loinc.org|${c}`));
 /**
  * An option's keys, most specific first: kind:part:rung, kind:part, kind. The part names the series
  * (and component) the step touches; the rung is in the series' own unit (°C or °F for temperatures,
@@ -284,8 +267,11 @@ export function candidates(m: CycleYear, h: StepHints = {}, opts: { unapproved?:
     const pinned = (h.pin ?? []).some((p) => p === s.scope || (p === partOf(s.scope) && !(s.kind === "labels" && (s.scope === "other" || s.scope === "redundant"))) || (s.kind === "window" && p === "window") || (s.kind === "labels" && p === "labels") || (s.kind === "times" && (p === "times" || (s.scope === "all" && p !== "window" && p !== "labels"))));
     const forbidden = (h.forbid ?? []).some((f) => (typeof f === "number" ? f === lossClass : id === f || id.startsWith(f) || s.kind === f));
     if (pinned || forbidden || lossClass > (h.maxLossClass ?? 6)) return;
-    const loss = lossClass === 5 ? weight(s.scope, h) - (s.kind === "thin" ? 0.75 : s.kind === "negatives" ? 0.5 : s.component ? 0.25 : 0) : lossClass === 6 ? severity
-      : s.kind === "times" && s.scope === "all" ? severity * timedScopes(m).reduce((a, x) => a + weight(x, h), 0) : severity * weight(s.scope, h);
+    const baseW = s.kind === "omit" && s.scope === "source" && m.skinTemp && some(m.skinTemp.values)
+      ? Math.max(weight("source", h), weight("skinTemp", h) + 0.1)
+      : weight(s.scope, h);
+    const loss = lossClass === 5 ? baseW - (s.kind === "thin" ? 0.75 : s.kind === "negatives" ? 0.5 : s.component ? 0.25 : 0) : lossClass === 6 ? severity
+      : s.kind === "times" && s.scope === "all" ? severity * timedScopes(m).reduce((a, x) => a + weight(x, h), 0) : severity * baseW;
     out.push({ ...s, id, lossClass, loss, lost, effect: effectOf(s), approval });
   };
   // 1 time of day: dropped; or (unapproved) rounded to a coarser grid; per series, for answers and procedures ("events"), or card-wide ("all")
@@ -300,14 +286,15 @@ export function candidates(m: CycleYear, h: StepHints = {}, opts: { unapproved?:
   // 0 none: labels that only repeat their own code
   const redundant = Object.entries(m.labels ?? {}).filter(([k, l]) => redundantLabel(k, l));
   if (redundant.length) add({ kind: "labels", scope: "redundant" }, 0, 1, `${redundant.length} display text(s) that only repeat their code`);
-  // 1 presentation: labels
+  // 2 presentation (or 5 omission if any code is opaque or carries a rich free-text label)
+  const labelLossClass = (keys: ConceptKey[]): LossClass => keys.some((k) => m.labels?.[k] != null && isProtectedLabel(k, m.labels[k])) ? 5 : 2;
   for (const c of m.custom ?? []) {
     const ls = labelsOf(m, customConcepts(c));
-    if (ls.length) add({ kind: "labels", scope: `custom:${c.code}` }, 2, 1, `${ls.length} display text(s) of custom series ${c.code}; the codes stay`);
+    if (ls.length) add({ kind: "labels", scope: `custom:${c.code}` }, labelLossClass(ls), 1, `${ls.length} display text(s) of custom series ${c.code}; the codes stay`);
   }
   const inCustom = new Set((m.custom ?? []).flatMap(customConcepts));
   const other = Object.keys(m.labels ?? {}).filter((k) => !inCustom.has(k));
-  if (other.length) add({ kind: "labels", scope: "other" }, 2, 1, `${other.length} display text(s) of app codes outside custom series (symptoms, values, ...); the codes stay`);
+  if (other.length) add({ kind: "labels", scope: "other" }, labelLossClass(other), 1, `${other.length} display text(s) of app codes outside custom series (symptoms, values, ...); the codes stay`);
   if (vals(m.bleeding).includes("flow-none")) add({ kind: "flow-none", scope: "bleeding" }, 2, 1, `that an explicit "no bleeding" was entered on the flow scale's "none" option (it stays an explicit "no bleeding")`);
   // 3 precision (unapproved until the owner decides)
   for (const s of ["bbt", "skinTemp", "sleep", "volume"] as const) {
@@ -406,7 +393,7 @@ export function applyStep(model: CycleYear, s: Step, opts: { experimental?: bool
   switch (s.kind) {
     case "times": {
       const g = (t: string | null | undefined) => (t == null ? null : s.param === "drop" ? null : roundTime(t, Number(s.param)));
-      const f = (e: DayEntry): DayEntry => ({ value: e.value, time: g(e.time) });
+      const f = (e: DayEntry): DayEntry => ({ ...e, time: g(e.time) });
       for (const sr of seriesIn(m, s.scope)) sr.set(mapSeries(sr.get(), sr.isSet, f, sr.kind));
       if (s.scope === "all" || s.scope === "events") {
         // answers or procedures that become alike stay separate statements (repeats are never merged)
@@ -417,12 +404,17 @@ export function applyStep(model: CycleYear, s: Step, opts: { experimental?: bool
     }
     case "thin": {
       const sr = seriesIn(m, s.scope)[0];
-      const score = (v: any) => (Array.isArray(v) ? v.reduce((a: number, x: any) => a + (typeof x === "number" ? x : 0), 0) : Number(v));
       sr.set(sr.get()!.map((slot) => {
+        if (sr.kind === "temp") {
+          const es = tempDayEntries(slot as any);
+          if (es.length <= 1) return slot;
+          const keep = s.param === "first" ? es[0] : s.param === "last" ? es[es.length - 1] : es.reduce((a, e) => (e.value > a.value ? e : a));
+          return tempDaySlot([keep]);
+        }
         const es = dayEntries(slot, sr.isSet);
         if (es.length <= 1) return slot;
         if (sr.isSet) { const seen = new Set<string>(); return toSlot(es.filter((e) => { const k = entryKey(e.value, sr.kind === "med"); if (seen.has(k)) return false; seen.add(k); return true; }), true); }
-        const keep = s.param === "first" ? es[0] : s.param === "last" ? es[es.length - 1] : es.reduce((a, e) => (score(e.value) > score(a.value) ? e : a));
+        const keep = s.param === "first" ? es[0] : s.param === "last" ? es[es.length - 1] : es.reduce((a, e) => (Number(e.value) > Number(a.value) ? e : a));
         return toSlot([keep], false);
       }));
       removed.push(`thin:${s.scope}`);
@@ -520,7 +512,7 @@ export function applyStep(model: CycleYear, s: Step, opts: { experimental?: bool
       break;
     }
   }
-  if (removed.length) m.coverage = narrowCoverage(m, removed.filter((r) => !r.startsWith("thin:")));
+  if (removed.length) m.coverage = narrowCoverage(m, removed.map((r) => r.replace(/^thin:/, "")));
   return normalize(m);
 }
 
@@ -562,13 +554,30 @@ export function narrowCoverage(m: CycleYear, removed: string[]): Coverage[] {
 const entryKey = (v: any, _med?: boolean) => JSON.stringify(v);
 /** One day in the model's spelling: the plain form when it can say it, else entries (normalize sorts them). */
 const toSlot = (es: DayEntry[], set: boolean): any => modelDaySlot(es, set);
-type SeriesKind = "plain" | "bleeding" | "med" | "reading";
+type SeriesKind = "plain" | "bleeding" | "med" | "reading" | "temp";
 /**
  * Map every entry of a series. Entries that become alike stay separate entries: they are separate facts
  * (MODEL.md §8), and the model has no rule between the entries of a day.
  */
-export function mapSeries(slots: any[] | null | undefined, set: boolean, f: (e: DayEntry) => DayEntry | null, _kind: SeriesKind = "plain"): any[] | null | undefined {
+export function mapSeries(slots: any[] | null | undefined, set: boolean, f: (e: DayEntry) => DayEntry | null, kind: SeriesKind = "plain"): any[] | null | undefined {
   if (!slots) return slots;
+  if (kind === "temp") {
+    return slots.map((slot) => {
+      if (slot == null) return slot;
+      const out: TempEntry[] = [];
+      for (const e of tempDayEntries(slot)) {
+        const x = f(e as any) as any;
+        if (x && x.value != null) {
+          out.push({
+            value: x.value,
+            ...(x.time != null ? { time: x.time } : {}),
+            ...(e.excluded ? { excluded: true, ...(e.excludeReason ? { excludeReason: e.excludeReason } : {}) } : {}),
+          });
+        }
+      }
+      return tempDaySlot(out);
+    });
+  }
   return slots.map((slot) => {
     if (slot == null) return slot;
     const out: DayEntry[] = [];
@@ -582,18 +591,18 @@ function seriesIn(m: CycleYear, scope: string): { isSet: boolean; kind: SeriesKi
   for (const sr of perDaySeries(m)) {
     const sc = (PER_DAY_SERIES as readonly string[]).includes(sr.name) ? sr.name : `custom:${sr.name}`;
     if (scope !== "all" && scope !== sc) continue;
-    const kind: SeriesKind = sr.name === "bleeding" ? "bleeding" : sr.name === "medications" ? "med" : isReading(m, sr.name) ? "reading" : "plain";
+    const kind: SeriesKind = sr.name === "bleeding" ? "bleeding" : sr.name === "medications" ? "med" : sr.name === "bbt" || sr.name === "skinTemp" ? "temp" : isReading(m, sr.name) ? "reading" : "plain";
     if (sr.name === "bbt" || sr.name === "skinTemp") { const o: any = (m as any)[sr.name]; if (o) out.push({ isSet: false, kind, get: () => o.values, set: (v) => { o.values = v; } }); }
     else if ((PER_DAY_SERIES as readonly string[]).includes(sr.name)) out.push({ isSet: sr.set, kind, get: () => (m as any)[sr.name], set: (v) => { (m as any)[sr.name] = v; } });
     else { const c: any = m.custom!.find((x) => x.code === sr.name); out.push({ isSet: sr.set, kind, get: () => c.values, set: (v) => { c.values = v; } }); }
   }
   return out;
 }
-/** Whether a series holds numbers (or readings with numbers), for "keep the highest". */
+/** Whether a series holds single scalar numbers (never multi-component readings like BP), for "keep the highest". */
 function numeric(m: CycleYear, name: string): boolean {
   if (["pain", "sleep", "volume", "bbt", "skinTemp"].includes(name)) return true;
   const c: any = (m.custom ?? []).find((x) => x.code === name);
-  return !!c && (c.shape === "quantity" || (c.shape === "components" && c.components.some((k: any) => k.shape === "quantity")));
+  return !!c && c.shape === "quantity";
 }
 const isReading = (m: CycleYear, name: string) => (m.custom ?? []).some((c) => c.code === name && c.shape === "components");
 
@@ -625,9 +634,25 @@ export function roundTime(t: string, g: number): string {
   return `${pad(Math.floor(x / 60))}:${pad(x % 60)}${t.slice(-6)}`;
 }
 
-/** Labels that equal their own code, ignoring case, hyphens and underscores: representation only (class 0 if ever offered). */
+/** Whether an app code is human-readable (as opposed to an opaque ID like c_42, 0014, or a UUID). */
+export const isReadableCode = (code: string): boolean => {
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(code)) return false;
+  if (/^[a-z]{0,2}[-_]?[0-9]+$/i.test(code)) return false;
+  if (/^[0-9a-f]{12,}$/i.test(code)) return false;
+  const words = code.split(/[-_\s/]+/).filter((w) => /[a-z]{3,}/i.test(w));
+  return words.length > 0;
+};
+/** Whether stripping a label would drop clinical meaning (opaque code or rich free-text label). */
+export const isProtectedLabel = (k: ConceptKey, label: string): boolean => {
+  const { code } = parseConcept(k);
+  if (!isReadableCode(code)) return true;
+  if (redundantLabel(k, label)) return false;
+  const words = label.trim().split(/\s+/).filter(Boolean);
+  return label.trim().length > 24 || words.length >= 4;
+};
+/** Labels that equal their own code, ignoring case, hyphens and underscores: representation only (class 0). */
 export const redundantLabel = (k: ConceptKey, label: string) => {
   const { code, system } = parseConcept(k);
   const norm = (x: string) => x.toLowerCase().replace(/[-_\s]+/g, " ").trim();
-  return !WELL_KNOWN_SYSTEMS.includes(system) && !BUILTIN_CONCEPTS.has(k) && norm(code) === norm(label);
+  return !WELL_KNOWN_SYSTEMS.includes(system) && !BUILTIN_CONCEPTS.has(k) && isReadableCode(code) && norm(code) === norm(label);
 };

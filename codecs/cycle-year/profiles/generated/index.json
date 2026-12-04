@@ -295,7 +295,7 @@
    "url": "https://joshuamandel.com/shc2-poc/StructureDefinition/cycle-year-medication",
    "type": "MedicationStatement",
    "model": "medications",
-   "description": "One statement per medication entry: completed (taken) or not-taken, dated by its day and, when it has one, its time."
+   "description": "One statement per medication entry: completed (taken) or not-taken, dated by its day and, when it has one, its time, with an optional exact dose."
   },
   {
    "name": "cycle-year-procedure",
@@ -328,6 +328,12 @@
    "title": "Menstrual flow categories",
    "url": "https://joshuamandel.com/shc2-poc/ValueSet/cycle-year-flow",
    "concepts": 5
+  },
+  {
+   "name": "cycle-year-exclude-reasons",
+   "title": "Temperature exclusion reasons",
+   "url": "https://joshuamandel.com/shc2-poc/ValueSet/cycle-year-exclude-reasons",
+   "concepts": 8
   },
   {
    "name": "cycle-year-logging-completeness",

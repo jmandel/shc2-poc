@@ -173,7 +173,7 @@ function fertility(days: DayRec[], s: number, endExcl: number, next: number | nu
   // the third at least 0.2 °C (0.4 °F) above that; if the third falls short, a fourth reading above it suffices.
   const step = unit === "[degF]" ? 0.4 : 0.2;
   const readings: { i: number; v: number }[] = [];
-  for (let i = s; i < endExcl; i++) if (days[i].bbt != null) readings.push({ i, v: days[i].bbt! });
+  for (let i = s; i < endExcl; i++) if (days[i].bbt != null && !days[i].bbtExcluded) readings.push({ i, v: days[i].bbt! });
   for (let k = 6; k + 2 < readings.length; k++) {
     const r = readings[k];
     if (r.i - s < 5) continue; // not in the first days of the cycle
@@ -387,7 +387,7 @@ export function analyse(vm: ViewModel): Analysis {
     episodes, periods, spotting, cycles, cycleStats, periodStats, allWithdrawal, stretches, phase, present, statements: [], tracking, notTracked,
     noBleedingExpected, surgicalMenopause, age, endPause,
     figo: { findings: [], irregular: false, pcos: null, pcosNote: null, applicable: false, why: null },
-    volume: volumeRows(vm, periods), answers: [], tempRises: { bbt: risesAcross(days.map((d) => d.bbt), vm.bbtUnit === "[degF]" ? 0.4 : 0.2), skin: risesAcross(days.map((d) => d.skinTemp), vm.skinTemp?.unit === "[degF]" ? 0.4 : 0.2) },
+    volume: volumeRows(vm, periods), answers: [], tempRises: { bbt: risesAcross(days.map((d) => (d.bbtExcluded ? null : d.bbt)), vm.bbtUnit === "[degF]" ? 0.4 : 0.2), skin: risesAcross(days.map((d) => (d.skinTempExcluded ? null : d.skinTemp)), vm.skinTemp?.unit === "[degF]" ? 0.4 : 0.2) },
   };
   a.figo = pattern(vm, a);
   a.answers = checkAnswers(vm, a);

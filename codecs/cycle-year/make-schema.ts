@@ -17,7 +17,7 @@
  */
 import {
   BLEEDING, BUILTIN_CONCEPTS, BUILTIN_CONDITIONS, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, CONDITION_STATUS, COVERAGE_SERIES, COVERAGE_STATUS,
-  ENERGY, INTERVAL_CODE, INTERVAL_KIND, LIMITS, MAX_DAYS, MAX_FACTS, MAX_START, MED_STATUS, MIN_START, MOOD, MUCUS, OBS, OVULATION_TEST,
+  ENERGY, EXCLUDE_REASON, INTERVAL_CODE, INTERVAL_KIND, LIMITS, MAX_DAYS, MAX_FACTS, MAX_START, MED_STATUS, MIN_START, MOOD, MUCUS, OBS, OVULATION_TEST,
   PILL_LOG, PROCEDURE, PROCEDURE_CODE, QUESTIONS, QUESTION_NAMES, R4_VITAL_SIGN_CODES, RESERVED_SERIES_CODES, SEX, SKIN_TEMP_KIND,
   SKIN_TEMP_RANGE, BBT_RANGE, SLEEP_MAX_MIN, SOURCE_NAME_MAX, SOURCE_VERSION_MAX, SYS, TEST_RESULT, VOLUME_MAX_ML, WELL_KNOWN_SYSTEMS,
   answerKey, answerNames, conceptKey, isCodedQuestion, normalize, type CycleYear,
@@ -167,10 +167,10 @@ export const CROSS_FIELD_RULES: { id: string; rule: string }[] = [
   { id: "snomed-check-digit", rule: "A SNOMED CT id, bare or as `http://snomed.info/sct|<id>`, passes the Verhoeff check digit and is a concept id (partition 00 or 10), not a description or relationship id." },
   { id: "no-unpaired-surrogates", rule: "Codes, labels and names contain no unpaired UTF-16 surrogate (possible only through a `\\ud800`-style escape in JSON text)." },
   { id: "unique-custom-code", rule: "Each custom series has a different code." },
-  { id: "quantity-magnitude", rule: `A custom quantity (or a quantity component) is below ${LIMITS.quantityLimit.toLocaleString("en-US")} in magnitude as a decimal: |v| < ${LIMITS.quantityLimit.toLocaleString("en-US")} × 10^scale.` },
-  { id: "entries", rule: "A reading with components written as an entry records at least one component (identical entries, and entries that disagree, are all valid: each is its own fact)." },
+  { id: "quantity-magnitude", rule: `A custom quantity, quantity component, or medication dose is below ${LIMITS.quantityLimit.toLocaleString("en-US")} in magnitude as a decimal: |v| < ${LIMITS.quantityLimit.toLocaleString("en-US")} × 10^scale (and medication doses are strictly positive).` },
+  { id: "entries", rule: "A reading with components written as an entry records at least one component; a temperature entry's `excludeReason` is allowed only when `excluded` is true (identical entries, and entries that disagree, are all valid: each is its own fact)." },
   { id: "component-reading", rule: "A components series has at least one component, its components have different codes, and each day's reading has exactly one entry per component, of that component's shape (null: not recorded). A component code has one shape, and as a quantity one unit, on the whole card." },
-  { id: "vital-sign-profile", rule: "A custom series whose code has its own R4 vital-signs profile has that profile's shape: 8867-4 and 9279-1 in /min, 2708-6 in %, 8302-2 and 9843-4 in cm or [in_i], 29463-7 in kg, g or [lb_av], 39156-5 in kg/m2 (quantity series), and 85354-9 a components series whose 8480-6 and 8462-4 components are quantities in mm[Hg]; in any R4 vital-sign series a quantity component's unit is one of %, cm, [in_i], kg, g, [lb_av], Cel, [degF], mm[Hg], /min, kg/m2, m2." },
+  { id: "vital-sign-profile", rule: "A custom series whose code has its own R4 vital-signs profile has that profile's shape: 8310-5 in Cel or [degF], 8867-4 and 9279-1 in /min, 2708-6 in %, 8302-2 and 9843-4 in cm or [in_i], 29463-7 in kg, g or [lb_av], 39156-5 in kg/m2 (quantity series), and 85354-9 a components series whose 8480-6 and 8462-4 components are quantities in mm[Hg]; in any R4 vital-sign series a quantity component's unit is one of %, cm, [in_i], kg, g, [lb_av], Cel, [degF], mm[Hg], /min, kg/m2, m2." },
   { id: "no-overlap-coverage", rule: "Coverage statements for the same series do not overlap; a series name and its built-in Observation code name the same series, except that a skin-temperature code names `skinTemp` only when it is the code the card's readings use (the absolute code when `skinTemp` is absolute with a reading, otherwise the deviation code) and the other code is a separate series." },
   { id: "fact-limit", rule: `The model has at most ${MAX_FACTS.toLocaleString("en-US")} facts in all (a bound on encoder and decoder work, far above real use).` },
   { id: "number-spelling", rule: "In JSON text every number is a plain integer `-?(0|[1-9][0-9]*)`: never `2.0`, `1e3` or `-0`, which JSON Schema treats as integers but `validateJson` rejects." },
@@ -227,6 +227,7 @@ export function buildSchema(typesSrc?: string): S {
   defs.Energy = enumDef("Energy", ENERGY);
   defs.PillLog = enumDef("PillLog", PILL_LOG);
   defs.MedStatus = enumDef("MedStatus", MED_STATUS);
+  defs.ExcludeReason = enumDef("ExcludeReason", EXCLUDE_REASON);
   defs.TemperatureUnit = enumDef("TemperatureUnit", Object.keys(BBT_RANGE));
   if (JSON.stringify(Object.keys(SKIN_TEMP_RANGE.deviation)) !== JSON.stringify(Object.keys(BBT_RANGE))) fail("skin temperature and BBT units differ");
   defs.SkinTempKind = enumDef("SkinTempKind", SKIN_TEMP_KIND);
@@ -281,16 +282,32 @@ export function buildSchema(typesSrc?: string): S {
     series: { anyOf: [ref("CoverageSeries"), ref("ConceptKey")] }, start: ref("DayIndex"), end: ref("DayIndex"), status: ref("CoverageStatus"),
   }, defs);
   const units = Object.keys(BBT_RANGE) as (keyof typeof BBT_RANGE)[];
+  defs.TempEntry = obj("TempEntry", {
+    value: { type: "integer" },
+    time: ref("TimeOfDay"),
+    excluded: { type: "boolean" },
+    excludeReason: { anyOf: [ref("ExcludeReason"), ref("ConceptKey")] },
+  }, defs);
+  const tempEntries = (item: S): S => ({
+    type: "array", description: "The day's temperature entries (see TempEntry).",
+    items: { allOf: [ref("TempEntry"), { properties: { value: item } }] },
+  });
+  const perDayTemp = (item: S): S => ({ type: "array", maxItems: MAX_DAYS, items: { anyOf: [item, NULL_DAY, tempEntries(item)] } });
   defs.Bbt = obj("Bbt", {
     unit: ref("TemperatureUnit"),
-    values: perDay({ type: "integer" }),
+    values: perDayTemp({ type: "integer" }),
   }, defs, {
-    oneOf: units.map((u) => ({ title: `readings in ${u}`, properties: { unit: { const: u }, values: { items: { anyOf: [int(...BBT_RANGE[u]), { type: "null" }, entries(int(...BBT_RANGE[u]))] } } } })),
+    oneOf: units.map((u) => ({ title: `readings in ${u}`, properties: { unit: { const: u }, values: { items: { anyOf: [int(...BBT_RANGE[u]), { type: "null" }, tempEntries(int(...BBT_RANGE[u]))] } } } })),
   });
-  defs.SkinTemp = obj("SkinTemp", { kind: ref("SkinTempKind"), unit: ref("TemperatureUnit"), values: perDay({ type: "integer" }) }, defs, {
-    oneOf: SKIN_TEMP_KIND.flatMap((k) => units.map((u) => ({ title: `${k} in ${u}`, properties: { kind: { const: k }, unit: { const: u }, values: { items: { anyOf: [int(...SKIN_TEMP_RANGE[k][u]), { type: "null" }, entries(int(...SKIN_TEMP_RANGE[k][u]))] } } } }))),
+  defs.SkinTemp = obj("SkinTemp", { kind: ref("SkinTempKind"), unit: ref("TemperatureUnit"), values: perDayTemp({ type: "integer" }) }, defs, {
+    oneOf: SKIN_TEMP_KIND.flatMap((k) => units.map((u) => ({ title: `${k} in ${u}`, properties: { kind: { const: k }, unit: { const: u }, values: { items: { anyOf: [int(...SKIN_TEMP_RANGE[k][u]), { type: "null" }, tempEntries(int(...SKIN_TEMP_RANGE[k][u]))] } } } }))),
   });
-  defs.MedEntry = obj("MedEntry", { code: { anyOf: [ref("BuiltinMedication"), ref("ConceptKey")] }, status: ref("MedStatus") }, defs);
+  defs.MedDose = obj("MedDose", {
+    value: int(1, LIMITS.quantityMaxAbs),
+    scale: int(0, LIMITS.quantityMaxScale),
+    unit: { type: "string", minLength: 1, maxLength: LIMITS.unitMaxChars, pattern: "^[\\x21-\\x7e]+$" },
+  }, defs);
+  defs.MedEntry = obj("MedEntry", { code: { anyOf: [ref("BuiltinMedication"), ref("ConceptKey")] }, status: ref("MedStatus"), dose: ref("MedDose") }, defs);
   defs.BuiltinInterval = obj("BuiltinInterval", { kind: ref("IntervalKind"), start: ref("DayIndex"), end: ref("DayIndex") }, defs);
   defs.CodedInterval = obj("CodedInterval", {
     code: { allOf: [ref("ConceptKey"), { not: ref("IntervalReservedCode") }, { not: ref("R4VitalSignCode") }] }, value: ref("ConceptKey"), start: ref("DayIndex"), end: ref("DayIndex"),

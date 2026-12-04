@@ -21,7 +21,7 @@
  * ever taken for a recorded fact.
  */
 import {
-  COMPONENT_LOGGED_SERIES, CONDITION_LABELS, COVERAGE_SERIES_OF, COVERAGE_STATUS_OF, ENERGY_OF, FLOW_LEVEL, INTERVAL_GROUP_OF_CODE, INTERVAL_OF,
+  COMPONENT_EXCLUSION_REASON, COMPONENT_LOGGED_SERIES, COMPONENT_READING_EXCLUDED, CONDITION_LABELS, COVERAGE_SERIES_OF, COVERAGE_STATUS_OF, ENERGY_OF, FLOW_LEVEL, INTERVAL_GROUP_OF_CODE, INTERVAL_OF,
   MOOD_OF, MUCUS_OF, OBS, OVTEST_OF, PROCEDURE_OF, QUESTION_OF, SEX_OF, TEST_OF,
   key, labelOf, systemName, unknownLabel, unitLabel, VITAL_SIGN_CODES, BP_SYSTOLIC, BP_DIASTOLIC,
   type CoverageStatus, type IntervalGroup, type Mucus, type OvTest, type Sex, type TestResult,
@@ -29,7 +29,7 @@ import {
 import { addDays, dayDiff } from "./dates.ts";
 import { assertFromCodec } from "./contract.ts";
 
-export interface MedFact { key: string; label: string; known: boolean; taken: boolean }
+export interface MedFact { key: string; label: string; known: boolean; taken: boolean; dose?: string }
 /**
  * A time of day as the record wrote it: local time ("07:10", or "07:10:42" when it has seconds) and
  * the UTC offset in force ("-05:00"). Never converted to the reader's zone.
@@ -57,6 +57,10 @@ export interface Entry {
   num?: number;
   /** The value as read: bleeding {bleeding, flow}, a level name for coded series, a boolean for the pill log. */
   value?: unknown;
+  /** True when a BBT or skinTemp reading was marked disturbed/excluded. */
+  excluded?: boolean;
+  /** Human-readable exclusion reason, when recorded on an excluded temperature reading. */
+  excludeReason?: string;
 }
 export interface DayRec {
   date: string;
@@ -76,10 +80,14 @@ export interface DayRec {
   /** symptom keys (system|code); labels in ViewModel.labels */
   symptoms: string[];
   bbt: number | null;
+  /** true when the day's representative BBT reading was marked disturbed/excluded */
+  bbtExcluded: boolean;
   /** measured menstrual fluid, mL */
   volume: number | null;
   /** wearable nightly skin temperature (deviation or absolute; see ViewModel.skinTemp) */
   skinTemp: number | null;
+  /** true when the day's representative skin temperature reading was marked disturbed/excluded */
+  skinTempExcluded: boolean;
   /** no bleeding entry at all, but inside a range where the person states the bleeding log is complete */
   bleedInferred: boolean;
   /** the day's bleeding entries disagree: some say bleeding, some say no bleeding (each is kept; the day counts as a bleeding day) */
@@ -192,7 +200,7 @@ const hasValue = (r: any) => Object.keys(r).some((k) => k.startsWith("value"));
 
 function emptyDay(date: string): DayRec {
   return {
-    date, bleeding: null, flow: null, pain: null, symptoms: [], bbt: null, volume: null, skinTemp: null, bleedInferred: false, bleedDisagree: false, mucus: null, ovTest: null, pdgTest: null,
+    date, bleeding: null, flow: null, pain: null, symptoms: [], bbt: null, bbtExcluded: false, volume: null, skinTemp: null, skinTempExcluded: false, bleedInferred: false, bleedDisagree: false, mucus: null, ovTest: null, pdgTest: null,
     pregTest: null, sex: null, mood: null, energy: null, sleep: null, pill: null, meds: [], other: [], vitals: {}, entries: {}, n: 0,
   };
 }
@@ -244,9 +252,15 @@ function summarise(d: DayRec, bbtUnit: string | null): void {
   if (E.volume?.length) d.volume = E.volume.reduce((a, e) => a + e.num!, 0);
   if (E.bbt?.length) {
     for (const e of E.bbt) if (bbtUnit && e._unit && e._unit !== bbtUnit) e.num = Math.round((e._unit === "[degF]" ? (e.num! - 32) * 5 / 9 : e.num! * 9 / 5 + 32) * 100) / 100;
-    d.bbt = one("bbt")!.num!;
+    const pick = E.bbt.find((e) => !e.excluded) ?? one("bbt")!;
+    d.bbt = pick.num!;
+    d.bbtExcluded = !!pick.excluded;
   }
-  if (E.skinTemp?.length) d.skinTemp = one("skinTemp")!.num!;
+  if (E.skinTemp?.length) {
+    const pick = E.skinTemp.find((e) => !e.excluded) ?? one("skinTemp")!;
+    d.skinTemp = pick.num!;
+    d.skinTempExcluded = !!pick.excluded;
+  }
   for (const id of CODED_IDS) if (E[id]?.length) { for (const e of E[id]) e.value = e._v; (d as any)[id] = last(id)!.value; }
   if (E.sleep?.length) d.sleep = last("sleep")!.num!;
   if (E.pill?.length) { for (const e of E.pill) e.value = e._v; d.pill = E.pill.some((e) => e.value === true) ? true : false; }
@@ -336,7 +350,13 @@ export function transformBundle(bundle: any): ViewModel {
       const ml = ccLabel(r.medicationCodeableConcept);
       if (!date) { other(null, `Medication without a date: ${ml.label}`); continue; }
       const mf = medFact(r.medicationCodeableConcept, r.status === "completed");
-      entry(date, "meds", { time: stampOf(r.effectiveDateTime), text: `${mf.label}${mf.taken ? "" : ", not taken"}` }).meds.push(mf);
+      const dq = r.dosage?.[0]?.doseAndRate?.[0]?.doseQuantity;
+      if (dq && typeof dq.value === "number") {
+        const u = unitLabel(dq.code ?? dq.unit ?? "");
+        mf.dose = `${dq.value}${u ? ` ${u}` : ""}`;
+      }
+      const medText = `${mf.label}${mf.dose ? ` ${mf.dose}` : ""}${mf.taken ? "" : ", not taken"}`;
+      entry(date, "meds", { time: stampOf(r.effectiveDateTime), text: medText }).meds.push(mf);
       continue;
     }
     if (rt !== "Observation") { other(null, `${rt ?? "Resource"} (a resource type this viewer does not show)`); continue; }
@@ -422,12 +442,20 @@ export function transformBundle(bundle: any): ViewModel {
       if (!d.symptoms.includes(sk)) d.symptoms.push(sk);
       continue;
     }
+    const tempExcl = (obs: any): { excluded?: boolean; excludeReason?: string } => {
+      const comps: any[] = Array.isArray(obs.component) ? obs.component : [];
+      const ex = comps.some((c) => ccLabel(c?.code).key === COMPONENT_READING_EXCLUDED && c?.valueBoolean === true);
+      if (!ex) return {};
+      const rc = comps.find((c) => ccLabel(c?.code).key === COMPONENT_EXCLUSION_REASON && c?.valueCodeableConcept);
+      const reason = rc ? ccLabel(rc.valueCodeableConcept).label : undefined;
+      return { excluded: true, ...(reason ? { excludeReason: reason } : {}) };
+    };
     if (ck === OBS.bbt) {
       const v = numberOf(r);
       const unit = r.valueQuantity?.code ?? r.valueQuantity?.unit ?? null;
-      if (v == null || (unit !== "Cel" && unit !== "[degF]")) { other(date, `Body temperature: ${valueText(r)}`); continue; }
+      if (v == null || (unit !== "Cel" && unit !== "[degF]")) { other(date, `Basal body temperature: ${valueText(r)}`); continue; }
       units.set(unit, (units.get(unit) ?? 0) + 1);
-      entry(date, "bbt", { time: stamp, text: "", num: v, _unit: unit });
+      entry(date, "bbt", { time: stamp, text: "", num: v, _unit: unit, ...tempExcl(r) });
       continue;
     }
     if (ck === OBS.volume) {
@@ -444,7 +472,7 @@ export function transformBundle(bundle: any): ViewModel {
       if (v == null || (unit !== "Cel" && unit !== "[degF]")) { other(date, `Skin temperature: ${valueText(r)}`); continue; }
       if (skinTemp && (skinTemp.kind !== kind || skinTemp.unit !== unit)) { other(date, `Skin temperature (${kind}, ${unit}): ${valueText(r)}`); continue; }
       skinTemp ??= { kind, unit };
-      entry(date, "skinTemp", { time: stamp, text: "", num: v });
+      entry(date, "skinTemp", { time: stamp, text: "", num: v, ...tempExcl(r) });
       continue;
     }
     if (CODED[ck]) {

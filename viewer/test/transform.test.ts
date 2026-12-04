@@ -36,9 +36,35 @@ const window = (start: string, end: string) => ({ resourceType: "Observation", s
 const bundle = (...resources: any[]) => ({ resourceType: "Bundle", type: "collection", entry: [{ resourceType: "Patient", id: "0" }, ...resources].map((resource, i) => ({ fullUrl: `resource:${i}`, resource })) });
 
 describe("sample Bundles", () => {
-  test("all sixteen samples are present", () => {
+  test("all eighteen samples are present", () => {
     expect(SAMPLES.map((s) => s.name)).toEqual(["power-tracker", "copper-iud", "pcos", "minimal", "perimenopause", "combined-pill", "near-empty", "own-vocabulary", "wellness-diary",
-      "calendar-only", "smart-cup-hmb", "wearable", "post-ablation", "vitals-follow-up", "timestamped", "bp-twice-daily"]);
+      "calendar-only", "smart-cup-hmb", "wearable", "post-ablation", "vitals-follow-up", "timestamped", "bp-twice-daily", "med-doses", "bbt-exclusions-and-fever"]);
+  });
+
+  test("v2 clinical semantics: medication doses, temperature exclusions, and LOINC 8310-5 separation", () => {
+    const { vm: vmMed, a: aMed } = view(sample("med-doses"));
+    expect(vmMed.otherEntries).toEqual([]);
+    const doseDay = vmMed.days.find((d) => d.meds.some((m) => m.dose != null))!;
+    expect(doseDay).toBeDefined();
+    expect(doseDay.meds.some((m) => /\d+\s*mg/.test(m.dose ?? ""))).toBe(true);
+    const exclSkin = vmMed.days.find((d) => d.skinTempExcluded)!;
+    expect(exclSkin).toBeDefined();
+    expect(exclSkin.entries.skinTemp?.[0]?.excludeReason).toBeDefined();
+    expect(aMed.present.meds).toBeGreaterThan(0);
+
+    const { vm: vmBbt, a: aBbt } = view(sample("bbt-exclusions-and-fever"));
+    expect(vmBbt.otherEntries).toEqual([]);
+    // LOINC 8310-5 is a Body temperature vital sign, never conflated with BBT
+    const feverSeries = vmBbt.otherSeries.find((s) => s.key === "http://loinc.org|8310-5")!;
+    expect(feverSeries).toBeDefined();
+    expect(feverSeries.vital).toBe(true);
+    expect(feverSeries.label).toBe("Body temperature");
+    // Excluded BBT readings are flagged and carry their reason (built-in or labelled escape)
+    const exclBbtDays = vmBbt.days.filter((d) => d.bbtExcluded);
+    expect(exclBbtDays.length).toBeGreaterThanOrEqual(8);
+    expect(exclBbtDays.some((d) => d.entries.bbt?.[0]?.excludeReason === "Fever")).toBe(true);
+    expect(exclBbtDays.some((d) => d.entries.bbt?.[0]?.excludeReason === "Electric blanket left on")).toBe(true);
+    expect(aBbt.present.bbt).toBeGreaterThan(200);
   });
 
   // Drift check between this viewer's code table and the cycle-year mapping: built-in-only samples

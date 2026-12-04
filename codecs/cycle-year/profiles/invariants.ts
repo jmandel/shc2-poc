@@ -13,7 +13,7 @@
  * them as residual rules.
  */
 import {
-  BBT_RANGE, BUILTIN_CONCEPTS, LIMITS, MAX_DAYS, MAX_FACTS, MAX_START, MIN_START, OBS, QUESTIONS, QUESTION_NAMES, R4_VITAL_SIGN_CODES,
+  BBT_RANGE, BUILTIN_CONCEPTS, EXCLUDED_COMP, EXCLUDE_REASON_COMP, LIMITS, MAX_DAYS, MAX_FACTS, MAX_START, MIN_START, OBS, QUESTIONS, QUESTION_NAMES, R4_VITAL_SIGN_CODES,
   RESERVED_SERIES_CODES, SKIN_TEMP_RANGE, SYS, UCUM_VITALS_COMMON, VITAL_SIGNS, VITAL_SIGN_PROFILES, WELL_KNOWN_SYSTEMS,
   addDays, conceptKey, dayDiff, isDate, parseConcept,
 } from "../model.ts";
@@ -95,9 +95,14 @@ const decimalsRe = (n: number) => `^-?[0-9]+(\\.[0-9]{0,${n}}0*)?$`;
 const num = (x: number) => (x < 0 ? `(0 - ${-x})` : String(x));
 const decimalsOk = (v: unknown, n: number) => typeof v === "number" && Number.isFinite(v) && Math.abs(v * 10 ** n - Math.round(v * 10 ** n)) < 1e-6;
 
-/** Displays fixed by position (the displays OBS fixes on Observation.code, the vital-signs category, the SUBSETTED tag): never labels. */
-export const FIXED_DISPLAY = new Set([...Object.values(OBS).filter((c: Json) => c.display).map((c: Json) => `${c.system}|${c.code}|${c.display}`),
-  `${VITAL_SIGNS.system}|${VITAL_SIGNS.code}|${VITAL_SIGNS.display}`, `${SUBSETTED.system}|${SUBSETTED.code}|${SUBSETTED.display}`]);
+/** Displays fixed by position (the displays OBS fixes on Observation.code, the vital-signs category, temperature exclusion components, the SUBSETTED tag): never labels. */
+export const FIXED_DISPLAY = new Set([
+  ...Object.values(OBS).filter((c: Json) => c.display).map((c: Json) => `${c.system}|${c.code}|${c.display}`),
+  `${EXCLUDED_COMP.system}|${EXCLUDED_COMP.code}|${EXCLUDED_COMP.display}`,
+  `${EXCLUDE_REASON_COMP.system}|${EXCLUDE_REASON_COMP.code}|${EXCLUDE_REASON_COMP.display}`,
+  `${VITAL_SIGNS.system}|${VITAL_SIGNS.code}|${VITAL_SIGNS.display}`,
+  `${SUBSETTED.system}|${SUBSETTED.code}|${SUBSETTED.display}`,
+]);
 
 export const WK = WELL_KNOWN_SYSTEMS;
 
@@ -255,6 +260,25 @@ export const RESOURCE_INVARIANTS: Invariant[] = [
     check: ({ res }) => distinct((res.component ?? []).map((c: Json) => ccKey(c.code) ?? "?")),
   },
   {
+    key: "cy-temp-exclude",
+    human: "A temperature reading's optional components carry only reading-excluded (valueBoolean = true) and, when excluded, reading-exclusion-reason (valueCodeableConcept).",
+    expression: `component.all((${codeIs(EXCLUDED_COMP)} and value.ofType(boolean) = true) or (${codeIs(EXCLUDE_REASON_COMP)} and value.ofType(CodeableConcept).exists())) and (component.where(${codeIs(EXCLUDE_REASON_COMP)}).exists() implies component.where(${codeIs(EXCLUDED_COMP)}).exists())`,
+    check: ({ res }) => {
+      const cs: Json[] = res.component ?? [];
+      const hasEx = cs.some((c) => ccKey(c.code) === k(EXCLUDED_COMP));
+      const hasReason = cs.some((c) => ccKey(c.code) === k(EXCLUDE_REASON_COMP));
+      if (hasReason && !hasEx) return false;
+      return cs.every((c) => (ccKey(c.code) === k(EXCLUDED_COMP) && c.valueBoolean === true)
+        || (ccKey(c.code) === k(EXCLUDE_REASON_COMP) && c.valueCodeableConcept != null));
+    },
+  },
+  {
+    key: "cy-med-dose",
+    human: `A medication dose is strictly positive with at most ${LIMITS.quantityMaxScale} decimals and below ${LIMITS.quantityLimit.toLocaleString("en-US")}.`,
+    expression: `dosage.doseAndRate.dose.ofType(Quantity).value.all(toString().matches(${lit(decimalsRe(LIMITS.quantityMaxScale))}) and $this > 0 and $this < ${LIMITS.quantityLimit})`,
+    check: ({ res }) => quantities(res).every((q) => decimalsOk(q.value, LIMITS.quantityMaxScale) && q.value > 0 && q.value < LIMITS.quantityLimit),
+  },
+  {
     key: "cy-window",
     human: `The window starts between ${MIN_START} and ${MAX_START}, and spans 1 to ${MAX_DAYS} days.`,
     expression: `effective.start.toString() >= ${lit(MIN_START)} and effective.start.toString() <= ${lit(MAX_START)} and effective.start <= effective.end and (effective.start + ${MAX_DAYS - 1} days) >= effective.end`,
@@ -269,7 +293,7 @@ export const RESOURCE_INVARIANTS: Invariant[] = [
 
 function quantities(v: Json, out: Json[] = []): Json[] {
   if (Array.isArray(v)) v.forEach((x) => quantities(x, out));
-  else if (v && typeof v === "object") for (const [key, x] of Object.entries(v)) { if (key === "valueQuantity" && x) out.push(x); quantities(x, out); }
+  else if (v && typeof v === "object") for (const [key, x] of Object.entries(v)) { if ((key === "valueQuantity" || key === "doseQuantity") && x) out.push(x); quantities(x, out); }
   return out;
 }
 function rangeByUnit(r: Record<string, [number, number]>): string {
@@ -322,11 +346,12 @@ const FLOW_LEVEL_FP = `${codeIs(OBS.flow)} and value.coding.code != 'flow-none'`
 const countAt = (where: string) => `%resource.entry.resource.ofType(Observation).where(${where} and effective.toString() = %t).count()`;
 const COV_KEY = "component.value.coding.select(system & '|' & code)";
 const INTERVALS_FP = `entry.resource.ofType(Observation).where(effective.ofType(Period).exists() and ${codeIs(OBS.window)}.not() and ${codeIs(OBS.coverage)}.not())`;
-/** Readings with components (custom series): every Observation with components except coverage statements. */
-const READINGS_FP = `entry.resource.ofType(Observation).where(component.exists() and ${codeIs(OBS.coverage)}.not())`;
+/** Readings with components (custom series): every Observation with components except built-in coverage and temperature observations. */
+const isBuiltinComp = (r: Json) => is(r, OBS.coverage) || is(r, OBS.bbt) || is(r, OBS.skinTempDeviation) || is(r, OBS.skinTempAbsolute);
+const READINGS_FP = `entry.resource.ofType(Observation).where(component.exists() and ${codeIs(OBS.coverage)}.not() and ${codeIs(OBS.bbt)}.not() and ${codeIs(OBS.skinTempDeviation)}.not() and ${codeIs(OBS.skinTempAbsolute)}.not())`;
 /** The model's fact count (countFacts in model.ts) from a Bundle. */
 const factCount = (b: Json) => resources(b).reduce((n, r) => {
-  if (r.resourceType === "Observation") return is(r, OBS.window) ? n : n + (r.component && !is(r, OBS.coverage) ? r.component.length : 1);
+  if (r.resourceType === "Observation") return is(r, OBS.window) ? n : n + (r.component && !isBuiltinComp(r) ? r.component.length : 1);
   return ["MedicationStatement", "Procedure", "Condition"].includes(r.resourceType) ? n + 1 : n;
 }, 0);
 
@@ -437,7 +462,7 @@ export const BUNDLE_INVARIANTS: Invariant[] = [
     human: "A component code has one shape (boolean, coded or quantity) and, as a quantity, one unit on the whole card.",
     expression: `${READINGS_FP}.component.select(${keyOf("code")}).distinct().count() = ${READINGS_FP}.component.select(${keyOf("code")} & '#' & ${SHAPE_FP}).distinct().count()`,
     check: ({ res }) => {
-      const cs = obsOf(res).filter((r) => r.component && !is(r, OBS.coverage)).flatMap((r) => r.component);
+      const cs = obsOf(res).filter((r) => r.component && !isBuiltinComp(r)).flatMap((r) => r.component);
       return new Set(cs.map((c: Json) => ccKey(c.code))).size === new Set(cs.map((c: Json) => `${ccKey(c.code)}#${shapeTag(c)}`)).size;
     },
   },

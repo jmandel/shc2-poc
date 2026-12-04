@@ -456,8 +456,9 @@ function fertilitySection(vm: ViewModel, a: Analysis, charts: Chart[]): string {
   // fertility signs outside any cycle (before the first period)
   const pre = vm.days.filter((d, i) => (d.bbt != null || d.mucus || d.ovTest) && (!a.cycles.length || i < a.cycles[0].s)).length;
   const preNote = pre ? `<p class="note">${plural(pre, "day")} with fertility signs before the first recorded period ${a.cycles.length ? "are not charted here; they appear in the day view" : ""}.</p>` : "";
+  const hasExcl = vm.days.some((d) => d.bbtExcluded || d.skinTempExcluded || (d.entries.bbt ?? []).some((e) => e.excluded) || (d.entries.skinTemp ?? []).some((e) => e.excluded));
   return `<section id="fertility"><h2>Fertility signs</h2>
-<p class="note">One chart per cycle: ${a.present.bbt ? `basal temperature (${unitLabel})` : ""}${a.present.bbt && a.present.skinTemp ? " and, in its own panel, " : ""}${a.present.skinTemp ? `the wearable's nightly skin temperature${vm.skinTemp?.kind === "deviation" ? " (difference from its own baseline, square marks)" : ""}` : ""} with ovulation tests, cervical mucus, flow and intercourse aligned by cycle day.${a.present.bbt ? ` The rise day, coverline and high phase are computed here from basal temperature (three readings above the previous six, the third at least ${vm.bbtUnit === "[degF]" ? "0.4 °F" : "0.2 °C"} higher).` : ""}${vm.days.some((d) => (d.entries.bbt?.length ?? 0) > 1 || (d.entries.skinTemp?.length ?? 0) > 1) ? " On a day with more than one temperature reading, the line and the rise use one reading (the one without a time, else the earliest); the day's other readings are hollow marks." : ""} ${a.present.mucus ? `"Peak mucus" is the last day of the most fertile type seen in that cycle.` : ""}${reducedLine(vm)}</p>
+<p class="note">One chart per cycle: ${a.present.bbt ? `basal temperature (${unitLabel})` : ""}${a.present.bbt && a.present.skinTemp ? " and, in its own panel, " : ""}${a.present.skinTemp ? `the wearable's nightly skin temperature${vm.skinTemp?.kind === "deviation" ? " (difference from its own baseline, square marks)" : ""}` : ""} with ovulation tests, cervical mucus, flow and intercourse aligned by cycle day.${a.present.bbt ? ` The rise day, coverline and high phase are computed here from basal temperature (three readings above the previous six, the third at least ${vm.bbtUnit === "[degF]" ? "0.4 °F" : "0.2 °C"} higher).` : ""}${hasExcl ? " Readings marked disturbed/excluded are drawn as hollow crossed marks and left out of the line and rise calculation." : ""}${vm.days.some((d) => (d.entries.bbt?.length ?? 0) > 1 || (d.entries.skinTemp?.length ?? 0) > 1) ? " On a day with more than one temperature reading, the line and the rise use one reading (the one without a time, else the earliest); the day's other readings are hollow marks." : ""} ${a.present.mucus ? `"Peak mucus" is the last day of the most fertile type seen in that cycle.` : ""}${reducedLine(vm)}</p>
 ${items.join("")}
 ${preNote}
 ${fertilityLegend(vm, a)}
@@ -527,10 +528,19 @@ function fertilitySvg(vm: ViewModel, c: Cycle, w: number, rootPx: number, wholeW
       out.push(`<text x="${xx + 3}" y="${y + fs}" font-size="${fs * 0.9}" fill="${INK}">rise</text>`);
     }
     let path = "", prev = -2;
-    vals.forEach((v, k) => { if (v == null) return; path += `${k === prev + 1 ? "L" : "M"}${X(k).toFixed(1)},${Y(v).toFixed(1)}`; prev = k; });
+    vals.forEach((v, k) => { if (v == null || opts.excl?.[k]) return; path += `${k === prev + 1 ? "L" : "M"}${X(k).toFixed(1)},${Y(v).toFixed(1)}`; prev = k; });
     out.push(`<path d="${path}" fill="none" stroke="${LINE}" stroke-width="1.5"/>`);
     const r = Math.max(1.5, Math.min(dx * 0.32, 3.5));
-    vals.forEach((v, k) => { if (v != null) out.push(opts.signed ? `<rect x="${X(k) - r}" y="${Y(v) - r}" width="${2 * r}" height="${2 * r}" fill="${LINE}"/>` : `<circle cx="${X(k)}" cy="${Y(v)}" r="${r}" fill="${LINE}"/>`); });
+    vals.forEach((v, k) => {
+      if (v == null) return;
+      if (opts.excl?.[k]) {
+        const cx = X(k), cy = Y(v);
+        out.push(opts.signed ? `<rect x="${cx - r}" y="${cy - r}" width="${2 * r}" height="${2 * r}" fill="#fff" stroke="#b93815" stroke-width="1.3"/>` : `<circle cx="${cx}" cy="${cy}" r="${r + 0.4}" fill="#fff" stroke="#b93815" stroke-width="1.3"/>`);
+        out.push(`<line x1="${cx - r * 0.7}" y1="${cy - r * 0.7}" x2="${cx + r * 0.7}" y2="${cy + r * 0.7}" stroke="#b93815" stroke-width="1.1"/><line x1="${cx + r * 0.7}" y1="${cy - r * 0.7}" x2="${cx - r * 0.7}" y2="${cy + r * 0.7}" stroke="#b93815" stroke-width="1.1"/>`);
+      } else {
+        out.push(opts.signed ? `<rect x="${X(k) - r}" y="${Y(v) - r}" width="${2 * r}" height="${2 * r}" fill="${LINE}"/>` : `<circle cx="${X(k)}" cy="${Y(v)}" r="${r}" fill="${LINE}"/>`);
+      }
+    });
     vals.forEach((_, k) => (opts.more?.(k) ?? []).forEach((v, j) => { const xx = X(k) + Math.min(dx * 0.3, r * 1.5) * (j % 2 ? -1 : 1); out.push(opts.signed ? `<rect x="${xx - r}" y="${Y(v) - r}" width="${2 * r}" height="${2 * r}" fill="#fff" stroke="${LINE}" stroke-width="1.2"/>` : `<circle cx="${xx}" cy="${Y(v)}" r="${r}" fill="#fff" stroke="${LINE}" stroke-width="1.2"/>`); }));
     y += H + fs * 0.6;
   };
@@ -539,10 +549,10 @@ function fertilitySvg(vm: ViewModel, c: Cycle, w: number, rootPx: number, wholeW
     for (const k of rises) out.push(`<path d="M${X(k) - fs * 0.35},${y} L${X(k) + fs * 0.35},${y} L${X(k)},${y + fs * 0.6}Z" fill="${INK}"/>`);
     y += fs * 0.9;
   }
-  panel(days.map((d) => d.bbt), `Basal temperature, ${unit}`, unit, { cover: c.fert.coverline, shift: c.fert.shiftDay, more: others("bbt") });
+  panel(days.map((d) => d.bbt), `Basal temperature, ${unit}`, unit, { cover: c.fert.coverline, shift: c.fert.shiftDay, more: others("bbt"), excl: days.map((d) => d.bbtExcluded) });
   if (vm.skinTemp) {
     const su = vm.skinTemp.unit === "[degF]" ? "°F" : "°C";
-    panel(days.map((d) => d.skinTemp), vm.skinTemp.kind === "deviation" ? `Skin temperature at night, difference from the device's baseline, ${su}` : `Skin temperature at night, ${su}`, su, { signed: vm.skinTemp.kind === "deviation", more: others("skinTemp") });
+    panel(days.map((d) => d.skinTemp), vm.skinTemp.kind === "deviation" ? `Skin temperature at night, difference from the device's baseline, ${su}` : `Skin temperature at night, ${su}`, su, { signed: vm.skinTemp.kind === "deviation", more: others("skinTemp"), excl: days.map((d) => d.skinTempExcluded) });
   }
   const rowH = Math.max(fs * 1.3, Math.min(dx, fs * 1.6));
   const row = (label: string, draw: (d: DayRec, k: number, cy: number) => string) => {

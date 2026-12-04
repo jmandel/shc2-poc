@@ -1,18 +1,18 @@
 {
  "power-tracker": {
   "modelSha256": "d2da9b04a1556f8f881be47f3fa7366f7a13140329971ad5becab5ac77cae22e",
-  "bundleSha256": "109a4e82ccdcd5c139e4df320907bddc6249d6150ad637f7903efa27c7bf5735",
-  "bundleBytes": 1175890
+  "bundleSha256": "10534732d233d071f6b88e370262dc1939ce4e11ae0a381d6f0fad0e44747334",
+  "bundleBytes": 1150880
  },
  "copper-iud": {
   "modelSha256": "106cd1541689a36d04a65494449e7b994e4940329b99ce08f2d15f616993b7d4",
-  "bundleSha256": "731fe78b1abab05c5e993fc887d224cdda6b4c390d90cdb7126b3b2bf97218a9",
-  "bundleBytes": 258998
+  "bundleSha256": "70e7485f6bb2eb2998e3436702bc3a2e7541249e0eb50f74be3b97c8a012b3e8",
+  "bundleBytes": 255144
  },
  "pcos": {
   "modelSha256": "a3071cab1ba612c79d7417037cbd731b55e0fe38dffbb0befcea13eb220ecb07",
-  "bundleSha256": "58f7e5bb7c60fbb55ebce343eda166e430cb6bbf3a05cfa51d75f217e73a74e6",
-  "bundleBytes": 165991
+  "bundleSha256": "cf3c7ce903a1d0962e2d46b814c52e6eec7d66a7ba2bbb96cbd809d9d7d37690",
+  "bundleBytes": 162219
  },
  "minimal": {
   "modelSha256": "b9f2b743bca49c6e4de1c0d2bedcef58a0421f8c93f8cd0d8df921a504aa772f",
@@ -61,8 +61,8 @@
  },
  "post-ablation": {
   "modelSha256": "d22b069b2695e5d6bf29949b4da5ede2ae94b64a79b7bc71edd3888052806d62",
-  "bundleSha256": "3d447c187c09de2fc642b6da00ea3e89d9411ea1e83950c6508c12959f4006e7",
-  "bundleBytes": 263981
+  "bundleSha256": "d8fa9d32ce19ef19ae9c0ecc6e46d6ce116e525ecc881c1757ec4bb726ab87ef",
+  "bundleBytes": 240529
  },
  "vitals-follow-up": {
   "modelSha256": "86b40ad34834965bc9cea3803d68fcec9e375eec6c6bb86f6e45e72f38155426",
@@ -71,12 +71,22 @@
  },
  "timestamped": {
   "modelSha256": "95e0bddeb891a33ae57c72de69cabaf7d57745ad6d71e52ff34d4fabafbfef37",
-  "bundleSha256": "3bc05812a9ec06a7d75e33bf147918210f7df46c7e9c6d1c08e2cb477b3f8b5c",
-  "bundleBytes": 585575
+  "bundleSha256": "3df5e845885eaf32200ae65f208817510c39d9832ba9f601e96b202880c18c7e",
+  "bundleBytes": 562205
  },
  "bp-twice-daily": {
   "modelSha256": "dda2e40f8a7b0a9b2a999a0e8508ba9aac73cc8eb08ec2733b86094284505f65",
   "bundleSha256": "fe335c09cee74aa49a96e7937a413594712a615585bdb3968249055ba36ee36c",
   "bundleBytes": 730219
+ },
+ "med-doses": {
+  "modelSha256": "5b69fa6f3827e527810e0af69693a298589e13e438cdf5b088f09064df4cd7ef",
+  "bundleSha256": "e234f5bf81bbc4b70bd026e841ef3d05d2481be2105b7d182994d8f7b6ed696f",
+  "bundleBytes": 500602
+ },
+ "bbt-exclusions-and-fever": {
+  "modelSha256": "a4c90df43045c6ccb29820e2f05580bb168c10bf067342d5d8dc9086e8cfb4fc",
+  "bundleSha256": "4ed1a7bff1f82dc93d87207cb94c87b178bb4e40f70f4546ba32c2dd0c7bdc17",
+  "bundleBytes": 306957
  }
 }

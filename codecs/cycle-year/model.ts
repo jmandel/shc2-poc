@@ -27,6 +27,7 @@ import {
   labelProblem, OBS, conceptKey, parseConcept, WELL_KNOWN_SYSTEMS, VITAL_SIGNS, type CodedSeries, type ConceptKey,
   BUILTIN_CONDITIONS, CONDITION_STATUS, COVERAGE_STATUS, COVERAGE_SERIES, SKIN_TEMP_KIND, QUESTIONS, QUESTION_NAMES, CONDITION_INDEX,
   compareCondition, coverageSeriesKey, isCodedQuestion, answerNames, answerKey, COVERAGE_VALUE, SYS, VITAL_SIGN_PROFILES, UCUM_VITALS_COMMON,
+  EXCLUDE_REASON, EXCLUDED_COMP, EXCLUDE_REASON_COMP, EXCLUDE_REASON_KEY, EXCLUDE_REASON_BY_KEY,
 } from "./vocab.ts";
 
 export * from "./vocab.ts";
@@ -61,15 +62,15 @@ export const SOURCE_VERSION_MAX = 32;
 // The model's types are defined once, in model.d.ts (the normative, published definition).
 import type {
   Answer, Bbt, BuiltinInterval, BuiltinProcedure, CodedInterval, CodedProcedure, ConditionEntry, Coverage, CustomBooleanSeries, CustomCodedSeries,
-  CustomQuantitySeries, CustomSeries, CycleYear, Interval, IntervalKind, MedEntry, PatientInfo, Procedure, ProcedureKind, Question, SkinTemp, SkinTempKind, Source,
-  CustomComponentsSeries, CustomComponent, ComponentValue, Entry,
+  CustomQuantitySeries, CustomSeries, CycleYear, ExcludeReason, Interval, IntervalKind, MedDose, MedEntry, PatientInfo, Procedure, ProcedureKind, Question, SkinTemp, SkinTempKind, Source,
+  CustomComponentsSeries, CustomComponent, ComponentValue, Entry, TempDay, TempEntry,
 } from "./model.d.ts";
 export type {
   Answer, Bbt, Bleeding, BuiltinCondition, BuiltinInterval, BuiltinMedication, BuiltinProcedure, BuiltinSymptom, Coded, CodedInterval, CodedProcedure,
   ConceptKey, ConditionEntry, ConditionStatus, Coverage, CoverageSeries, CoverageStatus, CustomBooleanSeries, CustomCodedSeries, CustomQuantitySeries,
-  CustomSeries, CycleYear, DayIndex, Energy, HistoryDate, Interval, IntervalKind, MedEntry, MedStatus, Mood, Mucus, OvulationTest, PatientInfo,
+  CustomSeries, CycleYear, DayIndex, Energy, ExcludeReason, HistoryDate, Interval, IntervalKind, MedDose, MedEntry, MedStatus, Mood, Mucus, OvulationTest, PatientInfo,
   PeriodsStopped, PillLog, Procedure, ProcedureKind, Question, Sex, SkinTemp, SkinTempKind, Source, TemperatureUnit, TestResult, UsualCycleLength, YesNo,
-  CustomComponentsSeries, CustomComponent, CustomBooleanComponent, CustomCodedComponent, CustomQuantityComponent, ComponentValue, Day, DaySet, Entry,
+  CustomComponentsSeries, CustomComponent, CustomBooleanComponent, CustomCodedComponent, CustomQuantityComponent, ComponentValue, Day, DaySet, Entry, TempDay, TempEntry,
 } from "./model.d.ts";
 
 /* ------------------------------------------------------------------ */
@@ -122,6 +123,8 @@ export const BUILTIN_CONCEPTS: Set<ConceptKey> = new Set([
   ...Object.values(COVERAGE_VALUE),
   ...QUESTION_NAMES.flatMap((q) => answerNames(q).map((a) => answerKey(q, a)!)),
   conceptKey(SYS.proposed, "all-series"), conceptKey(SYS.proposed, "medication-log"), conceptKey(SYS.proposed, "logged-series"),
+  conceptKey(EXCLUDED_COMP.system, EXCLUDED_COMP.code), conceptKey(EXCLUDE_REASON_COMP.system, EXCLUDE_REASON_COMP.code),
+  ...Object.values(EXCLUDE_REASON_KEY),
   ...RESERVED_SERIES_CODES,
   conceptKey(VITAL_SIGNS.system, VITAL_SIGNS.code),
 ]);
@@ -162,6 +165,13 @@ export function mentionedEscapes(m: CycleYear): Set<ConceptKey> {
   const vals = (slots: unknown[] | null | undefined, set: boolean) => (slots ?? []).flatMap((x) => dayEntries(x, set).map((e) => e.value));
   vals(m.symptoms, true).forEach(add);
   vals(m.medications, true).forEach((e) => add(e.code));
+  for (const s of [m.bbt?.values, m.skinTemp?.values]) {
+    for (const slot of s ?? []) {
+      for (const e of tempDayEntries(slot)) {
+        if (e.excluded && e.excludeReason && !(EXCLUDE_REASON as readonly string[]).includes(e.excludeReason)) add(canonKey(e.excludeReason));
+      }
+    }
+  }
   for (const s of CODED_SERIES) for (const v of vals(m[s], false)) if (v != null && !isLevelName(s, v)) add(v);
   for (const iv of m.intervals) if ("code" in iv) { add(iv.code); add(iv.value); }
   for (const p of m.procedures) if ("code" in p) add(p.code);
@@ -194,6 +204,52 @@ export function dayEntries(slot: unknown, set: boolean): DayEntry[] {
   if (isEntryDay(slot)) return (slot as any[]).map((e) => ({ value: e?.value, time: e?.time ?? null }));
   if (set) return Array.isArray(slot) ? slot.map((v) => ({ value: v, time: null })) : [];
   return [{ value: slot, time: null }];
+}
+/** Canonical TempEntry list for one day of bbt or skinTemp (preserving excluded + excludeReason). */
+export interface NormTempEntry { value: number; time: string | null; excluded: boolean; excludeReason: string | null }
+export function tempDayEntries(slot: unknown): NormTempEntry[] {
+  if (slot == null) return [];
+  if (isEntryDay(slot)) {
+    return (slot as any[]).map((e) => ({
+      value: e?.value,
+      time: e?.time ?? null,
+      excluded: e?.excluded === true,
+      excludeReason: e?.excluded === true && e?.excludeReason != null ? String(e.excludeReason) : null,
+    }));
+  }
+  return [{ value: slot as number, time: null, excluded: false, excludeReason: null }];
+}
+export function tempDaySlot(es: NormTempEntry[]): TempDay {
+  if (!es.length) return null;
+  if (es.length === 1 && es[0].time == null && !es[0].excluded) return es[0].value;
+  return es.map((e) => {
+    const o: TempEntry = { value: e.value };
+    if (e.time != null) o.time = e.time;
+    if (e.excluded) {
+      o.excluded = true;
+      if (e.excludeReason != null) o.excludeReason = e.excludeReason;
+    }
+    return o;
+  });
+}
+function canonExcludeReason(r: string): string {
+  if ((EXCLUDE_REASON as readonly string[]).includes(r)) return r;
+  const k = canonKey(r);
+  return EXCLUDE_REASON_BY_KEY.get(k) ?? k;
+}
+function reduceMedDose(d: MedDose): MedDose {
+  let { value, scale, unit } = d;
+  while (scale > 0 && value % 10 === 0) { value /= 10; scale--; }
+  return { value, scale, unit };
+}
+function cmpDose(a: MedDose | null | undefined, b: MedDose | null | undefined): number {
+  if ((a == null) !== (b == null)) return a == null ? -1 : 1;
+  if (!a || !b) return 0;
+  if (a.unit !== b.unit) return a.unit < b.unit ? -1 : 1;
+  const da = BigInt(a.value) * 10n ** BigInt(6 - a.scale);
+  const db = BigInt(b.value) * 10n ** BigInt(6 - b.scale);
+  if (da !== db) return da < db ? -1 : 1;
+  return a.scale - b.scale;
 }
 /** Seconds since midnight of a valid time of day. */
 export const timeSecs = (t: string) => +t.slice(0, 2) * 3600 + +t.slice(3, 5) * 60 + (t.length === 14 ? +t.slice(6, 8) : 0);
@@ -350,12 +406,46 @@ export function normalize(m: CycleYear): CycleYear {
   out.volume = series(m.volume);
   out.pain = series(m.pain);
   out.symptoms = sets(m.symptoms, compareSymptom, canonKey);
-  if (m.bbt && m.bbt.values.some((v) => v != null)) out.bbt = { unit: m.bbt.unit, values: series(m.bbt.values) };
-  if (m.skinTemp && m.skinTemp.values.some((v) => v != null)) out.skinTemp = { kind: m.skinTemp.kind, unit: m.skinTemp.unit, values: series(m.skinTemp.values) };
+  const normTemp = (vals: unknown): TempDay[] => {
+    const cmpT = (a: NormTempEntry, b: NormTempEntry): number => {
+      if ((a.time == null) !== (b.time == null)) return a.time == null ? -1 : 1;
+      if (a.time != null && b.time != null) {
+        const dt = timeSecs(a.time) - offsetSecs(a.time) - (timeSecs(b.time) - offsetSecs(b.time)) || timeSecs(a.time) - timeSecs(b.time);
+        if (dt) return dt;
+      }
+      if (a.value !== b.value) return a.value - b.value;
+      if (a.excluded !== b.excluded) return a.excluded ? 1 : -1;
+      if ((a.excludeReason == null) !== (b.excludeReason == null)) return a.excludeReason == null ? -1 : 1;
+      if (a.excludeReason && b.excludeReason) {
+        const ia = (EXCLUDE_REASON as readonly string[]).indexOf(a.excludeReason);
+        const ib = (EXCLUDE_REASON as readonly string[]).indexOf(b.excludeReason);
+        if (ia >= 0 || ib >= 0) return ia < 0 ? 1 : ib < 0 ? -1 : ia - ib;
+        return compareAnyConcept(a.excludeReason, b.excludeReason);
+      }
+      return 0;
+    };
+    return Array.from({ length: n }, (_, i) => {
+      const es = tempDayEntries(Array.isArray(vals) ? vals[i] : null)
+        .map((e): NormTempEntry => ({
+          value: noNegZero(e.value),
+          time: e.time == null ? null : canonTime(e.time),
+          excluded: e.excluded === true,
+          excludeReason: e.excluded === true && e.excludeReason != null ? canonExcludeReason(e.excludeReason) : null,
+        }))
+        .sort(cmpT);
+      return tempDaySlot(es);
+    });
+  };
+  if (m.bbt && m.bbt.values?.some((v) => v != null)) out.bbt = { unit: m.bbt.unit, values: normTemp(m.bbt.values) };
+  if (m.skinTemp && m.skinTemp.values?.some((v) => v != null)) out.skinTemp = { kind: m.skinTemp.kind, unit: m.skinTemp.unit, values: normTemp(m.skinTemp.values) };
   for (const s of CODED_SERIES) (out as any)[s] = series((m as any)[s], codedCmp(s), (v: string) => levelOf(s, canonKey(v)));
   out.sleep = series(m.sleep);
   out.pill = series(m.pill, idx(PILL_LOG));
-  out.medications = sets(m.medications, (a, b) => compareMedication(a.code, b.code) || MED_STATUS_ORDER(a.status) - MED_STATUS_ORDER(b.status), (e) => ({ code: canonKey(e.code), status: e.status }));
+  out.medications = sets(
+    m.medications,
+    (a: MedEntry, b: MedEntry) => compareMedication(a.code, b.code) || MED_STATUS_ORDER(a.status) - MED_STATUS_ORDER(b.status) || cmpDose(a.dose, b.dose),
+    (e: MedEntry) => ({ code: canonKey(e.code), status: e.status, ...(e.dose != null ? { dose: reduceMedDose(e.dose) } : {}) }),
+  );
 
   const kIdx = (x: Interval) => ("kind" in x ? INTERVAL_KIND.indexOf(x.kind) : INTERVAL_KIND.length);
   out.intervals = (m.intervals ?? []).map((x): Interval => {
@@ -569,8 +659,52 @@ function validateUnsafe(m: CycleYear): Problem[] {
     });
   const conceptOk = (v: any) => { const p = conceptProblem(canonKey(v)); return p ? `${JSON.stringify(v)}: ${p}` : null; };
   checkSets("symptoms", m.symptoms, conceptOk);
-  checkSets("medications", m.medications, (v) =>
-    !isObj(v) ? "must be {code, status}" : Object.keys(v).some((k) => k !== "code" && k !== "status") ? `unknown field(s) ${Object.keys(v).filter((k) => k !== "code" && k !== "status").join(", ")} (allowed: code, status)` : !MED_STATUS.includes(v.status) ? `status ${JSON.stringify(v.status)} is not ${MED_STATUS.join(" or ")}` : conceptOk(v.code));
+  checkSets("medications", m.medications, (v) => {
+    if (!isObj(v)) return "must be {code, status, dose?}";
+    const bad = Object.keys(v).filter((k) => k !== "code" && k !== "status" && k !== "dose");
+    if (bad.length) return `unknown field(s) ${bad.join(", ")} (allowed: code, status, dose)`;
+    if (!MED_STATUS.includes(v.status)) return `status ${JSON.stringify(v.status)} is not ${MED_STATUS.join(" or ")}`;
+    const cp = conceptOk(v.code);
+    if (cp) return cp;
+    if (v.dose != null) {
+      if (!isObj(v.dose)) return "dose must be {value, scale, unit}";
+      const dbad = Object.keys(v.dose).filter((k) => k !== "value" && k !== "scale" && k !== "unit");
+      if (dbad.length) return `dose has unknown field(s) ${dbad.join(", ")}`;
+      if (!isInt(v.dose.scale) || v.dose.scale < 0 || v.dose.scale > LIMITS.quantityMaxScale) return `dose.scale must be 0..${LIMITS.quantityMaxScale}`;
+      const maxV = Math.min(LIMITS.quantityLimit - 1, Math.floor(LIMITS.quantityMaxAbs / 10 ** (LIMITS.quantityMaxScale - v.dose.scale)));
+      if (!isInt(v.dose.value) || v.dose.value <= 0 || v.dose.value > maxV) return `dose.value must be a positive integer <= ${maxV}`;
+      if (typeof v.dose.unit !== "string" || !v.dose.unit || v.dose.unit.length > LIMITS.unitMaxChars || !UNIT_RE.test(v.dose.unit)) return "dose.unit must be a valid UCUM unit code";
+    }
+    return null;
+  });
+
+  const checkTempSeries = (name: string, a: unknown, r: [number, number]) =>
+    arr(name, a)?.forEach((v, i) => {
+      if (v == null) return;
+      const valOk = (x: any) => (isInt(x) && x >= r[0] && x <= r[1] ? null : `${JSON.stringify(x)} is not an integer number of hundredths in ${r[0]}..${r[1]}`);
+      if (isEntryDay(v)) {
+        (v as any[]).forEach((e, j) => {
+          const ep = `${name}[${i}][${j}]`;
+          if (!hasValueField(e)) return err(ep, "must be {value, time?, excluded?, excludeReason?}", i);
+          fields(e, ep, ["value", "time", "excluded", "excludeReason"]);
+          if (e.time != null) { const tp = timeProblem(e.time); if (tp) err(`${ep}.time`, tp, i); }
+          const vp = valOk(e.value);
+          if (vp) err(`${ep}.value`, vp, i);
+          if (e.excluded != null && typeof e.excluded !== "boolean") err(`${ep}.excluded`, "must be boolean or null", i);
+          if (e.excludeReason != null) {
+            if (e.excluded !== true) err(`${ep}.excludeReason`, "excludeReason requires excluded: true", i);
+            else if (typeof e.excludeReason !== "string") err(`${ep}.excludeReason`, "must be a reason name or concept key", i);
+            else if (!(EXCLUDE_REASON as readonly string[]).includes(e.excludeReason)) {
+              const cp = conceptProblem(canonKey(e.excludeReason));
+              if (cp) err(`${ep}.excludeReason`, cp, i);
+            }
+          }
+        });
+        return;
+      }
+      const p = valOk(v);
+      if (p) err(`${name}[${i}]`, p, i);
+    });
 
   if (m.bbt != null && !isObj(m.bbt)) err("bbt", "must be an object {unit, values} or null");
   else if (m.bbt != null) {
@@ -578,7 +712,7 @@ function validateUnsafe(m: CycleYear): Problem[] {
     fields(b, "bbt", ["unit", "values"]);
     if (b.unit !== "Cel" && b.unit !== "[degF]") err("bbt.unit", `${JSON.stringify(b.unit)} is not Cel or [degF] (another temperature series can be a custom quantity series)`);
     const r = BBT_RANGE[b.unit] ?? [0, 0];
-    checkSeries("bbt.values", b.values, (v) => (isInt(v) && v >= r[0] && v <= r[1] ? null : `${JSON.stringify(v)} is not an integer number of hundredths in ${r[0]}..${r[1]}`));
+    checkTempSeries("bbt.values", b.values, r);
   }
 
   if (m.skinTemp != null && !isObj(m.skinTemp)) err("skinTemp", "must be an object {kind, unit, values} or null");
@@ -588,7 +722,7 @@ function validateUnsafe(m: CycleYear): Problem[] {
     if (!SKIN_TEMP_KIND.includes(t.kind)) err("skinTemp.kind", `${JSON.stringify(t.kind)} is not ${SKIN_TEMP_KIND.join(" or ")}`);
     if (t.unit !== "Cel" && t.unit !== "[degF]") err("skinTemp.unit", `${JSON.stringify(t.unit)} is not Cel or [degF]`);
     const r = SKIN_TEMP_RANGE[t.kind as SkinTempKind]?.[t.unit as SkinTemp["unit"]] ?? [0, -1];
-    checkSeries("skinTemp.values", t.values, (v) => (isInt(v) && v >= r[0] && v <= r[1] ? null : `${JSON.stringify(v)} is not an integer number of hundredths in ${r[0]}..${r[1]}`));
+    checkTempSeries("skinTemp.values", t.values, r);
   }
 
   // conditions

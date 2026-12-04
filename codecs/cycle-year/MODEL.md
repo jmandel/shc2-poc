@@ -75,7 +75,7 @@ One card: a tracking window and everything logged in it.
 |---|---|---|---|
 | `patient` |  | [PatientInfo](#patientinfo), or null | Who the card is about, kept deliberately small. Not recorded: null or absent; the card then carries no identity at all. |
 | `source` |  | [Source](#source), or null | The source app: its name and version. Not recorded: null or absent. |
-| `reduced` |  | boolean, or null | The sender deliberately coarsened or left out data to fit a size: values may be less precise than they were logged, and a series that is absent may have been tracked. It says nothing about which. Not reduced: false, null or absent (canonical: false). Written as the Bundle tag SUBSETTED. |
+| `reduced` |  | boolean, or null | The sender deliberately left out data to fit a size: a series, time of day, or label that is absent may have been tracked; recorded values are never altered. It says nothing about what was left out. Not reduced: false, null or absent (canonical: false). Written as the Bundle tag SUBSETTED. |
 | `start` | yes | string (pattern) | First day of the tracking window, a calendar date YYYY-MM-DD from 2000-01-01 to 2099-12-31. Required. Day 0 is this date. |
 | `days` | yes | integer 1..400 | Length of the tracking window in days. Required. Every per-day array has at most this many entries, and days with nothing logged inside the window are "not recorded", never "nothing happened". |
 | `conditions` |  | array of [ConditionEntry](#conditionentry), or null | Conditions the person reports having (background context such as PCOS or fibroids). Not recorded: [] or absent. Explicit negative: status "resolved". A condition stated more than once (even differently) is carried as stated. |
@@ -117,12 +117,12 @@ Exactly one of: usual-cycle-length → [UsualCycleLength](#usualcyclelength) \| 
 
 ### Bbt
 
-Basal body temperature readings.
+Basal body temperature readings (0.01 °C / 0.01 °F, distinct from LOINC 8310-5 general body temperature).
 
 | field | required | type | meaning |
 |---|---|---|---|
 | `unit` | yes | [TemperatureUnit](#temperatureunit) | Unit of every reading. |
-| `values` |  | array (≤ 400) of (integer \| array of object, or null), or null | Per day, hundredths of a degree in `unit` (3652 = 36.52 °C). Cel 3400-4200, [degF] 9300-10760. Not recorded: null. |
+| `values` |  | array (≤ 400) of (integer \| array of [TempEntry](#tempentry) (restricted), or null), or null | Per day, hundredths of a degree in `unit` (3652 = 36.52 °C). Cel 3400-4200, [degF] 9300-10760. Not recorded: null. |
 
 Exactly one of: readings in Cel (3400..4200); readings in [degF] (9300..10760).
 
@@ -260,6 +260,16 @@ A number per day: integer v means v × 10^-scale `unit`.
 | `scale` | yes | integer 0..6 | Decimal places: value = v / 10^scale. |
 | `values` |  | array (≤ 400) of (integer -999999999999999..999999999999999 \| array of object, or null), or null | Per day, the integer v; the value v / 10^scale is below 1,000,000,000 in magnitude. Not recorded: null. 0 is a value. |
 
+### MedDose
+
+Exact positive decimal medication dose (value * 10^-scale in UCUM unit).
+
+| field | required | type | meaning |
+|---|---|---|---|
+| `value` | yes | integer 1..999999999999999 | Strictly positive integer mantissa; value / 10^scale is below 1,000,000,000. |
+| `scale` | yes | integer 0..6 | Decimal places: dose = value / 10^scale (canonical: smallest exact). |
+| `unit` | yes | string (1–64 chars) | UCUM unit code (printable ASCII, no spaces, e.g. "mg", "ug", "mL", "[iU]"). |
+
 ### MedEntry
 
 One medication on one day.
@@ -268,6 +278,7 @@ One medication on one day.
 |---|---|---|---|
 | `code` | yes | [BuiltinMedication](#builtinmedication) \| [concept](#4-concepts-and-escapes) | The product. Built-ins: `BuiltinMedication`; any other concept is an escape. |
 | `status` | yes | [MedStatus](#medstatus) | Whether it was taken that day. |
+| `dose` |  | [MedDose](#meddose), or null | Optional exact dose taken (maps to MedicationStatement.dosage[0].doseAndRate[0].doseQuantity). |
 
 ### PatientInfo
 
@@ -287,7 +298,7 @@ Wearable nightly temperature from one device.
 |---|---|---|---|
 | `kind` | yes | [SkinTempKind](#skintempkind) | Whether values are deviations from the device's baseline or absolute temperatures. |
 | `unit` | yes | [TemperatureUnit](#temperatureunit) | Unit of every value. For a deviation, a temperature difference in this unit. |
-| `values` |  | array (≤ 400) of (integer \| array of object, or null), or null | Per wake day, signed hundredths of a degree in `unit` (-31 = 0.31 below baseline). Deviation: Cel -500..500, [degF] -900..900. Absolute: Cel 2500..4000, [degF] 7700..10400. Not recorded: null. |
+| `values` |  | array (≤ 400) of (integer \| array of [TempEntry](#tempentry) (restricted), or null), or null | Per wake day, signed hundredths of a degree in `unit` (-31 = 0.31 below baseline). Deviation: Cel -500..500, [degF] -900..900. Absolute: Cel 2500..4000, [degF] 7700..10400. Not recorded: null. |
 
 Exactly one of: deviation in Cel (-500..500); deviation in [degF] (-900..900); absolute in Cel (2500..4000); absolute in [degF] (7700..10400).
 
@@ -299,6 +310,17 @@ The exporting app, shown as the source device of every observation.
 |---|---|---|---|
 | `name` | yes | string (1–64 chars) | The app's name as users know it, 1-64 characters. |
 | `version` |  | string (1–32 chars), or null | The app's version, 1-32 characters. Not recorded: absent or null. |
+
+### TempEntry
+
+One temperature reading with optional time and optional disturbance/exclusion flag.
+
+| field | required | type | meaning |
+|---|---|---|---|
+| `value` | yes | integer | Hundredths of a degree in the series unit (3652 = 36.52 °C). |
+| `time` |  | TimeOfDay, or null | The time of day of this reading. Not recorded: null or absent. |
+| `excluded` |  | boolean, or null | True when the user or app marked this reading disturbed/excluded from thermal-shift interpretation. |
+| `excludeReason` |  | [ExcludeReason](#excludereason) \| [concept](#4-concepts-and-escapes), or null | Optional coded reason for exclusion (only allowed when excluded is true). |
 
 <!-- /generated:reference -->
 
@@ -453,6 +475,21 @@ Energy, 4 points (Clue).
 | `low` | 2 of 4. |
 | `high` | 3 of 4. |
 | `energized` | 4 of 4. |
+
+### ExcludeReason
+
+Built-in disturbance/exclusion reason on a BBT or skinTemp reading.
+
+| value | meaning |
+|---|---|
+| `fever` | Fever or acute febrile illness. |
+| `alcohol` | Alcohol consumption the previous evening. |
+| `poor-sleep` | Poor, broken, or unusually short sleep. |
+| `late-wake` | Woke significantly later (or earlier) than usual. |
+| `travel` | Travel or time-zone shift. |
+| `stress` | Acute stress. |
+| `medication` | Medication affecting basal temperature. |
+| `other` | Other unspecified disturbance. |
 
 ### IntervalKind
 
@@ -706,10 +743,10 @@ The JSON Schema is necessary, not sufficient. Any model `validate` accepts satis
 | `snomed-check-digit` | A SNOMED CT id, bare or as `http://snomed.info/sct\|<id>`, passes the Verhoeff check digit and is a concept id (partition 00 or 10), not a description or relationship id. |
 | `no-unpaired-surrogates` | Codes, labels and names contain no unpaired UTF-16 surrogate (possible only through a `\ud800`-style escape in JSON text). |
 | `unique-custom-code` | Each custom series has a different code. |
-| `quantity-magnitude` | A custom quantity (or a quantity component) is below 1,000,000,000 in magnitude as a decimal: \|v\| < 1,000,000,000 × 10^scale. |
-| `entries` | A reading with components written as an entry records at least one component (identical entries, and entries that disagree, are all valid: each is its own fact). |
+| `quantity-magnitude` | A custom quantity, quantity component, or medication dose is below 1,000,000,000 in magnitude as a decimal: \|v\| < 1,000,000,000 × 10^scale (and medication doses are strictly positive). |
+| `entries` | A reading with components written as an entry records at least one component; a temperature entry's `excludeReason` is allowed only when `excluded` is true (identical entries, and entries that disagree, are all valid: each is its own fact). |
 | `component-reading` | A components series has at least one component, its components have different codes, and each day's reading has exactly one entry per component, of that component's shape (null: not recorded). A component code has one shape, and as a quantity one unit, on the whole card. |
-| `vital-sign-profile` | A custom series whose code has its own R4 vital-signs profile has that profile's shape: 8867-4 and 9279-1 in /min, 2708-6 in %, 8302-2 and 9843-4 in cm or [in_i], 29463-7 in kg, g or [lb_av], 39156-5 in kg/m2 (quantity series), and 85354-9 a components series whose 8480-6 and 8462-4 components are quantities in mm[Hg]; in any R4 vital-sign series a quantity component's unit is one of %, cm, [in_i], kg, g, [lb_av], Cel, [degF], mm[Hg], /min, kg/m2, m2. |
+| `vital-sign-profile` | A custom series whose code has its own R4 vital-signs profile has that profile's shape: 8310-5 in Cel or [degF], 8867-4 and 9279-1 in /min, 2708-6 in %, 8302-2 and 9843-4 in cm or [in_i], 29463-7 in kg, g or [lb_av], 39156-5 in kg/m2 (quantity series), and 85354-9 a components series whose 8480-6 and 8462-4 components are quantities in mm[Hg]; in any R4 vital-sign series a quantity component's unit is one of %, cm, [in_i], kg, g, [lb_av], Cel, [degF], mm[Hg], /min, kg/m2, m2. |
 | `no-overlap-coverage` | Coverage statements for the same series do not overlap; a series name and its built-in Observation code name the same series, except that a skin-temperature code names `skinTemp` only when it is the code the card's readings use (the absolute code when `skinTemp` is absolute with a reading, otherwise the deviation code) and the other code is a separate series. |
 | `fact-limit` | The model has at most 20,000 facts in all (a bound on encoder and decoder work, far above real use). |
 | `number-spelling` | In JSON text every number is a plain integer `-?(0\|[1-9][0-9]*)`: never `2.0`, `1e3` or `-0`, which JSON Schema treats as integers but `validateJson` rejects. |

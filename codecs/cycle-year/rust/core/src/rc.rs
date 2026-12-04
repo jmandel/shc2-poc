@@ -1,14 +1,9 @@
-//! Binary range coder (the LZMA range coder without its constant leading zero
-//! byte) with 16-bit probabilities, and a minimal, exactly specified
-//! termination. See FORMAT.md section 2.
+//! Canonical binary range coder (16-bit probabilities), bit-identical to src/rc.ts.
 
 use crate::util::*;
 
-/// Probabilities are P(bit = 0) in units of 1/65536, in 1..=65535.
-pub const ONE: u32 = 1 << 16;
+pub const PROB_ONE: u32 = 65536;
 const TOP: u32 = 1 << 24;
-
-/// Maximum card length the ABI allows.
 pub const MAX_CARD: usize = 4096;
 
 pub struct Enc {
@@ -19,24 +14,23 @@ pub struct Enc {
     first: bool,
     pub out: &'static mut [u8],
     pub n: usize,
-    /// index of the last non-zero byte written + 1 (the final length is at least this)
     pub nz: usize,
     pub over: bool,
 }
 
 impl Enc {
-    pub fn new(out: &'static mut [u8]) -> Enc {
-        Enc { low: 0, range: 0xFFFF_FFFF, cache: 0, cache_size: 1, first: true, out, n: 0, nz: 0, over: false }
+    pub fn new(out: &'static mut [u8]) -> Self {
+        Self { low: 0, range: 0xFFFF_FFFF, cache: 0, cache_size: 1, first: true, out, n: 0, nz: 0, over: false }
     }
     fn put(&mut self, b: u8) {
         if self.first {
-            // the first byte of an LZMA stream is always 0: not transmitted
             self.first = false;
             return;
         }
-        match self.out.get_mut(self.n) {
-            Some(x) => *x = b,
-            None => self.over = true,
+        if let Some(slot) = self.out.get_mut(self.n) {
+            *slot = b;
+        } else {
+            self.over = true;
         }
         self.n += 1;
         if b != 0 {
@@ -50,7 +44,7 @@ impl Enc {
             loop {
                 self.put(temp.wrapping_add(carry));
                 temp = 0xFF;
-                self.cache_size -= 1;
+                self.cache_size = self.cache_size.saturating_sub(1);
                 if self.cache_size == 0 {
                     break;
                 }
@@ -74,9 +68,6 @@ impl Enc {
             self.shift_low();
         }
     }
-    /// Terminates the stream: picks the value in [low, low + range) with the most
-    /// trailing zero bytes, flushes, and drops trailing zero bytes (a decoder reads
-    /// zeros past the end). Returns the card length.
     pub fn finish(&mut self) -> usize {
         let hi = self.low.wrapping_add(self.range as u64);
         for j in (1..=4u32).rev() {
@@ -101,13 +92,13 @@ pub struct Dec<'a> {
     pos: usize,
 }
 impl<'a> Dec<'a> {
-    pub fn new(inp: &'a [u8]) -> R<Dec<'a>> {
-        let mut d = Dec { code: 0, range: 0xFFFF_FFFF, inp, pos: 0 };
+    pub fn new(inp: &'a [u8]) -> R<Self> {
+        let mut d = Self { code: 0, range: 0xFFFF_FFFF, inp, pos: 0 };
         for _ in 0..4 {
             d.code = (d.code << 8) | d.next() as u32;
         }
         if d.code == 0xFFFF_FFFF {
-            return Err(malformed("not a cycle-year card (bad range-coder start)"));
+            return Err(malformed("malformed range-coder stream (0xFFFFFFFF prefix)"));
         }
         Ok(d)
     }
@@ -135,13 +126,12 @@ impl<'a> Dec<'a> {
     }
 }
 
-/// 256 * -log2(p / 65536), rounded, for p in 1..=65535 (trace costs only).
+/// Integer-only 256 * -log2(p / 65536) for trace costs (no floats).
 pub fn cost256(p: u32) -> u32 {
-    let p = p.clamp(1, ONE - 1);
-    // log2(p) in 1/256 units, integer only
-    let ip = 31 - p.leading_zeros(); // floor(log2 p)
-    let mut m: u64 = (p as u64) << (16 - ip.min(16)); // in [2^16, 2^17)
-    let mut frac: u32 = 0;
+    let p = p.clamp(1, PROB_ONE - 1);
+    let ip = 31 - p.leading_zeros();
+    let mut m = (p as u64) << (16 - ip.min(16));
+    let mut frac = 0u32;
     for _ in 0..8 {
         m = (m * m) >> 16;
         frac <<= 1;
@@ -150,6 +140,5 @@ pub fn cost256(p: u32) -> u32 {
             frac |= 1;
         }
     }
-    let log256 = ip * 256 + frac;
-    16 * 256 - log256
+    16 * 256 - (ip * 256 + frac)
 }

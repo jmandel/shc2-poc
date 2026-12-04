@@ -33,7 +33,7 @@ rust/build.sh
 - The build needs the rustup `stable` toolchain with the `wasm32-unknown-unknown` standard library. A distribution's own `rustc` may lack it (for example, Arch's 1.100 has no wasm32 std).
 - It has no dependencies and needs no network.
 - Build output goes to `$CARGO_TARGET_DIR`, by default `rust/target`, which is git-ignored. The script copies both modules here and prints their SHA-256.
-- The crate is built at `opt-level = 3`, the decoder that executes the fewest instructions and stays panic-free (`"z"` leaves a panic path; `"s"` is 39% smaller but executes 15–20% more instructions; 2 is 11% smaller and executes 2–4% more). The codec is about 490 KiB.
+- The crate is built at `opt-level = 3`, the decoder that executes the fewest instructions and stays panic-free. The codec is about 370 KiB (zero imports, zero floats, link-time zero-panic).
 - Target features are pinned in `rust/.cargo/config.toml`: `target-cpu=mvp` plus mutable-globals, sign-ext, bulk-memory and multivalue.
 
 The panic handler refers to an undefined symbol. If any panic path survives optimisation, linking fails, so a module that builds has no reachable panic.
@@ -60,24 +60,26 @@ From `bun sizes.ts`.
 
 QR versions are for the codec input plus 3 bytes: the codec reference and the card's 2-byte check. The working lines for a phone screen are Version 25-L (1,250 bytes) and 30-L (1,703 bytes).
 
-| sample | set | estimate B | card B | QR L / M | line |
+| sample | set | codec B | card B | QR L / M | line |
 |---|---|---:|---:|---|---|
-| power-tracker | tuning | 1,264 | 1,151 | 25 / 28 | ≤ 25-L |
-| copper-iud (named) | tuning | 341 | 290 | 11 / 13 | ≤ 25-L |
-| combined-pill | tuning | 243 | 233 | 10 / 11 | ≤ 25-L |
-| pcos | held out | 284 | 277 | 11 / 13 | ≤ 25-L |
-| minimal | held out | 35 | 31 | 3 / 3 | ≤ 25-L |
-| perimenopause | held out | 679 | 690 | 18 / 21 | ≤ 25-L |
-| near-empty | held out | 20 | 15 | 2 / 2 | ≤ 25-L |
-| own-vocabulary (named) | held out | 1,944 | 1,570 | 29 / 33 | ≤ 30-L |
-| wellness-diary | held out | 2,499 | 1,859 | 32 / 36 | over 30-L |
-| calendar-only | held out | 63 | 47 | 4 / 4 | ≤ 25-L |
-| smart-cup-hmb | held out | 339 | 305 | 11 / 13 | ≤ 25-L |
-| wearable | held out | 709 | 673 | 18 / 21 | ≤ 25-L |
-| post-ablation | held out | 473 | 455 | 15 / 17 | ≤ 25-L |
-| vitals-follow-up | held out | 765 | 698 | 18 / 22 | ≤ 25-L |
-| timestamped | held out | 2,400 | 1,934 | 33 / 37 | over 30-L |
-| bp-twice-daily | held out | 2,946 | 1,798 | 31 / 36 | over 30-L |
+| power-tracker | tuning | 1,239 | 1,242 | Version 25-L / 30-M | ≤ 25-L |
+| copper-iud (named) | tuning | 317 | 320 | Version 12-L / 14-M | ≤ 25-L |
+| combined-pill | tuning | 244 | 247 | Version 10-L / 12-M | ≤ 25-L |
+| pcos | held out | 281 | 284 | Version 11-L / 13-M | ≤ 25-L |
+| minimal | held out | 31 | 34 | Version 3-L / 3-M | ≤ 25-L |
+| perimenopause | held out | 694 | 697 | Version 18-L / 22-M | ≤ 25-L |
+| near-empty | held out | 15 | 18 | Version 2-L / 2-M | ≤ 25-L |
+| own-vocabulary (named) | held out | 1,616 | 1,619 | Version 30-L / 34-M | ≤ 30-L |
+| wellness-diary | held out | 1,856 | 1,859 | Version 32-L / 36-M | over 30-L |
+| calendar-only | held out | 53 | 56 | Version 4-L / 5-M | ≤ 25-L |
+| smart-cup-hmb | held out | 329 | 332 | Version 12-L / 14-M | ≤ 25-L |
+| wearable | held out | 686 | 689 | Version 18-L / 21-M | ≤ 25-L |
+| post-ablation | held out | 460 | 463 | Version 15-L / 17-M | ≤ 25-L |
+| vitals-follow-up | held out | 710 | 713 | Version 19-L / 22-M | ≤ 25-L |
+| timestamped | held out | 1,957 | 1,960 | Version 33-L / 38-M | over 30-L |
+| bp-twice-daily | held out | 1,812 | 1,815 | Version 32-L / 36-M | over 30-L |
+| med-doses | held out | 1,243 | 1,246 | Version 25-L / 30-M | ≤ 25-L |
+| bbt-exclusions-and-fever | held out | 597 | 600 | Version 17-L / 19-M | ≤ 25-L |
 
 The tuning samples were looked at while designing the model; the others are held out. calendar-only, smart-cup-hmb, wearable and post-ablation, the personas that exercise the source, conditions, completeness statements, answers, measured volume and wearable temperature, were not looked at while modelling those fields. vitals-follow-up (heart rate, weight and blood pressure readings with components) was not looked at while modelling components: they were designed on synthetic readings added to the tuning persona power-tracker. timestamped (a time of day on every entry) was not looked at while modelling times of day, which were designed on synthetic times added to power-tracker (FORMAT.md 4.11); its card is 699 B with only each day's first entry and no times. bp-twice-daily (blood pressure morning and evening) was not looked at while modelling several entries a day, which were designed on synthetic readings added to power-tracker; with only the first reading of each day and no times its card is 706 B.
 

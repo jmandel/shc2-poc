@@ -46,6 +46,17 @@ const concepts = [
   C("all-series", "All logged series", "Every series on the card (as the series of a logging-completeness statement)."),
   C("medication-log", "Medication log", "The medications taken or missed (MedicationStatement), as the series of a logging-completeness statement."),
   C("hot-flash", "Hot flash", "A sudden feeling of heat, typically over the face, neck and chest, often with flushing and sweating, recorded as a symptom without asserting its cause. SNOMED CT International has only cause-specific concepts (198436008 Menopausal flushing, 427368007 Climacteric flushing, 143661000119109 Non-menopausal hot flash, 439407002 Hot flash caused by medication)."),
+  C("basal-body-temperature", "Basal body temperature", "Waking resting basal body temperature at 0.01 Cel or 0.01 [degF] precision. Distinct from general LOINC 8310-5 Body temperature so clinic or fever temperatures never pollute a basal temperature chart."),
+  C("reading-excluded", "Reading excluded from baseline/shift", "Component flag (valueBoolean true) marking a basal or wearable skin temperature reading as disturbed or excluded from cycle thermal-shift interpretation while keeping the recorded temperature visible."),
+  C("reading-exclusion-reason", "Reason reading was excluded", "Component giving the coded reason a temperature reading was marked excluded (an exclude-* code of this system or any other coded concept)."),
+  C("exclude-fever", "Fever or illness", "Temperature reading disturbed by fever or acute illness."),
+  C("exclude-alcohol", "Alcohol", "Temperature reading disturbed by alcohol intake."),
+  C("exclude-poor-sleep", "Poor or disrupted sleep", "Temperature reading disturbed by short or disrupted sleep."),
+  C("exclude-late-wake", "Unusual wake time", "Temperature reading taken significantly earlier or later than habitual wake time."),
+  C("exclude-travel", "Travel or time-zone shift", "Temperature reading disturbed by travel or circadian shift."),
+  C("exclude-stress", "Stress", "Temperature reading disturbed by acute stress."),
+  C("exclude-medication", "Medication effect", "Temperature reading disturbed by antipyretic or other temperature-altering medication."),
+  C("exclude-other", "Other disturbance", "Temperature reading disturbed for another unspecified reason."),
 ];
 const cs = {
   resourceType: "CodeSystem",

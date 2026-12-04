@@ -1,6 +1,13 @@
 # cycle-year: wire format
 
-This document specifies the bytes of a cycle-year card (the codec input that follows the codec reference). Together with `model.ts` (what a card can say) and `MAPPING.md` (the Bundle it stands for), it is meant to be enough to write an independent encoder and decoder that agree bit for bit with `cycle-year.wasm`. The reference implementation is `rust/core/src/` (`walk.rs` is the format as code, shared by encoder and decoder). Section numbers below are cited from the code.
+This document specifies the bytes of a cycle-year card (the codec input that follows the codec reference). Together with `model.ts` (what a card can say) and `MAPPING.md` (the Bundle it stands for), it is meant to be enough to write an independent encoder and decoder that agree bit for bit with `cycle-year.wasm`. The reference implementation is `rust/core/src/` (`walk.rs` is the format as code, shared by encoder and decoder; `rc.rs` is the range coder; `cm.rs` holds the 2-level KT chains, Elias integer coder and LZ77 UTF-8 text model).
+
+> **v2 codec architecture notes:** Compared with the initial prototype, `cycle-year.wasm` (~370 KiB, zero imports, zero floats, link-time zero-panic) replaces multi-level Bayesian mixtures and cycle-phase prediction with three small integer primitives and four structural improvements:
+> 1. **Dominant grid + per-value `onGrid` bit** (for both numeric series and times of day): selects a dominant grid when ≥ 75% of values lie on it instead of collapsing to GCD = 1 on a single outlier.
+> 2. **Per-entry seconds bit**: a single non-zero `:SS` entry in a series no longer forces `uni(60)` on every other entry.
+> 3. **Circular midnight-safe clock (mod 1440)**: time-of-day habit tracking wraps cleanly across 23:59 → 00:01 via signed deltas in `[−720, +719]`.
+> 4. **Script-neutral LZ77 shared UTF-8 text model**: compresses repeated codes, free-text labels and non-Latin strings without English-only assumptions.
+> It also adds compact coding for `TempEntry` exclusion flags/reasons (`bbt` and `skinTemp`) and optional `MedDose` quantities on `medications`.
 
 Everything is integer arithmetic. Unless stated otherwise:
 - integers are unsigned;

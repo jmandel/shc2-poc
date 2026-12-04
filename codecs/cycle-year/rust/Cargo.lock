@@ -3,19 +3,19 @@
 version = 4
 
 [[package]]
-name = "cycle_year"
+name = "cycle_year_v2"
 version = "0.1.0"
 dependencies = [
- "cycle_year_core",
+ "cycle_year_v2_core",
 ]
 
 [[package]]
-name = "cycle_year_core"
+name = "cycle_year_v2_core"
 version = "0.1.0"
 
 [[package]]
-name = "cycle_year_tools"
+name = "cycle_year_v2_tools"
 version = "0.1.0"
 dependencies = [
- "cycle_year_core",
+ "cycle_year_v2_core",
 ]

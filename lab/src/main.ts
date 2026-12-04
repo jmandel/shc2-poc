@@ -17,7 +17,7 @@ import { bytesToDigits, SCHEME, toLinkText } from "../../src/transport.ts";
 import { bindCopyLink, copyLinkHtml } from "../../site/shared/copy-link.ts";
 import { qrToSvg } from "../../src/qr.ts";
 import { decodeInput, encodeModelJson, traceInput } from "../../site/shared/codec.ts";
-import { editModel, FULL_RESOLUTION, hasData, hasTimes, multiEntryDays, spans, TOGGLES, type LabSettings, type Resolution, type TimesSetting, type ToggleId } from "../../site/shared/model-edit.ts";
+import { editModel, hasData, hasTimes, multiEntryDays, spans, TOGGLES, type LabSettings, type TimesSetting, type ToggleId } from "../../site/shared/model-edit.ts";
 import { capacity, modulesFor, prefixFor, QR_LINES, qrFor, versionFor, type QrForm } from "../../site/shared/qrfit.ts";
 import { categoryName, categoryRows, fmtBytes, parseTrace, reconcile, type Trace } from "../../site/shared/trace.ts";
 import { bindFhirJson, fhirJsonActions } from "../../site/shared/fhir-json.ts";
@@ -27,25 +27,20 @@ import { CODEC_ID, deflateRaw, esc, loadModules, missingFeatures, num, PERSONA_L
 const app = document.getElementById("app")!;
 const utf8 = new TextEncoder();
 
-interface State { persona: string; span: string; off: Set<ToggleId>; res: Resolution; form: QrForm; times: TimesSetting; oneEntry: boolean }
-const TIMES_OPTIONS: [TimesSetting, string][] = [["keep", "as recorded"], [1, "to the minute"], [5, "to the nearest 5 minutes"], ["drop", "dropped (each entry keeps its day)"]];
+interface State { persona: string; span: string; off: Set<ToggleId>; form: QrForm; times: TimesSetting; oneEntry: boolean }
+const TIMES_OPTIONS: [TimesSetting, string][] = [["keep", "as recorded"], ["drop", "dropped (each entry keeps its day)"]];
 const DEFAULT_PERSONA = "power-tracker";
 
 function readHash(): State {
   const q = new URLSearchParams(location.hash.replace(/^#/, ""));
   const persona = PERSONA_LIST.some((p) => p.name === q.get("p")) ? q.get("p")! : DEFAULT_PERSONA;
-  const pick = <T extends number>(v: string | null, allowed: readonly T[], d: T): T => (allowed.includes(Number(v) as T) ? (Number(v) as T) : d);
   const ids = new Set<string>(TOGGLES.map((t) => t.id));
   return {
     persona,
     span: q.get("span") ?? "all",
     off: new Set((q.get("off") ?? "").split(",").filter((x) => ids.has(x)) as ToggleId[]),
-    res: {
-      sleepStep: pick(q.get("sleep"), [1, 5] as const, 1), bbtStep: pick(q.get("temp"), [1, 5, 10] as const, 1),
-      skinTempStep: pick(q.get("skin"), [1, 5, 10] as const, 1),
-    },
     form: q.get("qr") === "bare" ? "bare" : "viewer",
-    times: (TIMES_OPTIONS.map(([v]) => v).find((v) => String(v) === q.get("times")) ?? "keep") as TimesSetting,
+    times: q.get("times") === "drop" ? "drop" : "keep",
     oneEntry: q.get("one") === "1",
   };
 }
@@ -53,9 +48,6 @@ function writeHash(s: State) {
   const q = new URLSearchParams({ p: s.persona });
   if (s.span !== "all") q.set("span", s.span);
   if (s.off.size) q.set("off", [...s.off].join(","));
-  if (s.res.sleepStep !== 1) q.set("sleep", String(s.res.sleepStep));
-  if (s.res.bbtStep !== 1) q.set("temp", String(s.res.bbtStep));
-  if (s.res.skinTempStep !== 1) q.set("skin", String(s.res.skinTempStep));
   if (s.form === "bare") q.set("qr", "bare");
   if (s.times !== "keep") q.set("times", String(s.times));
   if (s.oneEntry) q.set("one", "1");
@@ -71,7 +63,7 @@ const reference = new Map<string, { input: Uint8Array; cats: Map<string, number>
 
 function settings(): LabSettings {
   const span = spans(base).find((s) => s.key === state.span) ?? spans(base).at(-1)!;
-  return { spanDays: span.days, off: [...state.off], resolution: state.res, times: state.times, oneEntry: state.oneEntry };
+  return { spanDays: span.days, off: [...state.off], times: state.times, oneEntry: state.oneEntry };
 }
 
 /* ------------------------------------------------------------------ */
@@ -123,20 +115,13 @@ function controls(): string {
   const absent = TOGGLES.filter((t) => !hasData(base, t.id));
   const cats = present.map((t) => `<label class="opt"><input type="checkbox" name="cat" value="${t.id}"${state.off.has(t.id) ? "" : " checked"}> <span>${esc(t.label)}</span></label>`).join("")
     + (absent.length ? `<p class="note">Nothing recorded: ${absent.map((t) => esc(t.label.toLowerCase())).join(", ")}.</p>` : "");
-  const sel = (id: string, label: string, enabled: boolean, opts: [number, string][], cur: number) =>
-    `<label class="row"${enabled ? "" : " hidden"}><span>${label}</span> <select id="${id}">${opts.map(([v, l]) => `<option value="${v}"${v === cur ? " selected" : ""}>${l}</option>`).join("")}</select></label>`;
-  const unit = base.bbt?.unit === "[degF]" ? "°F" : "°C";
-  const skinUnit = base.skinTemp?.unit === "[degF]" ? "°F" : "°C";
-  const res = sel("sleep", "Sleep", hasData(base, "sleep"), [[1, "as recorded"], [5, "5 minutes"]], state.res.sleepStep)
-    + sel("temp", "Temperature grid", hasData(base, "bbt"), [[1, `0.01 ${unit}`], [5, `0.05 ${unit}`], [10, `0.1 ${unit}`]], state.res.bbtStep)
-    + sel("skin", "Skin temperature grid", hasData(base, "skinTemp"), [[1, `0.01 ${skinUnit}`], [5, `0.05 ${skinUnit}`], [10, `0.1 ${skinUnit}`]], state.res.skinTempStep);
   const form = (["viewer", "bare"] as const).map((f) => `<label class="opt"><input type="radio" name="form" value="${f}"${f === state.form ? " checked" : ""}> <span>${f === "viewer" ? `Viewer link in front: <code>${esc(prefixFor("viewer"))}</code>…` : `Bare: <code>${SCHEME}</code>…`}</span></label>`).join("");
   return `<h2>Change the data</h2>${persona}
 <fieldset><legend>Time span, ending on the window's last day</legend><div class="opts">${sp}</div></fieldset>
 <fieldset><legend>Categories</legend><div class="opts cols">${cats}</div></fieldset>
-<fieldset><legend>Resolution</legend>${res}${(["sleep", "bbt", "skinTemp"] as const).some((k) => hasData(base, k)) ? "" : '<p class="note">This record has no sleep or temperature.</p>'}</fieldset>
 ${timesControls()}
 <fieldset><legend>QR text</legend><div class="opts">${form}</div></fieldset>
+<p class="note">Reductions here are strictly omission-only: recorded temperatures (0.01 °C / °F), sleep durations, and times are never rounded.</p>
 <p><button type="button" id="reset">Back to the unedited ${TERMS.sample}</button></p>`;
 }
 
@@ -253,7 +238,7 @@ ${fhirJsonActions("fhir-json", entries, bundleBytes.length)}
   bindFhirJson(document.getElementById("fhir")!, "fhir-json", decoded, file);
 }
 
-const editedNow = () => !(state.span === "all" && state.off.size === 0 && state.times === "keep" && !state.oneEntry && state.res.sleepStep === 1 && state.res.bbtStep === 1 && state.res.skinTempStep === 1);
+const editedNow = () => !(state.span === "all" && state.off.size === 0 && state.times === "keep" && !state.oneEntry);
 
 
 function renderBreakdown(t: Trace, input: Uint8Array) {
@@ -317,7 +302,7 @@ async function update() {
 async function selectPersona(name: string, keepSettings = false) {
   state.persona = name;
   base = await personaModel(name);
-  if (!keepSettings) state = { ...state, span: "all", off: new Set(), res: { ...FULL_RESOLUTION }, times: "keep", oneEntry: false };
+  if (!keepSettings) state = { ...state, span: "all", off: new Set(), times: "keep", oneEntry: false };
   if (!spans(base).some((s) => s.key === state.span)) state.span = "all";
   document.getElementById("personas")!.innerHTML = personaTable();
   document.getElementById("controls")!.innerHTML = controls();
@@ -328,12 +313,8 @@ function readControls() {
   const form = document.getElementById("controls")!;
   state.span = (form.querySelector<HTMLInputElement>('input[name="span"]:checked')?.value) ?? "all";
   state.off = new Set([...form.querySelectorAll<HTMLInputElement>('input[name="cat"]:not(:disabled)')].filter((i) => !i.checked).map((i) => i.value as ToggleId));
-  const v = (id: string) => Number((document.getElementById(id) as HTMLSelectElement).value);
-  state.res = {
-    sleepStep: v("sleep") as Resolution["sleepStep"], bbtStep: v("temp") as Resolution["bbtStep"], skinTempStep: v("skin") as Resolution["skinTempStep"],
-  };
   const tv = (document.getElementById("times") as HTMLSelectElement | null)?.value;
-  state.times = (TIMES_OPTIONS.map(([x]) => x).find((x) => String(x) === tv) ?? "keep") as TimesSetting;
+  state.times = tv === "drop" ? "drop" : "keep";
   state.oneEntry = !!(document.getElementById("one-entry") as HTMLInputElement | null)?.checked;
   const f = (form.querySelector<HTMLInputElement>('input[name="form"]:checked')?.value ?? "viewer") as QrForm;
   const formChanged = f !== state.form;

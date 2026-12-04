@@ -46,9 +46,9 @@ export interface CycleYear {
   /** The source app: its name and version. Not recorded: null or absent. */
   source?: Source | null;
   /**
-   * The sender deliberately coarsened or left out data to fit a size: values may be
-   * less precise than they were logged, and a series that is absent may have been
-   * tracked. It says nothing about which. Not reduced: false, null or absent
+   * The sender deliberately left out data to fit a size: a series, time of day, or
+   * label that is absent may have been tracked; recorded values are never altered.
+   * It says nothing about what was left out. Not reduced: false, null or absent
    * (canonical: false). Written as the Bundle tag SUBSETTED.
    */
   reduced?: boolean | null;
@@ -325,7 +325,41 @@ export interface Coverage {
   status: CoverageStatus;
 }
 
-/** Basal body temperature readings. */
+/** Built-in disturbance/exclusion reason on a BBT or skinTemp reading. */
+export type ExcludeReason =
+  /** Fever or acute febrile illness. */
+  | "fever"
+  /** Alcohol consumption the previous evening. */
+  | "alcohol"
+  /** Poor, broken, or unusually short sleep. */
+  | "poor-sleep"
+  /** Woke significantly later (or earlier) than usual. */
+  | "late-wake"
+  /** Travel or time-zone shift. */
+  | "travel"
+  /** Acute stress. */
+  | "stress"
+  /** Medication affecting basal temperature. */
+  | "medication"
+  /** Other unspecified disturbance. */
+  | "other";
+
+/** One temperature reading with optional time and optional disturbance/exclusion flag. */
+export interface TempEntry {
+  /** Hundredths of a degree in the series unit (3652 = 36.52 °C). */
+  value: number;
+  /** The time of day of this reading. Not recorded: null or absent. */
+  time?: TimeOfDay | null;
+  /** True when the user or app marked this reading disturbed/excluded from thermal-shift interpretation. */
+  excluded?: boolean | null;
+  /** Optional coded reason for exclusion (only allowed when excluded is true). */
+  excludeReason?: ExcludeReason | ConceptKey | null;
+}
+
+/** One day of a temperature series: plain integer hundredths, or TempEntry[] when timed, excluded, or repeated. */
+export type TempDay = number | TempEntry[] | null;
+
+/** Basal body temperature readings (0.01 °C / 0.01 °F, distinct from LOINC 8310-5 general body temperature). */
 export interface Bbt {
   /** Unit of every reading. */
   unit: TemperatureUnit;
@@ -334,7 +368,7 @@ export interface Bbt {
    * [degF] 9300-10760. Not recorded: null.
    * @maxItems 400
    */
-  values?: Day<number>[] | null;
+  values?: TempDay[] | null;
 }
 
 /** Wearable nightly temperature from one device. */
@@ -349,7 +383,29 @@ export interface SkinTemp {
    * 2500..4000, [degF] 7700..10400. Not recorded: null.
    * @maxItems 400
    */
-  values?: Day<number>[] | null;
+  values?: TempDay[] | null;
+}
+
+/** Exact positive decimal medication dose (value * 10^-scale in UCUM unit). */
+export interface MedDose {
+  /**
+   * Strictly positive integer mantissa; value / 10^scale is below 1,000,000,000.
+   * @minimum 1
+   * @maximum 999999999999999
+   */
+  value: number;
+  /**
+   * Decimal places: dose = value / 10^scale (canonical: smallest exact).
+   * @minimum 0
+   * @maximum 6
+   */
+  scale: number;
+  /**
+   * UCUM unit code (printable ASCII, no spaces, e.g. "mg", "ug", "mL", "[iU]").
+   * @maxLength 64
+   * @example "mg"
+   */
+  unit: string;
 }
 
 /** One medication on one day. */
@@ -358,6 +414,8 @@ export interface MedEntry {
   code: ConceptKey;
   /** Whether it was taken that day. */
   status: MedStatus;
+  /** Optional exact dose taken (maps to MedicationStatement.dosage[0].doseAndRate[0].doseQuantity). */
+  dose?: MedDose | null;
 }
 
 /** A state over a range of days. */

@@ -32,7 +32,7 @@ const KINDS: [string, (r: any) => boolean][] = [
   ["bleeding", (r) => code(r) === "menstrual-bleeding"],
   ["pain", (r) => code(r) === "72514-3"],
   ["symptoms", (r) => code(r) === "symptom"],
-  ["bbt", (r) => code(r) === "8310-5"],
+  ["bbt", (r) => code(r) === "basal-body-temperature"],
   ["meds", (r) => r.resourceType === "MedicationStatement"],
   ["http://loinc.org|85354-9", (r) => code(r) === "85354-9"],
 ];

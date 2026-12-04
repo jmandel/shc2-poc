@@ -4,7 +4,7 @@ members = ["core", "codec", "tools"]
 
 [profile.release]
 panic = "abort"
-opt-level = 3
+opt-level = "s"
 lto = true
 codegen-units = 1
 debug = false

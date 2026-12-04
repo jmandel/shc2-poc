@@ -1,23 +1,15 @@
-//! The ABI shim: linear-memory allocator and the exported entry points
-//! (CODEC-ABI.md v0.1). This is the only code in the crate that uses `unsafe`;
-//! each block states why it is sound. Everything else is in `cycle_year_core`,
-//! which is `#![forbid(unsafe_code)]`.
+//! ABI shim for cycle-year-v2.wasm (CODEC-ABI v0.1).
+//! This is the ONLY file with `unsafe`; cycle_year_v2_core has `#![forbid(unsafe_code)]`.
 
 use core::sync::atomic::{AtomicUsize, Ordering::Relaxed};
-use cycle_year_core::{Mem, Out, Params, Pod};
+use cycle_year_v2_core::{Mem, Out, Pod};
 
 const PAGE: usize = 65_536;
-/// The module's declared memory maximum (16,384 pages = 1 GiB), far above the
-/// worst case the model allows (FORMAT.md 5).
-const MAX_PAGES: usize = 16_384;
+const MAX_PAGES: usize = 16_384; // 1 GiB
 
-/// Next free byte of the bump allocator; 0 until first use. Wasm without the
-/// threads feature is single-threaded, so relaxed atomics are plain loads/stores.
 static NEXT: AtomicUsize = AtomicUsize::new(0);
-/// The region the last `shc_alloc` returned (the only region accepted as input).
-static IN_PTR: AtomicUsize = AtomicUsize::new(0);
-/// Where the heap started (for usage reports).
 static HEAP0: AtomicUsize = AtomicUsize::new(0);
+static IN_PTR: AtomicUsize = AtomicUsize::new(0);
 static IN_LEN: AtomicUsize = AtomicUsize::new(0);
 
 fn grow_to(end: usize) -> bool {
@@ -32,12 +24,9 @@ fn grow_to(end: usize) -> bool {
     core::arch::wasm32::memory_grow(0, need) != usize::MAX
 }
 
-/// Reserves `n` bytes aligned to 8, beyond everything handed out before.
 fn bump(n: usize) -> Option<usize> {
     let mut p = NEXT.load(Relaxed);
     if p == 0 {
-        // The heap starts after the initial memory, which holds the stack and the
-        // static data; so no allocation can overlap them.
         p = core::arch::wasm32::memory_size(0) * PAGE;
         HEAP0.store(p, Relaxed);
     }
@@ -55,18 +44,8 @@ impl Mem for Arena {
     fn take<T: Pod>(&mut self, n: usize) -> Option<&'static mut [T]> {
         let bytes = n.checked_mul(core::mem::size_of::<T>())?;
         let p = bump(bytes)?;
-        // SAFETY: `bump` returned [p, p + bytes) inside linear memory (it grew the
-        // memory to cover it); p is non-null (>= one page) and 8-byte aligned, which
-        // satisfies every `Pod` type (u8..u64, i32, i64); the range lies above the
-        // initial memory and is never handed out again, so no other reference
-        // aliases it; it is zero-filled (fresh pages from memory.grow, or initial
-        // memory beyond the data and stack that nothing writes), and all-zero bytes
-        // are a valid value of every `Pod` type. The slice lives as long as the
-        // instance, which is what 'static means here.
+        // SAFETY: bump returned an 8-byte aligned, non-overlapping, zero-filled region inside linear memory.
         Some(unsafe { core::slice::from_raw_parts_mut(p as *mut T, n) })
-    }
-    fn take_static<T: Pod>(n: usize) -> Option<&'static mut [T]> {
-        Arena.take::<T>(n)
     }
     fn used(&self) -> usize {
         NEXT.load(Relaxed).saturating_sub(HEAP0.load(Relaxed))
@@ -88,20 +67,15 @@ pub extern "C" fn shc_alloc(len: i32) -> i32 {
     }
 }
 
-/// The input bytes, if (ptr, len) lies in the region `shc_alloc` returned last.
 fn input(ptr: i32, len: i32) -> Option<&'static [u8]> {
     let (p, l) = (IN_PTR.load(Relaxed), IN_LEN.load(Relaxed));
     if p == 0 || ptr as u32 as usize != p || len < 0 || len as usize > l {
         return None;
     }
-    // SAFETY: [p, p + len) was returned by `shc_alloc`, so it lies inside linear
-    // memory, is non-null, and is never handed out again by the allocator; the
-    // host wrote the input there before calling us. No `&mut` to it exists, so a
-    // shared slice over it aliases nothing.
+    // SAFETY: [p, p + len) was returned by shc_alloc and populated by host before this call.
     Some(unsafe { core::slice::from_raw_parts(p as *const u8, len as usize) })
 }
 
-/// Writes the 12-byte result record (status, out_ptr, out_len) and returns its address.
 pub fn record(o: Out) -> i32 {
     let Some(r) = Arena.take::<u32>(3) else { return 0 };
     if let [a, b, c] = r {
@@ -115,35 +89,49 @@ pub fn record(o: Out) -> i32 {
 pub fn run(ptr: i32, len: i32, op: impl FnOnce(&mut Arena, &'static [u8]) -> Out) -> i32 {
     match input(ptr, len) {
         Some(inp) => record(op(&mut Arena, inp)),
-        None => record(Out { status: 1, data: b"the input must be the buffer shc_alloc returned" }),
+        None => record(Out { status: 1, data: b"input must be the buffer returned by shc_alloc" }),
     }
 }
 
-#[cfg(not(feature = "tools"))]
 #[no_mangle]
 pub extern "C" fn shc_decode(ptr: i32, len: i32) -> i32 {
-    run(ptr, len, |m, inp| cycle_year_core::decode(m, inp, Params::DEFAULT))
-}
-#[cfg(feature = "tools")]
-#[no_mangle]
-pub extern "C" fn shc_decode(ptr: i32, len: i32) -> i32 {
-    run(ptr, len, |m, inp| cycle_year_core::decode_traced(m, inp, Params::DEFAULT))
+    run(ptr, len, |m, inp| cycle_year_v2_core::decode(m, inp))
 }
 
 #[no_mangle]
 pub extern "C" fn shc_encode(ptr: i32, len: i32) -> i32 {
-    run(ptr, len, |m, inp| cycle_year_core::encode(m, inp, Params::DEFAULT))
+    run(ptr, len, |m, inp| cycle_year_v2_core::encode(m, inp))
 }
 
-/// Any panic path that survives optimisation references this undefined symbol,
-/// which turns into a module import: the host refuses such a module and the
-/// audit fails. So a module that loads contains no reachable panic.
+#[cfg(feature = "tools")]
+#[no_mangle]
+pub extern "C" fn cy_trace(ptr: i32, len: i32) -> i32 {
+    run(ptr, len, |m, inp| cycle_year_v2_core::trace(m, inp))
+}
+
+#[cfg(feature = "tools")]
+#[no_mangle]
+pub extern "C" fn cy_cost(ptr: i32, len: i32, is_model: i32) -> i32 {
+    run(ptr, len, |m, inp| cycle_year_v2_core::cost(m, inp, is_model != 0))
+}
+
+#[cfg(feature = "tools")]
+#[no_mangle]
+pub extern "C" fn cy_sizes(ptr: i32, len: i32) -> i32 {
+    run(ptr, len, |m, inp| cycle_year_v2_core::sizes(m, inp))
+}
+
+#[cfg(feature = "tools")]
+#[no_mangle]
+pub extern "C" fn cy_encode_mode(ptr: i32, len: i32, plain: i32) -> i32 {
+    run(ptr, len, |m, inp| cycle_year_v2_core::encode_forced(m, inp, plain != 0))
+}
+
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo) -> ! {
     extern "C" {
-        fn cycle_year_panic_is_reachable() -> !;
+        fn cycle_year_v2_panic_is_reachable() -> !;
     }
-    // SAFETY: never executed in a valid build (see above); if it is linked, the
-    // build is rejected before it can run.
-    unsafe { cycle_year_panic_is_reachable() }
+    // SAFETY: Any surviving panic turns into an unresolved import rejected by wasm-audit.
+    unsafe { cycle_year_v2_panic_is_reachable() }
 }

@@ -8,7 +8,7 @@
   "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-year|menstrual-fluid-volume": "https://joshuamandel.com/shc2-poc/StructureDefinition/cycle-year-volume",
   "http://loinc.org|72514-3": "https://joshuamandel.com/shc2-poc/StructureDefinition/cycle-year-pain",
   "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-year|symptom": "https://joshuamandel.com/shc2-poc/StructureDefinition/cycle-year-symptom",
-  "http://loinc.org|8310-5": "https://joshuamandel.com/shc2-poc/StructureDefinition/cycle-year-bbt",
+  "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-year|basal-body-temperature": "https://joshuamandel.com/shc2-poc/StructureDefinition/cycle-year-bbt",
   "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-year|skin-temperature-deviation": "https://joshuamandel.com/shc2-poc/StructureDefinition/cycle-year-skin-temp-deviation",
   "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-year|nightly-skin-temperature": "https://joshuamandel.com/shc2-poc/StructureDefinition/cycle-year-skin-temp-absolute",
   "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-year|cervical-mucus": "https://joshuamandel.com/shc2-poc/StructureDefinition/cycle-year-mucus",

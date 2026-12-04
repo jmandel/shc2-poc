@@ -216,15 +216,17 @@ export function moments(t: Trace): Moment[] {
     out.push({ title: "Cheapest recorded fact", symbol: cheap, index: idx(cheap), note: "the model expected exactly this" });
     out.push({ title: "Most expensive recorded fact", symbol: dear, index: idx(dear), note: "the model gave this a low probability" });
   }
-  const lengths = t.symbols.filter((s) => /^cycle \d+ length/.test(s.what));
-  if (lengths.length >= 3) {
-    const first = lengths[0]!;
-    const later = lengths.slice(2);
-    const best = later.reduce((a, b) => (b.cost < a.cost ? b : a));
-    out.push({ title: "First cycle length (nothing to predict from)", symbol: first, index: idx(first), note: "coded as a plain number" });
-    out.push({ title: "Cheapest later cycle length", symbol: best, index: idx(best), note: "coded as the difference from the median of the last three" });
+  const runs = t.symbols.filter((s) => (s.days ?? 1) >= 7);
+  if (runs.length) {
+    const bestRun = runs.reduce((a, b) => ((b.days ?? 1) > (a.days ?? 1) ? b : a));
+    out.push({ title: "Longest quiet stretch", symbol: bestRun, index: idx(bestRun), note: `${bestRun.days} unrecorded days folded together at ${(bestRun.cost / 256 / (bestRun.days ?? 1)).toFixed(2)} bits/day` });
   }
-  const surprises = t.symbols.filter((s) => s.day >= 0 && /spotting|: missed|not-taken/.test(s.what));
+  const decls = t.symbols.filter((s) => s.cat === "declarations");
+  if (decls.length) {
+    const d0 = decls[0]!;
+    out.push({ title: "First concept declaration", symbol: d0, index: idx(d0), note: "spelled out once; later uses refer back to it" });
+  }
+  const surprises = t.symbols.filter((s) => s.day >= 0 && /spotting|: missed|not-taken|excluded/.test(s.what));
   if (surprises.length) {
     const s = surprises.reduce((a, b) => (b.cost > a.cost ? b : a));
     const peers = t.symbols.filter((x) => x.cat === s.cat && isFact(x)).map((x) => x.cost).sort((a, b) => a - b);

@@ -208,6 +208,7 @@ function ovulatory(r: Rng, p: { meanLen: number; sdFollicular: number; flow: Ble
 export const PERSONAS = [
   "power-tracker", "copper-iud", "pcos", "minimal", "perimenopause", "combined-pill", "near-empty", "own-vocabulary", "wellness-diary",
   "calendar-only", "smart-cup-hmb", "wearable", "post-ablation", "vitals-follow-up", "timestamped", "bp-twice-daily",
+  "med-doses", "bbt-exclusions-and-fever",
 ] as const;
 export type Persona = (typeof PERSONAS)[number];
 
@@ -230,6 +231,8 @@ export const DEFAULTS: Record<Persona, { start: string; days: number; seed: numb
   "vitals-follow-up": { start: "2026-01-20", days: 365, seed: 1414, title: "(n) hypertension follow-up while tracking cycles: heart rate, weight, blood pressure" },
   timestamped: { start: "2026-01-12", days: 365, seed: 1515, title: "(o) an app that timestamps every entry: habitual times, DST, a trip abroad, symptoms at their own times" },
   "bp-twice-daily": { start: "2026-02-02", days: 365, seed: 1616, title: "(p) home blood pressure morning and evening, with heart rate and a daily antihypertensive" },
+  "med-doses": { start: "2026-01-01", days: 365, seed: 1717, title: "(q) endometriosis & heavy bleeding with exact medication doses and wearable skin temperature exclusions" },
+  "bbt-exclusions-and-fever": { start: "2026-01-15", days: 365, seed: 1818, title: "(r) fertility awareness BBT with disturbed/excluded readings and separate febrile body temperature (LOINC 8310-5)" },
 };
 
 const SCT = {
@@ -954,11 +957,142 @@ function bpTwiceDaily(r: Rng, start: string, days: number): CycleYear {
   return m;
 }
 
+/**
+ * (q) Endometriosis and heavy menstrual bleeding with exact medication doses:
+ * daily norethindrone 5 mg (RxNorm 7514) with occasional missed doses, elemental
+ * iron 32.5 mg, ibuprofen 400 mg or 600 mg on painful days (often twice daily with
+ * times), tranexamic acid 1300 mg on heavy bleeding days, and nightly absolute skin
+ * temperature with occasional disturbed/excluded readings.
+ */
+function medDoses(r: Rng, start: string, days: number): CycleYear {
+  const m: any = emptyModel(start, days);
+  const cycles = buildCycles(r, days, -r.int(3, 12), () => ovulatory(r, { meanLen: 28, sdFollicular: 2.0, flow: FLOWS.heavy, painPeak: 8 }));
+  const tl = timeline(cycles, days);
+  const pad = (x: number) => String(x).padStart(2, "0");
+  const tod = (min: number) => {
+    const mm = Math.round(r.clamp(min, 0, 1439));
+    return `${pad(Math.floor(mm / 60))}:${pad(mm % 60)}-05:00`;
+  };
+  const MAGNESIUM = `${RXN}|198741`;
+  const skinValues: any[] = Array(days).fill(null);
+  for (let d = 0; d < days; d++) {
+    const info = tl[d];
+    if (info.menses) {
+      m.bleeding[d] = info.cycle!.flow[info.cd];
+      m.pain[d] = Math.round(r.clamp(info.cycle!.painPeak * (1 - info.cd / 5) + r.normal(0, 0.8), 1, 10));
+      if (info.cd <= 2 && r.chance(0.8)) m.symptoms[d].push(SCT.cramp);
+      if (info.cd <= 1 && r.chance(0.5)) m.symptoms[d].push(SCT.pelvicPain);
+    } else if (r.chance(0.1)) {
+      m.bleeding[d] = "no-bleeding";
+    }
+    // Medications with exact doses
+    const entries: any[] = [];
+    if (d >= 30 && r.chance(0.95)) {
+      const taken = r.chance(0.96);
+      entries.push({ value: { code: MAGNESIUM, status: taken ? "taken" : "not-taken", dose: { value: 400, scale: 0, unit: "mg" } }, time: tod(r.normal(480, 15)) });
+    }
+    if (d % 2 === 0 && r.chance(0.85)) {
+      entries.push({ value: { code: MED.iron, status: "taken", dose: { value: 325, scale: 1, unit: "mg" } }, time: tod(r.normal(510, 20)) });
+    }
+    if (info.menses && info.cycle!.flow[info.cd] === "heavy" && r.chance(0.85)) {
+      entries.push({ value: { code: MED.tranexamic, status: "taken", dose: { value: 1300, scale: 0, unit: "mg" } }, time: tod(r.normal(500, 25)) });
+      if (r.chance(0.6)) entries.push({ value: { code: MED.tranexamic, status: "taken", dose: { value: 1300, scale: 0, unit: "mg" } }, time: tod(r.normal(1140, 30)) });
+    }
+    if ((m.pain[d] ?? 0) >= 6) {
+      const mg = (m.pain[d] ?? 0) >= 8 ? 600 : 400;
+      entries.push({ value: { code: MED.ibuprofen, status: "taken", dose: { value: mg, scale: 0, unit: "mg" } }, time: tod(r.normal(540, 30)) });
+      if (r.chance(0.5)) entries.push({ value: { code: MED.ibuprofen, status: "taken", dose: { value: 400, scale: 0, unit: "mg" } }, time: tod(r.normal(1020, 40)) });
+    }
+    if (entries.length) m.medications[d] = entries;
+    // Absolute wearable skin temperature with occasional disturbed nights marked excluded
+    if (r.chance(0.88)) {
+      const base = 36.15 + (info.rel != null && info.rel > 1 ? 0.28 : 0) + r.normal(0, 0.08);
+      const v = quantize(base, "Cel", 1);
+      if (d === 44) skinValues[d] = [{ value: v + 45, excluded: true, excludeReason: "alcohol" }];
+      else if (d === 128) skinValues[d] = [{ value: v + 38, excluded: true, excludeReason: "poor-sleep" }];
+      else if (d === 215) skinValues[d] = [{ value: v + 52, excluded: true, excludeReason: `${APP}|heated-pad` }];
+      else skinValues[d] = v;
+    }
+  }
+  m.skinTemp = { kind: "absolute", unit: "Cel", values: skinValues };
+  m.conditions = [{ code: "129103003", status: "active", onset: "2022" }];
+  m.labels = { [`${APP}|heated-pad`]: "Heating pad overnight" };
+  m.source = { name: "EndoLog (synthetic)", version: "2.0" };
+  return m;
+}
+
+/**
+ * (r) Fertility awareness BBT chart with disturbed/excluded readings and a separate
+ * febrile viral illness recorded under LOINC 8310-5 (body temperature), demonstrating
+ * exact 0.01 °C preservation, exclusion reasons (built-in, bare, and custom), and
+ * strict separation of waking BBT from clinical fever vitals.
+ */
+function bbtExclusionsAndFever(r: Rng, start: string, days: number): CycleYear {
+  const m: any = emptyModel(start, days);
+  const cycles = buildCycles(r, days, -r.int(4, 10), () => ovulatory(r, { meanLen: 29, sdFollicular: 2.1, flow: FLOWS.typical, painPeak: 4 }));
+  const tl = timeline(cycles, days);
+  const LOINC = "http://loinc.org";
+  const bbtValues: any[] = Array(days).fill(null);
+  const feverValues: any[] = Array(days).fill(null);
+  const pad = (x: number) => String(x).padStart(2, "0");
+  const tod = (min: number) => {
+    const mm = Math.round(r.clamp(min, 0, 1439));
+    return `${pad(Math.floor(mm / 60))}:${pad(mm % 60)}-05:00`;
+  };
+  // Specific disturbed days
+  const disturbed: Record<number, { bump: number; reason?: string; timeMin?: number }> = {
+    24: { bump: 35, reason: "alcohol", timeMin: 430 },
+    61: { bump: 28, reason: "late-wake", timeMin: 575 },
+    102: { bump: 42, reason: "travel" },
+    147: { bump: 31, reason: "poor-sleep" },
+    185: { bump: 25 }, // excluded with no reason stated
+    231: { bump: 38, reason: `${APP}|electric-blanket` },
+    290: { bump: 22, reason: "stress" },
+  };
+  // 4-day febrile viral illness (days 118..121): BBT excluded as fever, clinical body temp logged under LOINC 8310-5
+  const feverDays: Record<number, number[]> = {
+    118: [3812, 3864],
+    119: [3895, 3920],
+    120: [3840],
+    121: [3765],
+  };
+  for (let d = 0; d < days; d++) {
+    const info = tl[d];
+    if (info.menses) m.bleeding[d] = info.cycle!.flow[info.cd];
+    else if (r.chance(0.25)) m.bleeding[d] = "no-bleeding";
+    if (info.rel != null && info.rel >= -6 && info.rel <= 2 && r.chance(0.85)) m.mucus[d] = mucusFor(r, info);
+    if (info.rel != null && info.rel >= -4 && info.rel <= 1 && r.chance(0.8)) m.ovulationTest[d] = ovulationTestFor(r, info, 1);
+    if (d in feverDays) {
+      const bbtV = quantize(bbtCelsius(r, info, { base: 36.40, rise: 0.36, noise: 0.05, d }), "Cel", 1) + 185;
+      bbtValues[d] = [{ value: bbtV, time: tod(415), excluded: true, excludeReason: "fever" }];
+      feverValues[d] = feverDays[d].map((v, i) => ({ value: v, time: tod(i === 0 ? 600 : 1140) }));
+      m.symptoms[d].push(SCT.fatigue, SCT.headache);
+      m.medications[d] = [{ value: { code: MED.acetaminophen, status: "taken", dose: { value: 500, scale: 0, unit: "mg" } }, time: tod(610) }];
+    } else if (d in disturbed) {
+      const dist = disturbed[d];
+      const base = quantize(bbtCelsius(r, info, { base: 36.40, rise: 0.36, noise: 0.05, d }), "Cel", 1) + dist.bump;
+      const entry: any = { value: base, excluded: true };
+      if (dist.timeMin != null) entry.time = tod(dist.timeMin);
+      if (dist.reason) entry.excludeReason = dist.reason;
+      bbtValues[d] = [entry];
+    } else if (r.chance(0.88)) {
+      bbtValues[d] = quantize(bbtCelsius(r, info, { base: 36.40, rise: 0.36, noise: 0.06, d }), "Cel", 1);
+    }
+  }
+  m.bbt = { unit: "Cel", values: bbtValues };
+  m.custom = [{ code: `${LOINC}|8310-5`, shape: "quantity", unit: "Cel", scale: 2, values: feverValues }];
+  m.coverage = [{ series: "bbt", start: 0, end: days - 1, status: "complete" }];
+  m.labels = { [`${APP}|electric-blanket`]: "Electric blanket left on" };
+  m.source = { name: "BbtChart (synthetic)", version: "3.1" };
+  return m;
+}
+
 const BUILDERS: Record<Persona, (r: Rng, start: string, days: number) => CycleYear> = {
   "power-tracker": powerTracker, "copper-iud": copperIud, pcos, minimal, perimenopause, "combined-pill": combinedPill, "near-empty": nearEmpty,
   "own-vocabulary": ownVocabulary, "wellness-diary": wellnessDiary,
   "calendar-only": calendarOnly, "smart-cup-hmb": smartCupHmb, wearable, "post-ablation": postAblation, "vitals-follow-up": vitalsFollowUp,
   timestamped, "bp-twice-daily": bpTwiceDaily,
+  "med-doses": medDoses, "bbt-exclusions-and-fever": bbtExclusionsAndFever,
 };
 
 export function generate(opts: GenerateOptions): CycleYear {

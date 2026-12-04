@@ -36,26 +36,18 @@ export function catalog(m: CycleYear): Rule[] {
   const by = (f: (s: Step) => boolean) => cs.filter(f);
   const rules: Rule[] = [];
   const add = (key: string, label: string, rungs: Rung[], main = true) => { if (rungs.some((r) => r.steps.length)) rules.push({ key, label, rungs: rungs.filter((r) => r.steps.length), main }); };
-  // times of day, card-wide: the lifter's "all" option, else every series' option with that rung applied together
+  // times of day, card-wide: strictly omission-only (keep as recorded or drop; never round)
   const times = by((s) => s.kind === "times");
-  // card-wide: every series' option with that rung, applied together (the lifter's "all" option says the same)
   const timeRung = (p: number | string) => times.filter((s) => s.param === p && s.scope !== "all");
   add("times", "Times of day", [
     { key: "drop", label: "dropped", steps: timeRung("drop") },
-    { key: "5", label: "to the nearest 5 minutes", steps: timeRung(5) },
-    { key: "1", label: "to the minute", steps: timeRung(1) },
   ]);
   for (const sc of [...new Set(times.filter((s) => s.scope !== "all").map((s) => s.scope))]) {
     const sub = (p: number | string) => times.filter((s) => s.scope === sc && s.param === p);
     add(`times:${sc}`, `Times of day of ${sc === "events" ? "answers and procedures" : lower(partName(m, sc))}`, [
-      { key: "drop", label: "dropped", steps: sub("drop") }, { key: "5", label: "to the nearest 5 minutes", steps: sub(5) }, { key: "1", label: "to the minute", steps: sub(1) },
+      { key: "drop", label: "dropped", steps: sub("drop") },
     ], false);
   }
-  // temperatures (basal, skin, a body temperature series) to one grid together; sleep on its own
-  const grids = by((s) => s.kind === "grid");
-  const temp = (p: number) => grids.filter((s) => s.scope !== "sleep" && s.param === p);
-  add("temperatures", "Temperatures", [{ key: "10", label: "to the nearest 0.1°", steps: temp(10) }, { key: "5", label: "to the nearest 0.05°", steps: temp(5) }]);
-  add("sleep", "Sleep durations", [{ key: "5", label: "to the nearest 5 minutes", steps: grids.filter((s) => s.scope === "sleep" && s.param === 5) }]);
   add("labels", "App labels", [{ key: "", label: "dropped", steps: by((s) => s.kind === "labels") }]);
   add("flow-none", "Flow “none”", [{ key: "", label: "left out (the “no bleeding” stays)", steps: by((s) => s.kind === "flow-none") }]);
   add("negatives", "Explicit “none” entries", [{ key: "", label: "dropped", steps: by((s) => s.kind === "negatives") }]);

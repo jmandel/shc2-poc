@@ -1,23 +1,20 @@
-//! Errors, memory, byte buffers, integer formatting, dates and the text rules
-//! of `vocab.ts` (concept keys, labels). Everything here is total: no indexing
-//! that can fail, no division by a possibly-zero value.
+//! Non-panicking utilities, arena containers, calendar arithmetic, and check digits.
 
-/// Result status of the ABI (CODEC-ABI.md); 0 = OK is `Ok`.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum St {
     Malformed = 1,
     Unsupported = 2,
     Limit = 3,
 }
 
-/// An error: a status and a static message. An empty message means "the
-/// detailed message is in the caller's message buffer".
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct E {
     pub st: St,
     pub msg: &'static str,
 }
+
 pub type R<T> = Result<T, E>;
+
 pub const fn malformed(msg: &'static str) -> E {
     E { st: St::Malformed, msg }
 }
@@ -25,526 +22,557 @@ pub const fn limit(msg: &'static str) -> E {
     E { st: St::Limit, msg }
 }
 
-/// Plain-old-data element types the arena hands out (all-zero bytes is a valid value).
+/// Marker trait for types where all-zero bytes are valid.
 pub trait Pod: Copy + Default + 'static {}
 impl Pod for u8 {}
 impl Pod for u16 {}
 impl Pod for u32 {}
 impl Pod for u64 {}
+impl Pod for i16 {}
 impl Pod for i32 {}
 impl Pod for i64 {}
+impl Pod for usize {}
+impl Pod for bool {}
 
-/// The only source of memory: zero-initialised slices that are never freed.
-/// Implemented by the ABI shim (linear memory) and by native tests.
 pub trait Mem {
     fn take<T: Pod>(&mut self, n: usize) -> Option<&'static mut [T]>;
-    /// The same allocator without a receiver, for structures that grow while a
-    /// pass runs (the decision record, the trace).
-    fn take_static<T: Pod>(n: usize) -> Option<&'static mut [T]>
-    where
-        Self: Sized;
-    /// Bytes handed out so far (for cost reports).
-    fn used(&self) -> usize {
-        0
-    }
+    fn used(&self) -> usize;
 }
+
 pub fn alloc<M: Mem, T: Pod>(m: &mut M, n: usize) -> R<&'static mut [T]> {
     m.take::<T>(n).ok_or(limit("out of memory"))
 }
 
-#[inline]
+#[inline(always)]
 pub fn at<T: Copy + Default>(s: &[T], i: usize) -> T {
     match s.get(i) {
         Some(v) => *v,
         None => T::default(),
     }
 }
-#[inline]
+
+#[inline(always)]
 pub fn put<T>(s: &mut [T], i: usize, v: T) {
     if let Some(x) = s.get_mut(i) {
         *x = v;
     }
 }
 
-/// A fixed-capacity byte buffer; writes past capacity are dropped and flagged.
+#[inline(always)]
+pub fn bitlen(v: u64) -> u32 {
+    if v == 0 { 0 } else { 64 - v.leading_zeros() }
+}
+
+/// Arena-backed growable vector (never panics).
+pub struct Av<T: Pod> {
+    pub b: &'static mut [T],
+    pub n: usize,
+}
+impl<T: Pod> Av<T> {
+    pub fn empty() -> Self {
+        Self { b: &mut [], n: 0 }
+    }
+    pub fn with_cap<M: Mem>(m: &mut M, cap: usize) -> R<Self> {
+        Ok(Self { b: alloc(m, cap)?, n: 0 })
+    }
+    pub fn as_slice(&self) -> &[T] {
+        self.b.get(..self.n).unwrap_or(&[])
+    }
+    pub fn as_mut_slice(&mut self) -> &mut [T] {
+        self.b.get_mut(..self.n).unwrap_or(&mut [])
+    }
+    pub fn get(&self, i: usize) -> T {
+        at(self.as_slice(), i)
+    }
+    pub fn set(&mut self, i: usize, v: T) {
+        put(self.as_mut_slice(), i, v);
+    }
+    pub fn push<M: Mem>(&mut self, m: &mut M, v: T) -> R<()> {
+        if self.n >= self.b.len() {
+            let nc = if self.b.is_empty() { 16 } else { self.b.len().saturating_mul(2) };
+            let nb = alloc::<M, T>(m, nc)?;
+            for (d, s) in nb.iter_mut().zip(self.b.iter()) {
+                *d = *s;
+            }
+            self.b = nb;
+        }
+        put(self.b, self.n, v);
+        self.n += 1;
+        Ok(())
+    }
+}
+
+/// Growable byte buffer backed by Arena.
 pub struct Buf {
     pub b: &'static mut [u8],
     pub n: usize,
-    pub over: bool,
 }
 impl Buf {
-    pub fn new<M: Mem>(m: &mut M, cap: usize) -> R<Buf> {
-        Ok(Buf { b: alloc(m, cap)?, n: 0, over: false })
-    }
-    pub fn empty() -> Buf {
-        Buf { b: &mut [], n: 0, over: false }
-    }
-    pub fn clear(&mut self) {
-        self.n = 0;
-        self.over = false;
-    }
-    #[inline]
-    pub fn byte(&mut self, c: u8) {
-        match self.b.get_mut(self.n) {
-            Some(x) => {
-                *x = c;
-                self.n += 1;
-            }
-            None => self.over = true,
-        }
-    }
-    pub fn s(&mut self, s: &[u8]) {
-        let n = self.n;
-        let e = n.wrapping_add(s.len());
-        match self.b.get_mut(n..e) {
-            Some(dst) => {
-                copy_bytes(dst, s);
-                self.n = e;
-            }
-            None => {
-                for &c in s {
-                    self.byte(c);
-                }
-            }
-        }
-    }
-    pub fn u(&mut self, v: u64) {
-        fmt_u64(v, |c| self.byte(c));
-    }
-    pub fn i(&mut self, v: i64) {
-        if v < 0 {
-            self.byte(b'-');
-        }
-        self.u(v.unsigned_abs());
+    pub fn new<M: Mem>(m: &mut M, cap: usize) -> R<Self> {
+        Ok(Self { b: alloc(m, cap.max(16))?, n: 0 })
     }
     pub fn as_slice(&self) -> &[u8] {
         self.b.get(..self.n).unwrap_or(&[])
     }
-    /// JSON string body escaping as `JSON.stringify` does for strings the model allows
-    /// (no control characters, no lone surrogates): only `"` and `\` are escaped.
-    pub fn esc(&mut self, s: &[u8]) {
-        for &c in s {
-            match c {
-                b'"' => self.s(b"\\\""),
-                b'\\' => self.s(b"\\\\"),
-                0..=0x1f => {
-                    self.s(b"\\u00");
-                    self.byte(HEX[(c >> 4) as usize & 15]);
-                    self.byte(HEX[c as usize & 15]);
-                }
-                _ => self.byte(c),
+    pub fn reserve<M: Mem>(&mut self, m: &mut M, extra: usize) -> R<()> {
+        let need = self.n.saturating_add(extra);
+        if need <= self.b.len() {
+            return Ok(());
+        }
+        let mut nc = self.b.len().max(64);
+        while nc < need {
+            nc = nc.saturating_mul(2);
+            if nc == usize::MAX {
+                return Err(limit("out of memory"));
             }
         }
-    }
-}
-const HEX: [u8; 16] = *b"0123456789abcdef";
-
-/// Decimal digits of an unsigned integer, most significant first.
-pub fn fmt_u64(mut v: u64, mut f: impl FnMut(u8)) {
-    let mut d = [0u8; 20];
-    let mut n = 0usize;
-    loop {
-        if let Some(x) = d.get_mut(n) {
-            *x = b'0' + (v % 10) as u8;
+        let nb = alloc::<M, u8>(m, nc)?;
+        for (d, s) in nb.iter_mut().zip(self.b.get(..self.n).unwrap_or(&[]).iter()) {
+            *d = *s;
         }
-        n += 1;
-        v /= 10;
-        if v == 0 || n >= 20 {
-            break;
+        self.b = nb;
+        Ok(())
+    }
+    pub fn byte<M: Mem>(&mut self, m: &mut M, c: u8) -> R<()> {
+        self.reserve(m, 1)?;
+        put(self.b, self.n, c);
+        self.n += 1;
+        Ok(())
+    }
+    pub fn s<M: Mem>(&mut self, m: &mut M, xs: &[u8]) -> R<()> {
+        self.reserve(m, xs.len())?;
+        if let Some(dst) = self.b.get_mut(self.n..self.n + xs.len()) {
+            dst.copy_from_slice(xs);
+            self.n += xs.len();
+        }
+        Ok(())
+    }
+    pub fn u<M: Mem>(&mut self, m: &mut M, mut v: u64) -> R<()> {
+        let mut tmp = [0u8; 24];
+        let mut k = 0usize;
+        loop {
+            put(&mut tmp, k, b'0' + (v % 10) as u8);
+            k += 1;
+            v /= 10;
+            if v == 0 {
+                break;
+            }
+        }
+        self.reserve(m, k)?;
+        while k > 0 {
+            k -= 1;
+            self.byte(m, at(&tmp, k))?;
+        }
+        Ok(())
+    }
+    pub fn i<M: Mem>(&mut self, m: &mut M, v: i64) -> R<()> {
+        if v < 0 {
+            self.byte(m, b'-')?;
+            self.u(m, v.unsigned_abs())
+        } else {
+            self.u(m, v as u64)
         }
     }
-    while n > 0 {
-        n -= 1;
-        f(at(&d, n));
+    pub fn json_str<M: Mem>(&mut self, m: &mut M, xs: &[u8]) -> R<()> {
+        self.byte(m, b'"')?;
+        for &c in xs {
+            match c {
+                b'"' => self.s(m, b"\\\"")?,
+                b'\\' => self.s(m, b"\\\\")?,
+                _ => self.byte(m, c)?,
+            }
+        }
+        self.byte(m, b'"')
+    }
+    pub fn dec_qty<M: Mem>(&mut self, m: &mut M, val: i64, scale: u8) -> R<()> {
+        if scale == 0 || val == 0 {
+            return self.i(m, val);
+        }
+        let neg = val < 0;
+        let mut mag = val.unsigned_abs();
+        let mut sc = scale as usize;
+        while sc > 0 && mag % 10 == 0 {
+            mag /= 10;
+            sc -= 1;
+        }
+        if neg {
+            self.byte(m, b'-')?;
+        }
+        if sc == 0 {
+            return self.u(m, mag);
+        }
+        const POW10: [u64; 7] = [1, 10, 100, 1000, 10000, 100000, 1000000];
+        let sc = sc.min(6);
+        let pow = at(&POW10, sc).max(1);
+        self.u(m, mag.checked_div(pow).unwrap_or(0))?;
+        self.byte(m, b'.')?;
+        let mut frac = mag.checked_rem(pow).unwrap_or(0);
+        let mut digits = [b'0'; 8];
+        for i in (0..sc).rev() {
+            put(&mut digits, i, b'0' + (frac % 10) as u8);
+            frac /= 10;
+        }
+        self.s(m, digits.get(..sc).unwrap_or(&[]))
     }
 }
 
-/// `v / 10^scale` in ECMAScript shortest form for |v| < 2^31, scale <= 6
-/// (equal to the plain decimal literal with trailing fraction zeros removed).
-pub fn fmt_scaled(v: i64, scale: u32, mut f: impl FnMut(u8)) {
-    if v < 0 {
-        f(b'-');
+/// Reference to a slice inside `StrTab` (packed as u64: off | len << 32).
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub struct Sref {
+    pub off: u32,
+    pub len: u32,
+}
+impl Pod for Sref {}
+
+pub struct StrTab {
+    pub data: Buf,
+}
+impl StrTab {
+    pub fn new<M: Mem>(m: &mut M) -> R<Self> {
+        Ok(Self { data: Buf::new(m, 4096)? })
     }
-    let a = v.unsigned_abs();
-    let p = 10u64.pow(scale.min(18));
-    let int = a.checked_div(p).unwrap_or(a);
-    let mut frac = a.checked_rem(p).unwrap_or(0);
-    fmt_u64(int, &mut f);
-    if frac == 0 {
-        return;
+    pub fn add<M: Mem>(&mut self, m: &mut M, s: &[u8]) -> R<Sref> {
+        let off = self.data.n as u32;
+        self.data.s(m, s)?;
+        Ok(Sref { off, len: s.len() as u32 })
     }
-    let mut digits = scale;
-    while frac % 10 == 0 && digits > 0 {
-        frac /= 10;
-        digits -= 1;
-    }
-    f(b'.');
-    // print frac with `digits` digits, zero padded on the left
-    let mut d = [b'0'; 20];
-    let mut i = digits as usize;
-    let mut x = frac;
-    while i > 0 {
-        i -= 1;
-        put(&mut d, i, b'0' + (x % 10) as u8);
-        x /= 10;
-    }
-    for k in 0..digits as usize {
-        f(at(&d, k));
+    pub fn get(&self, r: Sref) -> &[u8] {
+        let a = r.off as usize;
+        let b = a.saturating_add(r.len as usize);
+        self.data.as_slice().get(a..b).unwrap_or(&[])
     }
 }
 
-/* ---------------- dates (proleptic Gregorian) ---------------- */
+/// Proleptic Gregorian civil calendar (Howard Hinnant's algorithm).
+pub const EPOCH2000: i64 = 10957; // days from 1970-01-01 to 2000-01-01
 
-/// Days from 1970-01-01 to y-m-d (Howard Hinnant's days_from_civil).
 pub fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
-    let y = if m <= 2 { y - 1 } else { y };
+    let y = y - if m <= 2 { 1 } else { 0 };
     let era = if y >= 0 { y } else { y - 399 } / 400;
-    let yoe = y - era * 400;
-    let mp = (m as i64 + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + d as i64 - 1;
+    let yoe = (y - era * 400) as u64;
+    let mp = if m > 2 { m - 3 } else { m + 9 } as u64;
+    let doy = (153 * mp + 2) / 5 + d as u64 - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146097 + doe - 719468
+    era * 146097 + doe as i64 - 719468
 }
+
 pub fn civil_from_days(z: i64) -> (i64, u32, u32) {
     let z = z + 719468;
     let era = if z >= 0 { z } else { z - 146096 } / 146097;
-    let doe = z - era * 146097;
+    let doe = (z - era * 146097) as u64;
     let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    let y = yoe + era * 400;
+    let y = yoe as i64 + era * 400;
     let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
     let mp = (5 * doy + 2) / 153;
-    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    (if m <= 2 { y + 1 } else { y }, m, d)
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    (y + if m <= 2 { 1 } else { 0 }, m as u32, d as u32)
 }
-/// Day number of 2000-01-01 (days since 1970-01-01).
-pub const EPOCH2000: i64 = 10957;
-/// Last allowed start, 2099-12-31, as days since 2000-01-01.
-pub const MAX_START: u32 = 36524;
 
-pub fn push_date(b: &mut Buf, day2000: i64) {
-    let (y, m, d) = civil_from_days(day2000 + EPOCH2000);
-    let two = |b: &mut Buf, v: u32| {
-        b.byte(b'0' + (v / 10 % 10) as u8);
-        b.byte(b'0' + (v % 10) as u8);
-    };
-    let yy = y.clamp(0, 9999) as u32;
-    two(b, yy / 100);
-    two(b, yy % 100);
-    b.byte(b'-');
-    two(b, m);
-    b.byte(b'-');
-    two(b, d);
+pub fn is_leap(y: i64) -> bool {
+    (y % 4 == 0 && y % 100 != 0) || y % 400 == 0
 }
-/// Parses "YYYY-MM-DD" exactly like `isDate` (a real calendar date); returns days since 2000-01-01.
-pub fn parse_date(s: &[u8]) -> Option<i64> {
+
+pub fn days_in_month(y: i64, m: u32) -> u32 {
+    const D: [u32; 13] = [0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    if m == 2 && is_leap(y) { 29 } else { at(&D, m as usize) }
+}
+
+pub fn fmt_date(days_since_2000: u32, out: &mut [u8; 10]) {
+    let (y, m, d) = civil_from_days(days_since_2000 as i64 + EPOCH2000);
+    let y = y as u32;
+    put(out, 0, b'0' + ((y / 1000) % 10) as u8);
+    put(out, 1, b'0' + ((y / 100) % 10) as u8);
+    put(out, 2, b'0' + ((y / 10) % 10) as u8);
+    put(out, 3, b'0' + (y % 10) as u8);
+    put(out, 4, b'-');
+    put(out, 5, b'0' + (m / 10) as u8);
+    put(out, 6, b'0' + (m % 10) as u8);
+    put(out, 7, b'-');
+    put(out, 8, b'0' + (d / 10) as u8);
+    put(out, 9, b'0' + (d % 10) as u8);
+}
+
+pub fn parse_u32_ascii(s: &[u8]) -> Option<u32> {
+    if s.is_empty() {
+        return None;
+    }
+    let mut v = 0u32;
+    for &b in s {
+        if !b.is_ascii_digit() {
+            return None;
+        }
+        v = v.checked_mul(10)?.checked_add((b - b'0') as u32)?;
+    }
+    Some(v)
+}
+
+pub fn parse_u64_ascii(s: &[u8]) -> Option<u64> {
+    if s.is_empty() {
+        return None;
+    }
+    let mut v = 0u64;
+    for &b in s {
+        if !b.is_ascii_digit() {
+            return None;
+        }
+        v = v.checked_mul(10)?.checked_add((b - b'0') as u64)?;
+    }
+    Some(v)
+}
+
+pub fn parse_iso_date(s: &[u8]) -> Option<(i64, u32, u32)> {
     if s.len() != 10 || at(s, 4) != b'-' || at(s, 7) != b'-' {
         return None;
     }
-    let num = |a: usize, b: usize| -> Option<u32> {
-        let mut v = 0u32;
-        for i in a..b {
-            let c = at(s, i);
-            if !c.is_ascii_digit() {
-                return None;
-            }
-            v = v * 10 + (c - b'0') as u32;
-        }
-        Some(v)
-    };
-    let (y, m, d) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
-    if !(1..=12).contains(&m) || d < 1 {
+    let y = parse_u32_ascii(s.get(0..4)?)? as i64;
+    let m = parse_u32_ascii(s.get(5..7)?)?;
+    let d = parse_u32_ascii(s.get(8..10)?)?;
+    if !(1..=12).contains(&m) || d < 1 || d > days_in_month(y, m) {
         return None;
     }
-    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
-    let dim = [31u32, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-    if d > at(&dim, (m - 1) as usize) {
+    Some((y, m, d))
+}
+
+/// Partial date (YYYY, YYYY-MM, YYYY-MM-DD) packed into u32:
+/// form (0=none, 1=Y, 2=YM, 3=YMD) << 28 | year << 12 | month << 6 | day.
+pub const PDATE_NONE: u32 = 0;
+pub fn pack_pdate(form: u8, y: u32, m: u32, d: u32) -> u32 {
+    ((form as u32) << 28) | ((y & 0xFFFF) << 12) | ((m & 0x3F) << 6) | (d & 0x3F)
+}
+pub fn pdate_form(p: u32) -> u8 {
+    (p >> 28) as u8
+}
+pub fn pdate_year(p: u32) -> u32 {
+    (p >> 12) & 0xFFFF
+}
+pub fn pdate_month(p: u32) -> u32 {
+    (p >> 6) & 0x3F
+}
+pub fn pdate_day(p: u32) -> u32 {
+    p & 0x3F
+}
+
+pub fn parse_pdate(s: &[u8]) -> Option<u32> {
+    if s.len() == 4 {
+        let y = parse_u32_ascii(s)?;
+        if !(1900..=2100).contains(&y) { return None; }
+        Some(pack_pdate(1, y, 0, 0))
+    } else if s.len() == 7 && at(s, 4) == b'-' {
+        let y = parse_u32_ascii(s.get(0..4)?)?;
+        let m = parse_u32_ascii(s.get(5..7)?)?;
+        if !(1900..=2100).contains(&y) || !(1..=12).contains(&m) { return None; }
+        Some(pack_pdate(2, y, m, 0))
+    } else if s.len() == 10 {
+        let (y, m, d) = parse_iso_date(s)?;
+        if !(1900..=2100).contains(&y) { return None; }
+        Some(pack_pdate(3, y as u32, m, d))
+    } else {
+        None
+    }
+}
+
+pub fn fmt_pdate(p: u32, out: &mut [u8; 10]) -> usize {
+    let f = pdate_form(p);
+    if f == 0 { return 0; }
+    let y = pdate_year(p);
+    put(out, 0, b'0' + ((y / 1000) % 10) as u8);
+    put(out, 1, b'0' + ((y / 100) % 10) as u8);
+    put(out, 2, b'0' + ((y / 10) % 10) as u8);
+    put(out, 3, b'0' + (y % 10) as u8);
+    if f == 1 { return 4; }
+    let m = pdate_month(p);
+    put(out, 4, b'-');
+    put(out, 5, b'0' + (m / 10) as u8);
+    put(out, 6, b'0' + (m % 10) as u8);
+    if f == 2 { return 7; }
+    let d = pdate_day(p);
+    put(out, 7, b'-');
+    put(out, 8, b'0' + (d / 10) as u8);
+    put(out, 9, b'0' + (d % 10) as u8);
+    10
+}
+
+pub fn cmp_pdate(a: u32, b: u32) -> core::cmp::Ordering {
+    let mut ba = [0u8; 10];
+    let mut bb = [0u8; 10];
+    let la = fmt_pdate(a, &mut ba);
+    let lb = fmt_pdate(b, &mut bb);
+    ba.get(..la).unwrap_or(&[]).cmp(bb.get(..lb).unwrap_or(&[]))
+}
+
+/// Time of day packed in u32: TNONE = u32::MAX, else (offsetIdx << 17) | secs_of_day (0..86399).
+pub const TNONE: u32 = u32::MAX;
+pub fn tpack(secs: u32, off_idx: u32) -> u32 {
+    (off_idx << 17) | (secs & 0x1FFFF)
+}
+pub fn tsecs(t: u32) -> u32 {
+    t & 0x1FFFF
+}
+pub fn toff(t: u32) -> u32 {
+    t >> 17
+}
+pub fn toff_min(off_idx: u32) -> i32 {
+    let sign = if off_idx >= 60 { -1 } else { 1 };
+    let rem = (off_idx % 60) as i32;
+    sign * rem * 15
+}
+
+pub fn parse_tod(s: &[u8]) -> Option<u32> {
+    // HH:MM±HH:MM (11 bytes) or HH:MM:SS±HH:MM (14 bytes)
+    let (hh, mm, ss, tz_pos) = if s.len() == 11 && at(s, 2) == b':' {
+        (parse_u32_ascii(s.get(0..2)?)?, parse_u32_ascii(s.get(3..5)?)?, 0u32, 5usize)
+    } else if s.len() == 14 && at(s, 2) == b':' && at(s, 5) == b':' {
+        (parse_u32_ascii(s.get(0..2)?)?, parse_u32_ascii(s.get(3..5)?)?, parse_u32_ascii(s.get(6..8)?)?, 8usize)
+    } else {
         return None;
-    }
-    Some(days_from_civil(y as i64, m, d) - EPOCH2000)
-}
-
-/* ---------------- FHIR dates of any precision ---------------- */
-// A date YYYY, YYYY-MM or YYYY-MM-DD is kept as the key y * 10000 + m * 100 + d,
-// with m and d 0 when absent. Keys order exactly as the date strings do.
-
-fn days_in_month(y: u32, m: u32) -> u32 {
-    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
-    at(&[31u32, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31], (m.max(1) - 1) as usize)
-}
-/// `isPartialDate`: the key of YYYY, YYYY-MM (month 01-12) or a calendar date YYYY-MM-DD.
-pub fn pdate_parse(s: &[u8]) -> Option<u32> {
-    let num = |a: usize, b: usize| -> Option<u32> {
-        let mut v = 0u32;
-        for i in a..b {
-            let c = at(s, i);
-            if !c.is_ascii_digit() {
-                return None;
-            }
-            v = v * 10 + (c - b'0') as u32;
-        }
-        Some(v)
     };
-    match s.len() {
-        4 => num(0, 4).map(|y| y * 10000),
-        7 if at(s, 4) == b'-' => match (num(0, 4), num(5, 7)) {
-            (Some(y), Some(m)) if (1..=12).contains(&m) => Some(y * 10000 + m * 100),
-            _ => None,
-        },
-        10 => parse_date(s).and_then(|_| Some(num(0, 4)? * 10000 + num(5, 7)? * 100 + num(8, 10)?)),
-        _ => None,
-    }
-}
-/// Whether a key is a valid date of some precision (year 0..9999).
-pub fn pdate_valid(k: u32) -> bool {
-    let (y, m, d) = (k / 10000, k / 100 % 100, k % 100);
-    y <= 9999 && (m == 0 && d == 0 || (1..=12).contains(&m) && (d == 0 || d <= days_in_month(y, m)))
-}
-/// The first and the last calendar day a key covers, in days since 2000-01-01.
-pub fn pdate_first(k: u32) -> i64 {
-    let (y, m, d) = (k / 10000, k / 100 % 100, k % 100);
-    days_from_civil(y as i64, m.max(1), d.max(1)) - EPOCH2000
-}
-pub fn pdate_last(k: u32) -> i64 {
-    let (y, m, d) = (k / 10000, k / 100 % 100, k % 100);
-    if m == 0 {
-        days_from_civil(y as i64, 12, 31) - EPOCH2000
-    } else if d == 0 {
-        days_from_civil(y as i64, m, days_in_month(y, m)) - EPOCH2000
-    } else {
-        days_from_civil(y as i64, m, d) - EPOCH2000
-    }
-}
-/// The key of a calendar day (days since 2000-01-01).
-pub fn day_key(day2000: i64) -> u32 {
-    let (y, m, d) = civil_from_days(day2000 + EPOCH2000);
-    y.clamp(0, 9999) as u32 * 10000 + m * 100 + d
-}
-/// The text of a key: YYYY, YYYY-MM or YYYY-MM-DD.
-pub fn pdate_text(k: u32, out: &mut [u8; 10]) -> usize {
-    let (y, m, d) = (k / 10000 % 10000, k / 100 % 100, k % 100);
-    let digits = [y / 1000, y / 100 % 10, y / 10 % 10, y % 10, 10, m / 10, m % 10, 10, d / 10, d % 10];
-    for (i, x) in digits.iter().enumerate() {
-        put(out, i, if *x == 10 { b'-' } else { b'0' + *x as u8 });
-    }
-    if m == 0 {
-        4
-    } else if d == 0 {
-        7
-    } else {
-        10
-    }
+    if hh > 23 || mm > 59 || ss > 59 { return None; }
+    let sign = match at(s, tz_pos) {
+        b'+' => 0u32,
+        b'-' => 1u32,
+        _ => return None,
+    };
+    if at(s, tz_pos + 3) != b':' { return None; }
+    let oh = parse_u32_ascii(s.get(tz_pos + 1..tz_pos + 3)?)?;
+    let om = parse_u32_ascii(s.get(tz_pos + 4..tz_pos + 6)?)?;
+    if oh > 14 || (om != 0 && om != 15 && om != 30 && om != 45) { return None; }
+    if sign == 1 && oh == 0 && om == 0 { return None; }
+    let off_idx = sign * 60 + oh * 4 + om / 15;
+    Some(tpack(hh * 3600 + mm * 60 + ss, off_idx))
 }
 
-/* ---------------- text rules (vocab.ts) ---------------- */
-
-/// Decodes one UTF-8 scalar at `i` (input already known to be valid UTF-8).
-pub fn utf8_at(s: &[u8], i: usize) -> (u32, usize) {
-    let b0 = at(s, i) as u32;
-    if b0 < 0x80 {
-        (b0, 1)
-    } else if b0 < 0xE0 {
-        (((b0 & 0x1F) << 6) | (at(s, i + 1) as u32 & 0x3F), 2)
-    } else if b0 < 0xF0 {
-        (((b0 & 0x0F) << 12) | ((at(s, i + 1) as u32 & 0x3F) << 6) | (at(s, i + 2) as u32 & 0x3F), 3)
-    } else {
-        (
-            ((b0 & 0x07) << 18) | ((at(s, i + 1) as u32 & 0x3F) << 12) | ((at(s, i + 2) as u32 & 0x3F) << 6) | (at(s, i + 3) as u32 & 0x3F),
-            4,
-        )
-    }
-}
-/// ECMAScript `\s` (WhiteSpace + LineTerminator).
-pub fn is_js_space(c: u32) -> bool {
-    matches!(c, 0x09..=0x0D | 0x20 | 0xA0 | 0x1680 | 0x2000..=0x200A | 0x2028 | 0x2029 | 0x202F | 0x205F | 0x3000 | 0xFEFF)
-}
-/// Our strings carry a lone surrogate as the 3-byte WTF-8 sequence ED A0..BF xx
-/// (only the JSON parser can create one; it is always reported as invalid).
-pub fn is_surrogate(c: u32) -> bool {
-    (0xD800..=0xDFFF).contains(&c)
-}
-pub fn count_chars(s: &[u8]) -> usize {
-    s.iter().filter(|&&c| (c & 0xC0) != 0x80).count()
-}
-/// `BAD_CHARS`: C0 controls, DEL, unpaired surrogates.
-pub fn has_bad_char(s: &[u8]) -> bool {
-    let mut i = 0;
-    while i < s.len() {
-        let (c, n) = utf8_at(s, i);
-        if c < 0x20 || c == 0x7F || is_surrogate(c) {
-            return true;
-        }
-        i += n.max(1);
-    }
-    false
-}
-/// FHIR `code` whitespace rule of `conceptProblem`.
-pub fn bad_code_space(s: &[u8]) -> bool {
-    let mut i = 0;
-    let mut prev_space = true; // leading space is an error
-    let mut last_space = false;
-    while i < s.len() {
-        let (c, n) = utf8_at(s, i);
-        if c == 0x20 {
-            if prev_space {
-                return true;
-            }
-            prev_space = true;
-            last_space = true;
-        } else if is_js_space(c) {
-            return true;
-        } else {
-            prev_space = false;
-            last_space = false;
-        }
-        i += n.max(1);
-    }
-    last_space
-}
-/// `label.trim() !== label`.
-pub fn untrimmed(s: &[u8]) -> bool {
-    if s.is_empty() {
-        return false;
-    }
-    let (c0, _) = utf8_at(s, 0);
-    if is_js_space(c0) {
-        return true;
-    }
-    // last scalar
-    let mut j = s.len();
-    while j > 0 {
-        j -= 1;
-        if at(s, j) & 0xC0 != 0x80 {
-            break;
-        }
-    }
-    let (cl, _) = utf8_at(s, j);
-    is_js_space(cl)
+pub fn fmt_tod_fhir(t: u32, out: &mut [u8; 14]) {
+    let s = tsecs(t);
+    let hh = s / 3600;
+    let mm = (s % 3600) / 60;
+    let ss = s % 60;
+    let oi = toff(t);
+    let sign = if oi >= 60 { b'-' } else { b'+' };
+    let rem = oi % 60;
+    let oh = rem / 4;
+    let om = (rem % 4) * 15;
+    put(out, 0, b'0' + (hh / 10) as u8);
+    put(out, 1, b'0' + (hh % 10) as u8);
+    put(out, 2, b':');
+    put(out, 3, b'0' + (mm / 10) as u8);
+    put(out, 4, b'0' + (mm % 10) as u8);
+    put(out, 5, b':');
+    put(out, 6, b'0' + (ss / 10) as u8);
+    put(out, 7, b'0' + (ss % 10) as u8);
+    put(out, 8, sign);
+    put(out, 9, b'0' + (oh / 10) as u8);
+    put(out, 10, b'0' + (oh % 10) as u8);
+    put(out, 11, b':');
+    put(out, 12, b'0' + (om / 10) as u8);
+    put(out, 13, b'0' + (om % 10) as u8);
 }
 
-/// Verhoeff tables (SNOMED CT check digit).
+pub fn cmp_tod(a: u32, b: u32) -> core::cmp::Ordering {
+    if a == TNONE && b == TNONE { return core::cmp::Ordering::Equal; }
+    if a == TNONE { return core::cmp::Ordering::Less; }
+    if b == TNONE { return core::cmp::Ordering::Greater; }
+    let sa = tsecs(a) as i32;
+    let sb = tsecs(b) as i32;
+    let ua = sa - toff_min(toff(a)) * 60;
+    let ub = sb - toff_min(toff(b)) * 60;
+    ua.cmp(&ub).then(sa.cmp(&sb)).then(toff(a).cmp(&toff(b)))
+}
+
+// Verhoeff check digit for SNOMED CT.
 const VD: [[u8; 10]; 10] = [
-    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
-    [1, 2, 3, 4, 0, 6, 7, 8, 9, 5],
-    [2, 3, 4, 0, 1, 7, 8, 9, 5, 6],
-    [3, 4, 0, 1, 2, 8, 9, 5, 6, 7],
-    [4, 0, 1, 2, 3, 9, 5, 6, 7, 8],
-    [5, 9, 8, 7, 6, 0, 4, 3, 2, 1],
-    [6, 5, 9, 8, 7, 1, 0, 4, 3, 2],
-    [7, 6, 5, 9, 8, 2, 1, 0, 4, 3],
-    [8, 7, 6, 5, 9, 3, 2, 1, 0, 4],
-    [9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
+    [0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],[3,4,0,1,2,8,9,5,6,7],[4,0,1,2,3,9,5,6,7,8],
+    [5,9,8,7,6,0,4,3,2,1],[6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],[8,7,6,5,9,3,2,1,0,4],[9,8,7,6,5,4,3,2,1,0],
 ];
 const VP: [[u8; 10]; 8] = [
-    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
-    [1, 5, 7, 6, 2, 8, 3, 0, 9, 4],
-    [5, 8, 0, 3, 7, 9, 6, 1, 4, 2],
-    [8, 9, 1, 6, 0, 4, 3, 5, 2, 7],
-    [9, 4, 5, 3, 1, 2, 6, 8, 7, 0],
-    [4, 2, 8, 6, 5, 7, 3, 9, 0, 1],
-    [2, 7, 9, 3, 8, 0, 6, 4, 1, 5],
-    [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
+    [0,1,2,3,4,5,6,7,8,9],[1,5,7,6,2,8,3,0,9,4],[5,8,0,3,7,9,6,1,4,2],[8,9,1,6,0,4,3,5,2,7],
+    [9,4,5,3,1,2,6,8,7,0],[4,2,8,6,5,7,3,9,0,1],[2,7,9,3,8,0,6,4,1,5],[7,0,4,6,9,1,3,2,5,8],
 ];
-const VINV: [u8; 10] = [0, 4, 3, 2, 1, 5, 6, 7, 8, 9];
-fn vd(a: u8, b: u8) -> u8 {
-    VD.get(a as usize).and_then(|r| r.get(b as usize)).copied().unwrap_or(0)
+const VINV: [u8; 10] = [0,4,3,2,1,5,6,7,8,9];
+
+pub fn verhoeff_check(digits_no_check: &[u8]) -> u8 {
+    let mut c = 0usize;
+    let n = digits_no_check.len();
+    for i in 0..n {
+        let d = (at(digits_no_check, n - 1 - i).saturating_sub(b'0') as usize).min(9);
+        c = at(&at(&VD, c), at(&at(&VP, (i + 1) % 8), d) as usize) as usize;
+    }
+    at(&VINV, c)
 }
-fn vp(i: usize, d: u8) -> u8 {
-    VP.get(i % 8).and_then(|r| r.get(d as usize)).copied().unwrap_or(0)
-}
-/// Verhoeff checksum over decimal digits (rightmost first), 0 when valid.
-pub fn verhoeff_ok(digits: &[u8]) -> bool {
-    let mut c = 0u8;
-    for (i, &ch) in digits.iter().rev().enumerate() {
-        c = vd(c, vp(i, ch.wrapping_sub(b'0')));
-    }
-    c == 0
-}
-/// The Verhoeff check digit to append to `digits`.
-pub fn verhoeff_digit(digits: &[u8]) -> u8 {
-    let mut c = 0u8;
-    for (i, &ch) in digits.iter().rev().enumerate() {
-        c = vd(c, vp(i + 1, ch.wrapping_sub(b'0')));
-    }
-    at(&VINV, c as usize)
-}
-/// Why `s` is not a SNOMED CT concept id (`sctidProblem`), or None.
-pub fn sctid_problem(s: &[u8]) -> Option<&'static str> {
-    if s.is_empty() || !s.iter().all(|c| c.is_ascii_digit()) {
-        return Some("is not all digits");
-    }
-    if s.len() < 6 || s.len() > 18 {
-        return Some("has the wrong number of digits (SNOMED CT ids have 6–18)");
-    }
-    if at(s, 0) == b'0' {
-        return Some("has a leading zero");
-    }
-    if !verhoeff_ok(s) {
-        return Some("fails the Verhoeff check digit");
-    }
-    let p = (at(s, s.len() - 3), at(s, s.len() - 2));
-    if !(p == (b'0', b'0') || p == (b'1', b'0')) {
-        return Some("has a partition that is not 00 or 10, so it is a description or relationship id, not a concept id");
-    }
-    None
-}
-pub fn is_digits(s: &[u8]) -> bool {
-    !s.is_empty() && s.iter().all(|c| c.is_ascii_digit())
-}
-/// `SYSTEM_RE` = ^[A-Za-z][A-Za-z0-9+.-]*:[\x21-\x7e]+$ (and the caller guarantees no '|').
-pub fn system_ok(s: &[u8]) -> bool {
-    let Some(&c0) = s.first() else { return false };
-    if !c0.is_ascii_alphabetic() {
+
+pub fn is_valid_sctid(s: &[u8]) -> bool {
+    if s.len() < 6 || s.len() > 18 || at(s, 0) == b'0' {
         return false;
     }
-    let Some(colon) = s.iter().position(|&c| c == b':') else { return false };
-    let scheme_ok = s.get(1..colon).map(|x| x.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'+' || c == b'.' || c == b'-')).unwrap_or(false);
-    let rest = s.get(colon + 1..).unwrap_or(&[]);
-    scheme_ok && !rest.is_empty() && rest.iter().all(|&c| (0x21..=0x7e).contains(&c))
+    let mut c = 0usize;
+    let n = s.len();
+    for i in 0..n {
+        let b = at(s, n - 1 - i);
+        if !b.is_ascii_digit() { return false; }
+        let d = (b - b'0') as usize;
+        c = at(&at(&VD, c), at(&at(&VP, i % 8), d) as usize) as usize;
+    }
+    if c != 0 { return false; }
+    let p0 = at(s, n - 3);
+    let p1 = at(s, n - 2);
+    (p0 == b'0' || p0 == b'1') && p1 == b'0'
 }
-/// LOINC-style mod-10 (Luhn) check digit of a digit string.
-pub fn luhn_digit(digits: &[u8]) -> u8 {
+
+pub fn luhn_check(digits: &[u8]) -> u8 {
     let mut sum = 0u32;
-    for (i, &ch) in digits.iter().rev().enumerate() {
-        let d = ch.wrapping_sub(b'0') as u32 % 10;
-        sum += if i % 2 == 0 {
-            let x = d * 2;
-            x / 10 + x % 10
-        } else {
-            d
-        };
+    let mut dbl = true;
+    for i in (0..digits.len()).rev() {
+        let mut d = (at(digits, i).saturating_sub(b'0')) as u32;
+        if dbl {
+            d *= 2;
+            if d > 9 { d -= 9; }
+        }
+        sum += d;
+        dbl = !dbl;
     }
-    ((10 - sum % 10) % 10) as u8
-}
-pub fn bitlen(v: u64) -> u32 {
-    64 - v.leading_zeros()
-}
-pub fn gcd(mut a: u64, mut b: u64) -> u64 {
-    while b != 0 {
-        let t = a % b;
-        a = b;
-        b = t;
-    }
-    a
+    ((10 - (sum % 10)) % 10) as u8
 }
 
-/// The longest prefix of `s` of at most `n` bytes that ends on a UTF-8 boundary.
-pub fn trunc_utf8(s: &[u8], n: usize) -> &[u8] {
-    if s.len() <= n {
-        return s;
+/// Stable merge sort using Arena scratch (no recursion stack risk; bottom-up).
+pub fn sort_by<M: Mem, T: Pod>(m: &mut M, a: &mut [T], mut cmp: impl FnMut(T, T) -> core::cmp::Ordering) -> R<()> {
+    let n = a.len();
+    if n <= 1 { return Ok(()); }
+    if n <= 32 {
+        for i in 1..n {
+            let x = at(a, i);
+            let mut j = i;
+            while j > 0 && cmp(x, at(a, j - 1)) == core::cmp::Ordering::Less {
+                put(a, j, at(a, j - 1));
+                j -= 1;
+            }
+            put(a, j, x);
+        }
+        return Ok(());
     }
-    let mut k = n;
-    while k > 0 && at(s, k) & 0xC0 == 0x80 {
-        k -= 1;
+    let tmp = alloc::<M, T>(m, n)?;
+    let mut w = 1usize;
+    while w < n {
+        let mut i = 0usize;
+        while i < n {
+            let mid = (i + w).min(n);
+            let hi = (i + 2 * w).min(n);
+            let (mut l, mut r, mut k) = (i, mid, i);
+            while l < mid && r < hi {
+                if cmp(at(a, l), at(a, r)) != core::cmp::Ordering::Greater {
+                    put(tmp, k, at(a, l));
+                    l += 1;
+                } else {
+                    put(tmp, k, at(a, r));
+                    r += 1;
+                }
+                k += 1;
+            }
+            while l < mid { put(tmp, k, at(a, l)); l += 1; k += 1; }
+            while r < hi { put(tmp, k, at(a, r)); r += 1; k += 1; }
+            for idx in i..hi { put(a, idx, at(tmp, idx)); }
+            i += 2 * w;
+        }
+        w <<= 1;
     }
-    s.get(..k).unwrap_or(&[])
-}
-
-/// `dst = src` (a single `memory.copy`); a no-op when the lengths differ, so
-/// there is no panic path.
-#[inline]
-pub fn copy_bytes(dst: &mut [u8], src: &[u8]) {
-    if dst.len() == src.len() {
-        dst.copy_from_slice(src);
-    }
+    Ok(())
 }

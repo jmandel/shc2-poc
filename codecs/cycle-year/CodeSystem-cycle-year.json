@@ -12,7 +12,7 @@
   "description": "The concepts of the cycle-year dense-card codec (SMART Health Cards dense QR experiment) that no standard terminology covers exactly (checked on tx.fhir.org, LOINC 2.83, SNOMED CT International 20260701): the bleeding and flow facts, the symptom fact, and the other series, values and statements the card defines. Each is a candidate for submission to LOINC or SNOMED CT. The design started from the HL7 Period Tracking guide; reconciling these concepts with its code system is future work. Not for production use.",
   "caseSensitive": true,
   "content": "complete",
-  "count": 44,
+  "count": 55,
   "concept": [
     {
       "code": "menstrual-bleeding",
@@ -233,6 +233,61 @@
       "code": "hot-flash",
       "display": "Hot flash",
       "definition": "A sudden feeling of heat, typically over the face, neck and chest, often with flushing and sweating, recorded as a symptom without asserting its cause. SNOMED CT International has only cause-specific concepts (198436008 Menopausal flushing, 427368007 Climacteric flushing, 143661000119109 Non-menopausal hot flash, 439407002 Hot flash caused by medication)."
+    },
+    {
+      "code": "basal-body-temperature",
+      "display": "Basal body temperature",
+      "definition": "Waking resting basal body temperature at 0.01 Cel or 0.01 [degF] precision. Distinct from general LOINC 8310-5 Body temperature so clinic or fever temperatures never pollute a basal temperature chart."
+    },
+    {
+      "code": "reading-excluded",
+      "display": "Reading excluded from baseline/shift",
+      "definition": "Component flag (valueBoolean true) marking a basal or wearable skin temperature reading as disturbed or excluded from cycle thermal-shift interpretation while keeping the recorded temperature visible."
+    },
+    {
+      "code": "reading-exclusion-reason",
+      "display": "Reason reading was excluded",
+      "definition": "Component giving the coded reason a temperature reading was marked excluded (an exclude-* code of this system or any other coded concept)."
+    },
+    {
+      "code": "exclude-fever",
+      "display": "Fever or illness",
+      "definition": "Temperature reading disturbed by fever or acute illness."
+    },
+    {
+      "code": "exclude-alcohol",
+      "display": "Alcohol",
+      "definition": "Temperature reading disturbed by alcohol intake."
+    },
+    {
+      "code": "exclude-poor-sleep",
+      "display": "Poor or disrupted sleep",
+      "definition": "Temperature reading disturbed by short or disrupted sleep."
+    },
+    {
+      "code": "exclude-late-wake",
+      "display": "Unusual wake time",
+      "definition": "Temperature reading taken significantly earlier or later than habitual wake time."
+    },
+    {
+      "code": "exclude-travel",
+      "display": "Travel or time-zone shift",
+      "definition": "Temperature reading disturbed by travel or circadian shift."
+    },
+    {
+      "code": "exclude-stress",
+      "display": "Stress",
+      "definition": "Temperature reading disturbed by acute stress."
+    },
+    {
+      "code": "exclude-medication",
+      "display": "Medication effect",
+      "definition": "Temperature reading disturbed by antipyretic or other temperature-altering medication."
+    },
+    {
+      "code": "exclude-other",
+      "display": "Other disturbance",
+      "definition": "Temperature reading disturbed for another unspecified reason."
     }
   ]
 }

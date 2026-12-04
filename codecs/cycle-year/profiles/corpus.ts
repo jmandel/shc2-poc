@@ -47,12 +47,13 @@ export function coverageModel(): CycleYear {
     { question: "periods-stopped", day: 1, value: `${A}|partly` },
   ];
   m.procedures = [{ code: `${A}|proc`, date: "2025-03-02" }];
+  m.skinTemp = { kind: "deviation", unit: "Cel", values: [[{ value: 45, excluded: true, excludeReason: `${A}|dist` }], ...Array(9).fill(null)] };
   m.custom = [
     { code: "http://loinc.org|40443-4", shape: "boolean", values: [true, false, ...Array(8).fill(null)] },
     { code: "http://loinc.org|8889-8", shape: "coded", values: [[`${A}|v`], ...Array.from({ length: 9 }, () => [])] },
     { code: `${A}|checkin`, shape: "components", components: [{ code: `${A}|part`, shape: "coded" }, { code: `${A}|flag`, shape: "boolean" }], values: [[`${A}|p1`, true], ...Array(9).fill(null)] },
   ] as any;
-  m.labels = Object.fromEntries(["state-x", "on", "method-x", "preg-x", "lact-x", "irregular", "unsure", "partly", "proc", "v", "checkin", "part", "p1", "flag"].map((c) => [`${A}|${c}`, `Label ${c}`]));
+  m.labels = Object.fromEntries(["state-x", "on", "method-x", "preg-x", "lact-x", "irregular", "unsure", "partly", "proc", "dist", "v", "checkin", "part", "p1", "flag"].map((c) => [`${A}|${c}`, `Label ${c}`]));
   const errs = errors(m);
   if (errs.length) throw new Error(`coverage model invalid: ${errs.map((e) => `${e.path}: ${e.message}`).join("; ")}`);
   return normalize(m);

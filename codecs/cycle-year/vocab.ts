@@ -170,6 +170,8 @@ export const COVERAGE_SERIES = [
 ] as const;
 /** Wearable nightly temperature: deviation from the device's personal baseline, or absolute skin/wrist temperature. */
 export const SKIN_TEMP_KIND = ["deviation", "absolute"] as const;
+/** Built-in reasons a BBT or skin temperature reading was marked excluded / disturbed. */
+export const EXCLUDE_REASON = ["fever", "alcohol", "poor-sleep", "late-wake", "travel", "stress", "medication", "other"] as const;
 
 /* ---- built-in series codes (Observation.code) -------------------------- */
 
@@ -181,7 +183,7 @@ export const OBS = {
   flow: { system: SYS.proposed, code: "menstrual-flow", display: "Patient-reported menstrual flow category" },
   pain: { system: SYS.loinc, code: "72514-3", display: "Pain severity - 0-10 verbal numeric rating [Score] - Reported" },
   symptom: { system: SYS.proposed, code: "symptom", display: "Symptom" },
-  bbt: { system: SYS.loinc, code: "8310-5", display: "Body temperature" },
+  bbt: { system: SYS.proposed, code: "basal-body-temperature", display: "Basal body temperature" },
   mucus: { system: SYS.proposed, code: "cervical-mucus" },
   ovulationTest: { system: SYS.proposed, code: "ovulation-test" },
   progesteroneTest: { system: SYS.proposed, code: "pdg-test" },
@@ -200,6 +202,23 @@ export const OBS = {
   lactation: { system: SYS.loinc, code: "63895-7" },
 } satisfies Record<string, Code>;
 export const VITAL_SIGNS: Code = { system: SYS.obsCat, code: "vital-signs", display: "Vital Signs" };
+
+/** Per-reading temperature exclusion components (used on BBT and skinTemp Observations). */
+export const EXCLUDED_COMP: Code = { system: SYS.proposed, code: "reading-excluded" };
+export const EXCLUDE_REASON_COMP: Code = { system: SYS.proposed, code: "reading-exclusion-reason" };
+export const EXCLUDE_REASON_KEY: Record<(typeof EXCLUDE_REASON)[number], ConceptKey> = {
+  fever: k(SYS.proposed, "exclude-fever"),
+  alcohol: k(SYS.proposed, "exclude-alcohol"),
+  "poor-sleep": k(SYS.proposed, "exclude-poor-sleep"),
+  "late-wake": k(SYS.proposed, "exclude-late-wake"),
+  travel: k(SYS.proposed, "exclude-travel"),
+  stress: k(SYS.proposed, "exclude-stress"),
+  medication: k(SYS.proposed, "exclude-medication"),
+  other: k(SYS.proposed, "exclude-other"),
+};
+export const EXCLUDE_REASON_BY_KEY = new Map<ConceptKey, (typeof EXCLUDE_REASON)[number]>(
+  EXCLUDE_REASON.map((r) => [EXCLUDE_REASON_KEY[r], r]),
+);
 
 /** Coverage: the component naming the series, and its status values. */
 export const COVERAGE_COMPONENT: Code = { system: SYS.proposed, code: "logged-series" };
@@ -268,6 +287,7 @@ export const R4_VITAL_SIGN_CODES = new Set([
  * one is carried but does not conform (MAPPING.md §1).
  */
 export const VITAL_SIGN_PROFILES: Record<ConceptKey, { profile: string; units?: readonly string[]; components?: Record<ConceptKey, readonly string[]> }> = {
+  [k(SYS.loinc, "8310-5")]: { profile: "bodytemp", units: ["Cel", "[degF]"] },
   [k(SYS.loinc, "8867-4")]: { profile: "heartrate", units: ["/min"] },
   [k(SYS.loinc, "9279-1")]: { profile: "resprate", units: ["/min"] },
   [k(SYS.loinc, "2708-6")]: { profile: "oxygensat", units: ["%"] },

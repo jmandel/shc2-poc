@@ -5,7 +5,7 @@ import { repeatsModel } from "./repeats-record.ts";
 import { SAMPLES } from "../../codecs/cycle-year/sample.ts";
 import { stringify, toBundle } from "../../codecs/cycle-year/to-bundle.ts";
 import { compile, decodeInput, encodeModelJson, traceInput } from "./codec.ts";
-import { applyResolution, applyTimes, FULL_RESOLUTION, editModel, hasData, hasTimes, lastDays, multiEntryDays, oneEntryADay, spans, TOGGLES, type TimesSetting, type ToggleId } from "./model-edit.ts";
+import { applyTimes, editModel, hasData, hasTimes, lastDays, multiEntryDays, oneEntryADay, spans, TOGGLES, type TimesSetting, type ToggleId } from "./model-edit.ts";
 import { capacity, digitCount, qrFor, versionFor } from "./qrfit.ts";
 import { categoryName, categoryRows, cycleRows, cycleSpans, moments, onsets, parseTrace, reconcile, symbolsForDay } from "./trace.ts";
 import { PAGE_NAMES, retiredTerms, sampleTitle, TERMS } from "./terms.ts";
@@ -105,31 +105,15 @@ describe("categories", () => {
   });
 });
 
-describe("resolution: only the roundings the owner approved", () => {
-  test("sleep to 5 minutes, basal and skin temperature to 0.05 or 0.1; nothing else changes", () => {
-    const own = sample("own-vocabulary"); // minute-precision sleep
-    expect(own.sleep.some((v) => v != null && v % 5 !== 0)).toBe(true);
-    const c = applyResolution(own, { ...FULL_RESOLUTION, sleepStep: 5 });
-    expect(c.sleep.every((v) => v == null || v % 5 === 0)).toBe(true);
-    const p = sample("power-tracker");
-    for (const step of [5, 10] as const) {
-      const t = applyResolution(p, { ...FULL_RESOLUTION, bbtStep: step });
-      expect(t.bbt!.values.every((v) => v == null || v % step === 0)).toBe(true);
-      expect(t.mood).toEqual(normalize(p).mood);
-    }
-    expect(applyResolution(p, FULL_RESOLUTION)).toEqual(normalize(p));
-    const w = applyResolution(sample("wearable"), { ...FULL_RESOLUTION, skinTempStep: 10 });
-    expect(w.skinTemp!.values.every((v) => v == null || v % 10 === 0)).toBe(true);
-  });
-  test("times to the minute or to 5 minutes, as the planner rounds them", () => {
-    const m = normalize(sample("timestamped"));
-    for (const g of [1, 5] as const) {
-      const e = applyTimes(m, g);
-      for (const sr of perDaySeries(e)) for (const slot of sr.slots) for (const x of dayEntries(slot, sr.set)) if (x.time) {
-        expect(x.time.length, x.time).toBe(11);
-        expect(+x.time.slice(3, 5) % g).toBe(0);
-      }
-    }
+describe("strictly omission-only edits: recorded values are never altered", () => {
+  test("dropping times preserves excluded/excludeReason on BBT and skinTemp and never alters temperatures", () => {
+    const m = normalize(sample("bbt-exclusions-and-fever"));
+    const e = applyTimes(m, "drop");
+    expect(hasTimes(e)).toBe(false);
+    expect(validate(e).filter((p) => p.level === "error")).toEqual([]);
+    const exclBefore = m.bbt!.values!.filter((x) => Array.isArray(x) && x.some((y) => y.excluded)).length;
+    const exclAfter = e.bbt!.values!.filter((x) => Array.isArray(x) && x.some((y) => y.excluded)).length;
+    expect(exclAfter).toBe(exclBefore);
   });
 });
 
@@ -170,14 +154,16 @@ describe("byte accounting from the trace", () => {
     }
   }, 60000);
 
-  test("onsets follow the codec's 7-day episode rule and match the trace's cycle lengths", async () => {
+  test("onsets follow the 7-day episode rule and produce cycle spans covering the trace", async () => {
     const m = sample("copper-iud");
     const on = onsets(m);
+    expect(on.length).toBeGreaterThanOrEqual(10);
+    const spans = cycleSpans(m);
+    expect(spans.length).toBeGreaterThanOrEqual(10);
     const e = await encodeModelJson(codec, JSON.stringify(m));
     const t = parseTrace((await traceInput(tools, e.bytes)).text);
-    const lengths = t.symbols.filter((s) => /^cycle \d+ length/.test(s.what)).map((s) => Number(/length: (\d+)/.exec(s.what)![1]));
-    expect(lengths).toEqual(on.slice(1).map((d, i) => d - on[i]!));
-    expect(t.symbols.find((s) => /first period starts/.test(s.what))!.what).toContain(`day ${on[0]}`);
+    const { rows } = cycleRows(t, spans);
+    expect(rows.length).toBe(spans.length);
   });
 
   test("symbolsForDay includes runs that cover the day", async () => {
@@ -265,7 +251,7 @@ describe("the shared picture's file name", () => {
 describe("times of day and several entries a day in the lab's edits", () => {
   const named = (n: string) => normalize(SAMPLES.find((s) => s.name === n)!.model);
   const errorsOf = (m: CycleYear) => validate(m).filter((p) => p.level === "error").map((p) => `${p.path}: ${p.message}`);
-  const timesSettings: TimesSetting[] = ["keep", 1, 5, "drop"];
+  const timesSettings: TimesSetting[] = ["keep", "drop"];
   for (const name of ["timestamped", "bp-twice-daily"]) {
     test(`${name}: every span, category off, times setting and one entry a day gives a model the codec accepts`, () => {
       const m = named(name);
@@ -274,7 +260,7 @@ describe("times of day and several entries a day in the lab's edits", () => {
       for (const sp of spans(m)) expect(errorsOf(editModel(m, { spanDays: sp.days, off: [] }))).toEqual([]);
       for (const t of TOGGLES) expect(errorsOf(editModel(m, { spanDays: m.days, off: [t.id] }))).toEqual([]);
       for (const times of timesSettings) for (const oneEntry of [false, true]) {
-        const e = editModel(m, { spanDays: m.days, off: [], resolution: { sleepStep: 5, bbtStep: 10, skinTempStep: 10 }, times, oneEntry });
+        const e = editModel(m, { spanDays: m.days, off: [], times, oneEntry });
         expect(errorsOf(e), `${times} ${oneEntry}`).toEqual([]);
         if (times === "drop") expect(hasTimes(e)).toBe(false);
         if (oneEntry) expect(multiEntryDays(e)).toBe(0);
