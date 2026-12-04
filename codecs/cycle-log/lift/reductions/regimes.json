@@ -1,0 +1,3618 @@
+[
+ {
+  "persona": "power-tracker",
+  "cardBytes": 1243,
+  "lines": [
+   {
+    "line": "22-L",
+    "bytes": 949,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 809,
+     "steps": [
+      {
+       "id": "flow-none(bleeding)",
+       "bytes": 1219,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(source)",
+       "bytes": 1196,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(energy)",
+       "bytes": 1102,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(mood)",
+       "bytes": 991,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(sleep)",
+       "bytes": 809,
+       "effect": "omits"
+      }
+     ],
+     "omitted": [
+      "source",
+      "energy",
+      "mood",
+      "sleep"
+     ]
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 809,
+     "steps": [
+      {
+       "id": "flow-none(bleeding)",
+       "bytes": 1219,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(source)",
+       "bytes": 1196,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(energy)",
+       "bytes": 1102,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(mood)",
+       "bytes": 991,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(sleep)",
+       "bytes": 809,
+       "effect": "omits"
+      }
+     ],
+     "omitted": [
+      "source",
+      "energy",
+      "mood",
+      "sleep"
+     ]
+    },
+    "withOne": {
+     "grid": {
+      "met": true,
+      "bytes": 895,
+      "steps": [
+       {
+        "id": "flow-none(bleeding)",
+        "bytes": 1219,
+        "effect": "omits"
+       },
+       {
+        "id": "grid(sleep, 30)",
+        "bytes": 1180,
+        "effect": "alters"
+       },
+       {
+        "id": "grid(sleep, 60)",
+        "bytes": 1144,
+        "effect": "alters"
+       },
+       {
+        "id": "grid(bbt, 5)",
+        "bytes": 1051,
+        "effect": "alters"
+       },
+       {
+        "id": "grid(bbt, 10)",
+        "bytes": 1013,
+        "effect": "alters"
+       },
+       {
+        "id": "omit(source)",
+        "bytes": 989,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(energy)",
+        "bytes": 895,
+        "effect": "omits"
+       }
+      ],
+      "omitted": [
+       "source",
+       "energy"
+      ]
+     },
+     "points": {
+      "met": true,
+      "bytes": 809,
+      "steps": [
+       {
+        "id": "flow-none(bleeding)",
+        "bytes": 1219,
+        "effect": "omits"
+       },
+       {
+        "id": "points(energy, 2)",
+        "bytes": 1198,
+        "effect": "alters"
+       },
+       {
+        "id": "points(mood, 5)",
+        "bytes": 1176,
+        "effect": "alters"
+       },
+       {
+        "id": "points(mood, 3)",
+        "bytes": 1171,
+        "effect": "alters"
+       },
+       {
+        "id": "omit(source)",
+        "bytes": 1147,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(energy)",
+        "bytes": 1075,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(mood)",
+        "bytes": 991,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(sleep)",
+        "bytes": 809,
+        "effect": "omits"
+       }
+      ],
+      "omitted": [
+       "source",
+       "energy",
+       "mood",
+       "sleep"
+      ]
+     },
+     "bands": {
+      "met": true,
+      "bytes": 799,
+      "steps": [
+       {
+        "id": "flow-none(bleeding)",
+        "bytes": 1219,
+        "effect": "omits"
+       },
+       {
+        "id": "bands(pain)",
+        "bytes": 1209,
+        "effect": "alters"
+       },
+       {
+        "id": "omit(source)",
+        "bytes": 1186,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(energy)",
+        "bytes": 1091,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(mood)",
+        "bytes": 981,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(sleep)",
+        "bytes": 799,
+        "effect": "omits"
+       }
+      ],
+      "omitted": [
+       "source",
+       "energy",
+       "mood",
+       "sleep"
+      ]
+     },
+     "flow": {
+      "met": true,
+      "bytes": 798,
+      "steps": [
+       {
+        "id": "flow-none(bleeding)",
+        "bytes": 1219,
+        "effect": "omits"
+       },
+       {
+        "id": "flow(bleeding)",
+        "bytes": 1209,
+        "effect": "alters"
+       },
+       {
+        "id": "omit(source)",
+        "bytes": 1185,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(energy)",
+        "bytes": 1090,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(mood)",
+        "bytes": 980,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(sleep)",
+        "bytes": 798,
+        "effect": "omits"
+       }
+      ],
+      "omitted": [
+       "source",
+       "energy",
+       "mood",
+       "sleep"
+      ]
+     },
+     "parent": {
+      "met": true,
+      "bytes": 802,
+      "steps": [
+       {
+        "id": "flow-none(bleeding)",
+        "bytes": 1219,
+        "effect": "omits"
+       },
+       {
+        "id": "parent(sex, unspecified)",
+        "bytes": 1212,
+        "effect": "alters"
+       },
+       {
+        "id": "omit(source)",
+        "bytes": 1188,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(energy)",
+        "bytes": 1094,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(mood)",
+        "bytes": 983,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(sleep)",
+        "bytes": 802,
+        "effect": "omits"
+       }
+      ],
+      "omitted": [
+       "source",
+       "energy",
+       "mood",
+       "sleep"
+      ]
+     }
+    },
+    "everything": {
+     "met": true,
+     "bytes": 947,
+     "steps": [
+      {
+       "id": "flow-none(bleeding)",
+       "bytes": 1219,
+       "effect": "omits"
+      },
+      {
+       "id": "grid(sleep, 30)",
+       "bytes": 1180,
+       "effect": "alters"
+      },
+      {
+       "id": "grid(sleep, 60)",
+       "bytes": 1144,
+       "effect": "alters"
+      },
+      {
+       "id": "grid(bbt, 5)",
+       "bytes": 1051,
+       "effect": "alters"
+      },
+      {
+       "id": "grid(bbt, 10)",
+       "bytes": 1013,
+       "effect": "alters"
+      },
+      {
+       "id": "points(energy, 2)",
+       "bytes": 991,
+       "effect": "alters"
+      },
+      {
+       "id": "points(mood, 5)",
+       "bytes": 969,
+       "effect": "alters"
+      },
+      {
+       "id": "parent(sex, unspecified)",
+       "bytes": 962,
+       "effect": "alters"
+      },
+      {
+       "id": "points(mood, 3)",
+       "bytes": 957,
+       "effect": "alters"
+      },
+      {
+       "id": "bands(pain)",
+       "bytes": 947,
+       "effect": "alters"
+      }
+     ],
+     "omitted": []
+    }
+   },
+   {
+    "line": "25-L",
+    "bytes": 1215,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 1196,
+     "steps": [
+      {
+       "id": "flow-none(bleeding)",
+       "bytes": 1219,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(source)",
+       "bytes": 1196,
+       "effect": "omits"
+      }
+     ],
+     "omitted": [
+      "source"
+     ]
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 1196,
+     "steps": [
+      {
+       "id": "flow-none(bleeding)",
+       "bytes": 1219,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(source)",
+       "bytes": 1196,
+       "effect": "omits"
+      }
+     ],
+     "omitted": [
+      "source"
+     ]
+    },
+    "withOne": {
+     "grid": {
+      "met": true,
+      "bytes": 1180,
+      "steps": [
+       {
+        "id": "flow-none(bleeding)",
+        "bytes": 1219,
+        "effect": "omits"
+       },
+       {
+        "id": "grid(sleep, 30)",
+        "bytes": 1180,
+        "effect": "alters"
+       }
+      ],
+      "omitted": []
+     },
+     "points": {
+      "met": true,
+      "bytes": 1198,
+      "steps": [
+       {
+        "id": "flow-none(bleeding)",
+        "bytes": 1219,
+        "effect": "omits"
+       },
+       {
+        "id": "points(energy, 2)",
+        "bytes": 1198,
+        "effect": "alters"
+       }
+      ],
+      "omitted": []
+     },
+     "bands": {
+      "met": true,
+      "bytes": 1209,
+      "steps": [
+       {
+        "id": "flow-none(bleeding)",
+        "bytes": 1219,
+        "effect": "omits"
+       },
+       {
+        "id": "bands(pain)",
+        "bytes": 1209,
+        "effect": "alters"
+       }
+      ],
+      "omitted": []
+     },
+     "flow": {
+      "met": true,
+      "bytes": 1209,
+      "steps": [
+       {
+        "id": "flow-none(bleeding)",
+        "bytes": 1219,
+        "effect": "omits"
+       },
+       {
+        "id": "flow(bleeding)",
+        "bytes": 1209,
+        "effect": "alters"
+       }
+      ],
+      "omitted": []
+     },
+     "parent": {
+      "met": true,
+      "bytes": 1212,
+      "steps": [
+       {
+        "id": "flow-none(bleeding)",
+        "bytes": 1219,
+        "effect": "omits"
+       },
+       {
+        "id": "parent(sex, unspecified)",
+        "bytes": 1212,
+        "effect": "alters"
+       }
+      ],
+      "omitted": []
+     }
+    },
+    "everything": {
+     "met": true,
+     "bytes": 1180,
+     "steps": [
+      {
+       "id": "flow-none(bleeding)",
+       "bytes": 1219,
+       "effect": "omits"
+      },
+      {
+       "id": "grid(sleep, 30)",
+       "bytes": 1180,
+       "effect": "alters"
+      }
+     ],
+     "omitted": []
+    }
+   }
+  ]
+ },
+ {
+  "persona": "copper-iud",
+  "cardBytes": 320,
+  "lines": [
+   {
+    "line": "22-L",
+    "bytes": 949,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 320,
+     "steps": [],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 320,
+     "steps": [],
+     "omitted": []
+    }
+   },
+   {
+    "line": "25-L",
+    "bytes": 1215,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 320,
+     "steps": [],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 320,
+     "steps": [],
+     "omitted": []
+    }
+   }
+  ]
+ },
+ {
+  "persona": "pcos",
+  "cardBytes": 284,
+  "lines": [
+   {
+    "line": "22-L",
+    "bytes": 949,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 284,
+     "steps": [],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 284,
+     "steps": [],
+     "omitted": []
+    }
+   },
+   {
+    "line": "25-L",
+    "bytes": 1215,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 284,
+     "steps": [],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 284,
+     "steps": [],
+     "omitted": []
+    }
+   }
+  ]
+ },
+ {
+  "persona": "minimal",
+  "cardBytes": 35,
+  "lines": [
+   {
+    "line": "22-L",
+    "bytes": 949,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 35,
+     "steps": [],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 35,
+     "steps": [],
+     "omitted": []
+    }
+   },
+   {
+    "line": "25-L",
+    "bytes": 1215,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 35,
+     "steps": [],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 35,
+     "steps": [],
+     "omitted": []
+    }
+   }
+  ]
+ },
+ {
+  "persona": "perimenopause",
+  "cardBytes": 697,
+  "lines": [
+   {
+    "line": "22-L",
+    "bytes": 949,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 697,
+     "steps": [],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 697,
+     "steps": [],
+     "omitted": []
+    }
+   },
+   {
+    "line": "25-L",
+    "bytes": 1215,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 697,
+     "steps": [],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 697,
+     "steps": [],
+     "omitted": []
+    }
+   }
+  ]
+ },
+ {
+  "persona": "combined-pill",
+  "cardBytes": 248,
+  "lines": [
+   {
+    "line": "22-L",
+    "bytes": 949,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 248,
+     "steps": [],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 248,
+     "steps": [],
+     "omitted": []
+    }
+   },
+   {
+    "line": "25-L",
+    "bytes": 1215,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 248,
+     "steps": [],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 248,
+     "steps": [],
+     "omitted": []
+    }
+   }
+  ]
+ },
+ {
+  "persona": "near-empty",
+  "cardBytes": 19,
+  "lines": [
+   {
+    "line": "22-L",
+    "bytes": 949,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 19,
+     "steps": [],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 19,
+     "steps": [],
+     "omitted": []
+    }
+   },
+   {
+    "line": "25-L",
+    "bytes": 1215,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 19,
+     "steps": [],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 19,
+     "steps": [],
+     "omitted": []
+    }
+   }
+  ]
+ },
+ {
+  "persona": "own-vocabulary",
+  "cardBytes": 1620,
+  "lines": [
+   {
+    "line": "22-L",
+    "bytes": 949,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 910,
+     "steps": [
+      {
+       "id": "labels(redundant)",
+       "bytes": 1609,
+       "effect": "omits"
+      },
+      {
+       "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|emotions)",
+       "bytes": 1588,
+       "effect": "omits"
+      },
+      {
+       "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|cervix-position)",
+       "bytes": 1580,
+       "effect": "omits"
+      },
+      {
+       "id": "labels(other)",
+       "bytes": 1566,
+       "effect": "omits"
+      },
+      {
+       "id": "flow-none(bleeding)",
+       "bytes": 1565,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(sleep)",
+       "bytes": 1216,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(skinTemp)",
+       "bytes": 910,
+       "effect": "omits"
+      }
+     ],
+     "omitted": [
+      "sleep",
+      "skinTemp"
+     ]
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 910,
+     "steps": [
+      {
+       "id": "labels(redundant)",
+       "bytes": 1609,
+       "effect": "omits"
+      },
+      {
+       "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|emotions)",
+       "bytes": 1588,
+       "effect": "omits"
+      },
+      {
+       "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|cervix-position)",
+       "bytes": 1580,
+       "effect": "omits"
+      },
+      {
+       "id": "labels(other)",
+       "bytes": 1566,
+       "effect": "omits"
+      },
+      {
+       "id": "flow-none(bleeding)",
+       "bytes": 1565,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(sleep)",
+       "bytes": 1216,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(skinTemp)",
+       "bytes": 910,
+       "effect": "omits"
+      }
+     ],
+     "omitted": [
+      "sleep",
+      "skinTemp"
+     ]
+    },
+    "withOne": {
+     "grid": {
+      "met": true,
+      "bytes": 910,
+      "steps": [
+       {
+        "id": "labels(redundant)",
+        "bytes": 1609,
+        "effect": "omits"
+       },
+       {
+        "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|emotions)",
+        "bytes": 1588,
+        "effect": "omits"
+       },
+       {
+        "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|cervix-position)",
+        "bytes": 1580,
+        "effect": "omits"
+       },
+       {
+        "id": "grid(sleep, 5)",
+        "bytes": 1479,
+        "effect": "alters"
+       },
+       {
+        "id": "flow-none(bleeding)",
+        "bytes": 1478,
+        "effect": "omits"
+       },
+       {
+        "id": "grid(skinTemp, 5)",
+        "bytes": 1379,
+        "effect": "alters"
+       },
+       {
+        "id": "grid(sleep, 15)",
+        "bytes": 1310,
+        "effect": "alters"
+       },
+       {
+        "id": "grid(sleep, 30)",
+        "bytes": 1269,
+        "effect": "alters"
+       },
+       {
+        "id": "grid(sleep, 60)",
+        "bytes": 1230,
+        "effect": "alters"
+       },
+       {
+        "id": "grid(skinTemp, 10)",
+        "bytes": 1189,
+        "effect": "alters"
+       },
+       {
+        "id": "labels(other)",
+        "bytes": 1175,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(sleep)",
+        "bytes": 1076,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(skinTemp)",
+        "bytes": 910,
+        "effect": "omits"
+       }
+      ],
+      "omitted": [
+       "sleep",
+       "skinTemp"
+      ]
+     },
+     "history": {
+      "met": true,
+      "bytes": 910,
+      "steps": [
+       {
+        "id": "labels(redundant)",
+        "bytes": 1609,
+        "effect": "omits"
+       },
+       {
+        "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|emotions)",
+        "bytes": 1588,
+        "effect": "omits"
+       },
+       {
+        "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|cervix-position)",
+        "bytes": 1580,
+        "effect": "omits"
+       },
+       {
+        "id": "labels(other)",
+        "bytes": 1566,
+        "effect": "omits"
+       },
+       {
+        "id": "flow-none(bleeding)",
+        "bytes": 1565,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(sleep)",
+        "bytes": 1216,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(skinTemp)",
+        "bytes": 910,
+        "effect": "omits"
+       }
+      ],
+      "omitted": [
+       "sleep",
+       "skinTemp"
+      ]
+     },
+     "flow": {
+      "met": true,
+      "bytes": 898,
+      "steps": [
+       {
+        "id": "labels(redundant)",
+        "bytes": 1609,
+        "effect": "omits"
+       },
+       {
+        "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|emotions)",
+        "bytes": 1588,
+        "effect": "omits"
+       },
+       {
+        "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|cervix-position)",
+        "bytes": 1580,
+        "effect": "omits"
+       },
+       {
+        "id": "flow(bleeding)",
+        "bytes": 1568,
+        "effect": "alters"
+       },
+       {
+        "id": "labels(other)",
+        "bytes": 1554,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(sleep)",
+        "bytes": 1204,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(skinTemp)",
+        "bytes": 898,
+        "effect": "omits"
+       }
+      ],
+      "omitted": [
+       "sleep",
+       "skinTemp"
+      ]
+     },
+     "parent": {
+      "met": true,
+      "bytes": 910,
+      "steps": [
+       {
+        "id": "labels(redundant)",
+        "bytes": 1609,
+        "effect": "omits"
+       },
+       {
+        "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|emotions)",
+        "bytes": 1588,
+        "effect": "omits"
+       },
+       {
+        "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|cervix-position)",
+        "bytes": 1580,
+        "effect": "omits"
+       },
+       {
+        "id": "labels(other)",
+        "bytes": 1566,
+        "effect": "omits"
+       },
+       {
+        "id": "flow-none(bleeding)",
+        "bytes": 1565,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(sleep)",
+        "bytes": 1216,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(skinTemp)",
+        "bytes": 910,
+        "effect": "omits"
+       }
+      ],
+      "omitted": [
+       "sleep",
+       "skinTemp"
+      ]
+     }
+    },
+    "everything": {
+     "met": true,
+     "bytes": 897,
+     "steps": [
+      {
+       "id": "labels(redundant)",
+       "bytes": 1609,
+       "effect": "omits"
+      },
+      {
+       "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|emotions)",
+       "bytes": 1588,
+       "effect": "omits"
+      },
+      {
+       "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|cervix-position)",
+       "bytes": 1580,
+       "effect": "omits"
+      },
+      {
+       "id": "grid(sleep, 5)",
+       "bytes": 1479,
+       "effect": "alters"
+      },
+      {
+       "id": "flow-none(bleeding)",
+       "bytes": 1478,
+       "effect": "omits"
+      },
+      {
+       "id": "grid(skinTemp, 5)",
+       "bytes": 1379,
+       "effect": "alters"
+      },
+      {
+       "id": "grid(sleep, 15)",
+       "bytes": 1310,
+       "effect": "alters"
+      },
+      {
+       "id": "grid(sleep, 30)",
+       "bytes": 1269,
+       "effect": "alters"
+      },
+      {
+       "id": "grid(sleep, 60)",
+       "bytes": 1230,
+       "effect": "alters"
+      },
+      {
+       "id": "grid(skinTemp, 10)",
+       "bytes": 1189,
+       "effect": "alters"
+      },
+      {
+       "id": "flow(bleeding)",
+       "bytes": 1178,
+       "effect": "alters"
+      },
+      {
+       "id": "history(history, year)",
+       "bytes": 1177,
+       "effect": "alters"
+      },
+      {
+       "id": "labels(other)",
+       "bytes": 1163,
+       "effect": "omits"
+      },
+      {
+       "id": "parent(sex, unspecified)",
+       "bytes": 1162,
+       "effect": "alters"
+      },
+      {
+       "id": "omit(sleep)",
+       "bytes": 1064,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(skinTemp)",
+       "bytes": 897,
+       "effect": "omits"
+      }
+     ],
+     "omitted": [
+      "sleep",
+      "skinTemp"
+     ]
+    }
+   },
+   {
+    "line": "25-L",
+    "bytes": 1215,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 910,
+     "steps": [
+      {
+       "id": "labels(redundant)",
+       "bytes": 1609,
+       "effect": "omits"
+      },
+      {
+       "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|emotions)",
+       "bytes": 1588,
+       "effect": "omits"
+      },
+      {
+       "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|cervix-position)",
+       "bytes": 1580,
+       "effect": "omits"
+      },
+      {
+       "id": "labels(other)",
+       "bytes": 1566,
+       "effect": "omits"
+      },
+      {
+       "id": "flow-none(bleeding)",
+       "bytes": 1565,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(sleep)",
+       "bytes": 1216,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(skinTemp)",
+       "bytes": 910,
+       "effect": "omits"
+      }
+     ],
+     "omitted": [
+      "sleep",
+      "skinTemp"
+     ]
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 910,
+     "steps": [
+      {
+       "id": "labels(redundant)",
+       "bytes": 1609,
+       "effect": "omits"
+      },
+      {
+       "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|emotions)",
+       "bytes": 1588,
+       "effect": "omits"
+      },
+      {
+       "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|cervix-position)",
+       "bytes": 1580,
+       "effect": "omits"
+      },
+      {
+       "id": "labels(other)",
+       "bytes": 1566,
+       "effect": "omits"
+      },
+      {
+       "id": "flow-none(bleeding)",
+       "bytes": 1565,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(sleep)",
+       "bytes": 1216,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(skinTemp)",
+       "bytes": 910,
+       "effect": "omits"
+      }
+     ],
+     "omitted": [
+      "sleep",
+      "skinTemp"
+     ]
+    },
+    "withOne": {
+     "grid": {
+      "met": true,
+      "bytes": 1189,
+      "steps": [
+       {
+        "id": "labels(redundant)",
+        "bytes": 1609,
+        "effect": "omits"
+       },
+       {
+        "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|emotions)",
+        "bytes": 1588,
+        "effect": "omits"
+       },
+       {
+        "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|cervix-position)",
+        "bytes": 1580,
+        "effect": "omits"
+       },
+       {
+        "id": "grid(sleep, 5)",
+        "bytes": 1479,
+        "effect": "alters"
+       },
+       {
+        "id": "flow-none(bleeding)",
+        "bytes": 1478,
+        "effect": "omits"
+       },
+       {
+        "id": "grid(skinTemp, 5)",
+        "bytes": 1379,
+        "effect": "alters"
+       },
+       {
+        "id": "grid(sleep, 15)",
+        "bytes": 1310,
+        "effect": "alters"
+       },
+       {
+        "id": "grid(sleep, 30)",
+        "bytes": 1269,
+        "effect": "alters"
+       },
+       {
+        "id": "grid(sleep, 60)",
+        "bytes": 1230,
+        "effect": "alters"
+       },
+       {
+        "id": "grid(skinTemp, 10)",
+        "bytes": 1189,
+        "effect": "alters"
+       }
+      ],
+      "omitted": []
+     },
+     "history": {
+      "met": true,
+      "bytes": 910,
+      "steps": [
+       {
+        "id": "labels(redundant)",
+        "bytes": 1609,
+        "effect": "omits"
+       },
+       {
+        "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|emotions)",
+        "bytes": 1588,
+        "effect": "omits"
+       },
+       {
+        "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|cervix-position)",
+        "bytes": 1580,
+        "effect": "omits"
+       },
+       {
+        "id": "labels(other)",
+        "bytes": 1566,
+        "effect": "omits"
+       },
+       {
+        "id": "flow-none(bleeding)",
+        "bytes": 1565,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(sleep)",
+        "bytes": 1216,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(skinTemp)",
+        "bytes": 910,
+        "effect": "omits"
+       }
+      ],
+      "omitted": [
+       "sleep",
+       "skinTemp"
+      ]
+     },
+     "flow": {
+      "met": true,
+      "bytes": 1204,
+      "steps": [
+       {
+        "id": "labels(redundant)",
+        "bytes": 1609,
+        "effect": "omits"
+       },
+       {
+        "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|emotions)",
+        "bytes": 1588,
+        "effect": "omits"
+       },
+       {
+        "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|cervix-position)",
+        "bytes": 1580,
+        "effect": "omits"
+       },
+       {
+        "id": "flow(bleeding)",
+        "bytes": 1568,
+        "effect": "alters"
+       },
+       {
+        "id": "labels(other)",
+        "bytes": 1554,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(sleep)",
+        "bytes": 1204,
+        "effect": "omits"
+       }
+      ],
+      "omitted": [
+       "sleep"
+      ]
+     },
+     "parent": {
+      "met": true,
+      "bytes": 910,
+      "steps": [
+       {
+        "id": "labels(redundant)",
+        "bytes": 1609,
+        "effect": "omits"
+       },
+       {
+        "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|emotions)",
+        "bytes": 1588,
+        "effect": "omits"
+       },
+       {
+        "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|cervix-position)",
+        "bytes": 1580,
+        "effect": "omits"
+       },
+       {
+        "id": "labels(other)",
+        "bytes": 1566,
+        "effect": "omits"
+       },
+       {
+        "id": "flow-none(bleeding)",
+        "bytes": 1565,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(sleep)",
+        "bytes": 1216,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(skinTemp)",
+        "bytes": 910,
+        "effect": "omits"
+       }
+      ],
+      "omitted": [
+       "sleep",
+       "skinTemp"
+      ]
+     }
+    },
+    "everything": {
+     "met": true,
+     "bytes": 1189,
+     "steps": [
+      {
+       "id": "labels(redundant)",
+       "bytes": 1609,
+       "effect": "omits"
+      },
+      {
+       "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|emotions)",
+       "bytes": 1588,
+       "effect": "omits"
+      },
+      {
+       "id": "labels(custom:https://flowly.invalid/fhir/CodeSystem/flowly|cervix-position)",
+       "bytes": 1580,
+       "effect": "omits"
+      },
+      {
+       "id": "grid(sleep, 5)",
+       "bytes": 1479,
+       "effect": "alters"
+      },
+      {
+       "id": "flow-none(bleeding)",
+       "bytes": 1478,
+       "effect": "omits"
+      },
+      {
+       "id": "grid(skinTemp, 5)",
+       "bytes": 1379,
+       "effect": "alters"
+      },
+      {
+       "id": "grid(sleep, 15)",
+       "bytes": 1310,
+       "effect": "alters"
+      },
+      {
+       "id": "grid(sleep, 30)",
+       "bytes": 1269,
+       "effect": "alters"
+      },
+      {
+       "id": "grid(sleep, 60)",
+       "bytes": 1230,
+       "effect": "alters"
+      },
+      {
+       "id": "grid(skinTemp, 10)",
+       "bytes": 1189,
+       "effect": "alters"
+      }
+     ],
+     "omitted": []
+    }
+   }
+  ]
+ },
+ {
+  "persona": "wellness-diary",
+  "cardBytes": 1860,
+  "lines": [
+   {
+    "line": "22-L",
+    "bytes": 949,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 833,
+     "steps": [
+      {
+       "id": "labels(redundant)",
+       "bytes": 1854,
+       "effect": "omits"
+      },
+      {
+       "id": "labels(custom:https://diary.invalid/codes|caffeine)",
+       "bytes": 1846,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(sleep)",
+       "bytes": 1486,
+       "effect": "omits"
+      },
+      {
+       "id": "negatives(custom:37796009)",
+       "bytes": 1451,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(custom:http://loinc.org|41950-7)",
+       "bytes": 833,
+       "effect": "omits"
+      }
+     ],
+     "omitted": [
+      "sleep",
+      "custom:http://loinc.org|41950-7"
+     ]
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 833,
+     "steps": [
+      {
+       "id": "labels(redundant)",
+       "bytes": 1854,
+       "effect": "omits"
+      },
+      {
+       "id": "labels(custom:https://diary.invalid/codes|caffeine)",
+       "bytes": 1846,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(sleep)",
+       "bytes": 1486,
+       "effect": "omits"
+      },
+      {
+       "id": "negatives(custom:37796009)",
+       "bytes": 1451,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(custom:http://loinc.org|41950-7)",
+       "bytes": 833,
+       "effect": "omits"
+      }
+     ],
+     "omitted": [
+      "sleep",
+      "custom:http://loinc.org|41950-7"
+     ]
+    },
+    "withOne": {
+     "grid": {
+      "met": true,
+      "bytes": 715,
+      "steps": [
+       {
+        "id": "labels(redundant)",
+        "bytes": 1854,
+        "effect": "omits"
+       },
+       {
+        "id": "labels(custom:https://diary.invalid/codes|caffeine)",
+        "bytes": 1846,
+        "effect": "omits"
+       },
+       {
+        "id": "grid(sleep, 5)",
+        "bytes": 1741,
+        "effect": "alters"
+       },
+       {
+        "id": "grid(sleep, 15)",
+        "bytes": 1670,
+        "effect": "alters"
+       },
+       {
+        "id": "grid(sleep, 30)",
+        "bytes": 1624,
+        "effect": "alters"
+       },
+       {
+        "id": "grid(sleep, 60)",
+        "bytes": 1580,
+        "effect": "alters"
+       },
+       {
+        "id": "grid(custom:http://loinc.org|41950-7, 5)",
+        "bytes": 1481,
+        "effect": "alters"
+       },
+       {
+        "id": "grid(custom:https://diary.invalid/codes|resting-heart-rate, 2)",
+        "bytes": 1437,
+        "effect": "alters"
+       },
+       {
+        "id": "grid(custom:http://loinc.org|41950-7, 100)",
+        "bytes": 1251,
+        "effect": "alters"
+       },
+       {
+        "id": "grid(custom:https://diary.invalid/codes|resting-heart-rate, 5)",
+        "bytes": 1215,
+        "effect": "alters"
+       },
+       {
+        "id": "grid(custom:https://diary.invalid/codes|caffeine, 10)",
+        "bytes": 1178,
+        "effect": "alters"
+       },
+       {
+        "id": "grid(custom:http://loinc.org|41950-7, 500)",
+        "bytes": 1177,
+        "effect": "alters"
+       },
+       {
+        "id": "omit(sleep)",
+        "bytes": 1083,
+        "effect": "omits"
+       },
+       {
+        "id": "negatives(custom:37796009)",
+        "bytes": 1047,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(custom:http://loinc.org|41950-7)",
+        "bytes": 715,
+        "effect": "omits"
+       }
+      ],
+      "omitted": [
+       "sleep",
+       "custom:http://loinc.org|41950-7"
+      ]
+     },
+     "bands": {
+      "met": true,
+      "bytes": 819,
+      "steps": [
+       {
+        "id": "labels(redundant)",
+        "bytes": 1854,
+        "effect": "omits"
+       },
+       {
+        "id": "labels(custom:https://diary.invalid/codes|caffeine)",
+        "bytes": 1846,
+        "effect": "omits"
+       },
+       {
+        "id": "bands(pain)",
+        "bytes": 1832,
+        "effect": "alters"
+       },
+       {
+        "id": "omit(sleep)",
+        "bytes": 1473,
+        "effect": "omits"
+       },
+       {
+        "id": "negatives(custom:37796009)",
+        "bytes": 1437,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(custom:http://loinc.org|41950-7)",
+        "bytes": 819,
+        "effect": "omits"
+       }
+      ],
+      "omitted": [
+       "sleep",
+       "custom:http://loinc.org|41950-7"
+      ]
+     }
+    },
+    "everything": {
+     "met": true,
+     "bytes": 702,
+     "steps": [
+      {
+       "id": "labels(redundant)",
+       "bytes": 1854,
+       "effect": "omits"
+      },
+      {
+       "id": "labels(custom:https://diary.invalid/codes|caffeine)",
+       "bytes": 1846,
+       "effect": "omits"
+      },
+      {
+       "id": "grid(sleep, 5)",
+       "bytes": 1741,
+       "effect": "alters"
+      },
+      {
+       "id": "grid(sleep, 15)",
+       "bytes": 1670,
+       "effect": "alters"
+      },
+      {
+       "id": "grid(sleep, 30)",
+       "bytes": 1624,
+       "effect": "alters"
+      },
+      {
+       "id": "grid(sleep, 60)",
+       "bytes": 1580,
+       "effect": "alters"
+      },
+      {
+       "id": "grid(custom:http://loinc.org|41950-7, 5)",
+       "bytes": 1481,
+       "effect": "alters"
+      },
+      {
+       "id": "grid(custom:https://diary.invalid/codes|resting-heart-rate, 2)",
+       "bytes": 1437,
+       "effect": "alters"
+      },
+      {
+       "id": "grid(custom:http://loinc.org|41950-7, 100)",
+       "bytes": 1251,
+       "effect": "alters"
+      },
+      {
+       "id": "grid(custom:https://diary.invalid/codes|resting-heart-rate, 5)",
+       "bytes": 1215,
+       "effect": "alters"
+      },
+      {
+       "id": "grid(custom:https://diary.invalid/codes|caffeine, 10)",
+       "bytes": 1178,
+       "effect": "alters"
+      },
+      {
+       "id": "grid(custom:http://loinc.org|41950-7, 500)",
+       "bytes": 1177,
+       "effect": "alters"
+      },
+      {
+       "id": "bands(pain)",
+       "bytes": 1163,
+       "effect": "alters"
+      },
+      {
+       "id": "omit(sleep)",
+       "bytes": 1070,
+       "effect": "omits"
+      },
+      {
+       "id": "negatives(custom:37796009)",
+       "bytes": 1033,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(custom:http://loinc.org|41950-7)",
+       "bytes": 702,
+       "effect": "omits"
+      }
+     ],
+     "omitted": [
+      "sleep",
+      "custom:http://loinc.org|41950-7"
+     ]
+    }
+   },
+   {
+    "line": "25-L",
+    "bytes": 1215,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 833,
+     "steps": [
+      {
+       "id": "labels(redundant)",
+       "bytes": 1854,
+       "effect": "omits"
+      },
+      {
+       "id": "labels(custom:https://diary.invalid/codes|caffeine)",
+       "bytes": 1846,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(sleep)",
+       "bytes": 1486,
+       "effect": "omits"
+      },
+      {
+       "id": "negatives(custom:37796009)",
+       "bytes": 1451,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(custom:http://loinc.org|41950-7)",
+       "bytes": 833,
+       "effect": "omits"
+      }
+     ],
+     "omitted": [
+      "sleep",
+      "custom:http://loinc.org|41950-7"
+     ]
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 833,
+     "steps": [
+      {
+       "id": "labels(redundant)",
+       "bytes": 1854,
+       "effect": "omits"
+      },
+      {
+       "id": "labels(custom:https://diary.invalid/codes|caffeine)",
+       "bytes": 1846,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(sleep)",
+       "bytes": 1486,
+       "effect": "omits"
+      },
+      {
+       "id": "negatives(custom:37796009)",
+       "bytes": 1451,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(custom:http://loinc.org|41950-7)",
+       "bytes": 833,
+       "effect": "omits"
+      }
+     ],
+     "omitted": [
+      "sleep",
+      "custom:http://loinc.org|41950-7"
+     ]
+    },
+    "withOne": {
+     "grid": {
+      "met": true,
+      "bytes": 1215,
+      "steps": [
+       {
+        "id": "labels(redundant)",
+        "bytes": 1854,
+        "effect": "omits"
+       },
+       {
+        "id": "labels(custom:https://diary.invalid/codes|caffeine)",
+        "bytes": 1846,
+        "effect": "omits"
+       },
+       {
+        "id": "grid(sleep, 5)",
+        "bytes": 1741,
+        "effect": "alters"
+       },
+       {
+        "id": "grid(sleep, 15)",
+        "bytes": 1670,
+        "effect": "alters"
+       },
+       {
+        "id": "grid(sleep, 30)",
+        "bytes": 1624,
+        "effect": "alters"
+       },
+       {
+        "id": "grid(sleep, 60)",
+        "bytes": 1580,
+        "effect": "alters"
+       },
+       {
+        "id": "grid(custom:http://loinc.org|41950-7, 5)",
+        "bytes": 1481,
+        "effect": "alters"
+       },
+       {
+        "id": "grid(custom:https://diary.invalid/codes|resting-heart-rate, 2)",
+        "bytes": 1437,
+        "effect": "alters"
+       },
+       {
+        "id": "grid(custom:http://loinc.org|41950-7, 100)",
+        "bytes": 1251,
+        "effect": "alters"
+       },
+       {
+        "id": "grid(custom:https://diary.invalid/codes|resting-heart-rate, 5)",
+        "bytes": 1215,
+        "effect": "alters"
+       }
+      ],
+      "omitted": []
+     },
+     "bands": {
+      "met": true,
+      "bytes": 819,
+      "steps": [
+       {
+        "id": "labels(redundant)",
+        "bytes": 1854,
+        "effect": "omits"
+       },
+       {
+        "id": "labels(custom:https://diary.invalid/codes|caffeine)",
+        "bytes": 1846,
+        "effect": "omits"
+       },
+       {
+        "id": "bands(pain)",
+        "bytes": 1832,
+        "effect": "alters"
+       },
+       {
+        "id": "omit(sleep)",
+        "bytes": 1473,
+        "effect": "omits"
+       },
+       {
+        "id": "negatives(custom:37796009)",
+        "bytes": 1437,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(custom:http://loinc.org|41950-7)",
+        "bytes": 819,
+        "effect": "omits"
+       }
+      ],
+      "omitted": [
+       "sleep",
+       "custom:http://loinc.org|41950-7"
+      ]
+     }
+    },
+    "everything": {
+     "met": true,
+     "bytes": 1215,
+     "steps": [
+      {
+       "id": "labels(redundant)",
+       "bytes": 1854,
+       "effect": "omits"
+      },
+      {
+       "id": "labels(custom:https://diary.invalid/codes|caffeine)",
+       "bytes": 1846,
+       "effect": "omits"
+      },
+      {
+       "id": "grid(sleep, 5)",
+       "bytes": 1741,
+       "effect": "alters"
+      },
+      {
+       "id": "grid(sleep, 15)",
+       "bytes": 1670,
+       "effect": "alters"
+      },
+      {
+       "id": "grid(sleep, 30)",
+       "bytes": 1624,
+       "effect": "alters"
+      },
+      {
+       "id": "grid(sleep, 60)",
+       "bytes": 1580,
+       "effect": "alters"
+      },
+      {
+       "id": "grid(custom:http://loinc.org|41950-7, 5)",
+       "bytes": 1481,
+       "effect": "alters"
+      },
+      {
+       "id": "grid(custom:https://diary.invalid/codes|resting-heart-rate, 2)",
+       "bytes": 1437,
+       "effect": "alters"
+      },
+      {
+       "id": "grid(custom:http://loinc.org|41950-7, 100)",
+       "bytes": 1251,
+       "effect": "alters"
+      },
+      {
+       "id": "grid(custom:https://diary.invalid/codes|resting-heart-rate, 5)",
+       "bytes": 1215,
+       "effect": "alters"
+      }
+     ],
+     "omitted": []
+    }
+   }
+  ]
+ },
+ {
+  "persona": "calendar-only",
+  "cardBytes": 51,
+  "lines": [
+   {
+    "line": "22-L",
+    "bytes": 949,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 51,
+     "steps": [],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 51,
+     "steps": [],
+     "omitted": []
+    }
+   },
+   {
+    "line": "25-L",
+    "bytes": 1215,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 51,
+     "steps": [],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 51,
+     "steps": [],
+     "omitted": []
+    }
+   }
+  ]
+ },
+ {
+  "persona": "smart-cup-hmb",
+  "cardBytes": 332,
+  "lines": [
+   {
+    "line": "22-L",
+    "bytes": 949,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 332,
+     "steps": [],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 332,
+     "steps": [],
+     "omitted": []
+    }
+   },
+   {
+    "line": "25-L",
+    "bytes": 1215,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 332,
+     "steps": [],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 332,
+     "steps": [],
+     "omitted": []
+    }
+   }
+  ]
+ },
+ {
+  "persona": "wearable",
+  "cardBytes": 689,
+  "lines": [
+   {
+    "line": "22-L",
+    "bytes": 949,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 689,
+     "steps": [],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 689,
+     "steps": [],
+     "omitted": []
+    }
+   },
+   {
+    "line": "25-L",
+    "bytes": 1215,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 689,
+     "steps": [],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 689,
+     "steps": [],
+     "omitted": []
+    }
+   }
+  ]
+ },
+ {
+  "persona": "post-ablation",
+  "cardBytes": 462,
+  "lines": [
+   {
+    "line": "22-L",
+    "bytes": 949,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 462,
+     "steps": [],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 462,
+     "steps": [],
+     "omitted": []
+    }
+   },
+   {
+    "line": "25-L",
+    "bytes": 1215,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 462,
+     "steps": [],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 462,
+     "steps": [],
+     "omitted": []
+    }
+   }
+  ]
+ },
+ {
+  "persona": "vitals-follow-up",
+  "cardBytes": 714,
+  "lines": [
+   {
+    "line": "22-L",
+    "bytes": 949,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 714,
+     "steps": [],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 714,
+     "steps": [],
+     "omitted": []
+    }
+   },
+   {
+    "line": "25-L",
+    "bytes": 1215,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 714,
+     "steps": [],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 714,
+     "steps": [],
+     "omitted": []
+    }
+   }
+  ]
+ },
+ {
+  "persona": "timestamped",
+  "cardBytes": 1961,
+  "lines": [
+   {
+    "line": "22-L",
+    "bytes": 949,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 914,
+     "steps": [
+      {
+       "id": "times(mood, drop)",
+       "bytes": 1807,
+       "effect": "omits"
+      },
+      {
+       "id": "times(energy, drop)",
+       "bytes": 1637,
+       "effect": "omits"
+      },
+      {
+       "id": "times(bbt, drop)",
+       "bytes": 1335,
+       "effect": "omits"
+      },
+      {
+       "id": "times(symptoms, drop)",
+       "bytes": 1147,
+       "effect": "omits"
+      },
+      {
+       "id": "times(sex, drop)",
+       "bytes": 1082,
+       "effect": "omits"
+      },
+      {
+       "id": "times(ovulationTest, drop)",
+       "bytes": 993,
+       "effect": "omits"
+      },
+      {
+       "id": "times(pain, drop)",
+       "bytes": 914,
+       "effect": "omits"
+      }
+     ],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 914,
+     "steps": [
+      {
+       "id": "times(mood, drop)",
+       "bytes": 1807,
+       "effect": "omits"
+      },
+      {
+       "id": "times(energy, drop)",
+       "bytes": 1637,
+       "effect": "omits"
+      },
+      {
+       "id": "times(bbt, drop)",
+       "bytes": 1335,
+       "effect": "omits"
+      },
+      {
+       "id": "times(symptoms, drop)",
+       "bytes": 1147,
+       "effect": "omits"
+      },
+      {
+       "id": "times(sex, drop)",
+       "bytes": 1082,
+       "effect": "omits"
+      },
+      {
+       "id": "times(ovulationTest, drop)",
+       "bytes": 993,
+       "effect": "omits"
+      },
+      {
+       "id": "times(pain, drop)",
+       "bytes": 914,
+       "effect": "omits"
+      }
+     ],
+     "omitted": []
+    },
+    "withOne": {
+     "times-round": {
+      "met": true,
+      "bytes": 913,
+      "steps": [
+       {
+        "id": "times(mood, drop)",
+        "bytes": 1807,
+        "effect": "omits"
+       },
+       {
+        "id": "times(energy, drop)",
+        "bytes": 1637,
+        "effect": "omits"
+       },
+       {
+        "id": "times(bbt, drop)",
+        "bytes": 1335,
+        "effect": "omits"
+       },
+       {
+        "id": "times(symptoms, drop)",
+        "bytes": 1147,
+        "effect": "omits"
+       },
+       {
+        "id": "times(sex, drop)",
+        "bytes": 1082,
+        "effect": "omits"
+       },
+       {
+        "id": "times(ovulationTest, drop)",
+        "bytes": 993,
+        "effect": "omits"
+       },
+       {
+        "id": "times(pregnancyTest, 1)",
+        "bytes": 992,
+        "effect": "alters"
+       },
+       {
+        "id": "times(pain, drop)",
+        "bytes": 913,
+        "effect": "omits"
+       }
+      ],
+      "omitted": []
+     },
+     "grid": {
+      "met": true,
+      "bytes": 914,
+      "steps": [
+       {
+        "id": "times(mood, drop)",
+        "bytes": 1807,
+        "effect": "omits"
+       },
+       {
+        "id": "times(energy, drop)",
+        "bytes": 1637,
+        "effect": "omits"
+       },
+       {
+        "id": "times(bbt, drop)",
+        "bytes": 1335,
+        "effect": "omits"
+       },
+       {
+        "id": "times(symptoms, drop)",
+        "bytes": 1147,
+        "effect": "omits"
+       },
+       {
+        "id": "times(sex, drop)",
+        "bytes": 1082,
+        "effect": "omits"
+       },
+       {
+        "id": "times(ovulationTest, drop)",
+        "bytes": 993,
+        "effect": "omits"
+       },
+       {
+        "id": "times(pain, drop)",
+        "bytes": 914,
+        "effect": "omits"
+       }
+      ],
+      "omitted": []
+     },
+     "history": {
+      "met": true,
+      "bytes": 914,
+      "steps": [
+       {
+        "id": "times(mood, drop)",
+        "bytes": 1807,
+        "effect": "omits"
+       },
+       {
+        "id": "times(energy, drop)",
+        "bytes": 1637,
+        "effect": "omits"
+       },
+       {
+        "id": "times(bbt, drop)",
+        "bytes": 1335,
+        "effect": "omits"
+       },
+       {
+        "id": "times(symptoms, drop)",
+        "bytes": 1147,
+        "effect": "omits"
+       },
+       {
+        "id": "times(sex, drop)",
+        "bytes": 1082,
+        "effect": "omits"
+       },
+       {
+        "id": "times(ovulationTest, drop)",
+        "bytes": 993,
+        "effect": "omits"
+       },
+       {
+        "id": "times(pain, drop)",
+        "bytes": 914,
+        "effect": "omits"
+       }
+      ],
+      "omitted": []
+     },
+     "points": {
+      "met": true,
+      "bytes": 914,
+      "steps": [
+       {
+        "id": "times(mood, drop)",
+        "bytes": 1807,
+        "effect": "omits"
+       },
+       {
+        "id": "times(energy, drop)",
+        "bytes": 1637,
+        "effect": "omits"
+       },
+       {
+        "id": "times(bbt, drop)",
+        "bytes": 1335,
+        "effect": "omits"
+       },
+       {
+        "id": "times(symptoms, drop)",
+        "bytes": 1147,
+        "effect": "omits"
+       },
+       {
+        "id": "times(sex, drop)",
+        "bytes": 1082,
+        "effect": "omits"
+       },
+       {
+        "id": "times(ovulationTest, drop)",
+        "bytes": 993,
+        "effect": "omits"
+       },
+       {
+        "id": "times(pain, drop)",
+        "bytes": 914,
+        "effect": "omits"
+       }
+      ],
+      "omitted": []
+     },
+     "bands": {
+      "met": true,
+      "bytes": 914,
+      "steps": [
+       {
+        "id": "times(mood, drop)",
+        "bytes": 1807,
+        "effect": "omits"
+       },
+       {
+        "id": "times(energy, drop)",
+        "bytes": 1637,
+        "effect": "omits"
+       },
+       {
+        "id": "times(bbt, drop)",
+        "bytes": 1335,
+        "effect": "omits"
+       },
+       {
+        "id": "times(symptoms, drop)",
+        "bytes": 1147,
+        "effect": "omits"
+       },
+       {
+        "id": "times(sex, drop)",
+        "bytes": 1082,
+        "effect": "omits"
+       },
+       {
+        "id": "times(ovulationTest, drop)",
+        "bytes": 993,
+        "effect": "omits"
+       },
+       {
+        "id": "times(pain, drop)",
+        "bytes": 914,
+        "effect": "omits"
+       }
+      ],
+      "omitted": []
+     },
+     "flow": {
+      "met": true,
+      "bytes": 914,
+      "steps": [
+       {
+        "id": "times(mood, drop)",
+        "bytes": 1807,
+        "effect": "omits"
+       },
+       {
+        "id": "times(energy, drop)",
+        "bytes": 1637,
+        "effect": "omits"
+       },
+       {
+        "id": "times(bbt, drop)",
+        "bytes": 1335,
+        "effect": "omits"
+       },
+       {
+        "id": "times(symptoms, drop)",
+        "bytes": 1147,
+        "effect": "omits"
+       },
+       {
+        "id": "times(sex, drop)",
+        "bytes": 1082,
+        "effect": "omits"
+       },
+       {
+        "id": "times(ovulationTest, drop)",
+        "bytes": 993,
+        "effect": "omits"
+       },
+       {
+        "id": "times(pain, drop)",
+        "bytes": 914,
+        "effect": "omits"
+       }
+      ],
+      "omitted": []
+     },
+     "parent": {
+      "met": true,
+      "bytes": 914,
+      "steps": [
+       {
+        "id": "times(mood, drop)",
+        "bytes": 1807,
+        "effect": "omits"
+       },
+       {
+        "id": "times(energy, drop)",
+        "bytes": 1637,
+        "effect": "omits"
+       },
+       {
+        "id": "times(bbt, drop)",
+        "bytes": 1335,
+        "effect": "omits"
+       },
+       {
+        "id": "times(symptoms, drop)",
+        "bytes": 1147,
+        "effect": "omits"
+       },
+       {
+        "id": "times(sex, drop)",
+        "bytes": 1082,
+        "effect": "omits"
+       },
+       {
+        "id": "times(ovulationTest, drop)",
+        "bytes": 993,
+        "effect": "omits"
+       },
+       {
+        "id": "times(pain, drop)",
+        "bytes": 914,
+        "effect": "omits"
+       }
+      ],
+      "omitted": []
+     }
+    },
+    "everything": {
+     "met": true,
+     "bytes": 913,
+     "steps": [
+      {
+       "id": "times(mood, drop)",
+       "bytes": 1807,
+       "effect": "omits"
+      },
+      {
+       "id": "times(energy, drop)",
+       "bytes": 1637,
+       "effect": "omits"
+      },
+      {
+       "id": "times(bbt, drop)",
+       "bytes": 1335,
+       "effect": "omits"
+      },
+      {
+       "id": "times(symptoms, drop)",
+       "bytes": 1147,
+       "effect": "omits"
+      },
+      {
+       "id": "times(sex, drop)",
+       "bytes": 1082,
+       "effect": "omits"
+      },
+      {
+       "id": "times(ovulationTest, drop)",
+       "bytes": 993,
+       "effect": "omits"
+      },
+      {
+       "id": "times(pregnancyTest, 1)",
+       "bytes": 992,
+       "effect": "alters"
+      },
+      {
+       "id": "times(pain, drop)",
+       "bytes": 913,
+       "effect": "omits"
+      }
+     ],
+     "omitted": []
+    }
+   },
+   {
+    "line": "25-L",
+    "bytes": 1215,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 1147,
+     "steps": [
+      {
+       "id": "times(mood, drop)",
+       "bytes": 1807,
+       "effect": "omits"
+      },
+      {
+       "id": "times(energy, drop)",
+       "bytes": 1637,
+       "effect": "omits"
+      },
+      {
+       "id": "times(bbt, drop)",
+       "bytes": 1335,
+       "effect": "omits"
+      },
+      {
+       "id": "times(symptoms, drop)",
+       "bytes": 1147,
+       "effect": "omits"
+      }
+     ],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 1147,
+     "steps": [
+      {
+       "id": "times(mood, drop)",
+       "bytes": 1807,
+       "effect": "omits"
+      },
+      {
+       "id": "times(energy, drop)",
+       "bytes": 1637,
+       "effect": "omits"
+      },
+      {
+       "id": "times(bbt, drop)",
+       "bytes": 1335,
+       "effect": "omits"
+      },
+      {
+       "id": "times(symptoms, drop)",
+       "bytes": 1147,
+       "effect": "omits"
+      }
+     ],
+     "omitted": []
+    },
+    "withOne": {
+     "times-round": {
+      "met": true,
+      "bytes": 1147,
+      "steps": [
+       {
+        "id": "times(mood, drop)",
+        "bytes": 1807,
+        "effect": "omits"
+       },
+       {
+        "id": "times(energy, drop)",
+        "bytes": 1637,
+        "effect": "omits"
+       },
+       {
+        "id": "times(bbt, drop)",
+        "bytes": 1335,
+        "effect": "omits"
+       },
+       {
+        "id": "times(symptoms, drop)",
+        "bytes": 1147,
+        "effect": "omits"
+       }
+      ],
+      "omitted": []
+     },
+     "grid": {
+      "met": true,
+      "bytes": 1147,
+      "steps": [
+       {
+        "id": "times(mood, drop)",
+        "bytes": 1807,
+        "effect": "omits"
+       },
+       {
+        "id": "times(energy, drop)",
+        "bytes": 1637,
+        "effect": "omits"
+       },
+       {
+        "id": "times(bbt, drop)",
+        "bytes": 1335,
+        "effect": "omits"
+       },
+       {
+        "id": "times(symptoms, drop)",
+        "bytes": 1147,
+        "effect": "omits"
+       }
+      ],
+      "omitted": []
+     },
+     "history": {
+      "met": true,
+      "bytes": 1147,
+      "steps": [
+       {
+        "id": "times(mood, drop)",
+        "bytes": 1807,
+        "effect": "omits"
+       },
+       {
+        "id": "times(energy, drop)",
+        "bytes": 1637,
+        "effect": "omits"
+       },
+       {
+        "id": "times(bbt, drop)",
+        "bytes": 1335,
+        "effect": "omits"
+       },
+       {
+        "id": "times(symptoms, drop)",
+        "bytes": 1147,
+        "effect": "omits"
+       }
+      ],
+      "omitted": []
+     },
+     "points": {
+      "met": true,
+      "bytes": 1147,
+      "steps": [
+       {
+        "id": "times(mood, drop)",
+        "bytes": 1807,
+        "effect": "omits"
+       },
+       {
+        "id": "times(energy, drop)",
+        "bytes": 1637,
+        "effect": "omits"
+       },
+       {
+        "id": "times(bbt, drop)",
+        "bytes": 1335,
+        "effect": "omits"
+       },
+       {
+        "id": "times(symptoms, drop)",
+        "bytes": 1147,
+        "effect": "omits"
+       }
+      ],
+      "omitted": []
+     },
+     "bands": {
+      "met": true,
+      "bytes": 1147,
+      "steps": [
+       {
+        "id": "times(mood, drop)",
+        "bytes": 1807,
+        "effect": "omits"
+       },
+       {
+        "id": "times(energy, drop)",
+        "bytes": 1637,
+        "effect": "omits"
+       },
+       {
+        "id": "times(bbt, drop)",
+        "bytes": 1335,
+        "effect": "omits"
+       },
+       {
+        "id": "times(symptoms, drop)",
+        "bytes": 1147,
+        "effect": "omits"
+       }
+      ],
+      "omitted": []
+     },
+     "flow": {
+      "met": true,
+      "bytes": 1147,
+      "steps": [
+       {
+        "id": "times(mood, drop)",
+        "bytes": 1807,
+        "effect": "omits"
+       },
+       {
+        "id": "times(energy, drop)",
+        "bytes": 1637,
+        "effect": "omits"
+       },
+       {
+        "id": "times(bbt, drop)",
+        "bytes": 1335,
+        "effect": "omits"
+       },
+       {
+        "id": "times(symptoms, drop)",
+        "bytes": 1147,
+        "effect": "omits"
+       }
+      ],
+      "omitted": []
+     },
+     "parent": {
+      "met": true,
+      "bytes": 1147,
+      "steps": [
+       {
+        "id": "times(mood, drop)",
+        "bytes": 1807,
+        "effect": "omits"
+       },
+       {
+        "id": "times(energy, drop)",
+        "bytes": 1637,
+        "effect": "omits"
+       },
+       {
+        "id": "times(bbt, drop)",
+        "bytes": 1335,
+        "effect": "omits"
+       },
+       {
+        "id": "times(symptoms, drop)",
+        "bytes": 1147,
+        "effect": "omits"
+       }
+      ],
+      "omitted": []
+     }
+    },
+    "everything": {
+     "met": true,
+     "bytes": 1147,
+     "steps": [
+      {
+       "id": "times(mood, drop)",
+       "bytes": 1807,
+       "effect": "omits"
+      },
+      {
+       "id": "times(energy, drop)",
+       "bytes": 1637,
+       "effect": "omits"
+      },
+      {
+       "id": "times(bbt, drop)",
+       "bytes": 1335,
+       "effect": "omits"
+      },
+      {
+       "id": "times(symptoms, drop)",
+       "bytes": 1147,
+       "effect": "omits"
+      }
+     ],
+     "omitted": []
+    }
+   }
+  ]
+ },
+ {
+  "persona": "bp-twice-daily",
+  "cardBytes": 1814,
+  "lines": [
+   {
+    "line": "22-L",
+    "bytes": 949,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 687,
+     "steps": [
+      {
+       "id": "times(custom:http://loinc.org|85354-9, drop)",
+       "bytes": 1540,
+       "effect": "omits"
+      },
+      {
+       "id": "times(medications, drop)",
+       "bytes": 1279,
+       "effect": "omits"
+      },
+      {
+       "id": "times(custom:http://loinc.org|8867-4, drop)",
+       "bytes": 1038,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(source)",
+       "bytes": 1013,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(symptoms)",
+       "bytes": 1003,
+       "effect": "omits"
+      },
+      {
+       "id": "thin(custom:http://loinc.org|85354-9, last)",
+       "bytes": 687,
+       "effect": "omits"
+      }
+     ],
+     "omitted": [
+      "source",
+      "symptoms"
+     ]
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 687,
+     "steps": [
+      {
+       "id": "times(custom:http://loinc.org|85354-9, drop)",
+       "bytes": 1540,
+       "effect": "omits"
+      },
+      {
+       "id": "times(medications, drop)",
+       "bytes": 1279,
+       "effect": "omits"
+      },
+      {
+       "id": "times(custom:http://loinc.org|8867-4, drop)",
+       "bytes": 1038,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(source)",
+       "bytes": 1013,
+       "effect": "omits"
+      },
+      {
+       "id": "omit(symptoms)",
+       "bytes": 1003,
+       "effect": "omits"
+      },
+      {
+       "id": "thin(custom:http://loinc.org|85354-9, last)",
+       "bytes": 687,
+       "effect": "omits"
+      }
+     ],
+     "omitted": [
+      "source",
+      "symptoms"
+     ]
+    },
+    "withOne": {
+     "times-round": {
+      "met": true,
+      "bytes": 687,
+      "steps": [
+       {
+        "id": "times(all, 5)",
+        "bytes": 1576,
+        "effect": "alters"
+       },
+       {
+        "id": "times(custom:http://loinc.org|85354-9, drop)",
+        "bytes": 1373,
+        "effect": "omits"
+       },
+       {
+        "id": "times(custom:http://loinc.org|8867-4, 60)",
+        "bytes": 1277,
+        "effect": "alters"
+       },
+       {
+        "id": "times(medications, drop)",
+        "bytes": 1075,
+        "effect": "omits"
+       },
+       {
+        "id": "times(custom:http://loinc.org|8867-4, drop)",
+        "bytes": 1038,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(source)",
+        "bytes": 1013,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(symptoms)",
+        "bytes": 1003,
+        "effect": "omits"
+       },
+       {
+        "id": "thin(custom:http://loinc.org|85354-9, last)",
+        "bytes": 687,
+        "effect": "omits"
+       }
+      ],
+      "omitted": [
+       "source",
+       "symptoms"
+      ]
+     },
+     "grid": {
+      "met": true,
+      "bytes": 888,
+      "steps": [
+       {
+        "id": "times(custom:http://loinc.org|85354-9, drop)",
+        "bytes": 1540,
+        "effect": "omits"
+       },
+       {
+        "id": "times(medications, drop)",
+        "bytes": 1279,
+        "effect": "omits"
+       },
+       {
+        "id": "times(custom:http://loinc.org|8867-4, drop)",
+        "bytes": 1038,
+        "effect": "omits"
+       },
+       {
+        "id": "grid(custom:http://loinc.org|85354-9 > http://loinc.org|8480-6, 5)",
+        "bytes": 888,
+        "effect": "alters"
+       }
+      ],
+      "omitted": []
+     },
+     "history": {
+      "met": true,
+      "bytes": 686,
+      "steps": [
+       {
+        "id": "times(custom:http://loinc.org|85354-9, drop)",
+        "bytes": 1540,
+        "effect": "omits"
+       },
+       {
+        "id": "times(medications, drop)",
+        "bytes": 1279,
+        "effect": "omits"
+       },
+       {
+        "id": "times(custom:http://loinc.org|8867-4, drop)",
+        "bytes": 1038,
+        "effect": "omits"
+       },
+       {
+        "id": "history(history, year)",
+        "bytes": 1037,
+        "effect": "alters"
+       },
+       {
+        "id": "omit(source)",
+        "bytes": 1012,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(symptoms)",
+        "bytes": 1003,
+        "effect": "omits"
+       },
+       {
+        "id": "thin(custom:http://loinc.org|85354-9, last)",
+        "bytes": 686,
+        "effect": "omits"
+       }
+      ],
+      "omitted": [
+       "source",
+       "symptoms"
+      ]
+     },
+     "flow": {
+      "met": true,
+      "bytes": 673,
+      "steps": [
+       {
+        "id": "times(custom:http://loinc.org|85354-9, drop)",
+        "bytes": 1540,
+        "effect": "omits"
+       },
+       {
+        "id": "times(medications, drop)",
+        "bytes": 1279,
+        "effect": "omits"
+       },
+       {
+        "id": "times(custom:http://loinc.org|8867-4, drop)",
+        "bytes": 1038,
+        "effect": "omits"
+       },
+       {
+        "id": "flow(bleeding)",
+        "bytes": 1024,
+        "effect": "alters"
+       },
+       {
+        "id": "omit(source)",
+        "bytes": 1000,
+        "effect": "omits"
+       },
+       {
+        "id": "omit(symptoms)",
+        "bytes": 990,
+        "effect": "omits"
+       },
+       {
+        "id": "thin(custom:http://loinc.org|85354-9, last)",
+        "bytes": 673,
+        "effect": "omits"
+       }
+      ],
+      "omitted": [
+       "source",
+       "symptoms"
+      ]
+     }
+    },
+    "everything": {
+     "met": true,
+     "bytes": 888,
+     "steps": [
+      {
+       "id": "times(all, 5)",
+       "bytes": 1576,
+       "effect": "alters"
+      },
+      {
+       "id": "times(custom:http://loinc.org|85354-9, drop)",
+       "bytes": 1373,
+       "effect": "omits"
+      },
+      {
+       "id": "times(custom:http://loinc.org|8867-4, 60)",
+       "bytes": 1277,
+       "effect": "alters"
+      },
+      {
+       "id": "times(medications, drop)",
+       "bytes": 1075,
+       "effect": "omits"
+      },
+      {
+       "id": "times(custom:http://loinc.org|8867-4, drop)",
+       "bytes": 1038,
+       "effect": "omits"
+      },
+      {
+       "id": "grid(custom:http://loinc.org|85354-9 > http://loinc.org|8480-6, 5)",
+       "bytes": 888,
+       "effect": "alters"
+      }
+     ],
+     "omitted": []
+    }
+   },
+   {
+    "line": "25-L",
+    "bytes": 1215,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 1038,
+     "steps": [
+      {
+       "id": "times(custom:http://loinc.org|85354-9, drop)",
+       "bytes": 1540,
+       "effect": "omits"
+      },
+      {
+       "id": "times(medications, drop)",
+       "bytes": 1279,
+       "effect": "omits"
+      },
+      {
+       "id": "times(custom:http://loinc.org|8867-4, drop)",
+       "bytes": 1038,
+       "effect": "omits"
+      }
+     ],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 1038,
+     "steps": [
+      {
+       "id": "times(custom:http://loinc.org|85354-9, drop)",
+       "bytes": 1540,
+       "effect": "omits"
+      },
+      {
+       "id": "times(medications, drop)",
+       "bytes": 1279,
+       "effect": "omits"
+      },
+      {
+       "id": "times(custom:http://loinc.org|8867-4, drop)",
+       "bytes": 1038,
+       "effect": "omits"
+      }
+     ],
+     "omitted": []
+    },
+    "withOne": {
+     "times-round": {
+      "met": true,
+      "bytes": 1075,
+      "steps": [
+       {
+        "id": "times(all, 5)",
+        "bytes": 1576,
+        "effect": "alters"
+       },
+       {
+        "id": "times(custom:http://loinc.org|85354-9, drop)",
+        "bytes": 1373,
+        "effect": "omits"
+       },
+       {
+        "id": "times(custom:http://loinc.org|8867-4, 60)",
+        "bytes": 1277,
+        "effect": "alters"
+       },
+       {
+        "id": "times(medications, drop)",
+        "bytes": 1075,
+        "effect": "omits"
+       }
+      ],
+      "omitted": []
+     },
+     "grid": {
+      "met": true,
+      "bytes": 1038,
+      "steps": [
+       {
+        "id": "times(custom:http://loinc.org|85354-9, drop)",
+        "bytes": 1540,
+        "effect": "omits"
+       },
+       {
+        "id": "times(medications, drop)",
+        "bytes": 1279,
+        "effect": "omits"
+       },
+       {
+        "id": "times(custom:http://loinc.org|8867-4, drop)",
+        "bytes": 1038,
+        "effect": "omits"
+       }
+      ],
+      "omitted": []
+     },
+     "history": {
+      "met": true,
+      "bytes": 1038,
+      "steps": [
+       {
+        "id": "times(custom:http://loinc.org|85354-9, drop)",
+        "bytes": 1540,
+        "effect": "omits"
+       },
+       {
+        "id": "times(medications, drop)",
+        "bytes": 1279,
+        "effect": "omits"
+       },
+       {
+        "id": "times(custom:http://loinc.org|8867-4, drop)",
+        "bytes": 1038,
+        "effect": "omits"
+       }
+      ],
+      "omitted": []
+     },
+     "flow": {
+      "met": true,
+      "bytes": 1038,
+      "steps": [
+       {
+        "id": "times(custom:http://loinc.org|85354-9, drop)",
+        "bytes": 1540,
+        "effect": "omits"
+       },
+       {
+        "id": "times(medications, drop)",
+        "bytes": 1279,
+        "effect": "omits"
+       },
+       {
+        "id": "times(custom:http://loinc.org|8867-4, drop)",
+        "bytes": 1038,
+        "effect": "omits"
+       }
+      ],
+      "omitted": []
+     }
+    },
+    "everything": {
+     "met": true,
+     "bytes": 1075,
+     "steps": [
+      {
+       "id": "times(all, 5)",
+       "bytes": 1576,
+       "effect": "alters"
+      },
+      {
+       "id": "times(custom:http://loinc.org|85354-9, drop)",
+       "bytes": 1373,
+       "effect": "omits"
+      },
+      {
+       "id": "times(custom:http://loinc.org|8867-4, 60)",
+       "bytes": 1277,
+       "effect": "alters"
+      },
+      {
+       "id": "times(medications, drop)",
+       "bytes": 1075,
+       "effect": "omits"
+      }
+     ],
+     "omitted": []
+    }
+   }
+  ]
+ },
+ {
+  "persona": "med-doses",
+  "cardBytes": 1246,
+  "lines": [
+   {
+    "line": "22-L",
+    "bytes": 949,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 644,
+     "steps": [
+      {
+       "id": "times(medications, drop)",
+       "bytes": 644,
+       "effect": "omits"
+      }
+     ],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 644,
+     "steps": [
+      {
+       "id": "times(medications, drop)",
+       "bytes": 644,
+       "effect": "omits"
+      }
+     ],
+     "omitted": []
+    },
+    "withOne": {
+     "times-round": {
+      "met": true,
+      "bytes": 823,
+      "steps": [
+       {
+        "id": "times(medications, 5)",
+        "bytes": 1079,
+        "effect": "alters"
+       },
+       {
+        "id": "times(medications, 60)",
+        "bytes": 823,
+        "effect": "alters"
+       }
+      ],
+      "omitted": []
+     },
+     "grid": {
+      "met": true,
+      "bytes": 644,
+      "steps": [
+       {
+        "id": "times(medications, drop)",
+        "bytes": 644,
+        "effect": "omits"
+       }
+      ],
+      "omitted": []
+     },
+     "bands": {
+      "met": true,
+      "bytes": 644,
+      "steps": [
+       {
+        "id": "times(medications, drop)",
+        "bytes": 644,
+        "effect": "omits"
+       }
+      ],
+      "omitted": []
+     },
+     "flow": {
+      "met": true,
+      "bytes": 644,
+      "steps": [
+       {
+        "id": "times(medications, drop)",
+        "bytes": 644,
+        "effect": "omits"
+       }
+      ],
+      "omitted": []
+     }
+    },
+    "everything": {
+     "met": true,
+     "bytes": 823,
+     "steps": [
+      {
+       "id": "times(medications, 5)",
+       "bytes": 1079,
+       "effect": "alters"
+      },
+      {
+       "id": "times(medications, 60)",
+       "bytes": 823,
+       "effect": "alters"
+      }
+     ],
+     "omitted": []
+    }
+   },
+   {
+    "line": "25-L",
+    "bytes": 1215,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 644,
+     "steps": [
+      {
+       "id": "times(medications, drop)",
+       "bytes": 644,
+       "effect": "omits"
+      }
+     ],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 644,
+     "steps": [
+      {
+       "id": "times(medications, drop)",
+       "bytes": 644,
+       "effect": "omits"
+      }
+     ],
+     "omitted": []
+    },
+    "withOne": {
+     "times-round": {
+      "met": true,
+      "bytes": 1079,
+      "steps": [
+       {
+        "id": "times(medications, 5)",
+        "bytes": 1079,
+        "effect": "alters"
+       }
+      ],
+      "omitted": []
+     },
+     "grid": {
+      "met": true,
+      "bytes": 644,
+      "steps": [
+       {
+        "id": "times(medications, drop)",
+        "bytes": 644,
+        "effect": "omits"
+       }
+      ],
+      "omitted": []
+     },
+     "bands": {
+      "met": true,
+      "bytes": 644,
+      "steps": [
+       {
+        "id": "times(medications, drop)",
+        "bytes": 644,
+        "effect": "omits"
+       }
+      ],
+      "omitted": []
+     },
+     "flow": {
+      "met": true,
+      "bytes": 644,
+      "steps": [
+       {
+        "id": "times(medications, drop)",
+        "bytes": 644,
+        "effect": "omits"
+       }
+      ],
+      "omitted": []
+     }
+    },
+    "everything": {
+     "met": true,
+     "bytes": 1079,
+     "steps": [
+      {
+       "id": "times(medications, 5)",
+       "bytes": 1079,
+       "effect": "alters"
+      }
+     ],
+     "omitted": []
+    }
+   }
+  ]
+ },
+ {
+  "persona": "bbt-exclusions-and-fever",
+  "cardBytes": 600,
+  "lines": [
+   {
+    "line": "22-L",
+    "bytes": 949,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 600,
+     "steps": [],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 600,
+     "steps": [],
+     "omitted": []
+    }
+   },
+   {
+    "line": "25-L",
+    "bytes": 1215,
+    "omissionsOnly": {
+     "met": true,
+     "bytes": 600,
+     "steps": [],
+     "omitted": []
+    },
+    "asApproved": {
+     "met": true,
+     "bytes": 600,
+     "steps": [],
+     "omitted": []
+    }
+   }
+  ]
+ }
+]

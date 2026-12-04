@@ -1,4 +1,4 @@
-// What each of the lifter's reason codes (codecs/cycle-year/lift/lift.ts REASONS) means, in words for
+// What each of the lifter's reason codes (codecs/cycle-log/lift/lift.ts REASONS) means, in words for
 // someone who has not read FHIR. One entry per code; check-site fails if lift.ts gains a code that is
 // missing here, so a new reason is never shown as a bare code.
 
@@ -42,7 +42,8 @@ export const REASON_TEXT: Record<string, string> = {
   "device-unnamed": "A device without a name",
   "medication-resource": "A medication definition; its code is carried with the entries that use it",
   "outside-window": "Dated outside the record's time span",
-  "over-400-days": "Older than the latest 400 days the model can hold",
+  "over-400-days": "Older than the latest 10,000 days the model can hold",
+  "over-max-days": "Older than the latest 10,000 days the model can hold",
   "no-date": "No usable date",
   "spans-days": "A once-a-day fact given over several days",
   "no-value": "No value",

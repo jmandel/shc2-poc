@@ -18,18 +18,18 @@ export function architecturePage(opts: { wasmBytes: number }): { body: string } 
   const body = `${style}
 <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../">Reference</a></li><li aria-current="page">Architecture &amp; data flow</li></ol></nav>
 <div class="pagehead"><h1>Architecture &amp; data flow</h1>
-<p class="lede">How a year of menstrual-cycle and health tracking (250 KB–1 MB of FHIR JSON) fits inside a single offline phone-scannable QR code (300–1,960 bytes), what each component does, and where every clinical safety boundary sits.</p></div>
+<p class="lede">How menstrual-cycle and health tracking (days, months, or years — up to 10,000 days, bounded naturally by QR capacity; typically 250 KB–1 MB+ of FHIR JSON) fits inside a single offline phone-scannable QR code (300–1,960 bytes), what each component does, and where every clinical safety boundary sits.</p></div>
 
 <section id="glossary">
 <h2>Six core pieces</h2>
 <div class="arch-glossary">
   <div class="arch-term">
     <h3>1. Input model</h3>
-    <p>A small, typed JSON structure (<a href="../../codecs/cycle-year/input-model/"><code>CycleYear</code></a>) representing <em>only the clinical facts</em>—days, bleeding, pain, BBT, medication doses, exclusions, custom series—stripped of FHIR boilerplate.</p>
+    <p>A small, typed JSON structure (<a href="../../codecs/cycle-log/input-model/"><code>CycleLog</code></a>) representing <em>only the clinical facts</em>—days, bleeding, pain, BBT, medication doses, exclusions, custom series—stripped of FHIR boilerplate.</p>
   </div>
   <div class="arch-term teal">
     <h3>2. Lifting (FHIR &rarr; model)</h3>
-    <p>Translates an arbitrary real-world FHIR R4 Bundle (EHR, wearable, portal export) into the input model while reporting every item kept, reshaped, dropped, or blocked on safety modifiers (<a href="../../codecs/cycle-year/lift/"><code>lift.ts</code></a>).</p>
+    <p>Translates an arbitrary real-world FHIR R4 Bundle (EHR, wearable, portal export) into the input model while reporting every item kept, reshaped, dropped, or blocked on safety modifiers (<a href="../../codecs/cycle-log/lift/"><code>lift.ts</code></a>).</p>
   </div>
   <div class="arch-term amber">
     <h3>3. Planning (fit to QR budget)</h3>
@@ -37,7 +37,7 @@ export function architecturePage(opts: { wasmBytes: number }): { body: string } 
   </div>
   <div class="arch-term purple">
     <h3>4. Codec (model &harr; bytes)</h3>
-    <p>Compresses the normalized input model into a minimal canonical binary stream in a zero-import, zero-float, zero-panic ${esc(String(wasmKB))} KB Rust WebAssembly module (<a href="../../codecs/cycle-year/format/"><code>cycle-year.wasm</code></a>), and expands bytes back into a standard FHIR R4 Bundle on the receiver.</p>
+    <p>Compresses the normalized input model into a minimal canonical binary stream in a zero-import, zero-float, zero-panic ${esc(String(wasmKB))} KB Rust WebAssembly module (<a href="../../codecs/cycle-log/format/"><code>cycle-log.wasm</code></a>), and expands bytes back into a standard FHIR R4 Bundle on the receiver.</p>
   </div>
   <div class="arch-term green">
     <h3>5. Transport (bytes &harr; QR)</h3>
@@ -93,7 +93,7 @@ export function architecturePage(opts: { wasmBytes: number }): { body: string } 
 
     <rect x="374" y="68" width="144" height="122" rx="10" fill="#ffffff" stroke="#2563eb" stroke-width="2.2"/>
     <text x="446" y="92" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1d4ed8">INPUT MODEL</text>
-    <text x="446" y="109" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">CycleYear JSON</text>
+    <text x="446" y="109" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">CycleLog JSON</text>
     <line x1="390" y1="118" x2="502" y2="118" stroke="#e2e8f0"/>
     <text x="446" y="135" text-anchor="middle" font-size="10.5" fill="#334155">validate() + normalize()</text>
     <text x="446" y="151" text-anchor="middle" font-size="10.5" fill="#334155">Explicit negatives</text>
@@ -213,15 +213,15 @@ export function architecturePage(opts: { wasmBytes: number }): { body: string } 
     <text x="382" y="76" font-size="11.5" font-weight="700" fill="#1e3a8a">Job: Canonical Truth of What a Card Can Say</text>
 
     <rect x="380" y="90" width="300" height="104" rx="8" fill="#ffffff" stroke="#bfdbfe" stroke-width="1.4"/>
-    <text x="392" y="110" font-size="11.5" font-weight="700" fill="#1d4ed8">Three-Way Absence Semantics</text>
+    <text x="392" y="110" font-size="11.5" font-weight="700" fill="#1d4ed8">Two-Way Absence Semantics</text>
     <text x="392" y="128" font-size="10.5" fill="#334155">&bull; null / absent = "Not recorded" (never "no")</text>
-    <text x="392" y="144" font-size="10.5" fill="#334155">&bull; Explicit negative = "no-bleeding", pain 0, "not-taken"</text>
-    <text x="392" y="160" font-size="10.5" fill="#334155">&bull; coverage[] = logging-completeness statements</text>
-    <text x="392" y="178" font-size="10" fill="#475569">Repeats &amp; same-day disagreements kept verbatim.</text>
+    <text x="392" y="146" font-size="10.5" fill="#334155">&bull; Explicit negative = "no-bleeding", pain 0, "not-taken"</text>
+    <text x="392" y="166" font-size="10" fill="#475569">Repeats &amp; same-day disagreements kept verbatim;</text>
+    <text x="392" y="180" font-size="10" fill="#475569">no inferred negatives are written to the card.</text>
 
     <rect x="380" y="206" width="300" height="122" rx="8" fill="#ffffff" stroke="#bfdbfe" stroke-width="1.4"/>
     <text x="392" y="226" font-size="11.5" font-weight="700" fill="#1d4ed8">Built-ins (Cheap) + Escapes (Unbounded)</text>
-    <text x="392" y="244" font-size="10.5" fill="#334155">&bull; Window (1..400d), Patient (opt), Source Device</text>
+    <text x="392" y="244" font-size="10.5" fill="#334155">&bull; Window (1..10,000d), Patient (opt), Source Device</text>
     <text x="392" y="260" font-size="10.5" fill="#334155">&bull; Bleeding/flow, volume, pain, 35 symptoms, sleep</text>
     <text x="392" y="276" font-size="10.5" fill="#334155">&bull; BBT &amp; skinTemp (w/ excluded + excludeReason)</text>
     <text x="392" y="292" font-size="10.5" fill="#334155">&bull; Medications (w/ optional dose + UCUM unit)</text>
@@ -258,8 +258,8 @@ export function architecturePage(opts: { wasmBytes: number }): { body: string } 
     <text x="746" y="302" font-size="11.5" font-weight="700" fill="#b45309">Clinical Safety Guardrails</text>
     <text x="746" y="320" font-size="10.5" fill="#334155">&bull; <tspan font-weight="700">No value alteration:</tspan> exact 0.01&deg; temps, exact</text>
     <text x="756" y="334" font-size="10.5" fill="#334155">sleep, no time rounding, no pain banding.</text>
-    <text x="746" y="352" font-size="10.5" fill="#334155">&bull; <tspan font-weight="700">Thin narrows coverage:</tspan> never leaves</text>
-    <text x="756" y="366" font-size="10.5" fill="#334155">stale "complete" after thinning a series.</text>
+    <text x="746" y="352" font-size="10.5" fill="#334155">&bull; <tspan font-weight="700">BP &amp; multi-component safety:</tspan> never split</text>
+    <text x="756" y="366" font-size="10.5" fill="#334155">BP or max-thin multi-component panels.</text>
     <text x="746" y="384" font-size="10.5" fill="#334155">&bull; <tspan font-weight="700">source coupled to skinTemp:</tspan> keeps device</text>
     <text x="756" y="398" font-size="10.5" fill="#334155">name while wearable temp stays on card.</text>
     <text x="746" y="416" font-size="10.5" fill="#334155">&bull; <tspan font-weight="700">Opaque &amp; rich-label guard:</tspan> keeps labels on</text>
@@ -314,7 +314,7 @@ export function architecturePage(opts: { wasmBytes: number }): { body: string } 
 <div class="arch-panel">
   <svg viewBox="0 0 1060 490" width="1060" height="490" xmlns="http://www.w3.org/2000/svg" font-family="Inter, system-ui, -apple-system, sans-serif">
     <rect x="230" y="8" width="14" height="12" rx="2" fill="#0d9488"/>
-    <text x="250" y="18" font-size="11.5" fill="#334155">cycle-year WASM (${esc(String(wasmKB))} KB, zero-panic, LZ77 + dominant grids)</text>
+    <text x="250" y="18" font-size="11.5" fill="#334155">cycle-log WASM (${esc(String(wasmKB))} KB, zero-panic, LZ77 + dominant grids)</text>
     <rect x="615" y="8" width="14" height="12" rx="2" fill="#94a3b8"/>
     <text x="635" y="18" font-size="11.5" fill="#334155">Earlier pure-GCD / linear-clock baseline (stress tests)</text>
 
@@ -334,7 +334,7 @@ export function architecturePage(opts: { wasmBytes: number }): { body: string } 
 
     <text x="16" y="54" font-size="11" font-weight="700" fill="#475569">REPRESENTATIVE SAMPLE RECORDS (ALL 18 MEASURED)</text>
 
-    <text x="220" y="77" text-anchor="end" font-size="11.5" fill="#0f172a">copper-iud (1 year)</text>
+    <text x="220" y="77" text-anchor="end" font-size="11.5" fill="#0f172a">copper-iud (365d)</text>
     <rect x="230" y="66" width="122" height="13" rx="2" fill="#0d9488"/>
     <text x="360" y="77" font-size="10.5" fill="#334155">320 B (Version 12-L)</text>
 
@@ -346,7 +346,7 @@ export function architecturePage(opts: { wasmBytes: number }): { body: string } 
     <rect x="230" y="118" width="271" height="13" rx="2" fill="#0d9488"/>
     <text x="509" y="129" font-size="10.5" fill="#334155">713 B (Version 19-L)</text>
 
-    <text x="220" y="155" text-anchor="end" font-size="11.5" fill="#0f172a">power-tracker (full year)</text>
+    <text x="220" y="155" text-anchor="end" font-size="11.5" fill="#0f172a">power-tracker (365d)</text>
     <rect x="230" y="144" width="472" height="13" rx="2" fill="#0d9488"/>
     <text x="710" y="155" font-size="10.5" fill="#334155">1,242 B (Version 25-L)</text>
 

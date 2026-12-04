@@ -34,12 +34,12 @@ async function gunzipBytes(b64: string): Promise<Uint8Array> {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-/** The cycle-year codec, compiled once: the paste path encodes the lifted record with it and decodes the card. */
-let cycleYear: Promise<WebAssembly.Module> | null = null;
+/** The cycle-log codec, compiled once: the paste path encodes the lifted record with it and decodes the card. */
+let cycleLog: Promise<WebAssembly.Module> | null = null;
 export function codecModule(): Promise<WebAssembly.Module> {
-  const c = CODECS.find((x) => x.name === "cycle-year");
-  if (!c) return Promise.reject(new Error("the cycle-year codec is not registered with this viewer"));
-  return (cycleYear ??= gunzipBytes(c.gz).then(compile));
+  const c = CODECS.find((x) => x.name === "cycle-log");
+  if (!c) return Promise.reject(new Error("the cycle-log codec is not registered with this viewer"));
+  return (cycleLog ??= gunzipBytes(c.gz).then(compile));
 }
 
 export type Source =

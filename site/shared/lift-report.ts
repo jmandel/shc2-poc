@@ -3,7 +3,7 @@
 // meaning if left out silently, with a checkbox per group to allow leaving them out. HTML strings, no
 // DOM. The controls carry data-allow="<group>" and id="guide"; the page wires them.
 
-import { ALLOW_GROUPS, REASONS, type AllowGroup, type LiftReport, type Note, type ResourceReport } from "../../codecs/cycle-year/lift/lift.ts";
+import { ALLOW_GROUPS, REASONS, type AllowGroup, type LiftReport, type Note, type ResourceReport } from "../../codecs/cycle-log/lift/lift.ts";
 import { REASON_TEXT } from "./reasons.ts";
 
 const esc = (s: unknown) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);

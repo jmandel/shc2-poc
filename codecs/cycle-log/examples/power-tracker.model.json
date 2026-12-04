@@ -1,0 +1,1318 @@
+{
+  "patient": null,
+  "source": {
+    "name": "FertilityApp (synthetic)",
+    "version": "3.2"
+  },
+  "reduced": false,
+  "start": "2025-12-01",
+  "days": 365,
+  "conditions": [],
+  "bleeding": ["flow-none", "flow-none", "no-bleeding", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", null, "flow-none", "flow-none", "flow-none", null, "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "moderate", "heavy", "moderate", "light", "flow-none", null, "flow-none", "no-bleeding", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "no-bleeding", "flow-none", "no-bleeding", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "moderate", "heavy", "moderate", "light", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "no-bleeding", "flow-none", "flow-none", "flow-none", "flow-none", "no-bleeding", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "no-bleeding", "heavy", "heavy", "moderate", "spotting", "light", "no-bleeding", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "no-bleeding", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "no-bleeding", "flow-none", "flow-none", "flow-none", "flow-none", "moderate", "heavy", "moderate", "light", "flow-none", "flow-none", "no-bleeding", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "no-bleeding", null, "flow-none", null, "flow-none", "flow-none", "no-bleeding", "flow-none", "flow-none", "flow-none", "no-bleeding", "moderate", "heavy", "moderate", "moderate", "light", "spotting", "flow-none", "flow-none", "flow-none", "flow-none", "no-bleeding", "flow-none", null, "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "no-bleeding", "flow-none", "flow-none", "flow-none", "moderate", "heavy", "moderate", "light", "light", "flow-none", "flow-none", "no-bleeding", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "no-bleeding", "flow-none", "flow-none", null, "flow-none", "flow-none", "no-bleeding", "no-bleeding", "no-bleeding", "moderate", "heavy", "heavy", "light", "spotting", null, "flow-none", "flow-none", "flow-none", "no-bleeding", "flow-none", null, "no-bleeding", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "no-bleeding", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "moderate", null, "moderate", "light", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "no-bleeding", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "moderate", "heavy", "moderate", "light", "moderate", "flow-none", "no-bleeding", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", null, "flow-none", "flow-none", "flow-none", "no-bleeding", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", null, "no-bleeding", null, "heavy", "heavy", "light", "light", "flow-none", "flow-none", "no-bleeding", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "no-bleeding", "flow-none", "flow-none", "no-bleeding", "flow-none", "no-bleeding", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "no-bleeding", "no-bleeding", "no-bleeding", "flow-none", "moderate", "heavy", "moderate", "light", "light", "no-bleeding", "flow-none", "flow-none", "no-bleeding", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "no-bleeding", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "no-bleeding", "flow-none", "no-bleeding", "flow-none", null, "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "no-bleeding", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none"],
+  "volume": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "pain": [null, null, null, null, null, 2, 3, null, null, null, null, null, null, null, 0, null, null, null, null, 5, 3, 2, 0, null, null, null, 0, null, null, null, null, null, null, null, null, null, null, null, 1, null, null, null, null, null, null, 0, 0, null, null, null, null, null, 6, 3, 3, 0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 5, 3, 2, 1, 0, null, null, null, null, null, 0, null, null, 0, null, 3, null, null, null, null, null, null, 0, null, null, null, null, null, null, null, 4, 2, 1, 0, null, null, null, null, null, null, null, 0, null, null, null, null, null, null, null, null, null, null, null, 0, null, null, null, null, 6, 2, 2, 0, 0, 0, null, null, null, null, null, null, null, null, null, 0, null, 0, null, null, null, null, 0, null, null, null, null, 5, 3, 1, 0, 1, 0, null, null, null, null, null, null, null, null, 3, null, null, null, null, null, 0, null, null, null, null, null, null, null, 4, 3, 0, 0, 0, null, null, null, null, null, null, null, 1, null, null, null, null, 0, null, null, null, null, null, null, null, null, null, null, 5, null, 3, 1, null, null, null, 0, null, null, null, 3, 1, 0, null, null, null, null, null, 0, null, null, null, null, null, null, null, 6, 4, 2, 0, 0, null, null, null, null, 0, null, null, null, 3, 3, null, null, 0, null, null, null, null, null, null, null, null, null, null, null, 3, 0, 0, 0, null, 0, null, null, null, null, null, null, null, null, null, 0, 0, null, null, null, null, null, null, null, null, null, null, 5, 5, 3, 1, 0, null, null, null, null, null, null, null, null, null, null, 1, null, null, null, null, null, null, null, null, null, 0, null, null, 0, 0, null, null, null, null, null, null, null, null, null, null, 2, 3, null, null, null, null, null, null, 0, null, null, null, 0, null, 0, null, null, null],
+  "symptoms": [[], [], [], [], [], ["58436003"], ["43548008", "73595000", "58436003"], [], [], [], [], ["55222007"], [], [], ["55222007", "116289008"], ["116289008", "11381005"], ["84229001", "55929007", "11381005", "248132003"], ["55222007", "116289008", "55929007"], ["84229001", "55929007", "11381005", "248132003"], ["431416001", "84229001", "279039007"], ["431416001"], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], ["25064002"], [], [], ["43548008", "58436003"], ["43548008", "58436003"], [], [], [], [], [], [], ["55222007", "116289008"], ["116289008", "11381005", "248132003"], ["55222007", "55929007"], ["55222007", "73595000", "248132003"], ["25064002", "55222007", "11381005"], ["116289008", "11381005"], ["431416001", "279039007"], ["116289008"], ["431416001"], [], [], [], [], [], ["34363003"], ["34363003"], ["25064002", "34363003"], ["34363003"], ["58436003", "34363003"], [], ["58436003"], ["58436003"], ["58436003"], [], [], [], [], [], [], ["55222007"], ["55222007"], ["55222007"], ["55222007", "116289008", "11381005"], ["55222007", "55929007", "248132003"], ["55222007", "84229001", "116289008", "55929007", "18963009", "248132003"], ["55929007", "248132003"], ["55929007", "11381005", "248132003"], ["431416001", "84229001", "279039007"], ["431416001"], [], [], [], [], [], [], [], [], [], ["58436003"], ["58436003"], [], ["43548008"], ["58436003"], [], [], [], [], [], [], [], ["55222007"], ["55222007", "116289008"], ["55222007", "116289008", "11381005", "248132003"], ["248132003"], ["55222007", "84229001", "11381005", "18963009", "248132003"], ["25064002", "55929007"], ["25064002", "55929007"], ["431416001"], ["279039007"], ["431416001", "73595000"], [], [], [], [], [], [], [], ["58436003"], [], ["43548008"], ["43548008"], [], ["73595000"], [], [], [], [], [], [], ["55222007"], ["55222007"], ["116289008", "11381005"], ["116289008"], ["25064002", "116289008", "55929007", "248132003"], ["25064002", "55222007", "55929007", "11381005", "248132003"], ["431416001", "84229001"], ["431416001", "84229001"], ["431416001"], [], [], [], [], [], [], [], [], [], [], ["25064002", "43548008", "73595000"], ["43548008"], [], [], ["73595000"], [], ["55222007"], [], ["55222007", "116289008"], ["11381005"], ["25064002", "55222007", "116289008", "11381005"], ["55222007", "11381005", "248132003"], ["84229001", "116289008", "55929007", "248132003"], ["55222007", "11381005", "248132003"], ["431416001", "25064002", "84229001", "116289008", "279039007", "62315008"], ["431416001", "84229001", "116289008"], [], [], [], [], [], [], [], [], [], [], ["25064002"], ["58436003"], ["43548008"], [], [], [], [], [], ["25064002"], ["55222007"], [], ["55222007", "11381005"], ["55222007", "55929007", "11381005", "248132003"], ["11381005", "248132003"], ["25064002", "55222007", "84229001", "116289008", "55929007", "11381005", "248132003"], ["25064002", "116289008", "55929007"], ["431416001", "25064002", "84229001"], ["84229001", "116289008"], [], [], ["73595000"], [], [], [], [], ["58436003"], [], [], ["58436003"], ["73595000"], [], [], [], [], [], [], [], ["55222007"], ["55222007", "116289008", "73595000"], ["116289008"], ["116289008", "55929007"], ["11381005", "248132003"], ["55222007", "116289008"], ["55222007", "18963009"], ["431416001", "25064002", "84229001"], [], [], [], [], [], [], [], ["58436003"], [], [], ["43548008"], ["43548008", "58436003"], [], [], [], [], [], ["73595000"], ["55222007"], ["55222007"], ["55222007", "116289008"], ["55222007", "11381005"], ["55222007", "116289008"], ["116289008", "18963009"], ["55222007", "116289008", "248132003"], ["55222007", "11381005", "248132003"], ["431416001", "279039007"], ["431416001", "116289008"], ["431416001"], [], [], [], [], [], [], [], ["73595000"], ["58436003"], [], ["43548008"], ["43548008"], [], [], [], [], ["73595000"], ["55222007"], ["55222007"], [], ["116289008", "248132003"], ["55222007", "116289008", "248132003"], ["116289008", "248132003"], [], ["25064002", "116289008", "11381005"], [], ["431416001", "116289008", "279039007"], [], [], [], [], [], [], [], [], [], ["58436003"], [], [], [], ["43548008"], [], [], [], ["73595000"], [], ["55222007", "73595000"], ["116289008"], ["55222007", "116289008", "11381005"], ["55222007", "55929007", "11381005"], ["55222007", "84229001", "116289008", "11381005"], ["116289008"], ["55222007", "55929007"], ["431416001", "25064002", "84229001", "116289008", "279039007"], ["431416001", "84229001", "279039007"], [], [], [], [], [], [], [], [], [], ["58436003"], ["25064002"], ["58436003"], ["43548008"], ["58436003"], [], ["422587007", "55222007"], ["422587007"], ["422587007", "55222007", "84229001"], [], [], ["422587007", "55222007", "84229001"], [], [], ["422587007", "55222007"], ["422587007", "84229001"], ["422587007", "84229001"], ["422587007", "84229001"], [], [], [], [], [], [], ["422587007", "55222007"], [], ["422587007"], [], [], ["422587007", "84229001"], [], ["422587007", "55222007"], [], [], [], ["422587007", "84229001"], ["422587007", "55222007", "84229001"], [], ["422587007"], ["422587007", "84229001"], ["422587007", "55222007"], ["422587007", "55222007", "84229001"], [], ["422587007"], [], [], ["422587007"]],
+  "bbt": {
+    "unit": "Cel",
+    "values": [3633, 3635, 3632, 3643, 3632, 3644, 3655, 3651, 3679, null, 3676, null, 3677, null, 3676, 3692, 3686, 3682, 3663, 3634, 3640, null, 3650, 3645, null, 3647, 3640, 3651, 3640, 3642, 3631, 3644, 3671, 3644, 3651, 3638, 3640, 3648, null, 3635, 3656, 3662, 3684, 3681, 3678, 3679, 3671, 3680, 3686, null, 3674, 3651, null, null, null, 3638, 3645, 3640, 3635, 3630, 3641, 3640, 3616, 3641, 3638, 3638, null, null, 3643, 3656, 3665, 3698, 3686, 3681, 3681, 3675, null, 3684, 3679, 3675, 3684, 3675, 3663, 3636, 3656, 3638, 3657, 3629, 3643, null, 3643, 3657, 3644, null, 3645, 3648, 3646, 3628, null, null, 3679, 3697, 3686, 3673, 3683, 3679, 3678, 3677, 3675, 3680, 3681, null, null, null, 3637, 3648, 3636, 3656, 3643, 3643, 3617, 3647, 3651, 3644, 3637, null, 3641, 3661, 3661, 3690, null, null, 3685, null, 3685, 3683, 3661, 3664, 3681, 3669, 3664, 3682, 3640, 3676, 3638, 3644, 3644, 3641, 3641, 3634, 3652, 3636, 3641, null, null, 3632, 3660, 3662, 3672, null, 3676, 3671, 3691, 3684, 3691, null, 3672, 3677, 3633, 3639, 3640, 3645, 3635, 3642, null, 3634, 3641, null, 3653, 3640, 3654, 3627, 3643, 3649, 3669, 3689, 3705, 3678, 3670, 3703, null, 3692, null, null, 3666, 3645, null, 3651, 3665, 3644, 3671, null, 3642, 3641, 3639, 3643, 3641, null, 3634, 3655, null, 3678, 3669, 3684, 3682, 3681, 3684, 3683, 3680, 3685, 3680, 3677, null, 3663, 3638, null, 3645, 3650, 3648, 3640, 3650, 3647, 3643, 3638, 3643, 3646, 3643, 3653, 3674, 3676, 3688, 3683, 3664, 3713, 3678, 3679, 3676, 3681, 3664, null, 3665, 3639, 3635, 3648, 3654, null, 3636, 3672, 3641, 3641, 3635, 3647, 3648, 3648, 3649, 3639, 3653, null, 3683, 3667, 3677, null, 3679, 3687, null, 3680, 3679, null, 3661, null, 3651, 3653, null, 3642, 3650, null, 3640, 3641, 3640, null, 3653, null, 3644, null, 3632, null, null, 3671, 3681, null, 3692, 3678, 3678, 3687, 3696, 3672, 3661, 3644, 3636, 3638, 3637, 3645, 3634, 3643, 3645, 3657, 3640, 3640, 3635, 3647, 3642, null, 3639, 3689, 3674, 3686, 3694, 3685, 3685, 3681, 3719, 3677, 3678, 3687, 3692, 3674, 3693, null, 3690, 3693, 3688, 3688, 3678, 3683, 3688, null, null, 3682, 3691, 3686, null, 3680, 3688, 3684, 3685, 3684, 3686, null, 3690, 3697, 3685, 3675, 3685, 3690, 3680]
+  },
+  "skinTemp": null,
+  "mucus": ["sticky", "sticky", "creamy", "creamy", "watery", "egg-white", "egg-white", "sticky", "sticky", null, "dry", "dry", "dry", null, "sticky", "dry", "dry", null, "dry", null, null, null, null, "dry", null, "dry", "sticky", "dry", "sticky", "dry", "dry", "dry", "dry", "sticky", "sticky", null, "watery", "egg-white", "watery", "egg-white", "watery", "sticky", "dry", "dry", "sticky", "dry", null, "dry", "dry", "sticky", "dry", "sticky", null, null, null, null, "dry", "sticky", "sticky", "dry", "dry", "dry", "creamy", "creamy", "creamy", "creamy", "egg-white", "egg-white", "egg-white", "sticky", "sticky", "sticky", "dry", "dry", "dry", "sticky", "dry", null, null, null, "dry", "sticky", "dry", null, null, null, null, null, "sticky", "dry", "dry", "dry", "sticky", "sticky", "creamy", "watery", "egg-white", "egg-white", "egg-white", "watery", null, "sticky", "dry", "dry", "dry", "sticky", "dry", "sticky", "dry", "dry", null, "sticky", "sticky", null, null, null, null, "dry", "dry", "dry", null, null, "creamy", "creamy", "egg-white", "watery", "egg-white", "sticky", "sticky", "dry", "dry", null, "dry", null, "dry", "sticky", "sticky", "dry", "dry", "dry", "dry", null, null, null, null, null, null, "dry", "dry", "sticky", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "dry", "dry", "sticky", "creamy", "sticky", null, "watery", "egg-white", "egg-white", "egg-white", "creamy", "sticky", "sticky", "dry", "dry", "dry", "sticky", null, "dry", "dry", "dry", "dry", "dry", null, null, null, null, null, null, null, "sticky", "watery", "creamy", "egg-white", null, "egg-white", "creamy", "sticky", "dry", "dry", "dry", "dry", "dry", "dry", "sticky", "dry", null, "dry", "dry", "dry", "dry", null, null, null, null, "sticky", "sticky", "creamy", null, "watery", "creamy", "egg-white", "egg-white", "egg-white", "sticky", null, "sticky", "dry", "dry", null, "dry", null, "dry", null, "sticky", "dry", "dry", "sticky", null, null, null, null, null, null, "dry", "dry", "creamy", null, "creamy", "creamy", "egg-white", "egg-white", "egg-white", "watery", null, "sticky", "dry", "dry", null, "dry", "sticky", "sticky", "dry", "dry", null, "sticky", null, null, null, null, null, "dry", null, "dry", "dry", "sticky", null, "creamy", null, "egg-white", "egg-white", "egg-white", "sticky", "sticky", "sticky", null, "dry", "dry", "dry", "dry", "sticky", "dry", "dry", "dry", null, null, null, null, null, "dry", "dry", "sticky", "dry", "sticky", "sticky", "creamy", "creamy", "watery", "egg-white", "egg-white", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "ovulationTest": ["negative", "estrogen-surge", "estrogen-surge", "estrogen-surge", "estrogen-surge", "lh-surge", "negative", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "negative", "negative", "negative", "negative", "negative", "negative", "negative", null, null, "estrogen-surge", "estrogen-surge", "estrogen-surge", null, "negative", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "negative", "negative", "negative", "negative", "estrogen-surge", "negative", "estrogen-surge", null, "lh-surge", "negative", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "negative", "negative", "negative", "negative", "estrogen-surge", "estrogen-surge", "negative", "lh-surge", "negative", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "negative", null, "estrogen-surge", "estrogen-surge", "negative", null, "negative", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "negative", "estrogen-surge", null, "negative", null, "lh-surge", "negative", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "negative", "negative", "estrogen-surge", "estrogen-surge", "estrogen-surge", "lh-surge", "lh-surge", "negative", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "estrogen-surge", "estrogen-surge", "negative", "estrogen-surge", null, "negative", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "estrogen-surge", "estrogen-surge", "estrogen-surge", "estrogen-surge", "lh-surge", "negative", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "negative", "negative", "negative", "estrogen-surge", "estrogen-surge", null, null, "negative", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "negative", "negative", "estrogen-surge", "estrogen-surge", "estrogen-surge", "lh-surge", "lh-surge", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "negative", "negative", "negative", null, "estrogen-surge", "estrogen-surge", "negative", "lh-surge", "negative", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "progesteroneTest": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "positive", "positive", "positive", "positive", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "positive", null, "positive", "positive", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "positive", "positive", null, "positive", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "positive", "positive", "positive", "positive", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "positive", "positive", "positive", "positive", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "positive", null, "positive", null, null, null, null, null, null],
+  "pregnancyTest": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "negative", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "negative", "negative", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "positive", null, "positive", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "positive", null, null, null],
+  "sex": [null, null, null, null, null, null, null, null, null, null, "unprotected", null, "unprotected", null, null, null, "unspecified", null, "unprotected", null, null, null, null, "unspecified", null, null, null, null, null, null, null, null, "unprotected", null, "none", null, null, null, null, null, null, null, null, null, null, null, null, "unprotected", null, null, "unprotected", null, null, null, null, null, null, null, null, null, null, null, "none", null, "none", null, null, null, null, null, null, "unprotected", "unspecified", "unprotected", null, null, "unprotected", null, null, null, "unspecified", null, null, null, null, null, null, null, null, "unspecified", null, null, null, null, "none", null, null, "protected", "protected", null, null, null, null, null, "unprotected", null, null, null, null, null, "unspecified", null, null, null, null, null, null, null, null, null, "none", null, null, "protected", "none", null, null, null, null, null, null, null, "unprotected", null, null, null, null, "unprotected", "unprotected", "unprotected", null, null, null, null, null, null, null, "unprotected", null, "protected", "protected", null, null, null, null, null, null, null, null, null, null, "unprotected", null, null, null, null, null, "unprotected", null, null, null, null, null, null, null, null, "none", null, null, null, "protected", null, null, null, "unprotected", null, null, null, "unspecified", null, null, "unprotected", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "unprotected", null, null, "unprotected", "unprotected", null, null, null, null, null, null, null, null, null, null, null, null, null, "unprotected", "unprotected", "unprotected", "unprotected", null, "unprotected", null, "unprotected", null, null, null, "unprotected", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "unprotected", null, "unprotected", null, "unprotected", null, null, null, null, null, null, "unprotected", null, "unprotected", null, null, null, null, null, null, null, null, null, null, null, null, null, "unprotected", "unprotected", null, "unprotected", "unprotected", "unprotected", "unprotected", "unprotected", null, "unprotected", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "unprotected", null, "unprotected", null, null, "unprotected", null, "unprotected", "unprotected", null, "unprotected", null, null, "unprotected", null, null, null, null, null, null, null, null, null, null, null, null, null, "unprotected", null, null, "unprotected", null, null, null, null, null, null, null, null, null, null, "unprotected", null, null, null, null, null, null, null, null],
+  "mood": [null, "pleasant", "slightly-unpleasant", "slightly-pleasant", null, null, "slightly-pleasant", null, "pleasant", null, "slightly-pleasant", "slightly-pleasant", "slightly-pleasant", null, "slightly-pleasant", "slightly-unpleasant", "neutral", "slightly-unpleasant", "neutral", "neutral", "slightly-unpleasant", "neutral", "pleasant", "pleasant", null, "neutral", "slightly-pleasant", null, null, "slightly-unpleasant", "slightly-pleasant", "pleasant", "neutral", "slightly-pleasant", "neutral", "neutral", "unpleasant", "slightly-pleasant", "pleasant", "neutral", "slightly-pleasant", "slightly-pleasant", "slightly-pleasant", "pleasant", "slightly-pleasant", "pleasant", null, "slightly-pleasant", "slightly-unpleasant", "neutral", "neutral", "neutral", null, "neutral", null, "neutral", "pleasant", "neutral", null, "pleasant", "pleasant", "neutral", "neutral", null, "pleasant", "pleasant", "neutral", "pleasant", "pleasant", "slightly-pleasant", "very-pleasant", "pleasant", "slightly-pleasant", null, "neutral", "neutral", "pleasant", "slightly-pleasant", "slightly-pleasant", null, "pleasant", "slightly-unpleasant", "unpleasant", "neutral", "pleasant", null, null, "slightly-unpleasant", null, "slightly-pleasant", null, "slightly-pleasant", null, "slightly-pleasant", "pleasant", "pleasant", "slightly-pleasant", null, "pleasant", "slightly-pleasant", "slightly-pleasant", "slightly-unpleasant", "slightly-pleasant", "neutral", null, null, "slightly-pleasant", "slightly-pleasant", "pleasant", "slightly-unpleasant", null, "neutral", "slightly-pleasant", "slightly-pleasant", null, "slightly-pleasant", null, "pleasant", "slightly-pleasant", "slightly-pleasant", "slightly-pleasant", "slightly-pleasant", "neutral", null, null, "slightly-pleasant", "pleasant", null, "pleasant", "neutral", "slightly-pleasant", null, "slightly-pleasant", null, "neutral", "pleasant", "slightly-pleasant", "neutral", "neutral", "slightly-unpleasant", null, "neutral", "neutral", "slightly-pleasant", "neutral", "slightly-pleasant", "very-pleasant", "slightly-pleasant", "slightly-pleasant", "slightly-pleasant", "neutral", "slightly-pleasant", "pleasant", null, "slightly-pleasant", null, "neutral", "pleasant", "pleasant", "slightly-pleasant", "neutral", "slightly-pleasant", "very-pleasant", null, "unpleasant", "unpleasant", "slightly-pleasant", "neutral", "neutral", "neutral", "neutral", "pleasant", "pleasant", "slightly-pleasant", "very-pleasant", "neutral", "slightly-pleasant", "slightly-pleasant", "neutral", "neutral", "neutral", "neutral", "pleasant", null, "slightly-pleasant", "neutral", "slightly-pleasant", "pleasant", "neutral", null, null, "neutral", "slightly-unpleasant", "neutral", "neutral", "neutral", null, "neutral", "neutral", "slightly-pleasant", "pleasant", null, null, "slightly-pleasant", "slightly-pleasant", "slightly-pleasant", "neutral", null, "slightly-pleasant", "slightly-pleasant", "slightly-pleasant", null, null, "neutral", "neutral", "slightly-pleasant", "slightly-pleasant", null, "pleasant", "neutral", null, "slightly-pleasant", "neutral", null, "slightly-pleasant", null, "neutral", "slightly-unpleasant", "slightly-pleasant", "slightly-pleasant", "pleasant", "slightly-pleasant", null, "slightly-unpleasant", "slightly-pleasant", null, "neutral", "slightly-pleasant", "slightly-pleasant", "slightly-pleasant", "slightly-pleasant", "slightly-pleasant", null, "neutral", "slightly-pleasant", "neutral", null, "slightly-pleasant", "slightly-pleasant", null, "slightly-pleasant", "slightly-unpleasant", "slightly-pleasant", "slightly-pleasant", "slightly-pleasant", "slightly-pleasant", null, "very-pleasant", "pleasant", "pleasant", null, "slightly-pleasant", null, "slightly-unpleasant", "slightly-pleasant", "pleasant", null, null, null, "neutral", "slightly-pleasant", "neutral", "slightly-unpleasant", "slightly-pleasant", "neutral", "neutral", null, null, "slightly-unpleasant", null, null, null, null, "slightly-pleasant", "neutral", "pleasant", "pleasant", "slightly-pleasant", "pleasant", "pleasant", "slightly-pleasant", "pleasant", null, "pleasant", "slightly-unpleasant", "pleasant", "neutral", null, "slightly-pleasant", "neutral", "slightly-unpleasant", "neutral", "slightly-pleasant", "neutral", "neutral", "slightly-pleasant", "slightly-pleasant", null, null, null, null, null, null, "neutral", "neutral", "slightly-pleasant", "slightly-pleasant", "slightly-pleasant", "neutral", "slightly-pleasant", "slightly-unpleasant", "slightly-pleasant", "neutral", "slightly-pleasant", null, null, null, "slightly-pleasant", null, null, "pleasant", null, "slightly-pleasant", "slightly-unpleasant", null, null, "slightly-pleasant", null, "slightly-pleasant", "neutral", "pleasant", "slightly-pleasant", "slightly-unpleasant", "neutral", "neutral", "pleasant", "unpleasant", null, "neutral", "slightly-pleasant", "slightly-unpleasant", null, "neutral", "pleasant", "neutral", "slightly-pleasant", null, "slightly-pleasant", "pleasant", "slightly-unpleasant", null, "slightly-pleasant", null, "slightly-pleasant", null],
+  "energy": [null, "exhausted", "low", "low", null, "high", "low", null, "high", null, "high", "low", "high", null, "energized", "low", "low", null, null, null, "low", "high", "high", "high", null, "energized", "high", "high", "low", null, "high", "low", "low", "high", "high", "low", "high", "low", null, "low", "energized", "energized", "low", "high", "high", "low", "high", "high", "high", "high", "energized", "high", "low", "high", "energized", "high", "low", "low", null, "high", "low", null, null, "low", "high", null, "low", "high", null, "high", "high", "high", "high", null, "low", "high", "high", null, null, "low", "high", null, "high", null, "low", null, "high", "low", "low", "low", "high", "low", null, "high", "high", "high", "energized", "low", "energized", "high", "high", "exhausted", "low", null, null, null, "high", "high", "low", null, null, "low", "high", null, "high", "exhausted", "low", "high", "high", null, null, "low", "high", "high", null, "low", null, "low", null, "low", "high", null, "energized", null, "low", "low", "low", "high", "low", "low", "high", null, "exhausted", "high", null, "high", "low", "exhausted", "high", "high", "high", "low", "energized", null, "energized", "high", "high", "high", null, null, "high", "low", "low", "low", "high", null, null, "energized", null, "high", "high", "low", "low", "high", "high", "low", null, "high", "low", null, "high", "high", null, "low", "energized", "low", "low", "low", null, "low", null, "exhausted", "low", "high", "high", "high", "high", "low", "low", null, "exhausted", null, null, "high", "low", "low", "high", null, "energized", null, "high", null, null, "high", "low", "low", null, "high", "high", "exhausted", "low", "low", "high", null, "low", null, "low", "exhausted", null, "low", "high", "high", "high", null, "low", "high", "high", null, "high", "high", "high", "high", null, "low", "low", "low", "exhausted", "low", "high", "low", "energized", "low", "exhausted", "high", "exhausted", null, "high", "high", "low", "high", null, null, "energized", null, "low", null, "high", null, "high", null, "low", null, "low", null, null, "low", "high", null, "low", null, "low", null, null, "exhausted", null, "energized", "energized", null, "high", null, null, "low", null, "high", "energized", "low", "high", "high", "high", null, "low", "low", "low", null, "high", null, "low", "exhausted", null, "exhausted", null, "high", null, "low", "high", "low", "high", "low", "high", "high", "energized", "high", "high", "low", "high", null, "low", null, "low", null, "high", "low", "low", null, null, "exhausted", null, null, "high", "high", null, null, "low", "high", null, "energized", "high", "high", null, "high", "low", "high", "low", "high", "low", "energized", "high", "high", "high", "low", "high", "low", "low", "low", "low"],
+  "sleep": [495, 390, 420, 375, 435, 510, 480, 345, 495, null, 495, null, 510, null, 465, 465, 390, 435, 375, null, 480, 480, 450, 450, null, 525, 480, 450, 435, 405, 465, null, 390, 525, 465, 435, 390, 450, 480, 465, 510, 480, 450, 450, 465, 375, 465, 450, 555, 525, 555, null, 390, 375, 480, 495, null, 435, 405, 435, null, 525, 465, 435, 405, 435, 495, 465, 495, 465, 450, 435, 525, 465, null, 495, 465, 435, 390, 465, 450, 405, null, 480, 450, 510, 450, 420, 450, null, 555, 390, 345, 435, 495, 450, 525, 450, 375, 435, 465, 405, 465, 465, null, 450, 495, 495, 450, 465, 420, null, 480, 495, 480, 420, 510, 480, 450, 375, 390, 450, 480, 435, 510, 450, 435, 405, 525, 390, 495, null, 495, null, 435, 420, 375, 525, 450, 390, 435, 375, 435, null, 420, 525, 465, 375, 555, 450, 375, 495, 495, null, 450, 390, 525, 435, 405, 525, 510, 375, 495, 360, 390, 405, 450, 450, 465, null, 435, 450, 480, 540, 465, 435, 405, 465, 330, 450, 465, null, 465, 330, 525, 465, 480, 495, 480, 405, null, 315, 480, 435, 510, 465, 510, null, null, 360, 495, null, 480, 495, 435, 390, 420, null, 510, 510, 450, 510, 390, 525, 435, 480, null, 375, 495, 405, 450, 450, 420, 555, 465, null, null, 405, 435, null, 525, 495, null, 465, 435, 450, 420, 480, 405, 495, 465, 420, 465, 525, null, 405, 405, 420, 435, 450, 480, 480, 390, 480, 480, 435, 420, 570, 450, 480, 465, 450, 450, 450, 450, 540, 405, null, 435, 405, 390, 465, 420, 495, 405, null, null, null, 495, null, 420, 480, 465, 390, 450, 510, 540, 480, 435, 495, 435, 465, 510, 450, 495, 465, 450, 540, 465, 540, 480, 405, 360, 435, 450, 450, null, 450, 450, 405, 360, 405, 420, 450, 495, 510, 480, 420, 420, 465, 510, 465, 420, 495, null, 435, 405, 420, 510, 525, 435, 405, 405, 465, 390, 450, 525, null, 375, 480, 495, 435, 480, 480, 360, 465, 450, 450, 525, 480, null, 480, 465, 480, 465, 540, 435, 465, 465, 435, 465, 390, 435, null, 450],
+  "pill": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "medications": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "code": "38268001",
+        "status": "taken"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "code": "38268001",
+        "status": "taken"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "code": "38268001",
+        "status": "taken"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "code": "38268001",
+        "status": "taken"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "code": "38268001",
+        "status": "taken"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "38268001",
+        "status": "taken"
+      },
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "38268001",
+        "status": "taken"
+      },
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "38268001",
+        "status": "taken"
+      },
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "38268001",
+        "status": "taken"
+      },
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "6247001",
+        "status": "taken"
+      }
+    ]
+  ],
+  "intervals": [
+    {
+      "kind": "fertility-awareness",
+      "start": 0,
+      "end": 214
+    },
+    {
+      "kind": "none",
+      "start": 215,
+      "end": 335
+    },
+    {
+      "kind": "pregnant",
+      "start": 336,
+      "end": 364
+    }
+  ],
+  "procedures": [],
+  "answers": [],
+  "custom": [],
+  "labels": {}
+}

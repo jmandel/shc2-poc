@@ -4,7 +4,7 @@
 // "When the lifted card is reduced"), and the planner whenever a step of loss class 1 or more is
 // taken; the sentences say which of the two applies. No DOM.
 
-import type { LiftReport, ResourceReport } from "../../codecs/cycle-year/lift/lift.ts";
+import type { LiftReport, ResourceReport } from "../../codecs/cycle-log/lift/lift.ts";
 
 const num = new Intl.NumberFormat("en-US");
 const plural = (n: number, one: string, many = `${one}s`) => `${num.format(n)} ${n === 1 ? one : many}`;

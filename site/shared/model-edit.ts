@@ -2,8 +2,8 @@
 // round temperatures and sleep to an approved grid, round or drop times of day, and keep one entry a day. No DOM; tested in shared.test.ts. Every day is read with dayEntries() (plain or entries form alike) and the result always goes
 // through the model's own normalize().
 
-import { addDays, dayDiff, dayEntries, normalize, PER_DAY_SERIES, perDaySeries, tempDayEntries, tempDaySlot, timeSecs, type CycleYear, type DayEntry, type TempEntry } from "../../codecs/cycle-year/model.ts";
-import { BLEEDING } from "../../codecs/cycle-year/vocab.ts";
+import { addDays, dayDiff, dayEntries, normalize, PER_DAY_SERIES, perDaySeries, tempDayEntries, tempDaySlot, timeSecs, type CycleLog, type DayEntry, type TempEntry } from "../../codecs/cycle-log/model.ts";
+import { BLEEDING } from "../../codecs/cycle-log/vocab.ts";
 import { TERMS } from "./terms.ts";
 
 /** Categories a reader can switch off, in the order the lab lists them. */
@@ -24,7 +24,6 @@ export const TOGGLES = [
   { id: "medications", label: "Medications" },
   { id: "context", label: TERMS.context },
   { id: "conditions", label: "Reported conditions" },
-  { id: "coverage", label: TERMS.coverage },
   { id: "answers", label: "Screening answers" },
   { id: "custom", label: "Custom series" },
   { id: "source", label: TERMS.source },
@@ -32,13 +31,13 @@ export const TOGGLES = [
 ] as const;
 export type ToggleId = (typeof TOGGLES)[number]["id"];
 
-const DAILY: Partial<Record<ToggleId, (keyof CycleYear)[]>> = {
+const DAILY: Partial<Record<ToggleId, (keyof CycleLog)[]>> = {
   bleeding: ["bleeding"], volume: ["volume"], pain: ["pain"], mucus: ["mucus"], tests: ["ovulationTest", "progesteroneTest", "pregnancyTest"],
   sex: ["sex"], mood: ["mood"], energy: ["energy"], sleep: ["sleep"], pill: ["pill"],
 };
 
 /** True when the model records anything in this category. */
-export function hasData(m: CycleYear, id: ToggleId): boolean {
+export function hasData(m: CycleLog, id: ToggleId): boolean {
   const daily = DAILY[id];
   const any = (a: unknown[] | undefined | null, set = false) => (a ?? []).some((v) => dayEntries(v, set).length > 0);
   if (daily) return daily.some((k) => any(m[k] as unknown[]));
@@ -49,7 +48,6 @@ export function hasData(m: CycleYear, id: ToggleId): boolean {
     case "skinTemp": return !!m.skinTemp && any(m.skinTemp.values);
     case "context": return m.intervals.length > 0 || m.procedures.length > 0;
     case "conditions": return m.conditions.length > 0;
-    case "coverage": return m.coverage.length > 0;
     case "answers": return m.answers.length > 0;
     case "custom": return m.custom.length > 0;
     case "source": return m.source != null;
@@ -59,7 +57,7 @@ export function hasData(m: CycleYear, id: ToggleId): boolean {
 }
 
 /** Removes every fact in a category. */
-function clear(m: CycleYear, id: ToggleId): void {
+function clear(m: CycleLog, id: ToggleId): void {
   const nul = () => Array.from({ length: m.days }, () => null);
   const sets = () => Array.from({ length: m.days }, () => []);
   const daily = DAILY[id];
@@ -71,7 +69,6 @@ function clear(m: CycleYear, id: ToggleId): void {
     case "skinTemp": m.skinTemp = null; break;
     case "context": m.intervals = []; m.procedures = []; break;
     case "conditions": m.conditions = []; break;
-    case "coverage": m.coverage = []; break;
     case "answers": m.answers = []; break;
     case "custom": m.custom = []; break;
     case "source": m.source = null; break;
@@ -79,7 +76,7 @@ function clear(m: CycleYear, id: ToggleId): void {
   }
 }
 
-export const SPAN_MONTHS = [1, 3, 6, 9, 12] as const;
+export const SPAN_MONTHS = [1, 3, 6, 9, 12, 24, 36, 60] as const;
 
 function addMonths(date: string, months: number): string {
   const [y, mo, d] = date.split("-").map(Number) as [number, number, number];
@@ -95,36 +92,35 @@ export interface Span { key: string; label: string; days: number }
  * The spans offered for a model: N calendar months ending on the window's last day, then the whole
  * window. A span that would be as long as the window is folded into "whole window".
  */
-export function spans(m: CycleYear): Span[] {
+export function spans(m: CycleLog): Span[] {
   const end = addDays(m.start, m.days); // the day after the last day
   const out: Span[] = [];
   for (const n of SPAN_MONTHS) {
     const days = dayDiff(addMonths(end, -n), end);
     if (days >= m.days) break;
-    out.push({ key: `${n}m`, label: `${n} month${n > 1 ? "s" : ""} (${days} days)`, days });
+    out.push({ key: `${n}m`, label: `${n >= 24 && n % 12 === 0 ? `${n / 12} years` : `${n} month${n > 1 ? "s" : ""}`} (${days} days)`, days });
   }
   out.push({ key: "all", label: `whole window (${m.days} days)`, days: m.days });
   return out;
 }
 
 /**
- * The last `days` days of the window. Intervals and completeness statements are clipped to the new
+ * The last `days` days of the window. Intervals are clipped to the new
  * window; answers before it are dropped. Procedures keep their dates: one before the new window is
  * surgical history, which the model carries with its date.
  */
-export function lastDays(m: CycleYear, days: number): CycleYear {
+export function lastDays(m: CycleLog, days: number): CycleLog {
   if (!Number.isInteger(days) || days < 1) throw new Error("a span is at least one day");
   if (days >= m.days) return normalize(m);
   const from = m.days - days, to = m.days;
   const cut = <T>(a: T[]) => a.slice(from, to);
-  const out: CycleYear = {
+  const out: CycleLog = {
     ...m,
     start: addDays(m.start, from),
     days,
     bleeding: cut(m.bleeding), volume: cut(m.volume), pain: cut(m.pain), symptoms: cut(m.symptoms),
     bbt: m.bbt ? { ...m.bbt, values: cut(m.bbt.values) } : null,
     skinTemp: m.skinTemp ? { ...m.skinTemp, values: cut(m.skinTemp.values) } : null,
-    coverage: m.coverage.filter((x) => x.end >= from).map((x) => ({ ...x, start: Math.max(x.start, from) - from, end: x.end - from })),
     answers: m.answers.filter((x) => x.day >= from).map((x) => ({ ...x, day: x.day - from })),
     mucus: cut(m.mucus), ovulationTest: cut(m.ovulationTest), progesteroneTest: cut(m.progesteroneTest), pregnancyTest: cut(m.pregnancyTest),
     sex: cut(m.sex), mood: cut(m.mood), energy: cut(m.energy), sleep: cut(m.sleep), pill: cut(m.pill), medications: cut(m.medications),
@@ -140,7 +136,7 @@ export function lastDays(m: CycleYear, days: number): CycleYear {
  * A procedure keeps its time only inside the window (one before the window is surgical history, which
  * has no time). Changes `m` and returns it. Times of per-day entries go with their entries.
  */
-export function pruneTimes(m: CycleYear): CycleYear {
+export function pruneTimes(m: CycleLog): CycleLog {
   const end = addDays(m.start, m.days - 1);
   m.procedures = (m.procedures ?? []).map((p) => (p.time != null && !(p.date.length === 10 && p.date >= m.start && p.date <= end) ? (({ time: _t, ...rest }) => rest)(p) : p));
   return m;
@@ -173,7 +169,7 @@ function tidy(es: DayEntry[], reading = false): DayEntry[] {
 }
 
 /** Rewrites every per-day series day by day (built-ins and custom series); `f` gets and returns the day's entries. */
-function eachDay(m: CycleYear, f: (name: string, set: boolean, es: DayEntry[]) => DayEntry[]): void {
+function eachDay(m: CycleLog, f: (name: string, set: boolean, es: DayEntry[]) => DayEntry[]): void {
   for (const s of perDaySeries(m)) {
     const isTemp = s.name === "bbt" || s.name === "skinTemp";
     const slots = s.slots.map((slot) => {
@@ -196,7 +192,7 @@ function eachDay(m: CycleYear, f: (name: string, set: boolean, es: DayEntry[]) =
 
 /** Times of day on the card: strictly omission-only (as recorded, or dropped — each entry keeps its day). */
 export type TimesSetting = "keep" | "drop";
-export function applyTimes(model: CycleYear, setting: TimesSetting): CycleYear {
+export function applyTimes(model: CycleLog, setting: TimesSetting): CycleLog {
   if (setting === "keep") return model;
   const m = structuredClone(model);
   eachDay(m, (_n, _s, es) => es.map((e) => { const { time: _t, ...rest } = e as any; return rest; }));
@@ -210,7 +206,7 @@ export function applyTimes(model: CycleYear, setting: TimesSetting): CycleYear {
  * the latest (by time; an entry without a time counts as earliest), and for a set series each item once (its
  * latest occurrence). The entry keeps its time.
  */
-export function oneEntryADay(model: CycleYear): CycleYear {
+export function oneEntryADay(model: CycleLog): CycleLog {
   const m = structuredClone(model);
   const later = (a: DayEntry, b: DayEntry) => (a.time == null ? -1 : b.time == null ? 1 : timeSecs(a.time) - timeSecs(b.time));
   eachDay(m, (name, set, es) => {
@@ -223,7 +219,7 @@ export function oneEntryADay(model: CycleYear): CycleYear {
 }
 
 /** Days with more than one entry of a series, over the whole model. */
-export function multiEntryDays(m: CycleYear): number {
+export function multiEntryDays(m: CycleLog): number {
   let n = 0;
   for (const s of perDaySeries(m)) for (const slot of s.slots) {
     const es = dayEntries(slot, s.set);
@@ -232,7 +228,7 @@ export function multiEntryDays(m: CycleYear): number {
   return n;
 }
 /** Whether any entry, answer or procedure carries a time of day. */
-export function hasTimes(m: CycleYear): boolean {
+export function hasTimes(m: CycleLog): boolean {
   return perDaySeries(m).some((s) => s.slots.some((slot) => dayEntries(slot, s.set).some((e) => e.time != null)))
     || m.answers.some((a) => a.time != null) || m.procedures.some((p) => p.time != null);
 }
@@ -246,7 +242,7 @@ export interface LabSettings {
 }
 
 /** Omission-only edits: times, one entry a day, span, then categories off (recorded values are never altered). */
-export function editModel(m: CycleYear, s: LabSettings): CycleYear {
+export function editModel(m: CycleLog, s: LabSettings): CycleLog {
   let w = applyTimes(m, s.times ?? "keep");
   if (s.oneEntry) w = oneEntryADay(w);
   const sliced = lastDays(w, s.spanDays);

@@ -1,7 +1,7 @@
-// Byte accounting from the codec's own trace (cy_trace in cycle-year-tools.wasm). No DOM; tested in
+// Byte accounting from the codec's own trace (cy_trace in cycle-log-tools.wasm). No DOM; tested in
 // trace.test.ts. Costs in the trace are in 1/256 bit.
 
-import { BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, dayEntries, type CycleYear } from "../../codecs/cycle-year/model.ts";
+import { BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, dayEntries, type CycleLog } from "../../codecs/cycle-log/model.ts";
 import { CHECK_BYTES } from "../../src/card.ts";
 import { TERMS } from "./terms.ts";
 import { knownLabels } from "../../viewer/src/vocab.ts";
@@ -35,7 +35,6 @@ export const CATEGORY_NAMES: Record<string, string> = {
   volume: "Measured volume",
   source: TERMS.source,
   conditions: "Reported conditions",
-  coverage: TERMS.coverage,
   answers: "Screening answers",
   mucus: "Cervical mucus",
   ovulationTest: TERMS.ovulationTest,
@@ -123,7 +122,7 @@ const BLEED = new Set(["bleeding", "light", "moderate", "heavy"]);
 export const EPISODE_GAP = 7;
 
 /** Period onsets as the codec defines them: a bleed day with no bleed day in the 7 days before. */
-export function onsets(m: CycleYear): number[] {
+export function onsets(m: CycleLog): number[] {
   const out: number[] = [];
   let lastBleed = -Infinity;
   m.bleeding.forEach((slot, d) => {
@@ -138,7 +137,7 @@ export function onsets(m: CycleYear): number[] {
 export interface CycleSpan { index: number; label: string; from: number; to: number; complete: boolean }
 
 /** Day ranges: before the first onset (if any days), then one span per onset to the day before the next. */
-export function cycleSpans(m: CycleYear): CycleSpan[] {
+export function cycleSpans(m: CycleLog): CycleSpan[] {
   const on = onsets(m);
   const out: CycleSpan[] = [];
   if (on.length === 0) return [{ index: 0, label: "whole window (no period onset)", from: 0, to: m.days - 1, complete: false }];
@@ -183,7 +182,7 @@ export function symbolsForDay(t: Trace, day: number): { s: TraceSymbol; i: numbe
 }
 
 /** Concept glosses for trace text: built-in symptom and medication names, and the card's own labels. */
-export function glossary(m: CycleYear): Map<string, string> {
+export function glossary(m: CycleLog): Map<string, string> {
   const g = new Map<string, string>();
   for (const e of [...BUILTIN_SYMPTOMS, ...BUILTIN_MEDICATIONS]) g.set(e.id, e.label);
   // the viewer's verified labels (vital signs, escapes the samples use), by bare code as the trace spells them

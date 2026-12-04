@@ -2,7 +2,7 @@
 // case the model carries as recorded (MODEL.md §8, "Repeats are separate facts, never merged"). It goes
 // through the codec (model → card → Bundle) in the tests, never as hand-written FHIR. No DOM.
 
-import type { CycleYear } from "../../codecs/cycle-year/model.ts";
+import type { CycleLog } from "../../codecs/cycle-log/model.ts";
 
 const T = (hm: string) => `${hm}-05:00`;
 
@@ -22,7 +22,7 @@ export const REPEAT_DAYS = {
   answers: 1,
 };
 
-export function repeatsModel(): CycleYear {
+export function repeatsModel(): CycleLog {
   const days = 30;
   const per = <T>() => Array.from({ length: days }, () => null as T | null);
   const sets = () => Array.from({ length: days }, () => [] as unknown[]);
@@ -54,10 +54,9 @@ export function repeatsModel(): CycleYear {
   const m = {
     start: "2026-03-01", days, reduced: false,
     conditions: [{ code: "237055002", status: "active" }, { code: "237055002", status: "resolved" }],
-    coverage: [{ series: "bleeding", start: 0, end: 29, status: "complete" }],
     bleeding, pain, symptoms, bbt: { unit: "Cel", values: bbt }, medications,
     answers: [{ question: "usual-cycle-length", day: 1, value: "26-32" }, { question: "usual-cycle-length", day: 1, value: "33-35" }],
     custom: [{ code: "http://loinc.org|85354-9", shape: "components", components: [{ code: "http://loinc.org|8462-4", shape: "quantity", unit: "mm[Hg]", scale: 0 }, { code: "http://loinc.org|8480-6", shape: "quantity", unit: "mm[Hg]", scale: 0 }], values: bp }],
   };
-  return m as unknown as CycleYear;
+  return m as unknown as CycleLog;
 }

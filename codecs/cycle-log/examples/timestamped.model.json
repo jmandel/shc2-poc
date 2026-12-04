@@ -1,0 +1,9756 @@
+{
+  "patient": null,
+  "source": {
+    "name": "Daylog (synthetic)",
+    "version": "4.0"
+  },
+  "reduced": false,
+  "start": "2026-01-12",
+  "days": 365,
+  "conditions": [],
+  "bleeding": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "spotting",
+        "time": "08:03-05:00"
+      },
+      {
+        "value": "moderate",
+        "time": "19:53-05:00"
+      }
+    ],
+    [
+      {
+        "value": "heavy",
+        "time": "10:53-05:00"
+      }
+    ],
+    [
+      {
+        "value": "light",
+        "time": "07:29-05:00"
+      }
+    ],
+    [
+      {
+        "value": "light",
+        "time": "22:55-05:00"
+      }
+    ],
+    [
+      {
+        "value": "spotting",
+        "time": "07:16-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "moderate",
+        "time": "21:39-05:00"
+      }
+    ],
+    [
+      {
+        "value": "heavy",
+        "time": "06:53-05:00"
+      }
+    ],
+    [
+      {
+        "value": "heavy",
+        "time": "07:44-05:00"
+      }
+    ],
+    [
+      {
+        "value": "light",
+        "time": "14:55-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "moderate",
+        "time": "07:35-04:00"
+      }
+    ],
+    [
+      {
+        "value": "heavy",
+        "time": "11:56-04:00"
+      }
+    ],
+    [
+      {
+        "value": "moderate",
+        "time": "20:15-04:00"
+      }
+    ],
+    [
+      {
+        "value": "light",
+        "time": "07:28-04:00"
+      }
+    ],
+    [
+      {
+        "value": "light",
+        "time": "08:22-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "spotting",
+        "time": "07:14-04:00"
+      },
+      {
+        "value": "moderate",
+        "time": "19:22-04:00"
+      }
+    ],
+    [
+      {
+        "value": "heavy",
+        "time": "08:55-04:00"
+      }
+    ],
+    [
+      {
+        "value": "moderate",
+        "time": "07:16-04:00"
+      }
+    ],
+    [
+      {
+        "value": "light",
+        "time": "07:22-04:00"
+      }
+    ],
+    [
+      {
+        "value": "light",
+        "time": "07:50-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "spotting",
+        "time": "07:24-04:00"
+      },
+      {
+        "value": "moderate",
+        "time": "20:05-04:00"
+      }
+    ],
+    [
+      {
+        "value": "heavy",
+        "time": "20:26-04:00"
+      }
+    ],
+    [
+      {
+        "value": "moderate",
+        "time": "07:03-04:00"
+      }
+    ],
+    [
+      {
+        "value": "light",
+        "time": "12:52-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "spotting",
+        "time": "06:39+01:00"
+      },
+      {
+        "value": "moderate",
+        "time": "19:35+01:00"
+      }
+    ],
+    [
+      {
+        "value": "heavy",
+        "time": "15:06+01:00"
+      }
+    ],
+    [
+      {
+        "value": "moderate",
+        "time": "08:32+01:00"
+      }
+    ],
+    [
+      {
+        "value": "moderate",
+        "time": "07:29+01:00"
+      }
+    ],
+    [
+      {
+        "value": "light",
+        "time": "07:34+01:00"
+      }
+    ],
+    [
+      {
+        "value": "spotting",
+        "time": "20:17-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "spotting",
+        "time": "08:15-04:00"
+      },
+      {
+        "value": "moderate",
+        "time": "19:28-04:00"
+      }
+    ],
+    [
+      {
+        "value": "heavy",
+        "time": "10:00-04:00"
+      }
+    ],
+    [
+      {
+        "value": "moderate",
+        "time": "22:03-04:00"
+      }
+    ],
+    [
+      {
+        "value": "light",
+        "time": "08:09-04:00"
+      }
+    ],
+    [
+      {
+        "value": "light",
+        "time": "07:21-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "moderate",
+        "time": "07:27-04:00"
+      }
+    ],
+    [
+      {
+        "value": "heavy",
+        "time": "08:19-04:00"
+      }
+    ],
+    [
+      {
+        "value": "heavy",
+        "time": "07:18-04:00"
+      }
+    ],
+    [
+      {
+        "value": "light",
+        "time": "07:17-04:00"
+      }
+    ],
+    [
+      {
+        "value": "light",
+        "time": "07:06-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "light",
+        "time": "21:58-04:00"
+      }
+    ],
+    [
+      {
+        "value": "heavy",
+        "time": "06:18-04:00"
+      }
+    ],
+    [
+      {
+        "value": "heavy",
+        "time": "07:13-04:00"
+      }
+    ],
+    [
+      {
+        "value": "spotting",
+        "time": "07:27-04:00"
+      }
+    ],
+    [
+      {
+        "value": "light",
+        "time": "08:54-04:00"
+      }
+    ],
+    [
+      {
+        "value": "spotting",
+        "time": "21:05-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "moderate",
+        "time": "16:26-04:00"
+      }
+    ],
+    [
+      {
+        "value": "heavy",
+        "time": "09:19-04:00"
+      }
+    ],
+    [
+      {
+        "value": "moderate",
+        "time": "06:39-04:00"
+      }
+    ],
+    [
+      {
+        "value": "spotting",
+        "time": "07:42-04:00"
+      }
+    ],
+    [
+      {
+        "value": "light",
+        "time": "18:43-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "spotting",
+        "time": "08:37-05:00"
+      },
+      {
+        "value": "light",
+        "time": "20:02-05:00"
+      }
+    ],
+    [
+      {
+        "value": "heavy",
+        "time": "06:22-05:00"
+      }
+    ],
+    [
+      {
+        "value": "moderate",
+        "time": "07:45-05:00"
+      }
+    ],
+    [
+      {
+        "value": "light",
+        "time": "09:17-05:00"
+      }
+    ],
+    [
+      {
+        "value": "light",
+        "time": "13:47-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "light",
+        "time": "11:18-05:00"
+      }
+    ],
+    [
+      {
+        "value": "heavy",
+        "time": "08:33-05:00"
+      }
+    ],
+    [
+      {
+        "value": "moderate",
+        "time": "06:10-05:00"
+      }
+    ],
+    [
+      {
+        "value": "moderate",
+        "time": "06:12-05:00"
+      }
+    ],
+    [
+      {
+        "value": "spotting",
+        "time": "06:14-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "spotting",
+        "time": "07:15-05:00"
+      },
+      {
+        "value": "moderate",
+        "time": "19:38-05:00"
+      }
+    ],
+    [
+      {
+        "value": "heavy",
+        "time": "07:17-05:00"
+      }
+    ],
+    [
+      {
+        "value": "moderate",
+        "time": "09:16-05:00"
+      }
+    ],
+    [
+      {
+        "value": "light",
+        "time": "15:19-05:00"
+      }
+    ],
+    [
+      {
+        "value": "light",
+        "time": "13:50-05:00"
+      }
+    ],
+    null
+  ],
+  "volume": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "pain": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": 5,
+        "time": "08:34-05:00"
+      },
+      {
+        "value": 4,
+        "time": "21:12-05:00"
+      }
+    ],
+    [
+      {
+        "value": 6,
+        "time": "07:20-05:00"
+      },
+      {
+        "value": 3,
+        "time": "20:08-05:00"
+      }
+    ],
+    [
+      {
+        "value": 3,
+        "time": "07:48-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": 7,
+        "time": "07:54-05:00"
+      }
+    ],
+    [
+      {
+        "value": 4,
+        "time": "21:57-05:00"
+      }
+    ],
+    [
+      {
+        "value": 2,
+        "time": "10:59-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": 5,
+        "time": "07:23-04:00"
+      },
+      {
+        "value": 3,
+        "time": "20:55-04:00"
+      }
+    ],
+    [
+      {
+        "value": 1,
+        "time": "22:00-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": 5,
+        "time": "07:37-04:00"
+      }
+    ],
+    [
+      {
+        "value": 3,
+        "time": "21:44-04:00"
+      }
+    ],
+    [
+      {
+        "value": 1,
+        "time": "21:56-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": 6,
+        "time": "09:17-04:00"
+      },
+      {
+        "value": 6,
+        "time": "21:58-04:00"
+      }
+    ],
+    [
+      {
+        "value": 4,
+        "time": "22:31-04:00"
+      }
+    ],
+    [
+      {
+        "value": 0,
+        "time": "21:27-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": 5,
+        "time": "08:46+01:00"
+      },
+      {
+        "value": 4,
+        "time": "21:51+01:00"
+      }
+    ],
+    [
+      {
+        "value": 5,
+        "time": "09:43+01:00"
+      },
+      {
+        "value": 4,
+        "time": "21:35+01:00"
+      }
+    ],
+    [
+      {
+        "value": 3,
+        "time": "06:48+01:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": 7,
+        "time": "07:35-04:00"
+      },
+      {
+        "value": 4,
+        "time": "21:47-04:00"
+      }
+    ],
+    [
+      {
+        "value": 2,
+        "time": "08:06-04:00"
+      },
+      {
+        "value": 4,
+        "time": "21:47-04:00"
+      }
+    ],
+    [
+      {
+        "value": 2,
+        "time": "07:16-04:00"
+      },
+      {
+        "value": 0,
+        "time": "21:58-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": 6,
+        "time": "07:27-04:00"
+      },
+      {
+        "value": 5,
+        "time": "21:46-04:00"
+      }
+    ],
+    [
+      {
+        "value": 2,
+        "time": "07:26-04:00"
+      },
+      {
+        "value": 4,
+        "time": "21:31-04:00"
+      }
+    ],
+    [
+      {
+        "value": 2,
+        "time": "21:15-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": 7,
+        "time": "07:41-04:00"
+      },
+      {
+        "value": 3,
+        "time": "21:20-04:00"
+      }
+    ],
+    [
+      {
+        "value": 6,
+        "time": "08:04-04:00"
+      },
+      {
+        "value": 4,
+        "time": "21:21-04:00"
+      }
+    ],
+    [
+      {
+        "value": 3,
+        "time": "06:51-04:00"
+      },
+      {
+        "value": 2,
+        "time": "21:44-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": 5,
+        "time": "20:29-04:00"
+      }
+    ],
+    [
+      {
+        "value": 4,
+        "time": "08:30-04:00"
+      },
+      {
+        "value": 4,
+        "time": "21:29-04:00"
+      }
+    ],
+    [
+      {
+        "value": 2,
+        "time": "09:48-04:00"
+      },
+      {
+        "value": 2,
+        "time": "22:04-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": 4,
+        "time": "09:55-05:00"
+      },
+      {
+        "value": 5,
+        "time": "21:35-05:00"
+      }
+    ],
+    [
+      {
+        "value": 5,
+        "time": "08:04-05:00"
+      },
+      {
+        "value": 3,
+        "time": "21:18-05:00"
+      }
+    ],
+    [
+      {
+        "value": 1,
+        "time": "09:22-05:00"
+      },
+      {
+        "value": 3,
+        "time": "22:34-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": 7,
+        "time": "08:10-05:00"
+      }
+    ],
+    [
+      {
+        "value": 5,
+        "time": "08:36-05:00"
+      },
+      {
+        "value": 4,
+        "time": "20:12-05:00"
+      }
+    ],
+    [
+      {
+        "value": 3,
+        "time": "09:38-05:00"
+      },
+      {
+        "value": 1,
+        "time": "22:21-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": 6,
+        "time": "07:58-05:00"
+      },
+      {
+        "value": 6,
+        "time": "21:31-05:00"
+      }
+    ],
+    [
+      {
+        "value": 5,
+        "time": "08:32-05:00"
+      },
+      {
+        "value": 5,
+        "time": "21:14-05:00"
+      }
+    ],
+    [
+      {
+        "value": 4,
+        "time": "08:23-05:00"
+      },
+      {
+        "value": 1,
+        "time": "21:53-05:00"
+      }
+    ],
+    null,
+    null,
+    null
+  ],
+  "symptoms": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": "43548008",
+        "time": "21:57-05:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": "55222007",
+        "time": "21:47-05:00"
+      }
+    ],
+    [
+      {
+        "value": "55222007",
+        "time": "22:04-05:00"
+      }
+    ],
+    [
+      {
+        "value": "116289008",
+        "time": "21:23-05:00"
+      }
+    ],
+    [
+      {
+        "value": "55222007",
+        "time": "22:36-05:00"
+      }
+    ],
+    [
+      {
+        "value": "25064002",
+        "time": "16:10-05:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": "431416001",
+        "time": "09:00-05:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": "43548008",
+        "time": "21:11-05:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": "55222007",
+        "time": "20:58-05:00"
+      }
+    ],
+    [
+      {
+        "value": "55222007",
+        "time": "21:52-05:00"
+      }
+    ],
+    [
+      {
+        "value": "55222007",
+        "time": "21:26-05:00"
+      },
+      {
+        "value": "116289008",
+        "time": "21:26-05:00"
+      }
+    ],
+    [
+      {
+        "value": "116289008",
+        "time": "22:55-05:00"
+      }
+    ],
+    [
+      {
+        "value": "55222007",
+        "time": "20:32-05:00"
+      }
+    ],
+    [
+      {
+        "value": "25064002",
+        "time": "15:47-05:00"
+      },
+      {
+        "value": "84229001",
+        "time": "20:32-05:00"
+      }
+    ],
+    [
+      {
+        "value": "55222007",
+        "time": "21:22-05:00"
+      },
+      {
+        "value": "116289008",
+        "time": "21:22-05:00"
+      },
+      {
+        "value": "84229001",
+        "time": "21:23-05:00"
+      }
+    ],
+    [
+      {
+        "value": "431416001",
+        "time": "08:21-05:00"
+      },
+      {
+        "value": "431416001",
+        "time": "20:51-05:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": "431416001",
+        "time": "08:40-05:00"
+      }
+    ],
+    [
+      {
+        "value": "25064002",
+        "time": "13:57-05:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": "25064002",
+        "time": "16:23-04:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": "55222007",
+        "time": "21:58-04:00"
+      }
+    ],
+    [],
+    [],
+    [
+      {
+        "value": "116289008",
+        "time": "21:37-04:00"
+      }
+    ],
+    [
+      {
+        "value": "55222007",
+        "time": "21:55-04:00"
+      },
+      {
+        "value": "116289008",
+        "time": "21:55-04:00"
+      }
+    ],
+    [
+      {
+        "value": "55222007",
+        "time": "20:31-04:00"
+      }
+    ],
+    [
+      {
+        "value": "55222007",
+        "time": "20:46-04:00"
+      },
+      {
+        "value": "84229001",
+        "time": "20:46-04:00"
+      },
+      {
+        "value": "116289008",
+        "time": "20:46-04:00"
+      }
+    ],
+    [
+      {
+        "value": "431416001",
+        "time": "07:36-04:00"
+      }
+    ],
+    [
+      {
+        "value": "84229001",
+        "time": "20:56-04:00"
+      }
+    ],
+    [
+      {
+        "value": "431416001",
+        "time": "08:44-04:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": "55222007",
+        "time": "20:37-04:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": "55222007",
+        "time": "21:39-04:00"
+      },
+      {
+        "value": "116289008",
+        "time": "21:41-04:00"
+      }
+    ],
+    [
+      {
+        "value": "55222007",
+        "time": "22:12-04:00"
+      }
+    ],
+    [
+      {
+        "value": "84229001",
+        "time": "21:06-04:00"
+      },
+      {
+        "value": "116289008",
+        "time": "21:07-04:00"
+      }
+    ],
+    [
+      {
+        "value": "55222007",
+        "time": "21:12-04:00"
+      }
+    ],
+    [
+      {
+        "value": "431416001",
+        "time": "07:40-04:00"
+      },
+      {
+        "value": "431416001",
+        "time": "20:35-04:00"
+      }
+    ],
+    [
+      {
+        "value": "431416001",
+        "time": "07:07-04:00"
+      },
+      {
+        "value": "116289008",
+        "time": "21:44-04:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": "55222007",
+        "time": "22:12-04:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": "55222007",
+        "time": "22:05-04:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": "116289008",
+        "time": "21:21-04:00"
+      },
+      {
+        "value": "55222007",
+        "time": "21:23-04:00"
+      }
+    ],
+    [
+      {
+        "value": "55222007",
+        "time": "20:41-04:00"
+      }
+    ],
+    [
+      {
+        "value": "55222007",
+        "time": "21:48-04:00"
+      }
+    ],
+    [
+      {
+        "value": "431416001",
+        "time": "07:33-04:00"
+      }
+    ],
+    [
+      {
+        "value": "431416001",
+        "time": "08:51-04:00"
+      },
+      {
+        "value": "116289008",
+        "time": "22:33-04:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": "25064002",
+        "time": "11:05-04:00"
+      }
+    ],
+    [
+      {
+        "value": "25064002",
+        "time": "15:51-04:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": "25064002",
+        "time": "13:50-04:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": "55222007",
+        "time": "21:47-04:00"
+      }
+    ],
+    [
+      {
+        "value": "55222007",
+        "time": "21:22+01:00"
+      }
+    ],
+    [
+      {
+        "value": "116289008",
+        "time": "22:48+01:00"
+      }
+    ],
+    [
+      {
+        "value": "84229001",
+        "time": "21:22+01:00"
+      }
+    ],
+    [
+      {
+        "value": "25064002",
+        "time": "13:58+01:00"
+      },
+      {
+        "value": "84229001",
+        "time": "22:13+01:00"
+      },
+      {
+        "value": "116289008",
+        "time": "22:15+01:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": "431416001",
+        "time": "07:44+01:00"
+      },
+      {
+        "value": "84229001",
+        "time": "21:52+01:00"
+      }
+    ],
+    [
+      {
+        "value": "431416001",
+        "time": "09:21+01:00"
+      },
+      {
+        "value": "116289008",
+        "time": "21:37+01:00"
+      }
+    ],
+    [
+      {
+        "value": "431416001",
+        "time": "07:54+01:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": "43548008",
+        "time": "20:56-04:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": "116289008",
+        "time": "21:27-04:00"
+      },
+      {
+        "value": "55222007",
+        "time": "21:28-04:00"
+      }
+    ],
+    [
+      {
+        "value": "25064002",
+        "time": "16:44-04:00"
+      },
+      {
+        "value": "116289008",
+        "time": "20:52-04:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": "25064002",
+        "time": "11:41-04:00"
+      },
+      {
+        "value": "84229001",
+        "time": "20:57-04:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": "431416001",
+        "time": "07:33-04:00"
+      },
+      {
+        "value": "84229001",
+        "time": "21:48-04:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": "431416001",
+        "time": "07:45-04:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": "25064002",
+        "time": "14:16-04:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": "116289008",
+        "time": "22:34-04:00"
+      }
+    ],
+    [
+      {
+        "value": "55222007",
+        "time": "21:26-04:00"
+      }
+    ],
+    [
+      {
+        "value": "116289008",
+        "time": "22:14-04:00"
+      },
+      {
+        "value": "84229001",
+        "time": "22:15-04:00"
+      }
+    ],
+    [
+      {
+        "value": "55222007",
+        "time": "22:51-04:00"
+      },
+      {
+        "value": "116289008",
+        "time": "22:51-04:00"
+      }
+    ],
+    [
+      {
+        "value": "55222007",
+        "time": "21:27-04:00"
+      }
+    ],
+    [
+      {
+        "value": "431416001",
+        "time": "07:47-04:00"
+      },
+      {
+        "value": "431416001",
+        "time": "20:56-04:00"
+      },
+      {
+        "value": "116289008",
+        "time": "21:47-04:00"
+      }
+    ],
+    [
+      {
+        "value": "431416001",
+        "time": "08:50-04:00"
+      },
+      {
+        "value": "116289008",
+        "time": "21:31-04:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": "55222007",
+        "time": "21:51-04:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": "55222007",
+        "time": "20:40-04:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": "25064002",
+        "time": "17:56-04:00"
+      }
+    ],
+    [
+      {
+        "value": "116289008",
+        "time": "21:22-04:00"
+      }
+    ],
+    [
+      {
+        "value": "84229001",
+        "time": "21:22-04:00"
+      }
+    ],
+    [
+      {
+        "value": "431416001",
+        "time": "07:10-04:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": "55222007",
+        "time": "21:47-04:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": "116289008",
+        "time": "21:55-04:00"
+      },
+      {
+        "value": "55222007",
+        "time": "21:56-04:00"
+      }
+    ],
+    [
+      {
+        "value": "55222007",
+        "time": "22:27-04:00"
+      }
+    ],
+    [
+      {
+        "value": "25064002",
+        "time": "17:39-04:00"
+      },
+      {
+        "value": "116289008",
+        "time": "20:57-04:00"
+      }
+    ],
+    [
+      {
+        "value": "116289008",
+        "time": "20:29-04:00"
+      }
+    ],
+    [
+      {
+        "value": "431416001",
+        "time": "09:51-04:00"
+      },
+      {
+        "value": "116289008",
+        "time": "21:29-04:00"
+      },
+      {
+        "value": "84229001",
+        "time": "21:31-04:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": "43548008",
+        "time": "22:14-04:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": "55222007",
+        "time": "21:51-05:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": "55222007",
+        "time": "21:46-05:00"
+      }
+    ],
+    [
+      {
+        "value": "55222007",
+        "time": "21:36-05:00"
+      }
+    ],
+    [
+      {
+        "value": "55222007",
+        "time": "21:39-05:00"
+      }
+    ],
+    [
+      {
+        "value": "25064002",
+        "time": "17:58-05:00"
+      },
+      {
+        "value": "84229001",
+        "time": "22:07-05:00"
+      }
+    ],
+    [
+      {
+        "value": "25064002",
+        "time": "19:16-05:00"
+      },
+      {
+        "value": "84229001",
+        "time": "20:40-05:00"
+      },
+      {
+        "value": "116289008",
+        "time": "20:41-05:00"
+      }
+    ],
+    [
+      {
+        "value": "431416001",
+        "time": "10:07-05:00"
+      },
+      {
+        "value": "431416001",
+        "time": "20:19-05:00"
+      }
+    ],
+    [
+      {
+        "value": "116289008",
+        "time": "21:19-05:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": "43548008",
+        "time": "22:03-05:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": "25064002",
+        "time": "14:56-05:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": "25064002",
+        "time": "14:15-05:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": "55222007",
+        "time": "20:41-05:00"
+      }
+    ],
+    [],
+    [],
+    [
+      {
+        "value": "55222007",
+        "time": "21:23-05:00"
+      },
+      {
+        "value": "116289008",
+        "time": "21:23-05:00"
+      }
+    ],
+    [
+      {
+        "value": "25064002",
+        "time": "15:21-05:00"
+      },
+      {
+        "value": "116289008",
+        "time": "21:18-05:00"
+      },
+      {
+        "value": "55222007",
+        "time": "21:19-05:00"
+      }
+    ],
+    [
+      {
+        "value": "25064002",
+        "time": "13:02-05:00"
+      }
+    ],
+    [
+      {
+        "value": "431416001",
+        "time": "08:11-05:00"
+      }
+    ],
+    [
+      {
+        "value": "431416001",
+        "time": "07:59-05:00"
+      },
+      {
+        "value": "84229001",
+        "time": "20:12-05:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": "55222007",
+        "time": "21:43-05:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": "55222007",
+        "time": "22:21-05:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": "116289008",
+        "time": "22:15-05:00"
+      }
+    ],
+    [
+      {
+        "value": "55222007",
+        "time": "21:55-05:00"
+      },
+      {
+        "value": "116289008",
+        "time": "21:55-05:00"
+      }
+    ],
+    [
+      {
+        "value": "431416001",
+        "time": "09:47-05:00"
+      },
+      {
+        "value": "116289008",
+        "time": "21:32-05:00"
+      },
+      {
+        "value": "84229001",
+        "time": "21:33-05:00"
+      }
+    ],
+    [
+      {
+        "value": "431416001",
+        "time": "08:07-05:00"
+      },
+      {
+        "value": "84229001",
+        "time": "21:14-05:00"
+      }
+    ],
+    [
+      {
+        "value": "431416001",
+        "time": "08:38-05:00"
+      }
+    ],
+    [],
+    [],
+    []
+  ],
+  "bbt": {
+    "unit": "Cel",
+    "values": [
+      [
+        {
+          "value": 3644,
+          "time": "06:21-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3643,
+          "time": "06:37-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3655,
+          "time": "06:37-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3629,
+          "time": "06:33-05:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3631,
+          "time": "08:06-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3649,
+          "time": "08:15-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3640,
+          "time": "06:22-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3675,
+          "time": "06:30-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3632,
+          "time": "06:33-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3639,
+          "time": "06:33-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3668,
+          "time": "06:34-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3667,
+          "time": "08:35-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3663,
+          "time": "07:42-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3670,
+          "time": "06:35-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3662,
+          "time": "06:20-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3680,
+          "time": "06:37-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3682,
+          "time": "06:16-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3680,
+          "time": "06:26-05:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3662,
+          "time": "08:04-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3676,
+          "time": "06:11-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3671,
+          "time": "06:34-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3655,
+          "time": "06:28-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3637,
+          "time": "06:24-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3634,
+          "time": "06:10-05:00"
+        }
+      ],
+      null,
+      null,
+      [
+        {
+          "value": 3648,
+          "time": "06:19-05:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3636,
+          "time": "06:19-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3638,
+          "time": "06:35-05:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3652,
+          "time": "08:22-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3645,
+          "time": "07:22-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3635,
+          "time": "06:34-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3643,
+          "time": "06:23-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3646,
+          "time": "06:32-05:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3681,
+          "time": "06:31-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3679,
+          "time": "08:12-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3672,
+          "time": "07:51-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3673,
+          "time": "06:29-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3671,
+          "time": "06:20-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3669,
+          "time": "06:26-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3696,
+          "time": "06:17-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3687,
+          "time": "06:24-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3685,
+          "time": "08:01-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3679,
+          "time": "08:30-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3673,
+          "time": "06:34-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3653,
+          "time": "06:34-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3643,
+          "time": "06:19-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3630,
+          "time": "06:34-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3639,
+          "time": "06:22-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3638,
+          "time": "08:13-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3625,
+          "time": "08:52-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3638,
+          "time": "06:25-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3645,
+          "time": "06:26-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3656,
+          "time": "06:23-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3627,
+          "time": "06:08-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3643,
+          "time": "06:22-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3665,
+          "time": "08:48-04:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3694,
+          "time": "06:26-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3676,
+          "time": "06:34-04:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3672,
+          "time": "06:27-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3680,
+          "time": "06:30-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3685,
+          "time": "07:53-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3669,
+          "time": "07:37-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3668,
+          "time": "06:34-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3673,
+          "time": "06:13-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3685,
+          "time": "06:19-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3680,
+          "time": "06:22-04:00"
+        }
+      ],
+      null,
+      null,
+      [
+        {
+          "value": 3634,
+          "time": "08:15-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3640,
+          "time": "06:29-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3628,
+          "time": "06:19-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3625,
+          "time": "06:28-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3638,
+          "time": "06:22-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3640,
+          "time": "06:07-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3643,
+          "time": "07:56-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3645,
+          "time": "07:46-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3635,
+          "time": "06:18-04:00"
+        }
+      ],
+      null,
+      null,
+      [
+        {
+          "value": 3673,
+          "time": "06:37-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3678,
+          "time": "06:20-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3666,
+          "time": "07:58-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3672,
+          "time": "07:45-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3680,
+          "time": "06:21-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3669,
+          "time": "06:36-04:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3677,
+          "time": "06:20-04:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3668,
+          "time": "08:32-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3667,
+          "time": "07:51-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3662,
+          "time": "06:19-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3646,
+          "time": "06:33-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3645,
+          "time": "06:30-04:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3630,
+          "time": "06:29-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3626,
+          "time": "07:46-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3641,
+          "time": "07:59-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3641,
+          "time": "06:27-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3637,
+          "time": "06:26-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3645,
+          "time": "06:16-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3634,
+          "time": "06:30-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3636,
+          "time": "06:24-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3633,
+          "time": "08:02-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3648,
+          "time": "07:44-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3643,
+          "time": "06:21-04:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3639,
+          "time": "06:25-04:00"
+        }
+      ],
+      null,
+      null,
+      null,
+      [
+        {
+          "value": 3679,
+          "time": "07:53-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3668,
+          "time": "06:23-04:00"
+        }
+      ],
+      null,
+      null,
+      [
+        {
+          "value": 3673,
+          "time": "06:18-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3668,
+          "time": "06:16-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3671,
+          "time": "08:54-04:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3680,
+          "time": "06:14-04:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3671,
+          "time": "06:18-04:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3640,
+          "time": "06:23-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3628,
+          "time": "06:38-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3640,
+          "time": "08:03-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3644,
+          "time": "06:39-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3645,
+          "time": "06:14-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3640,
+          "time": "06:07-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3636,
+          "time": "06:31-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3633,
+          "time": "06:24-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3626,
+          "time": "07:10-04:00"
+        }
+      ],
+      null,
+      null,
+      [
+        {
+          "value": 3651,
+          "time": "06:24-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3662,
+          "time": "06:32-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3684,
+          "time": "06:13-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3691,
+          "time": "06:23-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3679,
+          "time": "07:40-04:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3679,
+          "time": "06:32-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3684,
+          "time": "06:35-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3686,
+          "time": "06:32-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3653,
+          "time": "06:16-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3674,
+          "time": "06:17+01:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3679,
+          "time": "07:46+01:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3650,
+          "time": "06:22+01:00"
+        }
+      ],
+      null,
+      null,
+      [
+        {
+          "value": 3670,
+          "time": "06:24+01:00"
+        }
+      ],
+      [
+        {
+          "value": 3634,
+          "time": "08:14+01:00"
+        }
+      ],
+      [
+        {
+          "value": 3643,
+          "time": "07:51+01:00"
+        }
+      ],
+      null,
+      null,
+      [
+        {
+          "value": 3651,
+          "time": "06:24-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3638,
+          "time": "06:17-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3643,
+          "time": "06:23-04:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3652,
+          "time": "07:41-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3632,
+          "time": "06:34-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3655,
+          "time": "06:28-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3661,
+          "time": "06:37-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3667,
+          "time": "06:34-04:00"
+        }
+      ],
+      null,
+      null,
+      [
+        {
+          "value": 3671,
+          "time": "07:30-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3664,
+          "time": "06:24-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3673,
+          "time": "06:15-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3683,
+          "time": "06:26-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3677,
+          "time": "06:33-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3693,
+          "time": "06:27-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3697,
+          "time": "07:31-04:00"
+        }
+      ],
+      null,
+      null,
+      [
+        {
+          "value": 3627,
+          "time": "06:34-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3630,
+          "time": "06:35-04:00"
+        }
+      ],
+      null,
+      null,
+      null,
+      [
+        {
+          "value": 3626,
+          "time": "08:49-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3646,
+          "time": "06:33-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3636,
+          "time": "06:15-04:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3642,
+          "time": "06:11-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3630,
+          "time": "06:36-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3634,
+          "time": "08:07-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3632,
+          "time": "08:07-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3635,
+          "time": "06:15-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3642,
+          "time": "06:16-04:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3642,
+          "time": "06:21-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3651,
+          "time": "06:35-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3637,
+          "time": "07:59-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3650,
+          "time": "07:32-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3630,
+          "time": "06:32-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3651,
+          "time": "06:18-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3662,
+          "time": "06:27-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3667,
+          "time": "06:17-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3686,
+          "time": "06:20-04:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3678,
+          "time": "08:00-04:00"
+        }
+      ],
+      null,
+      null,
+      [
+        {
+          "value": 3669,
+          "time": "06:38-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3659,
+          "time": "06:25-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3676,
+          "time": "06:11-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3657,
+          "time": "08:18-04:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3633,
+          "time": "06:21-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3638,
+          "time": "06:24-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3655,
+          "time": "06:22-04:00"
+        }
+      ],
+      null,
+      null,
+      [
+        {
+          "value": 3647,
+          "time": "07:49-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3628,
+          "time": "08:15-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3636,
+          "time": "06:12-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3644,
+          "time": "06:17-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3641,
+          "time": "06:17-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3651,
+          "time": "06:29-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3643,
+          "time": "06:24-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3651,
+          "time": "08:16-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3635,
+          "time": "07:41-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3623,
+          "time": "06:18-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3661,
+          "time": "06:17-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3662,
+          "time": "06:36-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3678,
+          "time": "06:17-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3683,
+          "time": "06:41-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3672,
+          "time": "07:27-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3682,
+          "time": "08:34-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3681,
+          "time": "06:18-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3677,
+          "time": "06:12-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3680,
+          "time": "06:24-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3688,
+          "time": "06:25-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3676,
+          "time": "06:30-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3693,
+          "time": "09:02-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3666,
+          "time": "08:20-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3666,
+          "time": "06:26-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3644,
+          "time": "06:17-04:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3641,
+          "time": "06:37-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3642,
+          "time": "06:31-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3638,
+          "time": "07:58-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3640,
+          "time": "07:58-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3645,
+          "time": "06:15-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3654,
+          "time": "06:19-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3639,
+          "time": "06:25-04:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3643,
+          "time": "06:21-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3656,
+          "time": "08:11-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3638,
+          "time": "08:47-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3656,
+          "time": "06:21-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3647,
+          "time": "06:19-04:00"
+        }
+      ],
+      null,
+      null,
+      null,
+      [
+        {
+          "value": 3670,
+          "time": "07:30-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3667,
+          "time": "08:20-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3670,
+          "time": "06:15-04:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3679,
+          "time": "06:11-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3665,
+          "time": "06:17-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3671,
+          "time": "06:19-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3671,
+          "time": "07:41-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3680,
+          "time": "07:59-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3655,
+          "time": "06:21-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3630,
+          "time": "06:38-04:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3640,
+          "time": "06:15-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3652,
+          "time": "06:26-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3644,
+          "time": "06:52-04:00"
+        }
+      ],
+      null,
+      null,
+      null,
+      [
+        {
+          "value": 3631,
+          "time": "06:28-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3638,
+          "time": "06:24-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3639,
+          "time": "06:28-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3648,
+          "time": "07:33-04:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3636,
+          "time": "06:25-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3644,
+          "time": "06:28-04:00"
+        }
+      ],
+      [
+        {
+          "value": 3651,
+          "time": "06:22-04:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3685,
+          "time": "06:23-04:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3694,
+          "time": "08:49-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3676,
+          "time": "06:15-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3687,
+          "time": "06:47-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3686,
+          "time": "06:20-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3700,
+          "time": "06:22-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3671,
+          "time": "06:20-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3669,
+          "time": "07:02-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3673,
+          "time": "08:22-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3649,
+          "time": "06:27-05:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3641,
+          "time": "06:24-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3640,
+          "time": "06:31-05:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3645,
+          "time": "08:09-05:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3640,
+          "time": "06:06-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3638,
+          "time": "06:24-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3645,
+          "time": "06:14-05:00"
+        }
+      ],
+      null,
+      null,
+      null,
+      [
+        {
+          "value": 3631,
+          "time": "08:17-05:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3665,
+          "time": "06:28-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3682,
+          "time": "06:13-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3685,
+          "time": "06:15-05:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3691,
+          "time": "07:28-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3668,
+          "time": "08:22-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3671,
+          "time": "06:28-05:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3669,
+          "time": "06:23-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3680,
+          "time": "06:18-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3659,
+          "time": "06:27-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3676,
+          "time": "07:29-05:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3647,
+          "time": "06:07-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3625,
+          "time": "06:35-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3642,
+          "time": "06:18-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3633,
+          "time": "06:23-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3640,
+          "time": "06:24-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3643,
+          "time": "07:49-05:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3651,
+          "time": "06:28-05:00"
+        }
+      ],
+      null,
+      null,
+      [
+        {
+          "value": 3652,
+          "time": "06:37-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3641,
+          "time": "06:22-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3675,
+          "time": "08:08-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3645,
+          "time": "08:20-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3627,
+          "time": "06:28-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3634,
+          "time": "06:22-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3642,
+          "time": "06:16-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3661,
+          "time": "06:21-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3657,
+          "time": "06:28-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3663,
+          "time": "07:40-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3679,
+          "time": "07:50-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3685,
+          "time": "06:29-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3666,
+          "time": "06:17-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3694,
+          "time": "06:33-05:00"
+        }
+      ],
+      null,
+      [
+        {
+          "value": 3659,
+          "time": "06:29-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3676,
+          "time": "07:18-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3678,
+          "time": "07:33-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3681,
+          "time": "06:21-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3663,
+          "time": "06:24-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3628,
+          "time": "06:27-05:00"
+        }
+      ],
+      null,
+      null,
+      null,
+      [
+        {
+          "value": 3636,
+          "time": "07:39-05:00"
+        }
+      ],
+      [
+        {
+          "value": 3640,
+          "time": "06:19-05:00"
+        }
+      ]
+    ]
+  },
+  "skinTemp": null,
+  "mucus": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "ovulationTest": [
+    null,
+    null,
+    [
+      {
+        "value": "negative",
+        "time": "15:05-05:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "15:10-05:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "14:11-05:00"
+      }
+    ],
+    [
+      {
+        "value": "estrogen-surge",
+        "time": "15:15-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "estrogen-surge",
+        "time": "15:30-05:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "14:47-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "negative",
+        "time": "14:01-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "estrogen-surge",
+        "time": "14:37-05:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "16:19-05:00"
+      }
+    ],
+    [
+      {
+        "value": "estrogen-surge",
+        "time": "15:09-05:00"
+      }
+    ],
+    [
+      {
+        "value": "estrogen-surge",
+        "time": "16:17-05:00"
+      }
+    ],
+    [
+      {
+        "value": "lh-surge",
+        "time": "15:10-05:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "14:05-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "lh-surge",
+        "time": "14:39-04:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "14:03-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "negative",
+        "time": "14:40-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "negative",
+        "time": "16:12-04:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "15:07-04:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "16:03-04:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "13:53-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "estrogen-surge",
+        "time": "14:21-04:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "15:03-04:00"
+      }
+    ],
+    [
+      {
+        "value": "estrogen-surge",
+        "time": "15:39-04:00"
+      }
+    ],
+    [
+      {
+        "value": "lh-surge",
+        "time": "14:52-04:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "15:43-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "lh-surge",
+        "time": "15:05-04:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "14:11-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "estrogen-surge",
+        "time": "14:26-04:00"
+      }
+    ],
+    [
+      {
+        "value": "estrogen-surge",
+        "time": "16:04-04:00"
+      }
+    ],
+    [
+      {
+        "value": "estrogen-surge",
+        "time": "14:28-04:00"
+      }
+    ],
+    [
+      {
+        "value": "lh-surge",
+        "time": "15:21-04:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "14:25-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "negative",
+        "time": "12:31-04:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "14:20-04:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "14:41-04:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "15:40-04:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "16:14-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "negative",
+        "time": "14:53-04:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "13:48-04:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "14:56-04:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "14:47-04:00"
+      }
+    ],
+    [
+      {
+        "value": "estrogen-surge",
+        "time": "15:48-04:00"
+      }
+    ],
+    [
+      {
+        "value": "estrogen-surge",
+        "time": "15:20-04:00"
+      }
+    ],
+    [
+      {
+        "value": "estrogen-surge",
+        "time": "16:20-04:00"
+      }
+    ],
+    [
+      {
+        "value": "lh-surge",
+        "time": "15:02-04:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "15:07-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "negative",
+        "time": "15:21-04:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "14:54-04:00"
+      }
+    ],
+    [
+      {
+        "value": "estrogen-surge",
+        "time": "15:23-04:00"
+      }
+    ],
+    [
+      {
+        "value": "estrogen-surge",
+        "time": "15:27-04:00"
+      }
+    ],
+    [
+      {
+        "value": "estrogen-surge",
+        "time": "13:04-04:00"
+      }
+    ],
+    [
+      {
+        "value": "estrogen-surge",
+        "time": "15:10-04:00"
+      }
+    ],
+    [
+      {
+        "value": "lh-surge",
+        "time": "14:56-04:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "15:12-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "negative",
+        "time": "15:02-04:00"
+      }
+    ],
+    [
+      {
+        "value": "estrogen-surge",
+        "time": "14:35-04:00"
+      }
+    ],
+    [
+      {
+        "value": "estrogen-surge",
+        "time": "15:23-04:00"
+      }
+    ],
+    [
+      {
+        "value": "estrogen-surge",
+        "time": "15:30-04:00"
+      }
+    ],
+    [
+      {
+        "value": "estrogen-surge",
+        "time": "14:05-04:00"
+      }
+    ],
+    [
+      {
+        "value": "lh-surge",
+        "time": "15:02-04:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "15:25-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "negative",
+        "time": "15:39-04:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "14:13-04:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "15:54-04:00"
+      }
+    ],
+    [
+      {
+        "value": "estrogen-surge",
+        "time": "15:59-04:00"
+      }
+    ],
+    [
+      {
+        "value": "estrogen-surge",
+        "time": "15:17-04:00"
+      }
+    ],
+    [
+      {
+        "value": "estrogen-surge",
+        "time": "15:09-04:00"
+      }
+    ],
+    [
+      {
+        "value": "lh-surge",
+        "time": "15:44-04:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "14:04-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "lh-surge",
+        "time": "15:44-05:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "14:29-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "negative",
+        "time": "13:46-05:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "14:30-05:00"
+      }
+    ],
+    [
+      {
+        "value": "estrogen-surge",
+        "time": "14:58-05:00"
+      }
+    ],
+    [
+      {
+        "value": "estrogen-surge",
+        "time": "14:50-05:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "12:39-05:00"
+      }
+    ],
+    [
+      {
+        "value": "negative",
+        "time": "15:02-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+  ],
+  "progesteroneTest": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "pregnancyTest": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "negative",
+        "time": "06:52:37-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+  ],
+  "sex": [
+    [
+      {
+        "value": "protected",
+        "time": "22:42-05:00"
+      }
+    ],
+    [
+      {
+        "value": "protected",
+        "time": "23:26-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "unprotected",
+        "time": "23:10-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "22:37-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "22:06-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "unprotected",
+        "time": "22:46-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "unprotected",
+        "time": "22:23-05:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "unprotected",
+        "time": "22:26-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "23:08-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "23:23-04:00"
+      }
+    ],
+    [
+      {
+        "value": "protected",
+        "time": "23:25-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "22:34-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "22:47-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "unprotected",
+        "time": "23:45-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "23:17-04:00"
+      }
+    ],
+    [
+      {
+        "value": "unprotected",
+        "time": "22:59-04:00"
+      }
+    ],
+    [
+      {
+        "value": "protected",
+        "time": "22:50-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "unprotected",
+        "time": "22:41-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "21:57-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "21:44-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "22:52-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "unprotected",
+        "time": "23:35-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "unprotected",
+        "time": "22:14-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "23:24-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "22:52-04:00"
+      }
+    ],
+    [
+      {
+        "value": "protected",
+        "time": "22:54-04:00"
+      }
+    ],
+    [
+      {
+        "value": "protected",
+        "time": "22:50-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "23:21-04:00"
+      }
+    ],
+    [
+      {
+        "value": "protected",
+        "time": "23:22-04:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "23:15-04:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "unprotected",
+        "time": "22:26+01:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "22:37+01:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "23:12+01:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "unprotected",
+        "time": "22:58-04:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "unprotected",
+        "time": "22:48-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "22:55-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "22:17-04:00"
+      }
+    ],
+    [
+      {
+        "value": "unprotected",
+        "time": "22:55-04:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "22:49-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "22:02-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "22:11-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "22:52-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "unprotected",
+        "time": "22:36-04:00"
+      }
+    ],
+    [
+      {
+        "value": "protected",
+        "time": "23:11-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "unprotected",
+        "time": "22:13-04:00"
+      }
+    ],
+    [
+      {
+        "value": "protected",
+        "time": "22:37-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "22:59-04:00"
+      }
+    ],
+    [
+      {
+        "value": "unprotected",
+        "time": "22:56-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "unprotected",
+        "time": "22:03-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "21:57-04:00"
+      }
+    ],
+    [
+      {
+        "value": "protected",
+        "time": "22:23-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "22:52-04:00"
+      }
+    ],
+    [
+      {
+        "value": "unprotected",
+        "time": "23:14-04:00"
+      }
+    ],
+    [
+      {
+        "value": "unprotected",
+        "time": "22:57-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "unprotected",
+        "time": "23:20-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "22:43-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "23:33-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "22:52-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "unprotected",
+        "time": "22:34-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "23:57-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "protected",
+        "time": "22:34-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+  ],
+  "mood": [
+    null,
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:12-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:17-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:55-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:15-05:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:21-05:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "22:42-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:22-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "pleasant",
+        "time": "21:57-05:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "22:09-05:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "20:43-05:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "21:04-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:25-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:22-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "pleasant",
+        "time": "20:56-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "20:54-05:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:45-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:04-05:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:22-05:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "22:36-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "slightly-unpleasant",
+        "time": "20:36-05:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:12-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "20:08-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "pleasant",
+        "time": "21:57-05:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "20:50-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "very-pleasant",
+        "time": "21:02-05:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "22:02-05:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:15-05:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "22:01-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:37-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:03-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:10-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:18-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:45-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:54-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:25-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:57-05:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "22:08-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "20:58-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:52-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:24-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:54-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-unpleasant",
+        "time": "20:32-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "20:32-05:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:22-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "neutral",
+        "time": "21:57-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:46-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:58-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "21:13-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:03-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:05-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "slightly-unpleasant",
+        "time": "22:50-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "21:33-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:58-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:04-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:19-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:19-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "21:57-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "22:17-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:46-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:35-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:55-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "20:29-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-unpleasant",
+        "time": "20:45-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "slightly-unpleasant",
+        "time": "20:55-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "22:00-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:15-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:21-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:57-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "21:58-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "22:42-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "20:58-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "pleasant",
+        "time": "21:01-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "20:37-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "pleasant",
+        "time": "20:46-04:00"
+      }
+    ],
+    [
+      {
+        "value": "very-pleasant",
+        "time": "20:36-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:39-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "22:12-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-unpleasant",
+        "time": "21:05-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:10-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "neutral",
+        "time": "21:44-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "21:56-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:27-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "pleasant",
+        "time": "21:22-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:26-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:32-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:28-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:51-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "21:24-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:47-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "22:00-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:40-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:35-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "20:25-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:37-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:52-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "23:01-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "20:59-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "21:53-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "20:46-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "neutral",
+        "time": "22:11-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "22:15-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:04-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:01-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:21-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "20:39-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:48-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:58-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "22:31-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:27-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "21:47-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:56-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "20:38-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:05-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "21:35-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "21:49-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:24-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "20:38-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-unpleasant",
+        "time": "21:12-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:27-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "neutral",
+        "time": "21:32-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:26-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "22:08-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:40-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:06-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "21:45-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:21+01:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-unpleasant",
+        "time": "22:48+01:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:21+01:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "22:13+01:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:46+01:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:51+01:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:35+01:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:12+01:00"
+      }
+    ],
+    [
+      {
+        "value": "unpleasant",
+        "time": "21:27+01:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "pleasant",
+        "time": "21:08-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "20:50-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "20:25-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "20:54-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "21:36-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "20:54-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "pleasant",
+        "time": "20:21-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "20:33-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "21:23-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:25-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:29-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "22:55-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:36-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:21-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:27-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "20:50-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "22:10-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "20:56-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-unpleasant",
+        "time": "22:03-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:47-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:47-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:58-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:42-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-unpleasant",
+        "time": "21:41-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "22:06-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:17-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:09-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-unpleasant",
+        "time": "21:05-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:45-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "21:30-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "slightly-unpleasant",
+        "time": "21:43-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "neutral",
+        "time": "22:15-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:05-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "21:26-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "pleasant",
+        "time": "21:24-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:09-04:00"
+      }
+    ],
+    [
+      {
+        "value": "very-pleasant",
+        "time": "21:57-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:35-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:21-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:14-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "neutral",
+        "time": "21:49-04:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "neutral",
+        "time": "20:13-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "22:33-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:25-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "22:14-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "22:50-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "21:27-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:46-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "21:31-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:15-04:00"
+      }
+    ],
+    [
+      {
+        "value": "very-pleasant",
+        "time": "22:05-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:47-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "22:03-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:33-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:28-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:32-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:52-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "22:15-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "pleasant",
+        "time": "21:28-04:00"
+      }
+    ],
+    [
+      {
+        "value": "very-pleasant",
+        "time": "22:20-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:43-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:40-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "22:18-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "22:19-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:13-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "neutral",
+        "time": "22:54-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:34-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:51-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "20:51-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:19-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "20:40-04:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:20-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:21-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:44-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:11-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:48-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "20:48-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "22:18-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "20:29-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:26-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:47-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "22:54-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:33-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "21:50-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:47-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-unpleasant",
+        "time": "21:48-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "21:08-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "22:03-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:28-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "20:48-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:47-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "neutral",
+        "time": "21:54-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "22:26-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "20:57-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "20:29-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "21:29-04:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "22:04-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:40-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:07-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "neutral",
+        "time": "21:35-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "neutral",
+        "time": "22:16-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:43-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:18-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:13-04:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "20:50-04:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:02-04:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:35-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:24-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:50-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:20-05:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:44-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:36-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-unpleasant",
+        "time": "21:38-05:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "22:06-05:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "20:39-05:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:35-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:18-05:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "22:34-05:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:45-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:39-05:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:55-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-unpleasant",
+        "time": "21:50-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:19-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:46-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "neutral",
+        "time": "21:52-05:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "22:03-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:26-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "neutral",
+        "time": "21:32-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:51-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:27-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:50-05:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "22:18-05:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "22:03-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:19-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "20:41-05:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "21:47-05:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:12-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:22-05:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:17-05:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "neutral",
+        "time": "20:12-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:21-05:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "20:40-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:54-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-unpleasant",
+        "time": "21:46-05:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "pleasant",
+        "time": "21:10-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "neutral",
+        "time": "21:27-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "21:52-05:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "21:50-05:00"
+      }
+    ],
+    [
+      {
+        "value": "very-pleasant",
+        "time": "21:47-05:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "21:25-05:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "22:54-05:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:13-05:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:59-05:00"
+      }
+    ],
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "22:00-05:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "22:09-05:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "slightly-pleasant",
+        "time": "20:24-05:00"
+      }
+    ],
+    [
+      {
+        "value": "very-pleasant",
+        "time": "21:41-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "neutral",
+        "time": "22:20-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "neutral",
+        "time": "22:13-05:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:54-05:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:31-05:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:14-05:00"
+      }
+    ],
+    [
+      {
+        "value": "neutral",
+        "time": "21:53-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "neutral",
+        "time": "22:22-05:00"
+      }
+    ],
+    [
+      {
+        "value": "pleasant",
+        "time": "21:15-05:00"
+      }
+    ]
+  ],
+  "energy": [
+    null,
+    [
+      {
+        "value": "low",
+        "time": "22:12-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "high",
+        "time": "21:55-05:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "high",
+        "time": "22:42-05:00"
+      }
+    ],
+    [
+      {
+        "value": "low",
+        "time": "21:22-05:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "energized",
+        "time": "22:09-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "low",
+        "time": "21:04-05:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "21:25-05:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "high",
+        "time": "20:56-05:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "20:54-05:00"
+      }
+    ],
+    [
+      {
+        "value": "low",
+        "time": "21:45-05:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "22:04-05:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "21:22-05:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "low",
+        "time": "20:36-05:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "21:12-05:00"
+      }
+    ],
+    [
+      {
+        "value": "energized",
+        "time": "20:08-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "high",
+        "time": "21:02-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "high",
+        "time": "21:37-05:00"
+      }
+    ],
+    [
+      {
+        "value": "energized",
+        "time": "22:03-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "low",
+        "time": "21:45-05:00"
+      }
+    ],
+    [
+      {
+        "value": "energized",
+        "time": "22:54-05:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "21:25-05:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "21:57-05:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "high",
+        "time": "21:52-05:00"
+      }
+    ],
+    [
+      {
+        "value": "energized",
+        "time": "21:24-05:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "22:54-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "high",
+        "time": "20:32-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "energized",
+        "time": "21:46-05:00"
+      }
+    ],
+    [
+      {
+        "value": "energized",
+        "time": "21:58-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "high",
+        "time": "22:50-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "high",
+        "time": "21:19-04:00"
+      }
+    ],
+    [
+      {
+        "value": "low",
+        "time": "21:19-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "high",
+        "time": "21:55-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "low",
+        "time": "20:45-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "high",
+        "time": "20:55-04:00"
+      }
+    ],
+    [
+      {
+        "value": "low",
+        "time": "22:00-04:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "21:15-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "low",
+        "time": "22:21-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "high",
+        "time": "21:58-04:00"
+      }
+    ],
+    [
+      {
+        "value": "low",
+        "time": "22:42-04:00"
+      }
+    ],
+    [
+      {
+        "value": "energized",
+        "time": "20:58-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "low",
+        "time": "21:01-04:00"
+      }
+    ],
+    [
+      {
+        "value": "energized",
+        "time": "20:37-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "high",
+        "time": "20:46-04:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "20:36-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "high",
+        "time": "21:39-04:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "22:12-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "high",
+        "time": "21:56-04:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "22:27-04:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "low",
+        "time": "22:26-04:00"
+      }
+    ],
+    [
+      {
+        "value": "energized",
+        "time": "22:32-04:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "21:28-04:00"
+      }
+    ],
+    [
+      {
+        "value": "low",
+        "time": "21:51-04:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "21:24-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "energized",
+        "time": "22:00-04:00"
+      }
+    ],
+    [
+      {
+        "value": "low",
+        "time": "21:40-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "high",
+        "time": "20:25-04:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "energized",
+        "time": "22:52-04:00"
+      }
+    ],
+    [
+      {
+        "value": "energized",
+        "time": "23:01-04:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "low",
+        "time": "20:46-04:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "high",
+        "time": "22:15-04:00"
+      }
+    ],
+    [
+      {
+        "value": "low",
+        "time": "22:04-04:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "21:01-04:00"
+      }
+    ],
+    [
+      {
+        "value": "low",
+        "time": "21:21-04:00"
+      }
+    ],
+    [
+      {
+        "value": "low",
+        "time": "20:39-04:00"
+      }
+    ],
+    [
+      {
+        "value": "low",
+        "time": "21:48-04:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "21:58-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "high",
+        "time": "21:27-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "energized",
+        "time": "21:56-04:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "20:38-04:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "low",
+        "time": "21:49-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "high",
+        "time": "21:12-04:00"
+      }
+    ],
+    [
+      {
+        "value": "low",
+        "time": "21:27-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "high",
+        "time": "21:32-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "high",
+        "time": "22:08-04:00"
+      }
+    ],
+    [
+      {
+        "value": "low",
+        "time": "21:40-04:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "21:06-04:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "21:45-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "high",
+        "time": "22:48+01:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "21:21+01:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "energized",
+        "time": "21:35+01:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "low",
+        "time": "21:27+01:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "energized",
+        "time": "21:08-04:00"
+      }
+    ],
+    [
+      {
+        "value": "low",
+        "time": "20:50-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "low",
+        "time": "20:21-04:00"
+      }
+    ],
+    [
+      {
+        "value": "energized",
+        "time": "20:33-04:00"
+      }
+    ],
+    [
+      {
+        "value": "energized",
+        "time": "21:23-04:00"
+      }
+    ],
+    [
+      {
+        "value": "low",
+        "time": "21:25-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "high",
+        "time": "22:55-04:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "21:36-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "low",
+        "time": "21:27-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "low",
+        "time": "22:03-04:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "21:47-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "energized",
+        "time": "22:06-04:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "22:17-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "energized",
+        "time": "21:05-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "energized",
+        "time": "21:30-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "high",
+        "time": "21:43-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "high",
+        "time": "22:15-04:00"
+      }
+    ],
+    [
+      {
+        "value": "energized",
+        "time": "21:05-04:00"
+      }
+    ],
+    [
+      {
+        "value": "energized",
+        "time": "21:26-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "energized",
+        "time": "21:35-04:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "21:21-04:00"
+      }
+    ],
+    [
+      {
+        "value": "low",
+        "time": "22:14-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "low",
+        "time": "21:49-04:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "high",
+        "time": "20:13-04:00"
+      }
+    ],
+    [
+      {
+        "value": "low",
+        "time": "22:33-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "low",
+        "time": "22:14-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "high",
+        "time": "21:31-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "energized",
+        "time": "22:05-04:00"
+      }
+    ],
+    [
+      {
+        "value": "energized",
+        "time": "21:47-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "energized",
+        "time": "22:33-04:00"
+      }
+    ],
+    [
+      {
+        "value": "energized",
+        "time": "21:28-04:00"
+      }
+    ],
+    [
+      {
+        "value": "energized",
+        "time": "21:32-04:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "high",
+        "time": "22:15-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "high",
+        "time": "21:28-04:00"
+      }
+    ],
+    [
+      {
+        "value": "energized",
+        "time": "22:20-04:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "21:43-04:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "21:40-04:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "22:18-04:00"
+      }
+    ],
+    [
+      {
+        "value": "energized",
+        "time": "22:19-04:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "high",
+        "time": "22:54-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "low",
+        "time": "21:51-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "energized",
+        "time": "21:21-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "high",
+        "time": "21:11-04:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "energized",
+        "time": "20:48-04:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "22:18-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "high",
+        "time": "22:47-04:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "22:54-04:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "21:33-04:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "21:50-04:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "21:47-04:00"
+      }
+    ],
+    [
+      {
+        "value": "energized",
+        "time": "21:48-04:00"
+      }
+    ],
+    [
+      {
+        "value": "energized",
+        "time": "21:08-04:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "22:03-04:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "energized",
+        "time": "21:47-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "high",
+        "time": "21:54-04:00"
+      }
+    ],
+    [
+      {
+        "value": "energized",
+        "time": "22:26-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "low",
+        "time": "20:29-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "energized",
+        "time": "21:35-04:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "high",
+        "time": "21:43-04:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "high",
+        "time": "22:13-04:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "20:50-04:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "low",
+        "time": "21:35-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "high",
+        "time": "21:50-05:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "21:20-05:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "21:44-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "low",
+        "time": "21:38-05:00"
+      }
+    ],
+    [
+      {
+        "value": "energized",
+        "time": "22:06-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "high",
+        "time": "21:35-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "high",
+        "time": "22:34-05:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "21:45-05:00"
+      }
+    ],
+    [
+      {
+        "value": "energized",
+        "time": "22:39-05:00"
+      }
+    ],
+    [
+      {
+        "value": "energized",
+        "time": "21:55-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "energized",
+        "time": "22:19-05:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "21:46-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "energized",
+        "time": "21:52-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "high",
+        "time": "21:50-05:00"
+      }
+    ],
+    [
+      {
+        "value": "energized",
+        "time": "22:18-05:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "22:03-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "high",
+        "time": "21:12-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "high",
+        "time": "20:12-05:00"
+      }
+    ],
+    [
+      {
+        "value": "energized",
+        "time": "22:21-05:00"
+      }
+    ],
+    null,
+    null,
+    [
+      {
+        "value": "energized",
+        "time": "21:46-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "high",
+        "time": "21:27-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "low",
+        "time": "21:50-05:00"
+      }
+    ],
+    [
+      {
+        "value": "low",
+        "time": "21:47-05:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "21:25-05:00"
+      }
+    ],
+    [
+      {
+        "value": "energized",
+        "time": "22:54-05:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "21:13-05:00"
+      }
+    ],
+    null,
+    [
+      {
+        "value": "low",
+        "time": "22:00-05:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "22:09-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "energized",
+        "time": "21:41-05:00"
+      }
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+      {
+        "value": "high",
+        "time": "21:31-05:00"
+      }
+    ],
+    [
+      {
+        "value": "low",
+        "time": "21:14-05:00"
+      }
+    ],
+    [
+      {
+        "value": "high",
+        "time": "21:53-05:00"
+      }
+    ],
+    null,
+    null,
+    null
+  ],
+  "sleep": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "pill": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "medications": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken"
+        },
+        "time": "10:29-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken"
+        },
+        "time": "20:31-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken"
+        },
+        "time": "09:02-05:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken"
+        },
+        "time": "08:09-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken"
+        },
+        "time": "19:18-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken"
+        },
+        "time": "11:45-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken"
+        },
+        "time": "18:58-05:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken"
+        },
+        "time": "10:32-04:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken"
+        },
+        "time": "09:19-04:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken"
+        },
+        "time": "09:08-04:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken"
+        },
+        "time": "09:18-04:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken"
+        },
+        "time": "10:54+01:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken"
+        },
+        "time": "22:24+01:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken"
+        },
+        "time": "10:11-04:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken"
+        },
+        "time": "08:47-04:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken"
+        },
+        "time": "07:25-04:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken"
+        },
+        "time": "19:10-04:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken"
+        },
+        "time": "09:46-04:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken"
+        },
+        "time": "20:26-04:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken"
+        },
+        "time": "08:57-04:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken"
+        },
+        "time": "19:51-04:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken"
+        },
+        "time": "08:33-04:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken"
+        },
+        "time": "08:51-04:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken"
+        },
+        "time": "11:00-05:00"
+      },
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken"
+        },
+        "time": "18:57-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken"
+        },
+        "time": "08:34-05:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken"
+        },
+        "time": "07:14-05:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "38268001",
+          "status": "taken"
+        },
+        "time": "08:50-05:00"
+      }
+    ],
+    [],
+    [],
+    [],
+    []
+  ],
+  "intervals": [
+    {
+      "kind": "hormonal-iud",
+      "start": 0,
+      "end": 16
+    }
+  ],
+  "procedures": [
+    {
+      "kind": "iud-insertion",
+      "date": "2021-04"
+    },
+    {
+      "kind": "iud-removal",
+      "date": "2026-01-29",
+      "time": "10:30-05:00"
+    }
+  ],
+  "answers": [
+    {
+      "question": "usual-cycle-length",
+      "day": 0,
+      "value": "26-32",
+      "time": "20:42-05:00"
+    },
+    {
+      "question": "age-at-menarche",
+      "day": 0,
+      "value": 12,
+      "time": "20:41-05:00"
+    }
+  ],
+  "custom": [],
+  "labels": {}
+}

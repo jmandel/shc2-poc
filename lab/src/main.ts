@@ -1,14 +1,14 @@
 /**
  * The squeeze lab. Every change re-encodes the edited model with the real codec (shc_encode in
- * cycle-year.wasm), draws the QR code from the card, decodes the card back (shc_decode) and checks
+ * cycle-log.wasm), draws the QR code from the card, decodes the card back (shc_decode) and checks
  * it against the Bundle built independently by to-bundle.ts, compresses that Bundle with raw
  * DEFLATE for comparison, and breaks the card down by category with cy_trace.
  *
  * Settings live in the URL fragment, so a configuration can be linked:
  *   #p=<persona>&span=<3m|all>&off=bbt,sleep&sleep=5&temp=5&skin=5&times=5&qr=bare
  */
-import { validate, type CycleYear } from "../../codecs/cycle-year/model.ts";
-import { stringify, toBundle } from "../../codecs/cycle-year/to-bundle.ts";
+import { validate, type CycleLog } from "../../codecs/cycle-log/model.ts";
+import { stringify, toBundle } from "../../codecs/cycle-log/to-bundle.ts";
 import { CHECK_BYTES, pack } from "../../src/card.ts";
 
 /** Whole-card bytes for a codec input: the reference, the input and the check, as pack() writes them. */
@@ -56,7 +56,7 @@ function writeHash(s: State) {
 
 let mods: Modules;
 let state: State;
-let base: CycleYear;
+let base: CycleLog;
 let generation = 0;
 /** Per persona, the card of the unedited model, for "was" figures and the persona table. */
 const reference = new Map<string, { input: Uint8Array; cats: Map<string, number>; declarations: number; declSymbols: number }>();
@@ -172,7 +172,7 @@ function linesTable(n: number): string {
   return `<div class="tablewrap"><table class="lines"><thead><tr><th>Line (level L)</th><th class="n">Holds, B</th><th>This card</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
-function renderCard(model: CycleYear, input: Uint8Array, encodeMs: number): void {
+function renderCard(model: CycleLog, input: Uint8Array, encodeMs: number): void {
   const card = pack({ codec: { id: CODEC_ID }, input });
   const digits = bytesToDigits(card);
   const qr = qrFor(card, state.form);
@@ -194,7 +194,7 @@ ${copyLinkHtml("copy-link", toLinkText(card, new URL("../", location.href).href.
 }
 
 /** The model's own validation warnings: representable, but worth knowing (for example, no bleeding fact at all). */
-function warnings(model: CycleYear): string {
+function warnings(model: CycleLog): string {
   const w = validate(model).filter((p) => p.level === "warning");
   return w.length ? `<ul class="dense warnings">${w.map((p) => `<li>Model warning (${esc(p.path)}): ${esc(p.message)}</li>`).join("")}</ul>` : "";
 }
@@ -210,7 +210,7 @@ function renderRefusal(statusName: string, message: string) {
   setStatus(`refused: ${statusName}`);
 }
 
-async function renderFhir(gen: number, model: CycleYear, input: Uint8Array, decoded: string, decodeMs: number) {
+async function renderFhir(gen: number, model: CycleLog, input: Uint8Array, decoded: string, decodeMs: number) {
   const expected = stringify(toBundle(model));
   const same = decoded === expected;
   const rt = document.getElementById("roundtrip")!;
@@ -234,7 +234,7 @@ async function renderFhir(gen: number, model: CycleYear, input: Uint8Array, deco
 </ul>
 ${fhirJsonActions("fhir-json", entries, bundleBytes.length)}
 <p class="note">The JSON is the codec's own output for this card. DEFLATE is this browser's <code>CompressionStream("deflate-raw")</code> at its default level, written into the QR the same way as the card: ${state.form === "viewer" ? "the viewer link, then" : "the scheme, then"} 17 digits per 7 bytes.</p>`;
-  const file = `cycle-year-${state.persona}${editedNow() ? "-edited" : ""}.fhir.json`;
+  const file = `cycle-log-${state.persona}${editedNow() ? "-edited" : ""}.fhir.json`;
   bindFhirJson(document.getElementById("fhir")!, "fhir-json", decoded, file);
 }
 
@@ -327,7 +327,7 @@ async function boot() {
   if (missing) { app.innerHTML = `<div class="pagehead"><h1>${PAGE_NAMES.lab}</h1></div><p class="error" role="alert">${esc(missing)}</p>`; return; }
   state = readHash();
   app.innerHTML = `<div class="pagehead"><h1>${PAGE_NAMES.lab}</h1>
-<p class="lede">Edit a synthetic year of cycle tracking and see what the real codec makes of it: the card's size, the QR code it needs, where its bytes go, and the same data as FHIR.</p>
+<p class="lede">Edit a synthetic cycle-tracking record and see what the real codec makes of it: the card's size, the QR code it needs, where its bytes go, and the same data as FHIR.</p>
 <p>Everything runs in this page; nothing is sent anywhere. <a href="#personas">All ${PERSONA_LIST.length} ${TERMS.samples}</a>, with their sizes, are listed at the end of the page.</p></div>
 <div class="lab"><div class="col-controls"><section id="controls"></section></div>
 <div class="col-results"><section id="card"><p>Loading the codec…</p></section><section id="breakdown"></section><section id="fhir"></section></div></div>

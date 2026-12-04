@@ -26,7 +26,7 @@ export function serveSite(port = 0) {
         return new Response("not found", { status: 404 });
       }
       // the extensionless CodeSystem path is JSON
-      const headers = rest === "CodeSystem/cycle-year" ? { "content-type": "application/fhir+json" } : undefined;
+      const headers = rest === "CodeSystem/cycle-log" ? { "content-type": "application/fhir+json" } : undefined;
       return new Response(f, { headers });
     },
   });

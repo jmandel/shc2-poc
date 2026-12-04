@@ -11,9 +11,9 @@
  * explainer's totals and symbol count against the trace computed here. Writes screenshots.
  */
 import { launch, type Page } from "./cdp.ts";
-import { SAMPLES } from "../../../codecs/cycle-year/sample.ts";
-import { normalize } from "../../../codecs/cycle-year/model.ts";
-import { encodeModel, load, MODULE, TOOLS, traceCard } from "../../../codecs/cycle-year/codec-host.ts";
+import { SAMPLES } from "../../../codecs/cycle-log/sample.ts";
+import { normalize } from "../../../codecs/cycle-log/model.ts";
+import { encodeModel, load, MODULE, TOOLS, traceCard } from "../../../codecs/cycle-log/codec-host.ts";
 import { editModel, FULL_RESOLUTION, spans, type LabSettings, type ToggleId } from "../model-edit.ts";
 import { fmtBits, parseTrace, reconcile } from "../trace.ts";
 import { prefixFor, qrFor } from "../qrfit.ts";

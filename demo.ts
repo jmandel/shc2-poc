@@ -5,10 +5,10 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { encodeModel, load } from "./codecs/cycle-year/codec-host.ts";
-import { normalize } from "./codecs/cycle-year/model.ts";
-import { SAMPLES } from "./codecs/cycle-year/sample.ts";
-import { stringify, toBundle } from "./codecs/cycle-year/to-bundle.ts";
+import { encodeModel, load } from "./codecs/cycle-log/codec-host.ts";
+import { normalize } from "./codecs/cycle-log/model.ts";
+import { SAMPLES } from "./codecs/cycle-log/sample.ts";
+import { stringify, toBundle } from "./codecs/cycle-log/to-bundle.ts";
 import { pack, parse } from "./src/card.ts";
 import { runCodec } from "./src/host.ts";
 import { type QrCode } from "./src/qr.ts";
@@ -17,7 +17,7 @@ import { fromQrText, toQr, toQrText } from "./src/transport.ts";
 
 const here = import.meta.dir;
 const registry = await loadRegistry(here);
-const codec = registry.find((c) => c.name === "cycle-year")!;
+const codec = registry.find((c) => c.name === "cycle-log")!;
 const encoder = await load();
 const scratch = join(here, ".scratch");
 mkdirSync(scratch, { recursive: true });

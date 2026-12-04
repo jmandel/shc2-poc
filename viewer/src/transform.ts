@@ -1,7 +1,7 @@
 /**
  * transform.ts — FHIR Bundle -> per-day facts (the viewer's view model).
  *
- * One record per calendar day, for every category a cycle-year Bundle can carry
+ * One record per calendar day, for every category a cycle-log Bundle can carry
  * (bleeding kept as true / false / not recorded). It reads the Bundle only.
  *
  * Nothing is dropped silently:
@@ -14,17 +14,12 @@
  * It reads only Bundles the codec writes (contract.ts checks this first). Medications are MedicationStatements, procedures Procedures, reported
  * conditions Conditions and the source app a Device (MAPPING.md §1). Procedures dated
  * before the tracking window are surgical history, not facts in the window.
- *
- * Logging-completeness statements are kept as statements. A "complete" bleeding
- * statement marks unlogged days in its range as `bleedInferred` (no bleeding inferred
- * from the person's statement); `bleeding` itself stays null, so nothing inferred is
- * ever taken for a recorded fact.
  */
 import {
-  COMPONENT_EXCLUSION_REASON, COMPONENT_LOGGED_SERIES, COMPONENT_READING_EXCLUDED, CONDITION_LABELS, COVERAGE_SERIES_OF, COVERAGE_STATUS_OF, ENERGY_OF, FLOW_LEVEL, INTERVAL_GROUP_OF_CODE, INTERVAL_OF,
+  COMPONENT_EXCLUSION_REASON, COMPONENT_READING_EXCLUDED, CONDITION_LABELS, ENERGY_OF, FLOW_LEVEL, INTERVAL_GROUP_OF_CODE, INTERVAL_OF,
   MOOD_OF, MUCUS_OF, OBS, OVTEST_OF, PROCEDURE_OF, QUESTION_OF, SEX_OF, TEST_OF,
   key, labelOf, systemName, unknownLabel, unitLabel, VITAL_SIGN_CODES, BP_SYSTOLIC, BP_DIASTOLIC,
-  type CoverageStatus, type IntervalGroup, type Mucus, type OvTest, type Sex, type TestResult,
+  type IntervalGroup, type Mucus, type OvTest, type Sex, type TestResult,
 } from "./vocab.ts";
 import { addDays, dayDiff } from "./dates.ts";
 import { assertFromCodec } from "./contract.ts";
@@ -88,8 +83,6 @@ export interface DayRec {
   skinTemp: number | null;
   /** true when the day's representative skin temperature reading was marked disturbed/excluded */
   skinTempExcluded: boolean;
-  /** no bleeding entry at all, but inside a range where the person states the bleeding log is complete */
-  bleedInferred: boolean;
   /** the day's bleeding entries disagree: some say bleeding, some say no bleeding (each is kept; the day counts as a bleeding day) */
   bleedDisagree: boolean;
   mucus: Mucus | null;
@@ -117,7 +110,6 @@ export interface Interval { kind: string; group: IntervalGroup; label: string; s
 /** `date` is a full date inside the window; in surgical history it may be YYYY or YYYY-MM. */
 export interface ProcedureFact { kind: string; label: string; date: string; time?: Stamp | null }
 export interface ConditionFact { key: string; label: string; known: boolean; status: string | null; onset: string | null }
-export interface CoverageFact { series: string; label: string; start: string; end: string; status: CoverageStatus }
 export interface AnswerFact { question: string; code: string; label: string; date: string; answer: string; text: string; num: number | null; time?: Stamp | null }
 export interface OtherEntry { date: string | null; text: string }
 /** An Observation code this viewer does not know, with every value recorded under it. */
@@ -163,7 +155,6 @@ export interface ViewModel {
   /** procedures dated before the tracking window (year, month or day precision) */
   surgicalHistory: ProcedureFact[];
   conditions: ConditionFact[];
-  coverage: CoverageFact[];
   answers: AnswerFact[];
   /** the app the record was exported from (a Device) */
   source: { name: string; version: string | null } | null;
@@ -200,7 +191,7 @@ const hasValue = (r: any) => Object.keys(r).some((k) => k.startsWith("value"));
 
 function emptyDay(date: string): DayRec {
   return {
-    date, bleeding: null, flow: null, pain: null, symptoms: [], bbt: null, bbtExcluded: false, volume: null, skinTemp: null, skinTempExcluded: false, bleedInferred: false, bleedDisagree: false, mucus: null, ovTest: null, pdgTest: null,
+    date, bleeding: null, flow: null, pain: null, symptoms: [], bbt: null, bbtExcluded: false, volume: null, skinTemp: null, skinTempExcluded: false, bleedDisagree: false, mucus: null, ovTest: null, pdgTest: null,
     pregTest: null, sex: null, mood: null, energy: null, sleep: null, pill: null, meds: [], other: [], vitals: {}, entries: {}, n: 0,
   };
 }
@@ -279,7 +270,6 @@ export function transformBundle(bundle: any): ViewModel {
   const intervals: Interval[] = [];
   const procedures: ProcedureFact[] = [];
   const conditions: ConditionFact[] = [];
-  const coverageRaw: { series: string; label: string; start: string; end: string; status: CoverageStatus }[] = [];
   const answers: AnswerFact[] = [];
   let source: ViewModel["source"] = null;
   let skinTemp: ViewModel["skinTemp"] = null;
@@ -366,16 +356,6 @@ export function transformBundle(bundle: any): ViewModel {
     if (ck === OBS.window) {
       const s = dayOf(r.effectivePeriod?.start), e = dayOf(r.effectivePeriod?.end);
       if (s && e) declared = { start: s, end: e }; else other(null, "Tracking window without a start and end");
-      continue;
-    }
-    if (ck === OBS.coverage) {
-      const s = dayOf(r.effectivePeriod?.start), e = dayOf(r.effectivePeriod?.end);
-      const status = r.valueCodeableConcept ? COVERAGE_STATUS_OF.get(ccLabel(r.valueCodeableConcept).key) : undefined;
-      const comp = (Array.isArray(r.component) ? r.component : []).find((c: any) => ccLabel(c.code).key === COMPONENT_LOGGED_SERIES);
-      const sl = comp?.valueCodeableConcept ? ccLabel(comp.valueCodeableConcept) : null;
-      if (!s || !e || !status || !sl) { other(s, `Logging-completeness statement that this viewer cannot read (${valueText(r)})`); continue; }
-      const known = COVERAGE_SERIES_OF.get(sl.key);
-      coverageRaw.push({ series: known?.series ?? sl.key, label: known?.label ?? sl.label, start: s, end: e, status });
       continue;
     }
     const question = QUESTION_OF.get(ck);
@@ -496,7 +476,7 @@ export function transformBundle(bundle: any): ViewModel {
       else other(date, `Contraceptive pill log without a yes/no value`);
       continue;
     }
-    // Any other Observation code: an "other series" (custom series in the cycle-year model).
+    // Any other Observation code: an "other series" (custom series in the cycle-log model).
     let s = otherSeries.get(ck);
     const vital = (Array.isArray(r.category) ? r.category : []).some((c: any) => (c?.coding ?? []).some((x: any) => x?.code === "vital-signs")) || VITAL_SIGN_CODES.has(ck);
     if (!s) otherSeries.set(ck, (s = { key: ck, label: codeL.label, labelled: codeL.known, vital, values: [] }));
@@ -545,20 +525,12 @@ export function transformBundle(bundle: any): ViewModel {
   if (allDates.length && allDates[0] < start) { issues.push(`Entries start ${allDates[0]}, before the declared tracking window (${start}).`); start = allDates[0]; }
   if (allDates.length && allDates[allDates.length - 1] > end) { issues.push(`Entries run to ${allDates[allDates.length - 1]}, after the declared tracking window (${end}).`); end = allDates[allDates.length - 1]; }
   const n = dayDiff(start, end) + 1;
-  if (n > 3700) throw new Error(`The entries span ${n} days; this viewer shows at most about ten years.`);
+  if (n > 10000) throw new Error(`The entries span ${n} days; this viewer shows at most 10,000 days.`);
   const s0 = start;
   const days: DayRec[] = Array.from({ length: n }, (_, i) => facts.get(addDays(s0, i)) ?? emptyDay(addDays(s0, i)));
   intervals.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : a.label.localeCompare(b.label)));
   surgicalHistory.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   answers.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  // Logging completeness: a series' own statement overrides "all" where both apply.
-  const coverage = coverageRaw.sort((a, b) => (a.start < b.start ? -1 : 1));
-  const statusOn = (series: string, date: string): CoverageStatus | null => {
-    const own = coverage.find((c) => c.series === series && c.start <= date && date <= c.end);
-    if (own) return own.status;
-    return coverage.find((c) => c.series === "all" && c.start <= date && date <= c.end)?.status ?? null;
-  };
-  for (const d of days) if (d.bleeding == null && statusOn("bleeding", d.date) === "complete") d.bleedInferred = true;
   procedures.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   otherEntries.sort((a, b) => ((a.date ?? "") < (b.date ?? "") ? -1 : (a.date ?? "") > (b.date ?? "") ? 1 : 0));
 
@@ -567,18 +539,11 @@ export function transformBundle(bundle: any): ViewModel {
     reduced: (Array.isArray(bundle.meta?.tag) ? bundle.meta.tag : []).some((t: any) => t?.code === "SUBSETTED" && t?.system === "http://terminology.hl7.org/CodeSystem/v3-ObservationValue"),
     patient, days,
     index: (date: string) => dayDiff(s0, date),
-    bbtUnit, usualOffset: usualOffsetOf(days, procedures, answers), skinTemp, intervals, procedures, surgicalHistory, conditions, coverage, answers, source, labels,
+    bbtUnit, usualOffset: usualOffsetOf(days, procedures, answers), skinTemp, intervals, procedures, surgicalHistory, conditions, answers, source, labels,
     otherSeries: [...otherSeries.values()],
     otherEntries, issues,
     entryCount: resources.length,
   };
-}
-
-/** The person's stated logging completeness for a series on a date ("all" applies where the series has no statement of its own). */
-export function coverageOn(vm: ViewModel, series: string, date: string): CoverageStatus | null {
-  const own = vm.coverage.find((c) => c.series === series && c.start <= date && date <= c.end);
-  if (own) return own.status;
-  return vm.coverage.find((c) => c.series === "all" && c.start <= date && date <= c.end)?.status ?? null;
 }
 
 export { systemName };

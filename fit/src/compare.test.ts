@@ -1,7 +1,7 @@
 // Before and after: every step taken shows on its row, and values are described as they can be read.
 import { expect, test } from "bun:test";
-import { SAMPLES } from "../../codecs/cycle-year/sample.ts";
-import { apply } from "../../codecs/cycle-year/lift/plan.ts";
+import { SAMPLES } from "../../codecs/cycle-log/sample.ts";
+import { apply } from "../../codecs/cycle-log/lift/plan.ts";
 import { compare } from "./compare.ts";
 
 test("flow \"none\" read as \"no bleeding\" marks the Bleeding row, with the step's words", () => {

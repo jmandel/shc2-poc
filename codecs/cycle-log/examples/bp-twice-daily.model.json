@@ -1,0 +1,7867 @@
+{
+  "patient": null,
+  "source": {
+    "name": "BP & Cycle (synthetic)",
+    "version": "2.1"
+  },
+  "reduced": false,
+  "start": "2026-02-02",
+  "days": 365,
+  "conditions": [
+    {
+      "code": "59621000",
+      "status": "active",
+      "onset": "2025-11"
+    }
+  ],
+  "bleeding": ["light", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "moderate", "heavy", "moderate", "light", "spotting", "spotting", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "moderate", "heavy", "moderate", "light", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "moderate", "heavy", "moderate", "light", "light", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "moderate", "heavy", "moderate", "light", "light", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "moderate", "heavy", "light", "spotting", "spotting", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "moderate", "heavy", "moderate", "spotting", "light", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "moderate", "heavy", "moderate", "light", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "moderate", "heavy", "heavy", "light", "moderate", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "light", "heavy", "moderate", "moderate", "light", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "moderate", "heavy", "moderate", "light", "light", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "moderate", "heavy", "heavy", "spotting", "light", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "moderate", "heavy", "moderate", "light", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "volume": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "pain": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "symptoms": [[], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], []],
+  "bbt": null,
+  "skinTemp": null,
+  "mucus": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "ovulationTest": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "progesteroneTest": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "pregnancyTest": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "sex": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "mood": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "energy": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "sleep": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "pill": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "medications": [
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "06:59-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:32-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:03-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:01-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:17-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:09-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "06:55-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:14-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:21-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:23-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:09-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:16-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:21-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:13-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:18-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:18-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:26-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:39-08:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:23-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:33-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:53-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:06-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:09-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:47-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:38-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:46-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:34-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:37-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:33-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:31-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:39-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:20-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:10-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:10-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "06:58-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:21-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:16-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:09-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:36-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:13-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:23-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:31-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:16-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:34-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:09-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "08:12-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:32-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:24-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:37-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:29-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:24-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:17-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:27-07:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:32-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:23-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:15-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:16-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:17-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:12-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:24-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:37-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "not-taken"
+        },
+        "time": "07:12-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:23-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:14-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:23-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:24-07:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:23-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:35-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:09-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:28-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "not-taken"
+        },
+        "time": "07:28-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:48-07:00"
+      }
+    ],
+    [],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:14-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:07-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:31-07:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:26-07:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:05-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:26-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:25-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:15-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:27-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:34-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:10-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:30-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:35-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "06:50-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:40-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:16-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:26-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:07-07:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:27-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:09-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:15-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:00-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:21-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:23-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:28-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:12-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:29-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:30-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:26-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:20-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:27-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:35-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:14-07:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "06:52-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:27-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:52-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:35-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:16-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:34-07:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:14-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:03-07:00"
+      }
+    ],
+    [],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:28-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:48-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:32-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:38-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:13-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:42-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:22-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:20-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:45-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:07-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:24-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:25-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:22-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:11-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:31-07:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:35-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:07-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:34-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:28-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:46-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "06:57-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:02-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:59-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:26-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:20-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:35-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:36-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "08:02-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "not-taken"
+        },
+        "time": "07:13-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:47-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:46-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:02-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:31-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:19-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:19-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:30-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "not-taken"
+        },
+        "time": "07:46-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:23-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:34-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:37-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:42-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:25-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:00-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:18-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "not-taken"
+        },
+        "time": "07:43-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:52-07:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:11-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:21-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:36-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:07-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:01-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:17-07:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:28-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:51-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:38-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:19-07:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:13-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:13-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:31-07:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:34-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:18-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:26-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:56-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:46-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:15-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:21-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "06:57-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:50-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:18-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:39-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:20-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:19-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "not-taken"
+        },
+        "time": "07:05-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:28-07:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:09-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:21-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:24-07:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:15-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:10-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:27-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:27-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:21-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:23-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:24-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:29-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:20-07:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:20-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:48-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:26-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:15-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:35-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:28-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:26-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:33-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:18-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:45-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:10-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:40-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:40-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:04-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "06:59-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:58-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:34-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:37-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:21-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:43-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:15-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "06:49-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:45-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "06:39-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:49-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:36-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:02-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:15-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:35-07:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:36-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:04-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:08-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "06:55-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:05-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:03-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:07-07:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:32-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:18-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:35-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:46-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:39-07:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:11-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:45-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "06:44-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:14-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:35-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:27-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:33-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:30-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:17-07:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:38-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:37-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:45-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:22-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:41-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:25-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:15-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:24-08:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:20-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:27-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:22-08:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:06-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:26-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:32-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:30-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:10-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:28-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:16-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:18-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:18-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "06:59-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:20-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:41-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:31-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:08-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "08:18-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:08-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:18-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:09-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:17-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:12-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:36-08:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:40-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:21-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:10-08:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:30-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:39-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:33-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:45-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:26-08:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:14-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "06:55-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:13-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:21-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:00-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:24-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:10-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:43-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:14-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:37-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "not-taken"
+        },
+        "time": "07:21-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "06:56-08:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:35-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:09-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:06-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:52-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:17-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:41-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:15-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:05-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:29-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:29-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:06-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:20-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:31-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:28-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:45-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:52-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:17-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:40-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:48-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:07-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:28-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:18-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:13-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:49-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:28-08:00"
+      }
+    ],
+    [],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:28-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "not-taken"
+        },
+        "time": "07:26-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:22-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:09-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:07-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:29-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:32-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:35-08:00"
+      }
+    ],
+    [
+      {
+        "value": {
+          "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
+          "status": "taken"
+        },
+        "time": "07:17-08:00"
+      }
+    ]
+  ],
+  "intervals": [],
+  "procedures": [],
+  "answers": [],
+  "custom": [
+    {
+      "code": "http://loinc.org|85354-9",
+      "shape": "components",
+      "components": [
+        {
+          "code": "http://loinc.org|8462-4",
+          "shape": "quantity",
+          "unit": "mm[Hg]",
+          "scale": 0
+        },
+        {
+          "code": "http://loinc.org|8480-6",
+          "shape": "quantity",
+          "unit": "mm[Hg]",
+          "scale": 0
+        }
+      ],
+      "values": [
+        [
+          {
+            "value": [89, 136],
+            "time": "07:03-08:00"
+          },
+          {
+            "value": [83, 136],
+            "time": "21:23-08:00"
+          }
+        ],
+        [
+          {
+            "value": [87, 138],
+            "time": "06:58-08:00"
+          },
+          {
+            "value": [84, 131],
+            "time": "21:03-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [92, 151],
+            "time": "07:34-08:00"
+          },
+          {
+            "value": [89, 138],
+            "time": "21:31-08:00"
+          }
+        ],
+        [
+          {
+            "value": [98, 153],
+            "time": "07:34-08:00"
+          },
+          {
+            "value": [94, 147],
+            "time": "21:49-08:00"
+          }
+        ],
+        [
+          {
+            "value": [99, 154],
+            "time": "06:55-08:00"
+          },
+          {
+            "value": [98, 148],
+            "time": "21:18-08:00"
+          }
+        ],
+        [
+          {
+            "value": [92, 148],
+            "time": "07:32-08:00"
+          },
+          {
+            "value": [84, 134],
+            "time": "21:06-08:00"
+          }
+        ],
+        [
+          {
+            "value": [94, 150],
+            "time": "07:01-08:00"
+          }
+        ],
+        [
+          {
+            "value": [94, 150],
+            "time": "07:02-08:00"
+          },
+          {
+            "value": [88, 147],
+            "time": "21:14-08:00"
+          }
+        ],
+        [
+          {
+            "value": [93, 143],
+            "time": "07:15-08:00"
+          },
+          {
+            "value": [96, 146],
+            "time": "21:26-08:00"
+          }
+        ],
+        [
+          {
+            "value": [99, 152],
+            "time": "07:06-08:00"
+          },
+          {
+            "value": [82, 145],
+            "time": "21:37-08:00"
+          }
+        ],
+        [
+          {
+            "value": [102, 156],
+            "time": "07:22-08:00"
+          },
+          {
+            "value": [101, 150],
+            "time": "21:16-08:00"
+          }
+        ],
+        [
+          {
+            "value": [88, 134],
+            "time": "07:29-08:00"
+          },
+          {
+            "value": [87, 131],
+            "time": "21:20-08:00"
+          }
+        ],
+        [
+          {
+            "value": [100, 151],
+            "time": "07:01-08:00"
+          },
+          {
+            "value": [86, 141],
+            "time": "22:01-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [94, 143],
+            "time": "06:50-08:00"
+          },
+          {
+            "value": [90, 135],
+            "time": "21:44-08:00"
+          }
+        ],
+        [
+          {
+            "value": [93, 140],
+            "time": "07:13-08:00"
+          },
+          {
+            "value": [83, 139],
+            "time": "20:55-08:00"
+          }
+        ],
+        [
+          {
+            "value": [92, 136],
+            "time": "06:57-08:00"
+          },
+          {
+            "value": [83, 133],
+            "time": "21:48-08:00"
+          }
+        ],
+        [
+          {
+            "value": [90, 141],
+            "time": "07:12-08:00"
+          },
+          {
+            "value": [91, 139],
+            "time": "21:17-08:00"
+          }
+        ],
+        [
+          {
+            "value": [92, 143],
+            "time": "06:58-08:00"
+          },
+          {
+            "value": [88, 139],
+            "time": "20:48-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [95, 140],
+            "time": "07:03-08:00"
+          },
+          {
+            "value": [82, 132],
+            "time": "20:43-08:00"
+          }
+        ],
+        [
+          {
+            "value": [95, 151],
+            "time": "07:14-08:00"
+          },
+          {
+            "value": [94, 142],
+            "time": "22:02-08:00"
+          }
+        ],
+        [
+          {
+            "value": [92, 154],
+            "time": "07:24-08:00"
+          },
+          {
+            "value": [91, 149],
+            "time": "21:15-08:00"
+          }
+        ],
+        [
+          {
+            "value": [87, 142],
+            "time": "07:37-08:00"
+          },
+          {
+            "value": [79, 133],
+            "time": "20:58-08:00"
+          }
+        ],
+        [
+          {
+            "value": [84, 132],
+            "time": "07:24-08:00"
+          },
+          {
+            "value": [78, 124],
+            "time": "21:04-08:00"
+          }
+        ],
+        [
+          {
+            "value": [86, 136],
+            "time": "07:05-08:00"
+          },
+          {
+            "value": [82, 130],
+            "time": "21:42-08:00"
+          }
+        ],
+        [
+          {
+            "value": [92, 146],
+            "time": "06:51-08:00"
+          },
+          {
+            "value": [99, 135],
+            "time": "21:32-08:00"
+          }
+        ],
+        null,
+        null,
+        null,
+        [
+          {
+            "value": [100, 145],
+            "time": "07:14-08:00"
+          },
+          {
+            "value": [90, 139],
+            "time": "21:35-08:00"
+          }
+        ],
+        [
+          {
+            "value": [95, 150],
+            "time": "07:23-08:00"
+          },
+          {
+            "value": [83, 135],
+            "time": "21:25-08:00"
+          }
+        ],
+        null,
+        null,
+        [
+          {
+            "value": [85, 141],
+            "time": "07:04-07:00"
+          },
+          {
+            "value": [88, 136],
+            "time": "21:36-07:00"
+          }
+        ],
+        [
+          {
+            "value": [95, 141],
+            "time": "07:22-07:00"
+          }
+        ],
+        [
+          {
+            "value": [90, 139],
+            "time": "07:13-07:00"
+          },
+          {
+            "value": [85, 127],
+            "time": "21:32-07:00"
+          }
+        ],
+        [
+          {
+            "value": [89, 147],
+            "time": "06:58-07:00"
+          },
+          {
+            "value": [88, 139],
+            "time": "21:08-07:00"
+          }
+        ],
+        [
+          {
+            "value": [93, 151],
+            "time": "07:17-07:00"
+          },
+          {
+            "value": [96, 142],
+            "time": "21:28-07:00"
+          }
+        ],
+        [
+          {
+            "value": [90, 139],
+            "time": "07:11-07:00"
+          },
+          {
+            "value": [86, 141],
+            "time": "21:22-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [86, 130],
+            "time": "07:01-07:00"
+          },
+          {
+            "value": [90, 138],
+            "time": "21:21-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [91, 143],
+            "time": "07:25-07:00"
+          },
+          {
+            "value": [85, 128],
+            "time": "21:43-07:00"
+          }
+        ],
+        [
+          {
+            "value": [89, 132],
+            "time": "07:32-07:00"
+          }
+        ],
+        [
+          {
+            "value": [90, 147],
+            "time": "07:20-07:00"
+          },
+          {
+            "value": [96, 137],
+            "time": "21:33-07:00"
+          }
+        ],
+        [
+          {
+            "value": [97, 150],
+            "time": "06:57-07:00"
+          },
+          {
+            "value": [92, 151],
+            "time": "21:22-07:00"
+          }
+        ],
+        [
+          {
+            "value": [82, 137],
+            "time": "07:24-07:00"
+          },
+          {
+            "value": [81, 126],
+            "time": "21:01-07:00"
+          }
+        ],
+        [
+          {
+            "value": [83, 134],
+            "time": "07:02-07:00"
+          },
+          {
+            "value": [81, 129],
+            "time": "21:09-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [87, 142],
+            "time": "07:08-07:00"
+          },
+          {
+            "value": [85, 127],
+            "time": "21:26-07:00"
+          }
+        ],
+        [
+          {
+            "value": [86, 132],
+            "time": "06:59-07:00"
+          }
+        ],
+        [
+          {
+            "value": [84, 132],
+            "time": "07:06-07:00"
+          }
+        ],
+        [
+          {
+            "value": [95, 147],
+            "time": "07:14-07:00"
+          },
+          {
+            "value": [91, 140],
+            "time": "21:30-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [92, 143],
+            "time": "07:17-07:00"
+          },
+          {
+            "value": [86, 133],
+            "time": "20:53-07:00"
+          }
+        ],
+        [
+          {
+            "value": [86, 131],
+            "time": "07:15-07:00"
+          },
+          {
+            "value": [82, 129],
+            "time": "21:26-07:00"
+          }
+        ],
+        [
+          {
+            "value": [91, 139],
+            "time": "07:07-07:00"
+          },
+          {
+            "value": [91, 142],
+            "time": "21:44-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [84, 139],
+            "time": "07:21-07:00"
+          },
+          {
+            "value": [84, 128],
+            "time": "21:20-07:00"
+          }
+        ],
+        [
+          {
+            "value": [80, 136],
+            "time": "07:00-07:00"
+          },
+          {
+            "value": [85, 134],
+            "time": "21:55-07:00"
+          }
+        ],
+        [
+          {
+            "value": [91, 138],
+            "time": "06:48-07:00"
+          },
+          {
+            "value": [93, 128],
+            "time": "22:28-07:00"
+          }
+        ],
+        [
+          {
+            "value": [95, 142],
+            "time": "07:20-07:00"
+          },
+          {
+            "value": [88, 143],
+            "time": "21:53-07:00"
+          }
+        ],
+        [
+          {
+            "value": [94, 140],
+            "time": "07:19-07:00"
+          },
+          {
+            "value": [83, 138],
+            "time": "22:07-07:00"
+          }
+        ],
+        [
+          {
+            "value": [91, 146],
+            "time": "07:03-07:00"
+          },
+          {
+            "value": [91, 149],
+            "time": "21:25-07:00"
+          }
+        ],
+        [
+          {
+            "value": [97, 146],
+            "time": "07:25-07:00"
+          },
+          {
+            "value": [84, 133],
+            "time": "20:43-07:00"
+          }
+        ],
+        [
+          {
+            "value": [88, 136],
+            "time": "07:25-07:00"
+          },
+          {
+            "value": [87, 138],
+            "time": "21:37-07:00"
+          }
+        ],
+        [
+          {
+            "value": [92, 145],
+            "time": "07:20-07:00"
+          },
+          {
+            "value": [81, 138],
+            "time": "21:51-07:00"
+          }
+        ],
+        [
+          {
+            "value": [87, 140],
+            "time": "06:46-07:00"
+          }
+        ],
+        [
+          {
+            "value": [90, 135],
+            "time": "07:10-07:00"
+          },
+          {
+            "value": [89, 136],
+            "time": "21:50-07:00"
+          }
+        ],
+        [
+          {
+            "value": [84, 139],
+            "time": "07:04-07:00"
+          },
+          {
+            "value": [82, 129],
+            "time": "20:52-07:00"
+          }
+        ],
+        [
+          {
+            "value": [86, 134],
+            "time": "07:12-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [94, 142],
+            "time": "07:05-07:00"
+          }
+        ],
+        [
+          {
+            "value": [94, 141],
+            "time": "06:51-07:00"
+          },
+          {
+            "value": [90, 140],
+            "time": "21:57-07:00"
+          }
+        ],
+        [
+          {
+            "value": [91, 130],
+            "time": "07:26-07:00"
+          }
+        ],
+        [
+          {
+            "value": [90, 144],
+            "time": "07:23-07:00"
+          },
+          {
+            "value": [94, 131],
+            "time": "21:02-07:00"
+          }
+        ],
+        [
+          {
+            "value": [87, 131],
+            "time": "06:54-07:00"
+          },
+          {
+            "value": [85, 128],
+            "time": "22:26-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [90, 144],
+            "time": "07:05-07:00"
+          },
+          {
+            "value": [90, 138],
+            "time": "21:37-07:00"
+          }
+        ],
+        [
+          {
+            "value": [91, 138],
+            "time": "07:07-07:00"
+          },
+          {
+            "value": [88, 136],
+            "time": "21:20-07:00"
+          }
+        ],
+        [
+          {
+            "value": [99, 147],
+            "time": "07:20-07:00"
+          },
+          {
+            "value": [86, 141],
+            "time": "21:44-07:00"
+          }
+        ],
+        [
+          {
+            "value": [105, 163],
+            "time": "07:10-07:00"
+          },
+          {
+            "value": [96, 155],
+            "time": "21:15-07:00"
+          }
+        ],
+        [
+          {
+            "value": [94, 134],
+            "time": "07:10-07:00"
+          },
+          {
+            "value": [89, 144],
+            "time": "21:21-07:00"
+          }
+        ],
+        [
+          {
+            "value": [85, 152],
+            "time": "07:06-07:00"
+          },
+          {
+            "value": [92, 143],
+            "time": "21:38-07:00"
+          }
+        ],
+        [
+          {
+            "value": [81, 129],
+            "time": "07:36-07:00"
+          }
+        ],
+        [
+          {
+            "value": [96, 152],
+            "time": "07:28-07:00"
+          },
+          {
+            "value": [87, 144],
+            "time": "21:50-07:00"
+          }
+        ],
+        [
+          {
+            "value": [92, 144],
+            "time": "07:05-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [82, 130],
+            "time": "07:20-07:00"
+          },
+          {
+            "value": [84, 128],
+            "time": "21:35-07:00"
+          }
+        ],
+        [
+          {
+            "value": [96, 142],
+            "time": "07:20-07:00"
+          },
+          {
+            "value": [84, 144],
+            "time": "21:23-07:00"
+          }
+        ],
+        [
+          {
+            "value": [89, 136],
+            "time": "06:54-07:00"
+          },
+          {
+            "value": [86, 137],
+            "time": "21:47-07:00"
+          }
+        ],
+        [
+          {
+            "value": [90, 154],
+            "time": "06:52-07:00"
+          }
+        ],
+        [
+          {
+            "value": [91, 144],
+            "time": "07:06-07:00"
+          },
+          {
+            "value": [88, 139],
+            "time": "22:15-07:00"
+          }
+        ],
+        [
+          {
+            "value": [92, 146],
+            "time": "07:10-07:00"
+          },
+          {
+            "value": [90, 142],
+            "time": "21:21-07:00"
+          }
+        ],
+        [
+          {
+            "value": [81, 138],
+            "time": "07:16-07:00"
+          }
+        ],
+        [
+          {
+            "value": [84, 138],
+            "time": "06:56-07:00"
+          },
+          {
+            "value": [81, 138],
+            "time": "21:09-07:00"
+          }
+        ],
+        [
+          {
+            "value": [85, 146],
+            "time": "07:11-07:00"
+          },
+          {
+            "value": [87, 145],
+            "time": "21:29-07:00"
+          }
+        ],
+        [
+          {
+            "value": [87, 138],
+            "time": "07:12-07:00"
+          },
+          {
+            "value": [85, 134],
+            "time": "21:01-07:00"
+          }
+        ],
+        [
+          {
+            "value": [98, 139],
+            "time": "06:50-07:00"
+          },
+          {
+            "value": [82, 137],
+            "time": "20:36-07:00"
+          }
+        ],
+        [
+          {
+            "value": [82, 132],
+            "time": "07:01-07:00"
+          },
+          {
+            "value": [78, 127],
+            "time": "21:28-07:00"
+          }
+        ],
+        null,
+        null,
+        [
+          {
+            "value": [90, 130],
+            "time": "07:23-07:00"
+          },
+          {
+            "value": [79, 118],
+            "time": "21:28-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [95, 152],
+            "time": "06:48-07:00"
+          },
+          {
+            "value": [91, 143],
+            "time": "20:59-07:00"
+          }
+        ],
+        [
+          {
+            "value": [82, 142],
+            "time": "06:45-07:00"
+          },
+          {
+            "value": [82, 133],
+            "time": "21:20-07:00"
+          }
+        ],
+        [
+          {
+            "value": [83, 138],
+            "time": "06:56-07:00"
+          },
+          {
+            "value": [79, 133],
+            "time": "20:51-07:00"
+          }
+        ],
+        [
+          {
+            "value": [96, 149],
+            "time": "07:24-07:00"
+          }
+        ],
+        [
+          {
+            "value": [95, 146],
+            "time": "07:07-07:00"
+          }
+        ],
+        [
+          {
+            "value": [90, 136],
+            "time": "07:20-07:00"
+          },
+          {
+            "value": [87, 133],
+            "time": "20:48-07:00"
+          }
+        ],
+        [
+          {
+            "value": [88, 142],
+            "time": "06:53-07:00"
+          },
+          {
+            "value": [88, 137],
+            "time": "21:32-07:00"
+          }
+        ],
+        null,
+        null,
+        [
+          {
+            "value": [85, 137],
+            "time": "07:25-07:00"
+          },
+          {
+            "value": [83, 131],
+            "time": "21:46-07:00"
+          }
+        ],
+        [
+          {
+            "value": [86, 138],
+            "time": "07:05-07:00"
+          }
+        ],
+        [
+          {
+            "value": [87, 129],
+            "time": "07:17-07:00"
+          },
+          {
+            "value": [80, 125],
+            "time": "21:38-07:00"
+          }
+        ],
+        [
+          {
+            "value": [92, 139],
+            "time": "07:14-07:00"
+          },
+          {
+            "value": [81, 137],
+            "time": "22:03-07:00"
+          }
+        ],
+        [
+          {
+            "value": [86, 141],
+            "time": "06:56-07:00"
+          }
+        ],
+        [
+          {
+            "value": [83, 142],
+            "time": "07:05-07:00"
+          },
+          {
+            "value": [83, 127],
+            "time": "21:32-07:00"
+          }
+        ],
+        [
+          {
+            "value": [85, 134],
+            "time": "07:30-07:00"
+          },
+          {
+            "value": [83, 124],
+            "time": "21:57-07:00"
+          }
+        ],
+        [
+          {
+            "value": [93, 151],
+            "time": "07:07-07:00"
+          }
+        ],
+        null,
+        null,
+        [
+          {
+            "value": [91, 158],
+            "time": "07:10-07:00"
+          },
+          {
+            "value": [92, 142],
+            "time": "21:47-07:00"
+          }
+        ],
+        [
+          {
+            "value": [90, 148],
+            "time": "07:10-07:00"
+          },
+          {
+            "value": [94, 139],
+            "time": "21:13-07:00"
+          }
+        ],
+        [
+          {
+            "value": [91, 142],
+            "time": "07:00-07:00"
+          }
+        ],
+        [
+          {
+            "value": [90, 146],
+            "time": "07:17-07:00"
+          },
+          {
+            "value": [92, 146],
+            "time": "21:28-07:00"
+          }
+        ],
+        [
+          {
+            "value": [85, 140],
+            "time": "07:07-07:00"
+          },
+          {
+            "value": [86, 136],
+            "time": "21:15-07:00"
+          }
+        ],
+        [
+          {
+            "value": [89, 144],
+            "time": "07:08-07:00"
+          },
+          {
+            "value": [92, 136],
+            "time": "21:07-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [91, 150],
+            "time": "07:25-07:00"
+          },
+          {
+            "value": [91, 139],
+            "time": "21:08-07:00"
+          }
+        ],
+        [
+          {
+            "value": [91, 148],
+            "time": "06:59-07:00"
+          },
+          {
+            "value": [94, 146],
+            "time": "21:15-07:00"
+          }
+        ],
+        [
+          {
+            "value": [94, 145],
+            "time": "07:16-07:00"
+          },
+          {
+            "value": [94, 143],
+            "time": "20:49-07:00"
+          }
+        ],
+        [
+          {
+            "value": [85, 148],
+            "time": "07:28-07:00"
+          },
+          {
+            "value": [85, 138],
+            "time": "21:28-07:00"
+          }
+        ],
+        [
+          {
+            "value": [86, 141],
+            "time": "07:01-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [84, 127],
+            "time": "07:20-07:00"
+          }
+        ],
+        [
+          {
+            "value": [89, 135],
+            "time": "07:23-07:00"
+          }
+        ],
+        [
+          {
+            "value": [88, 141],
+            "time": "07:01-07:00"
+          },
+          {
+            "value": [86, 137],
+            "time": "21:40-07:00"
+          }
+        ],
+        [
+          {
+            "value": [100, 153],
+            "time": "07:23-07:00"
+          }
+        ],
+        [
+          {
+            "value": [87, 136],
+            "time": "06:52-07:00"
+          },
+          {
+            "value": [87, 126],
+            "time": "21:47-07:00"
+          }
+        ],
+        [
+          {
+            "value": [91, 146],
+            "time": "07:13-07:00"
+          },
+          {
+            "value": [87, 130],
+            "time": "21:17-07:00"
+          }
+        ],
+        [
+          {
+            "value": [92, 138],
+            "time": "07:16-07:00"
+          },
+          {
+            "value": [84, 140],
+            "time": "21:04-07:00"
+          }
+        ],
+        [
+          {
+            "value": [88, 134],
+            "time": "07:08-07:00"
+          },
+          {
+            "value": [89, 129],
+            "time": "21:53-07:00"
+          }
+        ],
+        [
+          {
+            "value": [89, 141],
+            "time": "07:15-07:00"
+          }
+        ],
+        [
+          {
+            "value": [85, 128],
+            "time": "07:26-07:00"
+          },
+          {
+            "value": [80, 126],
+            "time": "21:42-07:00"
+          }
+        ],
+        [
+          {
+            "value": [93, 147],
+            "time": "07:08-07:00"
+          },
+          {
+            "value": [86, 145],
+            "time": "22:18-07:00"
+          }
+        ],
+        [
+          {
+            "value": [86, 136],
+            "time": "07:24-07:00"
+          },
+          {
+            "value": [83, 128],
+            "time": "21:37-07:00"
+          }
+        ],
+        null,
+        null,
+        [
+          {
+            "value": [97, 135],
+            "time": "07:23-07:00"
+          },
+          {
+            "value": [87, 137],
+            "time": "22:02-07:00"
+          }
+        ],
+        [
+          {
+            "value": [88, 132],
+            "time": "07:07-07:00"
+          },
+          {
+            "value": [86, 127],
+            "time": "21:46-07:00"
+          }
+        ],
+        [
+          {
+            "value": [95, 145],
+            "time": "07:10-07:00"
+          },
+          {
+            "value": [96, 144],
+            "time": "21:17-07:00"
+          }
+        ],
+        [
+          {
+            "value": [89, 142],
+            "time": "07:25-07:00"
+          },
+          {
+            "value": [86, 134],
+            "time": "21:13-07:00"
+          }
+        ],
+        [
+          {
+            "value": [90, 138],
+            "time": "07:07-07:00"
+          },
+          {
+            "value": [84, 135],
+            "time": "21:41-07:00"
+          }
+        ],
+        [
+          {
+            "value": [89, 143],
+            "time": "07:15-07:00"
+          },
+          {
+            "value": [89, 141],
+            "time": "21:01-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [95, 141],
+            "time": "07:23-07:00"
+          }
+        ],
+        [
+          {
+            "value": [82, 130],
+            "time": "07:12-07:00"
+          },
+          {
+            "value": [77, 121],
+            "time": "21:12-07:00"
+          }
+        ],
+        [
+          {
+            "value": [89, 144],
+            "time": "06:58-07:00"
+          },
+          {
+            "value": [88, 133],
+            "time": "21:34-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [87, 140],
+            "time": "06:58-07:00"
+          },
+          {
+            "value": [90, 135],
+            "time": "21:43-07:00"
+          }
+        ],
+        [
+          {
+            "value": [94, 145],
+            "time": "07:06-07:00"
+          },
+          {
+            "value": [88, 138],
+            "time": "21:35-07:00"
+          }
+        ],
+        [
+          {
+            "value": [92, 145],
+            "time": "07:24-07:00"
+          },
+          {
+            "value": [85, 138],
+            "time": "21:27-07:00"
+          }
+        ],
+        [
+          {
+            "value": [86, 131],
+            "time": "06:53-07:00"
+          },
+          {
+            "value": [85, 129],
+            "time": "21:14-07:00"
+          }
+        ],
+        [
+          {
+            "value": [84, 137],
+            "time": "07:19-07:00"
+          },
+          {
+            "value": [77, 136],
+            "time": "20:53-07:00"
+          }
+        ],
+        [
+          {
+            "value": [94, 146],
+            "time": "07:02-07:00"
+          },
+          {
+            "value": [84, 138],
+            "time": "21:20-07:00"
+          }
+        ],
+        [
+          {
+            "value": [95, 149],
+            "time": "07:15-07:00"
+          },
+          {
+            "value": [91, 146],
+            "time": "22:21-07:00"
+          }
+        ],
+        [
+          {
+            "value": [89, 147],
+            "time": "07:11-07:00"
+          },
+          {
+            "value": [87, 136],
+            "time": "21:12-07:00"
+          }
+        ],
+        [
+          {
+            "value": [92, 135],
+            "time": "07:19-07:00"
+          }
+        ],
+        [
+          {
+            "value": [86, 129],
+            "time": "07:02-07:00"
+          },
+          {
+            "value": [81, 129],
+            "time": "21:32-07:00"
+          }
+        ],
+        [
+          {
+            "value": [93, 149],
+            "time": "07:17-07:00"
+          }
+        ],
+        [
+          {
+            "value": [89, 144],
+            "time": "07:10-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [88, 155],
+            "time": "07:12-07:00"
+          },
+          {
+            "value": [89, 139],
+            "time": "22:22-07:00"
+          }
+        ],
+        [
+          {
+            "value": [92, 137],
+            "time": "07:24-07:00"
+          },
+          {
+            "value": [88, 126],
+            "time": "21:46-07:00"
+          }
+        ],
+        [
+          {
+            "value": [81, 128],
+            "time": "07:29-07:00"
+          },
+          {
+            "value": [79, 120],
+            "time": "21:28-07:00"
+          }
+        ],
+        [
+          {
+            "value": [82, 122],
+            "time": "06:53-07:00"
+          }
+        ],
+        [
+          {
+            "value": [88, 130],
+            "time": "07:06-07:00"
+          },
+          {
+            "value": [84, 125],
+            "time": "20:38-07:00"
+          }
+        ],
+        [
+          {
+            "value": [86, 132],
+            "time": "07:17-07:00"
+          }
+        ],
+        [
+          {
+            "value": [96, 135],
+            "time": "07:07-07:00"
+          },
+          {
+            "value": [85, 129],
+            "time": "21:27-07:00"
+          }
+        ],
+        [
+          {
+            "value": [84, 131],
+            "time": "07:08-07:00"
+          },
+          {
+            "value": [82, 135],
+            "time": "21:13-07:00"
+          }
+        ],
+        [
+          {
+            "value": [85, 140],
+            "time": "06:58-07:00"
+          }
+        ],
+        [
+          {
+            "value": [89, 139],
+            "time": "07:09-07:00"
+          },
+          {
+            "value": [85, 129],
+            "time": "21:20-07:00"
+          }
+        ],
+        [
+          {
+            "value": [83, 123],
+            "time": "07:10-07:00"
+          }
+        ],
+        [
+          {
+            "value": [88, 139],
+            "time": "06:47-07:00"
+          },
+          {
+            "value": [88, 142],
+            "time": "22:06-07:00"
+          }
+        ],
+        [
+          {
+            "value": [86, 130],
+            "time": "06:57-07:00"
+          },
+          {
+            "value": [74, 125],
+            "time": "21:41-07:00"
+          }
+        ],
+        [
+          {
+            "value": [94, 146],
+            "time": "07:32-07:00"
+          },
+          {
+            "value": [94, 141],
+            "time": "21:31-07:00"
+          }
+        ],
+        [
+          {
+            "value": [97, 153],
+            "time": "07:10-07:00"
+          },
+          {
+            "value": [90, 146],
+            "time": "21:38-07:00"
+          }
+        ],
+        [
+          {
+            "value": [89, 129],
+            "time": "07:12-07:00"
+          }
+        ],
+        [
+          {
+            "value": [83, 119],
+            "time": "07:20-07:00"
+          },
+          {
+            "value": [74, 111],
+            "time": "21:46-07:00"
+          }
+        ],
+        [
+          {
+            "value": [90, 136],
+            "time": "07:11-07:00"
+          },
+          {
+            "value": [82, 132],
+            "time": "21:45-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [91, 141],
+            "time": "07:12-07:00"
+          },
+          {
+            "value": [90, 133],
+            "time": "21:32-07:00"
+          }
+        ],
+        [
+          {
+            "value": [90, 130],
+            "time": "06:52-07:00"
+          },
+          {
+            "value": [80, 133],
+            "time": "21:00-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [85, 141],
+            "time": "07:23-07:00"
+          },
+          {
+            "value": [82, 132],
+            "time": "21:52-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [93, 144],
+            "time": "06:58-07:00"
+          },
+          {
+            "value": [86, 139],
+            "time": "20:54-07:00"
+          }
+        ],
+        [
+          {
+            "value": [95, 136],
+            "time": "06:45-07:00"
+          }
+        ],
+        null,
+        null,
+        [
+          {
+            "value": [89, 136],
+            "time": "07:01-07:00"
+          },
+          {
+            "value": [83, 129],
+            "time": "21:38-07:00"
+          }
+        ],
+        [
+          {
+            "value": [89, 140],
+            "time": "07:04-07:00"
+          },
+          {
+            "value": [84, 135],
+            "time": "21:12-07:00"
+          }
+        ],
+        [
+          {
+            "value": [92, 135],
+            "time": "07:01-07:00"
+          },
+          {
+            "value": [83, 133],
+            "time": "20:46-07:00"
+          }
+        ],
+        [
+          {
+            "value": [79, 132],
+            "time": "07:31-07:00"
+          },
+          {
+            "value": [83, 126],
+            "time": "21:52-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [89, 134],
+            "time": "07:02-07:00"
+          },
+          {
+            "value": [83, 131],
+            "time": "20:54-07:00"
+          }
+        ],
+        [
+          {
+            "value": [90, 138],
+            "time": "06:51-07:00"
+          }
+        ],
+        [
+          {
+            "value": [88, 134],
+            "time": "07:10-07:00"
+          },
+          {
+            "value": [80, 130],
+            "time": "20:58-07:00"
+          }
+        ],
+        [
+          {
+            "value": [80, 140],
+            "time": "07:23-07:00"
+          },
+          {
+            "value": [85, 133],
+            "time": "21:36-07:00"
+          }
+        ],
+        [
+          {
+            "value": [81, 131],
+            "time": "07:05-07:00"
+          },
+          {
+            "value": [85, 124],
+            "time": "21:48-07:00"
+          }
+        ],
+        [
+          {
+            "value": [90, 133],
+            "time": "07:12-07:00"
+          },
+          {
+            "value": [81, 120],
+            "time": "20:58-07:00"
+          }
+        ],
+        [
+          {
+            "value": [95, 152],
+            "time": "07:12-07:00"
+          },
+          {
+            "value": [91, 144],
+            "time": "20:47-07:00"
+          }
+        ],
+        [
+          {
+            "value": [85, 138],
+            "time": "06:48-07:00"
+          },
+          {
+            "value": [84, 127],
+            "time": "21:32-07:00"
+          }
+        ],
+        [
+          {
+            "value": [85, 129],
+            "time": "07:34-07:00"
+          }
+        ],
+        [
+          {
+            "value": [84, 136],
+            "time": "06:59-07:00"
+          },
+          {
+            "value": [83, 126],
+            "time": "21:55-07:00"
+          }
+        ],
+        [
+          {
+            "value": [80, 134],
+            "time": "07:09-07:00"
+          },
+          {
+            "value": [78, 128],
+            "time": "21:31-07:00"
+          }
+        ],
+        [
+          {
+            "value": [91, 137],
+            "time": "06:40-07:00"
+          },
+          {
+            "value": [86, 133],
+            "time": "21:31-07:00"
+          }
+        ],
+        [
+          {
+            "value": [83, 122],
+            "time": "07:11-07:00"
+          }
+        ],
+        [
+          {
+            "value": [92, 140],
+            "time": "06:50-07:00"
+          },
+          {
+            "value": [89, 137],
+            "time": "21:52-07:00"
+          }
+        ],
+        [
+          {
+            "value": [81, 140],
+            "time": "07:11-07:00"
+          },
+          {
+            "value": [83, 133],
+            "time": "21:42-07:00"
+          }
+        ],
+        [
+          {
+            "value": [75, 127],
+            "time": "07:34-07:00"
+          },
+          {
+            "value": [77, 121],
+            "time": "21:53-07:00"
+          }
+        ],
+        [
+          {
+            "value": [88, 138],
+            "time": "07:21-07:00"
+          },
+          {
+            "value": [89, 134],
+            "time": "21:47-07:00"
+          }
+        ],
+        [
+          {
+            "value": [92, 149],
+            "time": "07:27-07:00"
+          },
+          {
+            "value": [86, 139],
+            "time": "21:51-07:00"
+          }
+        ],
+        [
+          {
+            "value": [94, 139],
+            "time": "07:16-07:00"
+          }
+        ],
+        [
+          {
+            "value": [95, 139],
+            "time": "07:15-07:00"
+          },
+          {
+            "value": [85, 129],
+            "time": "21:33-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [86, 140],
+            "time": "07:25-07:00"
+          },
+          {
+            "value": [85, 135],
+            "time": "21:16-07:00"
+          }
+        ],
+        [
+          {
+            "value": [85, 138],
+            "time": "07:17-07:00"
+          },
+          {
+            "value": [81, 129],
+            "time": "21:09-07:00"
+          }
+        ],
+        null,
+        null,
+        [
+          {
+            "value": [78, 126],
+            "time": "06:54-07:00"
+          }
+        ],
+        [
+          {
+            "value": [78, 130],
+            "time": "07:02-07:00"
+          },
+          {
+            "value": [76, 119],
+            "time": "21:44-07:00"
+          }
+        ],
+        [
+          {
+            "value": [88, 134],
+            "time": "07:02-07:00"
+          },
+          {
+            "value": [84, 128],
+            "time": "21:27-07:00"
+          }
+        ],
+        [
+          {
+            "value": [86, 149],
+            "time": "06:52-07:00"
+          },
+          {
+            "value": [84, 122],
+            "time": "21:01-07:00"
+          }
+        ],
+        [
+          {
+            "value": [84, 134],
+            "time": "06:56-07:00"
+          },
+          {
+            "value": [87, 126],
+            "time": "22:10-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [89, 145],
+            "time": "07:15-07:00"
+          }
+        ],
+        [
+          {
+            "value": [86, 139],
+            "time": "07:03-07:00"
+          },
+          {
+            "value": [82, 117],
+            "time": "21:41-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [84, 137],
+            "time": "07:15-07:00"
+          },
+          {
+            "value": [84, 121],
+            "time": "21:51-07:00"
+          }
+        ],
+        [
+          {
+            "value": [86, 131],
+            "time": "07:24-07:00"
+          },
+          {
+            "value": [82, 130],
+            "time": "22:07-07:00"
+          }
+        ],
+        [
+          {
+            "value": [84, 131],
+            "time": "07:29-07:00"
+          },
+          {
+            "value": [78, 120],
+            "time": "21:09-07:00"
+          }
+        ],
+        [
+          {
+            "value": [86, 127],
+            "time": "07:11-07:00"
+          },
+          {
+            "value": [86, 126],
+            "time": "21:43-07:00"
+          }
+        ],
+        [
+          {
+            "value": [83, 126],
+            "time": "07:16-07:00"
+          },
+          {
+            "value": [83, 117],
+            "time": "21:29-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [90, 152],
+            "time": "07:11-07:00"
+          }
+        ],
+        [
+          {
+            "value": [84, 130],
+            "time": "07:18-07:00"
+          },
+          {
+            "value": [76, 118],
+            "time": "21:09-07:00"
+          }
+        ],
+        [
+          {
+            "value": [84, 132],
+            "time": "07:05-07:00"
+          },
+          {
+            "value": [82, 120],
+            "time": "21:35-07:00"
+          }
+        ],
+        [
+          {
+            "value": [86, 139],
+            "time": "07:20-07:00"
+          },
+          {
+            "value": [84, 137],
+            "time": "21:25-07:00"
+          }
+        ],
+        [
+          {
+            "value": [88, 133],
+            "time": "06:49-07:00"
+          },
+          {
+            "value": [88, 129],
+            "time": "21:23-07:00"
+          }
+        ],
+        [
+          {
+            "value": [80, 130],
+            "time": "07:11-07:00"
+          },
+          {
+            "value": [74, 119],
+            "time": "22:03-07:00"
+          }
+        ],
+        [
+          {
+            "value": [94, 142],
+            "time": "07:12-07:00"
+          }
+        ],
+        [
+          {
+            "value": [89, 137],
+            "time": "07:20-07:00"
+          },
+          {
+            "value": [89, 139],
+            "time": "21:32-07:00"
+          }
+        ],
+        [
+          {
+            "value": [82, 137],
+            "time": "06:58-07:00"
+          },
+          {
+            "value": [79, 129],
+            "time": "22:34-07:00"
+          }
+        ],
+        [
+          {
+            "value": [90, 133],
+            "time": "06:54-07:00"
+          },
+          {
+            "value": [89, 127],
+            "time": "20:28-07:00"
+          }
+        ],
+        [
+          {
+            "value": [93, 140],
+            "time": "07:37-07:00"
+          },
+          {
+            "value": [78, 133],
+            "time": "21:25-07:00"
+          }
+        ],
+        [
+          {
+            "value": [82, 130],
+            "time": "07:15-07:00"
+          }
+        ],
+        [
+          {
+            "value": [81, 129],
+            "time": "07:10-07:00"
+          },
+          {
+            "value": [80, 130],
+            "time": "21:19-07:00"
+          }
+        ],
+        [
+          {
+            "value": [88, 141],
+            "time": "07:27-07:00"
+          },
+          {
+            "value": [92, 138],
+            "time": "21:54-07:00"
+          }
+        ],
+        [
+          {
+            "value": [92, 141],
+            "time": "07:17-07:00"
+          },
+          {
+            "value": [91, 139],
+            "time": "21:30-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [92, 127],
+            "time": "07:08-07:00"
+          },
+          {
+            "value": [77, 126],
+            "time": "20:56-07:00"
+          }
+        ],
+        [
+          {
+            "value": [78, 132],
+            "time": "07:17-07:00"
+          }
+        ],
+        [
+          {
+            "value": [93, 146],
+            "time": "07:10-07:00"
+          },
+          {
+            "value": [95, 143],
+            "time": "22:14-07:00"
+          }
+        ],
+        [
+          {
+            "value": [82, 133],
+            "time": "07:22-07:00"
+          },
+          {
+            "value": [80, 127],
+            "time": "22:12-07:00"
+          }
+        ],
+        [
+          {
+            "value": [81, 140],
+            "time": "07:23-07:00"
+          },
+          {
+            "value": [83, 131],
+            "time": "21:46-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [86, 127],
+            "time": "07:09-07:00"
+          }
+        ],
+        [
+          {
+            "value": [86, 131],
+            "time": "07:13-08:00"
+          },
+          {
+            "value": [80, 125],
+            "time": "21:28-08:00"
+          }
+        ],
+        [
+          {
+            "value": [85, 131],
+            "time": "07:02-08:00"
+          },
+          {
+            "value": [84, 127],
+            "time": "20:54-08:00"
+          }
+        ],
+        [
+          {
+            "value": [85, 135],
+            "time": "07:20-08:00"
+          },
+          {
+            "value": [80, 130],
+            "time": "21:40-08:00"
+          }
+        ],
+        [
+          {
+            "value": [91, 138],
+            "time": "07:21-08:00"
+          },
+          {
+            "value": [88, 131],
+            "time": "21:05-08:00"
+          }
+        ],
+        [
+          {
+            "value": [90, 138],
+            "time": "07:03-08:00"
+          }
+        ],
+        [
+          {
+            "value": [87, 133],
+            "time": "07:36-08:00"
+          },
+          {
+            "value": [87, 130],
+            "time": "21:38-08:00"
+          }
+        ],
+        [
+          {
+            "value": [83, 145],
+            "time": "07:00-08:00"
+          },
+          {
+            "value": [87, 123],
+            "time": "21:58-08:00"
+          }
+        ],
+        [
+          {
+            "value": [93, 137],
+            "time": "07:29-08:00"
+          }
+        ],
+        [
+          {
+            "value": [86, 137],
+            "time": "06:54-08:00"
+          },
+          {
+            "value": [86, 125],
+            "time": "21:35-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [79, 132],
+            "time": "07:09-08:00"
+          }
+        ],
+        [
+          {
+            "value": [89, 140],
+            "time": "07:01-08:00"
+          }
+        ],
+        [
+          {
+            "value": [84, 136],
+            "time": "07:28-08:00"
+          },
+          {
+            "value": [74, 123],
+            "time": "20:39-08:00"
+          }
+        ],
+        [
+          {
+            "value": [84, 124],
+            "time": "07:04-08:00"
+          }
+        ],
+        [
+          {
+            "value": [78, 128],
+            "time": "07:03-08:00"
+          },
+          {
+            "value": [77, 123],
+            "time": "21:49-08:00"
+          }
+        ],
+        [
+          {
+            "value": [84, 133],
+            "time": "06:45-08:00"
+          },
+          {
+            "value": [91, 123],
+            "time": "22:18-08:00"
+          }
+        ],
+        [
+          {
+            "value": [78, 118],
+            "time": "07:04-08:00"
+          }
+        ],
+        [
+          {
+            "value": [95, 151],
+            "time": "06:51-08:00"
+          },
+          {
+            "value": [88, 136],
+            "time": "21:23-08:00"
+          }
+        ],
+        [
+          {
+            "value": [88, 138],
+            "time": "06:55-08:00"
+          },
+          {
+            "value": [90, 134],
+            "time": "21:27-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [83, 132],
+            "time": "06:46-08:00"
+          }
+        ],
+        [
+          {
+            "value": [93, 152],
+            "time": "07:07-08:00"
+          },
+          {
+            "value": [83, 133],
+            "time": "21:45-08:00"
+          }
+        ],
+        [
+          {
+            "value": [82, 121],
+            "time": "07:14-08:00"
+          },
+          {
+            "value": [83, 127],
+            "time": "21:29-08:00"
+          }
+        ],
+        [
+          {
+            "value": [79, 132],
+            "time": "07:11-08:00"
+          },
+          {
+            "value": [77, 118],
+            "time": "21:13-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [90, 132],
+            "time": "07:06-08:00"
+          },
+          {
+            "value": [85, 135],
+            "time": "21:39-08:00"
+          }
+        ],
+        [
+          {
+            "value": [79, 129],
+            "time": "07:30-08:00"
+          }
+        ],
+        [
+          {
+            "value": [89, 132],
+            "time": "07:03-08:00"
+          },
+          {
+            "value": [85, 132],
+            "time": "22:08-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [78, 131],
+            "time": "07:15-08:00"
+          },
+          {
+            "value": [78, 125],
+            "time": "21:49-08:00"
+          }
+        ],
+        [
+          {
+            "value": [80, 124],
+            "time": "07:11-08:00"
+          },
+          {
+            "value": [70, 116],
+            "time": "21:10-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [89, 131],
+            "time": "07:08-08:00"
+          },
+          {
+            "value": [82, 127],
+            "time": "22:12-08:00"
+          }
+        ],
+        [
+          {
+            "value": [85, 145],
+            "time": "07:04-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [91, 145],
+            "time": "07:26-08:00"
+          },
+          {
+            "value": [88, 149],
+            "time": "21:45-08:00"
+          }
+        ],
+        [
+          {
+            "value": [83, 128],
+            "time": "07:26-08:00"
+          },
+          {
+            "value": [88, 130],
+            "time": "21:42-08:00"
+          }
+        ],
+        [
+          {
+            "value": [86, 136],
+            "time": "07:20-08:00"
+          },
+          {
+            "value": [84, 131],
+            "time": "21:55-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [85, 135],
+            "time": "07:12-08:00"
+          },
+          {
+            "value": [79, 133],
+            "time": "21:59-08:00"
+          }
+        ],
+        [
+          {
+            "value": [77, 128],
+            "time": "07:11-08:00"
+          },
+          {
+            "value": [75, 124],
+            "time": "22:08-08:00"
+          }
+        ],
+        [
+          {
+            "value": [83, 130],
+            "time": "07:25-08:00"
+          },
+          {
+            "value": [81, 122],
+            "time": "21:24-08:00"
+          }
+        ],
+        [
+          {
+            "value": [80, 119],
+            "time": "07:07-08:00"
+          }
+        ],
+        [
+          {
+            "value": [77, 130],
+            "time": "06:49-08:00"
+          }
+        ],
+        [
+          {
+            "value": [83, 131],
+            "time": "07:24-08:00"
+          },
+          {
+            "value": [83, 131],
+            "time": "21:21-08:00"
+          }
+        ],
+        [
+          {
+            "value": [87, 132],
+            "time": "07:14-08:00"
+          }
+        ],
+        [
+          {
+            "value": [80, 144],
+            "time": "07:37-08:00"
+          },
+          {
+            "value": [84, 126],
+            "time": "21:12-08:00"
+          }
+        ],
+        [
+          {
+            "value": [86, 137],
+            "time": "07:05-08:00"
+          },
+          {
+            "value": [81, 134],
+            "time": "21:01-08:00"
+          }
+        ],
+        [
+          {
+            "value": [83, 135],
+            "time": "07:25-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [76, 126],
+            "time": "07:18-08:00"
+          },
+          {
+            "value": [83, 134],
+            "time": "21:25-08:00"
+          }
+        ],
+        [
+          {
+            "value": [88, 133],
+            "time": "07:23-08:00"
+          },
+          {
+            "value": [81, 123],
+            "time": "21:30-08:00"
+          }
+        ],
+        [
+          {
+            "value": [85, 142],
+            "time": "07:03-08:00"
+          },
+          {
+            "value": [79, 123],
+            "time": "21:20-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [74, 119],
+            "time": "07:04-08:00"
+          },
+          {
+            "value": [73, 124],
+            "time": "21:43-08:00"
+          }
+        ],
+        [
+          {
+            "value": [78, 127],
+            "time": "07:12-08:00"
+          },
+          {
+            "value": [75, 119],
+            "time": "22:12-08:00"
+          }
+        ],
+        [
+          {
+            "value": [95, 147],
+            "time": "07:27-08:00"
+          },
+          {
+            "value": [83, 133],
+            "time": "21:31-08:00"
+          }
+        ],
+        [
+          {
+            "value": [83, 130],
+            "time": "06:58-08:00"
+          },
+          {
+            "value": [83, 131],
+            "time": "21:53-08:00"
+          }
+        ],
+        [
+          {
+            "value": [80, 126],
+            "time": "06:57-08:00"
+          },
+          {
+            "value": [77, 127],
+            "time": "21:20-08:00"
+          }
+        ],
+        [
+          {
+            "value": [83, 129],
+            "time": "07:10-08:00"
+          },
+          {
+            "value": [82, 124],
+            "time": "21:36-08:00"
+          }
+        ],
+        [
+          {
+            "value": [89, 146],
+            "time": "07:22-08:00"
+          },
+          {
+            "value": [92, 139],
+            "time": "21:31-08:00"
+          }
+        ],
+        [
+          {
+            "value": [84, 137],
+            "time": "06:55-08:00"
+          },
+          {
+            "value": [90, 129],
+            "time": "21:56-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [93, 141],
+            "time": "07:17-08:00"
+          }
+        ],
+        null,
+        null,
+        [
+          {
+            "value": [87, 137],
+            "time": "07:00-08:00"
+          },
+          {
+            "value": [90, 138],
+            "time": "21:09-08:00"
+          }
+        ],
+        [
+          {
+            "value": [79, 125],
+            "time": "06:52-08:00"
+          },
+          {
+            "value": [80, 119],
+            "time": "21:45-08:00"
+          }
+        ],
+        [
+          {
+            "value": [82, 125],
+            "time": "07:10-08:00"
+          },
+          {
+            "value": [75, 114],
+            "time": "22:21-08:00"
+          }
+        ],
+        [
+          {
+            "value": [79, 133],
+            "time": "07:43-08:00"
+          }
+        ],
+        [
+          {
+            "value": [83, 125],
+            "time": "07:02-08:00"
+          }
+        ],
+        [
+          {
+            "value": [80, 121],
+            "time": "06:59-08:00"
+          },
+          {
+            "value": [75, 113],
+            "time": "21:33-08:00"
+          }
+        ],
+        [
+          {
+            "value": [79, 122],
+            "time": "06:55-08:00"
+          },
+          {
+            "value": [74, 112],
+            "time": "21:26-08:00"
+          }
+        ],
+        [
+          {
+            "value": [89, 137],
+            "time": "06:48-08:00"
+          },
+          {
+            "value": [80, 129],
+            "time": "21:04-08:00"
+          }
+        ],
+        [
+          {
+            "value": [84, 135],
+            "time": "07:15-08:00"
+          },
+          {
+            "value": [82, 134],
+            "time": "21:26-08:00"
+          }
+        ],
+        [
+          {
+            "value": [81, 127],
+            "time": "07:23-08:00"
+          },
+          {
+            "value": [78, 129],
+            "time": "21:38-08:00"
+          }
+        ],
+        [
+          {
+            "value": [85, 127],
+            "time": "06:57-08:00"
+          }
+        ],
+        [
+          {
+            "value": [85, 133],
+            "time": "07:19-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [88, 148],
+            "time": "07:33-08:00"
+          },
+          {
+            "value": [90, 132],
+            "time": "20:44-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [75, 124],
+            "time": "07:03-08:00"
+          },
+          {
+            "value": [70, 116],
+            "time": "21:43-08:00"
+          }
+        ],
+        [
+          {
+            "value": [84, 143],
+            "time": "07:01-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": [86, 126],
+            "time": "06:59-08:00"
+          },
+          {
+            "value": [85, 134],
+            "time": "21:15-08:00"
+          }
+        ],
+        [
+          {
+            "value": [85, 133],
+            "time": "07:23-08:00"
+          },
+          {
+            "value": [83, 130],
+            "time": "21:54-08:00"
+          }
+        ],
+        [
+          {
+            "value": [88, 125],
+            "time": "07:05-08:00"
+          }
+        ],
+        [
+          {
+            "value": [84, 134],
+            "time": "06:59-08:00"
+          },
+          {
+            "value": [80, 127],
+            "time": "21:27-08:00"
+          }
+        ],
+        [
+          {
+            "value": [84, 129],
+            "time": "07:30-08:00"
+          },
+          {
+            "value": [82, 124],
+            "time": "21:53-08:00"
+          }
+        ],
+        [
+          {
+            "value": [84, 123],
+            "time": "07:06-08:00"
+          },
+          {
+            "value": [76, 127],
+            "time": "21:25-08:00"
+          }
+        ],
+        [
+          {
+            "value": [87, 134],
+            "time": "06:57-08:00"
+          },
+          {
+            "value": [82, 138],
+            "time": "20:53-08:00"
+          }
+        ],
+        [
+          {
+            "value": [83, 126],
+            "time": "07:26-08:00"
+          },
+          {
+            "value": [82, 125],
+            "time": "21:05-08:00"
+          }
+        ],
+        [
+          {
+            "value": [87, 132],
+            "time": "06:44-08:00"
+          },
+          {
+            "value": [78, 126],
+            "time": "21:53-08:00"
+          }
+        ]
+      ]
+    },
+    {
+      "code": "http://loinc.org|8867-4",
+      "shape": "quantity",
+      "unit": "/min",
+      "scale": 0,
+      "values": [
+        [
+          {
+            "value": 72,
+            "time": "07:03-08:00"
+          }
+        ],
+        [
+          {
+            "value": 75,
+            "time": "06:58-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 76,
+            "time": "07:34-08:00"
+          }
+        ],
+        [
+          {
+            "value": 76,
+            "time": "07:34-08:00"
+          }
+        ],
+        [
+          {
+            "value": 76,
+            "time": "06:55-08:00"
+          }
+        ],
+        [
+          {
+            "value": 75,
+            "time": "07:32-08:00"
+          }
+        ],
+        [
+          {
+            "value": 73,
+            "time": "07:01-08:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "07:02-08:00"
+          }
+        ],
+        [
+          {
+            "value": 79,
+            "time": "07:15-08:00"
+          }
+        ],
+        [
+          {
+            "value": 74,
+            "time": "07:06-08:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "07:22-08:00"
+          }
+        ],
+        [
+          {
+            "value": 77,
+            "time": "07:29-08:00"
+          }
+        ],
+        [
+          {
+            "value": 73,
+            "time": "07:01-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 78,
+            "time": "06:50-08:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "07:13-08:00"
+          }
+        ],
+        [
+          {
+            "value": 74,
+            "time": "06:57-08:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "07:12-08:00"
+          }
+        ],
+        [
+          {
+            "value": 73,
+            "time": "06:58-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 79,
+            "time": "07:03-08:00"
+          }
+        ],
+        [
+          {
+            "value": 81,
+            "time": "07:14-08:00"
+          }
+        ],
+        [
+          {
+            "value": 74,
+            "time": "07:24-08:00"
+          }
+        ],
+        [
+          {
+            "value": 74,
+            "time": "07:37-08:00"
+          }
+        ],
+        [
+          {
+            "value": 73,
+            "time": "07:24-08:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "07:05-08:00"
+          }
+        ],
+        [
+          {
+            "value": 77,
+            "time": "06:51-08:00"
+          }
+        ],
+        null,
+        null,
+        null,
+        [
+          {
+            "value": 77,
+            "time": "07:14-08:00"
+          }
+        ],
+        [
+          {
+            "value": 73,
+            "time": "07:23-08:00"
+          }
+        ],
+        null,
+        null,
+        [
+          {
+            "value": 72,
+            "time": "07:04-07:00"
+          }
+        ],
+        [
+          {
+            "value": 78,
+            "time": "07:22-07:00"
+          }
+        ],
+        [
+          {
+            "value": 75,
+            "time": "07:13-07:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "06:58-07:00"
+          }
+        ],
+        [
+          {
+            "value": 75,
+            "time": "07:17-07:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "07:11-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 75,
+            "time": "07:01-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 78,
+            "time": "07:25-07:00"
+          }
+        ],
+        [
+          {
+            "value": 76,
+            "time": "07:32-07:00"
+          }
+        ],
+        [
+          {
+            "value": 77,
+            "time": "07:20-07:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "06:57-07:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "07:24-07:00"
+          }
+        ],
+        [
+          {
+            "value": 78,
+            "time": "07:02-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 74,
+            "time": "07:08-07:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "06:59-07:00"
+          }
+        ],
+        [
+          {
+            "value": 80,
+            "time": "07:06-07:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "07:14-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 76,
+            "time": "07:17-07:00"
+          }
+        ],
+        [
+          {
+            "value": 80,
+            "time": "07:15-07:00"
+          }
+        ],
+        [
+          {
+            "value": 76,
+            "time": "07:07-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 71,
+            "time": "07:21-07:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "07:00-07:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "06:48-07:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "07:20-07:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "07:19-07:00"
+          }
+        ],
+        [
+          {
+            "value": 66,
+            "time": "07:03-07:00"
+          }
+        ],
+        [
+          {
+            "value": 77,
+            "time": "07:25-07:00"
+          }
+        ],
+        [
+          {
+            "value": 68,
+            "time": "07:25-07:00"
+          }
+        ],
+        [
+          {
+            "value": 78,
+            "time": "07:20-07:00"
+          }
+        ],
+        [
+          {
+            "value": 69,
+            "time": "06:46-07:00"
+          }
+        ],
+        [
+          {
+            "value": 68,
+            "time": "07:10-07:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "07:04-07:00"
+          }
+        ],
+        [
+          {
+            "value": 75,
+            "time": "07:12-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 74,
+            "time": "07:05-07:00"
+          }
+        ],
+        [
+          {
+            "value": 77,
+            "time": "06:51-07:00"
+          }
+        ],
+        [
+          {
+            "value": 74,
+            "time": "07:26-07:00"
+          }
+        ],
+        [
+          {
+            "value": 74,
+            "time": "07:23-07:00"
+          }
+        ],
+        [
+          {
+            "value": 76,
+            "time": "06:54-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 74,
+            "time": "07:05-07:00"
+          }
+        ],
+        [
+          {
+            "value": 68,
+            "time": "07:07-07:00"
+          }
+        ],
+        [
+          {
+            "value": 66,
+            "time": "07:20-07:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "07:10-07:00"
+          }
+        ],
+        [
+          {
+            "value": 77,
+            "time": "07:10-07:00"
+          }
+        ],
+        [
+          {
+            "value": 73,
+            "time": "07:06-07:00"
+          }
+        ],
+        [
+          {
+            "value": 74,
+            "time": "07:36-07:00"
+          }
+        ],
+        [
+          {
+            "value": 74,
+            "time": "07:28-07:00"
+          }
+        ],
+        [
+          {
+            "value": 69,
+            "time": "07:05-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 69,
+            "time": "07:20-07:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "07:20-07:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "06:54-07:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "06:52-07:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "07:06-07:00"
+          }
+        ],
+        [
+          {
+            "value": 74,
+            "time": "07:10-07:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "07:16-07:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "06:56-07:00"
+          }
+        ],
+        [
+          {
+            "value": 74,
+            "time": "07:11-07:00"
+          }
+        ],
+        [
+          {
+            "value": 79,
+            "time": "07:12-07:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "06:50-07:00"
+          }
+        ],
+        [
+          {
+            "value": 80,
+            "time": "07:01-07:00"
+          }
+        ],
+        null,
+        null,
+        [
+          {
+            "value": 80,
+            "time": "07:23-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 73,
+            "time": "06:48-07:00"
+          }
+        ],
+        [
+          {
+            "value": 74,
+            "time": "06:45-07:00"
+          }
+        ],
+        [
+          {
+            "value": 77,
+            "time": "06:56-07:00"
+          }
+        ],
+        [
+          {
+            "value": 78,
+            "time": "07:24-07:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "07:07-07:00"
+          }
+        ],
+        [
+          {
+            "value": 75,
+            "time": "07:20-07:00"
+          }
+        ],
+        [
+          {
+            "value": 73,
+            "time": "06:53-07:00"
+          }
+        ],
+        null,
+        null,
+        [
+          {
+            "value": 72,
+            "time": "07:25-07:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "07:05-07:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "07:17-07:00"
+          }
+        ],
+        [
+          {
+            "value": 68,
+            "time": "07:14-07:00"
+          }
+        ],
+        [
+          {
+            "value": 73,
+            "time": "06:56-07:00"
+          }
+        ],
+        [
+          {
+            "value": 68,
+            "time": "07:05-07:00"
+          }
+        ],
+        [
+          {
+            "value": 75,
+            "time": "07:30-07:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "07:07-07:00"
+          }
+        ],
+        null,
+        null,
+        [
+          {
+            "value": 70,
+            "time": "07:10-07:00"
+          }
+        ],
+        [
+          {
+            "value": 78,
+            "time": "07:10-07:00"
+          }
+        ],
+        [
+          {
+            "value": 74,
+            "time": "07:00-07:00"
+          }
+        ],
+        [
+          {
+            "value": 76,
+            "time": "07:17-07:00"
+          }
+        ],
+        [
+          {
+            "value": 78,
+            "time": "07:07-07:00"
+          }
+        ],
+        [
+          {
+            "value": 73,
+            "time": "07:08-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 71,
+            "time": "07:25-07:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "06:59-07:00"
+          }
+        ],
+        [
+          {
+            "value": 73,
+            "time": "07:16-07:00"
+          }
+        ],
+        [
+          {
+            "value": 73,
+            "time": "07:28-07:00"
+          }
+        ],
+        [
+          {
+            "value": 75,
+            "time": "07:01-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 76,
+            "time": "07:20-07:00"
+          }
+        ],
+        [
+          {
+            "value": 75,
+            "time": "07:23-07:00"
+          }
+        ],
+        [
+          {
+            "value": 79,
+            "time": "07:01-07:00"
+          }
+        ],
+        [
+          {
+            "value": 75,
+            "time": "07:23-07:00"
+          }
+        ],
+        [
+          {
+            "value": 74,
+            "time": "06:52-07:00"
+          }
+        ],
+        [
+          {
+            "value": 74,
+            "time": "07:13-07:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "07:16-07:00"
+          }
+        ],
+        [
+          {
+            "value": 75,
+            "time": "07:08-07:00"
+          }
+        ],
+        [
+          {
+            "value": 69,
+            "time": "07:15-07:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "07:26-07:00"
+          }
+        ],
+        [
+          {
+            "value": 73,
+            "time": "07:08-07:00"
+          }
+        ],
+        [
+          {
+            "value": 79,
+            "time": "07:24-07:00"
+          }
+        ],
+        null,
+        null,
+        [
+          {
+            "value": 72,
+            "time": "07:23-07:00"
+          }
+        ],
+        [
+          {
+            "value": 63,
+            "time": "07:07-07:00"
+          }
+        ],
+        [
+          {
+            "value": 69,
+            "time": "07:10-07:00"
+          }
+        ],
+        [
+          {
+            "value": 73,
+            "time": "07:25-07:00"
+          }
+        ],
+        [
+          {
+            "value": 69,
+            "time": "07:07-07:00"
+          }
+        ],
+        [
+          {
+            "value": 73,
+            "time": "07:15-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 74,
+            "time": "07:23-07:00"
+          }
+        ],
+        [
+          {
+            "value": 73,
+            "time": "07:12-07:00"
+          }
+        ],
+        [
+          {
+            "value": 69,
+            "time": "06:58-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 73,
+            "time": "06:58-07:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "07:06-07:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "07:24-07:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "06:53-07:00"
+          }
+        ],
+        [
+          {
+            "value": 69,
+            "time": "07:19-07:00"
+          }
+        ],
+        [
+          {
+            "value": 68,
+            "time": "07:02-07:00"
+          }
+        ],
+        [
+          {
+            "value": 69,
+            "time": "07:15-07:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "07:11-07:00"
+          }
+        ],
+        [
+          {
+            "value": 67,
+            "time": "07:19-07:00"
+          }
+        ],
+        [
+          {
+            "value": 75,
+            "time": "07:02-07:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "07:17-07:00"
+          }
+        ],
+        [
+          {
+            "value": 73,
+            "time": "07:10-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 73,
+            "time": "07:12-07:00"
+          }
+        ],
+        [
+          {
+            "value": 67,
+            "time": "07:24-07:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "07:29-07:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "06:53-07:00"
+          }
+        ],
+        [
+          {
+            "value": 67,
+            "time": "07:06-07:00"
+          }
+        ],
+        [
+          {
+            "value": 74,
+            "time": "07:17-07:00"
+          }
+        ],
+        [
+          {
+            "value": 75,
+            "time": "07:07-07:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "07:08-07:00"
+          }
+        ],
+        [
+          {
+            "value": 66,
+            "time": "06:58-07:00"
+          }
+        ],
+        [
+          {
+            "value": 69,
+            "time": "07:09-07:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "07:10-07:00"
+          }
+        ],
+        [
+          {
+            "value": 73,
+            "time": "06:47-07:00"
+          }
+        ],
+        [
+          {
+            "value": 74,
+            "time": "06:57-07:00"
+          }
+        ],
+        [
+          {
+            "value": 80,
+            "time": "07:32-07:00"
+          }
+        ],
+        [
+          {
+            "value": 77,
+            "time": "07:10-07:00"
+          }
+        ],
+        [
+          {
+            "value": 67,
+            "time": "07:12-07:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "07:20-07:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "07:11-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 74,
+            "time": "07:12-07:00"
+          }
+        ],
+        [
+          {
+            "value": 75,
+            "time": "06:52-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 68,
+            "time": "07:23-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 73,
+            "time": "06:58-07:00"
+          }
+        ],
+        [
+          {
+            "value": 73,
+            "time": "06:45-07:00"
+          }
+        ],
+        null,
+        null,
+        [
+          {
+            "value": 68,
+            "time": "07:01-07:00"
+          }
+        ],
+        [
+          {
+            "value": 64,
+            "time": "07:04-07:00"
+          }
+        ],
+        [
+          {
+            "value": 75,
+            "time": "07:01-07:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "07:31-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 69,
+            "time": "07:02-07:00"
+          }
+        ],
+        [
+          {
+            "value": 67,
+            "time": "06:51-07:00"
+          }
+        ],
+        [
+          {
+            "value": 68,
+            "time": "07:10-07:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "07:23-07:00"
+          }
+        ],
+        [
+          {
+            "value": 73,
+            "time": "07:05-07:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "07:12-07:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "07:12-07:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "06:48-07:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "07:34-07:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "06:59-07:00"
+          }
+        ],
+        [
+          {
+            "value": 74,
+            "time": "07:09-07:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "06:40-07:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "07:11-07:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "06:50-07:00"
+          }
+        ],
+        [
+          {
+            "value": 78,
+            "time": "07:11-07:00"
+          }
+        ],
+        [
+          {
+            "value": 74,
+            "time": "07:34-07:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "07:21-07:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "07:27-07:00"
+          }
+        ],
+        [
+          {
+            "value": 67,
+            "time": "07:16-07:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "07:15-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 72,
+            "time": "07:25-07:00"
+          }
+        ],
+        [
+          {
+            "value": 69,
+            "time": "07:17-07:00"
+          }
+        ],
+        null,
+        null,
+        [
+          {
+            "value": 69,
+            "time": "06:54-07:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "07:02-07:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "07:02-07:00"
+          }
+        ],
+        [
+          {
+            "value": 69,
+            "time": "06:52-07:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "06:56-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 75,
+            "time": "07:15-07:00"
+          }
+        ],
+        [
+          {
+            "value": 62,
+            "time": "07:03-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 69,
+            "time": "07:15-07:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "07:24-07:00"
+          }
+        ],
+        [
+          {
+            "value": 76,
+            "time": "07:29-07:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "07:11-07:00"
+          }
+        ],
+        [
+          {
+            "value": 77,
+            "time": "07:16-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 73,
+            "time": "07:11-07:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "07:18-07:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "07:05-07:00"
+          }
+        ],
+        [
+          {
+            "value": 75,
+            "time": "07:20-07:00"
+          }
+        ],
+        [
+          {
+            "value": 73,
+            "time": "06:49-07:00"
+          }
+        ],
+        [
+          {
+            "value": 78,
+            "time": "07:11-07:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "07:12-07:00"
+          }
+        ],
+        [
+          {
+            "value": 67,
+            "time": "07:20-07:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "06:58-07:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "06:54-07:00"
+          }
+        ],
+        [
+          {
+            "value": 67,
+            "time": "07:37-07:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "07:15-07:00"
+          }
+        ],
+        [
+          {
+            "value": 74,
+            "time": "07:10-07:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "07:27-07:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "07:17-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 71,
+            "time": "07:08-07:00"
+          }
+        ],
+        [
+          {
+            "value": 66,
+            "time": "07:17-07:00"
+          }
+        ],
+        [
+          {
+            "value": 69,
+            "time": "07:10-07:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "07:22-07:00"
+          }
+        ],
+        [
+          {
+            "value": 75,
+            "time": "07:23-07:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 74,
+            "time": "07:09-07:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "07:13-08:00"
+          }
+        ],
+        [
+          {
+            "value": 73,
+            "time": "07:02-08:00"
+          }
+        ],
+        [
+          {
+            "value": 67,
+            "time": "07:20-08:00"
+          }
+        ],
+        [
+          {
+            "value": 75,
+            "time": "07:21-08:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "07:03-08:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "07:36-08:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "07:00-08:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "07:29-08:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "06:54-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 64,
+            "time": "07:09-08:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "07:01-08:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "07:28-08:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "07:04-08:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "07:03-08:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "06:45-08:00"
+          }
+        ],
+        [
+          {
+            "value": 68,
+            "time": "07:04-08:00"
+          }
+        ],
+        [
+          {
+            "value": 69,
+            "time": "06:51-08:00"
+          }
+        ],
+        [
+          {
+            "value": 67,
+            "time": "06:55-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 79,
+            "time": "06:46-08:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "07:07-08:00"
+          }
+        ],
+        [
+          {
+            "value": 73,
+            "time": "07:14-08:00"
+          }
+        ],
+        [
+          {
+            "value": 70,
+            "time": "07:11-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 71,
+            "time": "07:06-08:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "07:30-08:00"
+          }
+        ],
+        [
+          {
+            "value": 77,
+            "time": "07:03-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 74,
+            "time": "07:15-08:00"
+          }
+        ],
+        [
+          {
+            "value": 74,
+            "time": "07:11-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 70,
+            "time": "07:08-08:00"
+          }
+        ],
+        [
+          {
+            "value": 69,
+            "time": "07:04-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 75,
+            "time": "07:26-08:00"
+          }
+        ],
+        [
+          {
+            "value": 69,
+            "time": "07:26-08:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "07:20-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 67,
+            "time": "07:12-08:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "07:11-08:00"
+          }
+        ],
+        [
+          {
+            "value": 65,
+            "time": "07:25-08:00"
+          }
+        ],
+        [
+          {
+            "value": 69,
+            "time": "07:07-08:00"
+          }
+        ],
+        [
+          {
+            "value": 69,
+            "time": "06:49-08:00"
+          }
+        ],
+        [
+          {
+            "value": 76,
+            "time": "07:24-08:00"
+          }
+        ],
+        [
+          {
+            "value": 65,
+            "time": "07:14-08:00"
+          }
+        ],
+        [
+          {
+            "value": 68,
+            "time": "07:37-08:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "07:05-08:00"
+          }
+        ],
+        [
+          {
+            "value": 74,
+            "time": "07:25-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 68,
+            "time": "07:18-08:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "07:23-08:00"
+          }
+        ],
+        [
+          {
+            "value": 73,
+            "time": "07:03-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 71,
+            "time": "07:04-08:00"
+          }
+        ],
+        [
+          {
+            "value": 69,
+            "time": "07:12-08:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "07:27-08:00"
+          }
+        ],
+        [
+          {
+            "value": 74,
+            "time": "06:58-08:00"
+          }
+        ],
+        [
+          {
+            "value": 76,
+            "time": "06:57-08:00"
+          }
+        ],
+        [
+          {
+            "value": 67,
+            "time": "07:10-08:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "07:22-08:00"
+          }
+        ],
+        [
+          {
+            "value": 78,
+            "time": "06:55-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 71,
+            "time": "07:17-08:00"
+          }
+        ],
+        null,
+        null,
+        [
+          {
+            "value": 73,
+            "time": "07:00-08:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "06:52-08:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "07:10-08:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "07:43-08:00"
+          }
+        ],
+        [
+          {
+            "value": 68,
+            "time": "07:02-08:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "06:59-08:00"
+          }
+        ],
+        [
+          {
+            "value": 66,
+            "time": "06:55-08:00"
+          }
+        ],
+        [
+          {
+            "value": 73,
+            "time": "06:48-08:00"
+          }
+        ],
+        [
+          {
+            "value": 68,
+            "time": "07:15-08:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "07:23-08:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "06:57-08:00"
+          }
+        ],
+        [
+          {
+            "value": 78,
+            "time": "07:19-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 74,
+            "time": "07:33-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 70,
+            "time": "07:03-08:00"
+          }
+        ],
+        [
+          {
+            "value": 64,
+            "time": "07:01-08:00"
+          }
+        ],
+        null,
+        [
+          {
+            "value": 69,
+            "time": "06:59-08:00"
+          }
+        ],
+        [
+          {
+            "value": 76,
+            "time": "07:23-08:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "07:05-08:00"
+          }
+        ],
+        [
+          {
+            "value": 73,
+            "time": "06:59-08:00"
+          }
+        ],
+        [
+          {
+            "value": 68,
+            "time": "07:30-08:00"
+          }
+        ],
+        [
+          {
+            "value": 73,
+            "time": "07:06-08:00"
+          }
+        ],
+        [
+          {
+            "value": 71,
+            "time": "06:57-08:00"
+          }
+        ],
+        [
+          {
+            "value": 69,
+            "time": "07:26-08:00"
+          }
+        ],
+        [
+          {
+            "value": 72,
+            "time": "06:44-08:00"
+          }
+        ]
+      ]
+    }
+  ],
+  "labels": {}
+}

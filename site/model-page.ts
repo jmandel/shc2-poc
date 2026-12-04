@@ -1,10 +1,10 @@
-// The "Input model" page (codecs/cycle-year/input-model/), generated at build time from:
-//   codecs/cycle-year/model.d.ts           the normative TypeScript definition
-//   codecs/cycle-year/model.schema.json    derived JSON Schema 2020-12
-//   codecs/cycle-year/examples/            sample models and teaching example
+// The "Input model" page (codecs/cycle-log/input-model/), generated at build time from:
+//   codecs/cycle-log/model.d.ts           the normative TypeScript definition
+//   codecs/cycle-log/model.schema.json    derived JSON Schema 2020-12
+//   codecs/cycle-log/examples/            sample models and teaching example
 //
 // Structured as clear, mobile-first reference documentation: leads with an inventory diagram
-// of what a CycleYear object carries, groups fields by clinical role, keeps types human-readable,
+// of what a CycleLog object carries, groups fields by clinical role, keeps types human-readable,
 // and tucks large code lists and raw TypeScript inside clean disclosures.
 
 import { existsSync, readFileSync } from "node:fs";
@@ -12,8 +12,24 @@ import { join } from "node:path";
 import { esc, page } from "./layout.ts";
 import { tocHtml } from "./docs.ts";
 import { PAGE_NAMES } from "./shared/terms.ts";
+import { MAX_DAYS } from "../codecs/cycle-log/model.ts";
+import {
+  BUILTIN_CONDITIONS,
+  BUILTIN_MEDICATIONS,
+  BUILTIN_SYMPTOMS,
+  EXCLUDE_REASON_KEY,
+  FLOW_VALUE,
+  INTERVAL_CODE,
+  LEVEL_NAMES,
+  LEVELS,
+  OBS,
+  parseConcept,
+  PROCEDURE_CODE,
+  QUESTIONS,
+  SYS,
+} from "../codecs/cycle-log/vocab.ts";
 
-const dir = join(import.meta.dir, "../codecs/cycle-year");
+const dir = join(import.meta.dir, "../codecs/cycle-log");
 export const MODEL_FILES = {
   types: join(dir, "model.d.ts"),
   schema: join(dir, "model.schema.json"),
@@ -79,7 +95,7 @@ function typeOf(n: Node | undefined): string {
   let t = nonNull.join(" or ") || "any";
   if (nonNull.includes("array")) {
     const it = n.items as Node | undefined;
-    // Per-day array (has maxItems 400 or nullable day slots)
+    // Per-day array (has maxItems MAX_DAYS or nullable day slots)
     const dayAlts = (it?.anyOf ?? it?.oneOf) as Node[] | undefined;
     const nullableDay = dayAlts?.some((x) => x.type === "null");
     if (nullableDay && dayAlts) {
@@ -117,7 +133,7 @@ function boundsOf(n: Node): string {
   const b: string[] = [];
   if (n.minimum !== undefined || n.maximum !== undefined) b.push(`${n.minimum ?? "…"}–${n.maximum ?? "…"}`);
   if (n.maxLength !== undefined) b.push(`≤ ${n.maxLength} chars`);
-  if (n.maxItems !== undefined && n.maxItems !== 400) b.push(`≤ ${n.maxItems} items`);
+  if (n.maxItems !== undefined && n.maxItems !== MAX_DAYS) b.push(`≤ ${n.maxItems} items`);
   // Look inside per-day nullable item for numeric bounds (e.g. pain 0-10, volume 0-500, sleep 0-1440)
   const dayAlts = (n.items?.anyOf ?? n.items?.oneOf) as Node[] | undefined;
   const numAlt = dayAlts?.find((x) => x.type === "integer" && (x.minimum !== undefined || x.maximum !== undefined));
@@ -134,7 +150,7 @@ function splitConceptKey(key: string): { system: string; code: string } {
   const code = key.slice(i + 1);
   if (sys === "http://loinc.org") return { system: "LOINC", code };
   if (sys === "http://snomed.info/sct") return { system: "SNOMED CT", code };
-  if (sys === "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-year") return { system: "cycle-year", code };
+  if (sys === "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log") return { system: "cycle-log", code };
   if (sys === "http://unitsofmeasure.org") return { system: "UCUM", code };
   return { system: sys.replace(/^https?:\/\//, ""), code };
 }
@@ -175,19 +191,162 @@ function objectCard(name: string, n: Node): string {
 </article>`;
 }
 
+function systemShortName(uri: string): string {
+  if (uri === SYS.sct) return "SNOMED CT";
+  if (uri === SYS.loinc) return "LOINC";
+  if (uri === SYS.rxnorm) return "RxNorm";
+  if (uri === SYS.ucum) return "UCUM";
+  if (uri === SYS.proposed) return "cycle-log";
+  if (uri === SYS.conditionClinical) return "condition-clinical";
+  if (uri === "http://hl7.org/fhir/CodeSystem/medication-statement-status") return "medication-statement-status";
+  return uri.replace(/^https?:\/\//, "");
+}
+
+function cleanVocabDesc(s: string): string {
+  return s.replace(/;\s*the first 14 are the starter set of the Period Tracking guide the design started from\.?/i, ".");
+}
+
+function resolveVocabCoding(
+  defName: string,
+  val: string,
+  fallbackDesc: string,
+): { system: string; code: string; display: string; note?: string } {
+  const desc = fallbackDesc.replace(/\.$/, "");
+  if (defName === "BuiltinSymptom") {
+    const c = parseConcept(val);
+    const entry = BUILTIN_SYMPTOMS.find((e) => e.id === val);
+    return { system: c.system, code: c.code, display: entry?.label ?? desc };
+  }
+  if (defName === "BuiltinMedication") {
+    const c = parseConcept(val);
+    const entry = BUILTIN_MEDICATIONS.find((e) => e.id === val);
+    return { system: c.system, code: c.code, display: entry?.label ?? desc };
+  }
+  if (defName === "BuiltinCondition") {
+    const c = parseConcept(val);
+    const entry = BUILTIN_CONDITIONS.find((e) => e.id === val);
+    return { system: c.system, code: c.code, display: entry?.label ?? desc };
+  }
+  if (defName === "Bleeding") {
+    const fk = FLOW_VALUE[val];
+    if (fk) {
+      const c = parseConcept(fk);
+      return {
+        system: c.system,
+        code: c.code,
+        display: desc,
+        note: val === "flow-none" ? "paired with menstrual-bleeding = false" : "paired with menstrual-bleeding = true",
+      };
+    }
+    return {
+      system: SYS.proposed,
+      code: val === "no-bleeding" ? "menstrual-bleeding = false" : "menstrual-bleeding = true",
+      display: desc,
+    };
+  }
+  if (defName === "ExcludeReason") {
+    const key = (EXCLUDE_REASON_KEY as Record<string, string>)[val];
+    const c = key ? parseConcept(key) : { system: SYS.proposed, code: val };
+    return { system: c.system, code: c.code, display: desc };
+  }
+  const seriesMap: Record<string, keyof typeof LEVELS> = {
+    Mucus: "mucus",
+    OvulationTest: "ovulationTest",
+    TestResult: "progesteroneTest",
+    Sex: "sex",
+    Mood: "mood",
+    Energy: "energy",
+  };
+  const series = seriesMap[defName];
+  if (series) {
+    const idx = (LEVEL_NAMES[series] as readonly string[]).indexOf(val);
+    const key = idx >= 0 ? LEVELS[series][idx] : undefined;
+    const c = key ? parseConcept(key) : { system: SYS.proposed, code: val };
+    return { system: c.system, code: c.code, display: desc };
+  }
+  if (defName === "IntervalKind") {
+    const iv = (INTERVAL_CODE as Record<string, { code: string; value: string }>)[val];
+    if (iv) {
+      const v = parseConcept(iv.value);
+      const obs = parseConcept(iv.code);
+      return { system: v.system, code: v.code, display: desc, note: `Observation.code: LOINC ${obs.code}` };
+    }
+  }
+  if (defName === "ProcedureKind") {
+    const key = (PROCEDURE_CODE as Record<string, string>)[val];
+    const c = key ? parseConcept(key) : { system: SYS.sct, code: val };
+    return { system: c.system, code: c.code, display: desc };
+  }
+  if (defName === "Question") {
+    const q = (QUESTIONS as Record<string, { code: string; unit?: string }>)[val];
+    if (q) {
+      const c = parseConcept(q.code);
+      return { system: c.system, code: c.code, display: desc, note: q.unit ? `UCUM unit: ${q.unit}` : undefined };
+    }
+  }
+  if (defName === "UsualCycleLength" || defName === "PeriodsStopped" || defName === "YesNo") {
+    const qName =
+      defName === "UsualCycleLength"
+        ? "usual-cycle-length"
+        : defName === "PeriodsStopped"
+          ? "periods-stopped"
+          : "period-in-last-year";
+    const ans = (QUESTIONS[qName] as { answers: Record<string, string> }).answers[val];
+    return { system: SYS.loinc, code: ans ?? val, display: desc };
+  }
+  if (defName === "MedStatus") {
+    return {
+      system: "http://hl7.org/fhir/CodeSystem/medication-statement-status",
+      code: val === "taken" ? "completed" : "not-taken",
+      display: desc,
+    };
+  }
+  if (defName === "ConditionStatus") {
+    return { system: SYS.conditionClinical, code: val, display: desc };
+  }
+  if (defName === "TemperatureUnit") {
+    return { system: SYS.ucum, code: val, display: desc };
+  }
+  if (defName === "PillLog") {
+    return {
+      system: SYS.proposed,
+      code: val === "taken" ? "contraceptive-pill-taken = true" : "contraceptive-pill-taken = false",
+      display: desc,
+    };
+  }
+  if (defName === "SkinTempKind") {
+    return {
+      system: SYS.proposed,
+      code: val === "deviation" ? OBS.skinTempDeviation.code : OBS.skinTempAbsolute.code,
+      display: desc,
+    };
+  }
+  return { system: SYS.proposed, code: val, display: desc };
+}
+
 function constListDisclosure(name: string, n: Node): string {
   const opts = ((n.oneOf ?? n.anyOf ?? []) as Node[]).filter((o) => o.const !== undefined);
+  const title = cleanVocabDesc(String(n.title ?? ""));
+  const desc = cleanVocabDesc(String(n.description ?? ""));
   const rows = opts
     .map((o) => {
-      const codeComment = o.$comment ? ` <span class="m-code-note">${esc(String(o.$comment))}</span>` : "";
-      return `<tr><td><code>${esc(String(o.const))}</code></td><td>${inline(o.description ?? "")}${codeComment}</td></tr>`;
+      const val = String(o.const);
+      const r = resolveVocabCoding(name, val, String(o.description ?? ""));
+      const sysShort = systemShortName(r.system);
+      const note = r.note ? `<span class="m-code-note">${esc(r.note)}</span>` : "";
+      return `<tr>`
+        + `<td data-label="Model value"><code>${esc(val)}</code></td>`
+        + `<td data-label="System"><span class="m-sys-name">${esc(sysShort)}</span><span class="m-sys-code"><code>${esc(r.system)}</code></span></td>`
+        + `<td data-label="Code"><code>${esc(r.code)}</code></td>`
+        + `<td data-label="Display">${inline(r.display)}${note}</td>`
+        + `</tr>`;
     })
     .join("");
   return `<details class="m-disclosure" id="def-${esc(name)}">
-  <summary><code>${esc(name)}</code> <span class="m-sum-title">${esc(n.title ?? "")}</span> <span class="m-pill">${opts.length} values</span></summary>
+  <summary><code>${esc(name)}</code> <span class="m-sum-title">${esc(title)}</span> <span class="m-pill">${opts.length} values</span></summary>
   <div class="m-disc-body">
-    ${n.description && n.description !== n.title ? `<p class="prose">${inline(n.description)}</p>` : ""}
-    <div class="tablewrap"><table class="m-vtable"><thead><tr><th>Value</th><th>Meaning</th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${desc && desc !== title ? `<p class="prose">${inline(desc)}</p>` : ""}
+    <div class="tablewrap stacks"><table class="m-vtable"><thead><tr><th>Model value</th><th>System</th><th>Code</th><th>Display</th></tr></thead><tbody>${rows}</tbody></table></div>
   </div>
 </details>`;
 }
@@ -205,7 +364,7 @@ function codeSetDisclosure(name: string, n: Node): string {
   const sysFull: Record<string, string> = {
     LOINC: "http://loinc.org",
     "SNOMED CT": "http://snomed.info/sct",
-    "cycle-year": "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-year",
+    "cycle-log": "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log",
     UCUM: "http://unitsofmeasure.org",
   };
   const body = [...groups.entries()]
@@ -229,8 +388,8 @@ function codeSetDisclosure(name: string, n: Node): string {
 function inventoryDiagram(): string {
   return `<div class="m-inv-wrap">
 <svg viewBox="0 0 1040 536" width="1040" height="536" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="inv-title inv-desc" font-family="Inter, system-ui, -apple-system, sans-serif">
-  <title id="inv-title">CycleYear input model inventory</title>
-  <desc id="inv-desc">Visual inventory of the five sections of a CycleYear JSON object: card frame and metadata, whole-record context and history, built-in daily series, custom series extensibility, and per-day entries, times and absence rules.</desc>
+  <title id="inv-title">CycleLog input model inventory</title>
+  <desc id="inv-desc">Visual inventory of the five sections of a CycleLog JSON object: card frame and metadata, whole-record context and history, built-in daily series, custom series extensibility, and per-day entries, times and absence rules.</desc>
 
   <!-- 1. Card frame & metadata -->
   <rect x="8" y="8" width="1024" height="100" rx="11" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
@@ -238,7 +397,7 @@ function inventoryDiagram(): string {
 
   <rect x="20" y="39" width="244" height="58" rx="7" fill="#ffffff" stroke="#cbd5e1"/>
   <text x="32" y="57" font-size="11.5" font-weight="700" fill="#0f172a">Window &amp; reduced flag</text>
-  <text x="32" y="73" font-size="10.5" fill="#475569">start (YYYY-MM-DD) &bull; days (1..400)</text>
+  <text x="32" y="73" font-size="10.5" fill="#475569">start (YYYY-MM-DD) &bull; days (1..10,000)</text>
   <text x="32" y="88" font-size="10.5" fill="#475569">reduced: true &rarr; Bundle SUBSETTED tag</text>
 
   <rect x="274" y="39" width="242" height="58" rx="7" fill="#ffffff" stroke="#cbd5e1"/>
@@ -260,30 +419,25 @@ function inventoryDiagram(): string {
   <rect x="8" y="120" width="356" height="252" rx="11" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.6"/>
   <text x="22" y="142" font-size="11.5" font-weight="700" fill="#0f766e" letter-spacing="0.04em">2. WHOLE-RECORD CONTEXT &amp; HISTORY</text>
 
-  <rect x="20" y="152" width="332" height="38" rx="6" fill="#ffffff" stroke="#99f6e4"/>
-  <text x="30" y="168" font-size="11" font-weight="700" fill="#115e59">conditions[]</text>
-  <text x="108" y="168" font-size="10.5" fill="#334155">15 built-ins + escapes</text>
-  <text x="30" y="183" font-size="10" fill="#475569">code, optional status (active/resolved), onset date</text>
+  <rect x="20" y="152" width="332" height="46" rx="6" fill="#ffffff" stroke="#99f6e4"/>
+  <text x="30" y="171" font-size="11" font-weight="700" fill="#115e59">conditions[]</text>
+  <text x="108" y="171" font-size="10.5" fill="#334155">15 built-ins + escapes</text>
+  <text x="30" y="188" font-size="10" fill="#475569">code, optional status (active/resolved), onset date</text>
 
-  <rect x="20" y="196" width="332" height="38" rx="6" fill="#ffffff" stroke="#99f6e4"/>
-  <text x="30" y="212" font-size="11" font-weight="700" fill="#115e59">intervals[]</text>
-  <text x="108" y="212" font-size="10.5" fill="#334155">multi-day states (start..end)</text>
-  <text x="30" y="227" font-size="10" fill="#475569">contraception, pregnant, breastfeeding, or {code, value}</text>
+  <rect x="20" y="206" width="332" height="46" rx="6" fill="#ffffff" stroke="#99f6e4"/>
+  <text x="30" y="225" font-size="11" font-weight="700" fill="#115e59">intervals[]</text>
+  <text x="108" y="225" font-size="10.5" fill="#334155">multi-day states (start..end)</text>
+  <text x="30" y="242" font-size="10" fill="#475569">contraception, pregnant, breastfeeding, or {code, value}</text>
 
-  <rect x="20" y="240" width="332" height="38" rx="6" fill="#ffffff" stroke="#99f6e4"/>
-  <text x="30" y="256" font-size="11" font-weight="700" fill="#115e59">procedures[]</text>
-  <text x="108" y="256" font-size="10.5" fill="#334155">13 built-ins + escapes</text>
-  <text x="30" y="271" font-size="10" fill="#475569">partial date before window; full date + optional time inside</text>
+  <rect x="20" y="260" width="332" height="46" rx="6" fill="#ffffff" stroke="#99f6e4"/>
+  <text x="30" y="279" font-size="11" font-weight="700" fill="#115e59">procedures[]</text>
+  <text x="108" y="279" font-size="10.5" fill="#334155">13 built-ins + escapes</text>
+  <text x="30" y="296" font-size="10" fill="#475569">partial date before window; full date + optional time inside</text>
 
-  <rect x="20" y="284" width="332" height="38" rx="6" fill="#ffffff" stroke="#99f6e4"/>
-  <text x="30" y="300" font-size="11" font-weight="700" fill="#115e59">answers[]</text>
-  <text x="108" y="300" font-size="10.5" fill="#334155">7 LOINC screening questions</text>
-  <text x="30" y="315" font-size="10" fill="#475569">menarche, usual cycle length, missed periods, + optional time</text>
-
-  <rect x="20" y="328" width="332" height="34" rx="6" fill="#ffffff" stroke="#99f6e4"/>
-  <text x="30" y="344" font-size="11" font-weight="700" fill="#115e59">coverage[]</text>
-  <text x="108" y="344" font-size="10.5" fill="#334155">logging-completeness statements</text>
-  <text x="30" y="357" font-size="10" fill="#475569">complete / incomplete / unsure over a span, per series or all</text>
+  <rect x="20" y="314" width="332" height="46" rx="6" fill="#ffffff" stroke="#99f6e4"/>
+  <text x="30" y="333" font-size="11" font-weight="700" fill="#115e59">answers[]</text>
+  <text x="108" y="333" font-size="10.5" fill="#334155">7 LOINC screening questions</text>
+  <text x="30" y="350" font-size="10" fill="#475569">menarche, usual cycle length, missed periods, + optional time</text>
 
   <!-- 3. Daily tracking series -->
   <rect x="378" y="120" width="654" height="252" rx="11" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
@@ -321,8 +475,8 @@ function inventoryDiagram(): string {
   <text x="546" y="406" font-size="11.5" font-weight="700" fill="#b45309" letter-spacing="0.04em">5. ENTRIES, TIMES OF DAY &amp; ABSENCE RULES</text>
 
   <rect x="544" y="416" width="476" height="100" rx="7" fill="#ffffff" stroke="#fde68a"/>
-  <text x="556" y="435" font-size="10.5" fill="#334155">&bull; <tspan font-weight="700">Three-way absence:</tspan> null = not recorded (never "no"); explicit negatives</text>
-  <text x="566" y="450" font-size="10" fill="#475569">record "no" (no-bleeding, pain 0, not-taken); coverage[] records completeness</text>
+  <text x="556" y="435" font-size="10.5" fill="#334155">&bull; <tspan font-weight="700">Two-way absence:</tspan> null / absent = not recorded (never "no"); explicit</text>
+  <text x="566" y="450" font-size="10" fill="#475569">negatives record "no" (no-bleeding, pain 0, pill missed, not-taken)</text>
   <text x="556" y="469" font-size="10.5" fill="#334155">&bull; <tspan font-weight="700">Multiple entries &amp; times:</tspan> any day holds a plain value or [{value, time?}, ...]</text>
   <text x="566" y="484" font-size="10" fill="#475569">with TimeOfDay "HH:MM[:SS]&plusmn;HH:MM"; repeats &amp; disagreements stay verbatim</text>
   <text x="556" y="505" font-size="10.5" fill="#334155">&bull; <tspan font-weight="700">Canonical normalization:</tspan> same facts in any order &rArr; identical card bytes</text>
@@ -371,10 +525,26 @@ details.m-disclosure[open]>summary{border-bottom:1px solid var(--border-subtle,#
 .m-pill{margin-left:auto;font-size:.75rem;color:var(--fg-2,#475569);background:var(--bg-alt,#f1f5f9);border:1px solid var(--border-subtle,#e2e8f0);border-radius:999px;padding:.08rem .5rem;white-space:nowrap}
 .m-disc-body{padding:.75rem .9rem}
 
-table.m-vtable{width:100%;border-collapse:collapse;font-size:.86rem}
-table.m-vtable th,table.m-vtable td{padding:.4rem .6rem .4rem 0;border-bottom:1px solid var(--border-subtle,#e2e8f0);text-align:left;vertical-align:top}
-table.m-vtable td:first-child{white-space:nowrap;width:1%;padding-right:1rem}
-.m-code-note{display:block;font-size:.78rem;color:var(--fg-2,#64748b);margin-top:.1rem}
+table.m-vtable{width:100%;border-collapse:collapse;font-size:.84rem}
+table.m-vtable th,table.m-vtable td{padding:.45rem .65rem .45rem 0;border-bottom:1px solid var(--border-subtle,#e2e8f0);text-align:left;vertical-align:top}
+table.m-vtable td:first-child code,table.m-vtable .m-sys-code code{white-space:normal;overflow-wrap:anywhere}
+table.m-vtable td:nth-child(3) code{white-space:nowrap}
+.m-sys-name{display:block;font-weight:600;color:var(--fg-1,#0f172a);font-size:.82rem}
+.m-sys-code{display:block;margin-top:.1rem}
+.m-sys-code code{font-size:.74rem;color:var(--fg-2,#64748b);background:transparent;padding:0}
+.m-code-note{display:block;font-size:.78rem;color:var(--fg-2,#64748b);margin-top:.15rem}
+@media (max-width:44rem){
+  .m-disc-body .tablewrap.stacks{overflow-x:visible;background:none}
+  table.m-vtable,table.m-vtable tbody,table.m-vtable tr,table.m-vtable td{display:block;width:100%}
+  table.m-vtable thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  table.m-vtable tr{padding:.55rem 0;border-bottom:1px solid var(--border,#cbd5e1)}
+  table.m-vtable tr:last-child{border-bottom:none}
+  table.m-vtable td{border:0;padding:.18rem 0}
+  table.m-vtable td[data-label]::before{content:attr(data-label) ": ";display:inline;font-size:.76rem;font-weight:700;color:var(--fg-2,#475569)}
+  table.m-vtable td:nth-child(3) code{white-space:normal;overflow-wrap:anywhere}
+  .m-sys-name{display:inline}
+  .m-sys-code{display:block;padding-left:.25rem}
+}
 
 .m-code-group{margin:0 0 .9rem}.m-code-group:last-child{margin-bottom:0}
 .m-code-group h5{margin:0 0 .4rem;font-size:.84rem;color:var(--fg-1,#0f172a);display:flex;flex-wrap:wrap;gap:.2rem .5rem;align-items:baseline}
@@ -428,8 +598,8 @@ export function inputModelPage(): string {
     {
       id: "fields-context",
       title: "Whole-record context & history",
-      lead: "Diagnoses, multi-day spans, procedures, screening questions and logging-completeness statements.",
-      keys: ["conditions", "intervals", "procedures", "answers", "coverage"],
+      lead: "Diagnoses, multi-day spans, procedures and screening questions.",
+      keys: ["conditions", "intervals", "procedures", "answers"],
     },
     {
       id: "fields-daily",
@@ -457,7 +627,7 @@ export function inputModelPage(): string {
   const objectGroups: { title: string; names: string[] }[] = [
     {
       title: "Header & context objects",
-      names: ["PatientInfo", "Source", "ConditionEntry", "Coverage", "BuiltinInterval", "CodedInterval", "BuiltinProcedure", "CodedProcedure", "Answer"],
+      names: ["PatientInfo", "Source", "ConditionEntry", "BuiltinInterval", "CodedInterval", "BuiltinProcedure", "CodedProcedure", "Answer"],
     },
     {
       title: "Temperatures & medications",
@@ -499,16 +669,16 @@ export function inputModelPage(): string {
   const after = desc.split("\n").filter((l) => !l.startsWith("- ") && l.trim()).slice(2).join(" ");
 
   const body = `${PAGE_CSS}
-<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../../../reference/">Reference</a></li><li><a href="../">cycle-year codec</a></li><li aria-current="page">Input model</li></ol></nav>
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../../../reference/">Reference</a></li><li><a href="../">cycle-log codec</a></li><li aria-current="page">Input model</li></ol></nav>
 
 <div class="pagehead">
 <h1>Input model</h1>
-<p class="lede">The JSON an app writes to build a cycle-year card: plain clinical facts organized by day, with zero FHIR boilerplate.</p>
+<p class="lede">The JSON an app writes to build a cycle-log card: plain clinical facts organized by day, with zero FHIR boilerplate.</p>
 <p>The TypeScript types in <code>model.d.ts</code> are normative; <code>model.schema.json</code> is derived from them. Where the two differ, the TypeScript definition and the codec's validator win.</p>
 <ul class="downloads">
 <li><a class="button primary" href="../model.d.ts" download>model.d.ts</a> <span class="note">normative TypeScript (<a href="../model.d.ts.txt">view raw</a>)</span></li>
 <li><a class="button" href="../model.schema.json">model.schema.json</a> <span class="note">derived JSON Schema 2020-12</span></li>
-<li><a class="button" href="../../../reference/#sample-files">18 sample models</a> <span class="note">full-year JSON records with cards &amp; FHIR</span></li>
+<li><a class="button" href="../../../reference/#sample-files">18 sample models</a> <span class="note">realistic JSON records with cards &amp; FHIR</span></li>
 </ul>
 </div>
 
@@ -527,7 +697,7 @@ ${tocHtml([
 
 <section id="inventory">
 <h2>Inventory: what a model carries</h2>
-<p class="prose">One <code>CycleYear</code> JSON object holds up to 400 days of cycle and health tracking. Only <code>start</code> and <code>days</code> are required; every other section is optional and costs near-zero space when omitted.</p>
+<p class="prose">One <code>CycleLog</code> JSON object holds any tracking window from 1 to 10,000 days (~27 years), bounded naturally by QR byte capacity. Only <code>start</code> and <code>days</code> are required; every other section is optional and costs near-zero space when omitted.</p>
 ${inventoryDiagram()}
 <p class="m-inv-hint">Scroll sideways to inspect the full diagram, or read the grouped field reference below.</p>
 <p class="prose note">To see how the input model connects to lifting, omission-only planning, the codec and the QR code, see <a href="../../../reference/architecture/">Architecture &amp; data flow</a>.</p>
@@ -541,8 +711,8 @@ ${inventoryDiagram()}
     <p>Day <code>0</code> is <code>start</code>. Index <code>i</code> of every daily array is day <code>i</code>. Arrays may be shorter than <code>days</code> (trailing days are not recorded) but never longer.</p>
   </div>
   <div class="m-rule-card teal">
-    <h3>2. Three-way absence</h3>
-    <p><code>null</code>, <code>[]</code>, or an absent field always means <em>not recorded</em>—never "no". Explicit negatives use their own values (<code>"no-bleeding"</code>, pain <code>0</code>, <code>"not-taken"</code>); <code>coverage[]</code> carries logging-completeness statements.</p>
+    <h3>2. Two-way absence</h3>
+    <p><code>null</code>, <code>[]</code>, or an absent field always means <em>not recorded</em>—never "no". Explicit negatives use their own values (<code>"no-bleeding"</code>, pain <code>0</code>, <code>"not-taken"</code>).</p>
   </div>
   <div class="m-rule-card purple">
     <h3>3. Built-ins + escapes</h3>
@@ -558,7 +728,7 @@ ${inventoryDiagram()}
 
 <section id="fields">
 <h2>Top-level fields</h2>
-<p class="prose">Every property of the root <code>CycleYear</code> object, grouped to match the inventory diagram above.</p>
+<p class="prose">Every property of the root <code>CycleLog</code> object, grouped to match the inventory diagram above.</p>
 ${fieldGroups
   .map(
     (g) => `<h3 class="m-group-h" id="${esc(g.id)}">${esc(g.title)}</h3>
@@ -612,7 +782,7 @@ ${after ? `<p class="prose note">${inline(after)}</p>` : ""}
 
 <section id="typescript">
 <h2>Normative TypeScript &amp; examples</h2>
-<p class="prose">Browse realistic full-year JSON models directly (each paired with its card and FHIR Bundle on the <a href="../../../reference/#sample-files">Reference page</a>):</p>
+<p class="prose">Browse realistic sample JSON models directly (each paired with its card and FHIR Bundle on the <a href="../../../reference/#sample-files">Reference page</a>):</p>
 <div class="m-samples-strip">
   <a href="../examples/power-tracker.model.json">power-tracker</a>
   <a href="../examples/med-doses.model.json">med-doses</a>
@@ -643,9 +813,9 @@ ${after ? `<p class="prose note">${inline(after)}</p>` : ""}
 </div></div>`;
 
   return page({
-    title: "Input model: cycle-year codec",
+    title: "Input model: cycle-log codec",
     description:
-      "The cycle-year input model: an inventory diagram of what a CycleYear JSON object carries, grouped field reference, object shapes, vocabularies, and normative TypeScript.",
+      "The cycle-log input model: an inventory diagram of what a CycleLog JSON object carries, grouped field reference, object shapes, vocabularies, and normative TypeScript.",
     current: "reference",
     root: "../../../",
     body,

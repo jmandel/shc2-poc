@@ -12,12 +12,12 @@
  * TERMS_SKIP lists the pages left out of the retired-names check while their own fixes are pending;
  * empty it to check every page of site/dist.
  */
-import { SAMPLES } from "../../../codecs/cycle-year/sample.ts";
+import { SAMPLES } from "../../../codecs/cycle-log/sample.ts";
 import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "./cdp.ts";
 import { PAGE_NAMES, RETIRED } from "../terms.ts";
-import { SITE_LINKS } from "../../nav.ts";
+import { MENU_AGENT_LINKS, MENU_SPEC_LINKS, SITE_LINKS } from "../../nav.ts";
 
 export interface ReviewContext { p: Page; base: string; check: (name: string, ok: boolean, detail?: string) => void; out: string; shots: boolean; dist: string }
 
@@ -98,21 +98,31 @@ export async function run({ p, base, check, out, shots, dist }: ReviewContext): 
     }
     check("names: the bar, each page's h1 and the home page's list use the same page name (site/shared/terms.ts PAGE_NAMES)", !names.length, names.join("; "));
 
-    // where the sections show in the bar, they fit on one line; where they do not, the Menu shows instead
+    // where the sections show in the bar, they fit on one line alongside More; below 78.5rem they fold into Menu
     const rows: string[] = [];
     for (const [w, f] of [[1280, 16], [1279, 16], [1920, 16], [1680, 21], [1679, 21], [1280, 21]] as const) {
       await p.viewport(w, f);
       await go("");
-      const x = await p.ev<{ shown: boolean; tops: number; menu: boolean; overflow: boolean }>(`(() => { const lis = [...document.querySelectorAll('nav.sections li')]; return { shown: lis.some((l) => l.getClientRects().length), tops: new Set(lis.filter((l) => l.getClientRects().length).map((l) => Math.round(l.getBoundingClientRect().top))).size, menu: !!document.querySelector('details.menu').getClientRects().length, overflow: document.querySelector('header.site').scrollWidth > innerWidth }; })()`);
-      if ((x.shown && x.tops !== 1) || x.shown === x.menu || x.overflow) rows.push(`${w}px/${f}px: ${JSON.stringify(x)}`);
+      const x = await p.ev<{ shown: boolean; tops: number; menu: boolean; lblDesk: boolean; lblMob: boolean; overflow: boolean }>(`(() => {
+        const lis = [...document.querySelectorAll('nav.sections li')];
+        return {
+          shown: lis.some((l) => l.getClientRects().length),
+          tops: new Set(lis.filter((l) => l.getClientRects().length).map((l) => Math.round(l.getBoundingClientRect().top))).size,
+          menu: !!document.querySelector('details.menu').getClientRects().length,
+          lblDesk: !!document.querySelector('.menu-lbl-desk')?.getClientRects().length,
+          lblMob: !!document.querySelector('.menu-lbl-mobile')?.getClientRects().length,
+          overflow: document.querySelector('header.site').scrollWidth > innerWidth,
+        };
+      })()`);
+      if (!x.menu || (x.shown && (x.tops !== 1 || !x.lblDesk || x.lblMob)) || (!x.shown && (x.lblDesk || !x.lblMob)) || x.overflow) rows.push(`${w}px/${f}px: ${JSON.stringify(x)}`);
     }
     await p.viewport(390, 16);
-    check("header: the sections show on one line or fold into the Menu, never both and never on two lines", !rows.length, rows.join("; "));
+    check("header: the sections show on one line beside More on wide screens, or fold into Menu on narrow screens, with no overflow", !rows.length, rows.join("; "));
 
     await go("");
     const menu = await p.ev<string[]>(`[...document.querySelectorAll('details.menu a')].map((a) => a.textContent)`);
-    const want = [PAGE_NAMES.home, ...SITE_LINKS.map((l) => l.label), "Source on GitHub"];
-    check("menu: lists Home, every section including Import a calendar, in the bar's order, then the source", JSON.stringify(menu) === JSON.stringify(want), menu.join(", "));
+    const want = [PAGE_NAMES.home, ...SITE_LINKS.map((l) => l.label), ...MENU_SPEC_LINKS.map((l) => l.label), ...MENU_AGENT_LINKS.map((l) => l.label)];
+    check("menu: lists Tools (Home + every section), Specs & Architecture, and Agents & Source (llms.txt, llms-full.txt, GitHub)", JSON.stringify(menu) === JSON.stringify(want), menu.join(", "));
   }
 
   /* ---- home ---- */
@@ -158,7 +168,7 @@ export async function run({ p, base, check, out, shots, dist }: ReviewContext): 
   {
     await p.viewport(390, 16);
     const bad: string[] = [];
-    for (const pg of ["developers/", "reference/", "reference/registry/", "reference/design/", "codecs/cycle-year/input-model/", "codecs/cycle-year/format/", "lab/", "explain/"]) {
+    for (const pg of ["developers/", "reference/", "reference/registry/", "reference/design/", "codecs/cycle-log/input-model/", "codecs/cycle-log/format/", "lab/", "explain/"]) {
       await go(pg);
       const wraps = await p.ev<{ over: boolean; sticky: string; shadow: boolean }[]>(`[...document.querySelectorAll('.tablewrap')].filter((t) => t.getClientRects().length).map((t) => ({ over: t.scrollWidth > t.clientWidth + 1, sticky: getComputedStyle(t.querySelector('tr > :first-child') || t).position, shadow: getComputedStyle(t).backgroundImage.includes('radial-gradient') }))`);
       const n = wraps.filter((t) => t.over && (t.sticky !== "sticky" || !t.shadow)).length;
@@ -170,7 +180,7 @@ export async function run({ p, base, check, out, shots, dist }: ReviewContext): 
   /* ---- landmarks and headings ---- */
   {
     const bad: string[] = [];
-    for (const pg of ["", "reference/", "reference/design/", "codecs/cycle-year/", "codecs/cycle-year/mapping/", "codecs/cycle-year/input-model/", "developers/", "lab/", "explain/", "scan-test/"]) {
+    for (const pg of ["", "reference/", "reference/design/", "codecs/cycle-log/", "codecs/cycle-log/mapping/", "codecs/cycle-log/input-model/", "developers/", "lab/", "explain/", "scan-test/"]) {
       await go(pg);
       const dup = await p.ev<string>(`(() => { const m = new Map(); for (const e of document.querySelectorAll('[role=region], nav, aside, main, header, footer, form[aria-label], section[aria-label], section[aria-labelledby]')) { if (!e.getClientRects().length) continue; if ((e.tagName === 'HEADER' || e.tagName === 'FOOTER') && e.parentElement.closest('main, article, aside, nav, section')) continue; const role = e.getAttribute('role') || ({ NAV: 'navigation', ASIDE: 'complementary', MAIN: 'main', HEADER: 'banner', FOOTER: 'contentinfo' })[e.tagName] || 'region'; const name = e.getAttribute('aria-label') || (e.getAttribute('aria-labelledby') || '').split(' ').map((id) => document.getElementById(id)?.textContent || '').join(' ').trim(); const k = role + ': ' + name; m.set(k, (m.get(k) || 0) + 1); } return [...m].filter(([, n]) => n > 1).map(([k, n]) => k + ' ×' + n).join('; '); })()`);
       if (dup) bad.push(`${pg || "(home)"}: ${dup}`);
@@ -184,7 +194,7 @@ export async function run({ p, base, check, out, shots, dist }: ReviewContext): 
   /* ---- contents lists on the long pages ---- */
   {
     const bad: string[] = [];
-    for (const [pg, sel] of [["codecs/cycle-year/input-model/", "nav.toc"], ["explain/", "nav#contents"]] as const) {
+    for (const [pg, sel] of [["codecs/cycle-log/input-model/", "nav.toc"], ["explain/", "nav#contents"]] as const) {
       await go(pg);
       const x = await p.ev<{ links: number; missing: string[] }>(`(() => { const n = document.querySelector(${JSON.stringify(sel)}); if (!n || n.hidden) return { links: 0, missing: ['no contents list'] }; const a = [...n.querySelectorAll('a')]; return { links: a.length, missing: a.map((x) => x.getAttribute('href').slice(1)).filter((id) => !document.getElementById(id)) }; })()`);
       if (x.links < 5 || x.missing.length) bad.push(`${pg}: ${x.links} links, missing targets ${x.missing.join(", ")}`);

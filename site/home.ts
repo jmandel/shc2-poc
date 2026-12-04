@@ -5,10 +5,10 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { SAMPLES } from "../codecs/cycle-year/sample.ts";
-import { normalize } from "../codecs/cycle-year/model.ts";
-import { stringify, toBundle } from "../codecs/cycle-year/to-bundle.ts";
-import { decodeCard, encodeModel, load, MODULE } from "../codecs/cycle-year/codec-host.ts";
+import { SAMPLES } from "../codecs/cycle-log/sample.ts";
+import { normalize } from "../codecs/cycle-log/model.ts";
+import { stringify, toBundle } from "../codecs/cycle-log/to-bundle.ts";
+import { decodeCard, encodeModel, load, MODULE } from "../codecs/cycle-log/codec-host.ts";
 import { CHECK_BYTES, pack } from "../src/card.ts";
 import { qrDataCapacityBits, qrToSvg } from "../src/qr.ts";
 import { bytesToDigits, SCHEME, toLinkText, toViewerQr, VIEWER } from "../src/transport.ts";
@@ -47,7 +47,7 @@ function qrVersion(card: Uint8Array, ecLevel: "L" | "M"): number | null {
 
 export async function measure(): Promise<{ rows: PersonaRow[]; codecId: number; moduleBytes: number; exports: string[]; imports: number }> {
   const registry = JSON.parse(readFileSync(join(repo, "registry.json"), "utf8")).codecs as { id: number; name: string }[];
-  const codecId = registry.find((c) => c.name === "cycle-year")!.id;
+  const codecId = registry.find((c) => c.name === "cycle-log")!.id;
   const mod = await load();
   const rows: PersonaRow[] = SAMPLES.map((s) => {
     const model = JSON.stringify(normalize(s.model));
@@ -148,8 +148,8 @@ export async function homePage(): Promise<{ html: string; rows: PersonaRow[]; su
 <div class="hero">
 <div class="hero-text">
 <p class="eyebrow">Proof of concept for SMART Health Cards vNext</p>
-<h1>A year of menstrual-cycle tracking in one QR code</h1>
-<p class="lede">A phone camera reads the code, and the page it opens rebuilds the whole year as a standard FHIR record on the phone itself. No server holds the data, and none is needed to read it.</p>
+<h1>Menstrual-cycle and health tracking in one QR code</h1>
+<p class="lede">A phone camera reads the code, and the page it opens rebuilds the whole tracking history—days, months, or years—as a standard FHIR record on the phone itself. No server holds the data, and none is needed to read it.</p>
 <p>The code carries a compact card of ${num.format(minCard)} to ${num.format(maxCard)} bytes for the records here. A small WebAssembly program, the codec, runs sandboxed on the receiving device and expands the card into a FHIR Bundle of ${kb(minFhir)} to ${kb(maxFhir)}. Everything on this site is synthetic sample data, and nothing is signed.</p>
 </div>
 <figure class="hero-qr">
@@ -178,15 +178,15 @@ export async function homePage(): Promise<{ html: string; rows: PersonaRow[]; su
 </li>
 <li>
 <h3>The digits are a card: a codec reference, the codec's input, a check</h3>
-<p>The first byte names the codec by its registry number: <code>${hex2(hero.firstBytes[0]!)}</code> is codec ${codecId}, cycle-year. The next ${num.format(hero.cardBytes - 1 - CHECK_BYTES)} bytes are that codec's input. The last ${CHECK_BYTES} are a check, the first ${CHECK_BYTES} bytes of the SHA-256 of everything before them: a card that was cut short or altered is refused before any codec runs (it slips through about 1 time in 65,536). There is no other header. A codec that is not registered is named instead by a zero byte and the SHA-256 of its module.</p>
+<p>The first byte names the codec by its registry number: <code>${hex2(hero.firstBytes[0]!)}</code> is codec ${codecId}, cycle-log. The next ${num.format(hero.cardBytes - 1 - CHECK_BYTES)} bytes are that codec's input. The last ${CHECK_BYTES} are a check, the first ${CHECK_BYTES} bytes of the SHA-256 of everything before them: a card that was cut short or altered is refused before any codec runs (it slips through about 1 time in 65,536). There is no other header. A codec that is not registered is named instead by a zero byte and the SHA-256 of its module.</p>
 <p class="digits hexbytes" aria-label="The first 20 bytes of the card and its last ${CHECK_BYTES}, the check, in hexadecimal"><span class="ref">${hex2(hero.firstBytes[0]!)}</span> ${[...hero.firstBytes.slice(1, 20)].map(hex2).join(" ")} <span class="more">… ${num.format(hero.cardBytes - 20 - CHECK_BYTES)} more bytes …</span> <span class="ref">${[...hero.firstBytes.slice(-CHECK_BYTES)].map(hex2).join(" ")}</span></p>
 </li>
 <li>
 <h3>The codec is a sandboxed WebAssembly module that emits FHIR</h3>
-<p>cycle-year is ${num.format(moduleBytes)} bytes of WebAssembly with ${imports} imports: it cannot reach the network, storage, the clock or the page, only compute. It exports ${exports.map((e) => `<code>${esc(e)}</code>`).join(", ")}. The receiving page hands it the card and gets back a FHIR R4 Bundle, the same bytes on every engine.</p>
+<p>cycle-log is ${num.format(moduleBytes)} bytes of WebAssembly with ${imports} imports: it cannot reach the network, storage, the clock or the page, only compute. It exports ${exports.map((e) => `<code>${esc(e)}</code>`).join(", ")}. The receiving page hands it the card and gets back a FHIR R4 Bundle, the same bytes on every engine.</p>
 <p>For this card: ${num.format(hero.entries)} entries, ${types.map(([t, n]) => `${num.format(n)} ${esc(t)}`).join(", ")}. One of them, a single day's fact:</p>
 <pre tabindex="0" class="excerpt"><code>${esc(excerpt)}</code></pre>
-<p>On the sending side, an app never builds FHIR or bytes by hand. It fills in the codec's input model, ${num.format(hero.modelBytes)} bytes of JSON for this year, and calls the codec's encoder, <code>shc_encode</code>. Each dataset has exactly one encoding.</p>
+<p>On the sending side, an app never builds FHIR or bytes by hand. It fills in the codec's input model, ${num.format(hero.modelBytes)} bytes of JSON for this record, and calls the codec's encoder, <code>shc_encode</code>. Each dataset has exactly one encoding.</p>
 </li>
 </ol>
 </section>
@@ -218,14 +218,14 @@ ${[
 <section id="try">
 <h2>What you can do here</h2>
 <dl class="facts todo">
-<div><dt><a href="view/">${PAGE_NAMES.viewer}</a></dt><dd>Open one of the ${words(rows.length).toLowerCase()} ${TERMS.samples}, each a synthetic year, as a clinician sees it: ${rows.map((r) => `<a href="view/#sample=${r.name}">${esc(r.name)}</a>`).join(", ")}. Each shows its own QR code and the FHIR Bundle behind it. A phone camera pointed at the code above, or at the code on any record page, opens the viewer too, which decodes the card on the phone.</dd></div>
+<div><dt><a href="view/">${PAGE_NAMES.viewer}</a></dt><dd>Open one of the ${words(rows.length).toLowerCase()} ${TERMS.samples}, each a synthetic tracking history, as a clinician sees it: ${rows.map((r) => `<a href="view/#sample=${r.name}">${esc(r.name)}</a>`).join(", ")}. Each shows its own QR code and the FHIR Bundle behind it. A phone camera pointed at the code above, or at the code on any record page, opens the viewer too, which decodes the card on the phone.</dd></div>
 <div><dt><a href="import/">${PAGE_NAMES.import}</a></dt><dd>Turn the period days in a calendar export (.ics) into a record, with its card and QR code. The file is read in the browser and never leaves it.</dd></div>
 <div><dt><a href="lab/">${PAGE_NAMES.lab}</a></dt><dd>Shorten the span of a ${TERMS.sample}, drop categories, coarsen sleep, mood or temperature, and watch the real card size, QR version and byte breakdown change.</dd></div>
 <div><dt><a href="explain/">${PAGE_NAMES.explain}</a></dt><dd>One real card taken apart, from the digits to the cost of each day's facts.</dd></div>
 <div><dt><a href="scan-test/">${PAGE_NAMES.scan}</a></dt><dd>Test what your phone can scan: codes from Version 15 to 40 that link back to a page which checks every digit arrived.</dd></div>
 <div><dt><a href="fit/">${PAGE_NAMES.fit}</a></dt><dd>Read any FHIR Bundle of cycle tracking into the input model, see what is carried, changed or left out, and reduce it step by step to the QR code you choose, with every loss named. Experimental.</dd></div>
 <div><dt><a href="developers/">${PAGE_NAMES.developers}</a></dt><dd>Build it into an app: fill in the input model, call the encoder, draw the code; and how a receiving app reads one. With an example that runs in the browser.</dd></div>
-<div><dt><a href="reference/">${PAGE_NAMES.reference}</a></dt><dd><a href="reference/design/">Design</a>, the <a href="codecs/cycle-year/input-model/">input model</a>, the <a href="codecs/cycle-year/mapping/">FHIR mapping</a>, the <a href="codecs/cycle-year/format/">wire format</a>, the <a href="reference/codec-abi/">codec interface</a> and the <a href="reference/registry/">codec registry</a>.</dd></div>
+<div><dt><a href="reference/">${PAGE_NAMES.reference}</a></dt><dd><a href="reference/design/">Design</a>, the <a href="codecs/cycle-log/input-model/">input model</a>, the <a href="codecs/cycle-log/mapping/">FHIR mapping</a>, the <a href="codecs/cycle-log/format/">wire format</a>, the <a href="reference/codec-abi/">codec interface</a> and the <a href="reference/registry/">codec registry</a>.</dd></div>
 <div><dt><a href="https://github.com/jmandel/shc2-poc">Get the source</a></dt><dd>Everything on this site, the codec's Rust source and the tests, under the MIT licence.</dd></div>
 </dl>
 </section>
@@ -250,7 +250,7 @@ ${sizePlot(rows, v22, v40)}
 <section id="status">
 <h2>Status and limits</h2>
 <ul class="dense prose">
-<li><b>An experiment.</b> Not a standard and not a published SMART specification. The <code>${SCHEME}</code> prefix, the registry numbers and the proposed codes in the <a href="CodeSystem/cycle-year.json">cycle-year CodeSystem</a> are provisional.</li>
+<li><b>An experiment.</b> Not a standard and not a published SMART specification. The <code>${SCHEME}</code> prefix, the registry numbers and the proposed codes in the <a href="CodeSystem/cycle-log.json">cycle-log CodeSystem</a> are provisional.</li>
 <li><b>Unsigned, patient-reported data.</b> A card carries no signature, so a receiver cannot tell who made it. That suits data a person reports about themselves; it is not a verified record.</li>
 <li><b>Synthetic samples only.</b> Every record here is synthetic: generated by a simulator, or imported from a synthetic calendar. Sizes on real tracking data are not yet known.</li>
 <li><b>Days and entries.</b> Facts belong to calendar days; a day can hold several entries of a series, each with an optional time of day, but a wearable's continuous stream does not fit.</li>
@@ -260,7 +260,7 @@ ${sizePlot(rows, v22, v40)}
 </section>`;
 
   const html = page({
-    title: "A year of menstrual-cycle tracking in one QR code: SHC vNext QR proof of concept",
+    title: "Menstrual-cycle and health tracking in one QR code: SHC vNext QR proof of concept",
     description: `Proof of concept for the QR form of SMART Health Cards vNext: a ${num.format(hero.cardBytes)}-byte card in a QR code expands into ${num.format(hero.bundleBytes)} bytes of FHIR on the receiving phone.`,
     current: "home",
     root: "",

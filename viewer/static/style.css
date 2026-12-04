@@ -51,7 +51,6 @@ ul.series .hm { margin-top: 0.2rem; }
 /* Day cells. Bleeding days are the figure: filled, dark to light by flow. Everything else is ground,
    told apart by the cell's own treatment, not by a glyph, in decreasing strength of claim:
      recorded "no bleeding"  white, with a solid grey border
-     inferred "no bleeding"  a faint tint, no border (the log is stated to be complete)
      nothing recorded        grey hatching, so gaps in the log read as gaps */
 .c { display: block; min-width: 0; background: repeating-linear-gradient(135deg, var(--nr-ink) 0 1.5px, var(--nr) 1.5px 4px); }
 .c.f0 { background: #fff; box-shadow: inset 0 0 0 1px #9ea8b3; }
@@ -172,9 +171,6 @@ svg .sel-day { fill: rgba(31, 41, 51, 0.12); stroke: #1F2933; stroke-width: 1.5;
 
 .cardqr .qr { margin: var(--space-3) 0; }
 .cardqr .qr svg { display: block; width: min(100%, 24rem); height: auto; background: #fff; border: 1px solid var(--border); }
-
-/* inferred "no bleeding" (see the day cells above) */
-.c.fi { background: #eef1f4; }
 
 /* summary: what the person reports, the FIGO findings, the log */
 dl.context { margin-top: var(--space-2); }

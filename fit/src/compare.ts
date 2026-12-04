@@ -2,8 +2,8 @@
 // can check against their own app (days carried, resolution, scale levels used, dropped). No DOM.
 
 import { TERMS } from "../../site/shared/terms.ts";
-import { addDays, dayEntries, perDaySeries, type CycleYear } from "../../codecs/cycle-year/model.ts";
-import { partOf, presentParts } from "../../codecs/cycle-year/lift/steps.ts";
+import { addDays, dayEntries, perDaySeries, type CycleLog } from "../../codecs/cycle-log/model.ts";
+import { partOf, presentParts } from "../../codecs/cycle-log/lift/steps.ts";
 import { labelOf, unitLabel } from "../../viewer/src/vocab.ts";
 
 export const PART_NAMES: Record<string, string> = {
@@ -20,12 +20,12 @@ const num = new Intl.NumberFormat("en-US");
 const plural = (n: number, one: string, many = `${one}s`) => `${num.format(n)} ${n === 1 ? one : many}`;
 
 /** A custom series' name: its label, else the code after the system. */
-export function customName(m: CycleYear, code: string): string {
+export function customName(m: CycleLog, code: string): string {
   const i = code.indexOf("|");
   return m.labels?.[code] ?? labelOf(code.slice(0, i), code.slice(i + 1)) ?? code.slice(i + 1);
 }
 /** The display name of a part (custom series by their label; vital signs marked as such). */
-export function partName(m: CycleYear, part: string): string {
+export function partName(m: CycleLog, part: string): string {
   if (!part.startsWith("custom:")) return PART_NAMES[part] ?? part;
   return `${customName(m, part.slice(7))} (${partOf(part) === "vitals" ? "vital sign" : "app series"})`;
 }
@@ -44,7 +44,7 @@ const rank = (code: string) => (code.endsWith("|8480-6") ? 0 : code.endsWith("|8
  * (days, entries, times of day), never a resolution or a set of levels. A reduction only leaves things out, so
  * what changes between two models is how much is there.
  */
-export function describePart(m: CycleYear, part: string): string | null {
+export function describePart(m: CycleLog, part: string): string | null {
   if (!presentParts(m).includes(part)) return null;
   const series = (name: string) => perDaySeries(m).find((s) => s.name === name);
   const amount = (name: string, unit = "day") => {
@@ -112,7 +112,7 @@ export interface CompareRow { part: string; name: string; before: string | null;
  * as flow "none" read as "no bleeding" changes no count, but it changes what the card says); `by`
  * lists those steps' titles. `steps`: the steps taken, each with a title in words.
  */
-export function compare(before: CycleYear, after: CycleYear, steps: { kind: string; scope: string; title: string }[] = []): CompareRow[] {
+export function compare(before: CycleLog, after: CycleLog, steps: { kind: string; scope: string; title: string }[] = []): CompareRow[] {
   const rows = compareText(before, after);
   for (const s of steps) for (const part of rowsOfStep(s)) {
     const row = rows.find((r) => r.part === part);
@@ -121,20 +121,18 @@ export function compare(before: CycleYear, after: CycleYear, steps: { kind: stri
   return rows;
 }
 
-function compareText(before: CycleYear, after: CycleYear): CompareRow[] {
+function compareText(before: CycleLog, after: CycleLog): CompareRow[] {
   const rows: Omit<CompareRow, "by">[] = [];
-  const win = (m: CycleYear) => `${m.start} to ${addDays(m.start, m.days - 1)} (${plural(m.days, "day")})`;
+  const win = (m: CycleLog) => `${m.start} to ${addDays(m.start, m.days - 1)} (${plural(m.days, "day")})`;
   rows.push({ part: "window", name: PART_NAMES.window, before: win(before), after: win(after), changed: win(before) !== win(after) });
-  const birth = (m: CycleYear) => (m.patient?.birthDate ? `birth date ${m.patient.birthDate.length === 10 ? "to the day" : m.patient.birthDate.length === 7 ? "to the month" : "to the year"}` : null);
+  const birth = (m: CycleLog) => (m.patient?.birthDate ? `birth date ${m.patient.birthDate.length === 10 ? "to the day" : m.patient.birthDate.length === 7 ? "to the month" : "to the year"}` : null);
   if (birth(before)) rows.push({ part: "patient", name: "Person", before: birth(before), after: birth(after), changed: birth(before) !== birth(after) });
   const parts = [...presentParts(before), ...presentParts(after).filter((p) => !presentParts(before).includes(p))];
   for (const p of parts) {
     const b = describePart(before, p), a = describePart(after, p);
     rows.push({ part: p, name: partName(before.custom?.some((c) => `custom:${c.code}` === p) ? before : after, p), before: b, after: a, changed: b !== a });
   }
-  const cov = (m: CycleYear) => (m.coverage ?? []).length;
-  if (cov(before) || cov(after)) rows.push({ part: "coverage", name: TERMS.coverage, before: plural(cov(before), "statement"), after: plural(cov(after), "statement"), changed: JSON.stringify(before.coverage ?? []) !== JSON.stringify(after.coverage ?? []) });
-  const labels = (m: CycleYear) => Object.keys(m.labels ?? {}).length;
+  const labels = (m: CycleLog) => Object.keys(m.labels ?? {}).length;
   if (labels(before)) rows.push({ part: "labels", name: PART_NAMES.labels, before: plural(labels(before), "label"), after: plural(labels(after), "label"), changed: labels(before) !== labels(after) });
   return rows.map((r) => ({ ...r, by: [] }));
 }

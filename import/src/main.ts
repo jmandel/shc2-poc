@@ -1,15 +1,15 @@
 /**
- * Calendar import. A person drops or pastes an iCalendar (.ics) export; importIcs (codecs/cycle-year
+ * Calendar import. A person drops or pastes an iCalendar (.ics) export; importIcs (codecs/cycle-log
  * import-ics.ts) runs here, in the page, and turns the events whose titles are about bleeding into a
  * bleeding-only record. The page shows what was matched and what was skipped and why, lets the person choose
- * the window and say how completely they logged it, then encodes the record with the codec's own
+ * the window, then encodes the record with the codec's own
  * encoder (shc_encode) and opens it in the viewer with its card and QR code. Nothing is sent anywhere.
  *
  *   #sample   start with the bundled sample calendar
  */
-import { importIcs, type ImportReport } from "../../codecs/cycle-year/import-ics.ts";
-import { CALENDAR_YEAR_ICS } from "../../codecs/cycle-year/calendar-sample.ts";
-import { addDays, dayDiff, dayEntries, MAX_DAYS, type CycleYear } from "../../codecs/cycle-year/model.ts";
+import { importIcs, type ImportReport } from "../../codecs/cycle-log/import-ics.ts";
+import { CALENDAR_YEAR_ICS } from "../../codecs/cycle-log/calendar-sample.ts";
+import { addDays, dayDiff, dayEntries, MAX_DAYS, type CycleLog } from "../../codecs/cycle-log/model.ts";
 import { pack } from "../../src/card.ts";
 import { bytesToDigits, SCHEME, toLinkText } from "../../src/transport.ts";
 import { bindShare, shareHtml } from "../../site/shared/share.ts";
@@ -31,10 +31,6 @@ let winChosen = false;
 let ticked = new Set<string>();
 let seen: { unmatched: Unmatched[]; ticked: Unmatched[] } = { unmatched: [], ticked: [] };
 
-type Status = "complete" | "incomplete" | "unsure" | "";
-interface Coverage { all: Status; gap: { on: boolean; start: string; end: string; status: Exclude<Status, ""> } }
-let cov: Coverage = { all: "", gap: { on: false, start: "", end: "", status: "incomplete" } };
-
 function intro(): string {
   return `<div class="pagehead"><h1>Import a calendar</h1>
 <p class="lede">Many people keep their periods in a calendar. Turn the period days in a calendar export into a record, with its card and QR code.</p>
@@ -54,7 +50,7 @@ function intro(): string {
 <section id="result"></section>`;
 }
 
-function reportHtml(r: ImportReport, m: CycleYear): string {
+function reportHtml(r: ImportReport, m: CycleLog): string {
   const notUsed = seen.unmatched.reduce((a, u) => a + u.events, 0);
   const tickedEvents = seen.ticked.reduce((a, u) => a + u.events, 0);
   const plural = (n: number, one: string, many = `${one}s`) => `${num.format(n)} ${n === 1 ? one : many}`;
@@ -76,44 +72,18 @@ ${r.outsideWindow ? `<li>${plural(r.outsideWindow, "day")} ${r.outsideWindow ===
 <li>${plural(r.skipped.length, "event")} skipped with a reason${r.skipped.length ? " (listed below)" : ""}; ${plural(notUsed, "event")} not used because the title does not match${notUsed ? " (listed below)" : ""}.</li>
 </ul>
 ${skipped}${ignored}${merged}
-<p class="note">A calendar holds only the days something was entered. The record says nothing about the other days: they are "not recorded", not "no bleeding", unless you state below that the log is complete.</p>`;
+<p class="note">A calendar holds only the days something was entered. The record says nothing about the other days: they are "not recorded", not "no bleeding".</p>`;
 }
 
-function settingsHtml(m: CycleYear): string {
+function settingsHtml(m: CycleLog): string {
   const end = addDays(m.start, m.days - 1);
-  const opt = (v: Status, label: string) => `<label class="opt"><input type="radio" name="all" value="${v}"${cov.all === v ? " checked" : ""}> <span>${label}</span></label>`;
-  return `<h2>3. The window and how completely you logged it</h2>
+  return `<h2>3. The window</h2>
 <div class="window-row"><label>First day <input type="date" id="start" value="${m.start}"></label><label>Last day <input type="date" id="end" value="${end}"></label></div>
-<p class="note">${num.format(m.days)} days. A record covers at most ${MAX_DAYS}.</p>
-<fieldset><legend>For this whole window, did you enter every day you bled?</legend>
-${opt("complete", "Yes, every bleeding day is in the calendar")}${opt("incomplete", "No, some are missing")}${opt("unsure", "I'm not sure")}${opt("", "Don't say")}
-</fieldset>
-<fieldset><legend>Except for part of it</legend>
-<label class="opt"><input type="checkbox" id="gap"${cov.gap.on ? " checked" : ""}> <span>For part of the window the answer is different (for example, you stopped for the summer)</span></label>
-<div class="window-row"${cov.gap.on ? "" : " hidden"} id="gaprow"><label>From <input type="date" id="gstart" value="${cov.gap.start || m.start}"></label><label>To <input type="date" id="gend" value="${cov.gap.end || end}"></label>
-<label>That part is <select id="gstatus">${(["incomplete", "unsure", "complete"] as const).map((s) => `<option value="${s}"${cov.gap.status === s ? " selected" : ""}>${s === "incomplete" ? "missing some days" : s === "unsure" ? "not sure" : "complete"}</option>`).join("")}</select></label></div>
-</fieldset>
-<p class="note">What you state here travels with the record. A viewer may then show the unlogged days of a complete range as "no bleeding, inferred from your statement", and does not measure cycles across a range you say is incomplete.</p>
+<p class="note">${num.format(m.days)} days. A record covers at most ${num.format(MAX_DAYS)} days.</p>
 <p class="actions"><button type="button" class="primary" id="make">Make the record and its card</button></p>`;
 }
 
-/** The person's statements as coverage entries: the whole window, with the named part cut out of it. */
-function coverage(m: CycleYear): CycleYear["coverage"] {
-  const out: CycleYear["coverage"] = [];
-  const last = m.days - 1;
-  const g = cov.gap.on ? { s: Math.max(0, dayDiff(m.start, cov.gap.start)), e: Math.min(last, dayDiff(m.start, cov.gap.end)) } : null;
-  const gap = g && g.s <= g.e ? g : null;
-  const whole = (s: number, e: number) => { if (cov.all && s <= e) out.push({ series: "bleeding", start: s, end: e, status: cov.all }); };
-  if (!gap) whole(0, last);
-  else {
-    whole(0, gap.s - 1);
-    out.push({ series: "bleeding", start: gap.s, end: gap.e, status: cov.gap.status });
-    whole(gap.e + 1, last);
-  }
-  return out;
-}
-
-let current: { model: CycleYear; report: ImportReport } | null = null;
+let current: { model: CycleLog; report: ImportReport } | null = null;
 
 function run() {
   if (!text) return;
@@ -143,7 +113,7 @@ function run() {
 
 async function make() {
   if (!current) return;
-  const model: CycleYear = { ...current.model, coverage: coverage(current.model) };
+  const model: CycleLog = current.model;
   const out = document.getElementById("result")!;
   const enc = await encodeModelJson(mods.codec, JSON.stringify(model));
   if (enc.status !== 0) {
@@ -172,7 +142,6 @@ function load(t: string, label: string) {
   text = t;
   fileLabel = label;
   win = null; winChosen = false; ticked = new Set();
-  cov = { all: "", gap: { on: false, start: "", end: "", status: "incomplete" } };
   run();
   document.getElementById("report")!.scrollIntoView({ block: "start" });
 }
@@ -195,9 +164,7 @@ async function boot() {
     if (f) load(await f.text(), `the file ${f.name}`);
   });
   document.getElementById("sample")!.addEventListener("click", () => {
-    // the sample's statements: every bleeding day logged, except over the summer
     load(CALENDAR_YEAR_ICS, "the sample calendar");
-    cov = { all: "complete", gap: { on: true, start: "2026-06-12", end: "2026-08-27", status: "incomplete" } };
     win = { start: "2026-01-01", days: 365 }; winChosen = true;
     run();
   });
@@ -219,11 +186,6 @@ async function boot() {
       [...document.querySelectorAll<HTMLInputElement>("[data-tick]")].find((x) => x.dataset.tick === title)?.focus();
       return;
     }
-    if (t.name === "all") cov.all = t.value as Status;
-    if (t.id === "gap") { cov.gap.on = t.checked; document.getElementById("gaprow")!.hidden = !t.checked; }
-    if (t.id === "gstart") cov.gap.start = t.value;
-    if (t.id === "gend") cov.gap.end = t.value;
-    if (t.id === "gstatus") cov.gap.status = t.value as Coverage["gap"]["status"];
   });
   app.addEventListener("click", (e) => { if ((e.target as HTMLElement).id === "make") void make(); });
   if (location.hash === "#sample") document.getElementById("sample")!.click();

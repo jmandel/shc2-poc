@@ -4,10 +4,10 @@
  * fit page makes one (plan.ts apply + toBundle).
  */
 import { describe, expect, test } from "bun:test";
-import { SAMPLES } from "../../codecs/cycle-year/sample.ts";
-import { stringify, toBundle } from "../../codecs/cycle-year/to-bundle.ts";
-import { apply } from "../../codecs/cycle-year/lift/plan.ts";
-import { presentParts, type Step } from "../../codecs/cycle-year/lift/steps.ts";
+import { SAMPLES } from "../../codecs/cycle-log/sample.ts";
+import { stringify, toBundle } from "../../codecs/cycle-log/to-bundle.ts";
+import { apply } from "../../codecs/cycle-log/lift/plan.ts";
+import { presentParts, type Step } from "../../codecs/cycle-log/lift/steps.ts";
 import { OBS as VOBS, key as vkey, SYS as VSYS } from "../src/vocab.ts";
 import { transformBundle } from "../src/transform.ts";
 import { analyse } from "../src/derive.ts";
@@ -89,12 +89,6 @@ describe("V3: no SVG attribute is undefined, NaN or null, for any sample, at thr
       expect(html).not.toMatch(/="(undefined|NaN|null)"/);
     });
   }
-  test("the inferred-no-bleeding state is drawn as the grid draws it, never black", () => {
-    const { charts, vm } = page(bundleOf("power-tracker"));
-    expect(vm.days.some((d) => d.bleedInferred)).toBe(true);
-    const all = charts.filter((c) => c.id.startsWith("fc")).map((c) => c.draw(400, 16)).join("");
-    expect(all).toContain('fill="#eef1f4"');
-  });
 });
 
 describe("V4: the context at the end of the record comes before any cycle assessment", () => {
@@ -133,7 +127,7 @@ describe("V5: 'What was recorded' lists every series in the Bundle", () => {
     [O.mucus]: "Cervical mucus", [O.ovulationTest]: "Ovulation (LH) tests", [O.pdgTest]: "Progesterone (PdG) tests", [O.pregnancyTest]: "Pregnancy tests",
     [O.sex]: "Sexual activity", [O.mood]: "Mood", [O.energy]: "Energy", [O.sleep]: "Sleep duration", [O.pill]: "Contraceptive pill log",
     [O.volume]: "Measured menstrual fluid", [O.skinTempDeviation]: "Nightly skin temperature", [O.skinTempAbsolute]: "Nightly skin temperature",
-    [O.contraception]: ctx, [O.pregnancy]: ctx, [O.lactation]: ctx, [O.coverage]: "Logging-completeness statements",
+    [O.contraception]: ctx, [O.pregnancy]: ctx, [O.lactation]: ctx,
   };
   const SKIP = new Set([O.window]);
   for (const s of SAMPLES) {

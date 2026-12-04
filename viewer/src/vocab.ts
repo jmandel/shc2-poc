@@ -2,8 +2,8 @@
  * vocab.ts — the codes this viewer recognises and the labels it shows.
  *
  * The viewer is a receiver of Bundles: it keeps its own table of the codes of
- * the cycle-year mapping (codecs/cycle-year/MAPPING.md) and reads exactly that
- * mapping. The code system URLs come from codecs/cycle-year/vocab.ts (a module
+ * the cycle-log mapping (codecs/cycle-log/MAPPING.md) and reads exactly that
+ * mapping. The code system URLs come from codecs/cycle-log/vocab.ts (a module
  * with no imports of its own), so each is spelled out in one place in the
  * repository. test/transform.test.ts checks that every sample Bundle is read with
  * nothing left over, so drift between the table and the mapping fails a test.
@@ -12,8 +12,8 @@
  * Bundle carries, or as "Unrecognised code <system> <code>".
  */
 
-import { CYCLE_YEAR_CS, R4_VITAL_SIGN_CODES, SYS } from "../../codecs/cycle-year/vocab.ts";
-export { CYCLE_YEAR_CS, SYS };
+import { CYCLE_LOG_CS, R4_VITAL_SIGN_CODES, SYS } from "../../codecs/cycle-log/vocab.ts";
+export { CYCLE_LOG_CS, SYS };
 
 export const key = (system: string | undefined, code: string | undefined) => `${system ?? ""}|${code ?? ""}`;
 const sct = (c: string) => key(SYS.sct, c);
@@ -22,7 +22,7 @@ const prop = (c: string) => key(SYS.proposed, c);
 
 const SYSTEM_NAMES: Record<string, string> = {
   [SYS.sct]: "SNOMED CT", [SYS.loinc]: "LOINC", [SYS.rxnorm]: "RxNorm", [SYS.ucum]: "UCUM",
-  [SYS.proposed]: "cycle-year", [SYS.atc]: "ATC", [SYS.icd10cm]: "ICD-10-CM", [SYS.ndc]: "NDC",
+  [SYS.proposed]: "cycle-log", [SYS.atc]: "ATC", [SYS.icd10cm]: "ICD-10-CM", [SYS.ndc]: "NDC",
 };
 export const systemName = (s: string | undefined) => (s ? SYSTEM_NAMES[s] ?? s : "no system");
 
@@ -47,7 +47,6 @@ export const OBS = {
   volume: prop("menstrual-fluid-volume"),
   skinTempDeviation: prop("skin-temperature-deviation"),
   skinTempAbsolute: prop("nightly-skin-temperature"),
-  coverage: prop("logging-completeness"),
   contraception: loinc("8659-5"),
   pregnancy: loinc("82810-3"),
   lactation: loinc("63895-7"),
@@ -85,7 +84,7 @@ export const ENERGY_NAMES = ["", "Exhausted", "Low", "High", "Energized"];
 /* ---------- symptom and medication labels ---------- */
 
 const LABELS = new Map<string, string>([
-  // the cycle-year built-in symptoms
+  // the cycle-log built-in symptoms
   [sct("431416001"), "Menstrual cramp"], [sct("161891005"), "Backache"], [sct("25064002"), "Headache"], [sct("37796009"), "Migraine"],
   [sct("271681002"), "Stomach ache"], [sct("422587007"), "Nausea"], [sct("55222007"), "Breast tenderness"], [sct("43548008"), "Ovulation pain"],
   [sct("84229001"), "Fatigue"], [sct("116289008"), "Abdominal bloating"], [sct("366979004"), "Depressed mood"], [sct("55929007"), "Feeling irritable"],
@@ -98,8 +97,8 @@ const LABELS = new Map<string, string>([
   // medications (SNOMED CT medicinal products)
   [sct("38268001"), "Ibuprofen"], [sct("11847009"), "Naproxen"], [sct("90332006"), "Acetaminophen"], [sct("34364009"), "Mefenamic acid"],
   [sct("109006003"), "Tranexamic acid"], [sct("30729008"), "Iron"], [sct("6247001"), "Folic acid"],
-  // Displays looked up on tx.fhir.org for codes the cycle-year samples send as escapes
-  // (snapshot of codecs/cycle-year/codes-verified.json, checked 2026-12-03).
+  // Displays looked up on tx.fhir.org for codes the cycle-log samples send as escapes
+  // (snapshot of codecs/cycle-log/codes-verified.json, checked 2026-12-03).
   [sct("34363003"), "Pruritus of vagina"], [sct("399939002"), "Hirsutism"], [sct("109081006"), "Metformin"], [sct("57676002"), "Pain of joint"],
   [sct("68962001"), "Muscle pain"], [sct("422400008"), "Vomiting"], [sct("255604002"), "Mild"], [sct("6736007"), "Moderate"], [sct("24484000"), "Severe"],
   [sct("143661000119109"), "Non-menopausal hot flash"], [sct("703737005"), "Ulipristal"],
@@ -122,7 +121,7 @@ const LABELS = new Map<string, string>([
 export const COMPONENT_READING_EXCLUDED = prop("reading-excluded");
 export const COMPONENT_EXCLUSION_REASON = prop("reading-exclusion-reason");
 
-/** The R4 vital-signs codes (from codecs/cycle-year/vocab.ts, which lists the R4 vital-signs profiles' codes), as LOINC concept keys. */
+/** The R4 vital-signs codes (from codecs/cycle-log/vocab.ts, which lists the R4 vital-signs profiles' codes), as LOINC concept keys. */
 export const VITAL_SIGN_CODES = new Set([...R4_VITAL_SIGN_CODES].map((c) => (c.includes("|") ? c : loinc(c)))); // the codec lists them as concept keys or bare LOINC codes
 export const BP_SYSTOLIC = loinc("8480-6"), BP_DIASTOLIC = loinc("8462-4");
 /** UCUM units as a person reads them. */
@@ -197,29 +196,11 @@ export const PCOS_CONDITION = sct("237055002");
 /** Reported menopausal status: the PCOS guideline's cycle criteria are for the reproductive years before it. */
 export const MENOPAUSAL_CONDITIONS = new Set([sct("161541000119104"), sct("76498008")]);
 
-/* ---------- logging completeness ---------- */
-
-/** Series a completeness statement names: the Observation code of the series (or a proposed concept), and a name for the page. */
-export const COVERAGE_SERIES_OF = new Map<string, { series: string; label: string }>([
-  [prop("all-series"), { series: "all", label: "every series" }],
-  [OBS.bleeding, { series: "bleeding", label: "bleeding" }], [OBS.pain, { series: "pain", label: "pain" }],
-  [OBS.symptom, { series: "symptoms", label: "symptoms" }], [OBS.bbt, { series: "bbt", label: "basal temperature" }],
-  [prop("skin-temperature-deviation"), { series: "skinTemp", label: "skin temperature" }], [prop("nightly-skin-temperature"), { series: "skinTemp", label: "skin temperature" }],
-  [prop("menstrual-fluid-volume"), { series: "volume", label: "measured volume" }], [OBS.mucus, { series: "mucus", label: "cervical mucus" }],
-  [OBS.ovulationTest, { series: "ovulationTest", label: "ovulation tests" }], [OBS.pdgTest, { series: "progesteroneTest", label: "progesterone (PdG) tests" }],
-  [OBS.pregnancyTest, { series: "pregnancyTest", label: "pregnancy tests" }], [OBS.sex, { series: "sex", label: "sexual activity" }],
-  [OBS.mood, { series: "mood", label: "mood" }], [OBS.energy, { series: "energy", label: "energy" }], [OBS.sleep, { series: "sleep", label: "sleep" }],
-  [OBS.pill, { series: "pill", label: "pill log" }], [prop("medication-log"), { series: "medications", label: "medications" }],
-]);
-export type CoverageStatus = "complete" | "incomplete" | "unsure";
-export const COVERAGE_STATUS_OF = new Map<string, CoverageStatus>([[prop("logging-complete"), "complete"], [prop("logging-incomplete"), "incomplete"], [prop("logging-unsure"), "unsure"]]);
-export const COMPONENT_LOGGED_SERIES = prop("logged-series");
-
 /* ---------- screening questions (LOINC) ---------- */
 
 /**
  * The seven questions. Answer labels are the LOINC answer displays, as looked up on tx.fhir.org and
- * listed in codecs/cycle-year/codes-verified.json and MAPPING.md (checked 2026-12-03). Question labels
+ * listed in codecs/cycle-log/codes-verified.json and MAPPING.md (checked 2026-12-03). Question labels
  * are short forms; the page also gives the LOINC code.
  */
 export interface QuestionDef { id: string; code: string; label: string; unit?: string; answers?: Map<string, { id: string; label: string }> }

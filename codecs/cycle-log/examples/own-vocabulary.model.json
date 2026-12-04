@@ -1,0 +1,596 @@
+{
+  "patient": {
+    "family": "Testperson",
+    "given": ["Jordan", "Lee"],
+    "birthDate": "1988-11"
+  },
+  "source": null,
+  "reduced": false,
+  "start": "2026-02-01",
+  "days": 365,
+  "conditions": [],
+  "bleeding": ["flow-none", null, null, "flow-none", null, null, null, null, "flow-none", "flow-none", null, "flow-none", "flow-none", null, null, null, "flow-none", "flow-none", "flow-none", "flow-none", null, null, null, "moderate", "heavy", "moderate", "light", null, "flow-none", "flow-none", null, "flow-none", null, null, null, "flow-none", "flow-none", null, null, null, null, "flow-none", "flow-none", "flow-none", null, null, null, "flow-none", null, null, "heavy", "heavy", "moderate", "light", "flow-none", null, null, "flow-none", "flow-none", null, "flow-none", null, null, null, null, null, null, "flow-none", "flow-none", null, "flow-none", "flow-none", "flow-none", null, "flow-none", null, "flow-none", null, null, null, null, "flow-none", "heavy", "heavy", "light", "light", "spotting", null, "flow-none", null, "flow-none", null, null, "flow-none", "flow-none", "flow-none", "flow-none", null, "flow-none", "flow-none", "flow-none", null, null, null, null, "flow-none", null, "flow-none", "flow-none", "flow-none", null, "flow-none", null, null, "moderate", "heavy", "moderate", "light", "light", "flow-none", null, "flow-none", null, null, null, "flow-none", null, null, null, null, null, "flow-none", "flow-none", null, "flow-none", "flow-none", null, "flow-none", "flow-none", "flow-none", null, null, "flow-none", null, "flow-none", "flow-none", "moderate", "heavy", "moderate", "light", "light", "spotting", "flow-none", "flow-none", "flow-none", "flow-none", null, null, null, "flow-none", "flow-none", "flow-none", "flow-none", null, null, "flow-none", "flow-none", "flow-none", null, "flow-none", "flow-none", null, "flow-none", "flow-none", "flow-none", null, "flow-none", null, "flow-none", "flow-none", "moderate", "heavy", "moderate", "light", "moderate", "flow-none", null, "flow-none", null, "flow-none", "flow-none", "flow-none", null, "flow-none", null, null, "flow-none", null, "flow-none", null, "flow-none", null, "flow-none", null, "flow-none", null, "flow-none", "flow-none", "moderate", "heavy", "moderate", "light", "light", "flow-none", "flow-none", "flow-none", null, null, "flow-none", null, null, null, null, "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", null, "flow-none", null, null, null, "flow-none", "flow-none", null, null, null, null, null, "flow-none", "light", "heavy", "heavy", "light", "light", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", null, null, "flow-none", "flow-none", "flow-none", null, null, null, null, null, null, null, "flow-none", null, null, "flow-none", "moderate", "heavy", "moderate", "light", "light", "spotting", null, "flow-none", null, null, null, "flow-none", "flow-none", "flow-none", null, null, "flow-none", null, "flow-none", null, null, null, "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", null, null, "flow-none", null, null, null, "flow-none", "heavy", "heavy", "moderate", "light", "spotting", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", null, null, "flow-none", null, "flow-none", null, null, null, null, "flow-none", "flow-none", "flow-none", null, null, null, null, "flow-none", null, null, null, null, "flow-none", "light", "heavy", "moderate", "light", null, "flow-none", "flow-none", "flow-none", "flow-none", null, null, null, null, null, "flow-none", null, "flow-none", null, "flow-none", "flow-none", "flow-none", "flow-none", "flow-none", null, null, "flow-none", "flow-none", null, "moderate", "heavy", "moderate"],
+  "volume": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "pain": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "symptoms": [["68962001"], [], [], [], [], [], [], [], [], [], ["68962001"], [], [], [], [], [], [], [], [], ["25064002"], ["116289008"], ["116289008"], ["116289008", "https://flowly.invalid/fhir/CodeSystem/flowly|brain-fog"], ["431416001"], ["431416001"], ["431416001", "68962001"], [], [], [], [], [], [], [], [], [], [], ["68962001"], ["68962001"], [], [], [], [], [], [], [], ["25064002", "116289008"], ["25064002"], [], ["25064002"], ["116289008", "https://flowly.invalid/fhir/CodeSystem/flowly|brain-fog"], ["431416001"], ["431416001", "422400008"], ["431416001", "68962001", "422400008"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["68962001"], [], [], [], [], [], [], [], ["116289008", "https://flowly.invalid/fhir/CodeSystem/flowly|brain-fog"], ["116289008"], [], [], ["25064002", "116289008"], ["431416001"], ["431416001"], ["431416001"], [], [], [], [], ["68962001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["116289008"], ["25064002"], ["25064002", "116289008", "https://flowly.invalid/fhir/CodeSystem/flowly|brain-fog"], ["116289008"], ["116289008", "https://flowly.invalid/fhir/CodeSystem/flowly|brain-fog"], ["431416001", "25064002"], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], ["68962001"], [], [], [], [], [], [], [], ["68962001"], [], [], ["68962001"], [], [], [], [], ["25064002", "116289008", "https://flowly.invalid/fhir/CodeSystem/flowly|brain-fog"], [], ["25064002"], [], ["431416001"], ["422400008"], [], ["422400008"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["68962001"], [], [], [], ["68962001"], [], [], [], ["116289008"], [], ["116289008"], ["116289008"], ["116289008"], ["431416001"], ["431416001"], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["68962001"], ["116289008"], [], ["116289008", "https://flowly.invalid/fhir/CodeSystem/flowly|brain-fog"], ["25064002", "116289008"], ["116289008", "https://flowly.invalid/fhir/CodeSystem/flowly|brain-fog"], ["431416001"], ["431416001"], ["431416001"], [], ["68962001"], [], [], [], [], [], [], [], [], [], [], [], [], ["68962001"], [], [], [], [], [], [], [], [], [], [], ["116289008"], ["116289008"], ["116289008"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|brain-fog"], ["431416001"], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|brain-fog"], ["116289008"], ["116289008", "68962001", "https://flowly.invalid/fhir/CodeSystem/flowly|brain-fog"], ["25064002", "68962001"], [], ["431416001"], ["431416001"], [], ["422400008"], [], [], [], [], [], [], [], [], [], [], [], [], [], ["68962001"], [], [], [], [], [], [], [], [], [], [], ["25064002", "116289008", "https://flowly.invalid/fhir/CodeSystem/flowly|brain-fog"], ["116289008"], ["25064002", "116289008"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|brain-fog"], ["431416001"], [], ["431416001", "422400008"], [], [], [], [], [], [], [], [], [], [], ["68962001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["25064002", "116289008", "https://flowly.invalid/fhir/CodeSystem/flowly|brain-fog"], ["25064002"], ["116289008"], [], [], ["431416001"], ["431416001"], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], ["68962001"], [], [], [], [], [], [], [], [], ["116289008"], ["116289008"], [], ["25064002", "https://flowly.invalid/fhir/CodeSystem/flowly|brain-fog"], [], ["431416001", "25064002"], ["431416001"], ["431416001"]],
+  "bbt": null,
+  "skinTemp": {
+    "kind": "deviation",
+    "unit": "Cel",
+    "values": [-25, -5, -9, 15, 19, -23, -6, -10, -29, -16, -18, 13, 21, null, 42, 43, 35, 15, 38, 9, 37, 44, 35, 4, -14, -19, -21, -22, null, null, -1, 0, null, -19, 4, -4, 5, 0, -15, 6, null, 28, 33, 31, 36, null, 10, 18, 24, null, -6, 4, 6, -11, 2, -18, 1, null, -4, 2, null, 3, -21, -20, -15, null, -5, -5, -30, 21, 13, 16, 31, 35, null, 25, 27, 43, 58, 15, 23, 18, -20, 9, -17, -5, -3, 6, -5, -24, -26, null, -12, -5, -16, -16, -22, -19, -3, -19, -7, -5, 6, 40, 42, 36, 44, 36, 33, 22, 35, null, 25, 60, -8, -11, 5, -14, -3, null, 4, 1, 0, -17, -2, 1, null, -14, -25, -15, -4, 4, -14, null, 42, 34, 11, 18, 26, 30, 33, 36, 47, 28, 16, 18, null, 1, -9, 10, null, 2, -34, -10, -38, -11, 3, 6, -13, 15, -12, 1, null, -11, -24, -9, null, 3, 28, 25, 25, 30, 34, 30, 36, null, 22, null, 32, 38, 5, -5, -2, -21, -10, -28, -37, -1, 3, -15, -5, -19, 1, -24, -22, 6, null, 5, 30, 14, null, 37, -1, 11, 6, null, 36, 41, null, 7, 3, 24, -15, -8, -10, -18, 0, -9, -6, 11, 2, -21, null, -1, -10, -22, -29, -18, 17, 37, 38, 28, 51, 56, 38, 45, 20, null, 16, 28, 38, -3, 2, -14, null, -13, -10, -9, -13, null, -12, -18, -19, null, -18, 30, 0, 50, 26, 16, 4, 45, 47, 15, 40, null, 17, -17, -4, -24, -11, 7, -2, -9, 5, -16, -10, null, -23, null, 3, 16, -18, -6, -11, -8, -16, -26, -47, -16, 31, 31, 30, 47, 31, 49, 14, 35, 36, 36, 44, -12, null, 1, -11, -20, -1, -18, 1, -17, -3, -7, 3, -17, -11, null, -19, -12, -28, -11, -22, -17, -10, null, 46, 24, 30, 29, 26, 29, 19, null, 11, 45, -19, -26, -11, -20, -22, -31, 4, -8, null, -21, -9, 9, -22, -23, -8, 0, -15, 35, 47, 26, 34, 33, 15, 19, 9, 36, 37, 31, -16, -26, 8]
+  },
+  "mucus": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "ovulationTest": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "progesteroneTest": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "pregnancyTest": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "sex": ["protected", null, null, null, null, "protected", null, null, null, null, null, null, null, null, "protected", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "https://flowly.invalid/fhir/CodeSystem/flowly|sex-solo", null, null, null, null, null, null, null, null, null, null, "protected", null, null, null, null, null, null, null, null, null, null, "protected", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "https://flowly.invalid/fhir/CodeSystem/flowly|sex-solo", null, null, null, null, null, null, null, null, null, null, null, "protected", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "protected", null, null, null, null, null, null, null, "protected", null, "protected", null, null, null, null, null, null, null, "protected", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "protected", null, null, null, null, null, "protected", null, null, null, "protected", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "protected", null, null, null, null, "protected", null, "protected", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "protected", null, "protected", "https://flowly.invalid/fhir/CodeSystem/flowly|sex-solo", null, null, "https://flowly.invalid/fhir/CodeSystem/flowly|sex-solo", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "protected", null, "protected", "protected", null, null, null, null, null, null, null, null, null, "protected", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "https://flowly.invalid/fhir/CodeSystem/flowly|sex-solo", null, null, null, null, null, "protected", null, null, null, null, null, null, null, null, null, "protected", null, "protected", null, null, null, null, null, null, null, null, null, "https://flowly.invalid/fhir/CodeSystem/flowly|sex-solo", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "protected", null, null, null, null, null, null, null, null, "protected", null, null, null, "protected", null, null, null, null, null, null, "protected", null, null, null, null, null, null, null, null, null, null, null, null],
+  "mood": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "energy": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "sleep": [412, 370, 393, 445, 445, 422, 457, 507, 439, 470, 405, 476, 388, 441, 449, null, 419, 467, 484, 432, 513, 421, 376, 419, 449, 456, 477, 450, 405, 446, 455, 404, 458, 426, 429, 463, 437, 430, 405, 456, 500, 483, 434, 481, 485, 473, 434, 385, 422, 459, 450, 490, 489, 500, 431, null, 425, 391, 451, 389, 489, 421, 411, 463, 418, 407, 461, 414, 452, null, 415, 486, 482, 430, 462, 449, 445, 476, 437, 455, 477, 483, 383, 456, 436, 366, 435, 406, 411, 430, 491, 413, 511, 447, 442, 445, 497, 396, 462, 390, 463, null, 440, 364, null, 378, 433, 451, 497, 472, 428, 404, 434, null, 492, 515, 475, 406, 416, 424, 442, 393, 386, 411, 458, 376, 406, 408, 465, 449, 463, 418, 445, 471, 372, 433, 471, 474, 478, 464, 391, 477, 412, null, 466, 480, 455, 398, 385, 481, 427, 461, 393, 456, 410, 435, 439, 405, 425, 452, 470, 475, 416, 477, 414, 405, 512, 420, 428, 392, 431, 441, 405, 390, 455, 428, 468, 408, null, 394, 533, 469, 380, 446, 455, 415, 495, 381, 455, 419, 444, null, 453, 407, 441, 472, 425, 464, 465, 402, 462, 419, null, 433, 410, null, 442, 484, 390, 449, 440, 412, 459, 417, 464, 431, 374, 365, 443, 528, 462, 498, 389, 459, 422, 464, 434, 398, 499, 465, 451, 443, 458, 462, 469, 491, 402, 457, 471, 523, 441, 434, 466, 437, 344, 471, null, 510, 421, 441, 481, 427, 396, 469, 468, 424, 396, 445, 380, 457, 444, 477, null, 437, null, 444, 443, 444, 366, 412, 346, 447, 563, 443, 504, 458, 473, 484, 402, 370, 456, 458, 436, 440, 456, 454, 441, 441, 394, 420, 437, 393, null, 472, 390, null, 510, 402, 474, 464, 442, 393, 414, 472, 424, 447, 436, 462, 353, 424, 507, 385, 466, 461, 433, 445, null, 465, null, 426, 442, 448, 403, 529, 368, 363, 449, 428, 469, 355, 416, null, 466, 478, null, 404, 396, 364, 487, 390, 462, 397, 482, 439, 443, 478, 421, 397, 415, 386, 487, 456, 346, 423, 452, 437, 475, 460, 469, 382, 430, 409, 431, 507, 446],
+  "pill": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+  "medications": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|197805",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|197805",
+        "status": "taken"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|849574",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|849574",
+        "status": "taken"
+      }
+    ],
+    [],
+    [],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|197805",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|197805",
+        "status": "taken"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|849574",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|197805",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|197805",
+        "status": "taken"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|849574",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|849574",
+        "status": "taken"
+      }
+    ],
+    [],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|197805",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|849574",
+        "status": "taken"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|849574",
+        "status": "taken"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|197805",
+        "status": "taken"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|197805",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|197805",
+        "status": "taken"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|197805",
+        "status": "taken"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|849574",
+        "status": "taken"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|849574",
+        "status": "taken"
+      }
+    ],
+    [],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|197805",
+        "status": "taken"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|849574",
+        "status": "taken"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|197805",
+        "status": "not-taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|197805",
+        "status": "taken"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|849574",
+        "status": "taken"
+      }
+    ],
+    [],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|197805",
+        "status": "taken"
+      },
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|849574",
+        "status": "taken"
+      }
+    ],
+    [
+      {
+        "code": "http://www.nlm.nih.gov/research/umls/rxnorm|197805",
+        "status": "taken"
+      }
+    ],
+    []
+  ],
+  "intervals": [
+    {
+      "code": "http://loinc.org|8659-5",
+      "value": "http://loinc.org|LA27913-5",
+      "start": 0,
+      "end": 364
+    }
+  ],
+  "procedures": [],
+  "answers": [],
+  "custom": [
+    {
+      "code": "25064002",
+      "shape": "coded",
+      "values": [[], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["255604002"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["255604002"], ["255604002"], [], ["6736007"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["255604002"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["6736007"], ["255604002"], [], [], ["255604002"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["255604002"], [], ["6736007"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["255604002"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["6736007"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["6736007"], [], ["6736007"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["6736007"], ["255604002"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["6736007"], [], ["255604002"], [], []]
+    },
+    {
+      "code": "431416001",
+      "shape": "coded",
+      "values": [[], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["24484000"], ["6736007"], ["255604002"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["24484000"], ["6736007"], ["255604002"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["24484000"], ["6736007"], ["255604002"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["24484000"], ["255604002"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["255604002"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["6736007"], ["255604002"], ["255604002"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["24484000"], ["6736007"], ["255604002"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["6736007"], ["255604002"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["255604002"], ["255604002"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["24484000"], [], ["255604002"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["24484000"], ["6736007"], ["255604002"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["24484000"], ["6736007"], ["255604002"]]
+    },
+    {
+      "code": "https://flowly.invalid/fhir/CodeSystem/flowly|cervix-position",
+      "shape": "coded",
+      "values": [["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], [], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-high"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-high"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-high"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-high"], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], [], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-high"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-high"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-high"], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-high"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], [], [], [], [], [], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], [], [], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], [], [], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-high"], [], [], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], [], [], [], [], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], [], [], [], [], [], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], [], [], [], [], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], [], [], [], [], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], [], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-high"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-high"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], [], [], [], [], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], [], [], [], [], [], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-high"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-high"], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], [], [], [], [], [], [], [], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-high"], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-high"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-high"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-high"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-high"], [], [], [], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], [], [], [], [], [], [], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-high"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-high"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-high"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], [], [], [], [], [], [], [], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], [], [], [], [], [], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low"], [], [], [], [], [], [], [], []]
+    },
+    {
+      "code": "https://flowly.invalid/fhir/CodeSystem/flowly|emotions",
+      "shape": "coded",
+      "values": [["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sensitive"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-overwhelmed"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sad", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sensitive"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sensitive"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sad"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sad"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sad"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-overwhelmed", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sad", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sensitive"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sad"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sensitive"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-overwhelmed", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sad"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sensitive"], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sad", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sensitive"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sensitive"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-overwhelmed", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sad", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sensitive"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-overwhelmed", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sensitive"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sad"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sensitive"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sensitive"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-overwhelmed"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-overwhelmed", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sad"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-overwhelmed", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sensitive"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sad"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], [], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-overwhelmed", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sad"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sad"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-overwhelmed"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-overwhelmed"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-overwhelmed"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-overwhelmed", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sensitive"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sad"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-overwhelmed", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sensitive"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-overwhelmed", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sensitive"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sad", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sensitive"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-overwhelmed"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sad"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sad"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic"], ["https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious", "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy"]]
+    },
+    {
+      "code": "https://flowly.invalid/fhir/CodeSystem/flowly|energy",
+      "shape": "coded",
+      "values": [["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-1"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-1"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-1"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-1"], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-1"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-1"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], [], [], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-1"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-1"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-5"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-4"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], [], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"], [], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-2"], ["https://flowly.invalid/fhir/CodeSystem/flowly|energy-3"]]
+    }
+  ],
+  "labels": {
+    "https://flowly.invalid/fhir/CodeSystem/flowly|brain-fog": "Brain fog",
+    "https://flowly.invalid/fhir/CodeSystem/flowly|cervix-high": "High",
+    "https://flowly.invalid/fhir/CodeSystem/flowly|cervix-low": "Low",
+    "https://flowly.invalid/fhir/CodeSystem/flowly|cervix-medium": "Medium",
+    "https://flowly.invalid/fhir/CodeSystem/flowly|cervix-position": "Cervix position",
+    "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-anxious": "Anxious",
+    "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-calm": "Calm",
+    "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-energetic": "Energetic",
+    "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-happy": "Happy",
+    "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-irritated": "Irritated",
+    "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-overwhelmed": "Overwhelmed",
+    "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sad": "Sad",
+    "https://flowly.invalid/fhir/CodeSystem/flowly|emotion-sensitive": "Sensitive",
+    "https://flowly.invalid/fhir/CodeSystem/flowly|emotions": "Emotions",
+    "https://flowly.invalid/fhir/CodeSystem/flowly|energy": "Energy (5-point)",
+    "https://flowly.invalid/fhir/CodeSystem/flowly|energy-1": "1 of 5 (drained)",
+    "https://flowly.invalid/fhir/CodeSystem/flowly|energy-2": "2 of 5 (low)",
+    "https://flowly.invalid/fhir/CodeSystem/flowly|energy-3": "3 of 5 (ok)",
+    "https://flowly.invalid/fhir/CodeSystem/flowly|energy-4": "4 of 5 (good)",
+    "https://flowly.invalid/fhir/CodeSystem/flowly|energy-5": "5 of 5 (great)",
+    "https://flowly.invalid/fhir/CodeSystem/flowly|sex-solo": "Solo sex / masturbation"
+  }
+}

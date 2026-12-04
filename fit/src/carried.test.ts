@@ -1,9 +1,9 @@
 // The fit page's completeness sentences: a Bundle whose reading leaves resources out must never be
 // described as "nothing was lost", whatever the card's reduced flag says.
 import { expect, test } from "bun:test";
-import { SAMPLES } from "../../codecs/cycle-year/sample.ts";
-import { stringify, toBundle } from "../../codecs/cycle-year/to-bundle.ts";
-import { lift, REASONS } from "../../codecs/cycle-year/lift/lift.ts";
+import { SAMPLES } from "../../codecs/cycle-log/sample.ts";
+import { stringify, toBundle } from "../../codecs/cycle-log/to-bundle.ts";
+import { lift, REASONS } from "../../codecs/cycle-log/lift/lift.ts";
 import { REASON_TEXT } from "../../site/shared/reasons.ts";
 import { completeness, liftLoss, notCarriedText } from "./carried.ts";
 

@@ -4,9 +4,9 @@
 // one entry a day: first, last or highest). Rows are applied top to bottom, checked ones only, through the
 // lifter's apply() with the explicit ordered list of steps.
 
-import { apply } from "../../codecs/cycle-year/lift/plan.ts";
-import { applyStep, candidates, stepId, windowCut, type Step } from "../../codecs/cycle-year/lift/steps.ts";
-import { dayEntries, perDaySeries, type CycleYear } from "../../codecs/cycle-year/model.ts";
+import { apply } from "../../codecs/cycle-log/lift/plan.ts";
+import { applyStep, candidates, stepId, windowCut, type Step } from "../../codecs/cycle-log/lift/steps.ts";
+import { dayEntries, perDaySeries, type CycleLog } from "../../codecs/cycle-log/model.ts";
 import { partName } from "./compare.ts";
 import { stepTitle } from "./titles.ts";
 
@@ -28,7 +28,7 @@ export function parseStepId(id: string): Step | null {
 }
 
 /** Every rule that applies to this record, from the lifter's approved options. */
-export function catalog(m: CycleYear): Rule[] {
+export function catalog(m: CycleLog): Rule[] {
   const ranked = candidates(m, {});
   const lostOf = new Map(ranked.map((c) => [c.id, c.lost]));
   const title = (s: Step) => stepTitle({ ...s, lost: lostOf.get(stepId(s)) ?? "" } as any, m);
@@ -88,7 +88,7 @@ export function ruleSteps(r: RowState, rules: Map<string, Rule>): Step[] {
  * The planner's plan as rows: consecutive steps of one kind and rung become one row; a row whose steps are
  * exactly a rule's rung is that rule. Rows for steps that match no rule carry the step ids themselves.
  */
-export function planRows(plan: (Step & { lost?: string })[], rules: Rule[], m: CycleYear): { rows: RowState[]; extra: Rule[] } {
+export function planRows(plan: (Step & { lost?: string })[], rules: Rule[], m: CycleLog): { rows: RowState[]; extra: Rule[] } {
   const lostOf = new Map(plan.map((s) => [stepId(s), s.lost ?? ""]));
   const title = (s: Step) => stepTitle({ ...s, lost: lostOf.get(stepId(s)) ?? "" } as any, m);
   const rows: RowState[] = [], extra: Rule[] = [];
@@ -119,11 +119,11 @@ export function planRows(plan: (Step & { lost?: string })[], rules: Rule[], m: C
 }
 
 /** What a rule left out or rounded between two models, in a short phrase with counts. */
-export function effectPhrase(before: CycleYear, after: CycleYear): string {
+export function effectPhrase(before: CycleLog, after: CycleLog): string {
   const out: string[] = [];
   const dayShift = before.days - after.days;
   if (dayShift > 0) out.push(`${dayShift} days`);
-  const index = (x: CycleYear) => new Map(perDaySeries(x).map((s) => [s.name, s]));
+  const index = (x: CycleLog) => new Map(perDaySeries(x).map((s) => [s.name, s]));
   const a = index(after);
   let entries = 0, times = 0, rounded = 0, changed = 0, seriesGone = 0;
   for (const sb of perDaySeries(before)) {
@@ -144,7 +144,7 @@ export function effectPhrase(before: CycleYear, after: CycleYear): string {
   }
   const labels = Object.keys(before.labels ?? {}).length - Object.keys(after.labels ?? {}).length;
   if (before.source && !after.source) out.push("the source app");
-  const lists: [keyof CycleYear, string, string][] = [["conditions", "condition", "conditions"], ["intervals", "span of contraception, pregnancy or breastfeeding", "spans of contraception, pregnancy or breastfeeding"], ["answers", "answer", "answers"], ["procedures", "procedure", "procedures"], ["coverage", "completeness statement", "completeness statements"]];
+  const lists: [keyof CycleLog, string, string][] = [["conditions", "condition", "conditions"], ["intervals", "span of contraception, pregnancy or breastfeeding", "spans of contraception, pregnancy or breastfeeding"], ["answers", "answer", "answers"], ["procedures", "procedure", "procedures"]];
   for (const [k, one, many] of lists) { const n = ((before[k] as unknown[]) ?? []).length - ((after[k] as unknown[]) ?? []).length; if (n > 0) out.push(`${n} ${n === 1 ? one : many}`); }
   if (seriesGone) out.push(seriesGone === 1 ? "the series" : `${seriesGone} series`);
   if (entries) out.push(`${entries.toLocaleString("en-US")} entr${entries === 1 ? "y" : "ies"}`);
@@ -156,4 +156,4 @@ export function effectPhrase(before: CycleYear, after: CycleYear): string {
 }
 
 /** The model after the checked rows, in order (rounding always from the recorded value: the lifter replays the whole list). */
-export const modelAfter = (original: CycleYear, steps: Step[]) => apply(original, steps);
+export const modelAfter = (original: CycleLog, steps: Step[]) => apply(original, steps);

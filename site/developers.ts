@@ -3,7 +3,7 @@
 // shown on the page runs on developers/example/ against the published module and library (the
 // site's checks compare its result with the card made here).
 
-import { decodeCard, encodeModel, load } from "../codecs/cycle-year/codec-host.ts";
+import { decodeCard, encodeModel, load } from "../codecs/cycle-log/codec-host.ts";
 import { pack } from "../src/card.ts";
 import { bytesToDigits, SCHEME, toViewerQr, VIEWER } from "../src/transport.ts";
 import { capacity } from "./shared/qrfit.ts";
@@ -12,8 +12,8 @@ import { PAGE_NAMES } from "./shared/terms.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-/** The published teaching example: three months of bleeding days (codecs/cycle-year/examples). */
-export const EXAMPLE_PATH = "codecs/cycle-year/examples/minimal-teaching.model.json";
+/** The published teaching example: three months of bleeding days (codecs/cycle-log/examples). */
+export const EXAMPLE_PATH = "codecs/cycle-log/examples/minimal-teaching.model.json";
 const exampleText = readFileSync(join(import.meta.dir, "..", EXAMPLE_PATH), "utf8");
 export const EXAMPLE_MODEL = JSON.parse(exampleText);
 
@@ -29,7 +29,7 @@ const SITE = "${site}";
 //    Here, the published teaching example; an app builds this object from its own data.
 const model = await (await fetch(SITE + "${EXAMPLE_PATH}")).json();
 
-// 2. Load the codec by its registry id (1, cycle-year) and encode the model.
+// 2. Load the codec by its registry id (1, cycle-log) and encode the model.
 const wasm = new Uint8Array(await (await fetch(SITE + "codecs/1.wasm")).arrayBuffer());
 const { instance } = await WebAssembly.instantiate(wasm, {}); // no imports: it can only compute
 const { memory, shc_alloc, shc_encode } = instance.exports;
@@ -76,7 +76,7 @@ export async function developerPages(): Promise<{ index: string; example: string
   const refusals = [
     { change: `bleeding: ["gushing"]`, model: { ...EXAMPLE_MODEL, bleeding: ["gushing"] } },
     { change: `pain: [11]`, model: { ...EXAMPLE_MODEL, pain: [11] } },
-    { change: `days: 500`, model: { ...EXAMPLE_MODEL, days: 500 } },
+    { change: `days: 10001`, model: { ...EXAMPLE_MODEL, days: 10001 } },
   ].map((r) => {
     const out = encodeModel(mod, JSON.stringify(r.model));
     if (out.status === 0) throw new Error(`expected the codec to refuse ${r.change}`);
@@ -87,14 +87,14 @@ export async function developerPages(): Promise<{ index: string; example: string
 
   const body = `<div class="pagehead">
 <h1>For developers</h1>
-<p class="lede">What an app does to show a year of tracking as one of these codes, and what an app does to read one.</p>
+<p class="lede">What an app does to show a tracking history as one of these codes, and what an app does to read one.</p>
 <p>The sending app fills in a small input model and calls the codec's encoder; it never builds FHIR or bytes by hand. The receiving app runs the same codec to get a FHIR Bundle. Both sides use one WebAssembly module, published here as <a href="../codecs/1.wasm"><code>codecs/1.wasm</code></a>.</p>
 </div>
 
 <section id="model">
 <h2>1. Fill in the input model</h2>
 <div class="prose">
-<p>The <a href="../codecs/cycle-year/input-model/">input model</a> is defined by a TypeScript file, <a href="../codecs/cycle-year/model.d.ts" download>model.d.ts</a> (<a href="../codecs/cycle-year/model.d.ts.txt">view as text</a>), which is normative; a <a href="../codecs/cycle-year/model.schema.json">JSON Schema</a> is derived from it. Every per-day series is an array with one value per day; a missing day or a <code>null</code> means "not recorded", never "no". Concepts outside the built-in vocabulary are allowed and cost more. What has no built-in slot goes in a custom series: yes/no, coded, a quantity, or a reading with components such as blood pressure (<a href="../codecs/cycle-year/input-model/#conventions">custom series</a>); vital-sign codes are allowed there. A day can hold several entries of a series, each with an optional time of day and its UTC offset (a day is then written as entries, <code>{"value": …, "time": …}</code>), and answers and procedures have their own <code>time</code>. In FHIR, what a card can hold is stated by the project's <a href="../reference/profiles/">${PAGE_NAMES.profiles}</a>: a Bundle that conforms to them lifts into the model exactly, and the decoder's output always conforms.</p>
+<p>The <a href="../codecs/cycle-log/input-model/">input model</a> is defined by a TypeScript file, <a href="../codecs/cycle-log/model.d.ts" download>model.d.ts</a> (<a href="../codecs/cycle-log/model.d.ts.txt">view as text</a>), which is normative; a <a href="../codecs/cycle-log/model.schema.json">JSON Schema</a> is derived from it. Every per-day series is an array with one value per day; a missing day or a <code>null</code> means "not recorded", never "no". Concepts outside the built-in vocabulary are allowed and cost more. What has no built-in slot goes in a custom series: yes/no, coded, a quantity, or a reading with components such as blood pressure (<a href="../codecs/cycle-log/input-model/#conventions">custom series</a>); vital-sign codes are allowed there. A day can hold several entries of a series, each with an optional time of day and its UTC offset (a day is then written as entries, <code>{"value": …, "time": …}</code>), and answers and procedures have their own <code>time</code>. In FHIR, what a card can hold is stated by the project's <a href="../reference/profiles/">${PAGE_NAMES.profiles}</a>: a Bundle that conforms to them lifts into the model exactly, and the decoder's output always conforms.</p>
 <p>The smallest useful model, three months of bleeding days, published as <a href="../${EXAMPLE_PATH}"><code>minimal-teaching.model.json</code></a> and explained line by line on the input model page:</p>
 </div>
 <pre tabindex="0"><code>${esc(exampleText)}</code></pre>
@@ -122,7 +122,7 @@ node example.mjs      # or: bun example.mjs</code></pre>
 ${refusals.map((r) => `<tr><td><code>${esc(r.change)}</code></td><td><code>${esc(r.message)}</code></td></tr>`).join("")}
 </tbody></table></div>
 <p class="prose">LIMIT means the data is valid but too much for one card: more than ${num.format(v40)} bytes with this site's link in front (what Version 40 holds), a Bundle over 4 MiB, or more coding work than the format allows.</p>
-<p class="prose">Two experimental tools sit beside the encoder for an app that starts from FHIR or needs a smaller code. The lifter reads an arbitrary FHIR Bundle into the input model, with a report saying for every resource whether it is carried exactly, carried with a named change, or left out and why. The planner reduces a model by named steps until its card fits a chosen QR code, and says what each step lost. <a href="../fit/">${PAGE_NAMES.fit}</a> runs both in the browser; <a href="../codecs/cycle-year/lift/">Lifting and fitting</a> documents them.</p>
+<p class="prose">Two experimental tools sit beside the encoder for an app that starts from FHIR or needs a smaller code. The lifter reads an arbitrary FHIR Bundle into the input model, with a report saying for every resource whether it is carried exactly, carried with a named change, or left out and why. The planner reduces a model by named steps until its card fits a chosen QR code, and says what each step lost. <a href="../fit/">${PAGE_NAMES.fit}</a> runs both in the browser; <a href="../codecs/cycle-log/lift/">Lifting and fitting</a> documents them.</p>
 </section>
 
 <section id="receive">
@@ -141,13 +141,13 @@ ${refusals.map((r) => `<tr><td><code>${esc(r.change)}</code></td><td><code>${esc
 <section id="limits">
 <h2>Limits and what is not available yet</h2>
 <ul class="dense prose">
-<li>One registered codec, cycle-year: a window of 1 to 400 days starting in 2000 to 2099, facts by calendar day (several entries a day allowed, each with an optional time of day), at most ${num.format(v40)} bytes of card with this site's link in front.</li>
+<li>One registered codec, cycle-log: a window of 1 to 10,000 days (~27 years) starting in 2000 to 2099, facts by calendar day (several entries a day allowed, each with an optional time of day), bounded naturally by QR capacity (at most ${num.format(v40)} bytes of card with this site's link in front).</li>
 <li>The codec runs wherever WebAssembly runs: browsers, Node, Bun, and WebAssembly runtimes for iOS and Android. There are no native iOS or Android encoder packages. The codec's Rust core could be compiled natively, but that has not been done.</li>
 <li>Nothing is signed. The registry, its ids and the <code>${SCHEME}</code> prefix are provisional.</li>
 </ul>
 </section>`;
 
-  const index = page({ title: "For developers: SHC vNext QR proof of concept", description: "How an app encodes a year of cycle tracking into a QR code with the cycle-year codec, and how an app reads one.", current: "developers", root: "../", body });
+  const index = page({ title: "For developers: SHC vNext QR proof of concept", description: "How an app encodes a tracking history into a QR code with the cycle-log codec, and how an app reads one.", current: "developers", root: "../", body });
 
   const exampleBody = `<div class="pagehead"><h1>The developer example, running</h1>
 <p class="prose">This page runs the code from <a href="../">For developers</a>, with the module and library loaded from this site.</p></div>

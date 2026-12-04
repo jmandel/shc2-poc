@@ -3,7 +3,7 @@
 // only the codes and code-like units in it are replaced. The step's id, such as grid(sleep, 30),
 // stays beside it as the exact reference. No DOM.
 
-import type { CycleYear } from "../../codecs/cycle-year/model.ts";
+import type { CycleLog } from "../../codecs/cycle-log/model.ts";
 import { unitLabel } from "../../viewer/src/vocab.ts";
 import { customName, partName } from "./compare.ts";
 
@@ -11,7 +11,7 @@ export interface TitledStep { kind: string; scope: string; component?: string; p
 
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
-export function stepTitle(s: TitledStep, m: CycleYear | null | undefined): string {
+export function stepTitle(s: TitledStep, m: CycleLog | null | undefined): string {
   let t = s.lost;
   if (m && s.kind === "omit" && !s.component) return `${partName(m, s.scope)}, the whole series`.replace(/^Source app, the whole series$/, "The source app (the app that exported the record)");
   if (s.kind === "times") {

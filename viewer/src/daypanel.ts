@@ -58,7 +58,7 @@ export function rowsFor(vm: ViewModel, a: Analysis): Row[] {
   const tempEntry = (e: Entry) => `${temp(e.num!)}${exclSuffix(e)}`;
   const bleedEntry = (e: Entry) => { const v = e.value as { bleeding: boolean | null; flow: number | null }; return v.bleeding === false ? (v.flow === 0 ? "No (recorded), flow none" : "No (recorded)") : v.flow != null && v.flow > 0 ? FLOW_NAMES[v.flow]! : "Yes, amount not given"; };
   const several = (k: string) => (d: DayRec) => (d.entries[k]?.length ?? 0) > 1;
-  rows.push({ label: "Bleeding", value: (d) => (d.bleedDisagree ? "Entries for this day disagree" : d.bleeding === true ? "Yes" : d.bleeding === false ? "No (recorded)" : d.bleedInferred ? "No (inferred: the log is stated to be complete)" : null), key: "bleeding", fmt: bleedEntry });
+  rows.push({ label: "Bleeding", value: (d) => (d.bleedDisagree ? "Entries for this day disagree" : d.bleeding === true ? "Yes" : d.bleeding === false ? "No (recorded)" : null), key: "bleeding", fmt: bleedEntry });
   if (has("flow")) rows.push({ label: "Flow", value: (d) => (d.flow != null ? `${FLOW_NAMES[d.flow]!}${several("bleeding")(d) && d.bleeding ? " (the day's heaviest)" : ""}` : null) });
   if (has("volume")) rows.push({ label: "Measured fluid", value: (d) => (d.volume != null ? `${d.volume} mL${several("volume")(d) ? " (the day's total)" : ""}` : null), key: "volume", fmt: (e) => `${e.num} mL` });
   if (has("pain")) rows.push({ label: "Pain, 0–10", value: (d) => (d.pain != null ? (d.pain === 0 ? "0 (no pain)" : String(d.pain)) : null), key: "pain", fmt: (e) => (e.num === 0 ? "0 (no pain)" : String(e.num)) });

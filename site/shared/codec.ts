@@ -1,4 +1,4 @@
-// Runs cycle-year.wasm and cycle-year-tools.wasm in the page the way CODEC-ABI.md describes: no
+// Runs cycle-log.wasm and cycle-log-tools.wasm in the page the way CODEC-ABI.md describes: no
 // imports, a fresh instance for every call, input through shc_alloc, a 12-byte result record.
 // Asynchronous instantiation, because browsers refuse synchronous compilation of large modules on
 // the main thread. Works unchanged in Bun, which the tests use.

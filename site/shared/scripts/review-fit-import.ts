@@ -16,9 +16,9 @@
  * Exported for check-site.ts: run({ p, base, check, out, shots }), with base ending in /shc2-poc/.
  */
 import type { Page } from "./cdp.ts";
-import { SAMPLES } from "../../../codecs/cycle-year/sample.ts";
-import { stringify, toBundle } from "../../../codecs/cycle-year/to-bundle.ts";
-import { CYCLE_YEAR_CS } from "../../../codecs/cycle-year/vocab.ts";
+import { SAMPLES } from "../../../codecs/cycle-log/sample.ts";
+import { stringify, toBundle } from "../../../codecs/cycle-log/to-bundle.ts";
+import { CYCLE_LOG_CS } from "../../../codecs/cycle-log/vocab.ts";
 
 type Check = (name: string, ok: boolean, detail?: string) => void;
 
@@ -42,7 +42,7 @@ function bundleWithExtras(): string {
 
 /** The minimal sample with its bleeding and flow written in the Period Tracking guide's code system. */
 function guideBundle(): string {
-  return stringify(toBundle(SAMPLES.find((s) => s.name === "minimal")!.model)).replaceAll(`"system":"${CYCLE_YEAR_CS}","code":"menstrual-`, `"system":"https://cycle.fhir.me/CodeSystem/cycle","code":"menstrual-`)
+  return stringify(toBundle(SAMPLES.find((s) => s.name === "minimal")!.model)).replaceAll(`"system":"${CYCLE_LOG_CS}","code":"menstrual-`, `"system":"https://cycle.fhir.me/CodeSystem/cycle","code":"menstrual-`)
     .replace(/"system":"[^"]*","code":"flow-(none|spotting|light|moderate|heavy)"/g, `"system":"https://cycle.fhir.me/CodeSystem/cycle","code":"flow-$1"`);
 }
 

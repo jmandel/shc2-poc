@@ -163,7 +163,7 @@ button:focus-visible, .button:focus-visible, select:focus-visible, input:focus-v
 
 .rail { width: 100%; max-width: var(--container-wide); margin: 0 auto; padding-left: var(--rail); padding-right: var(--rail); }
 header.site { position: relative; z-index: 60; background: var(--surface); border-bottom: 1px solid var(--border); }
-.bar { display: flex; align-items: center; gap: var(--space-3); min-height: 3.5rem; flex-wrap: nowrap; font-size: var(--fs-sm); line-height: 1.35; }
+.bar { display: flex; align-items: center; gap: var(--space-2); min-height: 3.5rem; flex-wrap: nowrap; font-size: var(--fs-sm); line-height: 1.35; }
 .mark-link { display: inline-flex; align-items: center; gap: 10px; min-height: 2.75rem; color: var(--fg-1); text-decoration: none; border-radius: var(--radius-sm); min-width: 0; flex: 0 1 auto; }
 .mark-link:hover { color: var(--fg-1); }
 .mark-link svg { display: block; flex: none; width: 30px; height: 30px; }
@@ -174,28 +174,37 @@ header.site { position: relative; z-index: 60; background: var(--surface); borde
 .menu { flex: none; }
 .menu > summary::before { content: none; }
 .sections { margin-left: auto; }
-.sections ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.sections ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px; }
 .sections li { margin: 0; }
-.sections a { display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0 9px; border-radius: var(--radius-sm); color: var(--fg-2); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.sections a { display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0 7px; border-radius: var(--radius-sm); color: var(--fg-2); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .sections a:hover, .sections a[aria-current="page"] { color: var(--brand-ink); background: var(--brand-wash); }
 .sections a[aria-current="page"] { box-shadow: inset 0 -2px 0 var(--brand-ink); }
-/* Below 78.5rem the sections fold into a Menu (a disclosure: no script needed): eight sections and the
-   brand need about 78rem on one line (measured: 1,250 px at a 16 px root), so a 1280 px window with a
-   scroll bar still shows them; in rem, because they grow with the text size. */
-.menu { display: none; margin-left: auto; position: relative; }
-.menu > summary { list-style: none; display: inline-flex; align-items: center; gap: 8px; min-height: 2.75rem; min-width: 2.75rem; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--fg-1); font-weight: 600; cursor: pointer; }
+/* Always-available disclosure menu (no script needed): on wide screens (>= 78.5rem) it sits after
+   the 8 section links as "More" and surfaces Specs & Architecture + Agents & Source; below 78.5rem
+   the sections fold into it as "Menu" with Tools on top. */
+.menu { display: block; margin-left: 4px; position: relative; }
+.menu > summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; min-height: 2.5rem; min-width: 2.75rem; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--fg-1); font-weight: 600; cursor: pointer; white-space: nowrap; }
 .menu > summary::-webkit-details-marker { display: none; }
 @media (max-width: 24rem) { .menu > summary { padding: 0 10px; } .menu > summary svg { display: none; } }
 .menu > summary svg { width: 0.75rem; height: 0.75rem; transition: transform 200ms; }
 .menu[open] > summary svg { transform: rotate(180deg); }
-.menu ul { list-style: none; margin: 0; padding: 6px; position: absolute; right: 0; top: calc(100% + 8px); width: max-content; min-width: 14rem; max-width: calc(100vw - 2 * var(--rail)); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--shadow-md); z-index: 70; }
+.menu ul { list-style: none; margin: 0; padding: 6px; position: absolute; right: 0; top: calc(100% + 8px); width: max-content; min-width: 16rem; max-width: calc(100vw - 2 * var(--rail)); max-height: 78vh; overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--shadow-md); z-index: 70; }
 .menu li { margin: 0; }
-.menu a { display: flex; align-items: center; min-height: 2.75rem; padding: 0 12px; border-radius: var(--radius-sm); color: var(--fg-1); font-weight: 500; font-size: var(--fs-base); text-decoration: none; }
+.menu li.menu-group { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--fg-3); padding: 10px 12px 4px; margin-top: 4px; border-top: 1px solid var(--border-subtle); }
+.menu li.menu-group:first-child { border-top: none; margin-top: 0; }
+.menu a { display: flex; align-items: center; min-height: 2.35rem; padding: 0 12px; border-radius: var(--radius-sm); color: var(--fg-1); font-weight: 500; font-size: var(--fs-sm); text-decoration: none; }
 .menu a:hover { background: var(--bg-alt); color: var(--brand-ink); }
 .menu a[aria-current="page"] { background: var(--brand-wash); color: var(--brand-ink); font-weight: 650; }
+@media (min-width: 78.5rem) {
+  .menu .menu-tools { display: none; }
+  .menu li.menu-group.menu-desk-first { border-top: none; margin-top: 0; }
+  .menu-lbl-mobile { display: none; }
+}
 @media (max-width: 78.49rem) {
   .sections { display: none; }
-  .menu { display: block; }
+  .menu { margin-left: auto; }
+  .menu > summary { min-height: 2.75rem; padding: 0 14px; gap: 8px; }
+  .menu-lbl-desk { display: none; }
 }
 
 /* ---------- footer: spectrum stripe, a site map, the fine print ---------- */

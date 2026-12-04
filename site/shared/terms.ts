@@ -37,9 +37,8 @@ export const TERMS = {
   procedures: "Procedures",
   /** intervals and procedures switched on or off together */
   context: "Contraception, pregnancy, breastfeeding and procedures",
-  coverage: "Logging-completeness statements",
   source: "Source app",
-  /** one of the generated example years */
+  /** one of the generated example records */
   sample: "sample record",
   samples: "sample records",
   inputModel: "Input model",
@@ -58,15 +57,13 @@ export const RETIRED: { pattern: RegExp; use: string }[] = [
   { pattern: /Intervals and procedures/i, use: TERMS.context },
   { pattern: /\blactation\b/i, use: "breastfeeding" },
   { pattern: /Recorded context/i, use: TERMS.intervals },
-  { pattern: /(?<!Logging-)\bCompleteness statements?\b/i, use: TERMS.coverage },
-  { pattern: /Statements about the logging/i, use: TERMS.coverage },
-  { pattern: /Logging, as stated/i, use: TERMS.coverage },
   { pattern: /Source application/i, use: TERMS.source },
   { pattern: /Exported from/i, use: TERMS.source },
   { pattern: /\bpersonas?\b/i, use: TERMS.sample },
   { pattern: /\bsynthetic records?\b/i, use: TERMS.samples },
   { pattern: /See where the bits go/i, use: PAGE_NAMES.explain },
   { pattern: /Squeeze a year/i, use: PAGE_NAMES.lab },
+  { pattern: /\bcycle-year\b|\bCycleYear\b/i, use: "cycle-log / CycleLog" },
   { pattern: /Fit a Bundle\b/, use: PAGE_NAMES.fit },
   { pattern: /Fit a FHIR Bundle to a QR code/i, use: PAGE_NAMES.fit },
   { pattern: /Domain model/i, use: TERMS.modelDesign },
@@ -87,9 +84,7 @@ export function retiredTerms(text: string): { found: string; use: string; contex
 
 /**
  * A sample's title as the pages show it: without the "(d)" list letter of sample.ts, and with
- * "Layer-0-only" (the guide's term for bleeding yes/no with no flow amount) said in plain words, and
- * completeness statements called by their one name.
+ * "Layer-0-only" (the guide's term for bleeding yes/no with no flow amount) said in plain words.
  */
 export const sampleTitle = (title: string) =>
-  title.replace(/^\(\w\)\s*/, "").replace(/\bminimal Layer-0-only tracker with gaps\b/, "minimal tracker with gaps: bleeding yes/no only, no flow amounts").replace(/Layer-0-only/g, "bleeding yes/no only")
-    .replace(/(?<!logging-)\bcompleteness statements\b/g, "logging-completeness statements");
+  title.replace(/^\(\w\)\s*/, "").replace(/\bminimal Layer-0-only tracker with gaps\b/, "minimal tracker with gaps: bleeding yes/no only, no flow amounts").replace(/Layer-0-only/g, "bleeding yes/no only");

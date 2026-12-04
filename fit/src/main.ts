@@ -1,16 +1,16 @@
 /**
- * The fit page: read any FHIR Bundle of cycle tracking into the cycle-year model with a report on
- * every resource (codecs/cycle-year/lift/lift.ts), then reduce the record by named steps until it
+ * The fit page: read any FHIR Bundle of cycle tracking into the cycle-log model with a report on
+ * every resource (codecs/cycle-log/lift/lift.ts), then reduce the record by named steps until it
  * fits a chosen QR code (lift/plan.ts). The lifting and planning run in a worker (worker.ts); this
  * file draws the page and keeps its state. Nothing is uploaded.
  */
 import { sampleTitle } from "../../site/shared/terms.ts";
 import { SAMPLES } from "../../viewer/src/generated/samples.ts";
-import { VARIANTS } from "../../codecs/cycle-year/lift/variants.ts";
-import { ALLOW_GROUPS, REASONS, type AllowGroup, type LiftReport } from "../../codecs/cycle-year/lift/lift.ts";
-import { capacity, versionFor, type Form, type PlanResult } from "../../codecs/cycle-year/lift/plan.ts";
-import { LOSS_CLASSES, presentParts, type LossClass, type Step } from "../../codecs/cycle-year/lift/steps.ts";
-import { addDays, type CycleYear } from "../../codecs/cycle-year/model.ts";
+import { VARIANTS } from "../../codecs/cycle-log/lift/variants.ts";
+import { ALLOW_GROUPS, REASONS, type AllowGroup, type LiftReport } from "../../codecs/cycle-log/lift/lift.ts";
+import { capacity, versionFor, type Form, type PlanResult } from "../../codecs/cycle-log/lift/plan.ts";
+import { LOSS_CLASSES, presentParts, type LossClass, type Step } from "../../codecs/cycle-log/lift/steps.ts";
+import { addDays, type CycleLog } from "../../codecs/cycle-log/model.ts";
 import type { QrEcLevel } from "../../src/qr.ts";
 import { bytesToDigits, SCHEME, toLinkText, toQr, toViewerQr, VIEWER } from "../../src/transport.ts";
 import { qrToSvg } from "../../src/qr.ts";
@@ -66,8 +66,8 @@ const status = (t: string) => { const e = document.getElementById("busy"); if (e
 
 type Target = { kind: "qr"; version: number; level: QrEcLevel; form: Form } | { kind: "bytes"; bytes: number; form: Form };
 interface Hints { pin: string[]; forbid: (string | number)[]; order: string[] | null; maxLossClass: LossClass; preferWindowOverSeries: boolean }
-interface LiftReply { ok: boolean; refusal: string | null; report: LiftReport; model: CycleYear | null; untouchedKinds: Kinds | null; inputReduced: boolean; inputEntries: number; guideCodes: boolean }
-interface Card { model: CycleYear; card: Uint8Array; bundle: string }
+interface LiftReply { ok: boolean; refusal: string | null; report: LiftReport; model: CycleLog | null; untouchedKinds: Kinds | null; inputReduced: boolean; inputEntries: number; guideCodes: boolean }
+interface Card { model: CycleLog; card: Uint8Array; bundle: string }
 
 const st = {
   source: { key: "sample:power-tracker", label: "", text: "" },
@@ -139,8 +139,8 @@ function shell(): string {
   const samples = SAMPLES.map((s) => `<option value="sample:${esc(s.name)}">${esc(s.name)}: ${esc(sampleTitle(s.title))}</option>`).join("");
   const variants = VARIANT_NAMES.filter((n) => VARIANTS.some((v) => v.name === n)).map((n) => `<option value="variant:${esc(n)}">${esc(variantBase(n))} with ${esc(n)}</option>`).join("");
   return `<div class="pagehead"><h1>Fit a FHIR Bundle</h1>
-<p class="lede">Read a FHIR Bundle of cycle tracking into the cycle-year model, see what happens to each resource, then reduce the record step by step until it fits the QR code you choose.</p>
-<p>Everything runs in this browser; nothing is uploaded. The lifting and the planning are experimental: <a href="../codecs/cycle-year/lift/">how they work and what they promise</a>.</p></div>
+<p class="lede">Read a FHIR Bundle of cycle tracking into the cycle-log model, see what happens to each resource, then reduce the record step by step until it fits the QR code you choose.</p>
+<p>Everything runs in this browser; nothing is uploaded. The lifting and the planning are experimental: <a href="../codecs/cycle-log/lift/">how they work and what they promise</a>.</p></div>
 <p class="busy" id="busy" role="status" aria-live="polite"></p>
 
 <section id="input" aria-labelledby="input-h"><h2 id="input-h">1. The Bundle</h2>
@@ -382,7 +382,7 @@ async function runPlan() {
 /** Measure the rows as set, and show them and the card they make. */
 async function measure(mine = ++planSeq) {
   const rows = rowsNow();
-  const t = await busy(ask<TableReply & { model?: CycleYear; card?: Uint8Array; bundle?: string }>("table", { rows: rows.map((r) => ({ steps: ruleSteps(r, st.rules), on: r.on })) }), "Measuring the rules…");
+  const t = await busy(ask<TableReply & { model?: CycleLog; card?: Uint8Array; bundle?: string }>("table", { rows: rows.map((r) => ({ steps: ruleSteps(r, st.rules), on: r.on })) }), "Measuring the rules…");
   if (mine !== planSeq) return;
   st.table = { start: t.start, rows: t.rows };
   st.card = t.model && t.card && t.bundle ? { model: t.model, card: t.card, bundle: t.bundle } : null;
@@ -459,7 +459,7 @@ function drawAll() {
     // the saved picture's name: the record's window in ISO dates, never a name (bindShare's fifth argument)
     void bindShare(document, "copy-link", qr, [`Cycle record, ${m.start}, ${num.format(m.days)} days`, "Open with a phone camera"], `cycle-record-${m.start}_${end}-qr.png`);
     const text = st.card.bundle;
-    bindFhirJson(document, "fit-json", text, "cycle-year-fitted.fhir.json");
+    bindFhirJson(document, "fit-json", text, "cycle-log-fitted.fhir.json");
   }
   document.body.dataset.ready = String(Number(document.body.dataset.ready ?? 0) + 1);
   markSettled();

@@ -3,7 +3,7 @@
  * separate chunk: the lifter is large and a card or a sample never needs it).
  *
  * The viewer draws only what a card can hold, and has no rules of its own for anything else. So a
- * pasted Bundle is read by the lifter (codecs/cycle-year/lift) into the card's model, the codec writes
+ * pasted Bundle is read by the lifter (codecs/cycle-log/lift) into the card's model, the codec writes
  * that model back as a Bundle, and the page draws that Bundle:
  *  - every resource carried as written, or written differently with nothing lost (a spelling change: "Z" for
  *    "+00:00", hours for minutes, a contained Patient): the codec's Bundle is shown at once, with a one-line note
@@ -14,8 +14,8 @@
  *    marked as reduced.
  * Nothing is stored and nothing is sent anywhere.
  */
-import { lift, type AllowGroup, type LiftResult } from "../../codecs/cycle-year/lift/lift.ts";
-import { normalize } from "../../codecs/cycle-year/model.ts";
+import { lift, type AllowGroup, type LiftResult } from "../../codecs/cycle-log/lift/lift.ts";
+import { normalize } from "../../codecs/cycle-log/model.ts";
 import { decodeInput, encodeModelJson } from "../../site/shared/codec.ts";
 import { allowBoxHtml, blockedGroups, blockedHtml, byReasonHtml, countsHtml, DIFFERENCES_EXPECTED, guideBoxHtml, outcomeGroups, refusalText, windowHtml } from "../../site/shared/lift-report.ts";
 import type { PastedInfo } from "./render.ts";
@@ -27,7 +27,7 @@ export interface Written { bundle: any; text: string; info: PastedInfo }
 
 export interface PasteDeps {
   app: HTMLElement;
-  /** the cycle-year codec, compiled */
+  /** the cycle-log codec, compiled */
   codec: () => Promise<WebAssembly.Module>;
   /** draw a record from the codec's Bundle */
   draw: (w: Written) => void;

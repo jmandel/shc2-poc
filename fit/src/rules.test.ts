@@ -1,11 +1,11 @@
 // The rule table without the page: the default rows are the planner's plan (the same card), the rules are only the
 // lifter's approved options, and order matters only where it should.
 import { expect, test } from "bun:test";
-import { SAMPLES } from "../../codecs/cycle-year/sample.ts";
-import { normalize } from "../../codecs/cycle-year/model.ts";
-import { apply, moduleEncoder, plan } from "../../codecs/cycle-year/lift/plan.ts";
-import { allowed } from "../../codecs/cycle-year/lift/steps.ts";
-import { load } from "../../codecs/cycle-year/codec-host.ts";
+import { SAMPLES } from "../../codecs/cycle-log/sample.ts";
+import { normalize } from "../../codecs/cycle-log/model.ts";
+import { apply, moduleEncoder, plan } from "../../codecs/cycle-log/lift/plan.ts";
+import { allowed } from "../../codecs/cycle-log/lift/steps.ts";
+import { load } from "../../codecs/cycle-log/codec-host.ts";
 import { catalog, effectPhrase, planRows, stepsOf, type RowState } from "./rules.ts";
 
 const mod = await load();

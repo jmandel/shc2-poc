@@ -1,7 +1,7 @@
-// The title-matching rule of codecs/cycle-year/import-ics.ts (defaultMatcher), stated for the page from the
+// The title-matching rule of codecs/cycle-log/import-ics.ts (defaultMatcher), stated for the page from the
 // importer's own word lists (TITLE_WORDS), so the page keeps no copy of the rule.
 
-import { TITLE_WORDS } from "../../codecs/cycle-year/import-ics.ts";
+import { TITLE_WORDS } from "../../codecs/cycle-log/import-ics.ts";
 
 const list = (xs: readonly string[]) => xs.map((x) => `“${x}”`).join(", ");
 

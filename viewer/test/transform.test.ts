@@ -1,18 +1,18 @@
 /**
  * Bundle -> view model -> derived summary. Runs on the sample Bundles built here from
- * codecs/cycle-year/sample.ts and toBundle (the same Bundles the codec must emit; the
+ * codecs/cycle-log/sample.ts and toBundle (the same Bundles the codec must emit; the
  * build checks that) and on small hand-made Bundles. Needs no build and no codec.
  */
 import { describe, expect, test } from "bun:test";
-import { SAMPLES } from "../../codecs/cycle-year/sample.ts";
-import { DEVICE_REF, KEY_ORDER, stringify, SUBJECT, toBundle } from "../../codecs/cycle-year/to-bundle.ts";
-import { addDays as addModelDays, dayEntries, normalize, PER_DAY_SERIES, perDaySeries, validate } from "../../codecs/cycle-year/model.ts";
+import { SAMPLES } from "../../codecs/cycle-log/sample.ts";
+import { DEVICE_REF, KEY_ORDER, stringify, SUBJECT, toBundle } from "../../codecs/cycle-log/to-bundle.ts";
+import { addDays as addModelDays, dayEntries, normalize, PER_DAY_SERIES, perDaySeries, validate } from "../../codecs/cycle-log/model.ts";
 import { CODEC_KEYS, DEVICE_REF as DEVICE_REF_C, SUBJECT as SUBJECT_C } from "../src/contract.ts";
 import { stampOf, transformBundle } from "../src/transform.ts";
 import { dayBody, rowsFor } from "../src/daypanel.ts";
 import { analyse } from "../src/derive.ts";
 import { bleedClass, renderRecord } from "../src/render.ts";
-import { CYCLE_YEAR_CS } from "../src/vocab.ts";
+import { CYCLE_LOG_CS } from "../src/vocab.ts";
 
 const cache = new Map<string, string>();
 const sample = (name: string) => {
@@ -26,7 +26,7 @@ const lengths = (a: ReturnType<typeof analyse>) =>
   a.cycles.map((c) => (c.length == null ? `open${c.daysSoFar}` : `${c.length}${c.startUncertain ? "?" : ""}${c.suspect ? "!" : ""}`));
 
 /* ---------- a small Bundle builder ---------- */
-const SCT = "http://snomed.info/sct", LOINC = "http://loinc.org", CYC = CYCLE_YEAR_CS, PROP = CYCLE_YEAR_CS;
+const SCT = "http://snomed.info/sct", LOINC = "http://loinc.org", CYC = CYCLE_LOG_CS, PROP = CYCLE_LOG_CS;
 const cc = (system: string, code: string, display?: string) => ({ coding: [display ? { system, code, display } : { system, code }] });
 const obs = (code: any, date: string, value: object) => ({ resourceType: "Observation", status: "final", code, effectiveDateTime: date, ...value });
 const bleed = (date: string, v: boolean) => obs(cc(CYC, "menstrual-bleeding"), date, { valueBoolean: v });
@@ -67,7 +67,7 @@ describe("sample Bundles", () => {
     expect(aBbt.present.bbt).toBeGreaterThan(200);
   });
 
-  // Drift check between this viewer's code table and the cycle-year mapping: built-in-only samples
+  // Drift check between this viewer's code table and the cycle-log mapping: built-in-only samples
   // must be read with nothing left over and no inconsistencies.
   for (const name of ["power-tracker", "copper-iud", "pcos", "minimal", "perimenopause", "combined-pill", "near-empty", "calendar-only", "smart-cup-hmb", "wearable", "post-ablation"]) {
     test(`${name}: every entry is understood`, () => {
@@ -120,7 +120,7 @@ describe("sample Bundles", () => {
     for (const [what, edit] of broken) {
       const b = structuredClone(base);
       edit(b);
-      expect(() => transformBundle(b), what).toThrow(/Not a Bundle the cycle-year codec writes/);
+      expect(() => transformBundle(b), what).toThrow(/Not a Bundle the cycle-log codec writes/);
     }
   });
 
@@ -129,8 +129,8 @@ describe("sample Bundles", () => {
     expect([SUBJECT_C, DEVICE_REF_C]).toEqual([SUBJECT, DEVICE_REF]);
   });
 
-  test("samples use the cycle-year CodeSystem URL the viewer reads", () => {
-    expect(JSON.stringify(sample("power-tracker"))).toContain(`"${CYCLE_YEAR_CS}"`);
+  test("samples use the cycle-log CodeSystem URL the viewer reads", () => {
+    expect(JSON.stringify(sample("power-tracker"))).toContain(`"${CYCLE_LOG_CS}"`);
   });
 });
 
@@ -260,7 +260,7 @@ describe("unknown codes are shown as unknown, not dropped", () => {
     expect(vm.labels.get(`${SCT}|999999002`)).toEqual({ label: "Jaw pain", known: true });
   });
   test("value outside a scale, unknown series, unknown medication, unknown method are all kept", () => {
-    expect(vm.otherEntries.map((e) => e.text)).toContain("Cervical mucus: Unrecognised code cycle-year mucus-spinnbarkeit");
+    expect(vm.otherEntries.map((e) => e.text)).toContain("Cervical mucus: Unrecognised code cycle-log mucus-spinnbarkeit");
     expect(vm.otherSeries).toHaveLength(1);
     expect(vm.otherSeries[0]).toMatchObject({ label: "Unrecognised code http://example.com/app hydration", labelled: false });
     expect(vm.days[5].meds[0]).toMatchObject({ label: "Unrecognised code RxNorm 000000", known: false, taken: false });
@@ -338,37 +338,25 @@ describe("post-ablation: absent bleeding is expected", () => {
   });
 });
 
-describe("calendar-only: completeness statements", () => {
+describe("calendar-only: bleeding days only from a calendar", () => {
   const { vm, a } = view(sample("calendar-only"));
-  test("statements are read with their ranges", () => {
-    expect(vm.coverage.map((c) => `${c.series} ${c.start} ${c.end} ${c.status}`)).toEqual([
-      "bleeding 2026-01-01 2026-06-11 complete", "bleeding 2026-06-12 2026-08-27 incomplete", "bleeding 2026-08-28 2026-12-31 complete"]);
+  test("source app is read and unlogged days stay not recorded", () => {
     expect(vm.source).toEqual({ name: "Google Calendar", version: null });
-  });
-  test("unlogged days in complete ranges are inferred, never recorded; the incomplete range is left unknown", () => {
     const d = (date: string) => vm.days[vm.index(date)];
-    expect(d("2026-01-20")).toMatchObject({ bleeding: null, bleedInferred: true });
-    expect(bleedClass(d("2026-01-20"))).toBe("fi");
-    expect(d("2026-07-15")).toMatchObject({ bleeding: null, bleedInferred: false });
+    expect(d("2026-01-20")).toMatchObject({ bleeding: null });
+    expect(bleedClass(d("2026-01-20"))).toBe("nr");
+    expect(d("2026-07-15")).toMatchObject({ bleeding: null });
     expect(bleedClass(d("2026-07-15"))).toBe("nr");
     expect(vm.days.some((x) => x.bleeding === false)).toBe(false); // the calendar has no recorded negatives
   });
-  test("the cycle across the summer gap is not counted, because that log is stated to be incomplete", () => {
+  test("the cycle across the summer gap is not counted because of the long unlogged gap", () => {
     const c = a.cycles.find((x) => x.length === 94)!;
-    expect(c).toMatchObject({ suspect: true, suspectWhy: "stated", used: false });
-    expect(texts(a)).toMatch(/measured 94 days, but the bleeding log for Jun 12 – Aug 27, 2026 is stated to be incomplete/);
-    expect(texts(a)).toMatch(/whether there was bleeding then is unknown/);
+    expect(c).toMatchObject({ suspect: true, suspectWhy: "gap", used: false });
     expect(a.figo.pcos).toBeNull(); // the 94-day cycle is not a cycle over 90 days
   });
-  test("cycles inside complete ranges are counted without the usual guesses", () => {
+  test("cycles outside the summer gap are counted", () => {
     expect(a.cycleStats).toMatchObject({ n: 9, min: 28, max: 29 });
     expect(a.figo.findings.find((f) => f.parameter === "Frequency")!.value).toMatch(/^normal \(median 29 days/);
-  });
-  test("the inferred days are not in the exported Bundle", () => {
-    const b = sample("calendar-only");
-    transformBundle(b);
-    expect(JSON.stringify(b)).not.toContain("inferred");
-    expect(b.entry.filter((e: any) => e.resource.valueBoolean === false)).toHaveLength(0);
   });
 });
 

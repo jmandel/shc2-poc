@@ -1,4 +1,4 @@
-# Prompt: find histories the cycle-year codec handles badly
+# Prompt: find histories the cycle-log codec handles badly
 
 Give everything below the line to an agent with a shell on this machine. It assumes no prior knowledge of the project.
 
@@ -10,7 +10,7 @@ You are stress-testing a data format. Your job is to invent realistic health-tra
 
 The project is a proof of concept called shc2-poc. A QR code carries a compact "card". On the receiving phone, a sandboxed WebAssembly program (a "codec") expands the card into an ordinary FHIR R4 Bundle. No server is involved, so everything has to fit in one QR code: about 1,000 bytes is comfortable to scan from a phone screen, about 1,700 is a stretch, and 2,900 is the absolute ceiling.
 
-There is one codec so far, `cycle-year`. It carries up to 400 days of menstrual-cycle tracking for one person: bleeding and flow, pain, symptoms, basal and skin temperature, cervical mucus, ovulation/progesterone/pregnancy tests, sexual activity, mood, energy, sleep, a pill log, medications, contraception/pregnancy/breastfeeding intervals, procedures, conditions, screening answers, statements about how completely something was logged, vital signs, and "custom series" declared by the card for anything else (any code from any code system; boolean, coded, numeric, or readings with components such as blood pressure). Any series may have any number of entries on a day, each with an optional time of day. Repeated and mutually disagreeing entries are allowed; the card carries what was recorded.
+There is one codec so far, `cycle-log`. It carries up to 400 days of menstrual-cycle tracking for one person: bleeding and flow, pain, symptoms, basal and skin temperature, cervical mucus, ovulation/progesterone/pregnancy tests, sexual activity, mood, energy, sleep, a pill log, medications, contraception/pregnancy/breastfeeding intervals, procedures, conditions, screening answers, statements about how completely something was logged, vital signs, and "custom series" declared by the card for anything else (any code from any code system; boolean, coded, numeric, or readings with components such as blood pressure). Any series may have any number of entries on a day, each with an optional time of day. Repeated and mutually disagreeing entries are allowed; the card carries what was recorded.
 
 Three layers matter to you:
 
@@ -27,21 +27,21 @@ The repository is at `<repository root>`. Treat it as read-only. Run `git -C <re
 Read these before generating anything:
 
 - `PRINCIPLES.md` and `DESIGN.md`: what the project claims.
-- `codecs/cycle-year/model.d.ts`: the input model, in TypeScript. This is the normative definition; read all of it.
-- `codecs/cycle-year/MODEL.md`: the model explained, including the rules a schema cannot express.
-- `codecs/cycle-year/MAPPING.md`: how a model becomes a FHIR Bundle.
-- `codecs/cycle-year/FORMAT.md`: the wire format and what the compressor predicts. Sections 4 and 5 tell you what is cheap and what is not.
-- `codecs/cycle-year/EXPRESSIVENESS.md`: the project's own account of what it can and cannot say.
-- `codecs/cycle-year/lift/LIFT.md`: what the lifter accepts, changes and leaves out, and the planner's steps.
-- `codecs/cycle-year/profiles/PROFILES.md`: the FHIR profiles that define exactly what a card's Bundle may contain.
-- `codecs/cycle-year/sample.ts` and `codecs/cycle-year/examples/*.model.json`: sixteen synthetic sample records, from a near-empty one to heavy trackers. These show what the designers had in mind, which is exactly what you should move away from.
+- `codecs/cycle-log/model.d.ts`: the input model, in TypeScript. This is the normative definition; read all of it.
+- `codecs/cycle-log/MODEL.md`: the model explained, including the rules a schema cannot express.
+- `codecs/cycle-log/MAPPING.md`: how a model becomes a FHIR Bundle.
+- `codecs/cycle-log/FORMAT.md`: the wire format and what the compressor predicts. Sections 4 and 5 tell you what is cheap and what is not.
+- `codecs/cycle-log/EXPRESSIVENESS.md`: the project's own account of what it can and cannot say.
+- `codecs/cycle-log/lift/LIFT.md`: what the lifter accepts, changes and leaves out, and the planner's steps.
+- `codecs/cycle-log/profiles/PROFILES.md`: the FHIR profiles that define exactly what a card's Bundle may contain.
+- `codecs/cycle-log/sample.ts` and `codecs/cycle-log/examples/*.model.json`: sixteen synthetic sample records, from a near-empty one to heavy trackers. These show what the designers had in mind, which is exactly what you should move away from.
 
 Tools you can run (Bun is installed; run from the repository root):
 
-- Validate and encode a model, getting its card size. Write a small script that imports `validate` and `normalize` from `codecs/cycle-year/model.ts` and `load` and `encodeModel` from `codecs/cycle-year/codec-host.ts`; `codecs/cycle-year/sizes.ts` and `demo.ts` show the calls. The card is the codec's output plus 3 bytes.
-- See where the bytes went: `codecs/cycle-year/sizes.ts` prints a per-category breakdown for the samples, using the tools module's trace; adapt it for your own models.
-- Turn a model into a Bundle: `toBundle` in `codecs/cycle-year/to-bundle.ts`.
-- Lift a FHIR Bundle: `bun codecs/cycle-year/lift/cli.ts <bundle.json>` prints the report; add `--target v22-L --viewer` to also plan a reduction to QR Version 22 at error-correction level L with the viewer link in front (949 bytes of card). Run it with `--help` or read `cli.ts` for options, including the groups that must be explicitly allowed before blocked items are left out.
+- Validate and encode a model, getting its card size. Write a small script that imports `validate` and `normalize` from `codecs/cycle-log/model.ts` and `load` and `encodeModel` from `codecs/cycle-log/codec-host.ts`; `codecs/cycle-log/sizes.ts` and `demo.ts` show the calls. The card is the codec's output plus 3 bytes.
+- See where the bytes went: `codecs/cycle-log/sizes.ts` prints a per-category breakdown for the samples, using the tools module's trace; adapt it for your own models.
+- Turn a model into a Bundle: `toBundle` in `codecs/cycle-log/to-bundle.ts`.
+- Lift a FHIR Bundle: `bun codecs/cycle-log/lift/cli.ts <bundle.json>` prints the report; add `--target v22-L --viewer` to also plan a reduction to QR Version 22 at error-correction level L with the viewer link in front (949 bytes of card). Run it with `--help` or read `cli.ts` for options, including the groups that must be explicitly allowed before blocked items are left out.
 - QR capacity for a card size: `site/shared/qrfit.ts`.
 - Some tests need `R4_DEFINITIONS=<directory holding the FHIR R4 definitions>`. You should not need to run the test suites.
 

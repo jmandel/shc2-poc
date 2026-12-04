@@ -2,7 +2,7 @@
 // (its report lists them in `unmatched`, each with the reason), and the not-used titles grouped by title.
 // Everything goes through importIcs's `match` option. No DOM.
 
-import { defaultMatcher, type ImportReport, type Matcher } from "../../codecs/cycle-year/import-ics.ts";
+import { defaultMatcher, type ImportReport, type Matcher } from "../../codecs/cycle-log/import-ics.ts";
 
 export interface Unmatched { title: string; events: number; reason: string }
 

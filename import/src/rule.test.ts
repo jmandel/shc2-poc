@@ -1,6 +1,6 @@
 // The page states import-ics.ts's title rule from the importer's own words; ticking a title counts it.
 import { expect, test } from "bun:test";
-import { importIcs, TITLE_WORDS } from "../../codecs/cycle-year/import-ics.ts";
+import { importIcs, TITLE_WORDS } from "../../codecs/cycle-log/import-ics.ts";
 import { ruleText } from "./rule.ts";
 import { unmatchedTitles, watchingMatcher } from "./ignored.ts";
 

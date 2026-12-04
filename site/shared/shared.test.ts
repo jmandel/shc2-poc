@@ -1,22 +1,22 @@
 // bun test site/shared — the non-DOM logic behind the lab and the explainer.
 import { describe, expect, test } from "bun:test";
-import { addDays, dayEntries, normalize, perDaySeries, validate, type CycleYear } from "../../codecs/cycle-year/model.ts";
+import { addDays, dayEntries, normalize, perDaySeries, validate, type CycleLog } from "../../codecs/cycle-log/model.ts";
 import { repeatsModel } from "./repeats-record.ts";
-import { SAMPLES } from "../../codecs/cycle-year/sample.ts";
-import { stringify, toBundle } from "../../codecs/cycle-year/to-bundle.ts";
+import { SAMPLES } from "../../codecs/cycle-log/sample.ts";
+import { stringify, toBundle } from "../../codecs/cycle-log/to-bundle.ts";
 import { compile, decodeInput, encodeModelJson, traceInput } from "./codec.ts";
 import { applyTimes, editModel, hasData, hasTimes, lastDays, multiEntryDays, oneEntryADay, spans, TOGGLES, type TimesSetting, type ToggleId } from "./model-edit.ts";
 import { capacity, digitCount, qrFor, versionFor } from "./qrfit.ts";
 import { categoryName, categoryRows, cycleRows, cycleSpans, moments, onsets, parseTrace, reconcile, symbolsForDay } from "./trace.ts";
 import { PAGE_NAMES, retiredTerms, sampleTitle, TERMS } from "./terms.ts";
 import { FILE_NAME, safeFileName } from "./share.ts";
-import { MODULE, TOOLS } from "../../codecs/cycle-year/codec-host.ts";
+import { MODULE, TOOLS } from "../../codecs/cycle-log/codec-host.ts";
 import { CHECK_BYTES, pack } from "../../src/card.ts";
 
 const sample = (name: string) => structuredClone(SAMPLES.find((s) => s.name === name)!.model);
 const codec = await compile(new Uint8Array(await Bun.file(MODULE).arrayBuffer()));
 const tools = await compile(new Uint8Array(await Bun.file(TOOLS).arrayBuffer()));
-const valid = (m: CycleYear) => { const e = validate(m).filter((p) => p.level === "error"); if (e.length) throw new Error(JSON.stringify(e.slice(0, 3))); };
+const valid = (m: CycleLog) => { const e = validate(m).filter((p) => p.level === "error"); if (e.length) throw new Error(JSON.stringify(e.slice(0, 3))); };
 
 describe("time span", () => {
   test("spans end on the window's last day and fold the whole window", () => {
@@ -46,16 +46,11 @@ describe("time span", () => {
     expect(cut.patient).toEqual(m.patient);
   });
 
-  test("completeness statements are clipped and answers shifted with the window", () => {
+  test("answers are shifted or dropped with the window, and volume is sliced", () => {
     const m = sample("calendar-only");
     const cut = lastDays(m, 120); // 2026-09-03 .. 2026-12-31
     valid(cut);
-    expect(cut.coverage).toEqual([{ series: "bleeding", start: 0, end: 119, status: "complete" }]);
     expect(cut.answers).toEqual([]); // answered on day 0, before the new window
-    const half = lastDays(m, 250); // from 2026-04-26: the incomplete summer is inside
-    valid(half);
-    expect(half.coverage.map((c) => c.status)).toEqual(["complete", "incomplete", "complete"]);
-    expect(half.coverage[0]!.start).toBe(0);
     expect(lastDays(sample("smart-cup-hmb"), 91).volume).toEqual(sample("smart-cup-hmb").volume.slice(-91));
   });
 
@@ -250,7 +245,7 @@ describe("the shared picture's file name", () => {
 
 describe("times of day and several entries a day in the lab's edits", () => {
   const named = (n: string) => normalize(SAMPLES.find((s) => s.name === n)!.model);
-  const errorsOf = (m: CycleYear) => validate(m).filter((p) => p.level === "error").map((p) => `${p.path}: ${p.message}`);
+  const errorsOf = (m: CycleLog) => validate(m).filter((p) => p.level === "error").map((p) => `${p.path}: ${p.message}`);
   const timesSettings: TimesSetting[] = ["keep", "drop"];
   for (const name of ["timestamped", "bp-twice-daily"]) {
     test(`${name}: every span, category off, times setting and one entry a day gives a model the codec accepts`, () => {
@@ -270,8 +265,8 @@ describe("times of day and several entries a day in the lab's edits", () => {
   }
   test("dropping times keeps every entry: twice-daily blood pressure stays two readings a day, untimed; repeats and disagreements stay", () => {
     const m = named("bp-twice-daily");
-    const bp = (x: CycleYear) => x.custom.find((c) => c.code === "http://loinc.org|85354-9")!.values;
-    const count = (x: CycleYear) => bp(x).reduce((n: number, slot) => n + dayEntries(slot, false).length, 0);
+    const bp = (x: CycleLog) => x.custom.find((c) => c.code === "http://loinc.org|85354-9")!.values;
+    const count = (x: CycleLog) => bp(x).reduce((n: number, slot) => n + dayEntries(slot, false).length, 0);
     const dropped = applyTimes(m, "drop");
     expect(count(dropped)).toBe(count(m));
     expect(errorsOf(dropped)).toEqual([]);

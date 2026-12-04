@@ -6,7 +6,7 @@
  *
  *   #p=<persona>&day=<n>
  */
-import { addDays, dayEntries, perDaySeries, type CycleYear } from "../../codecs/cycle-year/model.ts";
+import { addDays, dayEntries, perDaySeries, type CycleLog } from "../../codecs/cycle-log/model.ts";
 import { CHECK_BYTES, pack, parse } from "../../src/card.ts";
 import { bytesToDigits, SCHEME, VIEWER } from "../../src/transport.ts";
 import { readingText, type ReadingPart } from "../../viewer/src/transform.ts";
@@ -29,7 +29,7 @@ const DEFAULT_PERSONA = "copper-iud";
 
 interface Card {
   persona: string;
-  model: CycleYear;
+  model: CycleLog;
   modelJsonBytes: number;
   input: Uint8Array;
   card: Uint8Array;
@@ -140,7 +140,7 @@ function secBytes(): string {
   return byteMapSection({ card: cur.card, trace: cur.trace, spans: cur.spans, dateOf, gloss, codecId: CODEC_ID });
 }
 
-const SERIES_LABELS: [keyof CycleYear, string][] = [
+const SERIES_LABELS: [keyof CycleLog, string][] = [
   ["bleeding", TERMS.bleeding], ["volume", "Measured volume (mL)"], ["pain", "Pain"], ["mucus", "Cervical mucus"], ["ovulationTest", TERMS.ovulationTest], ["progesteroneTest", TERMS.progesteroneTest],
   ["pregnancyTest", TERMS.pregnancyTest], ["sex", "Sexual activity"], ["mood", "Mood"], ["energy", "Energy"], ["sleep", "Sleep"], ["pill", "Pill log"],
 ];
@@ -162,7 +162,6 @@ function secInput(): string {
   if (m.procedures.length) counts.push(`${TERMS.procedures}: ${m.procedures.length}`);
   if (m.custom.length) counts.push(`Custom series: ${m.custom.length}`);
   if (m.conditions.length) counts.push(`Reported conditions: ${m.conditions.length}`);
-  if (m.coverage.length) counts.push(`${TERMS.coverage}: ${m.coverage.length}`);
   if (m.answers.length) counts.push(`Screening answers: ${m.answers.length}`);
   if (m.source) counts.push(`${TERMS.source}: ${m.source.name}`);
   if (m.patient) counts.push("Identity: name and/or birth date");
@@ -279,7 +278,6 @@ function dayFacts(d: number): [string, string][] {
   if (m.bbt) { const v = entries(m.bbt.values[d], false, temp(m.bbt)); if (v) out.push(["Basal temperature", v]); }
   if (m.skinTemp) { const v = entries(m.skinTemp.values[d], false, temp(m.skinTemp)); if (v) out.push([m.skinTemp.kind === "deviation" ? "Skin temperature, from baseline" : "Skin temperature", v]); }
   for (const x of m.answers) if (x.day === d) out.push([`Answer: ${x.question}`, String(x.value)]);
-  for (const c of m.coverage) if (d >= c.start && d <= c.end) out.push(["Logging-completeness statement", `${c.series} ${c.status}, days ${c.start}–${c.end}`]);
   const meds = entries(m.medications[d], true, (e) => `${name(e.code)} (${e.status})`);
   if (meds) out.push(["Medications", meds]);
   for (const iv of m.intervals) if (d >= iv.start && d <= iv.end) out.push([TERMS.intervals, `${"kind" in iv ? iv.kind : `${name(iv.code)}: ${name(iv.value)}`}, days ${iv.start}–${iv.end}`]);
@@ -369,14 +367,14 @@ function secNumbers(): string {
 ${rows.length ? `<ul class="dense">${rows.join("")}</ul>` : `<p>This card has no basal temperature or sleep series${custom ? "; its custom quantity series are coded the same way, in the custom category" : ""}. The power-tracker ${TERMS.sample} has both.</p>`}`;
 }
 
-/** The bedrock case: bleeding days only, from a calendar, with the person's completeness statements. */
+/** The bedrock case: bleeding days only, from a calendar. */
 let quick: string | null = null;
 async function quickExample(): Promise<string> {
   if (quick != null) return quick;
   if (!PERSONA_LIST.some((p) => p.name === "calendar-only")) return (quick = "");
   const c = cur.persona === "calendar-only" ? cur : await makeCard("calendar-only");
   const bleedDays = c.model.bleeding.filter((v) => dayEntries(v, false).length).length;
-  quick = `The smallest useful record: <a href="#p=calendar-only" data-persona="calendar-only">calendar-only</a>, ${num.format(bleedDays)} bleeding days from a calendar with ${c.model.coverage.length} statement${c.model.coverage.length === 1 ? "" : "s"} about how completely they were logged, is a card of ${num.format(c.card.length)} bytes.`;
+  quick = `The smallest useful record: <a href="#p=calendar-only" data-persona="calendar-only">calendar-only</a>, ${num.format(bleedDays)} bleeding days from a calendar, is a card of ${num.format(c.card.length)} bytes.`;
   return quick;
 }
 
@@ -428,7 +426,7 @@ function secLimits(): string {
 <li><b>No ceiling on work.</b> The format sets no budget for time, memory or output. A decode always finishes, because every loop is bounded by a limit of the model itself (days, series, facts). The only refusal for size is a card over 4,096 bytes, which is more than any QR code holds. The worst cards that can be constructed take about half a second to decode on a desktop; real records take milliseconds.</li>
 <li><b>Size.</b> A card is at most what a Version 40 QR code holds: ${num.format(capacity(40, "bare"))} bytes with the bare scheme, ${num.format(capacity(40, "viewer"))} with the viewer link. Free text, per-reading device or exclusion flags, predictions and the order of an app's own ordinal levels are not carried.</li>
 </ul>
-<p>The field-by-field audit against what Apple Health, Clue, Flo, Natural Cycles, Fitbit, Samsung and drip store, with everything that does not fit and why: <a href="../codecs/cycle-year/expressiveness/">What the model can and cannot carry</a>. The wire format: <a href="../codecs/cycle-year/format/">Wire format</a>.</p>`;
+<p>The field-by-field audit against what Apple Health, Clue, Flo, Natural Cycles, Fitbit, Samsung and drip store, with everything that does not fit and why: <a href="../codecs/cycle-log/expressiveness/">What the model can and cannot carry</a>. The wire format: <a href="../codecs/cycle-log/format/">Wire format</a>.</p>`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -472,7 +470,7 @@ async function show(persona: string, day: number | null) {
     .filter(Boolean).map((s) => `<section>${s}</section>`).join("");
   contents();
   setHash(d);
-  bindFhirJson(document.getElementById("body")!, "fhir-json", cur.bundleText, `cycle-year-${persona}.fhir.json`);
+  bindFhirJson(document.getElementById("body")!, "fhir-json", cur.bundleText, `cycle-log-${persona}.fhir.json`);
   bindByteMap(document.getElementById("body")!);
   // Shown on this card: what the codec alone makes of its input without the last byte, and what the
   // card check makes of the card cut by one byte and by three (the check and one input byte).

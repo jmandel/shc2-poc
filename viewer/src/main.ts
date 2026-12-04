@@ -79,7 +79,7 @@ function landing(): string {
     return `<tr><th scope="row"><a href="#sample=${encodeURIComponent(s.name)}">${esc(s.name)}</a></th><td>${esc(sampleTitle(s.name))}</td><td class="n">${count.format(c.cardBytes)}</td><td class="n">${count.format(c.bundleBytes)}</td></tr>`;
   }).join("");
   return `<div class="pagehead"><h1 tabindex="-1">Viewer</h1>
-<p class="lede">Shows a FHIR Bundle of menstrual-cycle tracking the way a clinician would want to read it: cycles, bleeding, symptoms, fertility signs and medications over the year.</p>
+<p class="lede">Shows a FHIR Bundle of menstrual-cycle tracking the way a clinician would want to read it: cycles, bleeding, symptoms, fertility signs and medications over the tracking window.</p>
 <p>It opens a record from a scanned QR code (the part of the link after <code>#${SCHEME}</code>), from one of the synthetic samples below, or from a Bundle you paste. Everything is decoded and drawn in this browser.</p></div>
 <section id="samples"><h2>Synthetic sample records</h2>
 <div class="tablewrap"><table><thead><tr><th>Record</th><th>What it is</th><th class="n">Card, bytes</th><th class="n">FHIR JSON, bytes</th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -183,7 +183,7 @@ function drawRecord(source: Source, bundle: any, text: string, pasted: PastedInf
     // the shared picture's caption: the record's dates and how to open it, never a name or birth date
     // the saved picture is named for the record's window, never for the person (X2)
     if (card) void bindShare(app, "copy-link", shownQr, [`Cycle record, ${fmtRange(vm.window.start, vm.window.end)}`, "Open with a phone camera"], `cycle-record-${vm.window.start}_${vm.window.end}-qr.png`);
-    bindFhirJson(app, "fhir-json", text, `cycle-year-${source.kind === "sample" ? source.name : source.kind === "shc2" ? "card" : "pasted"}.fhir.json`);
+    bindFhirJson(app, "fhir-json", text, `cycle-log-${source.kind === "sample" ? source.name : source.kind === "shc2" ? "card" : "pasted"}.fhir.json`);
     window.scrollTo(0, 0);
     drawCharts();
     attachDayPanel(vm, a);

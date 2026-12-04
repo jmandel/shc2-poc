@@ -6,10 +6,10 @@
 //
 // The older form, #sample:power-tracker or #variant:<name>, is read as from=… with the defaults.
 
-import { LOSS_CLASSES } from "../../codecs/cycle-year/lift/steps.ts";
+import { LOSS_CLASSES } from "../../codecs/cycle-log/lift/steps.ts";
 /** The highest loss class (lift's LOSS_CLASSES): the default "at most". */
 const MAX_CLASS = Math.max(...Object.keys(LOSS_CLASSES).map(Number));
-import type { Step } from "../../codecs/cycle-year/lift/steps.ts";
+import type { Step } from "../../codecs/cycle-log/lift/steps.ts";
 
 export type FitForm = "viewer" | "bare";
 export type FitTarget = { kind: "qr"; version: number; level: "L" | "M" | "Q" | "H"; form: FitForm } | { kind: "bytes"; bytes: number; form: FitForm };

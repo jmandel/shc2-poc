@@ -4,8 +4,8 @@
  * or resolved silently in favour of one entry.
  */
 import { describe, expect, test } from "bun:test";
-import { addDays, normalize } from "../../codecs/cycle-year/model.ts";
-import { decodeCard, encodeModel, load } from "../../codecs/cycle-year/codec-host.ts";
+import { addDays, normalize } from "../../codecs/cycle-log/model.ts";
+import { decodeCard, encodeModel, load } from "../../codecs/cycle-log/codec-host.ts";
 import { REPEAT_DAYS, repeatsModel } from "../../site/shared/repeats-record.ts";
 import { transformBundle } from "../src/transform.ts";
 import { analyse } from "../src/derive.ts";
@@ -65,16 +65,12 @@ describe("a record whose entries repeat and disagree, through the codec", () => 
     const d = vm.days[i]!;
     expect(d.bleeding).toBe(true);
     expect(d.bleedDisagree).toBe(true);
-    expect(d.bleedInferred).toBe(false);
     const panel = strip(dayBody(vm, a, rows, i));
     expect(panel).toContain("Entries for this day disagree:");
     expect(panel).toMatch(/No \(recorded\) \(no time\)/);
     expect(panel).toMatch(/Spotting at 08:00/);
     expect(html).toMatch(new RegExp(`class="c [^"]*disagree[^"]*" data-i="${i}"`));
     expect(strip(html)).toContain("1 day whose entries disagree (counted as bleeding)");
-    // "no bleeding" is inferred from the complete-log statement only on days with no bleeding entry at all
-    expect(vm.days.filter((x) => x.bleedInferred).every((x) => !(x.entries.bleeding?.length))).toBe(true);
-    expect(vm.days.some((x) => x.bleedInferred)).toBe(true);
   });
 
   test("two states at one time: the heaviest is the day's flow, both are listed; identical entries are listed as often as recorded", () => {

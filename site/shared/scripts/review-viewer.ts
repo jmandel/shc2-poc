@@ -7,15 +7,15 @@
  *
  * `p` is a cdp.ts Page; `base` the site URL ending in /shc2-poc/. Every wait is bounded.
  */
-import { CYCLE_YEAR_CS } from "../../../codecs/cycle-year/vocab.ts";
+import { CYCLE_LOG_CS } from "../../../codecs/cycle-log/vocab.ts";
 import type { Page } from "./cdp.ts";
-import { SAMPLES } from "../../../codecs/cycle-year/sample.ts";
-import { addDays, normalize } from "../../../codecs/cycle-year/model.ts";
-import { decodeCard, encodeModel, load } from "../../../codecs/cycle-year/codec-host.ts";
+import { SAMPLES } from "../../../codecs/cycle-log/sample.ts";
+import { addDays, normalize } from "../../../codecs/cycle-log/model.ts";
+import { decodeCard, encodeModel, load } from "../../../codecs/cycle-log/codec-host.ts";
 import { REPEAT_DAYS, repeatsModel } from "../repeats-record.ts";
-import { apply } from "../../../codecs/cycle-year/lift/plan.ts";
-import { presentParts, type Step } from "../../../codecs/cycle-year/lift/steps.ts";
-import { stringify, toBundle } from "../../../codecs/cycle-year/to-bundle.ts";
+import { apply } from "../../../codecs/cycle-log/lift/plan.ts";
+import { presentParts, type Step } from "../../../codecs/cycle-log/lift/steps.ts";
+import { stringify, toBundle } from "../../../codecs/cycle-log/to-bundle.ts";
 import { pack } from "../../../src/card.ts";
 import { bytesToDigits } from "../../../src/transport.ts";
 
@@ -23,7 +23,7 @@ type Check = (name: string, ok: boolean, detail?: string) => void;
 export interface Ctx { p: Page; base: string; check: Check; out: string; shots: boolean }
 
 const READY = "!!document.querySelector('#summary') && !!document.querySelector('#day .dp-body')";
-const CYC = CYCLE_YEAR_CS;
+const CYC = CYCLE_LOG_CS;
 
 /** A card of a model, as the viewer's samples are made (registered codec 1). */
 function cardDigits(codec: Awaited<ReturnType<typeof load>>, model: any): string {

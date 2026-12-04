@@ -1,5 +1,5 @@
 /**
- * contract.ts — the viewer draws only Bundles the cycle-year codec writes: a card's decode, a sample
+ * contract.ts — the viewer draws only Bundles the cycle-log codec writes: a card's decode, a sample
  * (built by the same code), or a pasted Bundle after the lifter has turned it into a model and the codec
  * has written that model back. Anything else is a bug upstream, so it fails loudly here rather than
  * being drawn with rules of the viewer's own.
@@ -57,5 +57,5 @@ export function assertFromCodec(bundle: any): void {
     if (r.resourceType === "Condition" && r.clinicalStatus && !["active", "resolved"].includes(r.clinicalStatus.coding?.[0]?.code)) bad.push(`${at}: Condition clinicalStatus ${r.clinicalStatus.coding?.[0]?.code}`);
     if (r.resourceType === "Device" && r.status) bad.push(`${at}: Device status`);
   });
-  if (bad.length) throw new NotFromCodec(`Not a Bundle the cycle-year codec writes: ${bad.slice(0, 5).join("; ")}${bad.length > 5 ? `; and ${bad.length - 5} more` : ""}.`);
+  if (bad.length) throw new NotFromCodec(`Not a Bundle the cycle-log codec writes: ${bad.slice(0, 5).join("; ")}${bad.length > 5 ? `; and ${bad.length - 5} more` : ""}.`);
 }

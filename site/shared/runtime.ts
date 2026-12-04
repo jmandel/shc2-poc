@@ -1,7 +1,7 @@
 // Browser-side helpers shared by the lab and the explainer: embedded data, feature checks and HTML
 // escaping. The site header and footer are in the static page (site/nav.ts fills them at build time).
 
-import type { CycleYear } from "../../codecs/cycle-year/model.ts";
+import type { CycleLog } from "../../codecs/cycle-log/model.ts";
 import { compile } from "./codec.ts";
 import { CODEC_ID, MODULES, PERSONAS } from "./generated/data.ts";
 
@@ -14,13 +14,13 @@ async function gunzip(b64: string): Promise<Uint8Array> {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-const modelCache = new Map<string, CycleYear>();
-export async function personaModel(name: string): Promise<CycleYear> {
+const modelCache = new Map<string, CycleLog>();
+export async function personaModel(name: string): Promise<CycleLog> {
   const hit = modelCache.get(name);
   if (hit) return structuredClone(hit);
   const p = PERSONAS.find((x) => x.name === name);
   if (!p) throw new Error(`unknown persona ${name}`);
-  const m = JSON.parse(new TextDecoder().decode(await gunzip(p.gz))) as CycleYear;
+  const m = JSON.parse(new TextDecoder().decode(await gunzip(p.gz))) as CycleLog;
   modelCache.set(name, m);
   return structuredClone(m);
 }

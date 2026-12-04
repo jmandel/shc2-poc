@@ -34,19 +34,37 @@ export const SITE_LINKS: { page: SitePage | null; label: string; href: string }[
 
 /** The documents rendered as pages (site/docs.ts), by site path. Research notes are listed on reference/. */
 export const DOC_LINKS: { label: string; href: string }[] = [
+  { label: "Architecture & data flow", href: "reference/architecture/" },
   { label: "Principles", href: "reference/principles/" },
   { label: "Design", href: "reference/design/" },
   { label: "Codec interface", href: "reference/codec-abi/" },
   { label: "Codec registry", href: "reference/registry/" },
-  { label: "cycle-year codec", href: "codecs/cycle-year/" },
-  { label: TERMS.inputModel, href: "codecs/cycle-year/input-model/" },
-  { label: TERMS.modelDesign, href: "codecs/cycle-year/model/" },
-  { label: "FHIR mapping", href: "codecs/cycle-year/mapping/" },
+  { label: "cycle-log codec", href: "codecs/cycle-log/" },
+  { label: TERMS.inputModel, href: "codecs/cycle-log/input-model/" },
+  { label: TERMS.modelDesign, href: "codecs/cycle-log/model/" },
+  { label: "FHIR mapping", href: "codecs/cycle-log/mapping/" },
   { label: PAGE_NAMES.profiles, href: "reference/profiles/" },
-  { label: "Wire format", href: "codecs/cycle-year/format/" },
-  { label: "What the model carries", href: "codecs/cycle-year/expressiveness/" },
-  { label: "Lifting and fitting", href: "codecs/cycle-year/lift/" },
+  { label: "Wire format", href: "codecs/cycle-log/format/" },
+  { label: "What the model carries", href: "codecs/cycle-log/expressiveness/" },
+  { label: "Lifting and fitting", href: "codecs/cycle-log/lift/" },
   { label: "Research notes", href: "reference/#research" },
+];
+
+/** Links exposed in the header Menu / More dropdown under Specs & Architecture and Agents & Source. */
+export const MENU_SPEC_LINKS: { label: string; href: string }[] = [
+  { label: "Architecture & data flow", href: "reference/architecture/" },
+  { label: TERMS.inputModel, href: "codecs/cycle-log/input-model/" },
+  { label: PAGE_NAMES.profiles, href: "reference/profiles/" },
+  { label: "Codec registry", href: "reference/registry/" },
+  { label: "FHIR mapping", href: "codecs/cycle-log/mapping/" },
+  { label: "Wire format", href: "codecs/cycle-log/format/" },
+  { label: "Lifting and fitting", href: "codecs/cycle-log/lift/" },
+];
+
+export const MENU_AGENT_LINKS: { label: string; href: string }[] = [
+  { label: "llms.txt", href: "llms.txt" },
+  { label: "llms-full.txt", href: "llms-full.txt" },
+  { label: "Source on GitHub", href: REPO },
 ];
 
 /** The SMART logo mark, as smart-health-checkin.org's site chrome draws it. */
@@ -65,13 +83,20 @@ const href = (root: string, h: string) => (/^https?:/.test(h) ? h : root + h || 
 
 export function siteHeader(current: SitePage, root = ""): string {
   const items = SITE_LINKS.map((l) => `<li><a href="${href(root, l.href)}"${l.page === current ? ' aria-current="page"' : ""}>${l.label}</a></li>`).join("");
-  const menuItems = `<li><a href="${root || "./"}"${current === "home" ? ' aria-current="page"' : ""}>${PAGE_NAMES.home}</a></li>${items}<li><a href="${REPO}">Source on GitHub</a></li>`;
+  const toolItems = `<li class="menu-group menu-tools">Tools</li>`
+    + `<li class="menu-tools"><a href="${root || "./"}"${current === "home" ? ' aria-current="page"' : ""}>${PAGE_NAMES.home}</a></li>`
+    + SITE_LINKS.map((l) => `<li class="menu-tools"><a href="${href(root, l.href)}"${l.page === current ? ' aria-current="page"' : ""}>${l.label}</a></li>`).join("");
+  const specItems = `<li class="menu-group menu-desk-first">Specs &amp; Architecture</li>`
+    + MENU_SPEC_LINKS.map((l) => `<li><a href="${href(root, l.href)}">${l.label}</a></li>`).join("");
+  const agentItems = `<li class="menu-group">Agents &amp; Source</li>`
+    + MENU_AGENT_LINKS.map((l) => `<li><a href="${href(root, l.href)}">${l.label}</a></li>`).join("");
+  const menuItems = toolItems + specItems + agentItems;
   return `<a class="skip" href="#main">Skip to content</a>
 <header class="site">${SPECTRUM}
 <div class="rail bar">
 <a class="mark-link" href="${root || "./"}"${current === "home" ? ' aria-current="page"' : ""}>${MARK}<span class="mark-title"><b>SHC vNext QR</b> <span>proof of concept</span></span></a>
 <nav class="sections" aria-label="Sections"><ul>${items}</ul></nav>
-<details class="menu"><summary>Menu ${CARET}</summary><nav aria-label="Sections"><ul>${menuItems}</ul></nav></details>
+<details class="menu"><summary><span class="menu-lbl-mobile">Menu</span><span class="menu-lbl-desk">More</span> ${CARET}</summary><nav aria-label="Site menu"><ul>${menuItems}</ul></nav></details>
 </div>
 </header>`;
 }
@@ -84,7 +109,7 @@ export function siteFooter(root = ""): string {
 <div class="foot-cols">
 ${col("Try it", [{ label: PAGE_NAMES.home, href: "" }, ...SITE_LINKS.filter((l) => l.page !== "reference")])}
 ${col("Reference", DOC_LINKS)}
-${col("Project", [{ label: "Source on GitHub", href: REPO }, { label: "MIT licence", href: `${REPO}/blob/main/LICENSE` }, { label: "Fonts and their licences", href: "reference/#fonts" }])}
+${col("Project", [{ label: "llms.txt", href: "llms.txt" }, { label: "llms-full.txt", href: "llms-full.txt" }, { label: "Source on GitHub", href: REPO }, { label: "MIT licence", href: `${REPO}/blob/main/LICENSE` }, { label: "Fonts and their licences", href: "reference/#fonts" }])}
 </div>
 <div class="foot-fine"><p>An experiment towards the QR form of SMART Health Cards vNext; not a published SMART specification. Every record on this site is synthetic. Cards are unsigned and carry patient-reported data.</p><p>MIT</p></div>
 </div>

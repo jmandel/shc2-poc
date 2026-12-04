@@ -1,0 +1,3548 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://joshuamandel.com/shc2-poc/codecs/cycle-log/model.schema.json",
+  "title": "cycle-log model",
+  "description": "The input of the cycle-log codec: one tracking window of consumer menstrual-cycle tracking, as JSON. Derived from the TypeScript types in model.d.ts (https://joshuamandel.com/shc2-poc/codecs/cycle-log/model.d.ts), which are the normative definition; where this schema and the types or validate() in model.ts differ, the types and validate() win.\nThis schema is necessary, not sufficient. A model that validate() accepts always satisfies it, but these cross-field rules are checked only by validate() / validateJson() and the codec's encoder:\n- series-length: Every per-day array (the built-in series, `bbt.values`, `skinTemp.values` and each custom series' `values`) has at most `days` entries; a shorter array leaves the remaining days not recorded.\n- day-in-window: Every day offset (`intervals` and `answers`) is less than `days`, and every range has `start` ≤ `end`.\n- calendar-date: `start`, and every full date in `patient.birthDate`, condition `onset` and procedure `date`, is a real calendar date (no 2026-02-30; 29 February only in leap years).\n- not-after-window: `patient.birthDate` is not after `start`; condition onsets and procedure dates do not begin after the window's last day (`start` + `days` − 1).\n- partial-date-before-window: A procedure dated by year or month alone must end before `start`; a procedure inside the window has a full date. Only a procedure inside the window has a `time`.\n- snomed-check-digit: A SNOMED CT id, bare or as `http://snomed.info/sct|<id>`, passes the Verhoeff check digit and is a concept id (partition 00 or 10), not a description or relationship id.\n- no-unpaired-surrogates: Codes, labels and names contain no unpaired UTF-16 surrogate (possible only through a `\\ud800`-style escape in JSON text).\n- unique-custom-code: Each custom series has a different code.\n- quantity-magnitude: A custom quantity, quantity component, or medication dose is below 1,000,000,000 in magnitude as a decimal: |v| < 1,000,000,000 × 10^scale (and medication doses are strictly positive).\n- entries: A reading with components written as an entry records at least one component; a temperature entry's `excludeReason` is allowed only when `excluded` is true (identical entries, and entries that disagree, are all valid: each is its own fact).\n- component-reading: A components series has at least one component, its components have different codes, and each day's reading has exactly one entry per component, of that component's shape (null: not recorded). A component code has one shape, and as a quantity one unit, on the whole card.\n- vital-sign-profile: A custom series whose code has its own R4 vital-signs profile has that profile's shape: 8310-5 in Cel or [degF], 8867-4 and 9279-1 in /min, 2708-6 in %, 8302-2 and 9843-4 in cm or [in_i], 29463-7 in kg, g or [lb_av], 39156-5 in kg/m2 (quantity series), and 85354-9 a components series whose 8480-6 and 8462-4 components are quantities in mm[Hg]; in any R4 vital-sign series a quantity component's unit is one of %, cm, [in_i], kg, g, [lb_av], Cel, [degF], mm[Hg], /min, kg/m2, m2.\n- fact-limit: The model has at most 20,000 facts in all (a bound on encoder and decoder work, far above real use).\n- number-spelling: In JSON text every number is a plain integer `-?(0|[1-9][0-9]*)`: never `2.0`, `1e3` or `-0`, which JSON Schema treats as integers but `validateJson` rejects.\nOrder inside arrays of statements and per-day sets is free, and non-canonical spellings (http://snomed.info/sct|<id>, a concept equal to a built-in value) are accepted: the encoder normalizes.\nPatterns are ECMA-262 regular expressions with Unicode (u flag) semantics.",
+  "type": "object",
+  "properties": {
+    "patient": {
+      "title": "Who the card is about, kept deliberately small",
+      "description": "Who the card is about, kept deliberately small. Not recorded: null or absent; the card then carries no identity at all.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PatientInfo"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "source": {
+      "title": "The source app: its name and version",
+      "description": "The source app: its name and version. Not recorded: null or absent.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Source"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "reduced": {
+      "title": "The sender deliberately left out data to fit a size: a series, time of day, or label that is absent may have been tracked; recorded values are never altered",
+      "description": "The sender deliberately left out data to fit a size: a series, time of day, or label that is absent may have been tracked; recorded values are never altered. It says nothing about what was left out. Not reduced: false, null or absent (canonical: false). Written as the Bundle tag SUBSETTED.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "start": {
+      "title": "First day of the tracking window, a calendar date YYYY-MM-DD from 2000-01-01 to 2099-12-31",
+      "description": "First day of the tracking window, a calendar date YYYY-MM-DD from 2000-01-01 to 2099-12-31. Required. Day 0 is this date.",
+      "type": "string",
+      "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+    },
+    "days": {
+      "title": "Length of the tracking window in days",
+      "description": "Length of the tracking window in days. Required. Every per-day array has at most this many entries, and days with nothing logged inside the window are \"not recorded\", never \"nothing happened\".",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10000
+    },
+    "conditions": {
+      "title": "Conditions the person reports having (background context such as PCOS or fibroids)",
+      "description": "Conditions the person reports having (background context such as PCOS or fibroids). Not recorded: [] or absent. Explicit negative: status \"resolved\". A condition stated more than once (even differently) is carried as stated.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/ConditionEntry"
+      }
+    },
+    "bleeding": {
+      "title": "Menstrual bleeding per day",
+      "description": "Menstrual bleeding per day. Not recorded: null. Explicit negative: \"no-bleeding\" (or \"flow-none\").",
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 10000,
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Bleeding"
+          },
+          {
+            "type": "null",
+            "description": "Not recorded on this day."
+          },
+          {
+            "type": "array",
+            "description": "The day's entries (see Entry).",
+            "items": {
+              "title": "Entry",
+              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
+              "type": "object",
+              "required": [
+                "value"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "title": "The value: what the plain form would hold (for a set series, one item)",
+                  "description": "The value: what the plain form would hold (for a set series, one item).",
+                  "$ref": "#/$defs/Bleeding"
+                },
+                "time": {
+                  "title": "The time of day of this entry",
+                  "description": "The time of day of this entry. Not recorded: null or absent (day precision).",
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/TimeOfDay"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "volume": {
+      "title": "Collected menstrual fluid per day, whole mL (a smart or graduated cup)",
+      "description": "Collected menstrual fluid per day, whole mL (a smart or graduated cup). Fluid, not blood: the blood fraction varies widely between people, so a fluid volume does not establish a blood loss. Independent of `bleeding`: neither implies the other. Not recorded: null. Explicit negative: 0.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 10000,
+      "items": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 500
+          },
+          {
+            "type": "null",
+            "description": "Not recorded on this day."
+          },
+          {
+            "type": "array",
+            "description": "The day's entries (see Entry).",
+            "items": {
+              "title": "Entry",
+              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
+              "type": "object",
+              "required": [
+                "value"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "title": "The value: what the plain form would hold (for a set series, one item)",
+                  "description": "The value: what the plain form would hold (for a set series, one item).",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 500
+                },
+                "time": {
+                  "title": "The time of day of this entry",
+                  "description": "The time of day of this entry. Not recorded: null or absent (day precision).",
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/TimeOfDay"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "pain": {
+      "title": "Pain on a 0-10 numeric rating scale per day (LOINC 72514-3)",
+      "description": "Pain on a 0-10 numeric rating scale per day (LOINC 72514-3). Not recorded: null. Explicit negative: 0 (\"no pain\"). Another scale goes in a custom series.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 10000,
+      "items": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10
+          },
+          {
+            "type": "null",
+            "description": "Not recorded on this day."
+          },
+          {
+            "type": "array",
+            "description": "The day's entries (see Entry).",
+            "items": {
+              "title": "Entry",
+              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
+              "type": "object",
+              "required": [
+                "value"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "title": "The value: what the plain form would hold (for a set series, one item)",
+                  "description": "The value: what the plain form would hold (for a set series, one item).",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10
+                },
+                "time": {
+                  "title": "The time of day of this entry",
+                  "description": "The time of day of this entry. Not recorded: null or absent (day precision).",
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/TimeOfDay"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "symptoms": {
+      "title": "The symptoms present on each day, as a set of concepts (presence only; for severity use a custom coded series)",
+      "description": "The symptoms present on each day, as a set of concepts (presence only; for severity use a custom coded series). Built-ins: `BuiltinSymptom`; any other concept is an escape. Not recorded: [] or null. There is no explicit \"symptom absent\".",
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 10000,
+      "items": {
+        "anyOf": [
+          {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/BuiltinSymptom"
+                },
+                {
+                  "$ref": "#/$defs/ConceptKey"
+                }
+              ]
+            }
+          },
+          {
+            "type": "null",
+            "description": "Not recorded on this day."
+          },
+          {
+            "type": "array",
+            "description": "The day's entries (see Entry).",
+            "items": {
+              "title": "Entry",
+              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
+              "type": "object",
+              "required": [
+                "value"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "title": "The value: what the plain form would hold (for a set series, one item)",
+                  "description": "The value: what the plain form would hold (for a set series, one item).",
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/BuiltinSymptom"
+                    },
+                    {
+                      "$ref": "#/$defs/ConceptKey"
+                    }
+                  ]
+                },
+                "time": {
+                  "title": "The time of day of this entry",
+                  "description": "The time of day of this entry. Not recorded: null or absent (day precision).",
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/TimeOfDay"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "bbt": {
+      "title": "Basal body temperature (waking readings)",
+      "description": "Basal body temperature (waking readings). Not recorded: null or absent.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Bbt"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "skinTemp": {
+      "title": "Nightly skin or wrist temperature from a wearable (one device per card)",
+      "description": "Nightly skin or wrist temperature from a wearable (one device per card). Never pooled with BBT. Not recorded: null or absent.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SkinTemp"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "mucus": {
+      "title": "Cervical mucus per day",
+      "description": "Cervical mucus per day. Not recorded: null. \"dry\" is a value.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 10000,
+      "items": {
+        "anyOf": [
+          {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Mucus"
+              },
+              {
+                "$ref": "#/$defs/ConceptKey"
+              }
+            ]
+          },
+          {
+            "type": "null",
+            "description": "Not recorded on this day."
+          },
+          {
+            "type": "array",
+            "description": "The day's entries (see Entry).",
+            "items": {
+              "title": "Entry",
+              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
+              "type": "object",
+              "required": [
+                "value"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "title": "The value: what the plain form would hold (for a set series, one item)",
+                  "description": "The value: what the plain form would hold (for a set series, one item).",
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/Mucus"
+                    },
+                    {
+                      "$ref": "#/$defs/ConceptKey"
+                    }
+                  ]
+                },
+                "time": {
+                  "title": "The time of day of this entry",
+                  "description": "The time of day of this entry. Not recorded: null or absent (day precision).",
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/TimeOfDay"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "ovulationTest": {
+      "title": "LH (ovulation) test result per day",
+      "description": "LH (ovulation) test result per day. Not recorded: null. Explicit negative: \"negative\".",
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 10000,
+      "items": {
+        "anyOf": [
+          {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/OvulationTest"
+              },
+              {
+                "$ref": "#/$defs/ConceptKey"
+              }
+            ]
+          },
+          {
+            "type": "null",
+            "description": "Not recorded on this day."
+          },
+          {
+            "type": "array",
+            "description": "The day's entries (see Entry).",
+            "items": {
+              "title": "Entry",
+              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
+              "type": "object",
+              "required": [
+                "value"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "title": "The value: what the plain form would hold (for a set series, one item)",
+                  "description": "The value: what the plain form would hold (for a set series, one item).",
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/OvulationTest"
+                    },
+                    {
+                      "$ref": "#/$defs/ConceptKey"
+                    }
+                  ]
+                },
+                "time": {
+                  "title": "The time of day of this entry",
+                  "description": "The time of day of this entry. Not recorded: null or absent (day precision).",
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/TimeOfDay"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "progesteroneTest": {
+      "title": "Progesterone (PdG) urine test result per day",
+      "description": "Progesterone (PdG) urine test result per day. Not recorded: null. Explicit negative: \"negative\".",
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 10000,
+      "items": {
+        "anyOf": [
+          {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TestResult"
+              },
+              {
+                "$ref": "#/$defs/ConceptKey"
+              }
+            ]
+          },
+          {
+            "type": "null",
+            "description": "Not recorded on this day."
+          },
+          {
+            "type": "array",
+            "description": "The day's entries (see Entry).",
+            "items": {
+              "title": "Entry",
+              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
+              "type": "object",
+              "required": [
+                "value"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "title": "The value: what the plain form would hold (for a set series, one item)",
+                  "description": "The value: what the plain form would hold (for a set series, one item).",
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/TestResult"
+                    },
+                    {
+                      "$ref": "#/$defs/ConceptKey"
+                    }
+                  ]
+                },
+                "time": {
+                  "title": "The time of day of this entry",
+                  "description": "The time of day of this entry. Not recorded: null or absent (day precision).",
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/TimeOfDay"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "pregnancyTest": {
+      "title": "Pregnancy test result per day",
+      "description": "Pregnancy test result per day. Not recorded: null. Explicit negative: \"negative\".",
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 10000,
+      "items": {
+        "anyOf": [
+          {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TestResult"
+              },
+              {
+                "$ref": "#/$defs/ConceptKey"
+              }
+            ]
+          },
+          {
+            "type": "null",
+            "description": "Not recorded on this day."
+          },
+          {
+            "type": "array",
+            "description": "The day's entries (see Entry).",
+            "items": {
+              "title": "Entry",
+              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
+              "type": "object",
+              "required": [
+                "value"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "title": "The value: what the plain form would hold (for a set series, one item)",
+                  "description": "The value: what the plain form would hold (for a set series, one item).",
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/TestResult"
+                    },
+                    {
+                      "$ref": "#/$defs/ConceptKey"
+                    }
+                  ]
+                },
+                "time": {
+                  "title": "The time of day of this entry",
+                  "description": "The time of day of this entry. Not recorded: null or absent (day precision).",
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/TimeOfDay"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "sex": {
+      "title": "Sexual intercourse per day",
+      "description": "Sexual intercourse per day. Not recorded: null. Explicit negative: \"none\".",
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 10000,
+      "items": {
+        "anyOf": [
+          {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Sex"
+              },
+              {
+                "$ref": "#/$defs/ConceptKey"
+              }
+            ]
+          },
+          {
+            "type": "null",
+            "description": "Not recorded on this day."
+          },
+          {
+            "type": "array",
+            "description": "The day's entries (see Entry).",
+            "items": {
+              "title": "Entry",
+              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
+              "type": "object",
+              "required": [
+                "value"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "title": "The value: what the plain form would hold (for a set series, one item)",
+                  "description": "The value: what the plain form would hold (for a set series, one item).",
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/Sex"
+                    },
+                    {
+                      "$ref": "#/$defs/ConceptKey"
+                    }
+                  ]
+                },
+                "time": {
+                  "title": "The time of day of this entry",
+                  "description": "The time of day of this entry. Not recorded: null or absent (day precision).",
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/TimeOfDay"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "mood": {
+      "title": "Mood per day on a 7-point valence scale",
+      "description": "Mood per day on a 7-point valence scale. Not recorded: null. Other mood scales or multi-select moods go in a custom series.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 10000,
+      "items": {
+        "anyOf": [
+          {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Mood"
+              },
+              {
+                "$ref": "#/$defs/ConceptKey"
+              }
+            ]
+          },
+          {
+            "type": "null",
+            "description": "Not recorded on this day."
+          },
+          {
+            "type": "array",
+            "description": "The day's entries (see Entry).",
+            "items": {
+              "title": "Entry",
+              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
+              "type": "object",
+              "required": [
+                "value"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "title": "The value: what the plain form would hold (for a set series, one item)",
+                  "description": "The value: what the plain form would hold (for a set series, one item).",
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/Mood"
+                    },
+                    {
+                      "$ref": "#/$defs/ConceptKey"
+                    }
+                  ]
+                },
+                "time": {
+                  "title": "The time of day of this entry",
+                  "description": "The time of day of this entry. Not recorded: null or absent (day precision).",
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/TimeOfDay"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "energy": {
+      "title": "Energy per day on a 4-point scale",
+      "description": "Energy per day on a 4-point scale. Not recorded: null.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 10000,
+      "items": {
+        "anyOf": [
+          {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Energy"
+              },
+              {
+                "$ref": "#/$defs/ConceptKey"
+              }
+            ]
+          },
+          {
+            "type": "null",
+            "description": "Not recorded on this day."
+          },
+          {
+            "type": "array",
+            "description": "The day's entries (see Entry).",
+            "items": {
+              "title": "Entry",
+              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
+              "type": "object",
+              "required": [
+                "value"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "title": "The value: what the plain form would hold (for a set series, one item)",
+                  "description": "The value: what the plain form would hold (for a set series, one item).",
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/Energy"
+                    },
+                    {
+                      "$ref": "#/$defs/ConceptKey"
+                    }
+                  ]
+                },
+                "time": {
+                  "title": "The time of day of this entry",
+                  "description": "The time of day of this entry. Not recorded: null or absent (day precision).",
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/TimeOfDay"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "sleep": {
+      "title": "Minutes of sleep ending on this day (attributed to the wake day)",
+      "description": "Minutes of sleep ending on this day (attributed to the wake day). Not recorded: null. 0 is a value (no sleep).",
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 10000,
+      "items": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1440
+          },
+          {
+            "type": "null",
+            "description": "Not recorded on this day."
+          },
+          {
+            "type": "array",
+            "description": "The day's entries (see Entry).",
+            "items": {
+              "title": "Entry",
+              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
+              "type": "object",
+              "required": [
+                "value"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "title": "The value: what the plain form would hold (for a set series, one item)",
+                  "description": "The value: what the plain form would hold (for a set series, one item).",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1440
+                },
+                "time": {
+                  "title": "The time of day of this entry",
+                  "description": "The time of day of this entry. Not recorded: null or absent (day precision).",
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/TimeOfDay"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "pill": {
+      "title": "Contraceptive pill log per day",
+      "description": "Contraceptive pill log per day. Which pill is named by the contraception interval covering the day. Not recorded: null. Explicit negative: \"missed\".",
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 10000,
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/PillLog"
+          },
+          {
+            "type": "null",
+            "description": "Not recorded on this day."
+          },
+          {
+            "type": "array",
+            "description": "The day's entries (see Entry).",
+            "items": {
+              "title": "Entry",
+              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
+              "type": "object",
+              "required": [
+                "value"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "title": "The value: what the plain form would hold (for a set series, one item)",
+                  "description": "The value: what the plain form would hold (for a set series, one item).",
+                  "$ref": "#/$defs/PillLog"
+                },
+                "time": {
+                  "title": "The time of day of this entry",
+                  "description": "The time of day of this entry. Not recorded: null or absent (day precision).",
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/TimeOfDay"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "medications": {
+      "title": "Medications per day (a dose taken twice is two entries with their times)",
+      "description": "Medications per day (a dose taken twice is two entries with their times). Built-ins: `BuiltinMedication`; any other product (RxNorm, SNOMED CT, ...) is an escape. Not recorded: [] or null. Explicit negative: status \"not-taken\" (a missed dose).",
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 10000,
+      "items": {
+        "anyOf": [
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/MedEntry"
+            }
+          },
+          {
+            "type": "null",
+            "description": "Not recorded on this day."
+          },
+          {
+            "type": "array",
+            "description": "The day's entries (see Entry).",
+            "items": {
+              "title": "Entry",
+              "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
+              "type": "object",
+              "required": [
+                "value"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "title": "The value: what the plain form would hold (for a set series, one item)",
+                  "description": "The value: what the plain form would hold (for a set series, one item).",
+                  "$ref": "#/$defs/MedEntry"
+                },
+                "time": {
+                  "title": "The time of day of this entry",
+                  "description": "The time of day of this entry. Not recorded: null or absent (day precision).",
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/TimeOfDay"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "intervals": {
+      "title": "States that last over a range of days: contraception, pregnancy, breastfeeding, or any other coded state",
+      "description": "States that last over a range of days: contraception, pregnancy, breastfeeding, or any other coded state. Not recorded: [] or absent. Explicit negative for contraception: kind \"none\". Intervals of one state that overlap or touch are one interval: normalize merges them.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 256,
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/BuiltinInterval"
+          },
+          {
+            "$ref": "#/$defs/CodedInterval"
+          }
+        ]
+      }
+    },
+    "procedures": {
+      "title": "Procedures: inside the window (a full date) and surgical history before it (a year, month or full date)",
+      "description": "Procedures: inside the window (a full date) and surgical history before it (a year, month or full date). Not recorded: [] or absent. A procedure listed twice is two procedures.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 512,
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/BuiltinProcedure"
+          },
+          {
+            "$ref": "#/$defs/CodedProcedure"
+          }
+        ]
+      }
+    },
+    "answers": {
+      "title": "Screening questions the person answered, each on the day they answered it",
+      "description": "Screening questions the person answered, each on the day they answered it. What they said, never a value computed from the log. Not recorded: [] or absent. A question answered more than once (even differently, at one time) is carried as answered.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/Answer"
+      }
+    },
+    "custom": {
+      "title": "Per-day series without a built-in slot, each with its own Observation code and one of three value shapes, or a reading of several components (blood pressure)",
+      "description": "Per-day series without a built-in slot, each with its own Observation code and one of three value shapes, or a reading of several components (blood pressure). Not recorded: [] or absent. One series per code.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 32,
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/CustomBooleanSeries"
+          },
+          {
+            "$ref": "#/$defs/CustomCodedSeries"
+          },
+          {
+            "$ref": "#/$defs/CustomQuantitySeries"
+          },
+          {
+            "$ref": "#/$defs/CustomComponentsSeries"
+          }
+        ]
+      }
+    },
+    "labels": {
+      "title": "Display text for concepts in code systems outside the well-known terminologies (app-specific codes)",
+      "description": "Display text for concepts in code systems outside the well-known terminologies (app-specific codes). Keys are concept keys used somewhere on the card; built-ins, SNOMED CT, LOINC, RxNorm and the other well-known systems never take a label (receivers look their displays up). Not recorded: {} or absent.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "maxProperties": 512,
+      "propertyNames": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/ConceptKey"
+          },
+          {
+            "not": {
+              "pattern": "^([0-9]+|(http:\\/\\/snomed\\.info\\/sct|http:\\/\\/loinc\\.org|http:\\/\\/www\\.nlm\\.nih\\.gov\\/research\\/umls\\/rxnorm|http:\\/\\/unitsofmeasure\\.org|https:\\/\\/joshuamandel\\.com\\/shc2-poc\\/CodeSystem\\/cycle-log|http:\\/\\/www\\.whocc\\.no\\/atc|http:\\/\\/hl7\\.org\\/fhir\\/sid\\/icd-10-cm|http:\\/\\/hl7\\.org\\/fhir\\/sid\\/ndc)\\|.*)$"
+            },
+            "description": "Not SNOMED CT or another well-known system (their displays are looked up)."
+          },
+          {
+            "not": {
+              "enum": [
+                "http://terminology.hl7.org/CodeSystem/observation-category|vital-signs"
+              ]
+            },
+            "description": "Not a built-in concept."
+          }
+        ]
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]*[^\\s\\x00-\\x1f\\x7f])?$"
+      }
+    }
+  },
+  "required": [
+    "start",
+    "days"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Answer": {
+      "title": "A screening question answered on a day",
+      "description": "A screening question answered on a day.",
+      "type": "object",
+      "oneOf": [
+        {
+          "title": "usual-cycle-length",
+          "properties": {
+            "question": {
+              "const": "usual-cycle-length"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/UsualCycleLength"
+                },
+                {
+                  "$ref": "#/$defs/ConceptKey"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "title": "periods-per-year",
+          "properties": {
+            "question": {
+              "const": "periods-per-year"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          }
+        },
+        {
+          "title": "missed-periods-3-months",
+          "properties": {
+            "question": {
+              "const": "missed-periods-3-months"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3
+            }
+          }
+        },
+        {
+          "title": "period-in-last-year",
+          "properties": {
+            "question": {
+              "const": "period-in-last-year"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/YesNo"
+                },
+                {
+                  "$ref": "#/$defs/ConceptKey"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "title": "periods-stopped",
+          "properties": {
+            "question": {
+              "const": "periods-stopped"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PeriodsStopped"
+                },
+                {
+                  "$ref": "#/$defs/ConceptKey"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "title": "age-periods-stopped",
+          "properties": {
+            "question": {
+              "const": "age-periods-stopped"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          }
+        },
+        {
+          "title": "age-at-menarche",
+          "properties": {
+            "question": {
+              "const": "age-at-menarche"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          }
+        }
+      ],
+      "properties": {
+        "question": {
+          "title": "Which question",
+          "description": "Which question.",
+          "$ref": "#/$defs/Question"
+        },
+        "day": {
+          "title": "The day the person answered",
+          "description": "The day the person answered.",
+          "$ref": "#/$defs/DayIndex"
+        },
+        "value": {
+          "title": "The answer: for a coded question its answer name (or any concept as an escape), for a numeric question an integer in the question's range",
+          "description": "The answer: for a coded question its answer name (or any concept as an escape), for a numeric question an integer in the question's range. See `Question`.",
+          "type": [
+            "string",
+            "integer"
+          ]
+        },
+        "time": {
+          "title": "The time of day of the answer",
+          "description": "The time of day of the answer. Not recorded: null or absent.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimeOfDay"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "question",
+        "day",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "Bbt": {
+      "title": "Basal body temperature readings (0.01 °C / 0.01 °F, distinct from LOINC 8310-5 general body temperature)",
+      "description": "Basal body temperature readings (0.01 °C / 0.01 °F, distinct from LOINC 8310-5 general body temperature).",
+      "type": "object",
+      "oneOf": [
+        {
+          "title": "readings in Cel",
+          "properties": {
+            "unit": {
+              "const": "Cel"
+            },
+            "values": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 3400,
+                    "maximum": 4200
+                  },
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "array",
+                    "description": "The day's temperature entries (see TempEntry).",
+                    "items": {
+                      "allOf": [
+                        {
+                          "$ref": "#/$defs/TempEntry"
+                        },
+                        {
+                          "properties": {
+                            "value": {
+                              "type": "integer",
+                              "minimum": 3400,
+                              "maximum": 4200
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "title": "readings in [degF]",
+          "properties": {
+            "unit": {
+              "const": "[degF]"
+            },
+            "values": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 9300,
+                    "maximum": 10760
+                  },
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "array",
+                    "description": "The day's temperature entries (see TempEntry).",
+                    "items": {
+                      "allOf": [
+                        {
+                          "$ref": "#/$defs/TempEntry"
+                        },
+                        {
+                          "properties": {
+                            "value": {
+                              "type": "integer",
+                              "minimum": 9300,
+                              "maximum": 10760
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "unit": {
+          "title": "Unit of every reading",
+          "description": "Unit of every reading.",
+          "$ref": "#/$defs/TemperatureUnit"
+        },
+        "values": {
+          "title": "Per day, hundredths of a degree in `unit` (3652 = 36.52 °C)",
+          "description": "Per day, hundredths of a degree in `unit` (3652 = 36.52 °C). Cel 3400-4200, [degF] 9300-10760. Not recorded: null.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 10000,
+          "items": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null",
+                "description": "Not recorded on this day."
+              },
+              {
+                "type": "array",
+                "description": "The day's temperature entries (see TempEntry).",
+                "items": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/TempEntry"
+                    },
+                    {
+                      "properties": {
+                        "value": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "unit"
+      ],
+      "additionalProperties": false
+    },
+    "Bleeding": {
+      "title": "Menstrual bleeding on one day: the legal combinations of bleeding and flow",
+      "description": "Menstrual bleeding on one day: the legal combinations of bleeding and flow.",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "no-bleeding",
+          "description": "Explicitly no bleeding."
+        },
+        {
+          "const": "flow-none",
+          "description": "Explicitly no bleeding, logged on a flow scale's \"none\" option."
+        },
+        {
+          "const": "bleeding",
+          "description": "Bleeding, amount not recorded."
+        },
+        {
+          "const": "spotting",
+          "description": "Bleeding, flow category spotting (also bleeding between periods with no amount)."
+        },
+        {
+          "const": "light",
+          "description": "Bleeding, flow category light."
+        },
+        {
+          "const": "moderate",
+          "description": "Bleeding, flow category moderate (medium)."
+        },
+        {
+          "const": "heavy",
+          "description": "Bleeding, flow category heavy."
+        }
+      ]
+    },
+    "BuiltinCondition": {
+      "title": "Built-in conditions (SNOMED CT), pending clinical review: the main explanations of a bleeding pattern",
+      "description": "Built-in conditions (SNOMED CT), pending clinical review: the main explanations of a bleeding pattern.",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "237055002",
+          "description": "Polycystic ovary syndrome."
+        },
+        {
+          "const": "95315005",
+          "description": "Uterine leiomyoma (fibroids)."
+        },
+        {
+          "const": "784314006",
+          "description": "Uterine adenomyosis."
+        },
+        {
+          "const": "1237359009",
+          "description": "Endometrial polyp."
+        },
+        {
+          "const": "129103003",
+          "description": "Endometriosis."
+        },
+        {
+          "const": "128105004",
+          "description": "von Willebrand disorder."
+        },
+        {
+          "const": "64779008",
+          "description": "Blood coagulation disorder."
+        },
+        {
+          "const": "87522002",
+          "description": "Iron deficiency anemia."
+        },
+        {
+          "const": "40930008",
+          "description": "Hypothyroidism."
+        },
+        {
+          "const": "34486009",
+          "description": "Hyperthyroidism."
+        },
+        {
+          "const": "237662005",
+          "description": "Hyperprolactinemia."
+        },
+        {
+          "const": "237788002",
+          "description": "Premature ovarian insufficiency."
+        },
+        {
+          "const": "237120002",
+          "description": "Hypothalamic amenorrhea."
+        },
+        {
+          "const": "161541000119104",
+          "description": "Perimenopausal state."
+        },
+        {
+          "const": "76498008",
+          "description": "Postmenopausal state."
+        }
+      ]
+    },
+    "BuiltinInterval": {
+      "title": "A built-in state over a range of days",
+      "description": "A built-in state over a range of days.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "title": "Which state",
+          "description": "Which state.",
+          "$ref": "#/$defs/IntervalKind"
+        },
+        "start": {
+          "title": "First day",
+          "description": "First day.",
+          "$ref": "#/$defs/DayIndex"
+        },
+        "end": {
+          "title": "Last day (inclusive), not before `start`",
+          "description": "Last day (inclusive), not before `start`.",
+          "$ref": "#/$defs/DayIndex"
+        }
+      },
+      "required": [
+        "kind",
+        "start",
+        "end"
+      ],
+      "additionalProperties": false
+    },
+    "BuiltinMedication": {
+      "title": "Built-in medications (SNOMED CT medicinal products)",
+      "description": "Built-in medications (SNOMED CT medicinal products).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "38268001",
+          "description": "Ibuprofen-containing product."
+        },
+        {
+          "const": "11847009",
+          "description": "Naproxen-containing product."
+        },
+        {
+          "const": "90332006",
+          "description": "Acetaminophen-containing product."
+        },
+        {
+          "const": "34364009",
+          "description": "Mefenamic acid-containing product."
+        },
+        {
+          "const": "109006003",
+          "description": "Tranexamic acid-containing product."
+        },
+        {
+          "const": "30729008",
+          "description": "Iron-containing product."
+        },
+        {
+          "const": "6247001",
+          "description": "Folic acid-containing product."
+        }
+      ]
+    },
+    "BuiltinProcedure": {
+      "title": "A built-in procedure",
+      "description": "A built-in procedure.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "title": "Which procedure",
+          "description": "Which procedure.",
+          "$ref": "#/$defs/ProcedureKind"
+        },
+        "date": {
+          "title": "When: inside the window a full date YYYY-MM-DD; before the window YYYY, YYYY-MM or YYYY-MM-DD (surgical history)",
+          "description": "When: inside the window a full date YYYY-MM-DD; before the window YYYY, YYYY-MM or YYYY-MM-DD (surgical history). Never after the window.",
+          "$ref": "#/$defs/HistoryDate"
+        },
+        "time": {
+          "title": "The time of day, only for a procedure dated inside the window",
+          "description": "The time of day, only for a procedure dated inside the window. Not recorded: null or absent.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimeOfDay"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "date"
+      ],
+      "additionalProperties": false
+    },
+    "BuiltinSymptom": {
+      "title": "Built-in symptoms (SNOMED CT unless noted); the first 14 are the starter set of the Period Tracking guide the design started from",
+      "description": "Built-in symptoms (SNOMED CT unless noted); the first 14 are the starter set of the Period Tracking guide the design started from.",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "431416001",
+          "description": "Menstrual cramp."
+        },
+        {
+          "const": "161891005",
+          "description": "Backache."
+        },
+        {
+          "const": "25064002",
+          "description": "Headache."
+        },
+        {
+          "const": "37796009",
+          "description": "Migraine."
+        },
+        {
+          "const": "271681002",
+          "description": "Stomach ache."
+        },
+        {
+          "const": "422587007",
+          "description": "Nausea."
+        },
+        {
+          "const": "55222007",
+          "description": "Breast tenderness."
+        },
+        {
+          "const": "43548008",
+          "description": "Ovulation pain."
+        },
+        {
+          "const": "84229001",
+          "description": "Fatigue."
+        },
+        {
+          "const": "116289008",
+          "description": "Abdominal bloating."
+        },
+        {
+          "const": "366979004",
+          "description": "Depressed mood."
+        },
+        {
+          "const": "55929007",
+          "description": "Feeling irritable."
+        },
+        {
+          "const": "73595000",
+          "description": "Stress."
+        },
+        {
+          "const": "71315007",
+          "description": "Dyspareunia."
+        },
+        {
+          "const": "11381005",
+          "description": "Acne."
+        },
+        {
+          "const": "30473006",
+          "description": "Pain in pelvis."
+        },
+        {
+          "const": "279039007",
+          "description": "Low back pain."
+        },
+        {
+          "const": "53430007",
+          "description": "Pain of breast."
+        },
+        {
+          "const": "18963009",
+          "description": "Mood swings."
+        },
+        {
+          "const": "48694002",
+          "description": "Anxiety."
+        },
+        {
+          "const": "62315008",
+          "description": "Diarrhea."
+        },
+        {
+          "const": "14760008",
+          "description": "Constipation."
+        },
+        {
+          "const": "404640003",
+          "description": "Dizziness."
+        },
+        {
+          "const": "248132003",
+          "description": "Craving for food or drink."
+        },
+        {
+          "const": "289532003",
+          "description": "Passing clots vaginally."
+        },
+        {
+          "const": "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|hot-flash",
+          "description": "Hot flash (cause not stated); a proposed code."
+        },
+        {
+          "const": "42984000",
+          "description": "Night sweats."
+        },
+        {
+          "const": "193462001",
+          "description": "Insomnia."
+        },
+        {
+          "const": "31908003",
+          "description": "Vaginal dryness."
+        },
+        {
+          "const": "80313002",
+          "description": "Palpitations."
+        },
+        {
+          "const": "165232002",
+          "description": "Urinary incontinence."
+        },
+        {
+          "const": "225038006",
+          "description": "Memory lapses."
+        },
+        {
+          "const": "56317004",
+          "description": "Alopecia (hair loss)."
+        },
+        {
+          "const": "58436003",
+          "description": "Increased libido."
+        },
+        {
+          "const": "8357008",
+          "description": "Reduced libido."
+        }
+      ]
+    },
+    "CodedInterval": {
+      "title": "Any other state: an observation code and a coded value, over a range of days",
+      "description": "Any other state: an observation code and a coded value, over a range of days.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "What is observed (an Observation code), e.g",
+          "description": "What is observed (an Observation code), e.g. LOINC 8659-5 \"Birth control method\". Not a built-in per-day series code and not an R4 vital-sign code.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/ConceptKey"
+            },
+            {
+              "not": {
+                "$ref": "#/$defs/IntervalReservedCode"
+              }
+            },
+            {
+              "not": {
+                "$ref": "#/$defs/R4VitalSignCode"
+              }
+            }
+          ]
+        },
+        "value": {
+          "title": "The state, e.g",
+          "description": "The state, e.g. \"http://loinc.org|LA27913-5\" (diaphragm or cervical cap).",
+          "$ref": "#/$defs/ConceptKey"
+        },
+        "start": {
+          "title": "First day",
+          "description": "First day.",
+          "$ref": "#/$defs/DayIndex"
+        },
+        "end": {
+          "title": "Last day (inclusive), not before `start`",
+          "description": "Last day (inclusive), not before `start`.",
+          "$ref": "#/$defs/DayIndex"
+        }
+      },
+      "required": [
+        "code",
+        "value",
+        "start",
+        "end"
+      ],
+      "additionalProperties": false
+    },
+    "CodedProcedure": {
+      "title": "Any other procedure",
+      "description": "Any other procedure.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "The procedure concept",
+          "description": "The procedure concept.",
+          "$ref": "#/$defs/ConceptKey"
+        },
+        "date": {
+          "title": "When: inside the window a full date YYYY-MM-DD; before the window YYYY, YYYY-MM or YYYY-MM-DD (surgical history)",
+          "description": "When: inside the window a full date YYYY-MM-DD; before the window YYYY, YYYY-MM or YYYY-MM-DD (surgical history). Never after the window.",
+          "$ref": "#/$defs/HistoryDate"
+        },
+        "time": {
+          "title": "The time of day, only for a procedure dated inside the window",
+          "description": "The time of day, only for a procedure dated inside the window. Not recorded: null or absent.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimeOfDay"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "code",
+        "date"
+      ],
+      "additionalProperties": false
+    },
+    "ConceptKey": {
+      "title": "A coding from any code system",
+      "description": "A coding from any code system. A SNOMED CT concept is its bare id (\"25064002\", 6-18 digits with a valid Verhoeff check digit). Any other system is \"<system>|<code>\": the system an absolute URI of printable ASCII without spaces or \"|\" (at most 255 characters), the code 1-128 characters with no control characters and no leading, trailing or repeated spaces. \"http://snomed.info/sct|<id>\" is accepted and means the bare id.",
+      "examples": [
+        "25064002",
+        "http://www.nlm.nih.gov/research/umls/rxnorm|310965",
+        "https://app.invalid/CodeSystem/symptoms|brain-fog"
+      ],
+      "type": "string",
+      "oneOf": [
+        {
+          "title": "SNOMED CT id",
+          "description": "A SNOMED CT concept id written bare: 6-18 digits, no leading zero (the check digit is a cross-field rule).",
+          "pattern": "^[1-9][0-9]{5,17}$"
+        },
+        {
+          "title": "system|code",
+          "description": "Any other code system: \"<absolute URI>|<code>\". The system is at most 255 printable ASCII characters without spaces or \"|\"; the code is 1-128 characters with single spaces only between non-space characters and no control characters.",
+          "pattern": "^(?=[^|]{1,255}\\|)[A-Za-z][A-Za-z0-9+.-]*:[\\x21-\\x7b\\x7d\\x7e]+\\|(?=.{1,128}$)[^\\s\\x00-\\x1f\\x7f]+(?: [^\\s\\x00-\\x1f\\x7f]+)*$"
+        }
+      ]
+    },
+    "ConditionEntry": {
+      "title": "A condition the person reports",
+      "description": "A condition the person reports.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "The condition",
+          "description": "The condition. Built-ins: `BuiltinCondition`; any other concept is an escape.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BuiltinCondition"
+            },
+            {
+              "$ref": "#/$defs/ConceptKey"
+            }
+          ]
+        },
+        "status": {
+          "title": "What the person says about it now",
+          "description": "What the person says about it now. Not stated: absent or null.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConditionStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "onset": {
+          "title": "When it started, as precisely as the person says, not after the window",
+          "description": "When it started, as precisely as the person says, not after the window. Not stated: absent or null.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HistoryDate"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "additionalProperties": false
+    },
+    "ConditionStatus": {
+      "title": "A reported condition's status, as the person states it",
+      "description": "A reported condition's status, as the person states it.",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "active",
+          "description": "The person has it now."
+        },
+        {
+          "const": "resolved",
+          "description": "The person had it and it is over (explicit negative for now)."
+        }
+      ]
+    },
+    "CustomBooleanComponent": {
+      "title": "A yes / no component (valueBoolean)",
+      "description": "A yes / no component (valueBoolean).",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "The component code",
+          "description": "The component code.",
+          "$ref": "#/$defs/ConceptKey"
+        },
+        "shape": {
+          "title": "The value shape",
+          "description": "The value shape.",
+          "const": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "shape"
+      ],
+      "additionalProperties": false
+    },
+    "CustomBooleanSeries": {
+      "title": "Yes / no per day (also events: only `true`)",
+      "description": "Yes / no per day (also events: only `true`).",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "The Observation code",
+          "description": "The Observation code. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); a code with its own R4 profile needs that profile's unit (`VITAL_SIGN_PROFILES`).",
+          "allOf": [
+            {
+              "$ref": "#/$defs/ConceptKey"
+            },
+            {
+              "not": {
+                "$ref": "#/$defs/ReservedSeriesCode"
+              }
+            }
+          ]
+        },
+        "shape": {
+          "title": "The value shape",
+          "description": "The value shape.",
+          "const": "boolean"
+        },
+        "values": {
+          "title": "Per day: true, false (explicit negative) or null (not recorded)",
+          "description": "Per day: true, false (explicit negative) or null (not recorded).",
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 10000,
+          "items": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null",
+                "description": "Not recorded on this day."
+              },
+              {
+                "type": "array",
+                "description": "The day's entries (see Entry).",
+                "items": {
+                  "title": "Entry",
+                  "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
+                  "type": "object",
+                  "required": [
+                    "value"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "value": {
+                      "title": "The value: what the plain form would hold (for a set series, one item)",
+                      "description": "The value: what the plain form would hold (for a set series, one item).",
+                      "type": "boolean"
+                    },
+                    "time": {
+                      "title": "The time of day of this entry",
+                      "description": "The time of day of this entry. Not recorded: null or absent (day precision).",
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/TimeOfDay"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "code",
+        "shape"
+      ],
+      "additionalProperties": false
+    },
+    "CustomCodedComponent": {
+      "title": "A coded component: one concept per reading (valueCodeableConcept)",
+      "description": "A coded component: one concept per reading (valueCodeableConcept).",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "The component code",
+          "description": "The component code.",
+          "$ref": "#/$defs/ConceptKey"
+        },
+        "shape": {
+          "title": "The value shape",
+          "description": "The value shape.",
+          "const": "coded"
+        }
+      },
+      "required": [
+        "code",
+        "shape"
+      ],
+      "additionalProperties": false
+    },
+    "CustomCodedSeries": {
+      "title": "A set of concepts per day: categorical, ordinal or multi-select alike",
+      "description": "A set of concepts per day: categorical, ordinal or multi-select alike.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "The Observation code",
+          "description": "The Observation code. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); a code with its own R4 profile needs that profile's unit (`VITAL_SIGN_PROFILES`).",
+          "allOf": [
+            {
+              "$ref": "#/$defs/ConceptKey"
+            },
+            {
+              "not": {
+                "$ref": "#/$defs/ReservedSeriesCode"
+              }
+            }
+          ]
+        },
+        "shape": {
+          "title": "The value shape",
+          "description": "The value shape.",
+          "const": "coded"
+        },
+        "values": {
+          "title": "Per day, the concepts that apply (each one fact)",
+          "description": "Per day, the concepts that apply (each one fact). Not recorded: [] or null. Level order is not carried, so labels should state the rank (\"3 of 5\").",
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 10000,
+          "items": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/ConceptKey"
+                }
+              },
+              {
+                "type": "null",
+                "description": "Not recorded on this day."
+              },
+              {
+                "type": "array",
+                "description": "The day's entries (see Entry).",
+                "items": {
+                  "title": "Entry",
+                  "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
+                  "type": "object",
+                  "required": [
+                    "value"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "value": {
+                      "title": "The value: what the plain form would hold (for a set series, one item)",
+                      "description": "The value: what the plain form would hold (for a set series, one item).",
+                      "$ref": "#/$defs/ConceptKey"
+                    },
+                    "time": {
+                      "title": "The time of day of this entry",
+                      "description": "The time of day of this entry. Not recorded: null or absent (day precision).",
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/TimeOfDay"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "code",
+        "shape"
+      ],
+      "additionalProperties": false
+    },
+    "CustomComponentsSeries": {
+      "title": "A reading of several components per day, written as one Observation with a `component` per recorded value and no value of its own (blood pressure: 85354-9 with 8480-6 and 8462-4 in mm[Hg])",
+      "description": "A reading of several components per day, written as one Observation with a `component` per recorded value and no value of its own (blood pressure: 85354-9 with 8480-6 and 8462-4 in mm[Hg]). Nothing here is specific to blood pressure: any code may have components.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "The Observation code",
+          "description": "The Observation code. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); 85354-9 must be a components series whose 8480-6 and 8462-4 components are quantities in mm[Hg].",
+          "allOf": [
+            {
+              "$ref": "#/$defs/ConceptKey"
+            },
+            {
+              "not": {
+                "$ref": "#/$defs/ReservedSeriesCode"
+              }
+            }
+          ]
+        },
+        "shape": {
+          "title": "The value shape",
+          "description": "The value shape.",
+          "const": "components"
+        },
+        "components": {
+          "title": "The components, each with its own code and value shape",
+          "description": "The components, each with its own code and value shape. Codes differ. The canonical order is the concepts' canonical order (the Bundle carries no order); a component with no value on any day is dropped.",
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/CustomBooleanComponent"
+              },
+              {
+                "$ref": "#/$defs/CustomCodedComponent"
+              },
+              {
+                "$ref": "#/$defs/CustomQuantityComponent"
+              }
+            ]
+          }
+        },
+        "values": {
+          "title": "Per day, the reading: one entry per component, in the order of `components`, each the component's value or null (that component not recorded)",
+          "description": "Per day, the reading: one entry per component, in the order of `components`, each the component's value or null (that component not recorded). Not recorded: null. A reading whose every entry is null is the same as null.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 10000,
+          "items": {
+            "anyOf": [
+              {
+                "type": "array",
+                "maxItems": 16,
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "$ref": "#/$defs/ConceptKey"
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": -999999999999999,
+                      "maximum": 999999999999999
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "null",
+                "description": "Not recorded on this day."
+              },
+              {
+                "type": "array",
+                "description": "The day's entries (see Entry).",
+                "items": {
+                  "title": "Entry",
+                  "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
+                  "type": "object",
+                  "required": [
+                    "value"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "value": {
+                      "title": "The value: what the plain form would hold (for a set series, one item)",
+                      "description": "The value: what the plain form would hold (for a set series, one item).",
+                      "type": "array",
+                      "maxItems": 16,
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/ConceptKey"
+                          },
+                          {
+                            "type": "integer",
+                            "minimum": -999999999999999,
+                            "maximum": 999999999999999
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "time": {
+                      "title": "The time of day of this entry",
+                      "description": "The time of day of this entry. Not recorded: null or absent (day precision).",
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/TimeOfDay"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "code",
+        "shape",
+        "components"
+      ],
+      "additionalProperties": false
+    },
+    "CustomQuantityComponent": {
+      "title": "A number component: integer v means v × 10^-scale `unit` (valueQuantity)",
+      "description": "A number component: integer v means v × 10^-scale `unit` (valueQuantity).",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "The component code",
+          "description": "The component code.",
+          "$ref": "#/$defs/ConceptKey"
+        },
+        "shape": {
+          "title": "The value shape",
+          "description": "The value shape.",
+          "const": "quantity"
+        },
+        "unit": {
+          "title": "UCUM unit code (printable ASCII, no spaces)",
+          "description": "UCUM unit code (printable ASCII, no spaces). In a vital-sign series, one of the units the R4 vital-signs profile allows for components (`UCUM_VITALS_COMMON`).",
+          "examples": [
+            "mm[Hg]"
+          ],
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[\\x21-\\x7e]+$"
+        },
+        "scale": {
+          "title": "Decimal places: value = v / 10^scale",
+          "description": "Decimal places: value = v / 10^scale.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6
+        }
+      },
+      "required": [
+        "code",
+        "shape",
+        "unit",
+        "scale"
+      ],
+      "additionalProperties": false
+    },
+    "CustomQuantitySeries": {
+      "title": "A number per day: integer v means v × 10^-scale `unit`",
+      "description": "A number per day: integer v means v × 10^-scale `unit`.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "The Observation code",
+          "description": "The Observation code. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); a code with its own R4 profile needs that profile's unit (`VITAL_SIGN_PROFILES`).",
+          "allOf": [
+            {
+              "$ref": "#/$defs/ConceptKey"
+            },
+            {
+              "not": {
+                "$ref": "#/$defs/ReservedSeriesCode"
+              }
+            }
+          ]
+        },
+        "shape": {
+          "title": "The value shape",
+          "description": "The value shape.",
+          "const": "quantity"
+        },
+        "unit": {
+          "title": "UCUM unit code (printable ASCII, no spaces)",
+          "description": "UCUM unit code (printable ASCII, no spaces).",
+          "examples": [
+            "mg",
+            "{steps}"
+          ],
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[\\x21-\\x7e]+$"
+        },
+        "scale": {
+          "title": "Decimal places: value = v / 10^scale",
+          "description": "Decimal places: value = v / 10^scale.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6
+        },
+        "values": {
+          "title": "Per day, the integer v; the value v / 10^scale is below 1,000,000,000 in magnitude",
+          "description": "Per day, the integer v; the value v / 10^scale is below 1,000,000,000 in magnitude. Not recorded: null. 0 is a value.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 10000,
+          "items": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -999999999999999,
+                "maximum": 999999999999999
+              },
+              {
+                "type": "null",
+                "description": "Not recorded on this day."
+              },
+              {
+                "type": "array",
+                "description": "The day's entries (see Entry).",
+                "items": {
+                  "title": "Entry",
+                  "description": "One entry of a per-day series: a value, with the time of day when the source app recorded one. Used only when a day cannot be written in the plain form: when an entry has a time, when a single-valued series has more than one entry that day, or when an item of a set repeats. In a set series each entry holds one item. Entries are what was recorded: identical entries and entries that disagree are all carried, each its own fact, never merged.",
+                  "type": "object",
+                  "required": [
+                    "value"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "value": {
+                      "title": "The value: what the plain form would hold (for a set series, one item)",
+                      "description": "The value: what the plain form would hold (for a set series, one item).",
+                      "type": "integer",
+                      "minimum": -999999999999999,
+                      "maximum": 999999999999999
+                    },
+                    "time": {
+                      "title": "The time of day of this entry",
+                      "description": "The time of day of this entry. Not recorded: null or absent (day precision).",
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/TimeOfDay"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "code",
+        "shape",
+        "unit",
+        "scale"
+      ],
+      "additionalProperties": false
+    },
+    "DayIndex": {
+      "title": "A day offset inside the window: 0 is `start`, and the value must be less than `days`",
+      "description": "A day offset inside the window: 0 is `start`, and the value must be less than `days`.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9999
+    },
+    "Energy": {
+      "title": "Energy, 4 points (Clue)",
+      "description": "Energy, 4 points (Clue).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "exhausted",
+          "description": "1 of 4."
+        },
+        {
+          "const": "low",
+          "description": "2 of 4."
+        },
+        {
+          "const": "high",
+          "description": "3 of 4."
+        },
+        {
+          "const": "energized",
+          "description": "4 of 4."
+        }
+      ]
+    },
+    "ExcludeReason": {
+      "title": "Built-in disturbance/exclusion reason on a BBT or skinTemp reading",
+      "description": "Built-in disturbance/exclusion reason on a BBT or skinTemp reading.",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "fever",
+          "description": "Fever or acute febrile illness."
+        },
+        {
+          "const": "alcohol",
+          "description": "Alcohol consumption the previous evening."
+        },
+        {
+          "const": "poor-sleep",
+          "description": "Poor, broken, or unusually short sleep."
+        },
+        {
+          "const": "late-wake",
+          "description": "Woke significantly later (or earlier) than usual."
+        },
+        {
+          "const": "travel",
+          "description": "Travel or time-zone shift."
+        },
+        {
+          "const": "stress",
+          "description": "Acute stress."
+        },
+        {
+          "const": "medication",
+          "description": "Medication affecting basal temperature."
+        },
+        {
+          "const": "other",
+          "description": "Other unspecified disturbance."
+        }
+      ]
+    },
+    "HistoryDate": {
+      "title": "A FHIR date of year, month or day precision: YYYY, YYYY-MM or YYYY-MM-DD, from 1900",
+      "description": "A FHIR date of year, month or day precision: YYYY, YYYY-MM or YYYY-MM-DD, from 1900. Used for history before the window (birth date, condition onset, earlier surgery).",
+      "examples": [
+        "2019",
+        "2023-05",
+        "2021-11-30"
+      ],
+      "type": "string",
+      "pattern": "^(19[0-9]{2}|[2-9][0-9]{3})(-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01]))?)?$"
+    },
+    "IntervalKind": {
+      "title": "Built-in states over a range of days",
+      "description": "Built-in states over a range of days. Contraception values are LOINC answers to 8659-5.",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "none",
+          "description": "Not using contraception (explicit negative).",
+          "$comment": "concept http://loinc.org|LA137-2"
+        },
+        {
+          "const": "combined-pill",
+          "description": "Combined oral contraceptive pill.",
+          "$comment": "concept http://loinc.org|LA27908-5"
+        },
+        {
+          "const": "progestin-pill",
+          "description": "Progestin-only pill.",
+          "$comment": "concept http://loinc.org|LA27909-3"
+        },
+        {
+          "const": "patch",
+          "description": "Contraceptive patch.",
+          "$comment": "concept http://loinc.org|LA16581-3"
+        },
+        {
+          "const": "ring",
+          "description": "Vaginal ring.",
+          "$comment": "concept http://loinc.org|LA27911-9"
+        },
+        {
+          "const": "injection",
+          "description": "Injectable contraceptive.",
+          "$comment": "concept http://loinc.org|LA27907-7"
+        },
+        {
+          "const": "implant",
+          "description": "Contraceptive implant.",
+          "$comment": "concept http://loinc.org|LA27901-0"
+        },
+        {
+          "const": "hormonal-iud",
+          "description": "Hormonal (progestin) IUD.",
+          "$comment": "concept http://loinc.org|LA27902-8"
+        },
+        {
+          "const": "copper-iud",
+          "description": "Copper IUD.",
+          "$comment": "concept http://loinc.org|LA27903-6"
+        },
+        {
+          "const": "iud-unspecified",
+          "description": "IUD, type not recorded.",
+          "$comment": "concept http://loinc.org|LA27904-4"
+        },
+        {
+          "const": "condom",
+          "description": "Male condom.",
+          "$comment": "concept http://loinc.org|LA27912-7"
+        },
+        {
+          "const": "fertility-awareness",
+          "description": "Fertility awareness-based method.",
+          "$comment": "concept http://loinc.org|LA27918-4"
+        },
+        {
+          "const": "lactational-amenorrhea",
+          "description": "Lactational amenorrhea method.",
+          "$comment": "concept http://loinc.org|LA27919-2"
+        },
+        {
+          "const": "pregnant",
+          "description": "Pregnant (LOINC 82810-3).",
+          "$comment": "concept http://loinc.org|LA15173-0"
+        },
+        {
+          "const": "lactating",
+          "description": "Breastfeeding (LOINC 63895-7).",
+          "$comment": "concept http://loinc.org|LA29252-6"
+        }
+      ]
+    },
+    "IntervalReservedCode": {
+      "title": "Per-day series code",
+      "description": "Built-in per-day series codes, which an interval may not use (the contraception, pregnancy and breastfeeding codes are allowed).",
+      "enum": [
+        "364316005",
+        "http://loinc.org|2106-3",
+        "http://loinc.org|63888-2",
+        "http://loinc.org|63889-0",
+        "http://loinc.org|64700-8",
+        "http://loinc.org|64701-6",
+        "http://loinc.org|64702-4",
+        "http://loinc.org|65930-0",
+        "http://loinc.org|72514-3",
+        "http://loinc.org|92656-8",
+        "http://loinc.org|93832-4",
+        "http://snomed.info/sct|364316005",
+        "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|basal-body-temperature",
+        "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|cervical-mucus",
+        "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|contraceptive-pill-taken",
+        "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|energy-level",
+        "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|menstrual-bleeding",
+        "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|menstrual-flow",
+        "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|menstrual-fluid-volume",
+        "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|mood-valence",
+        "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|nightly-skin-temperature",
+        "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|ovulation-test",
+        "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|pdg-test",
+        "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|skin-temperature-deviation",
+        "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|symptom",
+        "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|tracking-window"
+      ]
+    },
+    "MedDose": {
+      "title": "Exact positive decimal medication dose (value * 10^-scale in UCUM unit)",
+      "description": "Exact positive decimal medication dose (value * 10^-scale in UCUM unit).",
+      "type": "object",
+      "properties": {
+        "value": {
+          "title": "Strictly positive integer mantissa; value / 10^scale is below 1,000,000,000",
+          "description": "Strictly positive integer mantissa; value / 10^scale is below 1,000,000,000.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999999999999999
+        },
+        "scale": {
+          "title": "Decimal places: dose = value / 10^scale (canonical: smallest exact)",
+          "description": "Decimal places: dose = value / 10^scale (canonical: smallest exact).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6
+        },
+        "unit": {
+          "title": "UCUM unit code (printable ASCII, no spaces, e.g",
+          "description": "UCUM unit code (printable ASCII, no spaces, e.g. \"mg\", \"ug\", \"mL\", \"[iU]\").",
+          "examples": [
+            "mg"
+          ],
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[\\x21-\\x7e]+$"
+        }
+      },
+      "required": [
+        "value",
+        "scale",
+        "unit"
+      ],
+      "additionalProperties": false
+    },
+    "MedEntry": {
+      "title": "One medication on one day",
+      "description": "One medication on one day.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "The product",
+          "description": "The product. Built-ins: `BuiltinMedication`; any other concept is an escape.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BuiltinMedication"
+            },
+            {
+              "$ref": "#/$defs/ConceptKey"
+            }
+          ]
+        },
+        "status": {
+          "title": "Whether it was taken that day",
+          "description": "Whether it was taken that day.",
+          "$ref": "#/$defs/MedStatus"
+        },
+        "dose": {
+          "title": "Optional exact dose taken (maps to MedicationStatement.dosage[0].doseAndRate[0].doseQuantity)",
+          "description": "Optional exact dose taken (maps to MedicationStatement.dosage[0].doseAndRate[0].doseQuantity).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MedDose"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "code",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "MedStatus": {
+      "title": "Whether a medication was taken on a day",
+      "description": "Whether a medication was taken on a day.",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "taken",
+          "description": "Taken."
+        },
+        {
+          "const": "not-taken",
+          "description": "Explicitly not taken (a missed dose)."
+        }
+      ]
+    },
+    "Mood": {
+      "title": "Mood valence, 7 points (Apple HealthKit State of Mind)",
+      "description": "Mood valence, 7 points (Apple HealthKit State of Mind).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "very-unpleasant",
+          "description": "1 of 7."
+        },
+        {
+          "const": "unpleasant",
+          "description": "2 of 7."
+        },
+        {
+          "const": "slightly-unpleasant",
+          "description": "3 of 7."
+        },
+        {
+          "const": "neutral",
+          "description": "4 of 7, neither pleasant nor unpleasant."
+        },
+        {
+          "const": "slightly-pleasant",
+          "description": "5 of 7."
+        },
+        {
+          "const": "pleasant",
+          "description": "6 of 7."
+        },
+        {
+          "const": "very-pleasant",
+          "description": "7 of 7."
+        }
+      ]
+    },
+    "Mucus": {
+      "title": "Cervical mucus, as self-observed",
+      "description": "Cervical mucus, as self-observed.",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "dry",
+          "description": "No mucus; feels dry."
+        },
+        {
+          "const": "sticky",
+          "description": "Sticky, tacky or crumbly."
+        },
+        {
+          "const": "creamy",
+          "description": "Creamy, lotion-like."
+        },
+        {
+          "const": "watery",
+          "description": "Watery, wet."
+        },
+        {
+          "const": "egg-white",
+          "description": "Clear and stretchy, like raw egg white."
+        }
+      ]
+    },
+    "OvulationTest": {
+      "title": "LH (ovulation) urine test result",
+      "description": "LH (ovulation) urine test result.",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "negative",
+          "description": "No surge detected."
+        },
+        {
+          "const": "lh-surge",
+          "description": "LH surge detected (a positive test)."
+        },
+        {
+          "const": "estrogen-surge",
+          "description": "Estrogen rise detected (high fertility on two-hormone tests)."
+        },
+        {
+          "const": "indeterminate",
+          "description": "The result could not be read."
+        }
+      ]
+    },
+    "PatientInfo": {
+      "title": "Optional identity: deliberately small",
+      "description": "Optional identity: deliberately small. An empty object means no identity.",
+      "type": "object",
+      "properties": {
+        "family": {
+          "title": "Family name",
+          "description": "Family name. Not recorded: absent or null.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]*[^\\s\\x00-\\x1f\\x7f])?$"
+        },
+        "given": {
+          "title": "Given names, in order",
+          "description": "Given names, in order. Not recorded: absent, null or []. Each 1-64 characters.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 3,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]*[^\\s\\x00-\\x1f\\x7f])?$"
+          }
+        },
+        "birthDate": {
+          "title": "Birth date, from 1900 to the window start",
+          "description": "Birth date, from 1900 to the window start. A year alone is enough to give age without identity. Not recorded: absent or null.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HistoryDate"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "PeriodsStopped": {
+      "title": "Answers to \"periods-stopped\"",
+      "description": "Answers to \"periods-stopped\".",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "yes-no-periods",
+          "description": "Yes, no menstrual periods.",
+          "$comment": "concept http://loinc.org|LA14656-5"
+        },
+        {
+          "const": "yes-hormones",
+          "description": "Yes, but has periods now due to female hormones.",
+          "$comment": "concept http://loinc.org|LA14657-3"
+        },
+        {
+          "const": "no",
+          "description": "No.",
+          "$comment": "concept http://loinc.org|LA32-8"
+        },
+        {
+          "const": "not-sure",
+          "description": "Not sure.",
+          "$comment": "concept http://loinc.org|LA12693-0"
+        }
+      ]
+    },
+    "PillLog": {
+      "title": "Contraceptive pill log for one day",
+      "description": "Contraceptive pill log for one day.",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "taken",
+          "description": "The pill was taken."
+        },
+        {
+          "const": "missed",
+          "description": "The pill was missed (explicit negative)."
+        }
+      ]
+    },
+    "ProcedureKind": {
+      "title": "Built-in procedures (SNOMED CT)",
+      "description": "Built-in procedures (SNOMED CT).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "iud-insertion",
+          "description": "Insertion of an intrauterine device.",
+          "$comment": "concept 65200003"
+        },
+        {
+          "const": "iud-removal",
+          "description": "Removal of an intrauterine device.",
+          "$comment": "concept 1263416007"
+        },
+        {
+          "const": "implant-insertion",
+          "description": "Insertion of a contraceptive implant.",
+          "$comment": "concept 169553002"
+        },
+        {
+          "const": "implant-removal",
+          "description": "Removal of a contraceptive implant.",
+          "$comment": "concept 301807007"
+        },
+        {
+          "const": "emergency-contraception",
+          "description": "Emergency contraception taken.",
+          "$comment": "concept 1372819003"
+        },
+        {
+          "const": "hysterectomy",
+          "description": "Hysterectomy: afterwards absent bleeding is not amenorrhea or menopause.",
+          "$comment": "concept 236886002"
+        },
+        {
+          "const": "endometrial-ablation",
+          "description": "Endometrial ablation: afterwards little or no bleeding is expected.",
+          "$comment": "concept 265060005"
+        },
+        {
+          "const": "oophorectomy",
+          "description": "Oophorectomy (one ovary or unspecified).",
+          "$comment": "concept 83152002"
+        },
+        {
+          "const": "bilateral-oophorectomy",
+          "description": "Bilateral oophorectomy: surgical menopause.",
+          "$comment": "concept 76876009"
+        },
+        {
+          "const": "myomectomy",
+          "description": "Myomectomy (fibroid removal).",
+          "$comment": "concept 42010004"
+        },
+        {
+          "const": "d-and-c",
+          "description": "Dilation and curettage.",
+          "$comment": "concept 11401008"
+        },
+        {
+          "const": "polypectomy",
+          "description": "Endometrial polypectomy.",
+          "$comment": "concept 236884004"
+        },
+        {
+          "const": "uterine-artery-embolization",
+          "description": "Uterine artery embolization.",
+          "$comment": "concept 312138002"
+        }
+      ]
+    },
+    "Question": {
+      "title": "Screening questions (LOINC)",
+      "description": "Screening questions (LOINC). A coded question's `value` is one of its answer names (or any concept); a numeric question's `value` is an integer.",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "usual-cycle-length",
+          "description": "Usual cycle length over the last year. Answer: `UsualCycleLength`.",
+          "$comment": "concept http://loinc.org|64700-8"
+        },
+        {
+          "const": "periods-per-year",
+          "description": "Number of periods per year. Answer: integer 0-100 (unit /a).",
+          "$comment": "concept http://loinc.org|92656-8"
+        },
+        {
+          "const": "missed-periods-3-months",
+          "description": "Periods missed over the past 3 months. Answer: integer 0-3.",
+          "$comment": "concept http://loinc.org|65930-0"
+        },
+        {
+          "const": "period-in-last-year",
+          "description": "Had a period within the last year. Answer: `YesNo`.",
+          "$comment": "concept http://loinc.org|63889-0"
+        },
+        {
+          "const": "periods-stopped",
+          "description": "Periods stopped permanently. Answer: `PeriodsStopped`.",
+          "$comment": "concept http://loinc.org|64701-6"
+        },
+        {
+          "const": "age-periods-stopped",
+          "description": "Age in years when periods stopped. Answer: integer 0-100.",
+          "$comment": "concept http://loinc.org|64702-4"
+        },
+        {
+          "const": "age-at-menarche",
+          "description": "Age in years at the first period. Answer: integer 0-100.",
+          "$comment": "concept http://loinc.org|63888-2"
+        }
+      ]
+    },
+    "R4VitalSignCode": {
+      "title": "R4 vital-sign code",
+      "description": "LOINC codes for which the HL7 validator applies an R4 vital-signs profile (requiring category vital-signs). Custom intervals may not use them; a custom series with one is a vital sign, written with category vital-signs.",
+      "enum": [
+        "http://loinc.org|11291-2",
+        "http://loinc.org|11328-2",
+        "http://loinc.org|19224-5",
+        "http://loinc.org|19840-8",
+        "http://loinc.org|20564-1",
+        "http://loinc.org|2708-6",
+        "http://loinc.org|2709-4",
+        "http://loinc.org|2710-2",
+        "http://loinc.org|2713-6",
+        "http://loinc.org|29463-7",
+        "http://loinc.org|3137-7",
+        "http://loinc.org|3138-5",
+        "http://loinc.org|3141-9",
+        "http://loinc.org|3142-7",
+        "http://loinc.org|33438-3",
+        "http://loinc.org|35094-2",
+        "http://loinc.org|39156-5",
+        "http://loinc.org|40443-4",
+        "http://loinc.org|51733-4",
+        "http://loinc.org|55284-4",
+        "http://loinc.org|55425-3",
+        "http://loinc.org|59408-5",
+        "http://loinc.org|59417-6",
+        "http://loinc.org|60834-9",
+        "http://loinc.org|60835-6",
+        "http://loinc.org|60836-4",
+        "http://loinc.org|60838-0",
+        "http://loinc.org|60955-2",
+        "http://loinc.org|60978-4",
+        "http://loinc.org|61009-7",
+        "http://loinc.org|68999-2",
+        "http://loinc.org|69000-8",
+        "http://loinc.org|73795-7",
+        "http://loinc.org|73799-9",
+        "http://loinc.org|75292-3",
+        "http://loinc.org|75539-7",
+        "http://loinc.org|75987-8",
+        "http://loinc.org|76010-8",
+        "http://loinc.org|76011-6",
+        "http://loinc.org|76170-0",
+        "http://loinc.org|76171-8",
+        "http://loinc.org|76172-6",
+        "http://loinc.org|76270-8",
+        "http://loinc.org|76278-1",
+        "http://loinc.org|76476-1",
+        "http://loinc.org|76477-9",
+        "http://loinc.org|76534-7",
+        "http://loinc.org|79348-9",
+        "http://loinc.org|8287-5",
+        "http://loinc.org|8302-2",
+        "http://loinc.org|8306-3",
+        "http://loinc.org|8308-9",
+        "http://loinc.org|8309-7",
+        "http://loinc.org|8310-5",
+        "http://loinc.org|8328-7",
+        "http://loinc.org|8329-5",
+        "http://loinc.org|8330-3",
+        "http://loinc.org|8331-1",
+        "http://loinc.org|8332-9",
+        "http://loinc.org|8333-7",
+        "http://loinc.org|8334-5",
+        "http://loinc.org|8350-1",
+        "http://loinc.org|8351-9",
+        "http://loinc.org|8459-0",
+        "http://loinc.org|8462-4",
+        "http://loinc.org|8478-0",
+        "http://loinc.org|8480-6",
+        "http://loinc.org|85353-1",
+        "http://loinc.org|85354-9",
+        "http://loinc.org|8867-4",
+        "http://loinc.org|8886-4",
+        "http://loinc.org|8889-8",
+        "http://loinc.org|8890-6",
+        "http://loinc.org|8891-4",
+        "http://loinc.org|8892-2",
+        "http://loinc.org|8893-0",
+        "http://loinc.org|89270-3",
+        "http://loinc.org|89276-0",
+        "http://loinc.org|91371-5",
+        "http://loinc.org|9279-1",
+        "http://loinc.org|97549-0",
+        "http://loinc.org|9843-4",
+        "http://loinc.org|98657-0",
+        "http://loinc.org|98663-8"
+      ]
+    },
+    "ReservedSeriesCode": {
+      "title": "Built-in series code",
+      "description": "The Observation codes of the built-in series and screening questions. A custom series may not use them: put the values in the built-in instead (its coded values accept any concept).",
+      "enum": [
+        "364316005",
+        "http://loinc.org|2106-3",
+        "http://loinc.org|63888-2",
+        "http://loinc.org|63889-0",
+        "http://loinc.org|63895-7",
+        "http://loinc.org|64700-8",
+        "http://loinc.org|64701-6",
+        "http://loinc.org|64702-4",
+        "http://loinc.org|65930-0",
+        "http://loinc.org|72514-3",
+        "http://loinc.org|82810-3",
+        "http://loinc.org|8659-5",
+        "http://loinc.org|92656-8",
+        "http://loinc.org|93832-4",
+        "http://snomed.info/sct|364316005",
+        "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|basal-body-temperature",
+        "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|cervical-mucus",
+        "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|contraceptive-pill-taken",
+        "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|energy-level",
+        "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|menstrual-bleeding",
+        "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|menstrual-flow",
+        "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|menstrual-fluid-volume",
+        "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|mood-valence",
+        "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|nightly-skin-temperature",
+        "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|ovulation-test",
+        "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|pdg-test",
+        "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|skin-temperature-deviation",
+        "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|symptom",
+        "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|tracking-window"
+      ]
+    },
+    "Sex": {
+      "title": "Sexual intercourse on one day",
+      "description": "Sexual intercourse on one day.",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "none",
+          "description": "Explicitly no intercourse."
+        },
+        {
+          "const": "protected",
+          "description": "Intercourse with protection (e.g. a condom)."
+        },
+        {
+          "const": "unprotected",
+          "description": "Intercourse without protection."
+        },
+        {
+          "const": "unspecified",
+          "description": "Intercourse, protection not recorded."
+        }
+      ]
+    },
+    "SkinTemp": {
+      "title": "Wearable nightly temperature from one device",
+      "description": "Wearable nightly temperature from one device.",
+      "type": "object",
+      "oneOf": [
+        {
+          "title": "deviation in Cel",
+          "properties": {
+            "kind": {
+              "const": "deviation"
+            },
+            "unit": {
+              "const": "Cel"
+            },
+            "values": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -500,
+                    "maximum": 500
+                  },
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "array",
+                    "description": "The day's temperature entries (see TempEntry).",
+                    "items": {
+                      "allOf": [
+                        {
+                          "$ref": "#/$defs/TempEntry"
+                        },
+                        {
+                          "properties": {
+                            "value": {
+                              "type": "integer",
+                              "minimum": -500,
+                              "maximum": 500
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "title": "deviation in [degF]",
+          "properties": {
+            "kind": {
+              "const": "deviation"
+            },
+            "unit": {
+              "const": "[degF]"
+            },
+            "values": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -900,
+                    "maximum": 900
+                  },
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "array",
+                    "description": "The day's temperature entries (see TempEntry).",
+                    "items": {
+                      "allOf": [
+                        {
+                          "$ref": "#/$defs/TempEntry"
+                        },
+                        {
+                          "properties": {
+                            "value": {
+                              "type": "integer",
+                              "minimum": -900,
+                              "maximum": 900
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "title": "absolute in Cel",
+          "properties": {
+            "kind": {
+              "const": "absolute"
+            },
+            "unit": {
+              "const": "Cel"
+            },
+            "values": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 2500,
+                    "maximum": 4000
+                  },
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "array",
+                    "description": "The day's temperature entries (see TempEntry).",
+                    "items": {
+                      "allOf": [
+                        {
+                          "$ref": "#/$defs/TempEntry"
+                        },
+                        {
+                          "properties": {
+                            "value": {
+                              "type": "integer",
+                              "minimum": 2500,
+                              "maximum": 4000
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "title": "absolute in [degF]",
+          "properties": {
+            "kind": {
+              "const": "absolute"
+            },
+            "unit": {
+              "const": "[degF]"
+            },
+            "values": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 7700,
+                    "maximum": 10400
+                  },
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "array",
+                    "description": "The day's temperature entries (see TempEntry).",
+                    "items": {
+                      "allOf": [
+                        {
+                          "$ref": "#/$defs/TempEntry"
+                        },
+                        {
+                          "properties": {
+                            "value": {
+                              "type": "integer",
+                              "minimum": 7700,
+                              "maximum": 10400
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "kind": {
+          "title": "Whether values are deviations from the device's baseline or absolute temperatures",
+          "description": "Whether values are deviations from the device's baseline or absolute temperatures.",
+          "$ref": "#/$defs/SkinTempKind"
+        },
+        "unit": {
+          "title": "Unit of every value",
+          "description": "Unit of every value. For a deviation, a temperature difference in this unit.",
+          "$ref": "#/$defs/TemperatureUnit"
+        },
+        "values": {
+          "title": "Per wake day, signed hundredths of a degree in `unit` (-31 = 0.31 below baseline)",
+          "description": "Per wake day, signed hundredths of a degree in `unit` (-31 = 0.31 below baseline). Deviation: Cel -500..500, [degF] -900..900. Absolute: Cel 2500..4000, [degF] 7700..10400. Not recorded: null.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 10000,
+          "items": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null",
+                "description": "Not recorded on this day."
+              },
+              {
+                "type": "array",
+                "description": "The day's temperature entries (see TempEntry).",
+                "items": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/TempEntry"
+                    },
+                    {
+                      "properties": {
+                        "value": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "unit"
+      ],
+      "additionalProperties": false
+    },
+    "SkinTempKind": {
+      "title": "What a wearable temperature value means",
+      "description": "What a wearable temperature value means.",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "deviation",
+          "description": "Difference from the device's own baseline (Oura, Fitbit, Garmin); signed."
+        },
+        {
+          "const": "absolute",
+          "description": "Absolute nightly skin or wrist temperature (Apple Watch, Google, Whoop)."
+        }
+      ]
+    },
+    "Source": {
+      "title": "The exporting app, shown as the source device of every observation",
+      "description": "The exporting app, shown as the source device of every observation.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "title": "The app's name as users know it, 1-64 characters",
+          "description": "The app's name as users know it, 1-64 characters.",
+          "examples": [
+            "FertilityApp"
+          ],
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]*[^\\s\\x00-\\x1f\\x7f])?$"
+        },
+        "version": {
+          "title": "The app's version, 1-32 characters",
+          "description": "The app's version, 1-32 characters. Not recorded: absent or null.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]*[^\\s\\x00-\\x1f\\x7f])?$"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "TempEntry": {
+      "title": "One temperature reading with optional time and optional disturbance/exclusion flag",
+      "description": "One temperature reading with optional time and optional disturbance/exclusion flag.",
+      "type": "object",
+      "properties": {
+        "value": {
+          "title": "Hundredths of a degree in the series unit (3652 = 36.52 °C)",
+          "description": "Hundredths of a degree in the series unit (3652 = 36.52 °C).",
+          "type": "integer"
+        },
+        "time": {
+          "title": "The time of day of this reading",
+          "description": "The time of day of this reading. Not recorded: null or absent.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimeOfDay"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "excluded": {
+          "title": "True when the user or app marked this reading disturbed/excluded from thermal-shift interpretation",
+          "description": "True when the user or app marked this reading disturbed/excluded from thermal-shift interpretation.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "excludeReason": {
+          "title": "Optional coded reason for exclusion (only allowed when excluded is true)",
+          "description": "Optional coded reason for exclusion (only allowed when excluded is true).",
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ExcludeReason"
+                },
+                {
+                  "$ref": "#/$defs/ConceptKey"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "TemperatureUnit": {
+      "title": "Temperature unit (UCUM)",
+      "description": "Temperature unit (UCUM).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "Cel",
+          "description": "Degrees Celsius."
+        },
+        {
+          "const": "[degF]",
+          "description": "Degrees Fahrenheit."
+        }
+      ]
+    },
+    "TestResult": {
+      "title": "A urine test result (progesterone or pregnancy)",
+      "description": "A urine test result (progesterone or pregnancy).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "negative",
+          "description": "Negative."
+        },
+        {
+          "const": "positive",
+          "description": "Positive."
+        },
+        {
+          "const": "indeterminate",
+          "description": "The result could not be read."
+        }
+      ]
+    },
+    "TimeOfDay": {
+      "title": "A local time of day with its UTC offset: \"HH:MM±HH:MM\", or \"HH:MM:SS±HH:MM\" when the seconds were recorded and are not 00",
+      "description": "A local time of day with its UTC offset: \"HH:MM±HH:MM\", or \"HH:MM:SS±HH:MM\" when the seconds were recorded and are not 00. The offset has hours at most 14 and minutes 00, 15, 30 or 45, and is never \"-00:00\" (write \"+00:00\").",
+      "examples": [
+        "07:30-05:00",
+        "22:15:42+01:00"
+      ],
+      "type": "string",
+      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?(?!-00:00$)[+-](0[0-9]|1[0-4]):(00|15|30|45)$"
+    },
+    "UsualCycleLength": {
+      "title": "Answers to \"usual-cycle-length\"",
+      "description": "Answers to \"usual-cycle-length\".",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "<21",
+          "description": "Less than 21 days.",
+          "$comment": "concept http://loinc.org|LA14649-0"
+        },
+        {
+          "const": "21-25",
+          "description": "21-25 days.",
+          "$comment": "concept http://loinc.org|LA14650-8"
+        },
+        {
+          "const": "26-32",
+          "description": "26-32 days.",
+          "$comment": "concept http://loinc.org|LA14651-6"
+        },
+        {
+          "const": "33-35",
+          "description": "33-35 days.",
+          "$comment": "concept http://loinc.org|LA14652-4"
+        },
+        {
+          "const": "36-90",
+          "description": "36-90 days.",
+          "$comment": "concept http://loinc.org|LA14653-2"
+        },
+        {
+          "const": ">90",
+          "description": "More than 90 days.",
+          "$comment": "concept http://loinc.org|LA14654-0"
+        },
+        {
+          "const": "too-variable",
+          "description": "Too variable to say.",
+          "$comment": "concept http://loinc.org|LA14655-7"
+        },
+        {
+          "const": "dont-know",
+          "description": "Don't know.",
+          "$comment": "concept http://loinc.org|LA12688-0"
+        }
+      ]
+    },
+    "YesNo": {
+      "title": "Answers to \"period-in-last-year\"",
+      "description": "Answers to \"period-in-last-year\".",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "yes",
+          "description": "Yes.",
+          "$comment": "concept http://loinc.org|LA33-6"
+        },
+        {
+          "const": "no",
+          "description": "No (explicit negative).",
+          "$comment": "concept http://loinc.org|LA32-8"
+        }
+      ]
+    }
+  }
+}

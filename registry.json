@@ -3,11 +3,11 @@
   "codecs": [
     {
       "id": 1,
-      "name": "cycle-year",
-      "module": "codecs/cycle-year/cycle-year.wasm",
-      "format": "codecs/cycle-year/FORMAT.md",
+      "name": "cycle-log",
+      "module": "codecs/cycle-log/cycle-log.wasm",
+      "format": "codecs/cycle-log/FORMAT.md",
       "canonical": true,
-      "summary": "Up to 400 days of menstrual-cycle tracking: bleeding and flow, pain, symptoms, basal and wearable temperature (with exclusions), fertility signs, wellbeing series, pill log, medications (with optional doses), contraception, pregnancy and breastfeeding, procedures, custom series, optional name and birth date."
+      "summary": "Menstrual-cycle and health tracking over a window of 1 to 10,000 days (bounded naturally by QR capacity): bleeding and flow, pain, symptoms, basal and wearable temperature (with exclusions), fertility signs, wellbeing series, pill log, medications (with optional doses), contraception, pregnancy and breastfeeding, procedures, custom series, optional name and birth date."
     }
   ]
 }

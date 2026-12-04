@@ -4,8 +4,8 @@
 // at a point is shown by the marker's shape, never by colour alone; the planner's choice is
 // filled, the point shown below has a ring. Drawn at the container's width, in the page's font.
 
-import { capacity, type PlanResult } from "../../codecs/cycle-year/lift/plan.ts";
-import { LOSS_CLASSES } from "../../codecs/cycle-year/lift/steps.ts";
+import { capacity, type PlanResult } from "../../codecs/cycle-log/lift/plan.ts";
+import { LOSS_CLASSES } from "../../codecs/cycle-log/lift/steps.ts";
 
 const num = new Intl.NumberFormat("en-US");
 const className = (c: number) => (c < 0 ? "nothing yet" : LOSS_CLASSES[c as 0].split(":")[0]);

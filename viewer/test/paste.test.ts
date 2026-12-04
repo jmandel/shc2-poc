@@ -4,11 +4,11 @@
  * the lift report first, and nothing from it is drawn until the reader continues.
  */
 import { describe, expect, test } from "bun:test";
-import { SAMPLES } from "../../codecs/cycle-year/sample.ts";
-import { stringify, toBundle } from "../../codecs/cycle-year/to-bundle.ts";
-import { load } from "../../codecs/cycle-year/codec-host.ts";
-import { lift } from "../../codecs/cycle-year/lift/lift.ts";
-import { VARIANTS } from "../../codecs/cycle-year/lift/variants.ts";
+import { SAMPLES } from "../../codecs/cycle-log/sample.ts";
+import { stringify, toBundle } from "../../codecs/cycle-log/to-bundle.ts";
+import { load } from "../../codecs/cycle-log/codec-host.ts";
+import { lift } from "../../codecs/cycle-log/lift/lift.ts";
+import { VARIANTS } from "../../codecs/cycle-log/lift/variants.ts";
 import { blockedGroups } from "../../site/shared/lift-report.ts";
 import { hasGuideCodes, reportPage, written } from "../src/paste.ts";
 import { transformBundle } from "../src/transform.ts";

@@ -183,7 +183,7 @@ export function pcosIrregular(x: { cycleLengths: number[]; periods: number; wind
   if (short.length && enough) met.push(`${short.length} cycle${short.length > 1 ? "s" : ""} under ${c.shortCycle} days`);
   if (long.length && enough) met.push(`${long.length} cycle${long.length > 1 ? "s" : ""} over ${c.longCycle} days`);
   if (veryLong.length) met.push(`a cycle over ${c.veryLongCycle} days`);
-  // Periods a year: only from a window of about a year whose bleeding log the person states is complete, or that has enough cycles to count.
+  // Periods a year: only from a window of about a year where every day has a bleeding entry (yes or explicit no).
   if (x.windowDays >= 330 && x.periodsComplete) {
     const perYear = Math.round((x.periods * 365) / x.windowDays);
     if (perYear < c.cyclesPerYear) met.push(`about ${perYear} periods a year (fewer than ${c.cyclesPerYear})`);

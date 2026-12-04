@@ -1,4 +1,4 @@
-// The fit page's worker: lifts a Bundle (codecs/cycle-year/lift/lift.ts) and plans its reduction
+// The fit page's worker: lifts a Bundle (codecs/cycle-log/lift/lift.ts) and plans its reduction
 // (lift/plan.ts), so the page stays responsive while the planner encodes candidate cards. Every
 // request carries an id; the reply echoes it. A newer plan aborts the one running.
 //
@@ -11,10 +11,10 @@
 //   table { rows: [{ steps, on }] }           → { start, rows: [{ bytes, saved, phrase, nothing, error }], model, card, bundle }:
 //                                               each row measured after the checked rows above it, by encoding
 
-import { lift, type LiftOptions } from "../../codecs/cycle-year/lift/lift.ts";
-import { apply, moduleEncoder, plan, type PlanHints, type Target } from "../../codecs/cycle-year/lift/plan.ts";
-import type { Step } from "../../codecs/cycle-year/lift/steps.ts";
-import { normalize, type CycleYear } from "../../codecs/cycle-year/model.ts";
+import { lift, type LiftOptions } from "../../codecs/cycle-log/lift/lift.ts";
+import { apply, moduleEncoder, plan, type PlanHints, type Target } from "../../codecs/cycle-log/lift/plan.ts";
+import type { Step } from "../../codecs/cycle-log/lift/steps.ts";
+import { normalize, type CycleLog } from "../../codecs/cycle-log/model.ts";
 import { pack } from "../../src/card.ts";
 import { entryKinds } from "./entries.ts";
 import { catalog, effectPhrase } from "./rules.ts";
@@ -23,10 +23,10 @@ type Json = any;
 let mod: WebAssembly.Module | null = null;
 let codecId = 1;
 let parsed: { text: string; value: Json } | null = null;
-let original: CycleYear | null = null;
+let original: CycleLog | null = null;
 let running: AbortController | null = null;
 /** Models after a list of steps, by the list: reordering recomputes only what changed. Cleared with each new lift. */
-let tableCache = new Map<string, { m: CycleYear | null; bytes: number; text: string; error?: string }>();
+let tableCache = new Map<string, { m: CycleLog | null; bytes: number; text: string; error?: string }>();
 
 function call(fn: string, input: Uint8Array): { status: number; bytes: Uint8Array; text: string } {
   const ex = new WebAssembly.Instance(mod!, {}).exports as any;
@@ -39,7 +39,7 @@ function call(fn: string, input: Uint8Array): { status: number; bytes: Uint8Arra
   return { status, bytes, text: status === 0 && fn === "shc_encode" ? "" : new TextDecoder().decode(bytes) };
 }
 /** The card for a model, and the Bundle a receiver gets from it (the codec's own decode). */
-function card(m: CycleYear): { card: Uint8Array; bundle: string } {
+function card(m: CycleLog): { card: Uint8Array; bundle: string } {
   const e = call("shc_encode", new TextEncoder().encode(JSON.stringify(normalize(m))));
   if (e.status) throw new Error(`the codec refused the model: ${e.text}`);
   const d = call("shc_decode", e.bytes);

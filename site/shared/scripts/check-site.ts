@@ -16,8 +16,8 @@
  * 5. "Open the FHIR Bundle (JSON)" and "Download" give exactly the Bundle on the page, in the
  *    viewer (sample and card), the lab and the explainer, also when the new tab is blocked.
  * 6. The developer example runs and makes the same card as the codec does here.
- * 7. The calendar import: the sample calendar with its statements makes the card the codec makes
- *    here from importIcs, and the viewer opens it with the completeness statements.
+ * 7. The calendar import: the sample calendar makes the card the codec makes
+ *    here from importIcs, and the viewer opens it.
  * 8. The link form (shc2:/b/…): it opens the same record as the digits, from the root and pasted;
  *    "Copy link" copies exactly that link in the viewer and the lab; malformed link text says why.
  * 9. The day panel: 60 steps on three records at each size keep its box and the page still, from
@@ -39,21 +39,21 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs
 import { join, posix } from "node:path";
 import { launch } from "./cdp.ts";
 import { serveSite, PREFIX } from "./serve.ts";
-import { SAMPLES } from "../../../codecs/cycle-year/sample.ts";
-import { normalize } from "../../../codecs/cycle-year/model.ts";
-import { decodeCard, encodeModel, load } from "../../../codecs/cycle-year/codec-host.ts";
+import { SAMPLES } from "../../../codecs/cycle-log/sample.ts";
+import { normalize } from "../../../codecs/cycle-log/model.ts";
+import { decodeCard, encodeModel, load } from "../../../codecs/cycle-log/codec-host.ts";
 import { pack } from "../../../src/card.ts";
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toLinkText } from "../../../src/transport.ts";
 import { EXAMPLE_MODEL } from "../../developers.ts";
-import { stringify, toBundle } from "../../../codecs/cycle-year/to-bundle.ts";
-import { lift, REASONS } from "../../../codecs/cycle-year/lift/lift.ts";
-import { plan as fitPlan } from "../../../codecs/cycle-year/lift/plan.ts";
-import { allowed, type Step } from "../../../codecs/cycle-year/lift/steps.ts";
+import { stringify, toBundle } from "../../../codecs/cycle-log/to-bundle.ts";
+import { lift, REASONS } from "../../../codecs/cycle-log/lift/lift.ts";
+import { plan as fitPlan } from "../../../codecs/cycle-log/lift/plan.ts";
+import { allowed, type Step } from "../../../codecs/cycle-log/lift/steps.ts";
 import { REASON_TEXT } from "../reasons.ts";
 import { run as reviewViewer } from "./review-viewer.ts";
 import { run as reviewFitImport } from "./review-fit-import.ts";
 import { run as reviewSite } from "./review-site.ts";
-import { VARIANTS } from "../../../codecs/cycle-year/lift/variants.ts";
+import { VARIANTS } from "../../../codecs/cycle-log/lift/variants.ts";
 
 const args = process.argv.slice(2);
 const out = args.find((a) => !a.startsWith("--") && !/^\d+x\d+/.test(a));
@@ -114,22 +114,22 @@ for (const f of htmlFiles) {
   }
 }
 check(`links in the built pages (${linkCount} links, ${htmlFiles.length} pages)`, linkProblems.length === 0, linkProblems.slice(0, 12).join("; "));
-check("the CodeSystem is at CodeSystem/cycle-year and CodeSystem/cycle-year.json", existsSync(join(dist, "CodeSystem/cycle-year")) && readFileSync(join(dist, "CodeSystem/cycle-year"), "utf8") === readFileSync(join(dist, "CodeSystem/cycle-year.json"), "utf8"));
+check("the CodeSystem is at CodeSystem/cycle-log and CodeSystem/cycle-log.json", existsSync(join(dist, "CodeSystem/cycle-log")) && readFileSync(join(dist, "CodeSystem/cycle-log"), "utf8") === readFileSync(join(dist, "CodeSystem/cycle-log.json"), "utf8"));
 const registry = JSON.parse(readFileSync(join(dist, "registry.json"), "utf8"));
 {
-  const schemaText = readFileSync(join(import.meta.dir, "../../../codecs/cycle-year/model.schema.json"), "utf8");
+  const schemaText = readFileSync(join(import.meta.dir, "../../../codecs/cycle-log/model.schema.json"), "utf8");
   const id = JSON.parse(schemaText).$id as string;
   const served = join(dist, id.replace("https://joshuamandel.com/shc2-poc/", ""));
   let parses = false;
   try { parses = JSON.parse(readFileSync(served, "utf8")).$id === id; } catch { /* reported below */ }
   check("the input-model schema is published at its $id path and parses", parses, served.replace(dist, ""));
-  check("model.d.ts is published, with a text copy", existsSync(join(dist, "codecs/cycle-year/model.d.ts")) && existsSync(join(dist, "codecs/cycle-year/model.d.ts.txt")));
+  check("model.d.ts is published, with a text copy", existsSync(join(dist, "codecs/cycle-log/model.d.ts")) && existsSync(join(dist, "codecs/cycle-log/model.d.ts.txt")));
 }
 {
   // the FHIR profiles and value sets: every canonical URL in the published index is served, with and without .json,
   // parses, and says it is where it is served
   const BASE_URL = "https://joshuamandel.com/shc2-poc/";
-  const idx = JSON.parse(readFileSync(join(dist, "codecs/cycle-year/profiles/index.json"), "utf8"));
+  const idx = JSON.parse(readFileSync(join(dist, "codecs/cycle-log/profiles/index.json"), "utf8"));
   const urls: string[] = [...idx.profiles.map((p: any) => p.url), ...idx.valueSets.map((v: any) => v.url)];
   const bad: string[] = [];
   for (const u of urls) for (const path of [u.slice(BASE_URL.length), u.slice(BASE_URL.length) + ".json"]) {
@@ -137,7 +137,7 @@ const registry = JSON.parse(readFileSync(join(dist, "registry.json"), "utf8"));
   }
   check(`every FHIR profile and value set in the published index (${urls.length}) is served at its canonical URL and with .json, parses, and names that URL`, urls.length > 40 && urls.every((u) => u.startsWith(BASE_URL)) && !bad.length, bad.slice(0, 5).join("; "));
   const pageHtml = readFileSync(join(dist, "reference/profiles/index.html"), "utf8");
-  const missing = idx.profiles.filter((p: any) => !pageHtml.includes(`id="p-${p.name.replace(/^cycle-year-/, "")}"`)).map((p: any) => p.name);
+  const missing = idx.profiles.filter((p: any) => !pageHtml.includes(`id="p-${p.name.replace(/^cycle-log-/, "")}"`)).map((p: any) => p.name);
   check("the FHIR profiles page summarises every profile in the index and lists the residual rules", !missing.length && idx.residualRules.every((r: any) => pageHtml.includes(r.id)), missing.join(", "));
 }
 check("registry.json lists each module by id and by hash", registry.codecs.every((c: any) => existsSync(join(dist, c.module)) && existsSync(join(dist, c.moduleBySha256))));
@@ -287,10 +287,10 @@ await jsonActions("explainer, copper-iud", `${base}explain/#p=copper-iud`, "docu
 {
   const bad: string[] = [];
   for (const sname of SAMPLES.map((x) => x.name)) {
-    const text = await p.ev<string>(`fetch(${JSON.stringify(`${base}codecs/cycle-year/examples/${sname}.model.json`)}).then(r => r.ok ? r.text() : "")`).catch(() => "");
+    const text = await p.ev<string>(`fetch(${JSON.stringify(`${base}codecs/cycle-log/examples/${sname}.model.json`)}).then(r => r.ok ? r.text() : "")`).catch(() => "");
     const e = text ? encodeModel(codec, text) : null;
     const digits = e && e.status === 0 ? bytesToDigits(pack({ codec: { id: 1 }, input: e.bytes })) : "";
-    const shown = await p.ev<string>(`fetch(${JSON.stringify(`${base}codecs/cycle-year/examples/${sname}.card.txt`)}).then(r => r.ok ? r.text() : "")`);
+    const shown = await p.ev<string>(`fetch(${JSON.stringify(`${base}codecs/cycle-log/examples/${sname}.card.txt`)}).then(r => r.ok ? r.text() : "")`);
     if (!digits || digits !== cards.get(sname)!.digits || shown.trim() !== `shc2:/${digits}`) bad.push(sname);
   }
   check("every example model is served and encodes to the card the site shows", bad.length === 0, bad.join(", "));
@@ -317,13 +317,9 @@ await jsonActions("explainer, copper-iud", `${base}explain/#p=copper-iud`, "docu
 
 /* ---------------- 7. the calendar import ---------------- */
 {
-  const { importIcs } = await import("../../../codecs/cycle-year/import-ics.ts");
-  const { CALENDAR_YEAR_ICS } = await import("../../../codecs/cycle-year/calendar-sample.ts");
+  const { importIcs } = await import("../../../codecs/cycle-log/import-ics.ts");
+  const { CALENDAR_YEAR_ICS } = await import("../../../codecs/cycle-log/calendar-sample.ts");
   const { model } = importIcs(CALENDAR_YEAR_ICS, { window: { start: "2026-01-01", days: 365 } });
-  model.coverage = [
-    { series: "bleeding", start: 0, end: 161, status: "complete" }, { series: "bleeding", start: 162, end: 238, status: "incomplete" },
-    { series: "bleeding", start: 239, end: 364, status: "complete" },
-  ];
   const e = encodeModel(codec, JSON.stringify(model));
   const expected = e.status === 0 ? bytesToDigits(pack({ codec: { id: 1 }, input: e.bytes })) : `(refused: ${e.text})`;
   await p.viewport(390, 16);
@@ -333,12 +329,12 @@ await jsonActions("explainer, copper-iud", `${base}explain/#p=copper-iud`, "docu
   await p.ev("document.getElementById('make').click()");
   await p.waitFor("document.getElementById('open')", 20000).catch(() => {});
   const href = await p.ev<string>("document.getElementById('open')?.getAttribute('href') ?? ''");
-  check("import: the sample calendar with its statements makes the codec's card", href === `../view/#shc2:/${expected}` && !p.logs.length, `${href.slice(0, 60)}… ${p.logs.join(" ")}`);
+  check("import: the sample calendar makes the codec's card", href === `../view/#shc2:/${expected}` && !p.logs.length, `${href.slice(0, 60)}… ${p.logs.join(" ")}`);
   if (shots) await p.shot(`${out}/import-result-390.png`, { full: true });
   await p.ev("document.getElementById('open').click()");
   await p.waitFor("location.pathname.endsWith('/view/') && !!document.querySelector('#summary')", 30000).catch(() => {});
   const t = await p.ev<string>("document.querySelector('#summary')?.innerText ?? ''");
-  check("import: the viewer opens the record with its logging statements", /bleeding complete Jan 1 – Jun 11, 2026/.test(t) && /incomplete/.test(t), t.slice(0, 160));
+  check("import: the viewer opens the imported calendar record", /Jan 1, 2026/.test(t) && /Dec 31, 2026/.test(t), t.slice(0, 160));
 }
 
 /* ---------------- 8. the link form ---------------- */
@@ -794,10 +790,10 @@ await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: phoneShar
   if (!share.length || Math.max(...share) - Math.min(...share) > 1) groups.push(`share choices: ${share.join(", ")}`);
   check("alignment: option cards in one group have equal widths (fit targets, scan-test versions and levels, the Share choices)", !groups.length, groups.join("; "));
   // the bleeding grid: every state has its own fill or border, and none is a small glyph
-  const sig = await p.ev<Record<string, string>>(`(() => { const out = {}; for (const c of ["f4", "f3", "f2", "f1", "fb", "f0", "fi", "nr"]) { const e = document.createElement("i"); e.className = "c " + c; e.style.cssText = "width:20px;height:20px;display:block"; document.querySelector('.cal').append(e); const cs = getComputedStyle(e), af = getComputedStyle(e, "::after"); out[c] = [cs.backgroundColor, cs.backgroundImage, cs.boxShadow, af.content].join(" / "); e.remove(); } return out; })()`);
+  const sig = await p.ev<Record<string, string>>(`(() => { const out = {}; for (const c of ["f4", "f3", "f2", "f1", "fb", "f0", "nr"]) { const e = document.createElement("i"); e.className = "c " + c; e.style.cssText = "width:20px;height:20px;display:block"; document.querySelector('.cal').append(e); const cs = getComputedStyle(e), af = getComputedStyle(e, "::after"); out[c] = [cs.backgroundColor, cs.backgroundImage, cs.boxShadow, af.content].join(" / "); e.remove(); } return out; })()`);
   const vals = Object.values(sig);
   const glyph = Object.entries(sig).filter(([, v]) => !/\/ (none|normal)$/.test(v)).map(([k]) => k);
-  check("bleeding grid: the four flow levels, bleeding without an amount, and the three ground states (recorded no, inferred no, nothing recorded) each have a distinct fill or border, and none is drawn as a glyph", new Set(vals).size === vals.length && !glyph.length, glyph.length ? `glyphs on ${glyph.join(", ")}` : JSON.stringify(sig).slice(0, 300));
+  check("bleeding grid: the four flow levels, bleeding without an amount, and the two ground states (recorded no, nothing recorded) each have a distinct fill or border, and none is drawn as a glyph", new Set(vals).size === vals.length && !glyph.length, glyph.length ? `glyphs on ${glyph.join(", ")}` : JSON.stringify(sig).slice(0, 300));
 }
 
 /* ---------------- 13. the fit page on a slow device ---------------- */

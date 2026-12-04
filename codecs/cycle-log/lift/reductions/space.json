@@ -1,0 +1,1473 @@
+[
+ {
+  "persona": "power-tracker",
+  "days": 365,
+  "cardBytes": 1243,
+  "qr": "26-L",
+  "facts": 2838,
+  "rows": [
+   {
+    "part": "bbt",
+    "bits": 2144.3515625,
+    "bytes": 268.0439453125,
+    "entries": 305,
+    "bitsPerEntry": 7.030660860655738
+   },
+   {
+    "part": "symptoms",
+    "bits": 1655.3828125,
+    "bytes": 206.9228515625,
+    "entries": 328,
+    "bitsPerEntry": 5.046898818597561
+   },
+   {
+    "part": "sleep",
+    "bits": 1457.04296875,
+    "bytes": 182.13037109375,
+    "entries": 324,
+    "bitsPerEntry": 4.497046199845679
+   },
+   {
+    "part": "mood",
+    "bits": 888.47265625,
+    "bytes": 111.05908203125,
+    "entries": 276,
+    "bitsPerEntry": 3.2191038269927534
+   },
+   {
+    "part": "energy",
+    "bits": 756.29296875,
+    "bytes": 94.53662109375,
+    "entries": 266,
+    "bitsPerEntry": 2.84320664943609
+   },
+   {
+    "part": "mucus",
+    "bits": 616.62890625,
+    "bytes": 77.07861328125,
+    "entries": 218,
+    "bitsPerEntry": 2.8285729644495414
+   },
+   {
+    "part": "pain",
+    "bits": 490.234375,
+    "bytes": 61.279296875,
+    "entries": 92,
+    "bitsPerEntry": 5.328634510869565
+   },
+   {
+    "part": "bleeding",
+    "bits": 488.71875,
+    "bytes": 61.08984375,
+    "entries": 351,
+    "bitsPerEntry": 1.3923611111111112
+   },
+   {
+    "part": "sex",
+    "bits": 375.8046875,
+    "bytes": 46.9755859375,
+    "entries": 72,
+    "bitsPerEntry": 5.219509548611111
+   },
+   {
+    "part": "ovulationTest",
+    "bits": 316.2734375,
+    "bytes": 39.5341796875,
+    "entries": 86,
+    "bitsPerEntry": 3.6775981104651163
+   },
+   {
+    "part": "medications",
+    "bits": 253.453125,
+    "bytes": 31.681640625,
+    "entries": 181,
+    "bitsPerEntry": 1.4002935082872927
+   },
+   {
+    "part": "source",
+    "bits": 198.05859375,
+    "bytes": 24.75732421875,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "progesteroneTest",
+    "bits": 101.2890625,
+    "bytes": 12.6611328125,
+    "entries": 20,
+    "bitsPerEntry": 5.064453125
+   },
+   {
+    "part": "intervals",
+    "bits": 69.2421875,
+    "bytes": 8.6552734375,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "pregnancyTest",
+    "bits": 64.9296875,
+    "bytes": 8.1162109375,
+    "entries": 6,
+    "bitsPerEntry": 10.821614583333334
+   },
+   {
+    "part": "declarations",
+    "bits": 32.984375,
+    "bytes": 4.123046875,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "header",
+    "bits": 30.44921875,
+    "bytes": 3.80615234375,
+    "entries": 0,
+    "bitsPerEntry": null
+   }
+  ]
+ },
+ {
+  "persona": "copper-iud",
+  "days": 365,
+  "cardBytes": 320,
+  "qr": "12-L",
+  "facts": 693,
+  "rows": [
+   {
+    "part": "symptoms",
+    "bits": 786.79296875,
+    "bytes": 98.34912109375,
+    "entries": 226,
+    "bitsPerEntry": 3.4813848174778763
+   },
+   {
+    "part": "bleeding",
+    "bits": 667.34765625,
+    "bytes": 83.41845703125,
+    "entries": 256,
+    "bitsPerEntry": 2.6068267822265625
+   },
+   {
+    "part": "bbt",
+    "bits": 380.53515625,
+    "bytes": 47.56689453125,
+    "entries": 47,
+    "bitsPerEntry": 8.096492686170214
+   },
+   {
+    "part": "pain",
+    "bits": 289.8046875,
+    "bytes": 36.2255859375,
+    "entries": 47,
+    "bitsPerEntry": 6.166057180851064
+   },
+   {
+    "part": "patient",
+    "bits": 98.53515625,
+    "bytes": 12.31689453125,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "sex",
+    "bits": 76.12109375,
+    "bytes": 9.51513671875,
+    "entries": 9,
+    "bitsPerEntry": 8.457899305555555
+   },
+   {
+    "part": "medications",
+    "bits": 59.75390625,
+    "bytes": 7.46923828125,
+    "entries": 8,
+    "bitsPerEntry": 7.46923828125
+   },
+   {
+    "part": "mucus",
+    "bits": 37.62109375,
+    "bytes": 4.70263671875,
+    "entries": 3,
+    "bitsPerEntry": 12.540364583333334
+   },
+   {
+    "part": "intervals",
+    "bits": 37.578125,
+    "bytes": 4.697265625,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "header",
+    "bits": 30.44921875,
+    "bytes": 3.80615234375,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "ovulationTest",
+    "bits": 25.45703125,
+    "bytes": 3.18212890625,
+    "entries": 2,
+    "bitsPerEntry": 12.728515625
+   },
+   {
+    "part": "times: bbt",
+    "bits": 19.39453125,
+    "bytes": 2.42431640625,
+    "entries": 47,
+    "bitsPerEntry": 0.4126496010638298
+   },
+   {
+    "part": "procedures",
+    "bits": 15.7109375,
+    "bytes": 1.9638671875,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "times: card header",
+    "bits": 11.53515625,
+    "bytes": 1.44189453125,
+    "entries": 0,
+    "bitsPerEntry": null
+   }
+  ]
+ },
+ {
+  "persona": "pcos",
+  "days": 400,
+  "cardBytes": 284,
+  "qr": "12-L",
+  "facts": 493,
+  "rows": [
+   {
+    "part": "bbt",
+    "bits": 466.828125,
+    "bytes": 58.353515625,
+    "entries": 46,
+    "bitsPerEntry": 10.1484375
+   },
+   {
+    "part": "bleeding",
+    "bits": 406.484375,
+    "bytes": 50.810546875,
+    "entries": 84,
+    "bitsPerEntry": 4.8390997023809526
+   },
+   {
+    "part": "symptoms",
+    "bits": 280.40234375,
+    "bytes": 35.05029296875,
+    "entries": 32,
+    "bitsPerEntry": 8.7625732421875
+   },
+   {
+    "part": "medications",
+    "bits": 243.2890625,
+    "bytes": 30.4111328125,
+    "entries": 186,
+    "bitsPerEntry": 1.3080057123655915
+   },
+   {
+    "part": "ovulationTest",
+    "bits": 241.64453125,
+    "bytes": 30.20556640625,
+    "entries": 41,
+    "bitsPerEntry": 5.893769054878049
+   },
+   {
+    "part": "sex",
+    "bits": 196.9453125,
+    "bytes": 24.6181640625,
+    "entries": 28,
+    "bitsPerEntry": 7.033761160714286
+   },
+   {
+    "part": "pain",
+    "bits": 171.41015625,
+    "bytes": 21.42626953125,
+    "entries": 26,
+    "bitsPerEntry": 6.5926983173076925
+   },
+   {
+    "part": "pregnancyTest",
+    "bits": 78.578125,
+    "bytes": 9.822265625,
+    "entries": 9,
+    "bitsPerEntry": 8.730902777777779
+   },
+   {
+    "part": "declarations",
+    "bits": 66.19140625,
+    "bytes": 8.27392578125,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "answers",
+    "bits": 31.30859375,
+    "bytes": 3.91357421875,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "header",
+    "bits": 30.44921875,
+    "bytes": 3.80615234375,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "conditions",
+    "bits": 21.49609375,
+    "bytes": 2.68701171875,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "procedures",
+    "bits": 15.94921875,
+    "bytes": 1.99365234375,
+    "entries": 0,
+    "bitsPerEntry": null
+   }
+  ]
+ },
+ {
+  "persona": "minimal",
+  "days": 365,
+  "cardBytes": 35,
+  "qr": "4-L",
+  "facts": 60,
+  "rows": [
+   {
+    "part": "bleeding",
+    "bits": 217.0859375,
+    "bytes": 27.1357421875,
+    "entries": 60,
+    "bitsPerEntry": 3.6180989583333334
+   },
+   {
+    "part": "header",
+    "bits": 30.44921875,
+    "bytes": 3.80615234375,
+    "entries": 0,
+    "bitsPerEntry": null
+   }
+  ]
+ },
+ {
+  "persona": "perimenopause",
+  "days": 365,
+  "cardBytes": 697,
+  "qr": "19-L",
+  "facts": 1433,
+  "rows": [
+   {
+    "part": "symptoms",
+    "bits": 1959.71875,
+    "bytes": 244.96484375,
+    "entries": 480,
+    "bitsPerEntry": 4.082747395833334
+   },
+   {
+    "part": "sleep",
+    "bits": 1589.36328125,
+    "bytes": 198.67041015625,
+    "entries": 333,
+    "bitsPerEntry": 4.772862706456457
+   },
+   {
+    "part": "mood",
+    "bits": 739.62890625,
+    "bytes": 92.45361328125,
+    "entries": 169,
+    "bitsPerEntry": 4.376502403846154
+   },
+   {
+    "part": "bleeding",
+    "bits": 535.9140625,
+    "bytes": 66.9892578125,
+    "entries": 140,
+    "bitsPerEntry": 3.8279575892857145
+   },
+   {
+    "part": "medications",
+    "bits": 449.9765625,
+    "bytes": 56.2470703125,
+    "entries": 217,
+    "bitsPerEntry": 2.0736247119815667
+   },
+   {
+    "part": "pain",
+    "bits": 201.71484375,
+    "bytes": 25.21435546875,
+    "entries": 29,
+    "bitsPerEntry": 6.955684267241379
+   },
+   {
+    "part": "declarations",
+    "bits": 36.265625,
+    "bytes": 4.533203125,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "header",
+    "bits": 30.44921875,
+    "bytes": 3.80615234375,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "conditions",
+    "bits": 17.49609375,
+    "bytes": 2.18701171875,
+    "entries": 0,
+    "bitsPerEntry": null
+   }
+  ]
+ },
+ {
+  "persona": "combined-pill",
+  "days": 364,
+  "cardBytes": 248,
+  "qr": "11-L",
+  "facts": 629,
+  "rows": [
+   {
+    "part": "mood",
+    "bits": 641.83984375,
+    "bytes": 80.22998046875,
+    "entries": 137,
+    "bitsPerEntry": 4.684962363138686
+   },
+   {
+    "part": "bleeding",
+    "bits": 423.41015625,
+    "bytes": 52.92626953125,
+    "entries": 76,
+    "bitsPerEntry": 5.571186266447368
+   },
+   {
+    "part": "symptoms",
+    "bits": 304.4140625,
+    "bytes": 38.0517578125,
+    "entries": 43,
+    "bitsPerEntry": 7.079396802325581
+   },
+   {
+    "part": "sex",
+    "bits": 257.96875,
+    "bytes": 32.24609375,
+    "entries": 45,
+    "bitsPerEntry": 5.732638888888889
+   },
+   {
+    "part": "pill",
+    "bits": 229.2578125,
+    "bytes": 28.6572265625,
+    "entries": 266,
+    "bitsPerEntry": 0.8618714755639098
+   },
+   {
+    "part": "pain",
+    "bits": 60.54296875,
+    "bytes": 7.56787109375,
+    "entries": 7,
+    "bitsPerEntry": 8.648995535714286
+   },
+   {
+    "part": "header",
+    "bits": 30.44921875,
+    "bytes": 3.80615234375,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "intervals",
+    "bits": 10.80859375,
+    "bytes": 1.35107421875,
+    "entries": 0,
+    "bitsPerEntry": null
+   }
+  ]
+ },
+ {
+  "persona": "near-empty",
+  "days": 365,
+  "cardBytes": 19,
+  "qr": "4-L",
+  "facts": 8,
+  "rows": [
+   {
+    "part": "intervals",
+    "bits": 47.609375,
+    "bytes": 5.951171875,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "bleeding",
+    "bits": 39.51953125,
+    "bytes": 4.93994140625,
+    "entries": 3,
+    "bitsPerEntry": 13.173177083333334
+   },
+   {
+    "part": "header",
+    "bits": 30.44921875,
+    "bytes": 3.80615234375,
+    "entries": 0,
+    "bitsPerEntry": null
+   }
+  ]
+ },
+ {
+  "persona": "own-vocabulary",
+  "days": 365,
+  "cardBytes": 1620,
+  "qr": "30-L",
+  "facts": 2224,
+  "rows": [
+   {
+    "part": "custom (header)",
+    "bits": 3632.67578125,
+    "bytes": 454.08447265625,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "sleep",
+    "bits": 2765.58984375,
+    "bytes": 345.69873046875,
+    "entries": 345,
+    "bitsPerEntry": 8.016202445652175
+   },
+   {
+    "part": "skinTemp",
+    "bits": 2369.05859375,
+    "bytes": 296.13232421875,
+    "entries": 326,
+    "bitsPerEntry": 7.2670509010736195
+   },
+   {
+    "part": "declarations",
+    "bits": 2336.62890625,
+    "bytes": 292.07861328125,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "symptoms",
+    "bits": 667.64453125,
+    "bytes": 83.45556640625,
+    "entries": 123,
+    "bitsPerEntry": 5.428004319105691
+   },
+   {
+    "part": "bleeding",
+    "bits": 578.796875,
+    "bytes": 72.349609375,
+    "entries": 209,
+    "bitsPerEntry": 2.769363038277512
+   },
+   {
+    "part": "sex",
+    "bits": 216.4609375,
+    "bytes": 27.0576171875,
+    "entries": 35,
+    "bitsPerEntry": 6.184598214285714
+   },
+   {
+    "part": "medications",
+    "bits": 192.19921875,
+    "bytes": 24.02490234375,
+    "entries": 28,
+    "bitsPerEntry": 6.8642578125
+   },
+   {
+    "part": "patient",
+    "bits": 152.3359375,
+    "bytes": 19.0419921875,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "header",
+    "bits": 30.44921875,
+    "bytes": 3.80615234375,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "intervals",
+    "bits": 22.44140625,
+    "bytes": 2.80517578125,
+    "entries": 0,
+    "bitsPerEntry": null
+   }
+  ]
+ },
+ {
+  "persona": "wellness-diary",
+  "days": 365,
+  "cardBytes": 1860,
+  "qr": "32-L",
+  "facts": 2415,
+  "rows": [
+   {
+    "part": "custom (header)",
+    "bits": 9219.19921875,
+    "bytes": 1152.39990234375,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "sleep",
+    "bits": 2890.69140625,
+    "bytes": 361.33642578125,
+    "entries": 355,
+    "bitsPerEntry": 8.142792693661972
+   },
+   {
+    "part": "declarations",
+    "bits": 1420.65625,
+    "bytes": 177.58203125,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "medications",
+    "bits": 776.046875,
+    "bytes": 97.005859375,
+    "entries": 602,
+    "bitsPerEntry": 1.2891144102990033
+   },
+   {
+    "part": "pain",
+    "bits": 412.5546875,
+    "bytes": 51.5693359375,
+    "entries": 54,
+    "bitsPerEntry": 7.63990162037037
+   },
+   {
+    "part": "bleeding",
+    "bits": 143.6171875,
+    "bytes": 17.9521484375,
+    "entries": 31,
+    "bitsPerEntry": 4.6328125
+   },
+   {
+    "part": "header",
+    "bits": 30.44921875,
+    "bytes": 3.80615234375,
+    "entries": 0,
+    "bitsPerEntry": null
+   }
+  ]
+ },
+ {
+  "persona": "calendar-only",
+  "days": 365,
+  "cardBytes": 51,
+  "qr": "5-L",
+  "facts": 67,
+  "rows": [
+   {
+    "part": "bleeding",
+    "bits": 182.56640625,
+    "bytes": 22.82080078125,
+    "entries": 58,
+    "bitsPerEntry": 3.1476966594827585
+   },
+   {
+    "part": "source",
+    "bits": 106.6484375,
+    "bytes": 13.3310546875,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "header",
+    "bits": 30.44921875,
+    "bytes": 3.80615234375,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "answers",
+    "bits": 29.59375,
+    "bytes": 3.69921875,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "patient",
+    "bits": 19,
+    "bytes": 2.375,
+    "entries": 0,
+    "bitsPerEntry": null
+   }
+  ]
+ },
+ {
+  "persona": "smart-cup-hmb",
+  "days": 365,
+  "cardBytes": 332,
+  "qr": "13-L",
+  "facts": 816,
+  "rows": [
+   {
+    "part": "volume",
+    "bits": 636.125,
+    "bytes": 79.515625,
+    "entries": 78,
+    "bitsPerEntry": 8.155448717948717
+   },
+   {
+    "part": "bleeding",
+    "bits": 609.68359375,
+    "bytes": 76.21044921875,
+    "entries": 200,
+    "bitsPerEntry": 3.04841796875
+   },
+   {
+    "part": "medications",
+    "bits": 470.625,
+    "bytes": 58.828125,
+    "entries": 316,
+    "bitsPerEntry": 1.4893196202531647
+   },
+   {
+    "part": "symptoms",
+    "bits": 379.8359375,
+    "bytes": 47.4794921875,
+    "entries": 87,
+    "bitsPerEntry": 4.365930316091954
+   },
+   {
+    "part": "pain",
+    "bits": 234.5390625,
+    "bytes": 29.3173828125,
+    "entries": 39,
+    "bitsPerEntry": 6.013822115384615
+   },
+   {
+    "part": "source",
+    "bits": 184.6875,
+    "bytes": 23.0859375,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "conditions",
+    "bits": 35.625,
+    "bytes": 4.453125,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "header",
+    "bits": 30.44921875,
+    "bytes": 3.80615234375,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "answers",
+    "bits": 27.9453125,
+    "bytes": 3.4931640625,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "procedures",
+    "bits": 16.91015625,
+    "bytes": 2.11376953125,
+    "entries": 0,
+    "bitsPerEntry": null
+   }
+  ]
+ },
+ {
+  "persona": "wearable",
+  "days": 365,
+  "cardBytes": 689,
+  "qr": "19-L",
+  "facts": 742,
+  "rows": [
+   {
+    "part": "sleep",
+    "bits": 2837.8125,
+    "bytes": 354.7265625,
+    "entries": 340,
+    "bitsPerEntry": 8.346507352941176
+   },
+   {
+    "part": "skinTemp",
+    "bits": 2231.12890625,
+    "bytes": 278.89111328125,
+    "entries": 339,
+    "bitsPerEntry": 6.581501198377581
+   },
+   {
+    "part": "source",
+    "bits": 175.8984375,
+    "bytes": 21.9873046875,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "bleeding",
+    "bits": 152.61328125,
+    "bytes": 19.07666015625,
+    "entries": 54,
+    "bitsPerEntry": 2.826171875
+   },
+   {
+    "part": "symptoms",
+    "bits": 66.77734375,
+    "bytes": 8.34716796875,
+    "entries": 9,
+    "bitsPerEntry": 7.419704861111111
+   },
+   {
+    "part": "header",
+    "bits": 30.44921875,
+    "bytes": 3.80615234375,
+    "entries": 0,
+    "bitsPerEntry": null
+   }
+  ]
+ },
+ {
+  "persona": "post-ablation",
+  "days": 365,
+  "cardBytes": 462,
+  "qr": "15-L",
+  "facts": 614,
+  "rows": [
+   {
+    "part": "bbt",
+    "bits": 2094.5546875,
+    "bytes": 261.8193359375,
+    "entries": 286,
+    "bitsPerEntry": 7.323617788461538
+   },
+   {
+    "part": "mood",
+    "bits": 699.703125,
+    "bytes": 87.462890625,
+    "entries": 142,
+    "bitsPerEntry": 4.927486795774648
+   },
+   {
+    "part": "symptoms",
+    "bits": 453.18359375,
+    "bytes": 56.64794921875,
+    "entries": 107,
+    "bitsPerEntry": 4.235360689252336
+   },
+   {
+    "part": "bleeding",
+    "bits": 305.203125,
+    "bytes": 38.150390625,
+    "entries": 71,
+    "bitsPerEntry": 4.298635563380282
+   },
+   {
+    "part": "answers",
+    "bits": 31.27734375,
+    "bytes": 3.90966796875,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "header",
+    "bits": 30.44921875,
+    "bytes": 3.80615234375,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "patient",
+    "bits": 19,
+    "bytes": 2.375,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "conditions",
+    "bits": 17.74609375,
+    "bytes": 2.21826171875,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "procedures",
+    "bits": 16.92578125,
+    "bytes": 2.11572265625,
+    "entries": 0,
+    "bitsPerEntry": null
+   }
+  ]
+ },
+ {
+  "persona": "vitals-follow-up",
+  "days": 365,
+  "cardBytes": 714,
+  "qr": "19-L",
+  "facts": 1241,
+  "rows": [
+   {
+    "part": "custom (header)",
+    "bits": 4496.73828125,
+    "bytes": 562.09228515625,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "medications",
+    "bits": 320.859375,
+    "bytes": 40.107421875,
+    "entries": 321,
+    "bitsPerEntry": 0.9995619158878505
+   },
+   {
+    "part": "bleeding",
+    "bits": 265.0859375,
+    "bytes": 33.1357421875,
+    "entries": 64,
+    "bitsPerEntry": 4.1419677734375
+   },
+   {
+    "part": "source",
+    "bits": 194.95703125,
+    "bytes": 24.36962890625,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "declarations",
+    "bits": 186.08203125,
+    "bytes": 23.26025390625,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "pain",
+    "bits": 109.73828125,
+    "bytes": 13.71728515625,
+    "entries": 16,
+    "bitsPerEntry": 6.858642578125
+   },
+   {
+    "part": "symptoms",
+    "bits": 71.8671875,
+    "bytes": 8.9833984375,
+    "entries": 12,
+    "bitsPerEntry": 5.988932291666667
+   },
+   {
+    "part": "header",
+    "bits": 30.44921875,
+    "bytes": 3.80615234375,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "conditions",
+    "bits": 16.00390625,
+    "bytes": 2.00048828125,
+    "entries": 0,
+    "bitsPerEntry": null
+   }
+  ]
+ },
+ {
+  "persona": "timestamped",
+  "days": 365,
+  "cardBytes": 1961,
+  "qr": "33-L",
+  "facts": 1283,
+  "rows": [
+   {
+    "part": "times: bbt",
+    "bits": 2484.78515625,
+    "bytes": 310.59814453125,
+    "entries": 285,
+    "bitsPerEntry": 8.718544407894736
+   },
+   {
+    "part": "times: mood",
+    "bits": 2272.65234375,
+    "bytes": 284.08154296875,
+    "entries": 299,
+    "bitsPerEntry": 7.6008439590301
+   },
+   {
+    "part": "bbt",
+    "bits": 2095.453125,
+    "bytes": 261.931640625,
+    "entries": 285,
+    "bitsPerEntry": 7.352467105263158
+   },
+   {
+    "part": "times: symptoms",
+    "bits": 1497.85546875,
+    "bytes": 187.23193359375,
+    "entries": 146,
+    "bitsPerEntry": 10.259284032534246
+   },
+   {
+    "part": "mood",
+    "bits": 887.6484375,
+    "bytes": 110.9560546875,
+    "entries": 299,
+    "bitsPerEntry": 2.9687238712374584
+   },
+   {
+    "part": "times: bleeding",
+    "bits": 833.25,
+    "bytes": 104.15625,
+    "entries": 72,
+    "bitsPerEntry": 11.572916666666666
+   },
+   {
+    "part": "symptoms",
+    "bits": 752.29296875,
+    "bytes": 94.03662109375,
+    "entries": 146,
+    "bitsPerEntry": 5.152691566780822
+   },
+   {
+    "part": "times: ovulationTest",
+    "bits": 694.41796875,
+    "bytes": 86.80224609375,
+    "entries": 77,
+    "bitsPerEntry": 9.018415178571429
+   },
+   {
+    "part": "energy",
+    "bits": 654.1328125,
+    "bytes": 81.7666015625,
+    "entries": 175,
+    "bitsPerEntry": 3.7379017857142856
+   },
+   {
+    "part": "times: pain",
+    "bits": 625.96484375,
+    "bytes": 78.24560546875,
+    "entries": 62,
+    "bitsPerEntry": 10.096207157258064
+   },
+   {
+    "part": "times: sex",
+    "bits": 475.63671875,
+    "bytes": 59.45458984375,
+    "entries": 61,
+    "bitsPerEntry": 7.797323258196721
+   },
+   {
+    "part": "pain",
+    "bits": 347.359375,
+    "bytes": 43.419921875,
+    "entries": 62,
+    "bitsPerEntry": 5.602570564516129
+   },
+   {
+    "part": "bleeding",
+    "bits": 331.828125,
+    "bytes": 41.478515625,
+    "entries": 72,
+    "bitsPerEntry": 4.608723958333333
+   },
+   {
+    "part": "sex",
+    "bits": 322.72265625,
+    "bytes": 40.34033203125,
+    "entries": 61,
+    "bitsPerEntry": 5.290535348360656
+   },
+   {
+    "part": "times: energy",
+    "bits": 318.55078125,
+    "bytes": 39.81884765625,
+    "entries": 175,
+    "bitsPerEntry": 1.8202901785714285
+   },
+   {
+    "part": "times: medications",
+    "bits": 291.30859375,
+    "bytes": 36.41357421875,
+    "entries": 28,
+    "bitsPerEntry": 10.403878348214286
+   },
+   {
+    "part": "ovulationTest",
+    "bits": 271.64453125,
+    "bytes": 33.95556640625,
+    "entries": 77,
+    "bitsPerEntry": 3.5278510551948052
+   },
+   {
+    "part": "source",
+    "bits": 165.8203125,
+    "bytes": 20.7275390625,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "medications",
+    "bits": 135.984375,
+    "bytes": 16.998046875,
+    "entries": 28,
+    "bitsPerEntry": 4.856584821428571
+   },
+   {
+    "part": "times: card header",
+    "bits": 48.6875,
+    "bytes": 6.0859375,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "answers",
+    "bits": 30.80078125,
+    "bytes": 3.85009765625,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "header",
+    "bits": 30.44921875,
+    "bytes": 3.80615234375,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "procedures",
+    "bits": 28.58203125,
+    "bytes": 3.57275390625,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "times: answers",
+    "bits": 23.80078125,
+    "bytes": 2.97509765625,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "pregnancyTest",
+    "bits": 20.1015625,
+    "bytes": 2.5126953125,
+    "entries": 1,
+    "bitsPerEntry": 20.1015625
+   },
+   {
+    "part": "intervals",
+    "bits": 18,
+    "bytes": 2.25,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "times: pregnancyTest",
+    "bits": 16.74609375,
+    "bytes": 2.09326171875,
+    "entries": 1,
+    "bitsPerEntry": 16.74609375
+   },
+   {
+    "part": "times: procedures",
+    "bits": 10.97265625,
+    "bytes": 1.37158203125,
+    "entries": 0,
+    "bitsPerEntry": null
+   }
+  ]
+ },
+ {
+  "persona": "bp-twice-daily",
+  "days": 365,
+  "cardBytes": 1814,
+  "qr": "32-L",
+  "facts": 1868,
+  "rows": [
+   {
+    "part": "custom (header)",
+    "bits": 7303.3671875,
+    "bytes": 912.9208984375,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "times: custom",
+    "bits": 4067.42578125,
+    "bytes": 508.42822265625,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "times: medications",
+    "bits": 2175.79296875,
+    "bytes": 271.97412109375,
+    "entries": 335,
+    "bitsPerEntry": 6.4949043843283585
+   },
+   {
+    "part": "bleeding",
+    "bits": 256.0234375,
+    "bytes": 32.0029296875,
+    "entries": 59,
+    "bitsPerEntry": 4.3393802966101696
+   },
+   {
+    "part": "medications",
+    "bits": 237.15234375,
+    "bytes": 29.64404296875,
+    "entries": 335,
+    "bitsPerEntry": 0.7079174440298508
+   },
+   {
+    "part": "source",
+    "bits": 192.6328125,
+    "bytes": 24.0791015625,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "declarations",
+    "bits": 165.15625,
+    "bytes": 20.64453125,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "symptoms",
+    "bits": 71.19921875,
+    "bytes": 8.89990234375,
+    "entries": 14,
+    "bitsPerEntry": 5.085658482142857
+   },
+   {
+    "part": "header",
+    "bits": 30.44921875,
+    "bytes": 3.80615234375,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "times: card header",
+    "bits": 20.546875,
+    "bytes": 2.568359375,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "conditions",
+    "bits": 14.78515625,
+    "bytes": 1.84814453125,
+    "entries": 0,
+    "bitsPerEntry": null
+   }
+  ]
+ },
+ {
+  "persona": "med-doses",
+  "days": 365,
+  "cardBytes": 1246,
+  "qr": "26-L",
+  "facts": 1211,
+  "rows": [
+   {
+    "part": "times: medications",
+    "bits": 4827.1796875,
+    "bytes": 603.3974609375,
+    "entries": 570,
+    "bitsPerEntry": 8.46873629385965
+   },
+   {
+    "part": "skinTemp",
+    "bits": 2283,
+    "bytes": 285.375,
+    "entries": 324,
+    "bitsPerEntry": 7.046296296296297
+   },
+   {
+    "part": "medications",
+    "bits": 1220.65234375,
+    "bytes": 152.58154296875,
+    "entries": 570,
+    "bitsPerEntry": 2.141495339912281
+   },
+   {
+    "part": "declarations",
+    "bits": 487.76171875,
+    "bytes": 60.97021484375,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "bleeding",
+    "bits": 460.84765625,
+    "bytes": 57.60595703125,
+    "entries": 110,
+    "bitsPerEntry": 4.189524147727273
+   },
+   {
+    "part": "pain",
+    "bits": 304.27734375,
+    "bytes": 38.03466796875,
+    "entries": 83,
+    "bitsPerEntry": 3.665992093373494
+   },
+   {
+    "part": "source",
+    "bits": 172.23828125,
+    "bytes": 21.52978515625,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "symptoms",
+    "bits": 147.4296875,
+    "bytes": 18.4287109375,
+    "entries": 40,
+    "bitsPerEntry": 3.6857421875
+   },
+   {
+    "part": "header",
+    "bits": 30.44921875,
+    "bytes": 3.80615234375,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "conditions",
+    "bits": 16.69140625,
+    "bytes": 2.08642578125,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "times: card header",
+    "bits": 12.7890625,
+    "bytes": 1.5986328125,
+    "entries": 0,
+    "bitsPerEntry": null
+   }
+  ]
+ },
+ {
+  "persona": "bbt-exclusions-and-fever",
+  "days": 365,
+  "cardBytes": 600,
+  "qr": "18-L",
+  "facts": 707,
+  "rows": [
+   {
+    "part": "bbt",
+    "bits": 2384.78125,
+    "bytes": 298.09765625,
+    "entries": 330,
+    "bitsPerEntry": 7.226609848484848
+   },
+   {
+    "part": "bleeding",
+    "bits": 557.84375,
+    "bytes": 69.73046875,
+    "entries": 137,
+    "bitsPerEntry": 4.071852189781022
+   },
+   {
+    "part": "declarations",
+    "bits": 486,
+    "bytes": 60.75,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "mucus",
+    "bits": 419.171875,
+    "bytes": 52.396484375,
+    "entries": 98,
+    "bitsPerEntry": 4.277264030612245
+   },
+   {
+    "part": "ovulationTest",
+    "bits": 275.91015625,
+    "bytes": 34.48876953125,
+    "entries": 63,
+    "bitsPerEntry": 4.3795262896825395
+   },
+   {
+    "part": "source",
+    "bits": 174.72265625,
+    "bytes": 21.84033203125,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "custom (header)",
+    "bits": 149.66015625,
+    "bytes": 18.70751953125,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "medications",
+    "bits": 87.04296875,
+    "bytes": 10.88037109375,
+    "entries": 4,
+    "bitsPerEntry": 21.7607421875
+   },
+   {
+    "part": "times: bbt",
+    "bits": 76.5625,
+    "bytes": 9.5703125,
+    "entries": 6,
+    "bitsPerEntry": 12.760416666666666
+   },
+   {
+    "part": "symptoms",
+    "bits": 57.171875,
+    "bytes": 7.146484375,
+    "entries": 8,
+    "bitsPerEntry": 7.146484375
+   },
+   {
+    "part": "times: card header",
+    "bits": 36.5859375,
+    "bytes": 4.5732421875,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "header",
+    "bits": 30.44921875,
+    "bytes": 3.80615234375,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "times: custom",
+    "bits": 28.03515625,
+    "bytes": 3.50439453125,
+    "entries": 0,
+    "bitsPerEntry": null
+   },
+   {
+    "part": "times: medications",
+    "bits": 11.625,
+    "bytes": 1.453125,
+    "entries": 4,
+    "bitsPerEntry": 2.90625
+   }
+  ]
+ }
+]

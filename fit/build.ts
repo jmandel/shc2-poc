@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * `bun build.ts` writes the fit page to dist/: index.html, main.js, worker.js, style.css.
- * The worker runs codecs/cycle-year/lift (lift.ts, plan.ts) with the codec module the page
+ * The worker runs codecs/cycle-log/lift (lift.ts, plan.ts) with the codec module the page
  * compiles and hands it (plan's run.codec), so codec-host.ts is never loaded in the browser.
  */
 import { mkdir, rm } from "node:fs/promises";

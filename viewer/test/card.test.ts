@@ -5,7 +5,7 @@ import { CardError, CHECK_FAILED, lastCard, loadBundle, SAMPLE_CARDS } from "../
 import { sha256Sync } from "../../src/sha256.ts";
 import { SAMPLES } from "../src/generated/samples.ts";
 import { CODECS } from "../src/generated/codecs.ts";
-const CYCLE_YEAR_ID = CODECS.find((c) => c.name === "cycle-year")!.id;
+const CYCLE_LOG_ID = CODECS.find((c) => c.name === "cycle-log")!.id;
 import { transformBundle } from "../src/transform.ts";
 import { analyse } from "../src/derive.ts";
 import { CHECK_BYTES, pack, parse } from "../../src/card.ts";
@@ -28,7 +28,7 @@ describe("cards that open", () => {
     const a = transformBundle(fromCard), b = transformBundle(sampleBundle(s.name));
     expect(a.days).toEqual(b.days);
     expect(analyse(a).statements).toEqual(analyse(b).statements);
-    expect(lastCard).toMatchObject({ codecId: CYCLE_YEAR_ID, codecName: "cycle-year", cardBytes: SAMPLE_CARDS.get(s.name)!.cardBytes });
+    expect(lastCard).toMatchObject({ codecId: CYCLE_LOG_ID, codecName: "cycle-log", cardBytes: SAMPLE_CARDS.get(s.name)!.cardBytes });
   });
 });
 
@@ -68,8 +68,8 @@ describe("cards that do not open say why", () => {
     expect(CHECK_FAILED).not.toMatch(/codec/);
   });
   test("a card with a valid check whose input the codec cannot read: the codec says so", async () => {
-    const m = await failure(bytesToDigits(pack({ codec: { id: CYCLE_YEAR_ID }, input: input.slice(0, 40) })));
-    expect(m).toMatch(/^The cycle-year codec could not read this card: it is damaged, cut off, or was not made for this codec/);
+    const m = await failure(bytesToDigits(pack({ codec: { id: CYCLE_LOG_ID }, input: input.slice(0, 40) })));
+    expect(m).toMatch(/^The cycle-log codec could not read this card: it is damaged, cut off, or was not made for this codec/);
   });
   test("truncated mid-block: an impossible number of digits", async () => {
     expect(await failure(digits.slice(0, digits.length - 1))).toBe(CHECK_FAILED);

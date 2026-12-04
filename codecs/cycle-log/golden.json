@@ -1,0 +1,92 @@
+{
+ "power-tracker": {
+  "modelSha256": "952772048e11b5ddf4ff296e399396c5b4888698a557a319cc972db309a37d04",
+  "bundleSha256": "50ecddf9b72396cc6a43e7a988f1db228d7a026e72b985452e87c86a8119d51a",
+  "bundleBytes": 1146880
+ },
+ "copper-iud": {
+  "modelSha256": "53f578d501a431484abdd4e78c69ab01f166c1d660a262f639fd0eee95db5393",
+  "bundleSha256": "54368578514ae1fae509ec9a3eca0ae1c9218c621856463edf2920a7f8caf5b9",
+  "bundleBytes": 254422
+ },
+ "pcos": {
+  "modelSha256": "da3fd31f426b282c2ba2783d1a87e239c49c8af9f3461f2f2869b3140c23c40e",
+  "bundleSha256": "788deffcc4928225774f083eb73f40456a1b3766b161f005cd9ee6cd65e56c0d",
+  "bundleBytes": 161941
+ },
+ "minimal": {
+  "modelSha256": "cf95957f05280a3aee80aa3af6929c751466a53d9aa2c94ec305faca07d15334",
+  "bundleSha256": "6354c070460723181b2f3291fad83380c7f59a21dcea7085b7956236fa8ddb48",
+  "bundleBytes": 19743
+ },
+ "perimenopause": {
+  "modelSha256": "961ec00f742aae9d378995aa8831e77fc6e1a21ac2a057ad64b96ee7ddbd02c1",
+  "bundleSha256": "10de01a2b7bce5d43a45fa611563d88b2b5d805926fc7aca5b7a37edc455c89c",
+  "bundleBytes": 499483
+ },
+ "combined-pill": {
+  "modelSha256": "88c17fa47e875708772333e3a252f9670eb88b56a09a9dae518926f9f71b4118",
+  "bundleSha256": "fdde85ed8bff067870db683bb11da6a0fe4fb926f3b8ba038bba6ca5642905ab",
+  "bundleBytes": 216578
+ },
+ "near-empty": {
+  "modelSha256": "7b631213e9b9d2d44f1631356cfb53b6c40ac4ba7d128fdfcd7a1b851c343596",
+  "bundleSha256": "7aa73059610e39cea3bbdce589c3840d93f1912efbb130fef2d733f0ab2f1e1c",
+  "bundleBytes": 3381
+ },
+ "own-vocabulary": {
+  "modelSha256": "88fa03ffdd9f580ffcbec9a156dfd5af46e4b1b322b2e9f270bf7b1a20e91831",
+  "bundleSha256": "c7d3cfed3845ea3f39809fdd4d79bf55b5193c8ee038cc0090b1fcad05878a18",
+  "bundleBytes": 849375
+ },
+ "wellness-diary": {
+  "modelSha256": "5e6639d79e34c6ab44628654cbfbce1ff787fca0362cbf5fad70b916ec6433c8",
+  "bundleSha256": "64948ebe3e1d0da0ddbb9866ae26109c58dcf01cef77676396a04f3d38469661",
+  "bundleBytes": 763069
+ },
+ "calendar-only": {
+  "modelSha256": "07a01807d5177264bc8b59d33403b42c4236e309303eadc5fe5bb5c7a55bd1b6",
+  "bundleSha256": "ab813da71aceee438213660ca97389ff5aa16b952ce523ec71a51cb24bdf294e",
+  "bundleBytes": 25413
+ },
+ "smart-cup-hmb": {
+  "modelSha256": "b2d1a2f1d9be5f1b39f3757a4e5c583353cb94053cd4946f07a47573a9b87874",
+  "bundleSha256": "88bd0cfee8e09efb4a96c40a3e64dacd5a6cdc0207a18735028ecb5e05db7d57",
+  "bundleBytes": 284679
+ },
+ "wearable": {
+  "modelSha256": "d9a9f935df1a4c6826bf724826d5129e1ce4746ed3d032f7459b4b8fbc92a227",
+  "bundleSha256": "42f48e62330d6de4e7b3b4b45cb5e3663bc8ec53e8babc19b96b2121aa1619d6",
+  "bundleBytes": 282391
+ },
+ "post-ablation": {
+  "modelSha256": "8b6113a3caf97e61b006360ea41442fb03474f91c068865f4bfa4b3cb22a9512",
+  "bundleSha256": "8b20b4f11c2a55817c7a5f40791eb43960a1bbccc3931937d2b6c97406da19c0",
+  "bundleBytes": 239078
+ },
+ "vitals-follow-up": {
+  "modelSha256": "1bf6d1b083ffb9d08dc25b21366744688344477370888ad782a6c59b0454285b",
+  "bundleSha256": "157392c66dcc0f2aa257ba99a988b3aeced53f35186c9bf642173c51db708ad1",
+  "bundleBytes": 486984
+ },
+ "timestamped": {
+  "modelSha256": "86e633a9b52655867fb0d65f5d4b85cc01601a6051a357da11db58fac3ee8dee",
+  "bundleSha256": "b7eab1c0548b398d3db02a86ea24a9ad488eabaa9597bfceb71ed2f7e8b3ae7a",
+  "bundleBytes": 560506
+ },
+ "bp-twice-daily": {
+  "modelSha256": "9577e588d746c5f972a8250f419ba09d0ea5b58bd6f18547dfa0bc8a1427b557",
+  "bundleSha256": "72288ce1f05bc2b2d50331b4e81f9e04393a28df97d70c03ee4b3e579404109c",
+  "bundleBytes": 730027
+ },
+ "med-doses": {
+  "modelSha256": "7f547304ac38c19b5eb1f88d9c4841e30802a2e19a1308def2c57e9b876a6dff",
+  "bundleSha256": "a4e4d2bde8597ab51182400e2f99983de07631354ebc8abc7781391a80ea1fc6",
+  "bundleBytes": 499956
+ },
+ "bbt-exclusions-and-fever": {
+  "modelSha256": "48c2ae9c05b181831ae76c9420a3008da3f1a4dd1d1ffcb4a7a34cb7a9702c0a",
+  "bundleSha256": "02f3a16f33c151e0afbbf851f6bc8ccd82a9792e817752624c67e343437c7b2d",
+  "bundleBytes": 305309
+ }
+}

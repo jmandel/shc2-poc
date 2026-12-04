@@ -16,7 +16,7 @@ https://joshuamandel.com/shc2-poc/#shc2:/0059945165226113...     text in the QR
 FHIR Bundle                                                       695 entries, 248 KB of JSON
 ```
 
-The example is a year of menstrual-cycle tracking for one synthetic person.
+The example is a tracking history (365 days) for one synthetic person.
 
 ## Layer 1: bytes in the QR are decimal digits
 
@@ -51,7 +51,7 @@ Nothing else: no version byte, no length field.
 - An unregistered codec is named by a zero byte and the 32-byte SHA-256 of its module. Anyone can do this without asking.
 - The check is the first 2 bytes of the SHA-256 of everything before it. A reader verifies it before running any codec.
 
-The check exists because a codec's input is not self-checking. The cycle-year input is one arithmetic-coded stream with no length field, and a card with its last byte missing can be the complete, valid input for a slightly different record. A scanner returns the whole text of a QR symbol or nothing, but a pasted or forwarded link can lose its tail. With the check, a cut or altered card is refused, except for 1 in 65,536 that slips through.
+The check exists because a codec's input is not self-checking. The cycle-log input is one arithmetic-coded stream with no length field, and a card with its last byte missing can be the complete, valid input for a slightly different record. A scanner returns the whole text of a QR symbol or nothing, but a pasted or forwarded link can lose its tail. With the check, a cut or altered card is refused, except for 1 in 65,536 that slips through.
 
 ## Layer 3: the codec turns bytes into FHIR
 
@@ -67,9 +67,9 @@ An encoder refuses anything its model cannot represent exactly. It never drops o
 
 Built-in tables and scales make expected content cheap; they are not the limit of what can be said. Any code from any system can be used where a concept goes, and a card can declare its own per-day series.
 
-## The cycle-year codec
+## The cycle-log codec
 
-Codec 1 carries up to 400 days of menstrual-cycle tracking:
+Codec 1 (`cycle-log`) carries a menstrual-cycle and health tracking window of 1 to 10,000 days (~27 years), bounded naturally by QR capacity:
 
 - bleeding and flow, with "explicitly none" kept distinct from "not recorded";
 - pain score, symptoms, basal body temperature;
@@ -86,7 +86,7 @@ Codec 1 carries up to 400 days of menstrual-cycle tracking:
 - a flag saying the card was reduced to fit a size;
 - an optional name and birth date.
 
-The input model is defined by TypeScript types (`codecs/cycle-year/model.d.ts`); a JSON Schema is derived from them. Both are published on the site with example models.
+The input model is defined by TypeScript types (`codecs/cycle-log/model.d.ts`); a JSON Schema is derived from them. Both are published on the site with example models.
 
 It is written in Rust with no dependencies. An adaptive range coder predicts each value from its position in the cycle, the previous day, and the same day of the previous cycle, and learns the person's pattern as it goes. Encoder and decoder ship in one module. A decoder accepts a card only if encoding its result again reproduces the same bytes.
 
@@ -120,7 +120,7 @@ Card sizes include the one-byte codec reference and the 2-byte check. QR version
 
 ## Fitting an existing Bundle
 
-`codecs/cycle-year/lift/` is a prototype of the other direction. A lifter reads a FHIR Bundle however it is shaped into the model and reports every resource as carried exactly, carried with a named change, or left out with a reason; elements that change meaning (a modifier extension, entered-in-error) are refused unless the caller allows them. A planner then fits the model to a target size by named steps. Leaving things out comes first: times of day, display text, extra entries on a day, whole series, the oldest days. Steps that change a recorded value are offered only where the project owner has approved that kind for that measure; none is approved yet. The default takes the mildest omissions first, and a caller can protect series, forbid steps, reorder priorities or supply a plan.
+`codecs/cycle-log/lift/` is a prototype of the other direction. A lifter reads a FHIR Bundle however it is shaped into the model and reports every resource as carried exactly, carried with a named change, or left out with a reason; elements that change meaning (a modifier extension, entered-in-error) are refused unless the caller allows them. A planner then fits the model to a target size by named steps. Leaving things out comes first: times of day, display text, extra entries on a day, whole series, the oldest days. Steps that change a recorded value are offered only where the project owner has approved that kind for that measure; none is approved yet. The default takes the mildest omissions first, and a caller can protect series, forbid steps, reorder priorities or supply a plan.
 
 A card reduced this way carries one flag, emitted as the Bundle tag SUBSETTED. The steps stay with the sender: a receiver learns that things that were recorded may be absent, not which. The `fit/` page on the site runs all of this in the browser. `lift/LIFT.md` has the rules and the judgment calls.
 
@@ -174,16 +174,16 @@ Out of scope. The experiment is unsigned, which fits patient-reported data. No a
 | `import/` | Make a card from a calendar export |
 | `fit/` | Lift a FHIR Bundle into the model and reduce it to a target QR size |
 | `developers/`, `reference/` | How to make and read a code; the documents, rendered |
-| `codecs/cycle-year/input-model/` | The cycle-year input model: types, schema, example models |
+| `codecs/cycle-log/input-model/` | The cycle-log input model: types, schema, example models |
 | `registry.json` | The codec registry |
 | `codecs/<id>.wasm`, `codecs/sha256/<hex>.wasm` | Modules by id and by hash |
-| `CodeSystem/cycle-year` | The proposed concepts the cycle-year codec uses where no standard code exists |
+| `CodeSystem/cycle-log` | The proposed concepts the cycle-log codec uses where no standard code exists |
 
 ## Open questions
 
 1. **Scan limits on real phones.** Which QR versions are reliable from a phone screen, and at which error-correction level.
 2. **Finding an unregistered codec.** A hash names a module but does not say where to get it.
 3. **Registry admission.** Who reviews a codec, and what is checked: determinism, one encoding per dataset, and the quality of the FHIR it emits.
-4. **Clinical review** of the cycle-year model and of the viewer's derived summaries.
+4. **Clinical review** of the cycle-log model and of the viewer's derived summaries.
 5. **Real data.** Every measurement here is on synthetic personas.
 6. **Proposed codes.** About 25 concepts have no standard code and live in an experimental code system.
