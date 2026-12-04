@@ -9,7 +9,17 @@ pub const MAX_FACTS: usize = 20_000;
 pub const MAX_IV: usize = 256;
 pub const MAX_PR: usize = 512;
 pub const MAX_CUSTOM: usize = 32;
-pub const MAX_SET: usize = 64;
+/// Entries of one series on one day are not limited apart from the fact limit; this is the
+/// size of per-day scratch (a day's set items and their repeats).
+pub const DAY_CAP: usize = 2 * MAX_FACTS + 2;
+/// One entry while a day is being read or ordered: value, time, input position.
+#[derive(Clone, Copy, Default)]
+pub struct Ent {
+    pub v: i64,
+    pub t: u32,
+    pub j: u32,
+}
+impl Pod for Ent {}
 pub const MAX_LABELS: usize = 512;
 /// Flag on a coded-series value: the low bits are a concept id (an escape).
 pub const ESC: u32 = 1 << 31;
@@ -24,6 +34,84 @@ pub const SH_QTY: u8 = 2;
 pub const SH_COMP: u8 = 3;
 /// Components per series (`LIMITS.maxComponents`).
 pub const MAX_COMP: usize = 16;
+/// Time of day not recorded.
+pub const TNONE: u32 = u32::MAX;
+/// Built-in series that can carry times of day (`TIMED_SERIES`), in canonical order.
+pub const NTIMED: usize = 16;
+pub const T_BLEEDING: usize = 0;
+pub const T_VOLUME: usize = 1;
+pub const T_PAIN: usize = 2;
+pub const T_SYMPTOMS: usize = 3;
+pub const T_BBT: usize = 4;
+pub const T_SKINTEMP: usize = 5;
+pub const T_CODED0: usize = 6; // ..=12
+pub const T_SLEEP: usize = 13;
+pub const T_PILL: usize = 14;
+pub const T_MEDS: usize = 15;
+pub const TIMED_NAMES: [&[u8]; NTIMED] = [
+    b"bleeding", b"volume", b"pain", b"symptoms", b"bbt", b"skinTemp", b"mucus", b"ovulationTest", b"progesteroneTest", b"pregnancyTest",
+    b"sex", b"mood", b"energy", b"sleep", b"pill", b"medications",
+];
+/// A time of day packed: seconds since midnight (0..86399) in bits 0..17, the
+/// offset index (sign·60 + hours·4 + quarter, 0..119, not 60) in bits 17..24.
+pub fn tpack(secs: u32, off: u32) -> u32 {
+    (off << 17) | secs
+}
+pub fn tsecs(t: u32) -> u32 {
+    t & 0x1_FFFF
+}
+pub fn toff(t: u32) -> u32 {
+    (t >> 17) & 0x7F
+}
+/// A growable-on-first-use per-day (or per-entry) array of times.
+pub fn tget(a: &[u32], i: usize) -> u32 {
+    match a.get(i) {
+        Some(v) => *v,
+        None => TNONE,
+    }
+}
+/// Series keys of entries: the built-in per-day series 0..16 (the T_* order), then
+/// custom series 16 + their index.
+pub const NKEY: usize = NTIMED + MAX_CUSTOM;
+/// One entry of a per-day series beyond the day's first canonical entry (for a set
+/// series: an item that repeats). `val` as the series stores it (a components reading:
+/// the index of its first value in `Model::ex_cv`); `tm` its time of day or TNONE.
+#[derive(Clone, Copy, Default)]
+pub struct Ex {
+    pub key: u8,
+    pub day: u16,
+    pub val: i64,
+    pub tm: u32,
+}
+impl Pod for Ex {}
+/// The offset of a packed time in seconds east of UTC.
+pub fn toff_secs(t: u32) -> i64 {
+    let o = toff(t) as i64;
+    let a = (o % 60) / 4 * 3600 + (o % 4) * 900;
+    if o >= 60 {
+        -a
+    } else {
+        a
+    }
+}
+/// The canonical order of two times of entries: none first, then by instant, then by local time.
+pub fn tm_cmp(a: u32, b: u32) -> core::cmp::Ordering {
+    use core::cmp::Ordering::*;
+    match (a == TNONE, b == TNONE) {
+        (true, true) => Equal,
+        (true, false) => Less,
+        (false, true) => Greater,
+        _ => {
+            let ia = tsecs(a) as i64 - toff_secs(a);
+            let ib = tsecs(b) as i64 - toff_secs(b);
+            ia.cmp(&ib).then(tsecs(a).cmp(&tsecs(b)))
+        }
+    }
+}
+/// The largest |v| of a quantity at a scale: the value v / 10^scale is below 10^9 (model.ts quantityLimit).
+pub fn qty_max(scale: u32) -> i64 {
+    10i64.pow(9 + scale.min(6)) - 1
+}
 pub const IV_CUSTOM: u8 = 15;
 pub const PR_CUSTOM: u8 = 13;
 /// Skin temperature not recorded.
@@ -103,6 +191,10 @@ pub struct Custom {
     pub ncomp: usize,
     pub comp: &'static mut [Comp],
     pub cv: &'static mut [i64],
+    /// times of day per day; empty until set
+    pub tm: &'static mut [u32],
+    /// the index this series had when its entries were read (entry keys use it until normalize)
+    pub uid: u8,
 }
 /// One component of a components series. Values (in `Custom::cv`): QNONE not
 /// recorded; boolean 0 false / 1 true; coded the concept id; quantity the integer.
@@ -202,6 +294,19 @@ impl Patient {
 
 pub struct Model {
     pub patient: Patient,
+    /// times of day of the built-in series (TIMED_NAMES order), per day; empty until set
+    pub tm: [&'static mut [u32]; NTIMED],
+    /// times of day of answers and procedures, per entry
+    pub ans_tm: Grow<u32>,
+    pub pr_tm: &'static mut [u32],
+    /// entries beyond each day's first (sorted by key, day, canonical order once normalized)
+    pub ex: Grow<Ex>,
+    /// component readings of entries in `ex`
+    pub ex_cv: Grow<i64>,
+    /// times of day of set items, parallel to `items`; empty until set
+    pub item_tm: &'static mut [u32],
+    /// `ex` index by (key, day): entries of key k on day d are ex[off[k*(MAXD+1)+d]..off[..+1]]
+    pub ex_off: &'static mut [u32],
     /// the sender coarsened or left out data to fit a size (Bundle tag SUBSETTED)
     pub reduced: bool,
     /// the source application (a Device): name, optional version
@@ -243,10 +348,6 @@ pub struct Model {
     pub bbt_on: bool,
     /// 0 Cel, 1 [degF]
     pub bbt_unit: u8,
-    /// minutes after midnight, or -1
-    pub bbt_time: i32,
-    /// sign * 60 + hours * 4 + quarter (0..119), or -1
-    pub bbt_off: i32,
     /// hundredths, 0 = not recorded
     pub bbt: &'static mut [u16],
     pub symptoms: SetS,
@@ -280,8 +381,17 @@ impl Model {
         volume.fill(NONE16);
         let st: &'static mut [i32] = alloc(m, MAXD)?;
         st.fill(STNONE);
+        let pr_tm: &'static mut [u32] = alloc(m, MAX_PR)?;
+        pr_tm.fill(TNONE);
         Ok(Model {
             patient: Patient::default(),
+            tm: core::array::from_fn(|_| <&mut [u32]>::default()),
+            ans_tm: Grow::new(),
+            pr_tm,
+            ex: Grow::new(),
+            ex_cv: Grow::new(),
+            item_tm: <&mut [u32]>::default(),
+            ex_off: <&mut [u32]>::default(),
             reduced: false,
             src_on: false,
             src_name: Sref::default(),
@@ -310,8 +420,6 @@ impl Model {
             pill: alloc(m, MAXD)?,
             bbt_on: false,
             bbt_unit: 0,
-            bbt_time: -1,
-            bbt_off: -1,
             bbt: alloc(m, MAXD)?,
             symptoms: SetS::new(m)?,
             meds: SetS::new(m)?,
@@ -338,6 +446,8 @@ impl Model {
                 ncomp: 0,
                 comp: <&mut [Comp]>::default(),
                 cv: <&mut [i64]>::default(),
+                tm: <&mut [u32]>::default(),
+                uid: 0,
             }),
         })
     }
@@ -360,10 +470,205 @@ impl Model {
             c.ncomp = 0;
             c.comp = <&mut [Comp]>::default();
             c.cv = <&mut [i64]>::default();
+            c.tm = <&mut [u32]>::default();
+            c.uid = i as u8;
         }
         self.ncustom += 1;
         Ok(i)
     }
+    /// Sets the time of day of built-in series k on day d (allocating the series' times).
+    pub fn set_tm<M: Mem>(&mut self, m: &mut M, k: usize, d: usize, t: u32) -> R<()> {
+        let Some(a) = self.tm.get_mut(k) else { return Ok(()) };
+        if a.is_empty() {
+            let v: &'static mut [u32] = alloc(m, MAXD)?;
+            v.fill(TNONE);
+            *a = v;
+        }
+        put(a, d, t);
+        Ok(())
+    }
+    /// Sets the time of day of custom series ci on day d.
+    pub fn set_ctm<M: Mem>(&mut self, m: &mut M, ci: usize, d: usize, t: u32) -> R<()> {
+        let Some(c) = self.custom.get_mut(ci) else { return Ok(()) };
+        if c.tm.is_empty() {
+            let v: &'static mut [u32] = alloc(m, MAXD)?;
+            v.fill(TNONE);
+            c.tm = v;
+        }
+        put(c.tm, d, t);
+        Ok(())
+    }
+    /// Whether built-in timed series k has a value on day d.
+    pub fn has_value(&self, k: usize, d: usize) -> bool {
+        match k {
+            T_BLEEDING => at(self.bleeding, d) != 0,
+            T_VOLUME => at(self.volume, d) != NONE16,
+            T_PAIN => at(self.pain, d) != 0,
+            T_SYMPTOMS => !self.day_items(&self.symptoms, d).is_empty(),
+            T_BBT => self.bbt_on && at(self.bbt, d) != 0,
+            T_SKINTEMP => self.st_on && at(self.st, d) != STNONE,
+            T_SLEEP => at(self.sleep, d) != NONE16,
+            T_PILL => at(self.pill, d) != 0,
+            T_MEDS => !self.day_items(&self.meds, d).is_empty(),
+            _ => self.coded.get(k.wrapping_sub(T_CODED0)).map(|s| at(s, d) != 0).unwrap_or(false),
+        }
+    }
+    /// Whether custom series ci has a value on day d.
+    pub fn custom_has(&self, ci: usize, d: usize) -> bool {
+        match self.custom.get(ci) {
+            Some(c) => match c.shape {
+                SH_BOOL => matches!(at(c.v, d), 1 | 2),
+                SH_QTY => at(c.v, d) != QNONE,
+                SH_CODED => !self.day_items(&c.set, d).is_empty(),
+                _ => c.reading(d),
+            },
+            None => false,
+        }
+    }
+    /// Whether any fact on the card has a time of day.
+    pub fn any_times(&self) -> bool {
+        let n = (self.days as usize).min(MAXD);
+        self.tm.iter().any(|a| a.iter().take(n).any(|&t| t != TNONE))
+            || self.custom.iter().take(self.ncustom).any(|c| c.tm.iter().take(n).any(|&t| t != TNONE))
+            || self.ans_tm.as_slice().iter().any(|&t| t != TNONE)
+            || self.pr_tm.iter().take(self.npr).any(|&t| t != TNONE)
+            || self.item_tm.iter().take(self.nitems).any(|&t| t != TNONE)
+            || self.ex.as_slice().iter().any(|e| e.tm != TNONE)
+    }
+    /// Whether series `key` is a set series (symptoms, medications, custom coded).
+    pub fn is_set(&self, key: usize) -> bool {
+        key == T_SYMPTOMS || key == T_MEDS || (key >= NTIMED && self.custom.get(key - NTIMED).map(|c| c.shape == SH_CODED).unwrap_or(false))
+    }
+    /// Whether series `key` is a components series.
+    pub fn is_comp(&self, key: usize) -> bool {
+        key >= NTIMED && self.custom.get(key - NTIMED).map(|c| c.shape == SH_COMP).unwrap_or(false)
+    }
+    /// The set of a set series.
+    pub fn set_of(&self, key: usize) -> Option<&SetS> {
+        match key {
+            T_SYMPTOMS => Some(&self.symptoms),
+            T_MEDS => Some(&self.meds),
+            _ if key >= NTIMED => self.custom.get(key - NTIMED).filter(|c| c.shape == SH_CODED).map(|c| &c.set),
+            _ => None,
+        }
+    }
+    /// The first (base) value of single-valued series `key` on day d, as stored; None if none.
+    pub fn base_get(&self, key: usize, d: usize) -> Option<i64> {
+        let v: i64 = match key {
+            T_BLEEDING => at(self.bleeding, d) as i64,
+            T_VOLUME => return Some(at(self.volume, d)).filter(|&v| v != NONE16).map(|v| v as i64),
+            T_PAIN => at(self.pain, d) as i64,
+            T_BBT => at(self.bbt, d) as i64,
+            T_SKINTEMP => return Some(at(self.st, d)).filter(|&v| v != STNONE).map(|v| v as i64),
+            T_SLEEP => return Some(at(self.sleep, d)).filter(|&v| v != NONE16).map(|v| v as i64),
+            T_PILL => at(self.pill, d) as i64,
+            T_SYMPTOMS | T_MEDS => 0,
+            _ if key < NTIMED => self.coded.get(key - T_CODED0).map(|s| at(s, d) as i64).unwrap_or(0),
+            _ => {
+                let c = self.custom.get(key - NTIMED)?;
+                return match c.shape {
+                    SH_BOOL => Some(at(c.v, d)).filter(|&v| v == 1 || v == 2),
+                    SH_QTY => Some(at(c.v, d)).filter(|&v| v != QNONE),
+                    _ => None,
+                };
+            }
+        };
+        if v == 0 {
+            None
+        } else {
+            Some(v)
+        }
+    }
+    /// Sets the base value of single-valued series `key` on day d (None: not recorded).
+    pub fn base_set(&mut self, key: usize, d: usize, v: Option<i64>) {
+        match key {
+            T_BLEEDING => put(self.bleeding, d, v.unwrap_or(0) as u8),
+            T_VOLUME => put(self.volume, d, v.map(|x| x as u16).unwrap_or(NONE16)),
+            T_PAIN => put(self.pain, d, v.unwrap_or(0) as u8),
+            T_BBT => put(self.bbt, d, v.unwrap_or(0) as u16),
+            T_SKINTEMP => put(self.st, d, v.map(|x| x as i32).unwrap_or(STNONE)),
+            T_SLEEP => put(self.sleep, d, v.map(|x| x as u16).unwrap_or(NONE16)),
+            T_PILL => put(self.pill, d, v.unwrap_or(0) as u8),
+            T_SYMPTOMS | T_MEDS => {}
+            _ if key < NTIMED => {
+                if let Some(s) = self.coded.get_mut(key - T_CODED0) {
+                    put(s, d, v.unwrap_or(0) as u32)
+                }
+            }
+            _ => {
+                if let Some(c) = self.custom.get_mut(key - NTIMED) {
+                    match c.shape {
+                        SH_BOOL => put(c.v, d, v.unwrap_or(0)),
+                        SH_QTY => put(c.v, d, v.unwrap_or(QNONE)),
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+    /// The base time of day of single-valued series `key` on day d.
+    pub fn base_tm(&self, key: usize, d: usize) -> u32 {
+        if key < NTIMED {
+            tget(self.tm.get(key).map(|a| &**a).unwrap_or(&[]), d)
+        } else {
+            self.custom.get(key - NTIMED).map(|c| tget(c.tm, d)).unwrap_or(TNONE)
+        }
+    }
+    pub fn set_base_tm<M: Mem>(&mut self, m: &mut M, key: usize, d: usize, t: u32) -> R<()> {
+        if t == TNONE && self.base_tm(key, d) == TNONE {
+            return Ok(());
+        }
+        if key < NTIMED {
+            self.set_tm(m, key, d, t)
+        } else {
+            self.set_ctm(m, key - NTIMED, d, t)
+        }
+    }
+    /// Time of set item i (pool index).
+    pub fn item_tm_get(&self, i: usize) -> u32 {
+        tget(self.item_tm, i)
+    }
+    pub fn set_item_tm<M: Mem>(&mut self, m: &mut M, i: usize, t: u32) -> R<()> {
+        if self.item_tm.is_empty() {
+            if t == TNONE {
+                return Ok(());
+            }
+            let v: &'static mut [u32] = alloc(m, MAX_FACTS + 1)?;
+            v.fill(TNONE);
+            self.item_tm = v;
+        }
+        put(self.item_tm, i, t);
+        Ok(())
+    }
+    /// Builds `ex_off` (requires `ex` sorted by key, then day).
+    pub fn index_ex<M: Mem>(&mut self, m: &mut M) -> R<()> {
+        if self.ex_off.is_empty() {
+            self.ex_off = alloc(m, NKEY * (MAXD + 1) + 1)?;
+        }
+        let mut i = 0usize;
+        for k in 0..NKEY {
+            for d in 0..=MAXD {
+                put(self.ex_off, k * (MAXD + 1) + d, i as u32);
+                if d < MAXD {
+                    while i < self.ex.n && self.ex.get(i).key as usize == k && self.ex.get(i).day as usize == d {
+                        i += 1;
+                    }
+                }
+            }
+        }
+        put(self.ex_off, NKEY * (MAXD + 1), i as u32);
+        Ok(())
+    }
+    /// The range in `ex` of key k's entries on day d (after `index_ex`).
+    pub fn ex_day(&self, k: usize, d: usize) -> (usize, usize) {
+        if self.ex_off.is_empty() || k >= NKEY || d >= MAXD {
+            return (0, 0);
+        }
+        let a = at(self.ex_off, k * (MAXD + 1) + d) as usize;
+        let b = at(self.ex_off, k * (MAXD + 1) + d + 1) as usize;
+        (a, b.max(a))
+    }
+
     /// Appends an item to the shared set pool.
     pub fn push_item(&mut self, v: u32) -> R<()> {
         if self.nitems >= MAX_FACTS {
@@ -397,6 +702,21 @@ impl Model {
             }
         }
         c += self.nitems; // symptoms, medications and custom coded sets
+        for e in self.ex.as_slice() {
+            let k = e.key as usize;
+            c += if k == T_BLEEDING {
+                if e.val == 1 || e.val == 3 {
+                    1
+                } else {
+                    2
+                }
+            } else if k >= NTIMED && self.custom.get(k - NTIMED).map(|x| x.shape == SH_COMP).unwrap_or(false) {
+                let nc = self.custom.get(k - NTIMED).map(|x| x.ncomp).unwrap_or(0);
+                (0..nc).filter(|&j| self.ex_cv.get(e.val as usize + j) != QNONE).count()
+            } else {
+                1
+            };
+        }
         c += self.niv + self.npr + self.cond.n + self.cov_series.n + self.ans_q.n;
         for cs in self.custom.iter().take(self.ncustom) {
             if cs.shape == SH_COMP {

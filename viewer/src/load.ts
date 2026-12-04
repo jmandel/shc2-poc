@@ -6,7 +6,8 @@
  *  (a) #sample=<name>  a synthetic Bundle generated at build time (sample.ts +
  *      toBundle), embedded gzip-compressed in app.js: no network request.
  *  (b) a Bundle dropped or pasted as JSON (the page calls loadBundle with
- *      { kind: "json" }).
+ *      { kind: "json" }): parsed here, then read by the lifter (paste.ts); the page draws the
+ *      Bundle the codec writes for the lifted record, never the pasted JSON itself.
  *  (c) #shc2:/<digits> (the QR form) or #shc2:/b/<base64url> (the link form)  a dense card: text to bytes, find the codec named by the card among the
  *      registered codecs shipped with this page, run it in WebAssembly, and use the Bundle it returns.
  */
@@ -22,7 +23,7 @@ import { compile, decodeInput } from "../../site/shared/codec.ts";
 export interface CardInfo { bytes: Uint8Array; cardBytes: number; digits: number; codecId: number; codecName: string; bundleBytes: number; milliseconds: number }
 export let lastCard: CardInfo | null = null;
 /** The exact minified JSON text of the Bundle most recently loaded: for a card, the codec's own output byte for byte;
- *  for a sample, the build's Bundle (which the build checks equals the codec's output); for a pasted Bundle, it re-serialized. */
+ *  for a sample, the build's Bundle (which the build checks equals the codec's output). Empty for a pasted Bundle (see paste.ts). */
 export let lastText = "";
 
 export const SAMPLE_CARDS = new Map(CARDS.map((c) => [c.name, { digits: c.card, cardBytes: c.cardBytes, bundleBytes: SAMPLES.find((s) => s.name === c.name)!.bytes }]));
@@ -31,6 +32,14 @@ async function gunzipBytes(b64: string): Promise<Uint8Array> {
   const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
   return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+/** The cycle-year codec, compiled once: the paste path encodes the lifted record with it and decodes the card. */
+let cycleYear: Promise<WebAssembly.Module> | null = null;
+export function codecModule(): Promise<WebAssembly.Module> {
+  const c = CODECS.find((x) => x.name === "cycle-year");
+  if (!c) return Promise.reject(new Error("the cycle-year codec is not registered with this viewer"));
+  return (cycleYear ??= gunzipBytes(c.gz).then(compile));
 }
 
 export type Source =
@@ -136,7 +145,7 @@ export async function loadBundle(source: Source = sourceFromLocation(location)):
       let b: any;
       try { b = JSON.parse(source.text); } catch (e) { throw new Error(`Not valid JSON: ${(e as Error).message}`); }
       if (b?.resourceType !== "Bundle") throw new Error(`Expected a FHIR Bundle; got resourceType "${b?.resourceType ?? "none"}".`);
-      lastText = JSON.stringify(b);
+      // not drawn as given: the page reads it with the lifter and draws the codec's Bundle for the result (paste.ts)
       return b;
     }
     case "shc2": {

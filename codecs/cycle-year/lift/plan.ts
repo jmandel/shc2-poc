@@ -220,15 +220,15 @@ export function greedy(cands: Measured[], ctx: ChooseContext, hints: PlanHints =
   void ctx;
   const helpful = cands.filter((c) => c.saved > 0);
   if (!helpful.length) return null;
-  const eff = (c: Measured) => (c.lossClass === 5 && hints.preferWindowOverSeries ? 3.5 : c.lossClass);
+  const eff = (c: Measured) => (c.lossClass === 6 && hints.preferWindowOverSeries ? 4.5 : c.lossClass);
   const min = Math.min(...helpful.map(eff));
   const pool = helpful.filter((c) => eff(c) === min);
-  const score = (c: Measured) => (min === 4 ? -c.loss : c.saved / Math.max(c.loss, 1e-9));
+  const score = (c: Measured) => (min === 5 ? -c.loss : c.saved / Math.max(c.loss, 1e-9));
   return pool.sort((a, b) => score(b) - score(a) || b.saved - a.saved || (a.id < b.id ? -1 : 1))[0];
 }
 
 /** Steps that change more than their own part: a saving measured before them is not carried over. */
-const global = (s: Step) => s.kind === "window" || s.kind === "history" || (s.kind === "labels" && (s.scope === "other" || s.scope === "redundant"));
+const global = (s: Step) => s.kind === "window" || s.kind === "history" || (s.kind === "times" && s.scope === "all") || (s.kind === "labels" && (s.scope === "other" || s.scope === "redundant"));
 const abortError = (signal: AbortSignal) => signal.reason ?? Object.assign(new Error("plan aborted"), { name: "AbortError" });
 const yieldToEvents = () => new Promise<void>((r) => setTimeout(r, 0));
 

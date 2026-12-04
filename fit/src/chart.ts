@@ -10,14 +10,15 @@ import { LOSS_CLASSES } from "../../codecs/cycle-year/lift/steps.ts";
 const num = new Intl.NumberFormat("en-US");
 const className = (c: number) => (c < 0 ? "nothing yet" : LOSS_CLASSES[c as 0].split(":")[0]);
 /** Marker shapes by the highest loss class at a point. */
+/** Marker shapes by the highest loss class at a point (classes 0–6, LOSS_CLASSES): none, time of day and presentation share the circle. */
 function marker(c: number, x: number, y: number, s: number): string {
-  if (c <= 1) return `<circle cx="${x}" cy="${y}" r="${s * 0.9}"/>`;
-  if (c === 2) return `<rect x="${x - s * 0.8}" y="${y - s * 0.8}" width="${s * 1.6}" height="${s * 1.6}"/>`;
-  if (c === 3) return `<path d="M${x} ${y - s * 1.15}L${x + s * 1.15} ${y}L${x} ${y + s * 1.15}L${x - s * 1.15} ${y}Z"/>`;
-  if (c === 4) return `<path d="M${x} ${y - s * 1.1}L${x + s * 1.05} ${y + s * 0.8}L${x - s * 1.05} ${y + s * 0.8}Z"/>`;
+  if (c <= 2) return `<circle cx="${x}" cy="${y}" r="${s * 0.9}"/>`;
+  if (c === 3) return `<rect x="${x - s * 0.8}" y="${y - s * 0.8}" width="${s * 1.6}" height="${s * 1.6}"/>`;
+  if (c === 4) return `<path d="M${x} ${y - s * 1.15}L${x + s * 1.15} ${y}L${x} ${y + s * 1.15}L${x - s * 1.15} ${y}Z"/>`;
+  if (c === 5) return `<path d="M${x} ${y - s * 1.1}L${x + s * 1.05} ${y + s * 0.8}L${x - s * 1.05} ${y + s * 0.8}Z"/>`;
   return `<path d="M${x - s} ${y - s}L${x + s} ${y + s}M${x + s} ${y - s}L${x - s} ${y + s}" class="cross"/>`;
 }
-export const LEGEND = [[0, "nothing or presentation"], [2, "precision"], [3, "scale"], [4, "omission"], [5, "window"]] as const;
+export const LEGEND = [[0, "nothing, time of day or presentation"], [3, "precision"], [4, "scale"], [5, "omission"], [6, "window"]] as const;
 
 export function frontierChart(r: PlanResult, selected: number, planned: number, qrLabel: (bytes: number) => string, width = 0, lastStep: (i: number) => string = () => ""): string {
   const host = document.getElementById("plan-body");
@@ -52,10 +53,14 @@ export function frontierChart(r: PlanResult, selected: number, planned: number, 
   // the target
   const ty = Y(r.target);
   parts.push(`<line class="target" x1="${m.l}" x2="${W - m.r}" y1="${ty}" y2="${ty}"/>${W >= 30 * fs ? `<text class="tlabel" x="${W - m.r - 4}" y="${ty - fs * 0.35}" text-anchor="end">target ${num.format(r.target)}</text>` : ""}`);
-  // the path and the points
-  parts.push(`<polyline class="path" points="${pts.map((p) => `${X(p.loss)},${Y(p.bytes)}`).join(" ")}"/>`);
+  // the path and the points: only points smaller than every point before them are on the frontier; a point
+  // that a step made larger (it pays off only with a later step) is not drawn as one
+  let smallest = Infinity;
+  const onFrontier = pts.map((p) => (p.bytes < smallest || p === pts[0] ? ((smallest = Math.min(smallest, p.bytes)), true) : false));
+  parts.push(`<polyline class="path" points="${pts.filter((_, i) => onFrontier[i]).map((p) => `${X(p.loss)},${Y(p.bytes)}`).join(" ")}"/>`);
   const s = Math.max(4.5, fs * 0.36);
   pts.forEach((p, i) => {
+    if (!onFrontier[i]) return;
     const x = X(p.loss), y = Y(p.bytes);
     const label = `Point ${i}: ${num.format(p.bytes)} bytes, ${qrLabel(p.bytes)}; ${p.steps.length} step${p.steps.length === 1 ? "" : "s"}, the most severe ${className(p.maxClass)}${lastStep(i) ? `; last step: ${lastStep(i)}` : ""}${i === planned ? "; the planner's choice" : ""}`.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
     parts.push(`<g class="pt${i === planned ? " planned" : ""}${i === selected ? " sel" : ""}" data-point="${i}" tabindex="${i === selected ? 0 : -1}" role="button" aria-pressed="${i === selected}" aria-label="${label}"><title>${label}</title>
@@ -64,7 +69,7 @@ ${i === selected ? `<circle class="ring" cx="${x}" cy="${y}" r="${s * 2}"/>` : "
   const legend = LEGEND.map(([c, t]) => `<li><svg viewBox="-8 -8 16 16" width="14" height="14" aria-hidden="true" class="lg">${marker(c, 0, 0, 5)}</svg> ${t}</li>`).join("");
   return `<div class="chartwrap"><svg class="frontier" id="frontier" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="group" aria-label="The frontier: ${pts.length} points from ${num.format(pts[0].bytes)} bytes down to ${num.format(pts[pts.length - 1].bytes)} bytes">${parts.join("")}</svg></div>
 <ul class="legend inline"><li><b>Shape: the most severe step so far</b></li>${legend}</ul>
-<ul class="legend inline"><li><svg viewBox="-8 -8 16 16" width="14" height="14" aria-hidden="true" class="lg planned">${marker(2, 0, 0, 5)}</svg> filled: the planner's choice</li><li><svg viewBox="-12 -12 24 24" width="18" height="18" aria-hidden="true" class="lg"><circle class="ring" r="9"/>${marker(2, 0, 0, 4)}</svg> ringed: the card shown below</li><li><svg viewBox="0 0 24 10" width="24" height="10" aria-hidden="true"><line class="target" x1="0" x2="24" y1="5" y2="5"/></svg> the target, ${num.format(r.target)} bytes</li></ul>`;
+<ul class="legend inline"><li><svg viewBox="-8 -8 16 16" width="14" height="14" aria-hidden="true" class="lg planned">${marker(3, 0, 0, 5)}</svg> filled: the planner's choice</li><li><svg viewBox="-12 -12 24 24" width="18" height="18" aria-hidden="true" class="lg"><circle class="ring" r="9"/>${marker(3, 0, 0, 4)}</svg> ringed: the card shown below</li><li><svg viewBox="0 0 24 10" width="24" height="10" aria-hidden="true"><line class="target" x1="0" x2="24" y1="5" y2="5"/></svg> the target, ${num.format(r.target)} bytes</li></ul>`;
 }
 
 function niceTicks(max: number, n: number): number[] {

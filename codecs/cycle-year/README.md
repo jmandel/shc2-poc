@@ -63,20 +63,22 @@ QR versions are for the codec input plus 3 bytes: the codec reference and the ca
 | sample | set | estimate B | card B | QR L / M | line |
 |---|---|---:|---:|---|---|
 | power-tracker | tuning | 1,264 | 1,151 | 25 / 28 | ≤ 25-L |
-| copper-iud (named) | tuning | 341 | 288 | 11 / 13 | ≤ 25-L |
-| combined-pill | tuning | 242 | 233 | 10 / 11 | ≤ 25-L |
+| copper-iud (named) | tuning | 341 | 290 | 11 / 13 | ≤ 25-L |
+| combined-pill | tuning | 243 | 233 | 10 / 11 | ≤ 25-L |
 | pcos | held out | 284 | 277 | 11 / 13 | ≤ 25-L |
 | minimal | held out | 35 | 31 | 3 / 3 | ≤ 25-L |
 | perimenopause | held out | 679 | 690 | 18 / 21 | ≤ 25-L |
 | near-empty | held out | 20 | 15 | 2 / 2 | ≤ 25-L |
-| own-vocabulary (named) | held out | 1,943 | 1,570 | 29 / 33 | ≤ 30-L |
-| wellness-diary | held out | 2,498 | 1,859 | 32 / 36 | over 30-L |
-| calendar-only | held out | 63 | 46 | 4 / 4 | ≤ 25-L |
+| own-vocabulary (named) | held out | 1,944 | 1,570 | 29 / 33 | ≤ 30-L |
+| wellness-diary | held out | 2,499 | 1,859 | 32 / 36 | over 30-L |
+| calendar-only | held out | 63 | 47 | 4 / 4 | ≤ 25-L |
 | smart-cup-hmb | held out | 339 | 305 | 11 / 13 | ≤ 25-L |
 | wearable | held out | 709 | 673 | 18 / 21 | ≤ 25-L |
 | post-ablation | held out | 473 | 455 | 15 / 17 | ≤ 25-L |
 | vitals-follow-up | held out | 765 | 698 | 18 / 22 | ≤ 25-L |
+| timestamped | held out | 2,400 | 1,934 | 33 / 37 | over 30-L |
+| bp-twice-daily | held out | 2,946 | 1,798 | 31 / 36 | over 30-L |
 
-The tuning samples were looked at while designing the model; the others are held out. calendar-only, smart-cup-hmb, wearable and post-ablation, the personas that exercise the source, conditions, completeness statements, answers, measured volume and wearable temperature, were not looked at while modelling those fields. vitals-follow-up (heart rate, weight and blood pressure readings with components) was not looked at while modelling components: they were designed on synthetic readings added to the tuning persona power-tracker.
+The tuning samples were looked at while designing the model; the others are held out. calendar-only, smart-cup-hmb, wearable and post-ablation, the personas that exercise the source, conditions, completeness statements, answers, measured volume and wearable temperature, were not looked at while modelling those fields. vitals-follow-up (heart rate, weight and blood pressure readings with components) was not looked at while modelling components: they were designed on synthetic readings added to the tuning persona power-tracker. timestamped (a time of day on every entry) was not looked at while modelling times of day, which were designed on synthetic times added to power-tracker (FORMAT.md 4.11); its card is 699 B with only each day's first entry and no times. bp-twice-daily (blood pressure morning and evening) was not looked at while modelling several entries a day, which were designed on synthetic readings added to power-tracker; with only the first reading of each day and no times its card is 706 B.
 
 The full tables, with the per-category breakdown, random and adversarial models, and the sensitivity of every model constant, are printed by `bun sizes.ts`.

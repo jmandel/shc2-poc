@@ -20,14 +20,16 @@ The coded model is always `normalize(m)` of `model.ts`, re-implemented in `check
 - sets in canonical concept order;
 - escape values that equal a built-in level written as the level;
 - built-in interval and procedure pairs written as kinds;
-- intervals sorted by (start, kind, code, value, end) and procedures by (date, kind, code), where a date of any precision sorts as its text;
+- intervals of one state that overlap or touch merged into one, then sorted by (start, kind, code, value, end), and procedures by (date, kind, code, time), where a date of any precision sorts as its text;
 - conditions in canonical concept order with the built-in condition table first;
 - coverage statements with a built-in series given by its concept written as the series name (a skin-temperature code only when it is the code the card's readings use: absolute when the card has absolute readings, otherwise deviation; the other code stays a concept), sorted by (series in table order, then custom codes in canonical order, start);
-- answers whose value equals one of the question's answer codes written as the answer name, sorted by (day, question);
+- answers whose value equals one of the question's answer codes written as the answer name, sorted by (day, question, time);
 - empty custom series dropped, custom series sorted by code, each quantity series at its smallest exact scale;
 - in a components series: components recorded on no day dropped, the rest sorted by code (canonical concept order), each quantity component at its smallest exact scale; a reading with no recorded component is no reading;
 - `reduced` false when not true;
 - an empty patient is null, and `bbt` and `skinTemp` are null when they have no readings.
+- entries: each day's entries of a series in canonical order (without a time first, then by instant, then by local time, then by value); the day's first entry is the series' value for that day, the others are its further entries (for a set series: each item's first occurrence is in the day's set, the repeats are further entries);
+- times of day: a time with `:00` seconds written without them; answer and procedure times moved with their entries.
 
 Concepts are interned (`concepts.rs`). The built-in concepts are interned first, always in the order given by `vocab::all_builtins()`, so their ids are the same on both sides:
 - the 22 `OBS` codes: the 18 of the first version, then volume, skin-temperature deviation, nightly skin temperature and logging completeness;
@@ -214,7 +216,7 @@ The integer coders use one shared `IntCm` with a context per use (constants `IC_
 ## 4. The walk (`walk.rs`)
 
 The sections come in this order:
-1. header (the window, then the reduced flag)
+1. header (the window, then the reduced flag, then the flag for times and further entries)
 2. patient
 3. source
 4. conditions
@@ -233,9 +235,11 @@ The sections come in this order:
 17. pill log
 18. medications
 19. custom series
+20. further entries (section 4.12)
+21. times of day (section 4.11)
 
 **Presence.** Every optional part starts with a **present** decision: one chain with only a root, shared by all of them, so a card that leaves most parts empty learns to code "absent" cheaply. These are:
-- the reduced flag (right after the window: the context's first decision, so it costs 1 bit either way), and the patient and source flags;
+- the reduced flag (right after the window: the context's first decision, so it costs 1 bit either way), the flag for times and further entries (sections 4.11, 4.12), and the patient and source flags;
 - the count of conditions, coverage statements, intervals, procedures before and inside the window, answers and custom series: `count(n)` codes present = [n > 0], then `uint(n − 1)` in the count's own context;
 - the **used** flag of each per-day built-in series: if 0, the series is entirely unrecorded and nothing else of it is coded. The BBT and skin-temperature flags precede their headers. Custom series have no used flag, because they are never empty.
 
@@ -248,6 +252,7 @@ The sections come in this order:
 - `uni(36525, start − 2000-01-01)` (days)
 - `uni(400, days − 1)`
 - the reduced flag: one present decision (1 = the sender coarsened or left out data, `reduced: true`).
+- the flag for times and further entries: one present decision (1 = some fact on the card has a time of day, or some day of some series has more than one entry). If 1, a flag (chain: root, node 0) "times of day", and if that is 1 a flag (node 1) "further entries"; if it is 0 there are further entries.
 
 ### 4.1b Patient
 
@@ -304,7 +309,7 @@ After any reference the concept counts as seen.
 | choice | meaning | what follows |
 |---|---|---|
 | 0 | SNOMED CT | nothing |
-| 1 | another well-known system | its index among the 8 others, as an 8-symbol tree |
+| 1 | another well-known system | its index among the 7 others (LOINC, RxNorm, UCUM, cycle-year, ATC, ICD-10-CM, NDC), as a 7-symbol tree |
 | 2 | a system declared earlier on this card | `uni(count, index)` |
 | 3 | a new system | its URI as text: URI family, front-coded against the previous URI, ≤ 255 bytes |
 
@@ -349,7 +354,7 @@ At the maximum length the end is implicit. The decoder checks the result later: 
 - inside the window: `event_day`;
 - the kind: 14 symbols (13 kinds, 13 = custom), chain root only; a custom kind is followed by a concept reference (slot kind: procedure).
 
-**Answers.** `count(n, IC_ANS_COUNT, 13)` (≤ 7 · 400). Then, for each in canonical order:
+**Answers.** `count(n, IC_ANS_COUNT, 15)` (≤ 20,000; a question may be answered more than once a day, at different times). Then, for each in canonical order:
 - `event_day`;
 - the question: 7 symbols, chain (root, previous question + 1 when on the same day as the previous answer, else 0);
 - the value:
@@ -418,14 +423,12 @@ An escape symbol is followed by:
 
 This covers measured volume, BBT, skin temperature, sleep and custom quantities.
 
-- **BBT header:** a unit flag (0 = Cel), a time flag, and if a time is present, `uni(1440, minutes)` then `uni(120, offset index)`.
-  - offset index = sign·60 + hours·4 + quarter;
-  - index 60 (−00:00) is invalid.
+- **BBT header:** a unit flag (0 = Cel). (Its times of day are coded with every other series' in section 4.11.)
 - **Skin temperature header:** a kind flag (0 = deviation, 1 = absolute), then a unit flag (0 = Cel).
 - **Every day:** the recorded flag, mixture `REC` (as in section 4.7). For measured volume the activity context is replaced by the day's bleeding state (0 = not recorded, 1–7), so `REC` has 8 values instead of 3 in that position: whether a volume is measured follows the bleeding.
 - **First recorded value:**
-  - `uint(g, IC_GRID, 34)`, where g is the gcd of |v − v0| over all values, and 0 when all values are equal;
-  - then v0: `uni(hi − lo + 1, v0 − lo)` for the ranged series: volume 0..500, BBT (Cel 3400..4200, °F 9300..10760), skin temperature (deviation Cel −500..500, °F −900..900; absolute Cel 2500..4000, °F 7700..10400) and sleep (0..1440); `sint(v0, IC_V0, 34)` for custom quantities.
+  - `uint(g, IC_GRID, 56)`, where g is the gcd of |v − v0| over all values, and 0 when all values are equal;
+  - then v0: `uni(hi − lo + 1, v0 − lo)` for the ranged series: volume 0..500, BBT (Cel 3400..4200, °F 9300..10760), skin temperature (deviation Cel −500..500, °F −900..900; absolute Cel 2500..4000, °F 7700..10400) and sleep (0..1440); `sint(v0, IC_V0, 56)` for custom quantities.
 - **Later values when g = 0:** nothing; the value is v0.
 - **Later values otherwise:** the value is q = (v − v0)/g, coded as the residual `q − pred` with `sint` in a per-series chain (root, activity bucket = min(bitlen(A), 15)).
 
@@ -459,13 +462,13 @@ Each set series keeps a vocabulary: its concepts in first-appearance order. For 
      - count so far today: min(·, 2);
      - phase.
   2. **Status.** For medications, a present item has a missed flag, chain (root, previous state, slot·3 + previous state). Items beyond the scan, and new items, use the contexts (0, S·3).
-  3. **Other known concepts.** If the vocabulary is longer than S: `uint(count)`, then each one's vocabulary index in increasing order, as `uni(remaining range, gap)`.
+  3. **Other known concepts.** If the vocabulary is longer than S: `uint(count, 15)`, then each one's vocabulary index in increasing order, as `uni(remaining range, gap)`.
   4. **New concepts:**
-     - `uint(count − 1)` if nothing else is present today, otherwise `uint(count)`;
+     - `uint(count − 1, 15)` if nothing else is present today, otherwise `uint(count, 15)` (15 bits since a day has no cap; a count below 127 costs what the former 7-bit width did);
      - then each new concept's reference in canonical order;
      - each is appended to the vocabulary.
 
-A day holds at most 64 items. The decoder stores items in coding order and sorts each day canonically after the walk.
+A day holds any number of items (the 20,000-fact limit bounds them). The decoder stores items in coding order and sorts each day canonically after the walk.
 
 ### 4.10 Custom series
 
@@ -486,6 +489,61 @@ A day holds at most 64 items. The decoder stores items in coding order and sorts
     - coded: if the component had a value before, a flag "same as its previous value" (chain: root, k); otherwise, or if not the same, a flag "new" (chain: root, k) when the component has values seen before, then `uni(seen, index)` into its own first-appearance list, or for a new value a concept reference (slot kind: component value).
 
 The chains are per series. A component's value is not predicted from its siblings': measured on synthetic blood pressure with correlated systolic and diastolic values (about 150 readings a year), a sibling-residual context made the series 0.05 bits a reading longer, because the extra contexts do not learn in a year.
+
+### 4.11 Times of day
+
+Only when the card has times of day (section 4.1). The blocks come in a fixed order: the built-in per-day series (bleeding, volume, pain, symptoms, BBT, skin temperature, mucus, ovulation test, PdG test, pregnancy test, sex, mood, energy, sleep, pill, medications), then the custom series in canonical order, then the screening answers, then the procedures inside the window. A block exists only for a series with at least one fact. Its facts, already known to the decoder, come day by day: the day's first entry (a set series: its items, in canonical concept order, an order the decoder knows before it sorts the set), then the day's further entries (section 4.12) in order; answers and procedures in canonical order. Each entry has its own time.
+
+Per block:
+1. **has**: a flag, chain root only: does any fact of the series have a time? If 0, the block ends.
+2. **shared**: a flag, chain root only: every fact has the same time (minutes, seconds and offset).
+3. **secs**: a flag, chain root only: some time has seconds other than 00.
+4. **Shared:** one time (below, with no previous time), applied to every fact.
+5. **Otherwise:** the **grid**, `uint(g − 1, IC_TGRID, 11)`, the gcd of the timed facts' minutes of day (1 when that gcd is 0); a decoded g over 1,440 is refused. Then for each fact: a has-time flag, chain (root, previous fact's flag: 0, 1, or 2 at the block's start), and if set, one time.
+
+Each fact has a **class**: 0 for the first fact of its day in the block, 1 for a later one (a second reading, a later item). The series keeps a previous time and a level per class, so a habitual second reading is predicted from earlier second readings.
+
+**One time.** With m the minutes of day on the grid (q = m / g):
+- **kind**: 4 symbols, chain (root, 2 × the previous kind in the block (4 at its start) + the class):
+  - 0: the same minute as one of the **day's references**: the distinct minutes of times coded for that day by earlier blocks (the most recent four; those on the grid). With more than one reference, `uni(count, position)` names it;
+  - 1: the same as the class's previous time;
+  - 2: near the class's **level**: a sign flag (root only), then `uint(|q − level|, IC_TDELTA, 7)`, at most 60 / g steps (more is refused);
+  - 3: `uni(1439 / g + 1, q)`.
+  The encoder takes the first kind that applies (the first matching reference). The level is the class's running mean of minutes, ×16: set to the class's first time, then level += (16·m − level) / 4 (arithmetic shift); it is rounded to steps as ((level + 8) >> 4) / g.
+- **seconds**: `uni(60, s)` when the block's secs flag is set; otherwise 0.
+- **offset**: the offset index = sign·60 + hours·4 + quarter (index 60, "−00:00", and indices ≥ 120 are refused). The **predicted offset** is that of the nearest earlier or same day that has a coded time on this card, else the last offset coded. If there is a prediction, a flag (root only) "same as predicted", and if not, `uni(120, index)`; with no prediction, `uni(120, index)`.
+
+A block adds its day's minutes to the day's references once it has coded all of that day's facts (a shared block: its one time to every day it covers); every coded time sets its day's offset.
+
+**Cost.** A card with neither times nor further entries pays the flag only: about 0.42 bits on every persona (a presence decision late in the shared chain). Measured on synthetic times added to the tuning persona power-tracker (2,525 timed facts in 14 series; each symptom and medication is a fact):
+
+| times | bits per timed fact | card |
+|---|---:|---:|
+| one time per series all year, one offset | 0.03 (11–22 bits per series) | +9 B |
+| habitual, every minute, sd 15 min around a per-series mean, one DST change | 6.31 | +1,983 B |
+| habitual, sd 30 min | 7.52 | +2,367 B |
+| habitual, sd 30 min, on a 5-minute grid | 5.37 | +1,687 B |
+| one sitting a day (all series at one varying time, sd 40 min), BBT separate, DST | 2.50 | +785 B |
+| BBT only, sd 10 min, DST | 6.05 | +229 B |
+| BBT only, sd 10 min, with seconds | 11.92 | +453 B |
+| uniform random times (BBT and sleep) | 10.77 | +845 B |
+| each symptom at its own time (morning or evening habit) | 10.86 | +444 B |
+
+Blood pressure added to power-tracker (85354-9, about 310 days with a reading): the morning reading at a habitual time costs 6.5 bits; twice daily, 6.9 bits a reading. Coding without the class (one previous time and level for all of a series' facts) cost 10.5 bits a reading on the twice-daily data, so the class saves about 3.7 bits per reading. A heart rate logged with the morning reading costs 1.15 bits a reading with the day's four references, 6.1 bits with only the last time coded that day as reference.
+
+### 4.12 Further entries
+
+Only when the card has further entries (section 4.1). For each series in the order of section 4.11 that has at least one day with an entry:
+1. **has**: a flag, chain root only: does the series have a day with more than one entry? If 0, the series is done.
+2. Otherwise, for each day with a first entry: the count c of further entries as flags "another entry?" (chain: root, series × 9 + 3 × min(entries coded that day − 1, 2) + min(c on the series' previous day with entries, 2)), stopping at 0 (or at 20,000 entries); then each further entry's value:
+   - **categorical** (bleeding, pill, coded series, custom boolean): one symbol over the series' values (a coded series: its levels and an escape, which a concept reference follows; slot kind: escape value), chain (root, series × 16 + the previous entry's symbol);
+   - **numeric** (volume, pain, BBT, skin temperature, sleep, custom quantity): `sint(v − previous, IC_EXV, 56)`, the previous entry's value (the first entry's for the first further one); a value outside the series' range is refused;
+   - **set** (symptoms, medications, custom coded): `uni(n, i)`, the repeated item's place i among the day's n items in canonical concept order; for a medication then a flag (root only) "not taken";
+   - **reading with components**: per component a present flag, chain (root, 2 × component + whether the previous reading had it), and if present its value: a quantity `sint(v − previous, IC_EXC, 56)` (the previous reading's value of the component, 0 when it had none), a boolean flag (chain: root, previous value), a coded value as a concept reference (slot kind: component value). A reading with no component is refused.
+
+The first entry of each day is the one the per-day sections code (sections 4.5 to 4.10), so every per-day prediction (bleeding today, cycle day, the previous value) uses it, and a card whose days have one entry each is coded exactly as before. The further entries of a day are in canonical order (MODEL.md §8): the decoder checks this by re-encoding (section 2.5).
+
+**Cost**, on synthetic blood pressure added to power-tracker: a second reading costs about 10 bits (count and value) against 10.8 bits for a first; when every day has two, the count costs 0.13 bits a day; when a random 30% of days have two, about 1 bit a day. The held-out personas: `bp-twice-daily` pays 10.4 bits per second reading (241 of them), `timestamped` 5.5 bits per further entry (43: second pain scores, evening flow, repeated cramps and ibuprofen).
 
 ## 5. Limits, modes and bounds
 
@@ -519,7 +577,7 @@ The `cy_sizes` export reports both sizes. Measured with `sizes.ts`: on the rando
 ### 5.3 Termination and the true worst cases
 
 **Every decode terminates**, by the model's own limits:
-- Every loop runs over something the model bounds: days (≤ 400), series (15 built-in + ≤ 32 custom), components per reading (≤ 16), items per set per day (≤ 64), facts in total (≤ 20,000, which also bounds conditions, coverage statements and answers), answers (≤ 7 per day), intervals (≤ 256), procedures (≤ 512), distinct concepts (≤ 21,504) and code systems (≤ the concepts), string lengths (code 512, URI 255, label 800, name 256, source name 256 and version 128 bytes), and integer widths (≤ 64 bits).
+- Every loop runs over something the model bounds: days (≤ 400), series (15 built-in + ≤ 32 custom; 16 built-ins for times and entries), entries per series per day (≤ the facts), components per reading (≤ 16), items per set per day (≤ 64), facts in total (≤ 20,000, which also bounds conditions, coverage statements and answers), answers (≤ 20,000, as facts), intervals (≤ 256), procedures (≤ 512), distinct concepts (≤ 21,504) and code systems (≤ the concepts), string lengths (code 512, URI 255, label 800, name 256, source name 256 and version 128 bytes), and integer widths (≤ 64 bits).
 - A decoded count beyond its limit is refused as soon as it is read. There is no recursion; JSON skipping uses an explicit stack ≤ 128 deep. All indexing is checked.
 - The module contains no panic path: the panic handler calls an undefined symbol, so a build in which any panic survives optimisation fails to link.
 
@@ -537,7 +595,14 @@ The `cy_sizes` export reports both sizes. Measured with `sizes.ts`: on the rando
 | 20,000 facts (the model's limit), every coding long and labelled | 778 | 0.46 M | 0.45 G | 0.07 s | 0.09 s | 71 MiB | 66.6 MB |
 | 20,000 facts as readings of 16 components, every coding long and labelled | 2,927 | 0.21 M | 0.20 G | 0.10 s | 0.04 s | 69 MiB | 65.6 MB |
 | 34 set series scanning a 24-item vocabulary on all 400 days | 848 | 0.34 M | 0.48 G | 0.04 s | 0.03 s | 10 MiB | 3.7 MB |
-| the heaviest sample (wellness-diary) | 1,859 | 24 k | 30 M | 5 ms | 7 ms | 7 MiB | 0.76 MB |
+| 19,600 facts, every one with a time of day (48 series on all 400 days, a random time and offset each day) | 990 | 0.13 M | 0.18 G | 0.02 s | – | 11 MiB | 5.7 MB |
+| 8,150 timed pain scores, 50 a day | 4,089 | 0.12 M | 0.17 G | 0.02 s | – | 8 MiB | 3.4 MB |
+| 20,000 facts as 32 coded series whose item repeats at two times every day | 2,603 | 0.15 M | 0.30 G | 0.03 s | – | 13 MiB | 5.8 MB |
+| 20,000 untimed entries of one quantity series on one day | 22 | 0.08 M | 0.24 G | 0.03 s | – | 18 MiB | 6.0 MB |
+| 7,200 timed symptom entries on one day (5 symptoms repeated) | 2,702 | 0.06 M | 0.14 G | 0.01 s | – | 12 MiB | 2.8 MB |
+| the heaviest sample (wellness-diary) | 1,859 | 25 k | 33 M | 5 ms | 7 ms | 7 MiB | 0.76 MB |
+
+The times-of-day, entries and wellness-diary rows were measured on this build; the other rows were measured on an earlier build and not rebuilt, since times and entries add only one flag to them. Neither moves the bounds: every entry is a fact (at most 20,000), costs at least a count flag and its value, and the 4,096-byte card bounds the decisions as before.
 
 Components do not move the bounds: each recorded component value counts as one fact toward the 20,000, so the largest Bundle stays about the same.
 
@@ -552,7 +617,7 @@ Components do not move the bounds: each recorded component value counts as one f
 `cy_cost(card or model)` in the tools module reports:
 - the work and decisions of the decode;
 - facts, Bundle bytes and memory (for a model, memory includes encoding it);
-- `estInstructions = 1,400·work + 4·bundleBytes + 5 M`, an upper envelope of every measurement above.
+- `estInstructions = 1,400·work + 4·bundleBytes + 6,000·facts + 5 M`, an upper envelope of every measurement above (the facts term covers ordering, checking and rendering each day's entries).
 
 Recommended thresholds for an "unusually costly to decode" warning, each about 30–100 times the heaviest realistic sample:
 
@@ -585,63 +650,70 @@ The constants are structural; none were fitted to particular samples. Their sens
 | level tracker | 1/8 | about one week of memory |
 | predictor memory | 1/16 | about two weeks |
 | scan width | 24 | covers the built-in-sized vocabularies; larger vocabularies are coded by index |
+| time level | 1/4 | a habit drifts over weeks; tracks it within a few logged days |
+| "near" a time | ±60 minutes | a habitual time rarely moves further; anything else is coded uniformly |
+| times grid | gcd of the minutes | apps that round to 5 or 15 minutes pay for the grid's steps only |
+| time class | first entry of a day / later | a habitual second reading has its own previous time and level |
+| day references | the 4 most recent distinct minutes of the day | several series logged in one sitting share a time |
+| count contexts | entries so far that day (0, 1, 2+), the previous day's count (0, 1, 2+) | a habit of two a day makes the count nearly free |
 
 ## 7. Worked example
 
 A five-day window from 2026-03-01: bleeding moderate, heavy, light, (not recorded), no-bleeding; pain 4 and a menstrual cramp on day 0. Model JSON, card bytes and the trace (`cy_trace`), as produced by the build in this directory:
 
 ```
-736 byte model JSON → 9 byte card: a17bd04bab77c4402f
-decodes to 3628 bytes; equal: true
-  1.00 bits  coding mode: plain (every decision at probability 1/2)
+747 byte model JSON → 10 byte card: 217c50599813c1871d8f
+decodes to 3815 bytes; equal: true
+  1.00 bits  coding mode: modelled
  23.80 bits  window: 2026-03-01, 5 days
   1.00 bits  card not marked as reduced
-  1.00 bits  no patient identity
-  1.00 bits  no source application
-  1.00 bits  number of reported conditions: 0
-  1.00 bits  number of logging-completeness statements: 0
-  1.00 bits  number of intervals: 0
-  2.00 bits  number of procedures: 0 before the window, 0 in it
-  1.00 bits  number of screening answers: 0
+  0.42 bits  no times of day and one entry per series per day on this card
+  0.27 bits  no patient identity
+  0.20 bits  no source application
+  0.15 bits  number of reported conditions: 0
+  0.13 bits  number of logging-completeness statements: 0
+  0.11 bits  number of intervals: 0
+  0.18 bits  number of procedures: 0 before the window, 0 in it
+  0.07 bits  number of screening answers: 0
   2.00 bits  first period starts on day 0
-  1.00 bits  no further period onset in the window
+  2.00 bits  no further period onset in the window
   2.00 bits  day 0 bleeding (period starts): moderate
   4.00 bits  day 1 bleeding: heavy (period day 2, yesterday moderate)
-  4.00 bits  day 2 bleeding: light (period day 3, yesterday heavy)
-  1.00 bits  day 3 bleeding: not recorded
-  3.00 bits  day 4 bleeding: no-bleeding (period day 5)
-  1.00 bits  volume: series not used (nothing recorded all year)
-  1.00 bits  pain: series used
+  3.93 bits  day 2 bleeding: light (period day 3, yesterday heavy)
+  3.76 bits  day 3 bleeding: not recorded
+  4.42 bits  day 4 bleeding: no-bleeding (period day 5)
+  0.07 bits  volume: series not used (nothing recorded all year)
+  4.59 bits  pain: series used
   5.00 bits  day 0 pain: 4 (period day 1)
-  4.00 bits  days 1–4 pain: not recorded
-  1.00 bits  symptoms: series used
+  4.94 bits  days 1–4 pain: not recorded
+  3.12 bits  symptoms: series used
   9.13 bits  day 0 symptoms: SNOMED CT 431416001 (period day 1)
-  4.00 bits  days 1–4 symptoms: not recorded
-  1.00 bits  bbt: series not used (nothing recorded all year)
-  1.00 bits  skinTemp: series not used (nothing recorded all year)
-  1.00 bits  mucus: series not used (nothing recorded all year)
-  1.00 bits  ovulationTest: series not used (nothing recorded all year)
-  1.00 bits  progesteroneTest: series not used (nothing recorded all year)
-  1.00 bits  pregnancyTest: series not used (nothing recorded all year)
-  1.00 bits  sex: series not used (nothing recorded all year)
-  1.00 bits  mood: series not used (nothing recorded all year)
-  1.00 bits  energy: series not used (nothing recorded all year)
-  1.00 bits  sleep: series not used (nothing recorded all year)
-  1.00 bits  pill: series not used (nothing recorded all year)
-  1.00 bits  medications: series not used (nothing recorded all year)
-  1.00 bits  number of custom series: 0
-sum 88.9 bits; card 72 bits
+  4.65 bits  days 1–4 symptoms: not recorded
+  0.29 bits  bbt: series not used (nothing recorded all year)
+  0.27 bits  skinTemp: series not used (nothing recorded all year)
+  0.25 bits  mucus: series not used (nothing recorded all year)
+  0.23 bits  ovulationTest: series not used (nothing recorded all year)
+  0.22 bits  progesteroneTest: series not used (nothing recorded all year)
+  0.21 bits  pregnancyTest: series not used (nothing recorded all year)
+  0.20 bits  sex: series not used (nothing recorded all year)
+  0.18 bits  mood: series not used (nothing recorded all year)
+  0.18 bits  energy: series not used (nothing recorded all year)
+  0.17 bits  sleep: series not used (nothing recorded all year)
+  0.16 bits  pill: series not used (nothing recorded all year)
+  0.15 bits  medications: series not used (nothing recorded all year)
+  0.15 bits  number of custom series: 0
+sum 83.6 bits; card 80 bits
 ```
 
 Reading it:
-- The coder chose **plain** mode: with five days, the adaptive models cannot repay what they cost to learn, so every modelled decision is a flat bit.
+- The coder chose **modelled** mode; the plain coding of the same walk needs the same 10 bytes, and a tie goes to modelled.
 - The window start is `uni(36525)` and the length `uni(400)`: 15.2 + 8.6 = 23.8 bits.
-- Each empty optional part costs its present decision only: the reduced flag, the patient, the source, the counts (two for procedures: before and inside the window) and each unused series.
-- The onset list is: "any onset" = 1 and the first onset `uint(0)`, a single stop bit (2 bits together), then "another onset?" = 0 (1 bit).
-- Day 0 is an onset, so no recorded flag is coded. Its value is one of 4 symbols, i.e. two tree decisions, giving "moderate".
+- Each empty optional part costs its present decision only. They share one chain, so after the first few each "absent" is cheaper: the times-and-entries flag 0.42 bits, the patient 0.27, the last unused series 0.15.
+- The onset list is: "any onset" and the first onset `uint(0)` (2 bits together), then "another onset?" = 0 (2 bits).
+- Day 0 is an onset, so no recorded flag is coded. Its value is one of 4 symbols, giving "moderate".
 - Days 1–2 are in-episode, with one of 7 values; day 3 is not recorded; day 4 is in-episode, "no-bleeding".
 - The cramp is a symptom given by table position: choice symbol, then `uni(35, 0)`.
-- The ideal costs add up to 88.9 bits. The terminated card is 72 bits: termination (section 2.2) chose a final value with many trailing zero bytes, and they are not transmitted.
+- The ideal costs add up to 83.6 bits; the terminated card is 80 bits (section 2.2).
 
 ## 8. The trace (tools module)
 
@@ -660,7 +732,9 @@ Reading it:
 - Declarations of new concepts are their own symbols, in the category `declarations`.
 - Every symbol stands alone: its `what` describes that symbol only.
 
-The categories, in the order of the `categories` object: `header`, `intervals`, `procedures`, `bleeding`, `pain`, `symptoms`, `bbt`, `mucus`, `ovulationTest`, `progesteroneTest`, `pregnancyTest`, `sex`, `mood`, `energy`, `sleep`, `pill`, `medications`, `custom`, `declarations`, `termination`, `patient`, `source`, `conditions`, `coverage`, `answers`, `volume`, `skinTemp`. `termination` collects nothing from the walk; the coding-mode decision belongs to `header`.
+The categories, in the order of the `categories` object: `header`, `intervals`, `procedures`, `bleeding`, `pain`, `symptoms`, `bbt`, `mucus`, `ovulationTest`, `progesteroneTest`, `pregnancyTest`, `sex`, `mood`, `energy`, `sleep`, `pill`, `medications`, `custom`, `declarations`, `termination`, `patient`, `source`, `conditions`, `coverage`, `answers`, `volume`, `skinTemp`, `times`. `termination` collects nothing from the walk; the coding-mode decision belongs to `header`.
 
 - The reduced flag is its own symbol in `header`, right after the window: "card reduced: values may be coarsened and series left out to fit a size" or "card not marked as reduced".
 - A components series is described in `custom`: its declaration "custom series <code> (reading with components: <code>, <code>)", then one symbol per day, "day d custom reading: <component code> <value>, …" listing the recorded components in order (quantities with their unit), or "day d custom reading: not recorded" (merged into runs like other unrecorded days).
+- Times of day are in `times`: first the card's flag (below); then one symbol per block (a series with facts), "<series> times of day: none" or "<series> times of day: N of M facts", with ", all at HH:MM±HH:MM" when one time is shared by all of them. A custom series is named "custom <code>"; answers and procedures are "answers" and "procedures". So the cost of times is reported separately per series.
+- Further entries are in the series' own category: one symbol per series, "<series>: one entry a day" or "<series>: N further entries on M days". The card-level flag is in `times`: "no times of day and one entry per series per day on this card", "times of day on this card", "days with several entries on this card" or "times of day and days with several entries on this card".

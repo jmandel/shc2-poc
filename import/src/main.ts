@@ -9,7 +9,7 @@
  */
 import { importIcs, type ImportReport } from "../../codecs/cycle-year/import-ics.ts";
 import { CALENDAR_YEAR_ICS } from "../../codecs/cycle-year/calendar-sample.ts";
-import { addDays, dayDiff, MAX_DAYS, type CycleYear } from "../../codecs/cycle-year/model.ts";
+import { addDays, dayDiff, dayEntries, MAX_DAYS, type CycleYear } from "../../codecs/cycle-year/model.ts";
 import { pack } from "../../src/card.ts";
 import { bytesToDigits, SCHEME, toLinkText } from "../../src/transport.ts";
 import { bindShare, shareHtml } from "../../site/shared/share.ts";
@@ -17,7 +17,7 @@ import { fmtRange } from "../../viewer/src/dates.ts";
 import { qrToSvg, encodeQr } from "../../src/qr.ts";
 import { encodeModelJson } from "../../site/shared/codec.ts";
 import { CODEC_ID, esc, loadModules, missingFeatures, num, type Modules } from "../../site/shared/runtime.ts";
-import { looksLikeCalendar, watchingMatcher, type Unmatched } from "./ignored.ts";
+import { looksLikeCalendar, unmatchedTitles, watchingMatcher, type Unmatched } from "./ignored.ts";
 import { ruleText } from "./rule.ts";
 
 const app = document.getElementById("app")!;
@@ -67,7 +67,7 @@ function reportHtml(r: ImportReport, m: CycleYear): string {
     ? `<h3>Skipped, with the reason</h3><div class="tablewrap"><table class="skipped"><thead><tr><th>Event title</th><th>Why it was not used</th></tr></thead><tbody>${r.skipped.map((s) => `<tr><td>${esc(s.summary || "(no title)")}</td><td>${esc(s.reason)}</td></tr>`).join("")}</tbody></table></div>` : "";
   const merged = r.merged.length ? `<p class="note">On ${r.merged.length} day${r.merged.length > 1 ? "s" : ""} several events disagreed; the most specific was kept (${esc(r.merged.slice(0, 3).map((x) => `${x.date}: ${x.kept}`).join(", "))}${r.merged.length > 3 ? ", …" : ""}).</p>` : "";
   const states = new Map<string, number>();
-  for (const v of m.bleeding) if (v) states.set(v, (states.get(v) ?? 0) + 1);
+  for (const slot of m.bleeding) for (const e of dayEntries(slot, false)) states.set(e.value, (states.get(e.value) ?? 0) + 1);
   return `<h2>2. What was found</h2>
 <ul class="dense">
 <li>${plural(r.events, "event")} in ${esc(fileLabel)}.</li>
@@ -127,7 +127,7 @@ function run() {
   try {
     const w = watchingMatcher(ticked);
     current = importIcs(text, { ...(winChosen && win ? { window: win } : {}), match: w.match });
-    seen = { unmatched: w.unmatched(), ticked: w.ticked() };
+    seen = { unmatched: unmatchedTitles(current.report), ticked: w.ticked() };
   } catch (e) {
     document.getElementById("report")!.innerHTML = `<h2>2. What was found</h2><p class="error" role="alert">This does not read as an iCalendar file: ${esc((e as Error).message)}</p>`;
     document.getElementById("settings")!.innerHTML = "";

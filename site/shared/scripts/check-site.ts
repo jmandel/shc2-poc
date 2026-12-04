@@ -48,7 +48,7 @@ import { EXAMPLE_MODEL } from "../../developers.ts";
 import { stringify, toBundle } from "../../../codecs/cycle-year/to-bundle.ts";
 import { lift, REASONS } from "../../../codecs/cycle-year/lift/lift.ts";
 import { explainRows, plan as fitPlan } from "../../../codecs/cycle-year/lift/plan.ts";
-import { REASON_TEXT } from "../../../fit/src/reasons.ts";
+import { REASON_TEXT } from "../reasons.ts";
 import { run as reviewViewer } from "./review-viewer.ts";
 import { run as reviewFitImport } from "./review-fit-import.ts";
 import { run as reviewSite } from "./review-site.ts";
@@ -123,6 +123,21 @@ const registry = JSON.parse(readFileSync(join(dist, "registry.json"), "utf8"));
   try { parses = JSON.parse(readFileSync(served, "utf8")).$id === id; } catch { /* reported below */ }
   check("the input-model schema is published at its $id path and parses", parses, served.replace(dist, ""));
   check("model.d.ts is published, with a text copy", existsSync(join(dist, "codecs/cycle-year/model.d.ts")) && existsSync(join(dist, "codecs/cycle-year/model.d.ts.txt")));
+}
+{
+  // the FHIR profiles and value sets: every canonical URL in the published index is served, with and without .json,
+  // parses, and says it is where it is served
+  const BASE_URL = "https://joshuamandel.com/shc2-poc/";
+  const idx = JSON.parse(readFileSync(join(dist, "codecs/cycle-year/profiles/index.json"), "utf8"));
+  const urls: string[] = [...idx.profiles.map((p: any) => p.url), ...idx.valueSets.map((v: any) => v.url)];
+  const bad: string[] = [];
+  for (const u of urls) for (const path of [u.slice(BASE_URL.length), u.slice(BASE_URL.length) + ".json"]) {
+    try { const j = JSON.parse(readFileSync(join(dist, path), "utf8")); if (j.url !== u) bad.push(`${path}: url ${j.url}`); } catch (e) { bad.push(`${path}: ${(e as Error).message.slice(0, 60)}`); }
+  }
+  check(`every FHIR profile and value set in the published index (${urls.length}) is served at its canonical URL and with .json, parses, and names that URL`, urls.length > 40 && urls.every((u) => u.startsWith(BASE_URL)) && !bad.length, bad.slice(0, 5).join("; "));
+  const pageHtml = readFileSync(join(dist, "reference/profiles/index.html"), "utf8");
+  const missing = idx.profiles.filter((p: any) => !pageHtml.includes(`id="p-${p.name.replace(/^cycle-year-/, "")}"`)).map((p: any) => p.name);
+  check("the FHIR profiles page summarises every profile in the index and lists the residual rules", !missing.length && idx.residualRules.every((r: any) => pageHtml.includes(r.id)), missing.join(", "));
 }
 check("registry.json lists each module by id and by hash", registry.codecs.every((c: any) => existsSync(join(dist, c.module)) && existsSync(join(dist, c.moduleBySha256))));
 
@@ -633,7 +648,7 @@ await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: phoneShar
   const options = await p.ev<string[]>("[...document.querySelectorAll('#start option')].map((o) => o.value).filter((v) => v !== 'pasted')");
   const bad: string[] = [];
   for (const v of options) {
-    await settled(`(() => { const s = document.getElementById('start'); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`, 90000).catch(() => bad.push(`${v}: timed out`));
+    await settled(`(() => { const s = document.getElementById('start'); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`, 180000).catch(() => bad.push(`${v}: timed out`));
     const state = await p.ev<{ counts: boolean; blocked: boolean; plan: boolean }>("({ counts: !!document.getElementById('counts'), blocked: !!document.getElementById('blocked'), plan: !!document.getElementById('plan-table') })");
     const variant = v.startsWith("variant:") ? VARIANTS.find((x) => x.name === v.slice(8)) : null;
     const ok = variant?.expect === "blocked" ? state.blocked && !state.counts : state.counts && state.plan && !state.blocked;
@@ -646,14 +661,14 @@ await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: phoneShar
   await settled("document.querySelector('[data-allow=retracted]').click()");
   const after = await p.ev<{ counts: string; plan: boolean; blocked: boolean }>("({ counts: document.getElementById('counts')?.innerText ?? '', plan: !!document.getElementById('plan-table'), blocked: !!document.getElementById('blocked') })");
   check("fit: an entered-in-error variant is refused with its items and a group checkbox, off by default; allowing the group leaves the rows out and goes on",
-    groups.join() === "retracted off" && !after.blocked && after.plan && /4\s+left out/.test(after.counts), `${groups.join()}; ${after.counts.replace(/\s+/g, " ")}`);
+    groups.join() === "retracted off" && !after.blocked && after.plan && /4\s+not carried in full/.test(after.counts), `${groups.join()}; ${after.counts.replace(/\s+/g, " ")}`);
   // rules change the plan: forbidding precision steps removes every grid step; pinning BBT keeps it exact
   await settled(`(() => { const s = document.getElementById('start'); s.value = 'sample:power-tracker'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`, 90000);
   await p.ev("document.getElementById('rules-box').open = true");
   const base0 = (await tableRows()).map((r) => r.id);
-  await settled("document.querySelector('[data-forbid-class=\"2\"]').click()", 90000);
+  await settled("document.querySelector('[data-forbid-class=\"3\"]').click()", 90000);
   const noPrecision = (await tableRows()).map((r) => r.id);
-  await settled("document.querySelector('[data-forbid-class=\"2\"]').click()", 90000);
+  await settled("document.querySelector('[data-forbid-class=\"3\"]').click()", 90000);
   await settled("document.querySelector('[data-pin=\"bbt\"]').click()", 90000);
   const pinned = (await tableRows()).map((r) => r.id);
   await settled("document.querySelector('[data-pin=\"bbt\"]').click()", 90000);
@@ -685,12 +700,12 @@ await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: phoneShar
     focus !== "" && moved2 === String(Number(focus) + 1) && sel.pressed === moved2 && sel.focus === moved2 && sel.label.includes(`${sel.bytes} bytes`),
     `focus ${focus} → ${moved2}, selected ${sel.pressed}, focus after ${sel.focus}, card ${sel.bytes}; ${sel.label}`);
   // an unreachable target says so, with the smallest reachable card
-  await settled("(() => { document.getElementById('maxclass').value = '2'; document.getElementById('maxclass').dispatchEvent(new Event('change', { bubbles: true })); })()", 90000);
+  await settled("(() => { document.getElementById('maxclass').value = '3'; document.getElementById('maxclass').dispatchEvent(new Event('change', { bubbles: true })); })()", 90000);
   await settled("(() => { document.querySelector('input[name=tkind][value=bytes]').checked = true; const b = document.getElementById('tbytes'); b.value = '300'; b.dispatchEvent(new Event('change', { bubbles: true })); })()", 90000);
   const unreach = await p.ev<string>("document.getElementById('unreachable')?.innerText ?? ''");
   check("fit: an unreachable target is said plainly, with the smallest reachable card and what it still holds", /cannot be reached/.test(unreach) && /smallest card they allow is [\d,]+ bytes/.test(unreach) && /still holds: /.test(unreach), unreach.slice(0, 200));
   // vitals-follow-up at Version 16-L with the link: blood pressure stays one reading, coarsened or dropped whole
-  await settled("(() => { document.getElementById('maxclass').value = '5'; document.getElementById('maxclass').dispatchEvent(new Event('change', { bubbles: true })); })()", 90000);
+  await settled("(() => { document.getElementById('maxclass').value = '6'; document.getElementById('maxclass').dispatchEvent(new Event('change', { bubbles: true })); })()", 90000);
   await settled(`(() => { const s = document.getElementById('start'); s.value = 'sample:vitals-follow-up'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`, 90000);
   await settled("(() => { document.querySelector('input[name=tkind][value=qr]').checked = true; const v = document.getElementById('tver'); v.value = '16'; v.dispatchEvent(new Event('change', { bubbles: true })); })()", 90000);
   const vit = await p.ev<{ bytes: string; bp: string; receiver: boolean; unreachable: boolean }>("({ bytes: document.getElementById('result-bytes')?.textContent ?? '', bp: [...document.querySelectorAll('#compare tr')].find((tr) => /Blood pressure/.test(tr.textContent))?.innerText.split(String.fromCharCode(9)).join(' | ') ?? '', receiver: !!document.getElementById('receiver'), unreachable: !!document.getElementById('unreachable') })");
@@ -704,7 +719,7 @@ await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: phoneShar
     if (shots) await p.shot(`${out}/fit-vitals-16L-${w}-${f}.png`, { full: true });
   }
   await settled(`(() => { const s = document.getElementById('start'); s.value = 'sample:power-tracker'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`, 90000);
-  await settled("(() => { document.getElementById('rules-box').open = true; document.getElementById('maxclass').value = '2'; document.getElementById('maxclass').dispatchEvent(new Event('change', { bubbles: true })); })()", 90000);
+  await settled("(() => { document.getElementById('rules-box').open = true; document.getElementById('maxclass').value = '3'; document.getElementById('maxclass').dispatchEvent(new Event('change', { bubbles: true })); })()", 90000);
   await settled("(() => { document.querySelector('input[name=tkind][value=bytes]').checked = true; const b = document.getElementById('tbytes'); b.value = '300'; b.dispatchEvent(new Event('change', { bubbles: true })); })()", 90000);
   for (const [w, f] of sizes) {
     await p.viewport(w, f);
@@ -788,7 +803,7 @@ await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: phoneShar
     const t0 = Date.now();
     let read = 0, shown = 0, frontierDone = 0, barWhileShown = "";
     while (Date.now() - t0 < 60000) {
-      const x = await p.ev<{ read: boolean; result: boolean; done: boolean; bar: string; settled: boolean }>("({ read: /^Read /.test(document.getElementById('source-line')?.textContent ?? ''), result: !!document.getElementById('result-bytes'), done: !!document.querySelector('#frontier-note[data-done]'), bar: document.getElementById('busy')?.textContent ?? '', settled: !!document.body.dataset.settled })");
+      const x = await p.ev<{ read: boolean; result: boolean; done: boolean; bar: string; settled: boolean }>("({ read: /^Read /.test(document.getElementById('source-line')?.textContent ?? ''), result: !!document.getElementById('result-bytes'), done: !!document.querySelector('#frontier-note[data-done]'), bar: document.getElementById('busy')?.textContent ?? '', settled: !!document.body?.dataset.settled })");
       const now = Date.now() - t0;
       if (x.read && !read) read = now;
       if (x.result && !shown) { shown = now; barWhileShown = x.bar; }

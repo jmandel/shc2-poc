@@ -4,16 +4,56 @@
   "url": "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-year",
   "version": "0.1.0",
   "name": "CycleYearProposedConcepts",
-  "title": "Cycle-year dense-card codec: proposed concepts",
+  "title": "Cycle-year dense-card codec concepts",
   "status": "draft",
   "experimental": true,
   "date": "2026-12-03",
   "publisher": "dense-qr cycle-year experiment",
-  "description": "Proposed concepts for the cycle-year dense-card codec (SMART Health Cards dense QR experiment), used where no exact LOINC or SNOMED CT concept was found (checked on tx.fhir.org, LOINC 2.83, SNOMED CT International 20260701). Each code is a candidate for submission to LOINC/SNOMED CT or for adoption by the Period Tracking guide's CodeSystem. Not for production use.",
+  "description": "The concepts of the cycle-year dense-card codec (SMART Health Cards dense QR experiment) that no standard terminology covers exactly (checked on tx.fhir.org, LOINC 2.83, SNOMED CT International 20260701): the bleeding and flow facts, the symptom fact, and the other series, values and statements the card defines. Each is a candidate for submission to LOINC or SNOMED CT. The design started from the HL7 Period Tracking guide; reconciling these concepts with its code system is future work. Not for production use.",
   "caseSensitive": true,
   "content": "complete",
-  "count": 36,
+  "count": 44,
   "concept": [
+    {
+      "code": "menstrual-bleeding",
+      "display": "Menstrual bleeding",
+      "definition": "Whether the person had menstrual bleeding on a day, as they recorded it: valueBoolean true = bleeding (any amount), false = explicitly recorded as no bleeding. Absence of the fact means not recorded, never no bleeding. When a flow category is also known, a menstrual-flow fact on the same day gives it."
+    },
+    {
+      "code": "menstrual-flow",
+      "display": "Patient-reported menstrual flow category",
+      "definition": "The person's own rating of the amount of menstrual flow on a day. Values are flow-none, flow-spotting, flow-light, flow-moderate and flow-heavy of this system. Always paired with a menstrual-bleeding fact on the same day: false with flow-none, true with any other flow."
+    },
+    {
+      "code": "flow-none",
+      "display": "No flow",
+      "definition": "No menstrual flow on the day (recorded explicitly)."
+    },
+    {
+      "code": "flow-spotting",
+      "display": "Spotting",
+      "definition": "A few drops of blood, not needing protection or only a liner."
+    },
+    {
+      "code": "flow-light",
+      "display": "Light flow",
+      "definition": "Light menstrual flow."
+    },
+    {
+      "code": "flow-moderate",
+      "display": "Moderate flow",
+      "definition": "Moderate menstrual flow."
+    },
+    {
+      "code": "flow-heavy",
+      "display": "Heavy flow",
+      "definition": "Heavy menstrual flow, as the person rated it."
+    },
+    {
+      "code": "symptom",
+      "display": "Symptom",
+      "definition": "A symptom the person recorded on a day. The value is the symptom as a coded concept (SNOMED CT clinical findings for the built-in symptoms, or any other concept the source used). Presence only: a symptom not recorded is not recorded, never absent."
+    },
     {
       "code": "tracking-window",
       "display": "Shared tracking window",

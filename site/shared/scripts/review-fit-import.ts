@@ -19,6 +19,7 @@
 import type { Page } from "./cdp.ts";
 import { SAMPLES } from "../../../codecs/cycle-year/sample.ts";
 import { stringify, toBundle } from "../../../codecs/cycle-year/to-bundle.ts";
+import { CYCLE_YEAR_CS } from "../../../codecs/cycle-year/vocab.ts";
 
 type Check = (name: string, ok: boolean, detail?: string) => void;
 
@@ -38,6 +39,12 @@ function bundleWithExtras(): string {
     { fullUrl: "urn:uuid:0f4b2a8e-6a51-4c3e-9d0e-2f7a1b9c4d02", resource: { resourceType: "Condition", code: { text: "Migraine" }, ...(ref ? { subject: ref } : {}) } },
   );
   return JSON.stringify(b);
+}
+
+/** The minimal sample with its bleeding and flow written in the Period Tracking guide's code system. */
+function guideBundle(): string {
+  return stringify(toBundle(SAMPLES.find((s) => s.name === "minimal")!.model)).replaceAll(`"system":"${CYCLE_YEAR_CS}","code":"menstrual-`, `"system":"https://cycle.fhir.me/CodeSystem/cycle","code":"menstrual-`)
+    .replace(/"system":"[^"]*","code":"flow-(none|spotting|light|moderate|heavy)"/g, `"system":"https://cycle.fhir.me/CodeSystem/cycle","code":"flow-$1"`);
 }
 
 export async function run(ctx: { p: Page; base: string; check: Check; out: string; shots: boolean }): Promise<void> {
@@ -92,6 +99,18 @@ export async function run(ctx: { p: Page; base: string; check: Check; out: strin
   await settled(paste(bundleWithExtras()));
   const keptVer = await p.ev<string>("document.getElementById('tver')?.value ?? ''");
   check("fit F2: pasting the Bundle again after the reload uses the address's target", keptVer === "25" && !!(await p.ev("!!document.getElementById('result-bytes')")), keptVer);
+
+  /* ---- the Period Tracking guide's codes: offered only for a Bundle that has them, off by default, kept in the address ---- */
+  await openFit("#from=sample:minimal");
+  const noGuide = await p.ev<boolean>("!!document.getElementById('guide')");
+  await settled(paste(guideBundle()));
+  const g0 = await p.ev<{ box: boolean; on: boolean; label: string }>("(() => { const g = document.getElementById('guide'); return { box: !!g, on: !!g?.checked, label: g?.closest('label')?.innerText ?? '' }; })()");
+  await settled("document.getElementById('guide').click()");
+  const g1 = await p.ev<{ on: boolean; report: string; hash: string }>("({ on: !!document.getElementById('guide')?.checked, report: document.getElementById('report-body').innerText, hash: location.hash })");
+  check("fit: the Period Tracking guide option appears only for a Bundle with the guide's codes, off by default, with its wording; ticked, the report names the recoding and the address keeps it",
+    !noGuide && g0.box && !g0.on && /This Bundle uses codes from the Period Tracking guide; read them as this project's bleeding, flow and symptom codes/.test(g0.label)
+      && g1.on && /Period Tracking guide/.test(g1.report) && /guide=1/.test(g1.hash), `before ${noGuide}, ${JSON.stringify(g0)}, after ${g1.on} ${g1.hash}`);
+  if (shots) await p.shot(`${out}/fit-guide-codes-390.png`, { viewport: true });
 
   /* ---- F2: a sample with a target, a rule and a chosen point survives a reload ---- */
   await openFit("#sample:power-tracker");
@@ -152,7 +171,8 @@ export async function run(ctx: { p: Page; base: string; check: Check; out: strin
   check("fit and import X1: without JavaScript the page says what it needs instead of \"Loading…\"", !nojs.length, nojs.join("; "));
 
   /* ---- I1: the import lists what it does not use, states its rule, and lets titles be ticked ---- */
-  const openImport = async () => { await p.goto("about:blank"); await p.goto(`${base}import/`, "document.getElementById('paste')", 30000); };
+  // the paste box is drawn before the codec modules load; the page is wired (and sets data-ready) after
+  const openImport = async () => { await p.goto("about:blank"); await p.goto(`${base}import/`, "document.getElementById('paste') && document.body.dataset.ready != null", 30000); };
   const readText = (t: string) => `(() => { document.getElementById('paste').value = ${JSON.stringify(t)}; document.getElementById('read').click(); })()`;
   await openImport();
   p.logs.length = 0;
@@ -161,7 +181,7 @@ export async function run(ctx: { p: Page; base: string; check: Check; out: strin
   await p.waitFor("document.getElementById('ignored')", 20000);
   const i1 = await p.ev<{ rows: string[]; report: string }>("({ rows: [...document.querySelectorAll('#ignored tbody tr')].map((r) => r.innerText.replace(/\\s+/g, ' ')), report: document.getElementById('report').innerText.replace(/\\s+/g, ' ') })");
   check("import I1: the title rule is stated on the page, and the titles it does not match (Regel, Dentist) are listed with the reason",
-    /menstruation/.test(rule) && /question mark/.test(rule) && i1.rows.some((r) => /Regel/.test(r) && /no period, bleeding or spotting word/.test(r)) && i1.rows.some((r) => /Dentist/.test(r)) && /4 events used/.test(i1.report),
+    /menstruation/.test(rule) && /question mark/.test(rule) && i1.rows.some((r) => /Regel/.test(r) && /no bleeding word/.test(r)) && i1.rows.some((r) => /Dentist/.test(r)) && /4 events used/.test(i1.report),
     `${i1.rows.join(" | ")}; ${i1.report.slice(0, 160)}`);
   await shotsAt("import-i1-report", "#report");
   await p.ev("(() => { const c = [...document.querySelectorAll('[data-tick]')].find((x) => x.dataset.tick === 'Regel'); c.click(); })()");
@@ -172,7 +192,7 @@ export async function run(ctx: { p: Page; base: string; check: Check; out: strin
     `${ticked.report.slice(0, 220)}; focus ${ticked.focus}`);
   await openImport();
   await p.ev(readText("hello this is not a calendar"));
-  await Bun.sleep(200);
+  await p.waitFor("(document.getElementById('report')?.innerText ?? '').trim().length > 0", 10000).catch(() => {});
   const notCal = await p.ev<string>("document.getElementById('report').innerText");
   check("import I1: a file that is not a calendar is called that, not \"0 events\"", /This is not a calendar file/.test(notCal) && !/0 events/.test(notCal), notCal.replace(/\s+/g, " ").slice(0, 160));
   await shotsAt("import-i1-notcalendar", "#report", [[390, 16]]);

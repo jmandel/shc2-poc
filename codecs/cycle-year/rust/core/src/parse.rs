@@ -3,7 +3,7 @@
 //! nearly the same messages. The one deliberate difference: a field the model
 //! does not define is refused (the encoder never drops information).
 
-use crate::concepts::{Concepts, Sref};
+use crate::concepts::{merge_sort, Concepts, Sref, MAX_CONCEPTS};
 use crate::json::{Kind, Num, J};
 use crate::model::*;
 use crate::util::*;
@@ -38,6 +38,7 @@ pub mod rank {
     pub const FACTS: u32 = 28;
     pub const OTHER: u32 = 29;
     pub const REDUCED: u32 = 30;
+    pub const TIMES: u32 = 31;
 }
 
 /// The first error per validate section; reported as "<path>: <message> (day d, date)".
@@ -236,6 +237,17 @@ pub struct P<'a, M: Mem> {
     days: Option<i64>,
     /// raw custom values counts per custom series (for length checks)
     labels_seen: bool,
+    /// the series key of the per-day array being read (entries form allowed), and the
+    /// index of the entry whose value is being read (paths `name[d][j].value`)
+    ekey: Option<usize>,
+    ent: Option<usize>,
+    ek: Buf,
+    /// one day's entries, and index scratch to sort them
+    ents: &'static mut [Ent],
+    six: &'static mut [u32],
+    stmp: &'static mut [u32],
+    /// per concept: its item's position + 1 in the pool, for the day being read
+    dpos: &'static mut [u32],
 }
 
 const KEYS: [&[u8]; 28] = [
@@ -255,6 +267,11 @@ pub fn parse<'a, M: Mem>(mem: &'a mut M, input: &'a [u8]) -> R<P<'a, M>> {
     let key = Buf::new(mem, 8192)?;
     let sv = Buf::new(mem, 8192)?;
     let path = Buf::new(mem, 1024)?;
+    let ek = Buf::new(mem, 8192)?;
+    let ents: &'static mut [Ent] = alloc(mem, DAY_CAP)?;
+    let six: &'static mut [u32] = alloc(mem, DAY_CAP)?;
+    let stmp: &'static mut [u32] = alloc(mem, DAY_CAP)?;
+    let dpos: &'static mut [u32] = alloc(mem, MAX_CONCEPTS + 1)?;
     let mut p = P {
         j: J::new(input),
         mem,
@@ -267,6 +284,13 @@ pub fn parse<'a, M: Mem>(mem: &'a mut M, input: &'a [u8]) -> R<P<'a, M>> {
         nlens: 0,
         days: None,
         labels_seen: false,
+        ekey: None,
+        ent: None,
+        ek,
+        ents,
+        six,
+        stmp,
+        dpos,
     };
     p.number_spellings();
     p.top()?;
@@ -521,11 +545,14 @@ impl<'a, M: Mem> P<'a, M> {
                 return Ok(());
             }
         }
+        let key = self.ekey.take();
         let mut i = 0usize;
         let mut more = self.j.arr_first()?;
         while more {
             if self.j.kind()? == Kind::Null {
                 self.j.null()?;
+            } else if key.is_some() && self.entries_ahead()? {
+                self.day_entries(rk, name, key.unwrap_or(0), i, &mut f)?;
             } else {
                 f(self, i)?;
             }
@@ -536,6 +563,275 @@ impl<'a, M: Mem> P<'a, M> {
         Ok(())
     }
 
+    /// Whether the value at the current position is a day in the entries form: an
+    /// array with at least one object that has a "value" field.
+    fn entries_ahead(&mut self) -> R<bool> {
+        if self.j.kind()? != Kind::Arr {
+            return Ok(false);
+        }
+        let raw = self.j.raw_value()?;
+        let mut q = J::new(raw);
+        let mut more = q.arr_first()?;
+        while more {
+            if q.kind()? == Kind::Obj {
+                let mut m2 = q.obj_first(&mut self.ek)?;
+                while m2 {
+                    if self.ek.as_slice() == b"value" {
+                        return Ok(true);
+                    }
+                    q.skip()?;
+                    m2 = q.obj_next(&mut self.ek)?;
+                }
+            } else {
+                q.skip()?;
+            }
+            more = q.arr_next()?;
+        }
+        Ok(false)
+    }
+
+    /// An error at `name[i][j]<suffix>`.
+    fn err_ent(&mut self, rk: u32, name: &[u8], i: usize, j: usize, suffix: &[u8], msg: &[u8]) {
+        let p = &mut self.path;
+        p.clear();
+        p.s(name);
+        p.byte(b'[');
+        p.u(i as u64);
+        if j != usize::MAX {
+            p.s(b"][");
+            p.u(j as u64);
+        }
+        p.byte(b']');
+        p.s(suffix);
+        let path = p.as_slice();
+        self.e.add(rk, i as i64, |b| {
+            b.s(path);
+            b.s(b": ");
+            b.s(msg);
+        });
+    }
+
+    /// The `time` of entry j of day i: TNONE when null or invalid (with an error).
+    fn ent_time(&mut self, rk: u32, name: &[u8], i: usize, j: usize) -> R<u32> {
+        let t = match self.j.kind()? {
+            Kind::Null => {
+                self.j.null()?;
+                return Ok(TNONE);
+            }
+            Kind::Str => {
+                self.j.string(&mut self.sv)?;
+                parse_tod(self.sv.as_slice())
+            }
+            _ => {
+                self.j.skip()?;
+                None
+            }
+        };
+        if t.is_none() {
+            self.err_ent(rk, name, i, j, b".time", TOD_MSG);
+        }
+        Ok(t.unwrap_or(TNONE))
+    }
+
+    /// Reads entry j's value through the series' own reader `f` (which stores into day
+    /// i's base slot), then restores the slot: the value, or for a components reading
+    /// the index of its values appended to `ex_cv`.
+    fn capture(&mut self, rk: u32, name: &[u8], key: usize, i: usize, j: usize, f: &mut dyn FnMut(&mut Self, usize) -> R<()>) -> R<Option<i64>> {
+        if self.card.m.is_comp(key) {
+            let ci = key - NTIMED;
+            let nc = self.card.m.custom.get(ci).map(|c| c.ncomp).unwrap_or(0);
+            let mut old = [QNONE; MAX_COMP];
+            if let Some(c) = self.card.m.custom.get_mut(ci) {
+                for (k, o) in old.iter_mut().enumerate().take(nc) {
+                    *o = c.cval(k, i);
+                    c.set_cval(k, i, QNONE);
+                }
+            }
+            self.ent = Some(j);
+            f(self, i)?;
+            self.ent = None;
+            let start = self.card.m.ex_cv.n;
+            let mut any = false;
+            for (k, o) in old.iter().enumerate().take(nc) {
+                let v = self.card.m.custom.get(ci).map(|c| c.cval(k, i)).unwrap_or(QNONE);
+                any |= v != QNONE;
+                self.card.m.ex_cv.push(self.mem, v)?;
+                if let Some(c) = self.card.m.custom.get_mut(ci) {
+                    c.set_cval(k, i, *o);
+                }
+            }
+            if !any {
+                self.err_ent(rk, name, i, j, b".value", b"records no component");
+                return Ok(None);
+            }
+            return Ok(Some(start as i64));
+        }
+        let old = self.card.m.base_get(key, i);
+        self.card.m.base_set(key, i, None);
+        self.ent = Some(j);
+        f(self, i)?;
+        self.ent = None;
+        let v = self.card.m.base_get(key, i);
+        self.card.m.base_set(key, i, old);
+        Ok(v)
+    }
+
+    /// One day in the entries form of a single-valued series (model.ts checkEntries):
+    /// the first entry becomes the day's base value, the others `Ex` entries (check.rs
+    /// puts them in canonical order).
+    fn day_entries(&mut self, rk: u32, name: &'static [u8], key: usize, i: usize, f: &mut dyn FnMut(&mut Self, usize) -> R<()>) -> R<()> {
+        let comp = self.card.m.is_comp(key);
+        let nc = if comp { self.card.m.custom.get(key - NTIMED).map(|c| c.ncomp).unwrap_or(0) } else { 0 };
+        let mut ng = 0usize;
+        let mut j = 0usize;
+        let mut more = self.j.arr_first()?;
+        while more {
+            if self.j.kind()? != Kind::Obj {
+                self.j.skip()?;
+                self.err_ent(rk, name, i, j, b"", b"must be an entry {value, time?}: a day is written either as plain values or as entries, never both");
+            } else {
+                let (mut val, mut tm, mut has) = (None::<i64>, TNONE, false);
+                let mut m2 = self.j.obj_first(&mut self.ek)?;
+                while m2 {
+                    if self.ek.as_slice() == b"value" {
+                        has = true;
+                        if self.j.kind()? == Kind::Null {
+                            self.j.null()?;
+                            self.err_ent(rk, name, i, j, b".value", b"is required: an entry without a value is no entry");
+                        } else if i < MAXD {
+                            val = self.capture(rk, name, key, i, j, f)?;
+                        } else {
+                            self.ent = Some(j);
+                            f(self, i)?;
+                            self.ent = None;
+                        }
+                    } else if self.ek.as_slice() == b"time" {
+                        tm = self.ent_time(rk, name, i, j)?;
+                    } else {
+                        let mut kb = [0u8; 64];
+                        let kl = self.ek.n.min(64);
+                        for (d, s) in kb.iter_mut().zip(self.ek.as_slice().iter()) {
+                            *d = *s;
+                        }
+                        let mut sfx = [0u8; 65];
+                        put(&mut sfx, 0, b'.');
+                        for (d, s) in sfx.iter_mut().skip(1).zip(kb.iter().take(kl)) {
+                            *d = *s;
+                        }
+                        self.err_ent(rank::OTHER, name, i, j, sfx.get(..kl + 1).unwrap_or(b"."), b"unknown field (allowed: value, time)");
+                        self.j.skip()?;
+                    }
+                    m2 = self.j.obj_next(&mut self.ek)?;
+                }
+                if !has {
+                    self.err_ent(rk, name, i, j, b"", b"must be an entry {value, time?}: a day is written either as plain values or as entries, never both");
+                }
+                if let (Some(v), true) = (val, ng < DAY_CAP) {
+                    put(self.ents, ng, Ent { v, t: tm, j: j as u32 });
+                    ng += 1;
+                }
+            }
+            j += 1;
+            more = self.j.arr_next()?;
+        }
+        // identical entries (the same value and time, or both without one; a reading is
+        // identified by its time alone) are adjacent once sorted by (time, value, position)
+        for q in 0..ng {
+            put(self.six, q, q as u32);
+        }
+        {
+            let (six, stmp, ents) = (&mut *self.six, &mut *self.stmp, &*self.ents);
+            let k = |q: u32| {
+                let e = at(ents, q as usize);
+                (e.t, if comp { 0 } else { e.v }, e.j)
+            };
+            merge_sort(six.get_mut(..ng).unwrap_or(&mut []), stmp.get_mut(..ng).unwrap_or(&mut []), |a, b| k(a) < k(b));
+        }
+        let ent = |p: &Self, q: usize| at(p.ents, at(p.six, q) as usize);
+        let dup = (1..ng).any(|q| {
+            let (x, y) = (ent(self, q - 1), ent(self, q));
+            x.t == y.t && (comp || x.v == y.v)
+        });
+        if dup {
+            self.err_ent(rk, name, i, usize::MAX, b"", b"two identical entries on one day (the same value, and the same time or both without a time)");
+        }
+        if key == T_BLEEDING {
+            let bleeds = |v: i64| v != 1 && v != 2;
+            // one state per time: every timed entry after the first (in input order) at its time
+            let mut q = 0usize;
+            while q < ng {
+                let t = ent(self, q).t;
+                let mut r = q;
+                let mut first = u32::MAX;
+                while r < ng && ent(self, r).t == t {
+                    first = first.min(ent(self, r).j);
+                    r += 1;
+                }
+                if t != TNONE {
+                    for s in q..r {
+                        let jj = ent(self, s).j;
+                        if jj != first {
+                            self.err_ent(rk, name, i, jj as usize, b"", b"a second bleeding entry at the same time; one bleeding state per time");
+                        }
+                    }
+                }
+                q = r;
+            }
+            // untimed entries, in input order (ents are in input order)
+            let mut untimed = [usize::MAX; 2];
+            let mut nu = 0usize;
+            for a in 0..ng {
+                if at(self.ents, a).t == TNONE {
+                    if nu < 2 {
+                        put(&mut untimed, nu, a);
+                    }
+                    nu += 1;
+                }
+            }
+            if nu > 1 {
+                let jj = at(self.ents, at(&untimed, 1)).j as usize;
+                self.err_ent(rk, name, i, jj, b"", b"a second bleeding entry without a time; a day has one bleeding state unless its entries carry times");
+            } else if nu == 1 {
+                let u = at(self.ents, at(&untimed, 0));
+                for a in 0..ng {
+                    let g = at(self.ents, a);
+                    if g.t != TNONE && bleeds(g.v) != bleeds(u.v) {
+                        self.err_ent(rk, name, i, g.j.max(u.j) as usize, b"", b"contradicts the day's bleeding entry without a time (bleeding against no bleeding); only timed entries can change during a day");
+                    }
+                }
+            }
+        }
+        if i >= MAXD || ng == 0 {
+            return Ok(());
+        }
+        let Ent { v: v0, t: t0, .. } = at(self.ents, 0);
+        if comp {
+            if let Some(c) = self.card.m.custom.get_mut(key - NTIMED) {
+                for k in 0..nc {
+                    let v = self.card.m.ex_cv.get(v0 as usize + k);
+                    c.set_cval(k, i, v);
+                }
+            }
+        } else {
+            self.card.m.base_set(key, i, Some(v0));
+        }
+        self.card.m.set_base_tm(self.mem, key, i, t0)?;
+        for a in 1..ng {
+            let Ent { v, t, .. } = at(self.ents, a);
+            self.push_ex(key, i, v, t)?;
+        }
+        Ok(())
+    }
+
+    fn push_ex(&mut self, key: usize, d: usize, val: i64, tm: u32) -> R<()> {
+        if self.card.m.ex.n >= MAX_FACTS {
+            self.e.add(rank::FACTS, -1, |b| b.s(b"the model has more than 20000 facts (limit 20000); the Bundle would exceed the codec output limit"));
+            return Err(malformed("the model has more than 20000 facts (limit 20000); the Bundle would exceed the codec output limit"));
+        }
+        let uk = if key >= NTIMED { NTIMED + self.card.m.custom.get(key - NTIMED).map(|c| c.uid as usize).unwrap_or(0) } else { key };
+        self.card.m.ex.push(self.mem, Ex { key: uk as u8, day: d as u16, val, tm })
+    }
+
     fn err_day(&mut self, rk: u32, name: &[u8], i: usize, raw: &[u8], what: &[u8]) {
         let p = &mut self.path;
         p.clear();
@@ -543,6 +839,11 @@ impl<'a, M: Mem> P<'a, M> {
         p.byte(b'[');
         p.u(i as u64);
         p.byte(b']');
+        if let Some(j) = self.ent {
+            p.byte(b'[');
+            p.u(j as u64);
+            p.s(b"].value");
+        }
         let path = p.as_slice();
         self.e.add(rk, i as i64, |b| {
             b.s(path);
@@ -553,6 +854,7 @@ impl<'a, M: Mem> P<'a, M> {
     }
 
     fn enum_day(&mut self, rk: u32, name: &'static [u8], table: &'static [&'static [u8]], store: fn(&mut Model, usize, u8)) -> R<()> {
+        self.ekey = Some(if name == b"bleeding" { T_BLEEDING } else { T_PILL });
         self.per_day(rk, name, |p, i| {
             let raw = p.j.raw_value()?;
             let mut idx = None;
@@ -581,6 +883,11 @@ impl<'a, M: Mem> P<'a, M> {
         self.enum_day(rank::PILL, b"pill", &vocab::PILL_LOG, |m, i, v| put(m.pill, i, v))
     }
     fn int_day(&mut self, rk: u32, name: &'static [u8], lo: i64, hi: i64, what: &'static [u8], store: fn(&mut Model, usize, i64)) -> R<()> {
+        self.ekey = Some(match name {
+            b"volume" => T_VOLUME,
+            b"pain" => T_PAIN,
+            _ => T_SLEEP,
+        });
         self.per_day(rk, name, |p, i| {
             let raw = p.j.raw_value()?;
             let v = if p.j.kind()? == Kind::Num { p.j.num()? } else { p.j.skip().map(|_| Num::Other)? };
@@ -666,6 +973,7 @@ impl<'a, M: Mem> P<'a, M> {
         let rk = rank::CODED0 + s as u32;
         let name = at(&vocab::CODED_NAMES, s);
         let levels = vocab::coded_levels(s);
+        self.ekey = Some(T_CODED0 + s);
         self.per_day(rk, name, |p, i| {
             let raw = p.j.raw_value()?;
             if p.j.kind()? != Kind::Str {
@@ -686,6 +994,11 @@ impl<'a, M: Mem> P<'a, M> {
             p.path.byte(b'[');
             p.path.u(i as u64);
             p.path.byte(b']');
+            if let Some(j) = p.ent {
+                p.path.byte(b'[');
+                p.path.u(j as u64);
+                p.path.s(b"].value");
+            }
             if let Some(g) = p.key_to_concept(rk, i as i64, true)? {
                 if i < MAXD {
                     put(p.card.m.coded.get_mut(s).map(|x| &mut **x).unwrap_or(&mut []), i, ESC | g);
@@ -728,6 +1041,15 @@ impl<'a, M: Mem> P<'a, M> {
                     set_off(&mut p.card.m, d, cur);
                 }
             }
+            if p.entries_ahead()? {
+                p.set_entries(rk, pname, which, ci, i)?;
+                if i < MAXD {
+                    let cur = p.card.m.nitems as u32;
+                    set_off(&mut p.card.m, i + 1, cur);
+                }
+                last_day = i + 1;
+                return Ok(());
+            }
             if p.j.kind()? != Kind::Arr {
                 let raw = p.j.raw_value()?;
                 p.j.skip()?;
@@ -756,45 +1078,24 @@ impl<'a, M: Mem> P<'a, M> {
                 let item = if which == 1 { p.med_item(rk, i)? } else { p.concept(rk, i as i64, true)? };
                 if let Some(v) = item {
                     // duplicate check (by concept)
-                    let dup = p.card.m.items.get(day_start..p.card.m.nitems).map(|s| s.iter().any(|&x| x & !MISSED == v & !MISSED)).unwrap_or(false);
+                    let dup = p.day_has(day_start, v & !MISSED, true).is_some();
                     if dup {
                         let path = p.path.as_slice();
                         p.e.add(rk, i as i64, |b| {
                             b.s(path);
                             b.s(b": duplicate concept on one day");
                         });
-                    } else if i < MAXD && j < MAX_SET {
+                    } else if i < MAXD {
                         p.card.m.push_item(v).map_err(|e| {
                             p.e.add(rank::FACTS, -1, |b| b.s(b"the model has more than 20000 facts (limit 20000); the Bundle would exceed the codec output limit"));
                             e
                         })?;
+                        let q = p.card.m.nitems;
+                        put(p.dpos, (v & !MISSED) as usize, q as u32);
                     }
                 }
                 j += 1;
                 more = p.j.arr_next()?;
-            }
-            if j > MAX_SET {
-                let mut pp = Buf::empty();
-                let _ = &mut pp;
-                p.path.clear();
-                match ci {
-                    Some(c) => {
-                        p.path.s(b"custom[");
-                        p.path.u(c as u64);
-                        p.path.s(b"].values");
-                    }
-                    None => p.path.s(pname),
-                }
-                p.path.byte(b'[');
-                p.path.u(i as u64);
-                p.path.byte(b']');
-                let path = p.path.as_slice();
-                p.e.add(rk, i as i64, |b| {
-                    b.s(path);
-                    b.s(b": has ");
-                    b.u(j as u64);
-                    b.s(b" entries (limit 64 per day)");
-                });
             }
             if i < MAXD {
                 let cur = p.card.m.nitems as u32;
@@ -808,6 +1109,120 @@ impl<'a, M: Mem> P<'a, M> {
             set_off(&mut self.card.m, d, cur);
         }
         Ok(())
+    }
+
+    /// One day of a set series in the entries form: each item's first occurrence joins
+    /// the day's set (with its time), a repeat becomes an `Ex` entry.
+    fn set_entries(&mut self, rk: u32, name: &'static [u8], which: usize, ci: Option<usize>, i: usize) -> R<()> {
+        let key = match (which, ci) {
+            (1, _) => T_MEDS,
+            (2, Some(c)) => NTIMED + c,
+            _ => T_SYMPTOMS,
+        };
+        let idm = move |x: u32| if which == 1 { x & !MISSED } else { x };
+        let day_start = self.card.m.nitems;
+        let ex_start = self.card.m.ex.n;
+        let mut j = 0usize;
+        let mut more = self.j.arr_first()?;
+        while more {
+            if self.j.kind()? != Kind::Obj {
+                self.j.skip()?;
+                self.err_ent(rk, name, i, j, b"", b"must be an entry {value, time?}: a day is written either as plain values or as entries, never both");
+            } else {
+                let (mut item, mut tm, mut has) = (None::<u32>, TNONE, false);
+                let mut m2 = self.j.obj_first(&mut self.ek)?;
+                while m2 {
+                    if self.ek.as_slice() == b"value" {
+                        has = true;
+                        self.path.clear();
+                        self.path.s(name);
+                        self.path.byte(b'[');
+                        self.path.u(i as u64);
+                        self.path.s(b"][");
+                        self.path.u(j as u64);
+                        self.path.s(b"].value");
+                        item = if which == 1 { self.med_item(rk, i)? } else { self.concept(rk, i as i64, true)? };
+                    } else if self.ek.as_slice() == b"time" {
+                        tm = self.ent_time(rk, name, i, j)?;
+                    } else {
+                        let kl = self.ek.n.min(64);
+                        let mut sfx = [0u8; 65];
+                        put(&mut sfx, 0, b'.');
+                        for (d, s) in sfx.iter_mut().skip(1).zip(self.ek.as_slice().iter().take(kl)) {
+                            *d = *s;
+                        }
+                        self.err_ent(rank::OTHER, name, i, j, sfx.get(..kl + 1).unwrap_or(b"."), b"unknown field (allowed: value, time)");
+                        self.j.skip()?;
+                    }
+                    m2 = self.j.obj_next(&mut self.ek)?;
+                }
+                if !has {
+                    self.err_ent(rk, name, i, j, b"", b"must be an entry {value, time?}: a day is written either as plain values or as entries, never both");
+                }
+                if let (Some(v), true) = (item, i < MAXD) {
+                    if self.day_has(day_start, idm(v), which == 1).is_some() {
+                        self.push_ex(key, i, v as i64, tm)?;
+                    } else {
+                        self.card.m.push_item(v).map_err(|e| {
+                            self.e.add(rank::FACTS, -1, |b| b.s(b"the model has more than 20000 facts (limit 20000); the Bundle would exceed the codec output limit"));
+                            e
+                        })?;
+                        let q = self.card.m.nitems;
+                        put(self.dpos, idm(v) as usize, q as u32);
+                        self.card.m.set_item_tm(self.mem, q - 1, tm)?;
+                    }
+                }
+            }
+            j += 1;
+            more = self.j.arr_next()?;
+        }
+        // identical entries (the same item and time; a medication whatever its status) are adjacent sorted by (item, time)
+        let mut n = 0usize;
+        for q in day_start..self.card.m.nitems {
+            if n < DAY_CAP {
+                put(self.ents, n, Ent { v: idm(at(self.card.m.items, q)) as i64, t: self.card.m.item_tm_get(q), j: 0 });
+                n += 1;
+            }
+        }
+        for q in ex_start..self.card.m.ex.n {
+            let x = self.card.m.ex.get(q);
+            if n < DAY_CAP {
+                put(self.ents, n, Ent { v: idm(x.val as u32) as i64, t: x.tm, j: 0 });
+                n += 1;
+            }
+        }
+        for q in 0..n {
+            put(self.six, q, q as u32);
+        }
+        {
+            let (six, stmp, ents) = (&mut *self.six, &mut *self.stmp, &*self.ents);
+            let k = |q: u32| {
+                let e = at(ents, q as usize);
+                (e.v, e.t)
+            };
+            merge_sort(six.get_mut(..n).unwrap_or(&mut []), stmp.get_mut(..n).unwrap_or(&mut []), |a, b| k(a) < k(b));
+        }
+        let dup = (1..n).any(|q| {
+            let (x, y) = (at(self.ents, at(self.six, q - 1) as usize), at(self.ents, at(self.six, q) as usize));
+            x.v == y.v && x.t == y.t
+        });
+        if dup {
+            self.err_ent(rk, name, i, usize::MAX, b"", b"two identical entries on one day (the same value, and the same time or both without a time)");
+        }
+        Ok(())
+    }
+
+    /// The pool position of concept `id` among the items read so far for the day that
+    /// began at `day_start` (`dpos` remembers the latest position of each concept).
+    fn day_has(&self, day_start: usize, id: u32, meds: bool) -> Option<usize> {
+        let p = at(self.dpos, id as usize) as usize;
+        if p > day_start && p <= self.card.m.nitems {
+            let x = at(self.card.m.items, p - 1);
+            if (if meds { x & !MISSED } else { x }) == id {
+                return Some(p - 1);
+            }
+        }
+        None
     }
 
     fn med_item(&mut self, rk: u32, day: usize) -> R<Option<u32>> {
@@ -886,8 +1301,6 @@ impl<'a, M: Mem> P<'a, M> {
         }
         self.card.m.bbt_on = true;
         let mut unit: Option<u8> = None;
-        let mut time: Option<Option<i32>> = None; // None: absent/null; Some(None): invalid
-        let mut off: Option<Option<i32>> = None;
         let mut more = self.j.obj_first(&mut self.key)?;
         let mut values_at: Option<usize> = None;
         while more {
@@ -906,23 +1319,6 @@ impl<'a, M: Mem> P<'a, M> {
                 if unit.is_none() {
                     self.e.add(rank::BBT, -1, |b| b.s(b"bbt.unit: is not Cel or [degF] (another temperature series can be a custom quantity series)"));
                 }
-            } else if k == b"time" || k == b"offset" {
-                let is_time = k == b"time";
-                let v = if self.j.kind()? == Kind::Null {
-                    self.j.null()?;
-                    None
-                } else if self.j.kind()? == Kind::Str {
-                    self.j.string(&mut self.sv)?;
-                    Some(if is_time { parse_time(self.sv.as_slice()) } else { parse_offset(self.sv.as_slice()) })
-                } else {
-                    self.j.skip()?;
-                    Some(None)
-                };
-                if is_time {
-                    time = v;
-                } else {
-                    off = v;
-                }
             } else if k == b"values" {
                 values_at = Some(self.j.i);
                 self.j.skip()?;
@@ -940,18 +1336,7 @@ impl<'a, M: Mem> P<'a, M> {
         if unit.is_none() {
             self.e.add(rank::BBT, -1, |b| b.s(b"bbt.unit: is not Cel or [degF] (another temperature series can be a custom quantity series)"));
         }
-        if time.is_some() != off.is_some() {
-            self.e.add(rank::BBT, -1, |b| b.s(b"bbt.time: time and offset must both be present or both absent"));
-        }
-        if let Some(None) = time {
-            self.e.add(rank::BBT, -1, |b| b.s(b"bbt.time: is not HH:MM"));
-        }
-        if let Some(None) = off {
-            self.e.add(rank::BBT, -1, |b| b.s(b"bbt.offset: is not \xC2\xB1HH:MM (hours \xE2\x89\xA4 14, minutes 00/15/30/45, not -00:00)"));
-        }
         self.card.m.bbt_unit = unit.unwrap_or(0);
-        self.card.m.bbt_time = time.flatten().unwrap_or(-1);
-        self.card.m.bbt_off = off.flatten().unwrap_or(-1);
         if let Some(pos) = values_at {
             let save = self.j.i;
             self.j.i = pos;
@@ -960,6 +1345,7 @@ impl<'a, M: Mem> P<'a, M> {
                 Some(_) => (9300, 10760),
                 None => (0, 0),
             };
+            self.ekey = Some(T_BBT);
             self.per_day(rank::BBT, b"bbt.values", |p, i| {
                 let raw = p.j.raw_value()?;
                 let v = if p.j.kind()? == Kind::Num { p.j.num()? } else { p.j.skip().map(|_| Num::Other)? };
@@ -1275,6 +1661,10 @@ impl<'a, M: Mem> P<'a, M> {
                     self.ipath(b"procedures", i, b".date");
                     date = self.pdate(rank::PROCEDURES, b"date")?;
                 }
+                b"time" => {
+                    let t = self.tod_field(rank::PROCEDURES, b"procedures", i)?;
+                    put(self.card.m.pr_tm, i, t);
+                }
                 _ => {
                     self.ipath(b"procedures", i, b".");
                     self.path.s(self.key.as_slice());
@@ -1583,6 +1973,9 @@ impl<'a, M: Mem> P<'a, M> {
                 let (a, _) = b.split_at_mut(n.min(b.len()));
                 a
             };
+            if sh != SH_CODED {
+                self.ekey = Some(NTIMED + ci);
+            }
             match sh {
                 SH_CODED => self.set_series(rank::CUSTOM, name, 2, Some(ci))?,
                 SH_BOOL => self.per_day(rank::CUSTOM, name, |p, d| {
@@ -1604,14 +1997,14 @@ impl<'a, M: Mem> P<'a, M> {
                     let raw = p.j.raw_value()?;
                     let v = if p.j.kind()? == Kind::Num { p.j.num()? } else { p.j.skip().map(|_| Num::Other)? };
                     match v {
-                        Num::Int(x) if x.unsigned_abs() <= 2147483647 => {
+                        Num::Int(x) if x.unsigned_abs() as i64 <= qty_max(p.card.m.custom.get(ci).map(|c| c.scale).unwrap_or(0)) => {
                             if d < MAXD {
                                 if let Some(cs) = p.card.m.custom.get_mut(ci) {
                                     put(cs.v, d, x);
                                 }
                             }
                         }
-                        _ => p.err_day(rank::CUSTOM, name, d, raw, b" is not an integer with |v| \xE2\x89\xA4 2147483647"),
+                        _ => p.err_day(rank::CUSTOM, name, d, raw, b" is not an integer with |v / 10^scale| < 1,000,000,000"),
                     }
                     Ok(())
                 })?,
@@ -1620,6 +2013,31 @@ impl<'a, M: Mem> P<'a, M> {
             self.j.i = save;
         }
         Ok(())
+    }
+
+    /// An optional `TimeOfDay` field of entry `base[i]`: TNONE when null; an error at `base[i].time` when invalid.
+    fn tod_field(&mut self, rk: u32, base: &[u8], i: usize) -> R<u32> {
+        match self.j.kind()? {
+            Kind::Null => {
+                self.j.null()?;
+                Ok(TNONE)
+            }
+            Kind::Str => {
+                self.j.string(&mut self.sv)?;
+                match parse_tod(self.sv.as_slice()) {
+                    Some(t) => Ok(t),
+                    None => {
+                        self.err_at(rk, base, i, b".time", TOD_MSG);
+                        Ok(TNONE)
+                    }
+                }
+            }
+            _ => {
+                self.j.skip()?;
+                self.err_at(rk, base, i, b".time", TOD_MSG);
+                Ok(TNONE)
+            }
+        }
     }
 
     /// A UCUM unit string (printable ASCII, 1..64), stored; None if invalid.
@@ -1782,17 +2200,11 @@ impl<'a, M: Mem> P<'a, M> {
                 (Kind::Null, _) => self.j.null()?,
                 (Kind::True | Kind::False, Some(SH_BOOL)) => v = Some(self.j.boolean()? as i64),
                 (Kind::Num, Some(SH_QTY)) => match self.j.num()? {
-                    Num::Int(x) if x.unsigned_abs() <= 2147483647 => v = Some(x),
+                    Num::Int(x) if x.unsigned_abs() as i64 <= qty_max(self.card.m.custom.get(ci).map(|c| c.k(j).scale).unwrap_or(0)) => v = Some(x),
                     _ => bad = true,
                 },
                 (Kind::Str, Some(SH_CODED)) => {
-                    self.path.clear();
-                    self.path.s(name);
-                    self.path.byte(b'[');
-                    self.path.u(d as u64);
-                    self.path.s(b"][");
-                    self.path.u(j as u64);
-                    self.path.byte(b']');
+                    self.comp_vpath(name, d, j);
                     self.j.string(&mut self.sv)?;
                     v = self.key_to_concept(rank::CUSTOM, d as i64, true)?.map(|g| g as i64);
                 }
@@ -1803,19 +2215,13 @@ impl<'a, M: Mem> P<'a, M> {
                 }
             }
             if bad {
-                self.path.clear();
-                self.path.s(name);
-                self.path.byte(b'[');
-                self.path.u(d as u64);
-                self.path.s(b"][");
-                self.path.u(j as u64);
-                self.path.byte(b']');
+                self.comp_vpath(name, d, j);
                 let path = self.path.as_slice();
                 self.e.add(rank::CUSTOM, d as i64, |b| {
                     b.s(path);
                     b.s(b": ");
                     raw_short(b, raw);
-                    b.s(b" does not fit the component's shape (true, false or null; a concept; or an integer with |v| \xE2\x89\xA4 2147483647)");
+                    b.s(b" does not fit the component's shape (true, false or null; a concept; or an integer with |v / 10^scale| < 1,000,000,000)");
                 });
             }
             if let (Some(v), true) = (v, d < MAXD) {
@@ -1832,6 +2238,25 @@ impl<'a, M: Mem> P<'a, M> {
             self.err_day(rank::CUSTOM, name, d, raw, b" must be an array with one entry per component, or null");
         }
         Ok(())
+    }
+
+    /// The path of component j of day d's reading: `name[d][j]`, or in the entries form `name[d][e].value`.
+    fn comp_vpath(&mut self, name: &[u8], d: usize, j: usize) {
+        self.path.clear();
+        self.path.s(name);
+        self.path.byte(b'[');
+        self.path.u(d as u64);
+        self.path.s(b"][");
+        match self.ent {
+            Some(e) => {
+                self.path.u(e as u64);
+                self.path.s(b"].value");
+            }
+            None => {
+                self.path.u(j as u64);
+                self.path.byte(b']');
+            }
+        }
     }
 
     /// A patient name (family or one given name): label rules, at most 64 characters.
@@ -2206,7 +2631,7 @@ impl<'a, M: Mem> P<'a, M> {
     fn answers(&mut self) -> R<()> {
         self.entries(rank::ANSWERS, b"answers", |p, i| {
             let rk = rank::ANSWERS;
-            let (mut q, mut q_seen, mut day, mut value_at) = (None, false, None, None);
+            let (mut q, mut q_seen, mut day, mut value_at, mut tm) = (None, false, None, None, TNONE);
             let mut more = p.j.obj_first(&mut p.key)?;
             while more {
                 match p.key.as_slice() {
@@ -2224,6 +2649,7 @@ impl<'a, M: Mem> P<'a, M> {
                         value_at = Some(p.j.i);
                         p.j.skip()?;
                     }
+                    b"time" => tm = p.tod_field(rk, b"answers", i)?,
                     _ => {
                         p.unknown_field(b"answers", i);
                         p.j.skip()?;
@@ -2278,6 +2704,7 @@ impl<'a, M: Mem> P<'a, M> {
                 m.ans_day.push(p.mem, day.unwrap_or(0) as u16)?;
                 m.ans_q.push(p.mem, qi as u8)?;
                 m.ans_val.push(p.mem, v)?;
+                m.ans_tm.push(p.mem, tm)?;
             }
             Ok(())
         })
@@ -2366,6 +2793,7 @@ impl<'a, M: Mem> P<'a, M> {
                 (Some(k), Some(u)) => skin_range(k, u),
                 _ => (0, -1),
             };
+            self.ekey = Some(T_SKINTEMP);
             self.per_day(rank::SKINTEMP, b"skinTemp.values", |p, i| {
                 let raw = p.j.raw_value()?;
                 let v = if p.j.kind()? == Kind::Num { p.j.num()? } else { p.j.skip().map(|_| Num::Other)? };
@@ -2513,6 +2941,40 @@ pub fn parse_birth(s: &[u8], p: &mut Patient) -> bool {
         },
         _ => false,
     }
+}
+
+const TOD_MSG: &[u8] = b"is not a time of day HH:MM or HH:MM:SS with a UTC offset \xC2\xB1HH:MM (hours \xE2\x89\xA4 14, minutes 00/15/30/45, not -00:00)";
+
+/// A `TimeOfDay` "HH:MM[:SS]±HH:MM" (offset not -00:00) → packed (model::tpack).
+pub fn parse_tod(s: &[u8]) -> Option<u32> {
+    let (hm, sec, off) = match s.len() {
+        11 => (s.get(..5)?, 0, s.get(5..)?),
+        14 => {
+            if at(s, 5) != b':' {
+                return None;
+            }
+            let (a, b) = (at(s, 6).wrapping_sub(b'0'), at(s, 7).wrapping_sub(b'0'));
+            if a > 5 || b > 9 {
+                return None;
+            }
+            (s.get(..5)?, (a * 10 + b) as u32, s.get(8..)?)
+        }
+        _ => return None,
+    };
+    let m = parse_time(hm)? as u32;
+    let o = parse_offset(off)? as u32;
+    Some(tpack(m * 60 + sec, o))
+}
+/// The text of a packed time: "HH:MM±HH:MM", with ":SS" when the seconds are not 00.
+pub fn push_tod(b: &mut Buf, t: u32) {
+    let s = tsecs(t);
+    push_time(b, (s / 60) as i32);
+    if s % 60 != 0 {
+        b.byte(b':');
+        b.byte(b'0' + (s % 60 / 10) as u8);
+        b.byte(b'0' + (s % 10) as u8);
+    }
+    push_offset(b, toff(t) as i32);
 }
 
 /// TIME_RE ^([01]\d|2[0-3]):[0-5]\d$ → minutes.

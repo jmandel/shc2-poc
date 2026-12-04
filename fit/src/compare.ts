@@ -13,7 +13,7 @@ export const PART_NAMES: Record<string, string> = {
   ovulationTest: "Ovulation tests", progesteroneTest: "Progesterone (PdG) tests", bbt: "Basal temperature", medications: "Medications",
   pill: "Pill log", volume: "Measured volume", pain: "Pain", answers: "Screening answers", conditions: "Reported conditions",
   procedures: TERMS.procedures, intervals: TERMS.intervals, pregnancyTest: "Pregnancy tests",
-  bleeding: "Bleeding", window: "Tracking window", labels: "Display text", history: "Dates before the window", vitals: "Vital signs",
+  bleeding: "Bleeding", window: "Tracking window", labels: "Display text", times: "Times of day", history: "Dates before the window", vitals: "Vital signs",
 };
 
 const num = new Intl.NumberFormat("en-US");

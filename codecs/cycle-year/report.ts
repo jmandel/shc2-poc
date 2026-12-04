@@ -19,7 +19,7 @@
 import {
   BLEEDING, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, CODED_SERIES, INTERVAL_KIND, LEVEL_NAMES, PILL_LOG, PROCEDURE, MAX_DAYS,
   BUILTIN_CONDITIONS, CONDITION_INDEX, COVERAGE_SERIES, QUESTION_NAMES, isCodedQuestion, answerNames,
-  WELL_KNOWN_SYSTEMS, mentionedEscapes, normalize, parseConcept, type CycleYear,
+  WELL_KNOWN_SYSTEMS, dayEntries, perDaySeries, mentionedEscapes, normalize, parseConcept, type CycleYear,
 } from "./model.ts";
 import { stringify, toBundle } from "./to-bundle.ts";
 import { SAMPLES, coarsen, type CoarsenOptions } from "./sample.ts";
@@ -100,8 +100,23 @@ function numberSeriesBits(values: (number | null)[]): number {
  * leaving the built-ins: every escape concept (once), custom-series headers and
  * labels. The other categories are the per-day data.
  */
+/** The model with each day reduced to its first entry (a set: its distinct items), as the per-day estimates expect. */
+function firstEntries(full: CycleYear): CycleYear {
+  const m: CycleYear = structuredClone(full);
+  for (const sr of perDaySeries(m)) {
+    const v = sr.slots.map((x) => {
+      const es = dayEntries(x, sr.set);
+      if (sr.set) return [...new Map(es.map((e) => [JSON.stringify(sr.name === "medications" ? e.value.code : e.value), e.value])).values()];
+      return es.length ? es[0].value : null;
+    });
+    sr.slots.splice(0, sr.slots.length, ...v);
+  }
+  return m;
+}
+
 export function entropyBits(model: CycleYear): Breakdown {
-  const m = normalize(model);
+  const full = normalize(model);
+  const m = firstEntries(full);
   const n = m.days;
   const out: Breakdown = {};
   out.header = log2(36525) + log2(MAX_DAYS) + 1; // window, and the reduced flag
@@ -120,7 +135,7 @@ export function entropyBits(model: CycleYear): Breakdown {
     return used.length ? 1 + used.reduce((a, id) => a + bestKt(days.map((d) => (d.includes(id) ? 1 : 0)), 2), 0) : 1;
   };
   out.symptoms = BUILTIN_SYMPTOMS.length / 8 + setBits(m.symptoms);
-  if (m.bbt) out.bbt = 1 + 1 + (m.bbt.time ? 11 + 7 : 1) + numberSeriesBits(m.bbt.values); else out.bbt = 1;
+  if (m.bbt) out.bbt = 1 + 1 + numberSeriesBits(m.bbt.values); else out.bbt = 1;
   for (const s of CODED_SERIES) {
     const alpha = [...LEVEL_NAMES[s], ...new Set(m[s].filter((v): v is string => v != null && !(LEVEL_NAMES[s] as readonly string[]).includes(v)))];
     out[s] = bestKt(m[s].map((v) => (v == null ? 0 : alpha.indexOf(v) + 1)), alpha.length + 1);
@@ -155,7 +170,30 @@ export function entropyBits(model: CycleYear): Breakdown {
         : k.shape === "coded" ? setBits(col.map((v) => (v == null ? [] : [v as string])))
         : bestKt(col.map((v) => (v == null ? 0 : 1)), 2) + numberSeriesBits(col.filter((v) => v != null) as number[]));
     }, 0)), 0);
-
+  // further entries and times of day: one flag; per series with further entries their count per day
+  // (KT) and about a byte each; per timed series one shared time (minutes and offset) or, per fact,
+  // whether it has a time, the minutes as a numeric series, the seconds when any, and the offset changes
+  out.times = 1;
+  out.entries = 0;
+  const offs: string[] = [];
+  for (const sr of perDaySeries(full)) {
+    const days = sr.slots.map((x) => dayEntries(x, sr.set)).filter((es) => es.length);
+    if (!days.length) continue;
+    const extra = days.map((es) => (sr.set ? es.length - new Set(es.map((e) => JSON.stringify(sr.name === "medications" ? e.value.code : e.value))).size : es.length - 1));
+    if (extra.some((x) => x > 0)) out.entries += 1 + bestKt(extra.map((x) => Math.min(x, 3)), 4) + 8 * extra.reduce((a, b) => a + b, 0);
+    else out.entries += 0.1;
+    const v = days.flat().map((e) => e.time);
+    const ts = v.filter((t): t is string => t != null);
+    if (!ts.length) { out.times += 0.1; continue; }
+    if (new Set(ts).size === 1 && ts.length === v.length) { out.times += 2 + 11 + 7; continue; }
+    const min = ts.map((t) => +t.slice(0, 2) * 60 + +t.slice(3, 5));
+    const secs = ts.some((t) => t.length > 12);
+    out.times += 2 + bestKt(v.map((t) => (t == null ? 0 : 1)), 2) + numberSeriesBits(min) + (secs ? ts.length * log2(60) : 0);
+    offs.push(...ts.map((t) => t.slice(-6)));
+  }
+  const one = [...full.answers.map((a) => a.time ?? null), ...full.procedures.map((p) => p.time ?? null)].filter((t): t is string => t != null);
+  out.times += one.length * (11 + 7);
+  out.times += offs.length ? 7 + bestKt(offs.slice(1).map((o, i) => (o === offs[i] ? 0 : 1)), 2) + 7 * offs.slice(1).filter((o, i) => o !== offs[i]).length : 0;
   return out;
 }
 function gcd(a: number, b: number): number { while (b) [a, b] = [b, a % b]; return Math.abs(a); }
@@ -169,16 +207,15 @@ export async function deflateRaw(bytes: Uint8Array): Promise<number> {
 
 export function factCounts(model: CycleYear) {
   const m = normalize(model);
-  const nn = <T>(a: (T | null)[]) => a.filter((v) => v != null).length;
-  const withFlow = m.bleeding.filter((b) => b != null && b !== "no-bleeding" && b !== "bleeding").length;
+  const e = (name: string) => { const sr = perDaySeries(m).find((x) => x.name === name)!; return sr.slots.flatMap((x) => dayEntries(x, sr.set)); };
+  const bl = e("bleeding");
   return {
-    bleedingDays: nn(m.bleeding), flowFacts: withFlow, pain: nn(m.pain), symptoms: m.symptoms.flat().length,
-    bbt: m.bbt ? nn(m.bbt.values) : 0, mucus: nn(m.mucus), ovulationTest: nn(m.ovulationTest), pdgTest: nn(m.progesteroneTest),
-    pregnancyTest: nn(m.pregnancyTest), sex: nn(m.sex), mood: nn(m.mood), energy: nn(m.energy), sleep: nn(m.sleep),
-    medications: m.medications.flat().length, pill: nn(m.pill), intervals: m.intervals.length, procedures: m.procedures.length,
-    volume: nn(m.volume), skinTemp: m.skinTemp ? nn(m.skinTemp.values) : 0, conditions: m.conditions.length, coverage: m.coverage.length, answers: m.answers.length,
-    custom: m.custom.reduce((a, c) => a + (c.shape === "coded" ? (c.values as string[][]).flat().length
-      : c.shape === "components" ? c.values.reduce((b, r) => b + (r ? r.filter((v) => v != null).length : 0), 0) : (c.values as any[]).filter((v) => v != null).length), 0),
+    bleedingDays: bl.length, flowFacts: bl.filter((x) => x.value !== "no-bleeding" && x.value !== "bleeding").length, pain: e("pain").length, symptoms: e("symptoms").length,
+    bbt: e("bbt").length, mucus: e("mucus").length, ovulationTest: e("ovulationTest").length, pdgTest: e("progesteroneTest").length,
+    pregnancyTest: e("pregnancyTest").length, sex: e("sex").length, mood: e("mood").length, energy: e("energy").length, sleep: e("sleep").length,
+    medications: e("medications").length, pill: e("pill").length, intervals: m.intervals.length, procedures: m.procedures.length,
+    volume: e("volume").length, skinTemp: e("skinTemp").length, conditions: m.conditions.length, coverage: m.coverage.length, answers: m.answers.length,
+    custom: m.custom.reduce((a, c) => a + e(c.code).reduce((b, x) => b + (c.shape === "components" ? (x.value as unknown[]).filter((v) => v != null).length : 1), 0), 0),
   };
 }
 

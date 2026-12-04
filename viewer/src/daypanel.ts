@@ -10,7 +10,7 @@
  */
 import { fmtDate, fmtRange } from "./dates.ts";
 import type { Analysis } from "./derive.ts";
-import type { DayRec, ViewModel } from "./transform.ts";
+import { stampText, type DayRec, type Entry, type Stamp, type ViewModel } from "./transform.ts";
 import { bleedWords } from "./render.ts";
 import { ENERGY_NAMES, FLOW_NAMES, MOOD_NAMES, MUCUS_NAMES, OVTEST_NAMES, SEX_NAMES, TEST_NAMES } from "./vocab.ts";
 
@@ -18,8 +18,21 @@ const esc = (s: unknown) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;",
 const hm = (min: number) => `${Math.floor(min / 60)} h ${String(Math.round(min % 60)).padStart(2, "0")}`;
 const WEEKDAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-interface Row { label: string; value: (d: DayRec, i: number) => string | null }
-
+/**
+ * A row: the day's value of one series, and, through `key`, the day's entries of that series. A day with one
+ * entry shows the value with its time; a day with several shows each entry in time order (untimed first), each
+ * with its time, wrapping inside the row, so the rows themselves never change.
+ */
+interface Row {
+  label: string;
+  value: (d: DayRec, i: number) => string | null;
+  /** the series' entries in DayRec.entries */
+  key?: string;
+  /** one entry in words */
+  fmt?: (e: Entry) => string;
+  /** a set series (symptoms, medications): several untimed items are one value, listed together */
+  set?: boolean;
+}
 /** The cycle a day falls in, and its cycle day (computed), or null before the first period. */
 export function cycleDay(a: Analysis, i: number): { k: number; day: number; short: string } | null {
   for (let k = a.cycles.length - 1; k >= 0; k--) {
@@ -40,31 +53,41 @@ export function rowsFor(vm: ViewModel, a: Analysis): Row[] {
   const has = (k: string) => (a.present[k] ?? 0) > 0;
   const unit = vm.bbtUnit === "[degF]" ? "°F" : "°C";
   const rows: Row[] = [];
-  rows.push({ label: "Bleeding", value: (d) => (d.bleeding === true ? "Yes" : d.bleeding === false ? "No (recorded)" : d.bleedInferred ? "No (inferred: the log is stated to be complete)" : null) });
-  if (has("flow")) rows.push({ label: "Flow", value: (d) => (d.flow != null ? FLOW_NAMES[d.flow]! : null) });
-  if (has("volume")) rows.push({ label: "Measured fluid", value: (d) => (d.volume != null ? `${d.volume} mL` : null) });
-  if (has("pain")) rows.push({ label: "Pain, 0–10", value: (d) => (d.pain != null ? (d.pain === 0 ? "0 (no pain)" : String(d.pain)) : null) });
-  if (has("symptoms")) rows.push({ label: "Symptoms", value: (d) => (d.symptoms.length ? d.symptoms.map((s) => vm.labels.get(s)?.label ?? s).join(", ") : null) });
-  if (has("bbt")) rows.push({ label: "Basal temperature", value: (d) => (d.bbt != null ? `${d.bbt.toFixed(vm.bbtUnit === "[degF]" ? 1 : 2)} ${unit}${d.bbtTime ? ` at ${d.bbtTime}` : ""}` : null) });
+  const temp = (v: number) => `${v.toFixed(vm.bbtUnit === "[degF]" ? 1 : 2)} ${unit}`;
+  const bleedEntry = (e: Entry) => { const v = e.value as { bleeding: boolean | null; flow: number | null }; return v.bleeding === false ? (v.flow === 0 ? "No (recorded), flow none" : "No (recorded)") : v.flow != null && v.flow > 0 ? FLOW_NAMES[v.flow]! : "Yes, amount not given"; };
+  const several = (k: string) => (d: DayRec) => (d.entries[k]?.length ?? 0) > 1;
+  rows.push({ label: "Bleeding", value: (d) => (d.bleeding === true ? "Yes" : d.bleeding === false ? "No (recorded)" : d.bleedInferred ? "No (inferred: the log is stated to be complete)" : null), key: "bleeding", fmt: bleedEntry });
+  if (has("flow")) rows.push({ label: "Flow", value: (d) => (d.flow != null ? `${FLOW_NAMES[d.flow]!}${several("bleeding")(d) && d.bleeding ? " (the day's heaviest)" : ""}` : null) });
+  if (has("volume")) rows.push({ label: "Measured fluid", value: (d) => (d.volume != null ? `${d.volume} mL${several("volume")(d) ? " (the day's total)" : ""}` : null), key: "volume", fmt: (e) => `${e.num} mL` });
+  if (has("pain")) rows.push({ label: "Pain, 0–10", value: (d) => (d.pain != null ? (d.pain === 0 ? "0 (no pain)" : String(d.pain)) : null), key: "pain", fmt: (e) => (e.num === 0 ? "0 (no pain)" : String(e.num)) });
+  if (has("symptoms")) rows.push({ label: "Symptoms", value: (d) => (d.symptoms.length ? d.symptoms.map((s) => vm.labels.get(s)?.label ?? s).join(", ") : null), key: "symptoms", fmt: (e) => e.text, set: true });
+  if (has("bbt")) rows.push({ label: "Basal temperature", value: (d) => (d.bbt != null ? temp(d.bbt) : null), key: "bbt", fmt: (e) => temp(e.num!) });
   if (has("skinTemp") && vm.skinTemp) {
     const su = vm.skinTemp.unit === "[degF]" ? "°F" : "°C";
-    rows.push({ label: vm.skinTemp.kind === "deviation" ? "Skin temperature, from baseline" : "Skin temperature", value: (d) => (d.skinTemp != null ? `${vm.skinTemp!.kind === "deviation" && d.skinTemp > 0 ? "+" : ""}${d.skinTemp.toFixed(2)} ${su}` : null) });
+    const st = (v: number) => `${vm.skinTemp!.kind === "deviation" && v > 0 ? "+" : ""}${v.toFixed(2)} ${su}`;
+    rows.push({ label: vm.skinTemp.kind === "deviation" ? "Skin temperature, from baseline" : "Skin temperature", value: (d) => (d.skinTemp != null ? st(d.skinTemp) : null), key: "skinTemp", fmt: (e) => st(e.num!) });
   }
-  if (has("mucus")) rows.push({ label: "Cervical mucus", value: (d) => (d.mucus ? MUCUS_NAMES[d.mucus] : null) });
-  if (has("ovTest")) rows.push({ label: "Ovulation test", value: (d) => (d.ovTest ? OVTEST_NAMES[d.ovTest] : null) });
-  if (has("pdgTest")) rows.push({ label: "PdG test", value: (d) => (d.pdgTest ? TEST_NAMES[d.pdgTest] : null) });
-  if (has("pregTest")) rows.push({ label: "Pregnancy test", value: (d) => (d.pregTest ? TEST_NAMES[d.pregTest] : null) });
-  if (has("sex")) rows.push({ label: "Sexual activity", value: (d) => (d.sex ? SEX_NAMES[d.sex] : null) });
-  if (has("mood")) rows.push({ label: "Mood", value: (d) => (d.mood != null ? MOOD_NAMES[d.mood]! : null) });
-  if (has("energy")) rows.push({ label: "Energy", value: (d) => (d.energy != null ? ENERGY_NAMES[d.energy]! : null) });
-  if (has("sleep")) rows.push({ label: "Sleep", value: (d) => (d.sleep != null ? hm(d.sleep) : null) });
-  if (has("pill")) rows.push({ label: "Contraceptive pill", value: (d) => (d.pill != null ? (d.pill ? "Taken" : "Missed") : null) });
-  if (has("meds")) rows.push({ label: "Medications", value: (d) => (d.meds.length ? d.meds.map((m) => `${m.label}${m.taken ? "" : " (not taken)"}`).join(", ") : null) });
+  const coded = (k: "mucus" | "ovTest" | "pdgTest" | "pregTest" | "sex" | "mood" | "energy", label: string, names: Record<string, string> | readonly string[]) => {
+    if (has(k)) rows.push({ label, value: (d) => (d[k] != null ? (names as any)[d[k] as any] ?? null : null), key: k, fmt: (e) => (names as any)[e.value as any] ?? String(e.value) });
+  };
+  coded("mucus", "Cervical mucus", MUCUS_NAMES);
+  coded("ovTest", "Ovulation test", OVTEST_NAMES);
+  coded("pdgTest", "PdG test", TEST_NAMES);
+  coded("pregTest", "Pregnancy test", TEST_NAMES);
+  coded("sex", "Sexual activity", SEX_NAMES);
+  coded("mood", "Mood", MOOD_NAMES);
+  coded("energy", "Energy", ENERGY_NAMES);
+  if (has("sleep")) rows.push({ label: "Sleep", value: (d) => (d.sleep != null ? hm(d.sleep) : null), key: "sleep", fmt: (e) => hm(e.num!) });
+  if (has("pill")) rows.push({ label: "Contraceptive pill", value: (d) => (d.pill != null ? (d.pill ? "Taken" : "Missed") : null), key: "pill", fmt: (e) => (e.value ? "Taken" : "Missed") });
+  if (has("meds")) rows.push({ label: "Medications", value: (d) => (d.meds.length ? d.meds.map((m) => `${m.label}${m.taken ? "" : " (not taken)"}`).join(", ") : null), key: "meds", fmt: (e) => e.text, set: true });
   if (vm.intervals.length) rows.push({ label: "Context", value: (d) => { const iv = vm.intervals.filter((x) => x.start <= d.date && d.date <= x.end); return iv.length ? iv.map((x) => x.label).join(", ") : null; } });
-  if (vm.procedures.length) rows.push({ label: "Procedure", value: (d) => { const p = vm.procedures.filter((x) => x.date === d.date); return p.length ? p.map((x) => x.label).join(", ") : null; } });
-  if (vm.answers.length) rows.push({ label: "Answered", value: (d) => { const x = vm.answers.filter((y) => y.date === d.date); return x.length ? x.map((y) => `${y.label}: ${y.text}`).join("; ") : null; } });
+  // several facts on one day: in order of their times, each with its time
+  const byTime = <T extends { time?: Stamp | null }>(xs: T[]) => [...xs].sort((a, b) => (a.time?.minutes ?? 1e9) - (b.time?.minutes ?? 1e9));
+  const tAt = (t: Stamp | null | undefined) => (t ? ` (at ${stampText(t, vm.usualOffset)})` : "");
+  if (vm.procedures.length) rows.push({ label: "Procedure", value: (d) => { const p = byTime(vm.procedures.filter((x) => x.date === d.date)); return p.length ? p.map((x) => `${x.label}${tAt(x.time)}`).join(", ") : null; } });
+  if (vm.answers.length) rows.push({ label: "Answered", value: (d) => { const x = byTime(vm.answers.filter((y) => y.date === d.date)); return x.length ? x.map((y) => `${y.label}: ${y.text}${tAt(y.time)}`).join("; ") : null; } });
   // vital signs: one row per series, a reading as a person reads it (blood pressure systolic/diastolic)
-  for (const s of vm.otherSeries.filter((x) => x.vital)) rows.push({ label: s.label, value: (d) => d.vitals[s.key] ?? null });
+  for (const s of vm.otherSeries.filter((x) => x.vital)) rows.push({ label: s.label, value: (d) => d.vitals[s.key]?.join("; ") ?? null, key: s.key, fmt: (e) => e.text });
   if (vm.otherSeries.some((x) => !x.vital) || vm.otherEntries.some((o) => o.date)) rows.push({ label: "Other", value: (d) => (d.other.length ? d.other.join("; ") : null) });
   // Bleeding and flow first; the rest by the number of days with a value (stable for ties)
   const filled = new Map(rows.map((r) => [r, vm.days.reduce((n, d, i) => n + (r.value(d, i) != null ? 1 : 0), 0)]));
@@ -83,10 +106,27 @@ export function dayBody(vm: ViewModel, a: Analysis, rows: Row[], i: number): str
   const prevCycle = stepTarget(a, i, -1), nextCycle = stepTarget(a, i, 1);
   const cycBtns = a.cycles.length >= 2 ? `<span class="dp-nav"><button type="button" class="small" data-dp="prevcycle" aria-label="Same cycle day, previous cycle"${prevCycle == null ? " disabled" : ""}>◀ Cycle</button><button type="button" class="small" data-dp="nextcycle" aria-label="Same cycle day, next cycle"${nextCycle == null ? " disabled" : ""}>Cycle ▶</button></span>` : "<span></span>";
   const cycText = a.cycles.length ? ` · ${cd ? esc(cd.short) : "outside the cycles found"}` : "";
+  // the day's times as written: when they all carry one offset other than the record's usual one, it is said once here
+  const offs = new Set([...Object.values(d.entries).flat().map((e) => e.time?.offset), ...vm.procedures.filter((p) => p.date === d.date).map((p) => p.time?.offset), ...vm.answers.filter((x) => x.date === d.date).map((x) => x.time?.offset)].filter((o): o is string => !!o));
+  const dayOffset = offs.size === 1 ? [...offs][0]! : null;
+  const view: ViewModel = dayOffset && dayOffset !== vm.usualOffset ? { ...vm, usualOffset: dayOffset } : vm;
+  const offText = view !== vm ? ` · times in UTC${dayOffset!.replace("-", "−")}` : "";
   return `<div class="dp-top"><div class="dp-day"><button type="button" class="small" data-dp="prev" aria-label="Previous day"${i === 0 ? " disabled" : ""}>◀</button><h2 id="dp-title">${esc(fmtDate(d.date))}</h2><button type="button" class="small" data-dp="next" aria-label="Next day"${i === vm.days.length - 1 ? " disabled" : ""}>▶</button></div>
-<p class="dp-info"><span class="dp-wd">${wd}</span>${cycText}</p>
+<p class="dp-info"><span class="dp-wd">${wd}</span>${cycText}${offText}</p>
 <div class="dp-actions">${cycBtns}<button type="button" class="small" data-dp="close">Close</button></div></div>
-<dl class="dp-rows">${rows.map((r) => { const v = r.value(d, i); return `<div><dt>${esc(r.label)}</dt><dd${v == null ? ' class="nr"' : ""}>${v == null ? nr : esc(v)}</dd></div>`; }).join("")}</dl>`;
+<dl class="dp-rows">${rows.map((r) => `<div><dt>${esc(r.label)}</dt>${rowValue(view, r, d, i, nr)}</div>`).join("")}</dl>`;
+}
+
+/** A row's value on a day: one value with its time, or the day's entries in time order, each with its time. */
+function rowValue(vm: ViewModel, r: Row, d: DayRec, i: number, nr: string): string {
+  const v = r.value(d, i);
+  if (v == null) return `<dd class="nr">${nr}</dd>`;
+  const es = r.key ? d.entries[r.key] ?? [] : [];
+  const at = (t: Stamp | null) => (t ? ` <span class="dp-time">at ${esc(stampText(t, vm.usualOffset))}</span>` : "");
+  // several untimed items of a set series are one value; anything else with more than one entry is listed
+  const list = es.length > 1 && r.fmt && (!r.set || es.some((e) => e.time));
+  if (!list) return `<dd>${esc(v)}${es.length === 1 || (r.set && es.length) ? at(es[0]!.time) : ""}</dd>`;
+  return `<dd><span class="sr">${es.length} entries: </span><ul class="dp-entries">${es.map((e) => `<li>${esc(r.fmt!(e))}${at(e.time)}</li>`).join("")}</ul></dd>`;
 }
 
 /** The same cycle day in the previous (-1) or next (+1) cycle, or null when there is none. */

@@ -4,7 +4,7 @@
  *   bun test codecs/cycle-year/lift/plan.test.ts
  */
 import { describe, expect, test } from "bun:test";
-import { errors, normalize, type CycleYear } from "../model.ts";
+import { dayEntries, errors, normalize, perDaySeries, type CycleYear } from "../model.ts";
 import { toBundle } from "../to-bundle.ts";
 import { SAMPLES } from "../sample.ts";
 import { randomModel } from "../codec-fixtures.ts";
@@ -49,7 +49,7 @@ describe("steps", () => {
       const errs = errors(r);
       if (errs.length) throw new Error(`${c.id}: ${errs[0].path}: ${errs[0].message}`);
       const e = encodeModel(mod, JSON.stringify(normalize(r)));
-      if (e.status) throw new Error(`${c.id}: ${e.text}`);
+      if (e.status && e.status !== 3) throw new Error(`${c.id}: ${e.text}`); // 3: LIMIT, a card over 4,096 bytes (a step on a near-limit random model may grow it)
     }
   }, 120_000);
 
@@ -111,6 +111,49 @@ describe("steps", () => {
   });
 });
 
+describe("times of day", () => {
+  test("time steps: class 1, a 5 / 15 / 60 minute ladder then drop, per series, for answers and procedures, and card-wide", () => {
+    const m = sample("timestamped");
+    const ts = candidates(m).filter((c) => c.kind === "times");
+    expect(ts.every((c) => c.lossClass === 1)).toBe(true);
+    expect(ts.some((c) => c.scope === "all" && c.param === "drop")).toBe(true);
+    expect(ts.some((c) => c.scope === "bbt" && c.param === 15)).toBe(true);
+    expect(ts.some((c) => c.scope === "events")).toBe(true);
+    const times = (x: CycleYear) => perDaySeries(x).flatMap((sr) => sr.slots.flatMap((d) => dayEntries(d, sr.set).map((e) => e.time))).filter((t): t is string => t != null);
+    const r15 = applyStep(m, { kind: "times", scope: "all", param: 15 });
+    expect(errors(r15)).toEqual([]);
+    for (const t of times(r15)) expect(+t.slice(3, 5) % 15).toBe(0);
+    const none = applyStep(m, { kind: "times", scope: "all", param: "drop" });
+    expect(errors(none)).toEqual([]);
+    expect(none.answers!.some((a) => a.time)).toBe(false);
+    // the timed bleeding entries that change state during a day keep their times: dropping them would leave two untimed states
+    const left = times(none);
+    for (const t of left) expect(typeof t).toBe("string");
+    const cut = applyStep(m, candidates(m).find((c) => c.kind === "window")!);
+    expect(errors(cut)).toEqual([]);
+  });
+  test("thin to one entry a day: whole readings, never mixed; a set keeps each item once", () => {
+    const bp = sample("bp-twice-daily");
+    const th = candidates(bp).filter((c) => c.kind === "thin");
+    expect(th.every((c) => c.lossClass === 5)).toBe(true);
+    const max = th.find((c) => c.scope === `custom:${BP}` && c.param === "max")!;
+    const r = applyStep(bp, max);
+    expect(errors(r)).toEqual([]);
+    const before: any = bp.custom!.find((c) => c.code === BP), after: any = r.custom!.find((c) => c.code === BP);
+    after.values.forEach((d: any, i: number) => {
+      const es = dayEntries(d, false);
+      expect(es.length).toBeLessThanOrEqual(1);
+      if (es.length) expect(dayEntries(before.values[i], false).some((e) => JSON.stringify(e.value) === JSON.stringify(es[0].value))).toBe(true);
+    });
+  });
+  test("timestamped drops its times first, before any other loss, to reach Version 22-L with the viewer link", async () => {
+    const r = await plan(sample("timestamped"), V22, { frontier: false });
+    expect(r.met).toBe(true);
+    expect(r.plan[0].lossClass).toBeLessThanOrEqual(1);
+    classRule(r);
+  }, 60_000);
+});
+
 describe("plan", () => {
   test("power-tracker fits Version 22-L with the viewer link; the plan replays; the card says it was reduced", async () => {
     const m = sample("power-tracker");
@@ -161,16 +204,16 @@ describe("plan", () => {
 
   test("hints: maxLossClass, forbid, pin, priority, preferWindowOverSeries", async () => {
     const m = sample("power-tracker");
-    const low = await plan(m, { version: 20, level: "L", form: "viewer" }, { maxLossClass: 2, frontier: false });
-    expect(low.plan.every((s) => s.lossClass <= 2)).toBe(true);
+    const low = await plan(m, { version: 20, level: "L", form: "viewer" }, { maxLossClass: 3, frontier: false });
+    expect(low.plan.every((s) => s.lossClass <= 3)).toBe(true);
     expect(low.met).toBe(false);
     expect(low.report[0]).toContain("UNREACHABLE");
     const pinned = await plan(m, V22, { pin: ["sleep", "bbt"], frontier: false });
     expect(pinned.plan.some((s) => s.scope === "sleep" || s.scope === "bbt")).toBe(false);
-    const noOmit = await plan(m, { version: 15, level: "L" }, { forbid: [4], frontier: false });
-    expect(noOmit.plan.some((s) => s.lossClass === 4)).toBe(false);
-    const reorder = await plan(m, { version: 18, level: "L" }, { priority: ["bbt"], frontier: false, maxLossClass: 4, forbid: [2, 3, 1] });
-    expect(reorder.plan.find((s) => s.lossClass === 4)!.scope).toBe("bbt");
+    const noOmit = await plan(m, { version: 15, level: "L" }, { forbid: [5], frontier: false });
+    expect(noOmit.plan.some((s) => s.lossClass === 5)).toBe(false);
+    const reorder = await plan(m, { version: 18, level: "L" }, { priority: ["bbt"], frontier: false, maxLossClass: 5, forbid: [1, 2, 3, 4] });
+    expect(reorder.plan.find((s) => s.lossClass === 5)!.scope).toBe("bbt");
     const win = await plan(m, { version: 18, level: "L" }, { preferWindowOverSeries: true, frontier: false });
     expect(win.plan.some((s) => s.kind === "window")).toBe(true);
     expect(win.plan.some((s) => s.kind === "omit")).toBe(false);
@@ -185,7 +228,7 @@ describe("plan", () => {
     expect(onlyWindow.plan.every((s) => s.kind === "window")).toBe(true);
   }, 60_000);
 
-  test("lift then plan: the guide's shape of Bundle into a small code", async () => {
+  test("lift then plan: a lifted Bundle into a small code", async () => {
     const r = lift(toBundle(sample("copper-iud")));
     const p = await plan(r.model!, { version: 8, level: "L", form: "viewer" });
     expect(p.card).toBeLessThanOrEqual(capacity(8, "L", "viewer"));

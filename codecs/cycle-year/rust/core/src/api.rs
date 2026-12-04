@@ -151,9 +151,9 @@ pub fn encode_model<M: Mem>(mem: &mut M, m: &mut Model, cs: &mut Concepts, p: Pa
 }
 
 fn bundle_size<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts) -> R<(usize, bundle::Cache)> {
-    let cache = bundle::Cache::new(mem, cs)?;
+    let mut cache = bundle::Cache::new(mem, cs)?;
     let mut s = Sink { out: &mut [], n: 0 };
-    let n = bundle::render(m, cs, &cache, &mut s);
+    let n = bundle::render(m, cs, &mut cache, &mut s);
     Ok((n, cache))
 }
 
@@ -211,7 +211,7 @@ fn decode_checked_w<M: Mem, T: Trace>(mem: &mut M, card: &[u8], p: Params, tr: T
         return Ok((m, cs, tr, mode, Some(e), wk));
     }
     let rank = cs.ranks(mem)?;
-    check::sort_sets(&mut m, &cs, rank);
+    check::sort_sets(mem, &mut m, &cs, rank)?;
     check::normalize(mem, &mut m, &mut cs, rank)?;
     // Re-encode the decoded model in the card's mode (FORMAT.md 2.5): the walk derives
     // every coded quantity from the model as the encoder does and codes it with the
@@ -279,7 +279,7 @@ pub fn cost<M: Mem>(mem: &mut M, input: &[u8], is_model: bool, p: Params) -> Out
     };
     let facts = m.count_facts() as u64;
     let used = mem.used() as u64 + size as u64;
-    let est = EST_PER_WORK * wk.work + EST_PER_BUNDLE_BYTE * size as u64 + EST_FIXED;
+    let est = EST_PER_WORK * wk.work + EST_PER_BUNDLE_BYTE * size as u64 + EST_PER_FACT * facts + EST_FIXED;
     let mut b = match Buf::new(mem, 256) {
         Ok(b) => b,
         Err(e) => return fail(mem, e, b""),
@@ -307,6 +307,8 @@ pub fn cost<M: Mem>(mem: &mut M, input: &[u8], is_model: bool, p: Params) -> Out
 /// (opt-level 3 build), so the estimate errs high.
 pub const EST_PER_WORK: u64 = 1_400;
 pub const EST_PER_BUNDLE_BYTE: u64 = 4;
+/// Per fact: ordering and checking each day's entries, and rendering them (FORMAT.md 5.4).
+pub const EST_PER_FACT: u64 = 6000;
 pub const EST_FIXED: u64 = 5_000_000;
 
 pub fn decode<M: Mem>(mem: &mut M, card: &[u8], p: Params) -> Out {
@@ -337,7 +339,7 @@ fn decode_t<M: Mem, T: Trace>(mem: &mut M, card: &[u8], p: Params, tr: T) -> Out
         }
         Err(e) => return fail(mem, e, b""),
     };
-    let (size, cache) = match bundle_size(mem, &m, &cs) {
+    let (size, mut cache) = match bundle_size(mem, &m, &cs) {
         Ok(x) => x,
         Err(e) => return fail(mem, e, b""),
     };
@@ -346,7 +348,7 @@ fn decode_t<M: Mem, T: Trace>(mem: &mut M, card: &[u8], p: Params, tr: T) -> Out
         Err(e) => return fail(mem, e, b""),
     };
     let mut s = Sink { out, n: 0 };
-    let n = bundle::render(&m, &cs, &cache, &mut s);
+    let n = bundle::render(&m, &cs, &mut cache, &mut s);
     let out: &'static mut [u8] = core::mem::take(&mut s.out);
     let out: &'static [u8] = out;
     Out { status: 0, data: out.get(..n).unwrap_or(&[]) }

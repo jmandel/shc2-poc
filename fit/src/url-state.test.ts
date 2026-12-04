@@ -4,7 +4,7 @@ import { decodeState, encodeState, type FitUrlState } from "./url-state.ts";
 const full: FitUrlState = {
   from: "variant:entered-in-error rows", target: { kind: "bytes", bytes: 300, form: "bare" },
   pin: ["bbt", "custom:http://loinc.org|85354-9"], forbid: [2, "grid(sleep, 30)"], order: ["mood", "bbt"], maxLossClass: 4,
-  preferWindowOverSeries: true, allow: ["retracted"], strict: true, steps: [{ kind: "omit", scope: "sleep" }, { kind: "grid", scope: "bbt", param: 10 }], point: 7,
+  preferWindowOverSeries: true, allow: ["retracted"], strict: true, guide: true, steps: [{ kind: "omit", scope: "sleep" }, { kind: "grid", scope: "bbt", param: 10 }], point: 7,
 };
 
 test("every part of the state survives the address", () => {
@@ -31,7 +31,7 @@ test("unknown starting points and malformed values fall back", () => {
   expect(decodeState("")).toBeNull();
   const s = decodeState("from=sample:wearable&qr=99-L&max=9&steps={bad&point=-1")!;
   expect(s.target).toEqual({ kind: "qr", version: 22, level: "L", form: "viewer" });
-  expect(s.maxLossClass).toBe(5);
+  expect(s.maxLossClass).toBe(6); // the highest loss class
   expect(s.steps).toBeNull();
   expect(s.point).toBeNull();
 });

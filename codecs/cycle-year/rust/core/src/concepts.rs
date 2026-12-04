@@ -343,6 +343,23 @@ impl Concepts {
     /// Canonical rank of every concept (0 = first in `compareAnyConcept` order).
     /// One bottom-up merge sort; systems are ranked first so that comparing two
     /// concepts costs at most the shorter code's length (FORMAT.md 5).
+    /// Canonical concept order of two concepts (as `ranks`), without building the ranks;
+    /// the same on both sides of the codec whatever the order the concepts were interned in.
+    pub fn cmp_concepts(&self, a: u32, b: u32) -> core::cmp::Ordering {
+        let (sa, sb) = (self.sys_of(a), self.sys_of(b));
+        if sa == vocab::SCT && sb == vocab::SCT {
+            let (x, y) = (self.code_of(a), self.code_of(b));
+            x.len().cmp(&y.len()).then_with(|| x.cmp(y))
+        } else if sa == vocab::SCT {
+            core::cmp::Ordering::Less
+        } else if sb == vocab::SCT {
+            core::cmp::Ordering::Greater
+        } else if sa != sb {
+            self.cmp_sys(sa, sb)
+        } else {
+            self.code_of(a).cmp(self.code_of(b))
+        }
+    }
     pub fn ranks<M: Mem>(&self, m: &mut M) -> R<&'static [u32]> {
         let ns = vocab::WELL_KNOWN.len() + self.nsys;
         let sord: &'static mut [u32] = alloc(m, ns)?;

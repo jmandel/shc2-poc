@@ -8,12 +8,11 @@ pub const PROPOSED_URI: &[u8] = b"https://joshuamandel.com/shc2-poc/CodeSystem/c
 
 /// Well-known code systems (`WELL_KNOWN_SYSTEMS`), in table order. Index 0 is
 /// SNOMED CT, whose concepts are written as bare ids.
-pub const WELL_KNOWN: [&[u8]; 9] = [
+pub const WELL_KNOWN: [&[u8]; 8] = [
     b"http://snomed.info/sct",
     b"http://loinc.org",
     b"http://www.nlm.nih.gov/research/umls/rxnorm",
     b"http://unitsofmeasure.org",
-    b"https://cycle.fhir.me/CodeSystem/cycle",
     PROPOSED_URI,
     b"http://www.whocc.no/atc",
     b"http://hl7.org/fhir/sid/icd-10-cm",
@@ -22,8 +21,7 @@ pub const WELL_KNOWN: [&[u8]; 9] = [
 pub const SCT: u16 = 0;
 pub const LOINC: u16 = 1;
 pub const UCUM: &[u8] = b"http://unitsofmeasure.org";
-pub const CYCLE: u16 = 4;
-pub const PROPOSED: u16 = 5;
+pub const PROPOSED: u16 = 4;
 pub const OBS_CAT: &[u8] = b"http://terminology.hl7.org/CodeSystem/observation-category";
 
 pub const BLEEDING: [&[u8]; 7] = [b"no-bleeding", b"flow-none", b"bleeding", b"spotting", b"light", b"moderate", b"heavy"];
@@ -75,10 +73,10 @@ pub type Bc = (u16, &'static [u8]);
 /// Observation codes of the built-ins (`OBS`), in this order (the wave-2 codes appended).
 pub const OBS: [Bc; 22] = [
     (PROPOSED, b"tracking-window"),
-    (CYCLE, b"menstrual-bleeding"),
-    (CYCLE, b"menstrual-flow"),
+    (PROPOSED, b"menstrual-bleeding"),
+    (PROPOSED, b"menstrual-flow"),
     (LOINC, b"72514-3"),
-    (CYCLE, b"symptom"),
+    (PROPOSED, b"symptom"),
     (LOINC, b"8310-5"),
     (PROPOSED, b"cervical-mucus"),
     (PROPOSED, b"ovulation-test"),
@@ -200,7 +198,7 @@ pub const CONDITIONS: [Bc; 15] = [
     (SCT, b"76498008"),
 ];
 
-/// Guide-fixed displays (only these Observation codes carry one).
+/// The displays of built-in Observation codes (only these carry one, and only on Observation.code).
 pub fn obs_display(o: usize) -> Option<&'static [u8]> {
     match o {
         O_BLEEDING => Some(b"Menstrual bleeding"),
@@ -213,11 +211,11 @@ pub fn obs_display(o: usize) -> Option<&'static [u8]> {
 }
 
 pub const FLOW_VALUE: [Bc; 5] = [
-    (CYCLE, b"flow-none"),
-    (CYCLE, b"flow-spotting"),
-    (CYCLE, b"flow-light"),
-    (CYCLE, b"flow-moderate"),
-    (CYCLE, b"flow-heavy"),
+    (PROPOSED, b"flow-none"),
+    (PROPOSED, b"flow-spotting"),
+    (PROPOSED, b"flow-light"),
+    (PROPOSED, b"flow-moderate"),
+    (PROPOSED, b"flow-heavy"),
 ];
 /// The flow value of a bleeding state (index into BLEEDING), if it has one.
 pub fn flow_of(b: usize) -> Option<usize> {

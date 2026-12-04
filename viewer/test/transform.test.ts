@@ -5,8 +5,11 @@
  */
 import { describe, expect, test } from "bun:test";
 import { SAMPLES } from "../../codecs/cycle-year/sample.ts";
-import { stringify, toBundle } from "../../codecs/cycle-year/to-bundle.ts";
-import { transformBundle } from "../src/transform.ts";
+import { DEVICE_REF, KEY_ORDER, stringify, SUBJECT, toBundle } from "../../codecs/cycle-year/to-bundle.ts";
+import { addDays as addModelDays, dayEntries, normalize, PER_DAY_SERIES, perDaySeries, validate } from "../../codecs/cycle-year/model.ts";
+import { CODEC_KEYS, DEVICE_REF as DEVICE_REF_C, SUBJECT as SUBJECT_C } from "../src/contract.ts";
+import { stampOf, transformBundle } from "../src/transform.ts";
+import { dayBody, rowsFor } from "../src/daypanel.ts";
 import { analyse } from "../src/derive.ts";
 import { bleedClass, renderRecord } from "../src/render.ts";
 import { CYCLE_YEAR_CS } from "../src/vocab.ts";
@@ -23,18 +26,19 @@ const lengths = (a: ReturnType<typeof analyse>) =>
   a.cycles.map((c) => (c.length == null ? `open${c.daysSoFar}` : `${c.length}${c.startUncertain ? "?" : ""}${c.suspect ? "!" : ""}`));
 
 /* ---------- a small Bundle builder ---------- */
-const SCT = "http://snomed.info/sct", LOINC = "http://loinc.org", CYC = "https://cycle.fhir.me/CodeSystem/cycle", PROP = CYCLE_YEAR_CS;
+const SCT = "http://snomed.info/sct", LOINC = "http://loinc.org", CYC = CYCLE_YEAR_CS, PROP = CYCLE_YEAR_CS;
 const cc = (system: string, code: string, display?: string) => ({ coding: [display ? { system, code, display } : { system, code }] });
 const obs = (code: any, date: string, value: object) => ({ resourceType: "Observation", status: "final", code, effectiveDateTime: date, ...value });
 const bleed = (date: string, v: boolean) => obs(cc(CYC, "menstrual-bleeding"), date, { valueBoolean: v });
 const flow = (date: string, f: string) => obs(cc(CYC, "menstrual-flow"), date, { valueCodeableConcept: cc(CYC, `flow-${f}`) });
 const window = (start: string, end: string) => ({ resourceType: "Observation", status: "final", code: cc(PROP, "tracking-window"), effectivePeriod: { start, end } });
-const bundle = (...resources: any[]) => ({ resourceType: "Bundle", type: "collection", entry: resources.map((resource, i) => ({ fullUrl: `resource:${i}`, resource })) });
+// a Patient first, as the codec writes it (contract.ts refuses anything else)
+const bundle = (...resources: any[]) => ({ resourceType: "Bundle", type: "collection", entry: [{ resourceType: "Patient", id: "0" }, ...resources].map((resource, i) => ({ fullUrl: `resource:${i}`, resource })) });
 
 describe("sample Bundles", () => {
-  test("all fourteen samples are present", () => {
+  test("all sixteen samples are present", () => {
     expect(SAMPLES.map((s) => s.name)).toEqual(["power-tracker", "copper-iud", "pcos", "minimal", "perimenopause", "combined-pill", "near-empty", "own-vocabulary", "wellness-diary",
-      "calendar-only", "smart-cup-hmb", "wearable", "post-ablation", "vitals-follow-up"]);
+      "calendar-only", "smart-cup-hmb", "wearable", "post-ablation", "vitals-follow-up", "timestamped", "bp-twice-daily"]);
   });
 
   // Drift check between this viewer's code table and the cycle-year mapping: built-in-only samples
@@ -63,35 +67,40 @@ describe("sample Bundles", () => {
     for (const s of SAMPLES) {
       const { vm } = view(sample(s.name));
       expect(vm.patient.present).toBe(true);
-      expect(vm.subjectProblems.count).toBe(0);
       const exp = ({ "copper-iud": ["Sam Rivera", "1994-02-09"], "own-vocabulary": ["Jordan Lee Testperson", "1988-11"], "calendar-only": [null, "1995"], "post-ablation": [null, "1984"] } as Record<string, [string | null, string | null]>)[s.name] ?? [null, null];
       expect([vm.patient.name, vm.patient.birthDate]).toEqual(exp);
     }
   });
 
-  test("works without a Patient or subjects, with the same results", () => {
-    const b = sample("copper-iud");
-    const bare = structuredClone(b);
-    bare.entry = bare.entry.filter((e: any) => e.resource.resourceType !== "Patient");
-    for (const e of bare.entry) delete e.resource.subject;
-    const x = view(b), y = view(bare);
-    expect(y.vm.patient.present).toBe(false);
-    expect(y.vm.subjectProblems.count).toBe(0);
-    expect(lengths(y.a)).toEqual(lengths(x.a));
-    expect(y.a.statements.map((s) => s.text)).toEqual(x.a.statements.map((s) => s.text));
+  test("anything the codec cannot write fails loudly instead of being drawn", () => {
+    const base = sample("minimal");
+    const broken: [string, (b: any) => void][] = [
+      ["no Patient", (b) => { b.entry.shift(); }],
+      ["a second Patient", (b) => { b.entry.push({ fullUrl: "resource:x", resource: { resourceType: "Patient", name: [{ family: "Other" }] } }); }],
+      ["another subject", (b) => { b.entry[5].resource.subject = { reference: "Patient/someone-else" }; }],
+      ["a resource type the codec never writes", (b) => { b.entry.push({ fullUrl: "resource:x", resource: { resourceType: "Encounter", status: "finished" } }); }],
+      ["a modifierExtension", (b) => { b.entry[5].resource.modifierExtension = [{ url: "http://example.org/x", valueBoolean: true }]; }],
+      ["an amended Observation", (b) => { b.entry[5].resource.status = "amended"; }],
+      ["a deceased Patient", (b) => { b.entry[0].resource.deceasedBoolean = true; }],
+      ["an inactive Patient", (b) => { b.entry[0].resource.active = false; }],
+      ["a name with a use", (b) => { b.entry[0].resource.name = [{ use: "old", family: "X" }]; }],
+      ["a provisional Condition", (b) => { b.entry.push({ fullUrl: "resource:x", resource: { resourceType: "Condition", verificationStatus: { coding: [{ code: "provisional" }] }, code: { coding: [{ system: SCT, code: "784314006" }] }, subject: { reference: "resource:0" } } }); }],
+      ["an inactive Condition", (b) => { b.entry.push({ fullUrl: "resource:x", resource: { resourceType: "Condition", clinicalStatus: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-clinical", code: "inactive" }] }, code: { coding: [{ system: SCT, code: "784314006" }] }, subject: { reference: "resource:0" } } }); }],
+      ["an active MedicationStatement", (b) => { b.entry.push({ fullUrl: "resource:x", resource: { resourceType: "MedicationStatement", status: "active", medicationCodeableConcept: cc(SCT, "38268001"), subject: { reference: "resource:0" }, effectiveDateTime: "2025-03-01" } }); }],
+      ["a Procedure not done", (b) => { b.entry.push({ fullUrl: "resource:x", resource: { resourceType: "Procedure", status: "not-done", code: cc(SCT, "65200003"), subject: { reference: "resource:0" }, performedDateTime: "2025-03-01" } }); }],
+      ["a Device with a status", (b) => { b.entry.splice(1, 0, { fullUrl: "resource:1", resource: { resourceType: "Device", status: "inactive", deviceName: [{ name: "App", type: "user-friendly-name" }] } }); }],
+      ["a value the codec never writes", (b) => { b.entry[5].resource.valueString = "x"; }],
+    ];
+    for (const [what, edit] of broken) {
+      const b = structuredClone(base);
+      edit(b);
+      expect(() => transformBundle(b), what).toThrow(/Not a Bundle the cycle-year codec writes/);
+    }
   });
 
-  test("facts about someone other than the record's Patient are reported, not silently merged", () => {
-    const b = structuredClone(sample("minimal"));
-    b.entry[5].resource.subject = { reference: "Patient/someone-else" };
-    b.entry[6].resource.subject = { reference: "Patient/someone-else" };
-    const { vm, a } = view(b);
-    expect(vm.subjectProblems).toEqual({ count: 2, refs: ["Patient/someone-else"] });
-    expect(vm.issues.join(" ")).toMatch(/2 entries refer to a subject other than the record's Patient/);
-    expect(renderRecord(vm, a, "t").html).toContain("2 entries refer to someone other than this record&#39;s Patient".replace("&#39;", "'"));
-    const two = structuredClone(sample("minimal"));
-    two.entry.push({ fullUrl: "resource:x", resource: { resourceType: "Patient", name: [{ family: "Other" }] } });
-    expect(view(two).vm.patient.count).toBe(2);
+  test("the contract's copies of the codec's key list and references are the codec's", () => {
+    expect(CODEC_KEYS).toEqual(KEY_ORDER);
+    expect([SUBJECT_C, DEVICE_REF_C]).toEqual([SUBJECT, DEVICE_REF]);
   });
 
   test("samples use the cycle-year CodeSystem URL the viewer reads", () => {
@@ -213,7 +222,6 @@ describe("unknown codes are shown as unknown, not dropped", () => {
     obs(cc(PROP, "cervical-mucus"), "2026-01-04", { valueCodeableConcept: cc(PROP, "mucus-spinnbarkeit") }), // outside the scale
     obs(cc("http://example.com/app", "hydration"), "2026-01-05", { valueQuantity: { value: 2, unit: "L", code: "L" } }), // unknown series
     { resourceType: "MedicationStatement", status: "not-taken", medicationCodeableConcept: cc("http://www.nlm.nih.gov/research/umls/rxnorm", "000000"), effectiveDateTime: "2026-01-06" },
-    { resourceType: "Encounter", status: "finished" }, // a resource type this viewer does not show
     obs(cc("http://loinc.org", "8659-5"), "2026-01-01", { effectivePeriod: { start: "2026-01-01", end: "2026-01-31" }, valueCodeableConcept: cc(LOINC, "LA99999-9") }),
   );
   const { vm, a } = view(b);
@@ -225,9 +233,8 @@ describe("unknown codes are shown as unknown, not dropped", () => {
   test("a display carried by the Bundle is used", () => {
     expect(vm.labels.get(`${SCT}|999999002`)).toEqual({ label: "Jaw pain", known: true });
   });
-  test("value outside a scale, unknown series, unknown medication, unknown resource, unknown method are all kept", () => {
+  test("value outside a scale, unknown series, unknown medication, unknown method are all kept", () => {
     expect(vm.otherEntries.map((e) => e.text)).toContain("Cervical mucus: Unrecognised code cycle-year mucus-spinnbarkeit");
-    expect(vm.otherEntries.some((e) => e.text.startsWith("Encounter"))).toBe(true);
     expect(vm.otherSeries).toHaveLength(1);
     expect(vm.otherSeries[0]).toMatchObject({ label: "Unrecognised code http://example.com/app hydration", labelled: false });
     expect(vm.days[5].meds[0]).toMatchObject({ label: "Unrecognised code RxNorm 000000", known: false, taken: false });
@@ -235,7 +242,7 @@ describe("unknown codes are shown as unknown, not dropped", () => {
   });
   test("they appear on the rendered page", () => {
     const { html } = renderRecord(vm, a, "test");
-    for (const t of ["Unrecognised code SNOMED CT 999999001", "Jaw pain", "mucus-spinnbarkeit", "hydration", "Unrecognised code RxNorm 000000", "Encounter"]) expect(html).toContain(t);
+    for (const t of ["Unrecognised code SNOMED CT 999999001", "Jaw pain", "mucus-spinnbarkeit", "hydration", "Unrecognised code RxNorm 000000"]) expect(html).toContain(t);
   });
 });
 
@@ -293,7 +300,7 @@ describe("post-ablation: absent bleeding is expected", () => {
     function t2() { return texts(a); }
   });
   test("conditions keep the stated status and onset", () => {
-    expect(vm.conditions).toEqual([{ key: `${SCT}|784314006`, label: "Adenomyosis", known: true, status: "resolved", onset: "2021", verification: null }]);
+    expect(vm.conditions).toEqual([{ key: `${SCT}|784314006`, label: "Adenomyosis", known: true, status: "resolved", onset: "2021" }]);
   });
   test("the screening answers agree with the log, and are shown as answered", () => {
     expect(a.answers.map((x) => [x.label, x.text, x.differs])).toEqual([["Number of menstrual periods per year", "0 a year", false], ["A menstrual period within the last year", "No", false]]);
@@ -456,7 +463,7 @@ describe("vital signs and readings with components", () => {
     expect(sys).toBeGreaterThan(dia);
     expect(first.text).toBe(`${sys}/${dia} mmHg`);
     const d = vm.days[vm.index(first.date)];
-    expect(d.vitals[bp.key]).toBe(`${sys}/${dia} mmHg`);
+    expect(d.vitals[bp.key]![0]).toBe(`${sys}/${dia} mmHg`);
     expect(d.other).toEqual([]);
     const html = renderRecord(vm, a, "test").html;
     expect(html).toContain('id="vitals"');
@@ -479,4 +486,83 @@ describe("vital signs and readings with components", () => {
     expect(s.values[0].text).toBe("Left hand 31 kg; Right hand 34 kg");
     expect(vm.days[1].other).toEqual(["Grip strength: Left hand 31 kg; Right hand 34 kg"]);
   });
+});
+
+describe("times of day", () => {
+  test("stampOf keeps the local time and its offset as written; a date alone has no time", () => {
+    expect(stampOf("2026-03-01T07:10:00-05:00")).toEqual({ local: "07:10", offset: "-05:00", minutes: 430 });
+    expect(stampOf("2026-03-01T22:15:42+01:00")).toEqual({ local: "22:15:42", offset: "+01:00", minutes: 1335 });
+    expect(stampOf("2026-03-01T06:00:00Z")?.offset).toBe("+00:00");
+    expect(stampOf("2026-03-01")).toBeNull();
+  });
+  test("timestamped: the day panel shows each fact's time, with the offset only when it is not the record's usual one", () => {
+    const { vm, a } = view(sample("timestamped"));
+    expect(vm.usualOffset).toBe("-04:00"); // summer time covers most of the year
+    const rows = rowsFor(vm, a);
+    const i = vm.days.findIndex((d) => d.entries.bbt?.[0]?.time?.offset === "-04:00");
+    const html = dayBody(vm, a, rows, i);
+    expect(html).toContain(`at ${vm.days[i].entries.bbt![0].time!.local}</span>`);
+    const away = vm.days.findIndex((d) => Object.values(d.entries).some((es) => es.some((e) => e.time?.offset === "+01:00")));
+    expect(away).toBeGreaterThan(-1);
+    // a day whose times all carry another offset says it once, in the day's line; a mixed day says it per time
+    expect(dayBody(vm, a, rows, away)).toMatch(/times in UTC\+01:00|\(UTC\+01:00\)/);
+  });
+  test("timestamped: spotting then flow on one day is one bleeding day at its heaviest, each entry listed in time order", () => {
+    const { vm, a } = view(sample("timestamped"));
+    const i = vm.days.findIndex((d) => (d.entries.bleeding?.length ?? 0) > 1);
+    const d = vm.days[i];
+    const flows = d.entries.bleeding!.map((e) => (e.value as any).flow);
+    expect(d.bleeding).toBe(true);
+    expect(d.flow).toBe(Math.max(...flows));
+    const html = dayBody(vm, a, rowsFor(vm, a), i);
+    expect(html).toContain('class="dp-entries"');
+    expect(html).toContain("(the day&#39;s heaviest)".replace("&#39;", "'"));
+    const times = d.entries.bleeding!.map((e) => e.time!.minutes);
+    expect(times).toEqual([...times].sort((x, y) => x - y));
+  });
+  test("a record without times shows none, and none is invented", () => {
+    const { vm } = view(sample("minimal"));
+    expect(vm.usualOffset).toBeNull();
+    expect(vm.days.every((d) => Object.values(d.entries).every((es) => es.every((e) => e.time == null)))).toBe(true);
+  });
+});
+
+describe("one, two and five entries a day, for every kind of series", () => {
+  /** A model with, on three days in a row, 1, 2 and 5 timed entries of every per-day series it carries (the value it has elsewhere). */
+  const withEntries = (name: string) => {
+    const m: any = normalize(SAMPLES.find((x) => x.name === name)!.model);
+    const base = Math.floor(m.days / 2);
+    for (const s of perDaySeries(m)) {
+      const v = s.slots.map((x) => dayEntries(x, s.set)).find((es) => es.length)?.[0]?.value;
+      if (v === undefined) continue;
+      [1, 2, 5].forEach((k, j) => {
+        const slot = Array.from({ length: k }, (_, n) => ({ value: v, time: `${String(6 + 3 * n).padStart(2, "0")}:${String(5 * n).padStart(2, "0")}-05:00` }));
+        const target = s.name === "bbt" || s.name === "skinTemp" ? m[s.name].values : (PER_DAY_SERIES as readonly string[]).includes(s.name) ? m[s.name] : m.custom.find((c: any) => c.code === s.name).values;
+        while (target.length <= base + j) target.push(s.set ? [] : null);
+        target[base + j] = slot;
+      });
+    }
+    return { m: normalize(m), base };
+  };
+  for (const name of ["power-tracker", "vitals-follow-up", "own-vocabulary", "wellness-diary"]) {
+    test(`${name}: transform, summary, every chart and the day panel handle 1, 2 and 5 entries`, () => {
+      const { m, base } = withEntries(name);
+      expect(validate(m).filter((p) => p.level === "error").map((p) => `${p.path} ${p.message}`)).toEqual([]);
+      const b = JSON.parse(stringify(toBundle(m)));
+      const { vm, a } = view(b);
+      const { html, charts } = renderRecord(vm, a, "test");
+      expect(html).not.toMatch(/NaN|undefined/);
+      for (const c of charts) for (const w of [320, 1200]) expect(c.draw(w, 16), `${c.id} at ${w}`).not.toMatch(/NaN|undefined|="null"/);
+      const rows = rowsFor(vm, a);
+      [1, 2, 5].forEach((k, j) => {
+        const i = vm.index(addModelDays(m.start, base + j));
+        const d = vm.days[i];
+        for (const [key, es] of Object.entries(d.entries)) if (key !== "bleeding") expect(es.length, `${key} on day ${j}`).toBe(k);
+        const panel = dayBody(vm, a, rows, i);
+        expect(panel).not.toMatch(/NaN|undefined/);
+        if (k > 1) expect((panel.match(/class="dp-entries"/g) ?? []).length).toBeGreaterThan(3);
+      });
+      expect(a.statements.map((s) => s.text).join(" ")).not.toMatch(/NaN|undefined/);
+    });
+  }
 });

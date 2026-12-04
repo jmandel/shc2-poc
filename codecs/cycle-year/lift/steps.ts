@@ -19,17 +19,17 @@
  *   5 window        the tracking window shortened from the oldest end
  */
 import {
-  BUILTIN_CONCEPTS, COVERAGE_SERIES, MOOD, R4_VITAL_SIGN_CODES, VITAL_SIGN_PROFILES, WELL_KNOWN_SYSTEMS, addDays, coverageSeriesKey, lastDayOf, normalize, parseConcept,
+  PER_DAY_SERIES, dayEntries, perDaySeries, type DayEntry, BUILTIN_CONCEPTS, COVERAGE_SERIES, MOOD, R4_VITAL_SIGN_CODES, VITAL_SIGN_PROFILES, WELL_KNOWN_SYSTEMS, addDays, coverageSeriesKey, lastDayOf, normalize, parseConcept,
   type ConceptKey, type Coverage, type CycleYear,
 } from "../model.ts";
 import { MOOD_MAP } from "../coarsen.ts";
 
-export type LossClass = 0 | 1 | 2 | 3 | 4 | 5;
+export type LossClass = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 export const LOSS_CLASSES: Record<LossClass, string> = {
-  0: "none: representation only", 1: "presentation", 2: "precision", 3: "scale", 4: "omission", 5: "window",
+  0: "none: representation only", 1: "time of day", 2: "presentation", 3: "precision", 4: "scale", 5: "omission", 6: "window",
 };
 export interface Step {
-  kind: "labels" | "flow-none" | "grid" | "history" | "points" | "parent" | "flow" | "bands" | "negatives" | "omit" | "window";
+  kind: "times" | "thin" | "labels" | "flow-none" | "grid" | "history" | "points" | "parent" | "flow" | "bands" | "negatives" | "omit" | "window";
   /** Which part of the card: a series name, "custom:<code>", "history", "window", or "other" / "redundant" for labels. */
   scope: string;
   /** For a step on one component of a components series (a reading such as blood pressure): the component's code. */
@@ -66,7 +66,7 @@ export const PRIORITY: { part: string; why: string }[] = [
   { part: "procedures", why: "change what bleeding means (ablation, hysterectomy, IUD); a few bytes" },
   { part: "intervals", why: "contraception, pregnancy, lactation change what bleeding means" },
   { part: "pregnancyTest", why: "a positive test changes everything; a few bytes" },
-  { part: "bleeding", why: "the guide's core fact; without it the card is not a period-tracking record" },
+  { part: "bleeding", why: "the core fact; without it the card is not a period-tracking record" },
 ];
 
 /** Code merges with a verified SNOMED CT parent among the card's own concepts (codes-verified.json, tx.fhir.org). */
@@ -101,7 +101,7 @@ export function priorityOrder(h: StepHints = {}): string[] {
 /** The part a step scope belongs to: "custom:<code>" → "vitals" for an R4 vital-sign code, else "custom"; labels and history map to their part. */
 export const partOf = (scope: string) =>
   scope.startsWith("custom:") ? (R4_VITAL_SIGN_CODES.has(scope.slice(7)) ? "vitals" : "custom")
-    : scope === "history" ? "procedures" : scope === "other" || scope === "redundant" ? "source" : scope;
+    : scope === "history" ? "procedures" : scope === "events" ? "answers" : scope === "other" || scope === "redundant" ? "source" : scope;
 /** A scope's weight: its 1-based place in the drop order (a custom series listed by its code takes its own place). */
 export function weight(scope: string, h: StepHints = {}): number {
   const order = priorityOrder(h);
@@ -128,11 +128,13 @@ export function presentParts(m: CycleYear): string[] {
   return out;
 }
 
+/** The values of a series' days, in either spelling (plain or entries). */
+export const vals = (slots: unknown[] | null | undefined, set = false): any[] => (slots ?? []).flatMap((x) => dayEntries(x, set).map((e) => e.value));
 /** Concepts a custom series uses (its code and values). */
-const customConcepts = (c: any): ConceptKey[] => [c.code, ...(c.shape === "coded" ? c.values.flat() : []),
-  ...(c.shape === "components" ? c.components.flatMap((k: any, j: number) => [k.code, ...(k.shape === "coded" ? (c.values as any[]).map((r) => r?.[j]).filter((v: any) => v != null) : [])]) : [])];
+const customConcepts = (c: any): ConceptKey[] => [c.code, ...(c.shape === "coded" ? vals(c.values, true) : []),
+  ...(c.shape === "components" ? c.components.flatMap((k: any, j: number) => [k.code, ...(k.shape === "coded" ? vals(c.values).map((r) => r?.[j]).filter((v: any) => v != null) : [])]) : [])];
 /** One quantity column of a components series, as a quantity series (for the rung ladder). */
-const column = (c: any, j: number) => ({ scale: c.components[j].scale, values: (c.values as any[]).map((r) => (r ? r[j] : null)) });
+const column = (c: any, j: number) => ({ scale: c.components[j].scale, values: vals(c.values).map((r) => (r ? r[j] : null)) });
 const labelsOf = (m: CycleYear, keys: Iterable<ConceptKey>) => [...new Set(keys)].filter((k) => m.labels?.[k] != null);
 
 /** Ladder rungs for a quantity grid, in the series' unit (hundredths for temperatures). */
@@ -151,14 +153,14 @@ function currentGrid(values: (number | null)[], rungs: number[]): number {
 }
 /** Custom quantity rungs: 5 and 10 times powers of ten above the current resolution, keeping two significant digits of the typical value. */
 function customRungs(c: any): number[] {
-  const vals = (c.values as (number | null)[]).filter((v): v is number => v != null).map((v) => Math.abs(v) / 10 ** c.scale);
-  if (!vals.length) return [];
-  const typical = [...vals].sort((a, b) => a - b)[vals.length >> 1];
+  const xs = vals(c.values).filter((v): v is number => v != null).map((v) => Math.abs(v) / 10 ** c.scale);
+  if (!xs.length) return [];
+  const typical = [...xs].sort((a, b) => a - b)[xs.length >> 1];
   const res = 10 ** -c.scale;
   const out: number[] = [];
   for (let k = -6; k <= 9; k++) for (const f of [5, 10]) {
     const g = f * 10 ** k;
-    if (g > res * 1.0001 && g <= typical / 10 + 1e-12 && !vals.every((v) => Math.abs(v / g - Math.round(v / g)) < 1e-9)) out.push(Number(g.toPrecision(6)));
+    if (g > res * 1.0001 && g <= typical / 10 + 1e-12 && !xs.every((v) => Math.abs(v / g - Math.round(v / g)) < 1e-9)) out.push(Number(g.toPrecision(6)));
   }
   return [...new Set(out)].sort((a, b) => a - b);
 }
@@ -172,63 +174,84 @@ export function candidates(m: CycleYear, h: StepHints = {}): RankedStep[] {
   const out: RankedStep[] = [];
   const add = (s: Step, lossClass: LossClass, severity: number, lost: string) => {
     const id = stepId(s);
-    const pinned = (h.pin ?? []).some((p) => p === s.scope || (p === partOf(s.scope) && !(s.kind === "labels" && (s.scope === "other" || s.scope === "redundant"))) || (s.kind === "window" && p === "window") || (s.kind === "labels" && p === "labels"));
+    const pinned = (h.pin ?? []).some((p) => p === s.scope || (p === partOf(s.scope) && !(s.kind === "labels" && (s.scope === "other" || s.scope === "redundant"))) || (s.kind === "window" && p === "window") || (s.kind === "labels" && p === "labels") || (s.kind === "times" && (p === "times" || (s.scope === "all" && p !== "window" && p !== "labels"))));
     const forbidden = (h.forbid ?? []).some((f) => (typeof f === "number" ? f === lossClass : id === f || id.startsWith(f) || s.kind === f));
-    if (pinned || forbidden || lossClass > (h.maxLossClass ?? 5)) return;
-    const loss = lossClass === 4 ? weight(s.scope, h) - (s.kind === "negatives" ? 0.5 : s.component ? 0.25 : 0) : lossClass === 5 ? severity : severity * weight(s.scope, h);
+    if (pinned || forbidden || lossClass > (h.maxLossClass ?? 6)) return;
+    const loss = lossClass === 5 ? weight(s.scope, h) - (s.kind === "thin" ? 0.75 : s.kind === "negatives" ? 0.5 : s.component ? 0.25 : 0) : lossClass === 6 ? severity
+      : s.kind === "times" && s.scope === "all" ? severity * timedScopes(m).reduce((a, x) => a + weight(x, h), 0) : severity * weight(s.scope, h);
     out.push({ ...s, id, lossClass, loss, lost });
   };
+  // 1 time of day: round to a coarser grid, then drop; per series, for answers and procedures ("events"), or card-wide ("all")
+  const scopes = timedScopes(m);
+  for (const sc of [...scopes, ...(scopes.length > 1 ? ["all"] : [])]) {
+    const ts = timesOf(m, sc);
+    if (!ts.length) continue;
+    const name = sc === "all" ? "every time of day on the card" : sc === "events" ? "the times of answers and procedures" : `the times of ${sc.startsWith("custom:") ? `custom series ${sc.slice(7)}` : sc}`;
+    TIME_GRID.forEach((g) => { if (ts.some((t) => !onGrid(t, g))) add({ kind: "times", scope: sc, param: g }, 1, Math.log2(g), `${name} to the nearest ${g} minutes (seconds dropped)`); });
+    add({ kind: "times", scope: sc, param: "drop" }, 1, Math.log2(1440), `${name}: the facts keep their day`);
+  }
   // 0 none: labels that only repeat their own code
   const redundant = Object.entries(m.labels ?? {}).filter(([k, l]) => redundantLabel(k, l));
   if (redundant.length) add({ kind: "labels", scope: "redundant" }, 0, 1, `${redundant.length} display text(s) that only repeat their code`);
   // 1 presentation: labels
   for (const c of m.custom ?? []) {
     const ls = labelsOf(m, customConcepts(c));
-    if (ls.length) add({ kind: "labels", scope: `custom:${c.code}` }, 1, 1, `${ls.length} display text(s) of custom series ${c.code}; the codes stay`);
+    if (ls.length) add({ kind: "labels", scope: `custom:${c.code}` }, 2, 1, `${ls.length} display text(s) of custom series ${c.code}; the codes stay`);
   }
   const inCustom = new Set((m.custom ?? []).flatMap(customConcepts));
   const other = Object.keys(m.labels ?? {}).filter((k) => !inCustom.has(k));
-  if (other.length) add({ kind: "labels", scope: "other" }, 1, 1, `${other.length} display text(s) of app codes outside custom series (symptoms, values, ...); the codes stay`);
-  if ((m.bleeding ?? []).includes("flow-none")) add({ kind: "flow-none", scope: "bleeding" }, 1, 1, `that an explicit "no bleeding" was entered on the flow scale's "none" option (it stays an explicit "no bleeding")`);
+  if (other.length) add({ kind: "labels", scope: "other" }, 2, 1, `${other.length} display text(s) of app codes outside custom series (symptoms, values, ...); the codes stay`);
+  if (vals(m.bleeding).includes("flow-none")) add({ kind: "flow-none", scope: "bleeding" }, 2, 1, `that an explicit "no bleeding" was entered on the flow scale's "none" option (it stays an explicit "no bleeding")`);
   // 2 precision
   for (const s of ["bbt", "skinTemp", "sleep", "volume"] as const) {
-    const values: (number | null)[] = s === "bbt" ? m.bbt?.values ?? [] : s === "skinTemp" ? m.skinTemp?.values ?? [] : (m[s] as any) ?? [];
+    const values: (number | null)[] = vals(s === "bbt" ? m.bbt?.values : s === "skinTemp" ? m.skinTemp?.values : (m[s] as any));
     if (!some(values)) continue;
     const cur = currentGrid(values, LADDERS[s]);
-    LADDERS[s].filter((g) => g > cur).forEach((g, i) => add({ kind: "grid", scope: s, param: g }, 2, i + 1, `${UNIT_TEXT[s](g, m)} (was ${s === "bbt" || s === "skinTemp" ? cur / 100 : cur})`));
+    LADDERS[s].filter((g) => g > cur).forEach((g, i) => add({ kind: "grid", scope: s, param: g }, 3, i + 1, `${UNIT_TEXT[s](g, m)} (was ${s === "bbt" || s === "skinTemp" ? cur / 100 : cur})`));
   }
   for (const c of m.custom ?? []) if (c.shape === "quantity") {
-    customRungs(c).forEach((g, i) => add({ kind: "grid", scope: `custom:${c.code}`, param: g }, 2, i + 1, `custom series ${c.code} to steps of ${g} ${c.unit} (was ${10 ** -c.scale})`));
+    customRungs(c).forEach((g, i) => add({ kind: "grid", scope: `custom:${c.code}`, param: g }, 3, i + 1, `custom series ${c.code} to steps of ${g} ${c.unit} (was ${10 ** -c.scale})`));
   } else if (c.shape === "components") c.components.forEach((k, j) => {
-    if (k.shape === "quantity") customRungs(column(c, j)).forEach((g, i) => add({ kind: "grid", scope: `custom:${c.code}`, component: k.code, param: g }, 2, i + 1,
+    if (k.shape === "quantity") customRungs(column(c, j)).forEach((g, i) => add({ kind: "grid", scope: `custom:${c.code}`, component: k.code, param: g }, 3, i + 1,
       `component ${k.code} of ${c.code} to steps of ${g} ${k.unit} (was ${10 ** -k.scale})`));
   });
   const history = [...(m.procedures ?? []).filter((p) => p.date < m.start).map((p) => p.date), ...(m.conditions ?? []).map((c) => c.onset ?? ""), m.patient?.birthDate ?? ""].filter(Boolean);
-  if (history.some((d) => d.length === 10)) add({ kind: "history", scope: "history", param: "month" }, 2, 1, "day of month of procedures before the window, condition onsets and the birth date");
-  if (history.some((d) => d.length >= 7)) add({ kind: "history", scope: "history", param: "year" }, 2, 2, "month and day of procedures before the window, condition onsets and the birth date");
+  if (history.some((d) => d.length === 10)) add({ kind: "history", scope: "history", param: "month" }, 3, 1, "day of month of procedures before the window, condition onsets and the birth date");
+  if (history.some((d) => d.length >= 7)) add({ kind: "history", scope: "history", param: "year" }, 3, 2, "month and day of procedures before the window, condition onsets and the birth date");
   // 3 scale
-  const moodLevels = new Set((m.mood ?? []).filter((v) => v && (MOOD as readonly string[]).includes(v)));
-  if ([...moodLevels].some((v) => !["very-unpleasant", "unpleasant", "neutral", "pleasant", "very-pleasant"].includes(v!))) add({ kind: "points", scope: "mood", param: 5 }, 3, 1, "mood on a 5-point scale (slightly (un)pleasant merged into (un)pleasant)");
-  if ([...moodLevels].some((v) => !["unpleasant", "neutral", "pleasant"].includes(v!))) add({ kind: "points", scope: "mood", param: 3 }, 3, 2, "mood on a 3-point scale (unpleasant, neutral, pleasant)");
-  if ((m.energy ?? []).some((v) => v === "exhausted" || v === "energized")) add({ kind: "points", scope: "energy", param: 2 }, 3, 1, "energy on a 2-point scale (exhausted → low, energized → high)");
+  const moodLevels = new Set(vals(m.mood).filter((v) => v && (MOOD as readonly string[]).includes(v)));
+  if ([...moodLevels].some((v) => !["very-unpleasant", "unpleasant", "neutral", "pleasant", "very-pleasant"].includes(v!))) add({ kind: "points", scope: "mood", param: 5 }, 4, 1, "mood on a 5-point scale (slightly (un)pleasant merged into (un)pleasant)");
+  if ([...moodLevels].some((v) => !["unpleasant", "neutral", "pleasant"].includes(v!))) add({ kind: "points", scope: "mood", param: 3 }, 4, 2, "mood on a 3-point scale (unpleasant, neutral, pleasant)");
+  if (vals(m.energy).some((v) => v === "exhausted" || v === "energized")) add({ kind: "points", scope: "energy", param: 2 }, 4, 1, "energy on a 2-point scale (exhausted → low, energized → high)");
   for (const p of PARENTS) {
-    const hit = p.scope === "sex" ? (m.sex ?? []).some((v) => v && p.from.includes(v)) : (m.symptoms ?? []).some((d) => (d ?? []).some((k) => p.from.includes(k)));
-    if (hit) add({ kind: "parent", scope: p.scope, param: p.to }, 3, 1, p.lost);
+    const hit = p.scope === "sex" ? vals(m.sex).some((v) => v && p.from.includes(v)) : vals(m.symptoms, true).some((k) => p.from.includes(k));
+    if (hit) add({ kind: "parent", scope: p.scope, param: p.to }, 4, 1, p.lost);
   }
-  if ((m.pain ?? []).some((v) => v != null && ![0, 2, 5, 8].includes(v))) add({ kind: "bands", scope: "pain" }, 3, 1, "pain as none / mild / moderate / severe (0, 1–3 → 2, 4–6 → 5, 7–10 → 8)");
-  if ((m.bleeding ?? []).some((v) => v === "spotting" || v === "light" || v === "moderate" || v === "heavy")) add({ kind: "flow", scope: "bleeding" }, 3, 1, "flow categories (spotting / light / moderate / heavy become bleeding, amount not recorded)");
+  if (vals(m.pain).some((v) => v != null && ![0, 2, 5, 8].includes(v))) add({ kind: "bands", scope: "pain" }, 4, 1, "pain as none / mild / moderate / severe (0, 1–3 → 2, 4–6 → 5, 7–10 → 8)");
+  if (vals(m.bleeding).some((v) => v === "spotting" || v === "light" || v === "moderate" || v === "heavy")) add({ kind: "flow", scope: "bleeding" }, 4, 1, "flow categories (spotting / light / moderate / heavy become bleeding, amount not recorded)");
   // 4 omission: explicit negatives, then whole parts
-  if ((m.bleeding ?? []).some((v) => v === "no-bleeding" || v === "flow-none")) add({ kind: "negatives", scope: "bleeding" }, 4, 1, "explicit no-bleeding days (they become not recorded)");
-  if ((m.pain ?? []).some((v) => v === 0)) add({ kind: "negatives", scope: "pain" }, 4, 1, "explicit pain 0 days");
-  if ((m.sex ?? []).some((v) => v === "none")) add({ kind: "negatives", scope: "sex" }, 4, 1, "explicit no-intercourse days");
-  for (const c of m.custom ?? []) if (c.shape === "boolean" && (c.values as any[]).includes(false) && (c.values as any[]).includes(true)) add({ kind: "negatives", scope: `custom:${c.code}` }, 4, 1, `explicit "no" days of custom series ${c.code}`);
+  if (vals(m.bleeding).some((v) => v === "no-bleeding" || v === "flow-none")) add({ kind: "negatives", scope: "bleeding" }, 5, 1, "explicit no-bleeding days (they become not recorded)");
+  if (vals(m.pain).some((v) => v === 0)) add({ kind: "negatives", scope: "pain" }, 5, 1, "explicit pain 0 days");
+  if (vals(m.sex).some((v) => v === "none")) add({ kind: "negatives", scope: "sex" }, 5, 1, "explicit no-intercourse days");
+  for (const c of m.custom ?? []) if (c.shape === "boolean" && vals(c.values).includes(false) && vals(c.values).includes(true)) add({ kind: "negatives", scope: `custom:${c.code}` }, 5, 1, `explicit "no" days of custom series ${c.code}`);
+  // several entries a day thinned to one (a set series: each item once)
+  for (const sr of perDaySeries(m)) {
+    if (!sr.slots.some((x) => dayEntries(x, sr.set).length > 1)) continue;
+    const scope = (PER_DAY_SERIES as readonly string[]).includes(sr.name) ? sr.name : `custom:${sr.name}`;
+    const what = scope.startsWith("custom:") ? `custom series ${sr.name}` : sr.name;
+    if (sr.set) { if (sr.slots.some((x) => { const es = dayEntries(x, true); return new Set(es.map((e) => entryKey(e.value, sr.name === "medications"))).size < es.length; }))
+      add({ kind: "thin", scope, param: "first" }, 5, 1, `repeats of an item of ${what} on one day (each item kept once, at its first time)`); continue; }
+    add({ kind: "thin", scope, param: "first" }, 5, 1, `all but the first entry of ${what} on each day`);
+    add({ kind: "thin", scope, param: "last" }, 5, 1, `all but the last entry of ${what} on each day`);
+    if (numeric(m, sr.name)) add({ kind: "thin", scope, param: "max" }, 5, 1, `all but the highest entry of ${what} on each day${isReading(m, sr.name) ? " (a whole reading, by the sum of its numbers)" : ""}`);
+  }
   // one component of a reading, only where no R4 profile fixes the components: a blood pressure without its diastolic no longer conforms and misleads
   for (const c of m.custom ?? []) if (c.shape === "components" && c.components.length > 1 && !VITAL_SIGN_PROFILES[c.code]?.components)
-    for (const k of c.components) add({ kind: "omit", scope: `custom:${c.code}`, component: k.code }, 4, 1, `component ${k.code} of every ${c.code} reading`);
-  for (const part of presentParts(m)) add({ kind: "omit", scope: part }, 4, 1, `the whole ${part.startsWith("custom:") ? `custom series ${part.slice(7)}` : part === "source" ? "source application" : `${part} series`}`);
+    for (const k of c.components) add({ kind: "omit", scope: `custom:${c.code}`, component: k.code }, 5, 1, `component ${k.code} of every ${c.code} reading`);
+  for (const part of presentParts(m)) add({ kind: "omit", scope: part }, 5, 1, `the whole ${part.startsWith("custom:") ? `custom series ${part.slice(7)}` : part === "source" ? "source application" : `${part} series`}`);
   // 5 window: start at the next bleeding onset (whole cycles), else 30 days later
   const cut = windowCut(m);
-  if (cut) add({ kind: "window", scope: "window", param: cut }, 5, cut / 30, `the oldest ${cut} days (window starts ${addDays(m.start, cut)})`);
+  if (cut) add({ kind: "window", scope: "window", param: cut }, 6, cut / 30, `the oldest ${cut} days (window starts ${addDays(m.start, cut)})`);
   return out;
 }
 
@@ -236,11 +259,12 @@ export function candidates(m: CycleYear, h: StepHints = {}): RankedStep[] {
 export function windowCut(m: CycleYear): number | null {
   if (m.days <= 30) return null;
   const pos = (v: any) => v === "bleeding" || v === "spotting" || v === "light" || v === "moderate" || v === "heavy";
-  const b = m.bleeding ?? [];
+  void pos;
+  const b = (m.bleeding ?? []).map((x) => dayEntries(x, false).some((e) => pos(e.value)));
   for (let d = 14; d <= m.days - 30; d++) {
-    if (!pos(b[d])) continue;
+    if (!b[d]) continue;
     let gap = true;
-    for (let k = 1; k <= 7 && d - k >= 0; k++) if (pos(b[d - k])) { gap = false; break; }
+    for (let k = 1; k <= 7 && d - k >= 0; k++) if (b[d - k]) { gap = false; break; }
     if (gap) return d;
   }
   return Math.min(30, m.days - 30) || null;
@@ -258,6 +282,33 @@ export function applyStep(model: CycleYear, s: Step): CycleYear {
   const m: CycleYear = structuredClone(normalize(model));
   const removed: string[] = []; // parts removed or thinned (for coverage)
   switch (s.kind) {
+    case "times": {
+      const f = (e: DayEntry): DayEntry => ({ value: e.value, time: e.time == null ? null : s.param === "drop" ? null : roundTime(e.time, Number(s.param)) });
+      for (const sr of seriesIn(m, s.scope)) sr.set(mapSeries(sr.get(), sr.isSet, f, sr.kind));
+      if (s.scope === "all" || s.scope === "events") {
+        const g = (t: string | null | undefined) => (t == null ? null : s.param === "drop" ? null : roundTime(t, Number(s.param)));
+        // two answers or procedures that would become identical (the same question or procedure, the same time) merge
+        const seenA = new Set<string>(), seenP = new Set<string>();
+        m.answers = m.answers!.map((a) => { const t = g(a.time); const { time: _, ...rest } = a; return t ? { ...rest, time: t } : rest; })
+          .filter((a) => { const k = `${a.question}@${a.day}@${a.time ?? ""}`; if (seenA.has(k)) return false; seenA.add(k); return true; });
+        m.procedures = m.procedures!.map((p) => { const t = g(p.time); const { time: _, ...rest } = p as any; return t ? { ...rest, time: t } : rest; })
+          .filter((p: any) => { const k = `${"kind" in p ? p.kind : p.code}@${p.date}@${p.time ?? ""}`; if (seenP.has(k)) return false; seenP.add(k); return true; });
+      }
+      break;
+    }
+    case "thin": {
+      const sr = seriesIn(m, s.scope)[0];
+      const score = (v: any) => (Array.isArray(v) ? v.reduce((a: number, x: any) => a + (typeof x === "number" ? x : 0), 0) : Number(v));
+      sr.set(sr.get()!.map((slot) => {
+        const es = dayEntries(slot, sr.isSet);
+        if (es.length <= 1) return slot;
+        if (sr.isSet) { const seen = new Set<string>(); return toSlot(es.filter((e) => { const k = entryKey(e.value, sr.kind === "med"); if (seen.has(k)) return false; seen.add(k); return true; }), true); }
+        const keep = s.param === "first" ? es[0] : s.param === "last" ? es[es.length - 1] : es.reduce((a, e) => (score(e.value) > score(a.value) ? e : a));
+        return toSlot([keep], false);
+      }));
+      removed.push(`thin:${s.scope}`);
+      break;
+    }
     case "labels": {
       const keys = s.scope === "redundant" ? Object.entries(m.labels ?? {}).filter(([k, l]) => redundantLabel(k, l)).map(([k]) => k)
         : s.scope === "other" ? Object.keys(m.labels ?? {}).filter((k) => !new Set((m.custom ?? []).flatMap(customConcepts)).has(k))
@@ -265,24 +316,24 @@ export function applyStep(model: CycleYear, s: Step): CycleYear {
       for (const k of keys) delete m.labels![k];
       break;
     }
-    case "flow-none": m.bleeding = m.bleeding!.map((v) => (v === "flow-none" ? "no-bleeding" : v)); break;
+    case "flow-none": m.bleeding = mapSeries(m.bleeding, false, (e) => ({ ...e, value: e.value === "flow-none" ? "no-bleeding" : e.value }), "bleeding"); break;
     case "grid": {
       const g = Number(s.param);
-      if (s.scope === "bbt") m.bbt!.values = m.bbt!.values!.map((v) => (v == null ? null : Math.min(m.bbt!.unit === "Cel" ? 4200 : 10760, round(v, g))));
-      else if (s.scope === "skinTemp") m.skinTemp!.values = m.skinTemp!.values!.map((v) => (v == null ? null : round(v, g)));
-      else if (s.scope === "sleep") m.sleep = m.sleep!.map((v) => (v == null ? null : Math.min(1440, round(v, g))));
-      else if (s.scope === "volume") m.volume = m.volume!.map((v) => (v == null ? null : Math.min(500, round(v, g))));
+      const mv = (f: (v: number) => number) => (e: DayEntry): DayEntry => ({ ...e, value: f(e.value) });
+      if (s.scope === "bbt") m.bbt!.values = mapSeries(m.bbt!.values, false, mv((v) => Math.min(m.bbt!.unit === "Cel" ? 4200 : 10760, round(v, g))))!;
+      else if (s.scope === "skinTemp") m.skinTemp!.values = mapSeries(m.skinTemp!.values, false, mv((v) => round(v, g)))!;
+      else if (s.scope === "sleep") m.sleep = mapSeries(m.sleep, false, mv((v) => Math.min(1440, round(v, g))));
+      else if (s.scope === "volume") m.volume = mapSeries(m.volume, false, mv((v) => Math.min(500, round(v, g))));
       else if (s.component) {
         const c: any = (m.custom ?? []).find((x) => `custom:${x.code}` === s.scope);
         const j = c.components.findIndex((k: any) => k.code === s.component);
         const unitG = Math.round(g * 10 ** c.components[j].scale);
-        c.values = c.values.map((r: any[] | null) => (r == null || r[j] == null ? r : r.map((v, i) => (i === j ? Math.round(round(v as number, unitG)) : v))));
+        c.values = mapSeries(c.values, false, (e) => ({ ...e, value: e.value[j] == null ? e.value : e.value.map((v: any, i: number) => (i === j ? Math.round(round(v as number, unitG)) : v)) }), "reading");
       } else {
         const c: any = (m.custom ?? []).find((x) => `custom:${x.code}` === s.scope);
         const unitG = g * 10 ** c.scale; // grid in the series' integer units
-        if (unitG >= 1) c.values = c.values.map((v: number | null) => (v == null ? null : round(v, Math.round(unitG))));
-        else { const f = Math.round(1 / unitG); c.values = c.values.map((v: number | null) => (v == null ? null : round(v * f, 1) / f)); }
-        c.values = c.values.map((v: number | null) => (v == null ? null : Math.round(v)));
+        const f = unitG >= 1 ? (v: number) => round(v, Math.round(unitG)) : (v: number) => { const k = Math.round(1 / unitG); return round(v * k, 1) / k; };
+        c.values = mapSeries(c.values, false, mv((v) => Math.round(f(v))));
       }
       break;
     }
@@ -298,22 +349,23 @@ export function applyStep(model: CycleYear, s: Step): CycleYear {
       break;
     }
     case "points":
-      if (s.scope === "mood") m.mood = m.mood!.map((v) => { const i = v == null ? -1 : (MOOD as readonly string[]).indexOf(v); return i < 0 ? v : MOOD[MOOD_MAP[s.param as 5 | 3][i] - 1]; });
-      else m.energy = m.energy!.map((v) => (v != null && v in ENERGY2 ? ENERGY2[v] : v));
+      if (s.scope === "mood") m.mood = mapSeries(m.mood, false, (e) => { const i = (MOOD as readonly string[]).indexOf(e.value); return { ...e, value: i < 0 ? e.value : MOOD[MOOD_MAP[s.param as 5 | 3][i] - 1] }; });
+      else m.energy = mapSeries(m.energy, false, (e) => ({ ...e, value: e.value in ENERGY2 ? ENERGY2[e.value] : e.value }));
       break;
     case "parent": {
       const p = PARENTS.find((x) => x.scope === s.scope && x.to === s.param)!;
-      if (s.scope === "sex") m.sex = m.sex!.map((v) => (v && p.from.includes(v) ? p.to : v));
-      else m.symptoms = m.symptoms!.map((d) => [...new Set((d ?? []).map((k) => (p.from.includes(k) ? p.to : k)))]);
+      const f = (e: DayEntry): DayEntry => ({ ...e, value: p.from.includes(e.value) ? p.to : e.value });
+      if (s.scope === "sex") m.sex = mapSeries(m.sex, false, f); else m.symptoms = mapSeries(m.symptoms, true, f);
       break;
     }
-    case "bands": m.pain = m.pain!.map((v) => (v == null ? null : PAIN_BAND(v))); break;
-    case "flow": m.bleeding = m.bleeding!.map((v) => (v === "spotting" || v === "light" || v === "moderate" || v === "heavy" ? "bleeding" : v)); break;
+    case "bands": m.pain = mapSeries(m.pain, false, (e) => ({ ...e, value: PAIN_BAND(e.value) })); break;
+    case "flow": m.bleeding = mapSeries(m.bleeding, false, (e) => ({ ...e, value: ["spotting", "light", "moderate", "heavy"].includes(e.value) ? "bleeding" : e.value }), "bleeding"); break;
     case "negatives": {
-      if (s.scope === "bleeding") m.bleeding = m.bleeding!.map((v) => (v === "no-bleeding" || v === "flow-none" ? null : v));
-      else if (s.scope === "pain") m.pain = m.pain!.map((v) => (v === 0 ? null : v));
-      else if (s.scope === "sex") m.sex = m.sex!.map((v) => (v === "none" ? null : v));
-      else { const c: any = m.custom!.find((x) => `custom:${x.code}` === s.scope); c.values = c.values.map((v: any) => (v === false ? null : v)); }
+      const drop = (neg: (v: any) => boolean) => (e: DayEntry) => (neg(e.value) ? null : e);
+      if (s.scope === "bleeding") m.bleeding = mapSeries(m.bleeding, false, drop((v) => v === "no-bleeding" || v === "flow-none"), "bleeding");
+      else if (s.scope === "pain") m.pain = mapSeries(m.pain, false, drop((v) => v === 0));
+      else if (s.scope === "sex") m.sex = mapSeries(m.sex, false, drop((v) => v === "none"));
+      else { const c: any = m.custom!.find((x) => `custom:${x.code}` === s.scope); c.values = mapSeries(c.values, false, drop((v) => v === false)); }
       // explicit negatives are not what a "complete" statement promises ("every day on which this happened, I logged it"), so coverage stays
       break;
     }
@@ -326,8 +378,7 @@ export function applyStep(model: CycleYear, s: Step): CycleYear {
         const c: any = m.custom!.find((x) => `custom:${x.code}` === p);
         const j = c.components.findIndex((k: any) => k.code === s.component);
         c.components = c.components.filter((_: any, i: number) => i !== j);
-        c.values = c.values.map((r: any[] | null) => (r == null ? null : r.filter((_, i) => i !== j)));
-        c.values = c.values.map((r: any[] | null) => (r && r.some((v) => v != null) ? r : null));
+        c.values = mapSeries(c.values, false, (e) => { const r = (e.value as any[]).filter((_, i) => i !== j); return r.some((v) => v != null) ? { ...e, value: r } : null; }, "reading");
       }
       else if (p.startsWith("custom:")) m.custom = m.custom!.filter((c) => `custom:${c.code}` !== p);
       else if (["answers", "conditions", "procedures", "intervals"].includes(p)) (m as any)[p] = [];
@@ -348,10 +399,11 @@ export function applyStep(model: CycleYear, s: Step): CycleYear {
       // procedures inside the dropped days keep their full date and become history before the window
       m.coverage = m.coverage!.filter((c) => c.end >= k).map((c) => ({ ...c, start: Math.max(0, c.start - k), end: c.end - k }));
       m.start = start; m.days = days;
+      m.procedures = m.procedures!.map((p) => { if (p.date >= start || (p as any).time == null) return p; const { time: _, ...rest } = p as any; return rest; });
       break;
     }
   }
-  if (removed.length) m.coverage = narrowCoverage(m, removed);
+  if (removed.length) m.coverage = narrowCoverage(m, removed.filter((r) => !r.startsWith("thin:")));
   return normalize(m);
 }
 
@@ -385,6 +437,99 @@ export function narrowCoverage(m: CycleYear, removed: string[]): Coverage[] {
     if (d <= a.end) cov.push({ series, start: d, end: a.end, status: "complete" });
   }
   return cov;
+}
+
+/* ---- entries and times of day ---- */
+
+const bleeds = (v: string) => v !== "no-bleeding" && v !== "flow-none";
+/** The identity of an entry's value: a medication is the same entry whatever its status. */
+const entryKey = (v: any, med: boolean) => (med ? v?.code : JSON.stringify(v));
+/** One day in the model's spelling: the plain form when it can say it, else entries (normalize sorts them). */
+function toSlot(es: DayEntry[], set: boolean): any {
+  if (!es.length) return set ? [] : null;
+  if (es.every((e) => e.time == null) && (set || es.length === 1)) return set ? es.map((e) => e.value) : es[0].value;
+  return es.map((e) => (e.time == null ? { value: e.value } : { value: e.value, time: e.time }));
+}
+/** A day of bleeding entries the model accepts: one state per time, one untimed state, and no untimed state against a timed one. */
+function bleedingOk(es: DayEntry[]): boolean {
+  const at = new Set<string>(); let untimed: string | undefined;
+  for (const e of es) { if (e.time == null) { if (untimed !== undefined) return false; untimed = e.value; } else { if (at.has(e.time)) return false; at.add(e.time); } }
+  return untimed === undefined || es.every((e) => e.time == null || bleeds(e.value) === bleeds(untimed!));
+}
+/** A day of readings (a components series) the model accepts: a reading is identified by its time, so one per time and one untimed. */
+function readingsOk(es: DayEntry[]): boolean {
+  const at = new Set<string>();
+  for (const e of es) { const k = e.time ?? ""; if (at.has(k)) return false; at.add(k); }
+  return true;
+}
+type SeriesKind = "plain" | "bleeding" | "med" | "reading";
+/**
+ * Map every entry of a series. Entries that become identical merge (for medications: the same product at the same time);
+ * a bleeding or readings day that would then break the model's rules (two states or two readings at one time) is kept as it was.
+ */
+export function mapSeries(slots: any[] | null | undefined, set: boolean, f: (e: DayEntry) => DayEntry | null, kind: SeriesKind = "plain"): any[] | null | undefined {
+  if (!slots) return slots;
+  return slots.map((slot) => {
+    if (slot == null) return slot;
+    const out: DayEntry[] = [], seen = new Set<string>();
+    for (const e of dayEntries(slot, set)) {
+      const x = f(e);
+      if (!x || x.value == null) continue;
+      const k = `${entryKey(x.value, kind === "med")}@${x.time ?? ""}`;
+      if (seen.has(k)) continue;
+      seen.add(k); out.push(x);
+    }
+    if (kind === "bleeding" && !bleedingOk(out)) return slot;
+    if (kind === "reading" && !readingsOk(out)) return slot;
+    return toSlot(out, set);
+  });
+}
+/** The per-day series a step scope names ("all": every one), with access to its days. */
+function seriesIn(m: CycleYear, scope: string): { isSet: boolean; kind: SeriesKind; get: () => any[] | null | undefined; set: (v: any) => void }[] {
+  const out: ReturnType<typeof seriesIn> = [];
+  for (const sr of perDaySeries(m)) {
+    const sc = (PER_DAY_SERIES as readonly string[]).includes(sr.name) ? sr.name : `custom:${sr.name}`;
+    if (scope !== "all" && scope !== sc) continue;
+    const kind: SeriesKind = sr.name === "bleeding" ? "bleeding" : sr.name === "medications" ? "med" : isReading(m, sr.name) ? "reading" : "plain";
+    if (sr.name === "bbt" || sr.name === "skinTemp") { const o: any = (m as any)[sr.name]; if (o) out.push({ isSet: false, kind, get: () => o.values, set: (v) => { o.values = v; } }); }
+    else if ((PER_DAY_SERIES as readonly string[]).includes(sr.name)) out.push({ isSet: sr.set, kind, get: () => (m as any)[sr.name], set: (v) => { (m as any)[sr.name] = v; } });
+    else { const c: any = m.custom!.find((x) => x.code === sr.name); out.push({ isSet: sr.set, kind, get: () => c.values, set: (v) => { c.values = v; } }); }
+  }
+  return out;
+}
+/** Whether a series holds numbers (or readings with numbers), for "keep the highest". */
+function numeric(m: CycleYear, name: string): boolean {
+  if (["pain", "sleep", "volume", "bbt", "skinTemp"].includes(name)) return true;
+  const c: any = (m.custom ?? []).find((x) => x.code === name);
+  return !!c && (c.shape === "quantity" || (c.shape === "components" && c.components.some((k: any) => k.shape === "quantity")));
+}
+const isReading = (m: CycleYear, name: string) => (m.custom ?? []).some((c) => c.code === name && c.shape === "components");
+
+/**
+ * The rungs of the time-of-day ladder, in minutes; "drop" follows them. A rung's loss is the information it removes
+ * from each time: log2 of its grid in minutes (5 min: 2.3 bits, 15: 3.9, 60: 5.9), dropping log2 1440 = 10.5 bits.
+ */
+export const TIME_GRID = [5, 15, 60] as const;
+/** Scopes with times on this card: built-in series names, custom:<code>, and "events" (answers and in-window procedures). */
+export function timedScopes(m: CycleYear): string[] {
+  const out: string[] = [];
+  for (const sr of perDaySeries(m)) if (sr.slots.some((x) => dayEntries(x, sr.set).some((e) => e.time != null))) out.push((PER_DAY_SERIES as readonly string[]).includes(sr.name) ? sr.name : `custom:${sr.name}`);
+  if ((m.answers ?? []).some((a) => a.time) || (m.procedures ?? []).some((p) => (p as any).time)) out.push("events");
+  return out;
+}
+function timesOf(m: CycleYear, scope: string): string[] {
+  if (scope === "all") return timedScopes(m).flatMap((sc) => timesOf(m, sc));
+  if (scope === "events") return [...(m.answers ?? []).map((a) => a.time), ...(m.procedures ?? []).map((p) => (p as any).time)].filter((t): t is string => !!t);
+  return seriesIn(m, scope).flatMap((sr) => (sr.get() ?? []).flatMap((x) => dayEntries(x, sr.isSet).map((e) => e.time))).filter((t): t is string => t != null);
+}
+const minutesOf = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3, 5) + (t.length === 14 ? +t.slice(6, 8) / 60 : 0);
+const onGrid = (t: string, g: number) => t.length === 11 && minutesOf(t) % g === 0;
+/** A time rounded to the nearest g minutes (seconds dropped), never past 23:59 (it then rounds down); the offset is kept. */
+export function roundTime(t: string, g: number): string {
+  let x = Math.round(minutesOf(t) / g) * g;
+  if (x >= 1440) x = Math.floor(minutesOf(t) / g) * g;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(Math.floor(x / 60))}:${pad(x % 60)}${t.slice(-6)}`;
 }
 
 /** Labels that equal their own code, ignoring case, hyphens and underscores: representation only (class 0 if ever offered). */

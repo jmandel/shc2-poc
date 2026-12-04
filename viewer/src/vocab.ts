@@ -2,10 +2,9 @@
  * vocab.ts — the codes this viewer recognises and the labels it shows.
  *
  * The viewer is a receiver of Bundles: it keeps its own table of the codes of
- * the cycle.fhir.me guide and of the cycle-year mapping (codecs/cycle-year/MAPPING.md)
- * and reads exactly that mapping. The one value it takes from the codec is the
- * cycle-year CodeSystem URL, imported from codecs/cycle-year/vocab.ts (a module
- * with no imports of its own), so the URL is spelled out in one place in the
+ * the cycle-year mapping (codecs/cycle-year/MAPPING.md) and reads exactly that
+ * mapping. The code system URLs come from codecs/cycle-year/vocab.ts (a module
+ * with no imports of its own), so each is spelled out in one place in the
  * repository. test/transform.test.ts checks that every sample Bundle is read with
  * nothing left over, so drift between the table and the mapping fails a test.
  *
@@ -13,29 +12,16 @@
  * Bundle carries, or as "Unrecognised code <system> <code>".
  */
 
-import { CYCLE_YEAR_CS, R4_VITAL_SIGN_CODES } from "../../codecs/cycle-year/vocab.ts";
-export { CYCLE_YEAR_CS };
-
-export const SYS = {
-  sct: "http://snomed.info/sct",
-  loinc: "http://loinc.org",
-  rxnorm: "http://www.nlm.nih.gov/research/umls/rxnorm",
-  ucum: "http://unitsofmeasure.org",
-  cycle: "https://cycle.fhir.me/CodeSystem/cycle",
-  proposed: CYCLE_YEAR_CS,
-  atc: "http://www.whocc.no/atc",
-  icd10cm: "http://hl7.org/fhir/sid/icd-10-cm",
-  ndc: "http://hl7.org/fhir/sid/ndc",
-} as const;
+import { CYCLE_YEAR_CS, R4_VITAL_SIGN_CODES, SYS } from "../../codecs/cycle-year/vocab.ts";
+export { CYCLE_YEAR_CS, SYS };
 
 export const key = (system: string | undefined, code: string | undefined) => `${system ?? ""}|${code ?? ""}`;
 const sct = (c: string) => key(SYS.sct, c);
 const loinc = (c: string) => key(SYS.loinc, c);
-const cyc = (c: string) => key(SYS.cycle, c);
 const prop = (c: string) => key(SYS.proposed, c);
 
 const SYSTEM_NAMES: Record<string, string> = {
-  [SYS.sct]: "SNOMED CT", [SYS.loinc]: "LOINC", [SYS.rxnorm]: "RxNorm", [SYS.ucum]: "UCUM", [SYS.cycle]: "cycle.fhir.me",
+  [SYS.sct]: "SNOMED CT", [SYS.loinc]: "LOINC", [SYS.rxnorm]: "RxNorm", [SYS.ucum]: "UCUM",
   [SYS.proposed]: "cycle-year", [SYS.atc]: "ATC", [SYS.icd10cm]: "ICD-10-CM", [SYS.ndc]: "NDC",
 };
 export const systemName = (s: string | undefined) => (s ? SYSTEM_NAMES[s] ?? s : "no system");
@@ -44,9 +30,9 @@ export const systemName = (s: string | undefined) => (s ? SYSTEM_NAMES[s] ?? s :
 
 export const OBS = {
   window: prop("tracking-window"),
-  bleeding: cyc("menstrual-bleeding"),
-  flow: cyc("menstrual-flow"),
-  symptom: cyc("symptom"),
+  bleeding: prop("menstrual-bleeding"),
+  flow: prop("menstrual-flow"),
+  symptom: prop("symptom"),
   pain: loinc("72514-3"),
   bbt: loinc("8310-5"),
   mucus: prop("cervical-mucus"),
@@ -69,7 +55,7 @@ export const OBS = {
 
 /* ---------- value tables ---------- */
 
-export const FLOW_LEVEL = new Map<string, number>([[cyc("flow-none"), 0], [cyc("flow-spotting"), 1], [cyc("flow-light"), 2], [cyc("flow-moderate"), 3], [cyc("flow-heavy"), 4]]);
+export const FLOW_LEVEL = new Map<string, number>([[prop("flow-none"), 0], [prop("flow-spotting"), 1], [prop("flow-light"), 2], [prop("flow-moderate"), 3], [prop("flow-heavy"), 4]]);
 export const FLOW_NAMES = ["No flow", "Spotting", "Light", "Moderate", "Heavy"];
 
 export const MUCUS_ORDER = ["dry", "sticky", "creamy", "watery", "egg-white"] as const;
@@ -99,7 +85,7 @@ export const ENERGY_NAMES = ["", "Exhausted", "Low", "High", "Energized"];
 /* ---------- symptom and medication labels ---------- */
 
 const LABELS = new Map<string, string>([
-  // the guide's CommonTrackerSymptomsVS, then the cycle-year built-in extensions
+  // the cycle-year built-in symptoms
   [sct("431416001"), "Menstrual cramp"], [sct("161891005"), "Backache"], [sct("25064002"), "Headache"], [sct("37796009"), "Migraine"],
   [sct("271681002"), "Stomach ache"], [sct("422587007"), "Nausea"], [sct("55222007"), "Breast tenderness"], [sct("43548008"), "Ovulation pain"],
   [sct("84229001"), "Fatigue"], [sct("116289008"), "Abdominal bloating"], [sct("366979004"), "Depressed mood"], [sct("55929007"), "Feeling irritable"],

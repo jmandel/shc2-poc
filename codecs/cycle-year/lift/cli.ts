@@ -7,7 +7,7 @@
  *   --viewer                      the QR carries the viewer link (default: bare shc2:/)
  *   --strict                      refuse if the lift would change or leave out anything
  *   --allow all | g1,g2           blocking reason groups that may be left out (lift.ts ALLOW_GROUPS)
- *   --same-day latest | exclude   several values for one series on one day
+ *   --guide-codes                 read the Period Tracking guide's eight codes as the project's own (reported)
  *   --pin a,b  --forbid x,3  --priority a,b,custom:<code>  --max-class N  --prefer-window  --exhaustive
  *   --steps '<json array of {kind, scope, param}>'   execute this plan as given
  *   --out <file>                  write the reduced model JSON
@@ -24,7 +24,7 @@ const args = Bun.argv.slice(2);
 const flag = (name: string) => args.includes(name);
 const opt = (name: string) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
 const list = (name: string) => opt(name)?.split(",").map((s) => s.trim()).filter(Boolean);
-const file = args.find((a, i) => !a.startsWith("--") && !(i > 0 && args[i - 1].startsWith("--") && !["--viewer", "--strict", "--prefer-window", "--exhaustive", "--no-frontier"].includes(args[i - 1])));
+const file = args.find((a, i) => !a.startsWith("--") && !(i > 0 && args[i - 1].startsWith("--") && !["--viewer", "--strict", "--prefer-window", "--exhaustive", "--no-frontier", "--guide-codes"].includes(args[i - 1])));
 if (!file) {
   console.error("usage: bun codecs/cycle-year/lift/cli.ts <bundle.json | model.json> [--target v22-L] [--viewer] [--strict] [--allow all|groups] [--out model.json]");
   process.exit(2);
@@ -37,7 +37,7 @@ if (input?.resourceType) {
   const r = lift(input, {
     strict: flag("--strict"),
     allow: allowArg === "all" ? "all" : (allowArg?.split(",") as AllowGroup[] | undefined),
-    sameDay: opt("--same-day") as "latest" | "exclude" | undefined,
+    guideCodes: flag("--guide-codes"),
   });
   console.log("## Lift\n");
   console.log(formatReport(r));

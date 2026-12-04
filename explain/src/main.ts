@@ -6,7 +6,7 @@
  *
  *   #p=<persona>&day=<n>
  */
-import { addDays, type CycleYear } from "../../codecs/cycle-year/model.ts";
+import { addDays, dayEntries, perDaySeries, type CycleYear } from "../../codecs/cycle-year/model.ts";
 import { CHECK_BYTES, pack, parse } from "../../src/card.ts";
 import { bytesToDigits, SCHEME, VIEWER } from "../../src/transport.ts";
 import { readingText, type ReadingPart } from "../../viewer/src/transform.ts";
@@ -148,16 +148,16 @@ const SERIES_LABELS: [keyof CycleYear, string][] = [
 function secInput(): string {
   const m = cur.model;
   const counts: string[] = [];
-  for (const [k, label] of SERIES_LABELS) {
-    const n = (m[k] as unknown[]).filter((v) => v != null).length;
-    if (n) counts.push(`${label}: ${num.format(n)} days`);
+  // every per-day series, read with dayEntries: entries and days (a day can hold several entries, with times of day)
+  const LABEL = new Map<string, string>([...SERIES_LABELS.map(([k, l]) => [k as string, l] as [string, string]), ["symptoms", "Symptoms"], ["bbt", "Basal temperature"], ["skinTemp", "Skin temperature"], ["medications", "Medications"]]);
+  for (const s of perDaySeries(m)) {
+    if (!LABEL.has(s.name)) continue;
+    const es = s.slots.map((x) => dayEntries(x, s.set));
+    const days = es.filter((x) => x.length).length;
+    if (!days) continue;
+    const n = es.reduce((a, x) => a + x.length, 0), timed = es.reduce((a, x) => a + x.filter((e) => e.time != null).length, 0);
+    counts.push(`${LABEL.get(s.name)}: ${n > days ? `${num.format(n)} entries on ${num.format(days)} days` : `${num.format(days)} days`}${timed ? `, ${timed === n ? "all" : num.format(timed)} with a time of day` : ""}`);
   }
-  const symDays = m.symptoms.filter((s) => s.length).length;
-  if (symDays) counts.push(`Symptoms: ${num.format(m.symptoms.flat().length)} on ${num.format(symDays)} days`);
-  if (m.bbt) counts.push(`Basal temperature: ${num.format(m.bbt.values.filter((v) => v != null).length)} readings`);
-  if (m.skinTemp) counts.push(`Skin temperature (${m.skinTemp.kind}): ${num.format(m.skinTemp.values.filter((v) => v != null).length)} nights`);
-  const medDays = m.medications.filter((s) => s.length).length;
-  if (medDays) counts.push(`Medications: ${num.format(m.medications.flat().length)} on ${num.format(medDays)} days`);
   if (m.intervals.length) counts.push(`${TERMS.intervals}: ${m.intervals.length} intervals`);
   if (m.procedures.length) counts.push(`${TERMS.procedures}: ${m.procedures.length}`);
   if (m.custom.length) counts.push(`Custom series: ${m.custom.length}`);
@@ -267,21 +267,25 @@ function dayFacts(d: number): [string, string][] {
   const m = cur.model;
   const out: [string, string][] = [];
   const name = (k: string) => cur.gloss.get(k) ?? cur.gloss.get(k.slice(k.indexOf("|") + 1)) ?? k;
+  // a day of a series: its entries, each with its time of day as the card holds it (local time and offset)
+  const entries = (slot: unknown, set: boolean, f: (v: any) => string) => dayEntries(slot, set).map((e) => `${f(e.value)}${e.time ? ` at ${e.time}` : ""}`).join("; ");
+  const temp = (t: { unit: string }) => (v: number) => `${(v / 100).toFixed(2)} ${t.unit === "Cel" ? "°C" : "°F"}`;
   for (const [k, label] of SERIES_LABELS) {
-    const v = (m[k] as unknown[])[d];
-    if (v != null) out.push([label, k === "sleep" ? `${v} min` : String(v)]);
+    const v = entries((m[k] as unknown[])[d], false, (x) => (k === "sleep" ? `${x} min` : String(x)));
+    if (v) out.push([label, v]);
   }
-  if (m.symptoms[d]?.length) out.push(["Symptoms", m.symptoms[d]!.map(name).join(", ")]);
-  if (m.bbt?.values[d] != null) out.push(["Basal temperature", `${(m.bbt.values[d]! / 100).toFixed(2)} ${m.bbt.unit === "Cel" ? "°C" : "°F"}`]);
-  if (m.skinTemp?.values[d] != null) out.push([m.skinTemp.kind === "deviation" ? "Skin temperature, from baseline" : "Skin temperature", `${(m.skinTemp.values[d]! / 100).toFixed(2)} ${m.skinTemp.unit === "Cel" ? "°C" : "°F"}`]);
+  const sym = entries(m.symptoms[d], true, name);
+  if (sym) out.push(["Symptoms", sym]);
+  if (m.bbt) { const v = entries(m.bbt.values[d], false, temp(m.bbt)); if (v) out.push(["Basal temperature", v]); }
+  if (m.skinTemp) { const v = entries(m.skinTemp.values[d], false, temp(m.skinTemp)); if (v) out.push([m.skinTemp.kind === "deviation" ? "Skin temperature, from baseline" : "Skin temperature", v]); }
   for (const x of m.answers) if (x.day === d) out.push([`Answer: ${x.question}`, String(x.value)]);
   for (const c of m.coverage) if (d >= c.start && d <= c.end) out.push(["Logging-completeness statement", `${c.series} ${c.status}, days ${c.start}–${c.end}`]);
-  if (m.medications[d]?.length) out.push(["Medications", m.medications[d]!.map((e) => `${name(e.code)} (${e.status})`).join(", ")]);
+  const meds = entries(m.medications[d], true, (e) => `${name(e.code)} (${e.status})`);
+  if (meds) out.push(["Medications", meds]);
   for (const iv of m.intervals) if (d >= iv.start && d <= iv.end) out.push([TERMS.intervals, `${"kind" in iv ? iv.kind : `${name(iv.code)}: ${name(iv.value)}`}, days ${iv.start}–${iv.end}`]);
   for (const p of m.procedures) if (p.date === addDays(m.start, d)) out.push(["Procedure", "kind" in p ? p.kind : name(p.code)]);
   for (const c of m.custom) {
-    const v = c.values[d];
-    if (v == null || (Array.isArray(v) && !v.length)) continue;
+    const one = (v: unknown): string => {
     let val: string;
     if (c.shape === "components") {
       // one reading, one entry per component (null: not recorded); blood pressure reads systolic/diastolic
@@ -293,8 +297,16 @@ function dayFacts(d: number): [string, string][] {
       });
       val = readingText(parts);
     } else val = Array.isArray(v) ? v.map(name).join(", ") : c.shape === "quantity" ? `${(v as number) / 10 ** c.scale} ${unitLabel(c.unit)}`.trim() : String(v);
-    out.push([`Custom: ${name(c.code)}`, val]);
+    return val;
+    };
+    const val = entries(c.values[d], c.shape === "coded", (v) => (c.shape === "coded" ? name(v) : one(v)));
+    if (val) out.push([`Custom: ${name(c.code)}`, val]);
   }
+  // times of day of answers and procedures (a series' entries carry theirs above)
+  const times: string[] = [];
+  for (const x of m.answers) if (x.day === d && x.time) times.push(`answer ${x.question} ${x.time}`);
+  for (const p of m.procedures) if (p.date === addDays(m.start, d) && p.time) times.push(`procedure ${"kind" in p ? p.kind : name(p.code)} ${p.time}`);
+  if (times.length) out.push(["Times of day", times.join(", ")]);
   return out;
 }
 
@@ -307,7 +319,32 @@ function dayView(d: number): string {
   return `<p><b>Day ${d}, ${dateOf(d)}</b>${span ? ` <span class="note">(${esc(span.label)}${span.index >= 1 ? `, day ${d - span.from + 1}` : ""})</span>` : ""}</p>
 <div class="day2"><div><h3>Recorded</h3>${facts.length ? `<dl>${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : "<p>Nothing recorded on this day.</p>"}</div>
 <div><h3>Bits that carry it: ${fmtBits(own)}</h3>${symList(syms.filter((x) => !x.run).map((x) => x.s), false)}
-${runs.length ? `<p class="note">Also covered by ${runs.length} run${runs.length > 1 ? "s" : ""} of unrecorded days, each coded once for the whole run:</p>${symList(runs.map((x) => x.s), false)}` : ""}</div></div>`;
+${runs.length ? `<p class="note">Also covered by ${runs.length} run${runs.length > 1 ? "s" : ""} of unrecorded days, each coded once for the whole run:</p>${symList(runs.map((x) => x.s), false)}` : ""}${blocksFor(d)}</div></div>`;
+}
+/**
+ * A day's further entries and its times of day are not coded with the day: the codec codes, per series, how many
+ * further entries there are and on which days, then the times of day series by series, each as one block for the
+ * whole card. The blocks this day draws on, from the trace.
+ */
+function blocksFor(d: number): string {
+  const multi: string[] = [], timed: string[] = [];
+  for (const s of perDaySeries(cur.model)) {
+    const es = dayEntries(s.slots[d], s.set);
+    if (es.length > 1 && !(s.set && es.every((e) => e.time == null))) multi.push(s.name);
+    if (es.some((e) => e.time != null)) timed.push(s.name);
+  }
+  if (cur.model.answers.some((x) => x.day === d && x.time)) timed.push("answers");
+  if (cur.model.procedures.some((p) => p.date === addDays(cur.model.start, d) && p.time)) timed.push("procedures");
+  if (!multi.length && !timed.length) return "";
+  const block = (re: (n: string) => RegExp, names: string[]) => cur.trace.symbols.filter((x) => x.day < 0 && names.some((n) => re(n).test(x.what)));
+  const esc2 = (n: string) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // the trace names a custom series "custom <system name> <code>"
+  const pat = (n: string) => (n.includes("|") ? `custom [^:]*\\b${esc2(n.slice(n.indexOf("|") + 1))}` : esc2(n));
+  const further = block((n) => new RegExp(`^${pat(n)}: \\d+ further entr`), multi);
+  const times = block((n) => new RegExp(`^${pat(n)} times of day:`), timed);
+  const head = cur.trace.symbols.filter((x) => x.day < 0 && x.cat === "times" && /^times of day and days with several entries/.test(x.what));
+  const label = (n: string) => (n.includes("|") ? cur.gloss.get(n) ?? cur.gloss.get(n.slice(n.indexOf("|") + 1)) ?? n : categoryName(n)).toLowerCase();
+  return `<p class="note">${multi.length ? `This day holds more than one entry of ${esc(multi.map(label).join(", "))}. ` : ""}${timed.length ? "Its entries carry times of day. " : ""}Further entries and times of day are coded in blocks for the whole card, series by series, not with the day; the blocks this day draws on:</p>${symList([...head, ...further, ...times], false)}`;
 }
 
 function secDay(day: number): string {
@@ -338,7 +375,7 @@ async function quickExample(): Promise<string> {
   if (quick != null) return quick;
   if (!PERSONA_LIST.some((p) => p.name === "calendar-only")) return (quick = "");
   const c = cur.persona === "calendar-only" ? cur : await makeCard("calendar-only");
-  const bleedDays = c.model.bleeding.filter((v) => v != null).length;
+  const bleedDays = c.model.bleeding.filter((v) => dayEntries(v, false).length).length;
   quick = `The smallest useful record: <a href="#p=calendar-only" data-persona="calendar-only">calendar-only</a>, ${num.format(bleedDays)} bleeding days from a calendar with ${c.model.coverage.length} statement${c.model.coverage.length === 1 ? "" : "s"} about how completely they were logged, is a card of ${num.format(c.card.length)} bytes.`;
   return quick;
 }

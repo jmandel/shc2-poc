@@ -14,6 +14,16 @@ const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 export function stepTitle(s: TitledStep, m: CycleYear | null | undefined): string {
   let t = s.lost;
   if (m && s.kind === "omit" && !s.component) return `${partName(m, s.scope)}, the whole series`.replace(/^Source app, the whole series$/, "The source app (the app that exported the record)");
+  if (s.kind === "times") {
+    // "the times of bbt …" / "the times of custom series <code> …": the series by its name
+    if (m && s.scope !== "all" && s.scope !== "events") {
+      const was = s.scope.startsWith("custom:") ? `custom series ${s.scope.slice(7)}` : s.scope;
+      t = t.replace(`the times of ${was}`, `the times of ${lower(partName(m, s.scope))}`);
+    }
+    t = t.replace(/^the times of /, "Times of day of ").replace(/^every time of day on the card/, "Every time of day on the card")
+      .replace(/: the facts keep their day$/, " dropped; each fact keeps its day").replace(/ to the nearest /, " rounded to the nearest ");
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
   if (m && s.scope.startsWith("custom:")) {
     const code = s.scope.slice(7);
     const series = customName(m, code);

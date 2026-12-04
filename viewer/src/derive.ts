@@ -1,11 +1,11 @@
 /**
  * derive.ts — everything the viewer computes from the per-day facts.
  *
- * Nothing here is carried in the Bundle (the guide: "no precomputed clinical
- * summary travels in the Bundle"); the page labels all of it as computed.
+ * Nothing here is carried in the Bundle (no precomputed clinical summary travels
+ * in it); the page labels all of it as computed.
  *
- * Kept from the cycle.fhir.me viewers (transform.mjs / view2 derive.mjs):
- *  - bleeding episodes are built from Layer 0 (bleeding true) days, tolerating
+ * The rules:
+ *  - bleeding episodes are built from bleeding-true days, tolerating
  *    a one-day unrecorded gap inside an episode;
  *  - an episode is a period if it has light-or-heavier flow, or (no flow layer)
  *    at least two bleeding days; otherwise it is spotting;
@@ -30,7 +30,7 @@ import { addDays, dayDiff, fmtDate, fmtRange, fmtShort, median } from "./dates.t
 import { coverageOn, type CoverageFact, type DayRec, type Interval, type ProcedureFact, type ViewModel } from "./transform.ts";
 import { BLEEDING_ENDS_AFTER, MENOPAUSAL_CONDITIONS, MUCUS_ORDER, SURGICAL_MENOPAUSE_AFTER } from "./vocab.ts";
 import { CRITERIA, figoPattern, pcosIrregular, type Finding } from "./figo.ts";
-import { vitalMedianText } from "./vitals.ts";
+import { readingsText, vitalMedianText } from "./vitals.ts";
 
 export const PARAMS = {
   /** unrecorded days tolerated inside one bleeding episode */
@@ -205,7 +205,8 @@ export interface Analysis {
   phase: (("period" | "pre" | "other") | null)[];
   present: Record<string, number>;
   statements: Statement[];
-  tracking: { label: string; days: number; first: string | null; last: string | null; note: string }[];
+  /** Per tracked series: days with a value, entries (a day can hold several), days with more than one entry, entries with a time of day. */
+  tracking: { label: string; days: number; first: string | null; last: string | null; note: string; entries: number; multiDays: number; timed: number }[];
   notTracked: string[];
   /** the procedure after which bleeding is not expected (hysterectomy, endometrial ablation), if any */
   noBleedingExpected: ProcedureFact | null;
@@ -332,17 +333,27 @@ export function analyse(vm: ViewModel): Analysis {
   const firstLast = (ds: DayRec[]) => [ds[0]?.date ?? null, ds[ds.length - 1]?.date ?? null] as const;
   const present: Record<string, number> = {};
   const tracking: Analysis["tracking"] = [];
+  // the entries behind each tracked series (flow is counted with bleeding's entries that carry an amount)
+  const ENTRY_KEY: Record<string, string> = { flow: "bleeding" };
   const track = (id: string, label: string, f: (d: DayRec) => boolean, note: (ds: DayRec[]) => string) => {
     const ds = count(f);
     present[id] = ds.length;
-    if (ds.length) { const [a, b] = firstLast(ds); tracking.push({ label, days: ds.length, first: a, last: b, note: note(ds) }); }
+    if (!ds.length) return;
+    const [a, b] = firstLast(ds);
+    const es = ds.map((d) => (d.entries[ENTRY_KEY[id] ?? id] ?? []).filter((e) => id !== "flow" || (e.value as any)?.flow != null));
+    // a set series' items untimed on one day are one entry each but not "several entries" of one thing
+    const multi = es.filter((x) => x.length > 1 && (!(id === "symptoms" || id === "meds") || x.some((e) => e.time))).length;
+    const entries = es.reduce((n, x) => n + Math.max(1, x.length), 0);
+    const timed = es.reduce((n, x) => n + x.filter((e) => e.time).length, 0);
+    // untimed items of a set series are the day's set, counted as days
+    tracking.push({ label, days: ds.length, first: a, last: b, note: note(ds), entries: (id === "symptoms" || id === "meds") && !timed ? ds.length : entries, multiDays: multi, timed });
   };
   const n = (ds: DayRec[], f: (d: DayRec) => boolean) => ds.filter(f).length;
   track("bleeding", "Bleeding (yes/no)", (d) => d.bleeding != null, (ds) => `${n(ds, (d) => d.bleeding === true)} bleeding, ${n(ds, (d) => d.bleeding === false)} explicit no bleeding`);
   track("flow", "Flow amount", (d) => d.flow != null, (ds) => `${n(ds, (d) => d.flow === 0)} explicit "no flow"`);
   track("pain", "Pain score 0–10", (d) => d.pain != null, (ds) => `${n(ds, (d) => d.pain === 0)} explicit 0`);
   track("symptoms", "Symptoms", (d) => d.symptoms.length > 0, (ds) => `${new Set(ds.flatMap((d) => d.symptoms)).size} different`);
-  track("bbt", "Basal temperature", (d) => d.bbt != null, (ds) => { const t = ds.find((d) => d.bbtTime)?.bbtTime; return `in ${vm.bbtUnit === "[degF]" ? "°F" : "°C"}${t ? `, taken at ${t}` : ""}`; });
+  track("bbt", "Basal temperature", (d) => d.bbt != null, () => `in ${vm.bbtUnit === "[degF]" ? "°F" : "°C"}`);
   track("mucus", "Cervical mucus", (d) => d.mucus != null, () => "");
   track("ovTest", "Ovulation (LH) tests", (d) => d.ovTest != null, (ds) => `${n(ds, (d) => d.ovTest === "lh-surge")} positive`);
   track("pdgTest", "Progesterone (PdG) tests", (d) => d.pdgTest != null, (ds) => `${n(ds, (d) => d.pdgTest === "positive")} positive`);
@@ -579,7 +590,7 @@ export function summarise(vm: ViewModel, a: Analysis): Statement[] {
 
   // 9. Vital signs, as numbers only (no classification).
   const vitals = vm.otherSeries.filter((x) => x.vital);
-  if (vitals.length) say(`Vital signs${R ? " on this card (readings may have been rounded or removed to fit)" : ""}: ${vitals.map((s) => `${s.label.toLowerCase()} on ${plural(new Set(s.values.map((v) => v.date)).size, "day")}${vitalMedianText(s) ? ` (median ${vitalMedianText(s)})` : ""}`).join("; ")}. Shown under "Vital signs".`);
+  if (vitals.length) say(`Vital signs${R ? " on this card (readings may have been rounded or removed to fit)" : ""}: ${vitals.map((s) => `${s.label.toLowerCase()} ${readingsText(s)}${vitalMedianText(s) ? ` (median ${vitalMedianText(s)}${s.values.length > new Set(s.values.map((v) => v.date)).size ? " per reading" : ""})` : ""}`).join("; ")}. Shown under "Vital signs".`);
   // 10. Things recorded outside the viewer's categories.
   const others = vm.otherSeries.filter((x) => !x.vital);
   if (others.length) say(`Also ${rec}: ${others.map((x) => x.label).join("; ")}. Shown under "Other entries".`);
@@ -748,3 +759,4 @@ function checkAnswers(vm: ViewModel, a: Analysis): AnswerCheck[] {
     return { label: x.label, code: x.code, date: x.date, text: x.text, log, differs };
   });
 }
+

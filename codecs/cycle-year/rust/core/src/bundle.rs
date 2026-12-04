@@ -6,7 +6,7 @@
 //! is rendered and escaped once per card (`Cache`). So the work per fact is a
 //! handful of `memory.copy` calls whatever the strings contain.
 
-use crate::concepts::{Concepts, Sref, Strings};
+use crate::concepts::{merge_sort, Concepts, Sref, Strings};
 use crate::model::*;
 use crate::util::*;
 use crate::vocab;
@@ -84,6 +84,84 @@ pub struct Cache {
     st: Strings,
     cc: &'static mut [u64],
     obs: [Sref; 22],
+    db: DayBuf,
+}
+
+/// One day's entries of a series in canonical order (a day may hold any number).
+pub struct DayBuf {
+    v: &'static mut [i64],
+    t: &'static mut [u32],
+    ord: &'static mut [u32],
+    ix: &'static mut [u32],
+    tmp: &'static mut [u32],
+    /// per concept: its item's position + 1 in the pool (sets)
+    dpos: &'static mut [u32],
+}
+impl DayBuf {
+    pub fn new<M: Mem>(m: &mut M, nconcepts: usize) -> R<DayBuf> {
+        Ok(DayBuf { v: alloc(m, DAY_CAP)?, t: alloc(m, DAY_CAP)?, ord: alloc(m, DAY_CAP)?, ix: alloc(m, DAY_CAP)?, tmp: alloc(m, DAY_CAP)?, dpos: alloc(m, nconcepts.max(1) + 1)? })
+    }
+    #[inline]
+    pub fn get(&self, q: usize) -> (i64, u32) {
+        let i = at(self.ix, q) as usize;
+        (at(self.v, i), at(self.t, i))
+    }
+    /// Fills the buffer with series k's entries on day d (FORMAT.md 4.12, MAPPING.md §3): a
+    /// components series' base reading has value -1 (its other readings: their index in
+    /// `ex_cv`). A set's entries merge its items and its repeats: those without a time first
+    /// in item order, then by time, ties in item order. Returns the count.
+    pub fn fill(&mut self, m: &Model, k: usize, d: usize) -> usize {
+        let mut n = 0usize;
+        let (a, b) = m.ex_day(k, d);
+        let mut push = |db: &mut DayBuf, v: i64, t: u32, o: u32| {
+            if n < db.v.len() {
+                put(db.v, n, v);
+                put(db.t, n, t);
+                put(db.ord, n, o);
+                put(db.ix, n, n as u32);
+                n += 1;
+            }
+        };
+        if let Some(sr) = m.set_of(k) {
+            let (ia, ib) = sr.range(d);
+            let idm = |v: i64| if k == T_MEDS { v & !(MISSED as i64) } else { v };
+            for q in ia..ib {
+                push(self, at(m.items, q) as i64, m.item_tm_get(q), (q - ia) as u32);
+            }
+            if a == b && m.item_tm.is_empty() {
+                return n; // no repeats and no times: the items in their (canonical) order
+            }
+            for q in ia..ib {
+                put(self.dpos, idm(at(m.items, q) as i64) as usize, (q + 1) as u32);
+            }
+            for q in a..b {
+                let x = m.ex.get(q);
+                let p = at(self.dpos, idm(x.val) as usize) as usize;
+                let ord = if p > ia && p <= ib { (p - 1 - ia) as u32 } else { 0 };
+                push(self, x.val, x.tm, ord);
+            }
+            let (t, ord) = (&*self.t, &*self.ord);
+            merge_sort(self.ix.get_mut(..n).unwrap_or(&mut []), self.tmp.get_mut(..n).unwrap_or(&mut []), |x, y| {
+                tm_cmp(at(t, x as usize), at(t, y as usize)).then(at(ord, x as usize).cmp(&at(ord, y as usize))) == core::cmp::Ordering::Less
+            });
+            return n;
+        }
+        if m.is_comp(k) {
+            if !m.custom.get(k - NTIMED).map(|c| c.reading(d)).unwrap_or(false) {
+                return 0;
+            }
+            push(self, -1, m.base_tm(k, d), 0);
+        } else if let Some(v) = m.base_get(k, d) {
+            push(self, v, m.base_tm(k, d), 0);
+        } else {
+            return 0;
+        }
+        for q in a..b {
+            let x = m.ex.get(q);
+            push(self, x.val, x.tm, 0);
+        }
+        n
+    }
 }
 fn pack(r: Sref) -> u64 {
     ((r.at as u64) << 32) | r.len as u64
@@ -133,7 +211,7 @@ fn render_cc(b: &mut Buf, cs: &Concepts, sys_prefix: &[u8], g: u32, fixed: Optio
 }
 impl Cache {
     pub fn new<M: Mem>(m: &mut M, cs: &Concepts) -> R<Cache> {
-        let mut c = Cache { st: Strings::new(), cc: alloc(m, cs.n.max(1))?, obs: [Sref::default(); 22] };
+        let mut c = Cache { st: Strings::new(), cc: alloc(m, cs.n.max(1))?, obs: [Sref::default(); 22], db: DayBuf::new(m, cs.n)? };
         let mut tmp = Buf::new(m, 8192)?;
         // the system prefix of each system, rendered once
         let nsys = vocab::WELL_KNOWN.len() + cs.nsys;
@@ -210,6 +288,8 @@ struct Rd<'a> {
     date: [u8; 10],
     /// every Observation references the source Device
     dev: bool,
+    /// the time of day of the fact being written (TNONE: day precision)
+    tm: u32,
 }
 impl<'a> Rd<'a> {
     /// `[,]{"fullUrl":"resource:N","resource":{"resourceType":"` + head
@@ -224,9 +304,28 @@ impl<'a> Rd<'a> {
         self.s.s(head);
         self.k.bump();
     }
+    /// The fact's date, with "THH:MM:SS±HH:MM" when it has a time of day.
     fn date(&mut self) {
         let d = self.date;
         self.s.s(&d);
+        let t = self.tm;
+        if t != TNONE {
+            let (sec, o) = (tsecs(t), toff(t));
+            let (h, mi, se) = (sec / 3600, sec / 60 % 60, sec % 60);
+            let (sign, oh, oq) = (o / 60, (o % 60) / 4, o % 4);
+            let mm: [u8; 2] = match oq {
+                0 => *b"00",
+                1 => *b"15",
+                2 => *b"30",
+                _ => *b"45",
+            };
+            let tb: [u8; 15] = [
+                b'T', b'0' + (h / 10 % 10) as u8, b'0' + (h % 10) as u8, b':', b'0' + (mi / 10 % 10) as u8, b'0' + (mi % 10) as u8, b':',
+                b'0' + (se / 10 % 10) as u8, b'0' + (se % 10) as u8,
+                if sign == 1 { b'-' } else { b'+' }, b'0' + (oh / 10 % 10) as u8, b'0' + (oh % 10) as u8, b':', mm[0], mm[1],
+            ];
+            self.s.s(&tb);
+        }
     }
     /// A dated Observation: head + code + subject + effectiveDateTime (a value follows).
     fn day_obs(&mut self, code: &[u8]) {
@@ -286,7 +385,7 @@ fn date_of(start: u32, d: usize) -> [u8; 10] {
 }
 
 /// Renders the Bundle into `s` (or counts it when `s.out` is empty). Returns the length.
-pub fn render(m: &Model, cs: &Concepts, cache: &Cache, s: &mut Sink) -> usize {
+pub fn render(m: &Model, cs: &Concepts, cache: &mut Cache, s: &mut Sink) -> usize {
     let n = (m.days as usize).clamp(1, MAXD);
     if m.reduced {
         s.s(b"{\"resourceType\":\"Bundle\",");
@@ -295,7 +394,7 @@ pub fn render(m: &Model, cs: &Concepts, cache: &Cache, s: &mut Sink) -> usize {
     } else {
         s.s(BUNDLE_OPEN);
     }
-    let mut r = Rd { s, k: Counter { d: [b'0'; 8], n: 1, first: true }, date: date_of(m.start, 0), dev: m.src_on };
+    let mut r = Rd { s, k: Counter { d: [b'0'; 8], n: 1, first: true }, date: date_of(m.start, 0), dev: m.src_on, tm: TNONE };
     // resource:0, the Patient
     let p = &m.patient;
     if !p.on {
@@ -428,6 +527,7 @@ pub fn render(m: &Model, cs: &Concepts, cache: &Cache, s: &mut Sink) -> usize {
         let dk = day_key(m.start as i64 + d as i64);
         // rank 1: procedures
         while pi < m.npr && at(m.pr_date, pi) == dk {
+            r.tm = tget(m.pr_tm, pi);
             r.open(PROC_HEAD);
             r.s.s(cache.cc(at(m.pr_code, pi)));
             r.s.s(SUBJECT);
@@ -438,6 +538,7 @@ pub fn render(m: &Model, cs: &Concepts, cache: &Cache, s: &mut Sink) -> usize {
             pi += 1;
         }
         // rank 2: intervals starting today
+        r.tm = TNONE;
         while ii < m.niv && at(m.iv_start, ii) as usize == d {
             r.open(OBS_HEAD);
             r.s.s(cache.cc(at(m.iv_code, ii)));
@@ -455,6 +556,7 @@ pub fn render(m: &Model, cs: &Concepts, cache: &Cache, s: &mut Sink) -> usize {
         while ai < m.ans_q.n && m.ans_day.get(ai) as usize == d {
             let q = m.ans_q.get(ai) as usize;
             let v = m.ans_val.get(ai);
+            r.tm = m.ans_tm.get(ai);
             r.day_obs(cache.cc(at(&cs.q_g, q)));
             let qq = vocab::QUESTIONS.get(q).unwrap_or(&vocab::QUESTIONS[0]);
             if qq.answers.is_empty() {
@@ -467,9 +569,12 @@ pub fn render(m: &Model, cs: &Concepts, cache: &Cache, s: &mut Sink) -> usize {
             }
             ai += 1;
         }
-        // ranks 4, 5: bleeding and flow
-        let b = at(m.bleeding, d) as usize;
-        if b != 0 {
+        // rank 4: bleeding, each entry's bleeding fact followed by its flow fact
+        let ne = cache.db.fill(m, T_BLEEDING, d);
+        for q in 0..ne {
+            let (b, t) = cache.db.get(q);
+            let b = b as usize;
+            r.tm = t;
             r.day_obs(cache.obs(vocab::O_BLEEDING));
             r.v_bool(b != 1 && b != 2);
             if let Some(f) = vocab::flow_of(b - 1) {
@@ -478,78 +583,87 @@ pub fn render(m: &Model, cs: &Concepts, cache: &Cache, s: &mut Sink) -> usize {
             }
         }
         // rank 6: measured volume
-        let vo = at(m.volume, d);
-        if vo != NONE16 {
+        let ne = cache.db.fill(m, T_VOLUME, d);
+        for q in 0..ne {
+            let (v, t) = cache.db.get(q);
+            r.tm = t;
             r.day_obs(cache.obs(vocab::O_VOLUME));
-            r.v_qty(vo as i64, 0, b"mL");
+            r.v_qty(v, 0, b"mL");
         }
         // rank 7: pain
-        let pn = at(m.pain, d);
-        if pn != 0 {
+        let ne = cache.db.fill(m, T_PAIN, d);
+        for q in 0..ne {
+            let (v, t) = cache.db.get(q);
+            r.tm = t;
             r.day_obs(cache.obs(vocab::O_PAIN));
-            r.v_qty(pn as i64 - 1, 0, b"{score}");
+            r.v_qty(v - 1, 0, b"{score}");
         }
         // rank 8: symptoms
-        for &g in m.day_items(&m.symptoms, d) {
+        let ne = cache.db.fill(m, T_SYMPTOMS, d);
+        for q in 0..ne {
+            let (g, t) = cache.db.get(q);
+            r.tm = t;
             r.day_obs(cache.obs(vocab::O_SYMPTOM));
-            r.v_cc(cache.cc(g));
+            r.v_cc(cache.cc(g as u32));
         }
         // rank 9: BBT
-        let t = at(m.bbt, d);
-        if m.bbt_on && t != 0 {
-            r.open(OBS_BBT_HEAD);
-            r.s.s(cache.obs(vocab::O_BBT));
-            r.s.s(SUBJECT);
-            r.s.s(EFF_DT);
-            r.date();
-            if m.bbt_time >= 0 {
-                let (h, mi) = (m.bbt_time / 60, m.bbt_time % 60);
-                let o = m.bbt_off.max(0);
-                let (sign, oh, oq) = (o / 60, (o % 60) / 4, o % 4);
-                let mm: [u8; 2] = match oq {
-                    0 => *b"00",
-                    1 => *b"15",
-                    2 => *b"30",
-                    _ => *b"45",
-                };
-                let tb: [u8; 15] = [
-                    b'T', b'0' + (h / 10 % 10) as u8, b'0' + (h % 10) as u8, b':', b'0' + (mi / 10 % 10) as u8, b'0' + (mi % 10) as u8, b':', b'0', b'0',
-                    if sign == 1 { b'-' } else { b'+' }, b'0' + (oh / 10 % 10) as u8, b'0' + (oh % 10) as u8, b':', mm[0], mm[1],
-                ];
-                r.s.s(&tb);
+        if m.bbt_on {
+            let ne = cache.db.fill(m, T_BBT, d);
+            for q in 0..ne {
+                let (v, t) = cache.db.get(q);
+                r.tm = t;
+                r.open(OBS_BBT_HEAD);
+                r.s.s(cache.obs(vocab::O_BBT));
+                r.s.s(SUBJECT);
+                r.s.s(EFF_DT);
+                r.date();
+                r.v_qty(v, 2, if m.bbt_unit == 0 { b"Cel" } else { b"[degF]" });
             }
-            r.v_qty(t as i64, 2, if m.bbt_unit == 0 { b"Cel" } else { b"[degF]" });
         }
         // rank 10: skin temperature
-        let sv = at(m.st, d);
-        if m.st_on && sv != STNONE {
-            r.day_obs(cache.obs(if m.st_kind == 1 { vocab::O_SKIN_ABS } else { vocab::O_SKIN_DEV }));
-            r.v_qty(sv as i64, 2, if m.st_unit == 0 { b"Cel" } else { b"[degF]" });
+        if m.st_on {
+            let ne = cache.db.fill(m, T_SKINTEMP, d);
+            for q in 0..ne {
+                let (v, t) = cache.db.get(q);
+                r.tm = t;
+                r.day_obs(cache.obs(if m.st_kind == 1 { vocab::O_SKIN_ABS } else { vocab::O_SKIN_DEV }));
+                r.v_qty(v, 2, if m.st_unit == 0 { b"Cel" } else { b"[degF]" });
+            }
         }
         // ranks 11-17: coded series
-        for (si, series) in m.coded.iter().enumerate() {
-            let v = at(series, d);
-            if v == 0 {
-                continue;
+        for si in 0..7 {
+            let ne = cache.db.fill(m, T_CODED0 + si, d);
+            for q in 0..ne {
+                let (v, t) = cache.db.get(q);
+                let v = v as u32;
+                let g = if v & ESC != 0 { v & !ESC } else { cs.level_g.get(si).map(|row| at(row, (v.max(1) - 1) as usize)).unwrap_or(0) };
+                r.tm = t;
+                r.day_obs(cache.obs(vocab::O_CODED0 + si));
+                r.v_cc(cache.cc(g));
             }
-            let g = if v & ESC != 0 { v & !ESC } else { cs.level_g.get(si).map(|row| at(row, (v - 1) as usize)).unwrap_or(0) };
-            r.day_obs(cache.obs(vocab::O_CODED0 + si));
-            r.v_cc(cache.cc(g));
         }
         // rank 18: sleep
-        let sl = at(m.sleep, d);
-        if sl != NONE16 {
+        let ne = cache.db.fill(m, T_SLEEP, d);
+        for q in 0..ne {
+            let (v, t) = cache.db.get(q);
+            r.tm = t;
             r.day_obs(cache.obs(vocab::O_SLEEP));
-            r.v_qty(sl as i64, 0, b"min");
+            r.v_qty(v, 0, b"min");
         }
         // rank 19: pill
-        let pl = at(m.pill, d);
-        if pl != 0 {
+        let ne = cache.db.fill(m, T_PILL, d);
+        for q in 0..ne {
+            let (v, t) = cache.db.get(q);
+            r.tm = t;
             r.day_obs(cache.obs(vocab::O_PILL));
-            r.v_bool(pl == 1);
+            r.v_bool(v == 1);
         }
         // rank 20: medications
-        for &x in m.day_items(&m.meds, d) {
+        let ne = cache.db.fill(m, T_MEDS, d);
+        for q in 0..ne {
+            let (x, t) = cache.db.get(q);
+            let x = x as u32;
+            r.tm = t;
             r.open(if x & MISSED != 0 { MED_MISSED_HEAD } else { MED_TAKEN_HEAD });
             r.s.s(cache.cc(x & !MISSED));
             r.s.s(SUBJECT);
@@ -559,75 +673,71 @@ pub fn render(m: &Model, cs: &Concepts, cache: &Cache, s: &mut Sink) -> usize {
             r.s.s(ENTRY_CLOSE);
         }
         // rank 21: custom series
-        for cu in m.custom.iter().take(m.ncustom) {
+        for (ci, cu) in m.custom.iter().take(m.ncustom).enumerate() {
             let vital = cs.sys_of(cu.code) == vocab::LOINC && vocab::is_vital_sign_loinc(cs.code_of(cu.code));
-            match cu.shape {
-                SH_BOOL => {
-                    let v = at(cu.v, d);
-                    if v == 1 || v == 2 {
+            let ne = cache.db.fill(m, NTIMED + ci, d);
+            for q in 0..ne {
+                let (v, t) = cache.db.get(q);
+                r.tm = t;
+                match cu.shape {
+                    SH_BOOL => {
                         r.day_obs_v(cache.cc(cu.code), vital);
                         r.v_bool(v == 2);
                     }
-                }
-                SH_CODED => {
-                    for &g in m.day_items(&cu.set, d) {
+                    SH_CODED => {
                         r.day_obs_v(cache.cc(cu.code), vital);
-                        r.v_cc(cache.cc(g));
+                        r.v_cc(cache.cc(v as u32));
                     }
-                }
-                SH_QTY => {
-                    let v = at(cu.v, d);
-                    if v != QNONE {
+                    SH_QTY => {
                         r.day_obs_v(cache.cc(cu.code), vital);
                         r.v_qty(v, cu.scale, cs.st.get(cu.unit));
                     }
-                }
-                _ => {
-                    if !cu.reading(d) {
-                        continue;
-                    }
-                    r.day_obs_v(cache.cc(cu.code), vital);
-                    r.s.s(b"\"");
-                    if r.dev {
-                        r.s.s(DEVICE_REF);
-                    }
-                    r.s.s(b",\"component\":[");
-                    let mut first = true;
-                    for j in 0..cu.ncomp {
-                        let k = cu.k(j);
-                        let v = cu.cval(j, d);
-                        if v == QNONE {
-                            continue;
+                    _ => {
+                        // v < 0: the day's base reading; otherwise its values at ex_cv[v..]
+                        let val = |j: usize| if v < 0 { cu.cval(j, d) } else { m.ex_cv.get(v as usize + j) };
+                        r.day_obs_v(cache.cc(cu.code), vital);
+                        r.s.s(b"\"");
+                        if r.dev {
+                            r.s.s(DEVICE_REF);
                         }
-                        r.s.s(if first { b"{\"code\":" as &[u8] } else { b",{\"code\":" });
-                        first = false;
-                        r.s.s(cache.cc(k.code));
-                        match k.shape {
-                            SH_BOOL => r.s.s(if v == 1 { b",\"valueBoolean\":true}" as &[u8] } else { b",\"valueBoolean\":false}" }),
-                            SH_CODED => {
-                                r.s.s(b",\"valueCodeableConcept\":");
-                                r.s.s(cache.cc(v as u32));
-                                r.s.s(b"}");
+                        r.s.s(b",\"component\":[");
+                        let mut first = true;
+                        for j in 0..cu.ncomp {
+                            let k = cu.k(j);
+                            let v = val(j);
+                            if v == QNONE {
+                                continue;
                             }
-                            _ => {
-                                r.s.s(b",\"valueQuantity\":{\"value\":");
-                                let mut tmp = [0u8; 32];
-                                let mut n = 0usize;
-                                fmt_scaled(v, k.scale, |c| {
-                                    put(&mut tmp, n, c);
-                                    n += 1;
-                                });
-                                r.s.s(tmp.get(..n).unwrap_or(&[]));
-                                r.s.s(Q_UNIT);
-                                r.s.esc(cs.st.get(k.unit));
-                                r.s.s(Q_SYS);
-                                r.s.esc(cs.st.get(k.unit));
-                                r.s.s(b"\"}}");
+                            r.s.s(if first { b"{\"code\":" as &[u8] } else { b",{\"code\":" });
+                            first = false;
+                            r.s.s(cache.cc(k.code));
+                            match k.shape {
+                                SH_BOOL => r.s.s(if v == 1 { b",\"valueBoolean\":true}" as &[u8] } else { b",\"valueBoolean\":false}" }),
+                                SH_CODED => {
+                                    r.s.s(b",\"valueCodeableConcept\":");
+                                    r.s.s(cache.cc(v as u32));
+                                    r.s.s(b"}");
+                                }
+                                _ => {
+                                    r.s.s(b",\"valueQuantity\":{\"value\":");
+                                    let mut tmp = [0u8; 32];
+                                    let mut n = 0usize;
+                                    fmt_scaled(v, k.scale, |c| {
+                                        put(&mut tmp, n, c);
+                                        n += 1;
+                                    });
+                                    r.s.s(tmp.get(..n).unwrap_or(&[]));
+                                    r.s.s(Q_UNIT);
+                                    r.s.esc(cs.st.get(k.unit));
+                                    r.s.s(Q_SYS);
+                                    r.s.esc(cs.st.get(k.unit));
+                                    r.s.s(b"\"}}");
+                                }
                             }
                         }
+                        r.s.s(b"]");
+                        r.s.s(ENTRY_CLOSE);
                     }
-                    r.s.s(b"]");
-                    r.s.s(ENTRY_CLOSE);
                 }
             }
         }

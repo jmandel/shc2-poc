@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 import { SAMPLES } from "../../codecs/cycle-year/sample.ts";
 import { stringify, toBundle } from "../../codecs/cycle-year/to-bundle.ts";
 import { lift, REASONS } from "../../codecs/cycle-year/lift/lift.ts";
-import { REASON_TEXT } from "./reasons.ts";
+import { REASON_TEXT } from "../../site/shared/reasons.ts";
 import { completeness, liftLoss, notCarriedText } from "./carried.ts";
 
 const reasonText = (r: string) => REASON_TEXT[r] ?? REASONS[r]?.text ?? r;

@@ -69,7 +69,7 @@ Built-in tables and scales make expected content cheap; they are not the limit o
 
 ## The cycle-year codec
 
-Codec 1 carries up to 400 days of menstrual-cycle tracking. Its model follows the Period Tracking guide at cycle.fhir.me and goes beyond it:
+Codec 1 carries up to 400 days of menstrual-cycle tracking:
 
 - bleeding and flow, with "explicitly none" kept distinct from "not recorded";
 - pain score, symptoms, basal body temperature;

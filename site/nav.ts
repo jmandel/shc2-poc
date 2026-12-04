@@ -34,6 +34,7 @@ export const SITE_LINKS: { page: SitePage | null; label: string; href: string }[
 
 /** The documents rendered as pages (site/docs.ts), by site path. Research notes are listed on reference/. */
 export const DOC_LINKS: { label: string; href: string }[] = [
+  { label: "Principles", href: "reference/principles/" },
   { label: "Design", href: "reference/design/" },
   { label: "Codec interface", href: "reference/codec-abi/" },
   { label: "Codec registry", href: "reference/registry/" },
@@ -41,6 +42,7 @@ export const DOC_LINKS: { label: string; href: string }[] = [
   { label: TERMS.inputModel, href: "codecs/cycle-year/input-model/" },
   { label: TERMS.modelDesign, href: "codecs/cycle-year/model/" },
   { label: "FHIR mapping", href: "codecs/cycle-year/mapping/" },
+  { label: PAGE_NAMES.profiles, href: "reference/profiles/" },
   { label: "Wire format", href: "codecs/cycle-year/format/" },
   { label: "What the model carries", href: "codecs/cycle-year/expressiveness/" },
   { label: "Lifting and fitting", href: "codecs/cycle-year/lift/" },

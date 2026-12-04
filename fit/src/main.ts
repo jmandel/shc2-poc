@@ -11,6 +11,7 @@ import { ALLOW_GROUPS, REASONS, type AllowGroup, type LiftReport } from "../../c
 import { capacity, explainRows, versionFor, type Form, type PlanResult, type Point } from "../../codecs/cycle-year/lift/plan.ts";
 import { LOSS_CLASSES, PARTS, partOf, presentParts, priorityOrder, type LossClass, type Step } from "../../codecs/cycle-year/lift/steps.ts";
 import { addDays, type CycleYear } from "../../codecs/cycle-year/model.ts";
+import { hasTimes } from "../../site/shared/model-edit.ts";
 import type { QrEcLevel } from "../../src/qr.ts";
 import { bytesToDigits, SCHEME, toLinkText, toQr, toViewerQr, VIEWER } from "../../src/transport.ts";
 import { qrToSvg } from "../../src/qr.ts";
@@ -20,7 +21,7 @@ import { bindShare, shareHtml } from "../../site/shared/share.ts";
 import { bindFhirJson, fhirJsonActions } from "../../site/shared/fhir-json.ts";
 import { compare, partName, PART_NAMES } from "./compare.ts";
 import { frontierChart, bindChart } from "./chart.ts";
-import { REASON_TEXT } from "./reasons.ts";
+import { allowBoxHtml, blockedHtml, byReasonHtml, codeText, countsHtml, DIFFERENCES_EXPECTED, guideBoxHtml, reasonText, refusalText, windowHtml } from "../../site/shared/lift-report.ts";
 import { completeness, liftLoss, lostNothing } from "./carried.ts";
 import { decodeState, encodeState, type FitUrlState } from "./url-state.ts";
 import { stepTitle } from "./titles.ts";
@@ -67,17 +68,19 @@ let frontierRunning = false;
 
 type Target = { kind: "qr"; version: number; level: QrEcLevel; form: Form } | { kind: "bytes"; bytes: number; form: Form };
 interface Hints { pin: string[]; forbid: (string | number)[]; order: string[] | null; maxLossClass: LossClass; preferWindowOverSeries: boolean }
-interface LiftReply { ok: boolean; refusal: string | null; report: LiftReport; model: CycleYear | null; untouchedKinds: Kinds | null; inputReduced: boolean; inputEntries: number }
+interface LiftReply { ok: boolean; refusal: string | null; report: LiftReport; model: CycleYear | null; untouchedKinds: Kinds | null; inputReduced: boolean; inputEntries: number; guideCodes: boolean }
 interface Card { model: CycleYear; card: Uint8Array; bundle: string }
 
 const st = {
   source: { key: "sample:power-tracker", label: "", text: "" },
   strict: false,
+  /** lift's guideCodes option: read the Period Tracking guide's codes as the project's own (offered only when the Bundle has them) */
+  guide: false,
   allow: new Set<AllowGroup>(),
   groupsSeen: new Set<AllowGroup>(),
   lift: null as LiftReply | null,
   target: { kind: "qr", version: 22, level: "L", form: "viewer" } as Target,
-  hints: { pin: [], forbid: [], order: null, maxLossClass: 5, preferWindowOverSeries: false } as Hints,
+  hints: { pin: [], forbid: [], order: null, maxLossClass: MAX_CLASS, preferWindowOverSeries: false } as Hints,
   steps: null as Step[] | null, // an explicit plan to replay
   plan: null as PlanResult | null,
   planned: -1, // the frontier index of the planner's choice
@@ -87,14 +90,19 @@ const st = {
   frontierNote: null as { found: number; smallest: number; done: boolean } | null,
 };
 
+/** What each loss class takes away, in words; the classes themselves are lift's (LOSS_CLASSES). */
 const CLASS_TEXT: Record<LossClass, string> = {
   0: "nothing: a label that only repeats its code",
-  1: "display text and how a value was entered; the codes stay",
-  2: "numeric resolution, and the day or month of dates before the window",
-  3: "distinctions within a scale (flow amounts, pain or mood levels), codes merged into a parent",
-  4: "explicit negatives, then whole series",
-  5: "the oldest days of the record",
+  1: "when facts were logged: times of day rounded or dropped; every fact stays",
+  2: "display text and how a value was entered; the codes stay",
+  3: "numeric resolution, and the day or month of dates before the window",
+  4: "distinctions within a scale (flow amounts, pain or mood levels), codes merged into a parent",
+  5: "explicit negatives, then whole series",
+  6: "the oldest days of the record",
 };
+/** Every loss class, in order, and the highest (the default "at most"). */
+const CLASS_IDS = Object.keys(LOSS_CLASSES).map(Number).sort((a, b) => a - b) as LossClass[];
+const MAX_CLASS = CLASS_IDS[CLASS_IDS.length - 1]!;
 const className = (c: number) => (c < 0 ? "none" : LOSS_CLASSES[c as LossClass].split(":")[0]);
 const targetOf = (t: Target) => (t.kind === "qr" ? { version: t.version, level: t.level, form: t.form } : { bytes: t.bytes });
 const targetBytes = (t: Target) => (t.kind === "qr" ? capacity(t.version, t.level, t.form) : t.bytes);
@@ -106,27 +114,30 @@ function planHints(): object {
   if (st.hints.pin.length) h.pin = st.hints.pin;
   if (st.hints.forbid.length) h.forbid = st.hints.forbid;
   if (st.hints.order) h.priority = st.hints.order;
-  if (st.hints.maxLossClass < 5) h.maxLossClass = st.hints.maxLossClass;
+  if (st.hints.maxLossClass < MAX_CLASS) h.maxLossClass = st.hints.maxLossClass;
   if (st.hints.preferWindowOverSeries) h.preferWindowOverSeries = true;
   if (st.steps) h.steps = st.steps;
   return h;
 }
 const stepOnly = (s: Step): Step => ({ kind: s.kind, scope: s.scope, ...(s.component ? { component: s.component } : {}), ...(s.param != null ? { param: s.param } : {}) });
-/** The plain-language text of a lift reason code (fit/src/reasons.ts; lift's own text if the page does not know it yet). */
-const reasonText = (r: string) => REASON_TEXT[r] ?? REASONS[r]?.text ?? r;
-const codeText = (c?: { system?: string; code?: string; display?: string; text?: string }) => (c ? c.display ? `${c.display} (${c.code})` : c.code ?? c.text ?? "" : "");
 
 /* ---------------- starting points ---------------- */
 
 const VARIANT_NAMES = [
-  "alternate codings beside the carried one", "times of day on per-day facts", "unrelated resources and performers",
-  "entered-in-error rows", "a preliminary and a cancelled fact", "a fact with dataAbsentReason", "a modifierExtension and a comparator",
-  "a second patient with a fact",
-  "blood pressure with the diastolic missing on some readings", "heart rate in {beats}/min and height in m",
-  "a vital-signs panel 85353-1 pointing at the readings", "blood pressure with a value of its own, and one in kPa",
+  // written differently, nothing lost
+  "sleep in hours, volume in L where exact", "Patient contained in every fact", "heart rate in {beats}/min and height in m",
+  "RESTful fullUrls, version-specific references (_history), each resource's own profile claimed",
+  // not carried in full
+  "meta bookkeeping, generated narrative, Bundle id and timestamp", "alternate codings beside the carried one", "times with fractional seconds on the flow facts",
+  "unrelated resources and performers", "a sibling profile of this project claimed",
+  // blocked until a group is allowed
+  "entered-in-error rows", "a preliminary and a cancelled fact", "a fact with dataAbsentReason", "a modifierExtension and a comparator", "a second patient with a fact",
+  // conformant
+  "blood pressure with the diastolic missing on some readings",
 ];
-/** The sample a variant reshapes: the vital-sign variants need the record that has vital signs. */
-const variantBase = (name: string) => (/blood pressure|heart rate|vital-signs/.test(name) && SAMPLES.some((s) => s.name === "vitals-follow-up") ? "vitals-follow-up" : "copper-iud");
+/** The sample a variant is made from: one that has what the variant changes (vital signs; flow facts without times). */
+const variantBase = (name: string) => (/blood pressure|heart rate|vital-signs/.test(name) && SAMPLES.some((s) => s.name === "vitals-follow-up") ? "vitals-follow-up"
+  : /fractional seconds|sleep in hours/.test(name) ? "power-tracker" : "copper-iud");
 const fromB64 = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 async function sampleText(name: string): Promise<string> {
   const s = SAMPLES.find((x) => x.name === name)!;
@@ -173,7 +184,7 @@ function shell(): string {
 <section id="result" aria-labelledby="result-h"><h2 id="result-h">5. The card</h2><div id="result-body"></div></section>
 
 <section id="rules" aria-labelledby="rules-h"><h2 id="rules-h">6. Change how it is reduced</h2>
-<p>The planner takes the step that loses least first: nothing, then presentation, precision, scale, omission and, last, the window. Rules narrow its choices; the plan is worked out again on every change.</p>
+<p>The planner takes the step that loses least first: nothing, then times of day, presentation, precision, scale, omission and, last, the window. Rules narrow its choices; the plan is worked out again on every change.</p>
 <details id="rules-box"><summary id="rules-summary">Rules</summary><div id="rules-body"></div></details></section>`;
 }
 
@@ -181,65 +192,13 @@ function shell(): string {
 
 function reportHtml(l: LiftReply): string {
   const r = l.report;
-  const total = r.counts.exact + r.counts.changed + r.counts.excluded;
-  const win = r.window ? `<p>Tracking window: from ${esc(r.window.start)}, ${num.format(r.window.days)} days (${r.window.from === "facts" ? "the span of the dated facts; the Bundle has no window Observation" : r.window.from === "caller" ? "set by the caller" : "from the Bundle's window Observation"}).</p>` : "";
-  const counts = `<ul class="counts" id="counts">
-<li><b>${num.format(r.counts.exact)}</b> carried exactly</li>
-<li><b>${num.format(r.counts.changed)}</b> carried with a named change</li>
-<li><b>${num.format(r.counts.excluded)}</b> left out, each with a reason</li></ul>
-<p class="note">${num.format(total)} resources in the Bundle${r.bundle.length ? `; at the Bundle level: ${r.bundle.map((n) => esc(reasonText(n.reason))).join("; ")}` : ""}.</p>`;
   const reduced = l.model?.reduced && l.inputReduced ? `<p class="reduced-note" id="input-reduced"><b>This record was already reduced to fit</b> before it reached this page: values may be coarser than logged, and some tracked series may be absent. Reducing it further adds to that; the card stays marked as reduced.</p>` : "";
-  const groups = [...st.groupsSeen];
-  const blocked = r.blocked.length ? blockedHtml(l) : "";
-  const allowBox = groups.length ? `<fieldset class="allow" id="allow"><legend>Leave out items that would change meaning</legend>
-<p class="note">Allowing a group never carries the item with the troublesome element ignored: the item is left out, and the report says so.</p>
-${groups.map((g) => `<label class="check"><input type="checkbox" data-allow="${g}"${st.allow.has(g) ? " checked" : ""}> <span><b>Allow ${esc(g)}</b>. ${esc(ALLOW_MEANS[g])} <span class="note">Covers ${esc(ALLOW_GROUPS[g])}.</span></span></label>`).join("")}</fieldset>` : "";
+  const blocked = r.blocked.length ? blockedHtml(r) : "";
+  const allowBox = allowBoxHtml([...st.groupsSeen], st.allow);
+  const guide = l.guideCodes || st.guide ? guideBoxHtml(st.guide) : "";
   const strict = `<label class="check"><input type="checkbox" id="strict"${st.strict ? " checked" : ""}> <span><b>Strict</b>: refuse the Bundle if anything at all would be changed or left out.</span></label>`;
-  const refused = !l.ok ? `<div class="refused" role="alert" id="refused"><p><b>Not read.</b> ${esc(refusalText(l))}</p></div>` : "";
-  return `${refused}${blocked}${allowBox}${reduced}${l.ok ? win + counts : ""}${strict}${l.ok ? byReason(l) : ""}`;
-}
-const ALLOW_MEANS: Record<AllowGroup, string> = {
-  retracted: "Allowing it leaves the retracted rows out, which is what a receiver should do with them anyway.",
-  "not-final": "Allowing it leaves out facts that are not settled, amended or corrected ones included.",
-  negated: "Allowing it leaves out procedures recorded as not done.",
-  "data-absent": "Allowing it leaves out facts recorded as missing.",
-  modifier: "Allowing it leaves out each resource carrying an element that changes its meaning. A name with a use is left out on its own; a Patient marked inactive, deceased or linked is left out whole, so the card carries no name and no birth date.",
-  "other-subject": "Allowing it leaves out facts about someone or something else.",
-  qualified: "Allowing it leaves out values that are bounds (such as less than 5) rather than measurements.",
-  uncertain: "Allowing it leaves out conditions that are not confirmed (unconfirmed, provisional or differential).",
-};
-function refusalText(l: LiftReply): string {
-  if (l.report.blocked.length) return `${num.format(l.report.blocked.length)} item${l.report.blocked.length === 1 ? "" : "s"} would change what other data mean if left out silently. Allow their group below to leave them out, or fix the Bundle.`;
-  return l.refusal ?? "The Bundle was refused.";
-}
-function blockedHtml(l: LiftReply): string {
-  const byGroup = new Map<string, typeof l.report.blocked>();
-  for (const b of l.report.blocked) { const g = REASONS[b.reason]?.group ?? "?"; byGroup.set(g, [...(byGroup.get(g) ?? []), b]); }
-  return `<div class="blocked" id="blocked"><h3>Items that change meaning</h3>${[...byGroup].map(([g, items]) => `<p><b>${esc(g)}</b>: ${num.format(items.length)} item${items.length === 1 ? "" : "s"}</p>
-<div class="tablewrap"><table class="items"><thead><tr><th>Resource</th><th>Code</th><th>Date</th><th>Element</th></tr></thead><tbody>${items.slice(0, 20).map((b) => {
-    const res = l.report.resources.find((x) => x.at === b.at);
-    return `<tr><td class="rt">${esc(res?.resourceType ?? "")} <span class="note">entry ${esc(b.at)}</span></td><td data-label="Code">${esc(codeText(res?.code))}</td><td data-label="Date" class="d">${esc(res?.date ?? "")}</td><td data-label="Element">${esc(b.path)}: ${esc(reasonText(b.reason))}${b.detail ? ` (${esc(b.detail)})` : ""}</td></tr>`;
-  }).join("")}</tbody></table></div>${items.length > 20 ? `<p class="note">and ${num.format(items.length - 20)} more</p>` : ""}`).join("")}</div>`;
-}
-function byReason(l: LiftReply): string {
-  const r = l.report;
-  const section = (outcome: "changed" | "excluded", title: string) => {
-    const res = r.resources.filter((x) => x.outcome === outcome);
-    if (!res.length) return "";
-    const reasons = new Map<string, typeof res>();
-    for (const x of res) for (const reason of new Set(x.notes.map((n) => n.reason))) reasons.set(reason, [...(reasons.get(reason) ?? []), x]);
-    const blocks = [...reasons].sort((a, b) => b[1].length - a[1].length).map(([reason, items]) => {
-      const rows = items.slice(0, 50).map((x) => {
-        const n = x.notes.find((y) => y.reason === reason)!;
-        return `<tr><td class="rt">${esc(x.resourceType)}</td><td data-label="Code">${esc(codeText(x.code))}</td><td data-label="Date" class="d">${esc(x.date ?? "")}</td><td data-label="Where">${esc(n.path)}${n.detail ? ` (${esc(n.detail)})` : ""}</td></tr>`;
-      }).join("");
-      return `<details class="reason"${items.length <= 5 ? " open" : ""}><summary><b>${esc(reasonText(reason))}</b>: ${num.format(items.length)} resource${items.length === 1 ? "" : "s"}</summary>
-<div class="tablewrap"><table class="items"><thead><tr><th>Resource</th><th>Code</th><th>Date</th><th>Where</th></tr></thead><tbody>${rows}</tbody></table></div>${items.length > 50 ? `<p class="note">and ${num.format(items.length - 50)} more</p>` : ""}</details>`;
-    }).join("");
-    return `<h3>${title}</h3>${blocks}`;
-  };
-  const out = section("changed", "Carried with a change") + section("excluded", "Left out");
-  return out || `<p>Every resource is carried exactly: the Bundle the codec writes back says the same, apart from differences declared not to matter (entry order, ids, displays of standard codes and the like).</p>`;
+  const refused = !l.ok ? `<div class="refused" role="alert" id="refused"><p><b>Not read.</b> ${esc(refusalText(r, l.refusal))}</p></div>` : "";
+  return `${refused}${blocked}${allowBox}${guide}${reduced}${l.ok ? windowHtml(r) + countsHtml(r) : ""}<p class="note" id="differences-expected">${esc(DIFFERENCES_EXPECTED)}</p>${strict}${l.ok ? byReasonHtml(r) : ""}`;
 }
 
 /* ---------------- 3. the target ---------------- */
@@ -283,8 +242,9 @@ function rulesHtml(): string {
   const m = st.lift?.model;
   if (!m) return `<p>Rules appear once a Bundle has been read.</p>`;
   const present = presentParts(m);
-  const pins = [...present, "window", "labels"].map((p) => `<label class="check"><input type="checkbox" data-pin="${esc(p)}"${st.hints.pin.includes(p) ? " checked" : ""}> <span>${esc(partName(m, p))}</span></label>`).join("");
-  const classes = ([0, 1, 2, 3, 4, 5] as LossClass[]).map((c) => `<label class="check"><input type="checkbox" data-forbid-class="${c}"${st.hints.forbid.includes(c) ? " checked" : ""}> <span><b>${c} ${esc(className(c))}</b>: ${esc(CLASS_TEXT[c])}</span></label>`).join("");
+  const timed = hasTimes(m);
+  const pins = [...present, "window", "labels", ...(timed ? ["times"] : [])].map((p) => `<label class="check"><input type="checkbox" data-pin="${esc(p)}"${st.hints.pin.includes(p) ? " checked" : ""}> <span>${esc(partName(m, p))}</span></label>`).join("");
+  const classes = CLASS_IDS.map((c) => `<label class="check"><input type="checkbox" data-forbid-class="${c}"${st.hints.forbid.includes(c) ? " checked" : ""}> <span><b>${c} ${esc(className(c))}</b>: ${esc(CLASS_TEXT[c])}</span></label>`).join("");
   const steps = st.hints.forbid.filter((f) => typeof f === "string") as string[];
   const order = partsOnCard();
   const orderList = order.map((p, i) => `<li data-part="${esc(p)}"><span class="pos">${i + 1}</span> <span class="pname">${esc(partName(m, p))}</span>
@@ -296,7 +256,7 @@ ${steps.length ? `<p class="note">Steps you ruled out:</p><ul class="forbidden">
 <fieldset><legend>Order in which series are dropped</legend><p class="note">First dropped at the top. The order also weighs the finer steps on each series.</p><ol class="order" id="order">${orderList}</ol>
 ${st.hints.order ? `<p><button type="button" class="small" id="order-reset">Back to the default order</button></p>` : ""}</fieldset>
 <fieldset><legend>How far to go</legend>
-<label for="maxclass">At most</label> <select id="maxclass">${([0, 1, 2, 3, 4, 5] as LossClass[]).map((c) => `<option value="${c}"${st.hints.maxLossClass === c ? " selected" : ""}>${c} ${esc(className(c))}</option>`).join("")}</select>
+<label for="maxclass">At most</label> <select id="maxclass">${CLASS_IDS.map((c) => `<option value="${c}"${st.hints.maxLossClass === c ? " selected" : ""}>${c} ${esc(className(c))}</option>`).join("")}</select>
 <label class="check"><input type="checkbox" id="prefer-window"${st.hints.preferWindowOverSeries ? " checked" : ""}> <span>Shorten the window before dropping a series</span></label></fieldset>
 </div>
 <details class="advanced" id="advanced"><summary>The plan and rules as JSON</summary>
@@ -330,7 +290,7 @@ function planHtml(): string {
   const stepRows = st.selected === st.planned ? ex.steps.map((x) => ({ n: x.n, id: x.id, step: x.step, lossClass: x.lossClass, className: x.className, lost: x.lost, before: x.before, after: x.after }))
     : pt.steps.map((x, i) => ({ n: i + 1, id: x.id, step: x as Step, lossClass: x.lossClass, className: className(x.lossClass), lost: x.lost, before: x.before, after: x.bytes }));
   // each step by what it loses, in words; its id (such as grid(sleep, 30)) under it as the exact reference
-  const rows = stepRows.map((s) => `<tr><td class="n">${s.n}</td><td class="step"><span class="title">${esc(stepTitle({ ...s.step, lost: s.lost }, st.lift?.model))}</span> <code class="id">${esc(s.id)}</code></td><td data-label="Kind of loss"><span class="cls cls-${s.lossClass}">${s.lossClass} ${esc(s.className)}</span></td><td class="n" data-label="Card bytes">${num.format(s.before)} → ${num.format(s.after)}</td><td data-label="QR">${esc(qrLabel(s.after))}</td><td>${st.steps ? "" : `<button type="button" class="small" data-forbid="${esc(s.id)}">Don't use</button>`}</td></tr>`).join("");
+  const rows = stepRows.map((s) => `<tr><td class="n">${s.n}</td><td class="step"><span class="title">${esc(stepTitle({ ...s.step, lost: s.lost }, st.lift?.model))}</span> <code class="id">${esc(s.id)}</code></td><td data-label="Kind of loss"><span class="cls cls-${s.lossClass}">${s.lossClass} ${esc(s.className)}</span></td><td class="n" data-label="Card bytes">${num.format(s.before)} → ${num.format(s.after)}${s.after > s.before ? ` <span class="note grows">(+${num.format(s.after - s.before)} bytes; pays off only with a later step)</span>` : ""}</td><td data-label="QR">${esc(qrLabel(s.after))}</td><td>${st.steps ? "" : `<button type="button" class="small" data-forbid="${esc(s.id)}">Don't use</button>`}</td></tr>`).join("");
   const lossy = pt.steps.some((x) => x.lossClass > 0);
   const table = `<div class="tablewrap"><table class="plan" id="plan-table"><thead><tr><th class="n">#</th><th>What the step loses</th><th>Kind of loss</th><th class="n">Card bytes</th><th>QR</th><th><span class="sr">Rule out</span></th></tr></thead>
 <tbody><tr class="start"><td class="n">0</td><td>(untouched)</td><td class="empty">–</td><td class="n" data-label="Card bytes">${num.format(start.bytes)}</td><td data-label="QR">${esc(qrLabel(start.bytes))}</td><td class="empty"></td></tr>${rows}</tbody></table></div>
@@ -434,7 +394,7 @@ async function readSource(keepRules = false) {
   st.lift = null; st.plan = null; st.card = null;
   if (!keepRules) {
     st.steps = null; pendingPoint = null;
-    st.groupsSeen = new Set(); st.allow = new Set(); st.hints.pin = []; st.hints.forbid = []; st.hints.order = null;
+    st.groupsSeen = new Set(); st.allow = new Set(); st.guide = false; st.hints.pin = []; st.hints.forbid = []; st.hints.order = null;
   } else st.groupsSeen = new Set(st.allow);
   document.getElementById("restore-note")?.remove();
   document.getElementById("source-line")!.textContent = `Reading ${st.source.label}…`;
@@ -445,7 +405,7 @@ async function runLift() {
   const mine = ++liftSeq;
   let l: LiftReply;
   try {
-    l = await busy(ask<LiftReply>("lift", { text: st.source.text, options: { strict: st.strict, allow: [...st.allow] } }), "Reading the Bundle…");
+    l = await busy(ask<LiftReply>("lift", { text: st.source.text, options: { strict: st.strict, allow: [...st.allow], guideCodes: st.guide } }), "Reading the Bundle…");
   } catch (e) {
     if (mine !== liftSeq) return;
     document.getElementById("report-body")!.innerHTML = `<p class="refused" role="alert">${esc((e as Error).message)}</p>`;
@@ -552,7 +512,7 @@ let lastHash = "";
 function urlState(): FitUrlState {
   return {
     from: st.source.key, target: st.target, pin: st.hints.pin, forbid: st.hints.forbid, order: st.hints.order, maxLossClass: st.hints.maxLossClass,
-    preferWindowOverSeries: st.hints.preferWindowOverSeries, allow: [...st.allow], strict: st.strict, steps: st.steps,
+    preferWindowOverSeries: st.hints.preferWindowOverSeries, allow: [...st.allow], strict: st.strict, guide: st.guide, steps: st.steps,
     point: st.plan && st.selected !== st.planned ? st.selected : pendingPoint,
   };
 }
@@ -568,7 +528,7 @@ async function applyState(s: FitUrlState | null) {
   if (s) {
     st.target = s.target;
     st.hints = { pin: s.pin, forbid: s.forbid, order: s.order, maxLossClass: s.maxLossClass as LossClass, preferWindowOverSeries: s.preferWindowOverSeries };
-    st.steps = s.steps; st.allow = new Set(s.allow as AllowGroup[]); st.strict = s.strict; pendingPoint = s.point;
+    st.steps = s.steps; st.allow = new Set(s.allow as AllowGroup[]); st.strict = s.strict; st.guide = s.guide; pendingPoint = s.point;
   }
   const start = document.getElementById("start") as HTMLSelectElement;
   start.value = from;
@@ -597,7 +557,7 @@ function drawAll(keepChartFocus = false) {
   const rules = document.getElementById("rules-body")!;
   const advOpen = (document.getElementById("advanced") as HTMLDetailsElement | null)?.open;
   rules.innerHTML = rulesHtml();
-  const n = st.hints.pin.length + st.hints.forbid.length + (st.hints.order ? 1 : 0) + (st.hints.maxLossClass < 5 ? 1 : 0) + (st.hints.preferWindowOverSeries ? 1 : 0) + (st.steps ? 1 : 0);
+  const n = st.hints.pin.length + st.hints.forbid.length + (st.hints.order ? 1 : 0) + (st.hints.maxLossClass < MAX_CLASS ? 1 : 0) + (st.hints.preferWindowOverSeries ? 1 : 0) + (st.steps ? 1 : 0);
   document.getElementById("rules-summary")!.textContent = n ? `Rules: ${n} set` : "Set rules (none set: the planner's defaults)";
   if (advOpen) (document.getElementById("advanced") as HTMLDetailsElement).open = true;
   document.getElementById("plan-body")!.innerHTML = planHtml();
@@ -655,6 +615,7 @@ function wire() {
     const el = e.target as HTMLInputElement;
     if (el.dataset.allow) { el.checked ? st.allow.add(el.dataset.allow as AllowGroup) : st.allow.delete(el.dataset.allow as AllowGroup); void runLift(); return; }
     if (el.id === "strict") { st.strict = el.checked; void runLift(); return; }
+    if (el.id === "guide") { st.guide = el.checked; void runLift(); return; }
     if (el.name === "tkind" || el.name === "tform" || el.id === "tver" || el.id === "tlevel" || el.id === "tbytes") { readTarget(); return; }
     if (el.dataset.pin) { const p = el.dataset.pin; st.hints.pin = el.checked ? [...st.hints.pin, p] : st.hints.pin.filter((x) => x !== p); st.steps = null; schedulePlan(); return; }
     if (el.dataset.forbidClass) { const c = Number(el.dataset.forbidClass); st.hints.forbid = el.checked ? [...st.hints.forbid, c] : st.hints.forbid.filter((x) => x !== c); st.steps = null; schedulePlan(); return; }
@@ -714,7 +675,7 @@ function applyJson() {
     const h = j.hints ?? {};
     st.hints = {
       pin: Array.isArray(h.pin) ? h.pin : [], forbid: Array.isArray(h.forbid) ? h.forbid : [], order: Array.isArray(h.priority) && h.priority.length ? h.priority : null,
-      maxLossClass: typeof h.maxLossClass === "number" ? h.maxLossClass : 5, preferWindowOverSeries: !!h.preferWindowOverSeries,
+      maxLossClass: typeof h.maxLossClass === "number" ? h.maxLossClass : MAX_CLASS, preferWindowOverSeries: !!h.preferWindowOverSeries,
     };
     st.steps = Array.isArray(j.steps) && j.steps.length ? j.steps.map(stepOnly) : null;
     out.textContent = "Applied.";
@@ -744,6 +705,21 @@ async function boot() {
   wire();
   // the starting point, target and rules from the address (#sample:name, the older form, included)
   await applyState(decodeState(location.hash));
+  // opened from the viewer with a pasted Bundle: the viewer hands the Bundle over by message once this page
+  // says it is ready (same origin, from the window that opened this one); it is never stored or put in the address
+  if (st.source.key === "pasted" && window.opener) {
+    const onMessage = (ev: MessageEvent) => {
+      if (ev.source !== window.opener || ev.origin !== location.origin || ev.data?.type !== "fit-bundle" || typeof ev.data.text !== "string") return;
+      removeEventListener("message", onMessage);
+      (document.getElementById("paste") as HTMLTextAreaElement).value = ev.data.text;
+      st.source = { key: "pasted", label: "the Bundle pasted in the viewer", text: ev.data.text };
+      keepRulesForPaste = false;
+      document.getElementById("restore-note")?.remove();
+      void readSource(false);
+    };
+    addEventListener("message", onMessage);
+    window.opener.postMessage({ type: "fit-ready" }, location.origin);
+  }
   addEventListener("hashchange", () => {
     if (location.hash === lastHash) return;
     const s = decodeState(location.hash);

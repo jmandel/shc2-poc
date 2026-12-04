@@ -81,13 +81,6 @@ pub fn validate<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts, e: &mut Errs, dec
                 });
             }
         }
-        for d in 0..n {
-            for (s, set) in [(rank::SYMPTOMS, &m.symptoms), (rank::MEDS, &m.meds)] {
-                if m.day_items(set, d).len() > MAX_SET {
-                    e.add(s, d as i64, |b| b.s(b"set: more than 64 entries on one day"));
-                }
-            }
-        }
         for c in m.custom.iter().take(m.ncustom) {
             if is_reserved(cs, c.code, false) {
                 e.add(rank::CUSTOM, -1, |b| b.s(b"custom: the code of a built-in series"));
@@ -108,12 +101,8 @@ pub fn validate<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts, e: &mut Errs, dec
                     }
                 }
             }
-            for d in 0..n {
-                if c.shape == SH_CODED && m.day_items(&c.set, d).len() > MAX_SET {
-                    e.add(rank::CUSTOM, d as i64, |b| b.s(b"custom: more than 64 entries on one day"));
-                }
-            }
         }
+        validate_entries(mem, m, e)?;
         for (i, c) in m.custom.iter().take(m.ncustom).enumerate() {
             if m.custom.iter().take(i).any(|x| x.code == c.code) {
                 e.add(rank::CUSTOM, -1, |b| b.s(b"custom: two series with one code"));
@@ -125,6 +114,31 @@ pub fn validate<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts, e: &mut Errs, dec
                 if is_reserved(cs, c, true) || is_vital(cs, c) {
                     e.add(rank::INTERVALS, -1, |b| b.s(b"intervals: a reserved code"));
                 }
+            }
+        }
+    }
+    // a component code has one shape (and for a quantity one unit) on the whole card
+    for (i, c) in m.custom.iter().take(m.ncustom).enumerate() {
+        if c.shape != SH_COMP {
+            continue;
+        }
+        for j in 0..c.ncomp {
+            let k = c.k(j);
+            let clash = m.custom.iter().take(i + 1).enumerate().any(|(i2, c2)| {
+                c2.shape == SH_COMP
+                    && (0..if i2 == i { j } else { c2.ncomp }).any(|j2| {
+                        let k2 = c2.k(j2);
+                        k2.code == k.code && (k2.shape != k.shape || (k.shape == SH_QTY && cs.st.get(k2.unit) != cs.st.get(k.unit)))
+                    })
+            });
+            if clash {
+                e.add(crate::parse::rank::CUSTOM, -1, |b| {
+                    b.s(b"custom[");
+                    b.u(i as u64);
+                    b.s(b"].components[");
+                    b.u(j as u64);
+                    b.s(b"]: a component code has one shape and unit on the card");
+                });
             }
         }
     }
@@ -170,8 +184,9 @@ pub fn validate<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts, e: &mut Errs, dec
     }
     validate_wave2(mem, m, cs, e, decoded)?;
     validate_vital(m, cs, e);
-    // intervals with the same code and value must not overlap
-    for j in 0..m.niv {
+    // intervals with the same code and value overlap only in a parsed model (normalize merges
+    // them); a decoded one is canonical, merged
+    for j in 0..if decoded { m.niv } else { 0 } {
         for i in 0..j {
             let same = at(m.iv_code, i) == at(m.iv_code, j) && at(m.iv_val, i) == at(m.iv_val, j);
             if same && at(m.iv_start, i) <= at(m.iv_end, j) && at(m.iv_start, j) <= at(m.iv_end, i) {
@@ -206,12 +221,20 @@ pub fn validate<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts, e: &mut Errs, dec
                 b.s(b"].date: overlaps the window; a procedure inside the window needs a full date YYYY-MM-DD");
             });
         }
+        // a time of day only on a procedure dated inside the window
+        if tget(m.pr_tm, j) != TNONE && (k % 100 == 0 || pdate_first(k) < start) {
+            e.add(rank::PROCEDURES, -1, |b| {
+                b.s(b"procedures[");
+                b.u(j as u64);
+                b.s(b"].time: a time of day only on a procedure dated inside the window");
+            });
+        }
         for i in 0..j {
-            if at(m.pr_code, i) == at(m.pr_code, j) && at(m.pr_date, i) == k {
+            if at(m.pr_code, i) == at(m.pr_code, j) && at(m.pr_date, i) == k && tget(m.pr_tm, i) == tget(m.pr_tm, j) {
                 e.add(rank::PROCEDURES, -1, |b| {
                     b.s(b"procedures[");
                     b.u(j as u64);
-                    b.s(b"]: the same procedure twice on one date");
+                    b.s(b"]: the same procedure twice on one date at the same time (or both without a time)");
                 });
             }
         }
@@ -225,6 +248,120 @@ pub fn validate<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts, e: &mut Errs, dec
                 b.s(b" facts (limit 20000)");
             });
         }
+    }
+    Ok(())
+}
+
+/// A sortable key of a time of day in canonical entry order: none first (0), then by
+/// instant, then by local time.
+pub fn tm_key(t: u32) -> u64 {
+    if t == TNONE {
+        0
+    } else {
+        1 + ((((tsecs(t) as i64 - toff_secs(t) + 50400).max(0)) as u64) << 17 | tsecs(t) as u64)
+    }
+}
+
+/// A decoded model's entries obey the model's rules (model.ts checkEntries): at most 64
+/// a day per series, no two identical, a reading records something, and bleeding has
+/// one state per time and no untimed contradiction. (`ex` is in decoding order: by key, then day.)
+fn validate_entries<M: Mem>(mem: &mut M, m: &Model, e: &mut Errs) -> R<()> {
+    use crate::parse::rank;
+    let nex = m.ex.n;
+    if nex == 0 {
+        return Ok(());
+    }
+    let ents: &'static mut [Ent] = alloc(mem, DAY_CAP)?;
+    let six: &'static mut [u32] = alloc(mem, DAY_CAP)?;
+    let stmp: &'static mut [u32] = alloc(mem, DAY_CAP)?;
+    let mut i = 0usize;
+    while i < nex {
+        let (k, d) = (m.ex.get(i).key as usize, m.ex.get(i).day as usize);
+        let mut j = i;
+        while j < nex && m.ex.get(j).key as usize == k && m.ex.get(j).day as usize == d {
+            j += 1;
+        }
+        let bad = |e: &mut Errs, what: &[u8]| {
+            e.add(rank::OTHER, d as i64, |b| {
+                b.s(b"entries: ");
+                b.s(what);
+            })
+        };
+        if k >= NKEY || d >= m.days as usize {
+            bad(e, b"an entry outside the series or the window");
+            i = j;
+            continue;
+        }
+        let set = m.is_set(k);
+        let comp = m.is_comp(k);
+        let nc = if comp { m.custom.get(k - NTIMED).map(|c| c.ncomp).unwrap_or(0) } else { 0 };
+        // the day's entries as (identity, time): a set item by its concept (a medication
+        // whatever its status), a reading by its time alone, any other entry by its value
+        let idm = |v: i64| if k == T_MEDS { v & !(MISSED as i64) } else { v };
+        let mut na = 0usize;
+        let mut add = |v: i64, t: u32| {
+            if na < DAY_CAP {
+                put(ents, na, Ent { v, t, j: 0 });
+                na += 1;
+            }
+        };
+        if set {
+            if let Some(sr) = m.set_of(k) {
+                let (a, b) = sr.range(d);
+                for q in a..b {
+                    add(idm(at(m.items, q) as i64), m.item_tm_get(q));
+                }
+            }
+        } else if comp {
+            if m.custom.get(k - NTIMED).map(|c| c.reading(d)).unwrap_or(false) {
+                add(0, m.base_tm(k, d));
+            } else {
+                bad(e, b"entries on a day without a first entry");
+            }
+        } else if let Some(v) = m.base_get(k, d) {
+            add(v, m.base_tm(k, d));
+        } else {
+            bad(e, b"entries on a day without a first entry");
+        }
+        for q in i..j {
+            let x = m.ex.get(q);
+            if comp && !(0..nc).any(|c| m.ex_cv.get(x.val as usize + c) != QNONE) {
+                bad(e, b"a reading that records no component");
+            }
+            add(if comp { 0 } else if set { idm(x.val) } else { x.val }, x.tm);
+        }
+        for q in 0..na {
+            put(six, q, q as u32);
+        }
+        {
+            let ents: &[Ent] = ents;
+            let key = |q: u32| {
+                let x = at(ents, q as usize);
+                (x.t, x.v)
+            };
+            merge_sort(six.get_mut(..na).unwrap_or(&mut []), stmp.get_mut(..na).unwrap_or(&mut []), |a, b| key(a) < key(b));
+        }
+        let ent = |q: usize| at(ents, at(six, q) as usize);
+        for q in 1..na {
+            let (x, y) = (ent(q - 1), ent(q));
+            if x.t == y.t && x.v == y.v {
+                bad(e, b"two identical entries");
+            }
+            if k == T_BLEEDING && x.t == y.t {
+                bad(e, b"two bleeding entries at one time");
+            }
+        }
+        if k == T_BLEEDING {
+            let bleeds = |v: i64| v != 1 && v != 2;
+            let untimed = (0..na).filter(|&a| at(ents, a).t == TNONE).count();
+            if let Some(u) = (0..na).find(|&a| at(ents, a).t == TNONE) {
+                let ub = bleeds(at(ents, u).v);
+                if untimed == 1 && (0..na).any(|a| at(ents, a).t != TNONE && bleeds(at(ents, a).v) != ub) {
+                    bad(e, b"a bleeding entry without a time contradicts a timed one");
+                }
+            }
+        }
+        i = j;
     }
     Ok(())
 }
@@ -414,18 +551,26 @@ fn validate_wave2<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts, e: &mut Errs, d
         }
     }
     // answers: inside the window, each question once a day, values in range
-    let once: &'static mut [u8] = alloc(mem, MAXD * 7)?;
+    // the same question twice at one time on one day: adjacent once sorted by (day, question, time)
+    let na = m.ans_q.n;
+    let akey = |i: usize| ((m.ans_day.get(i) as u64) << 48) | ((m.ans_q.get(i) as u64) << 40) | tm_key(m.ans_tm.get(i));
+    let idx = sorted_index(mem, na, akey)?;
+    let twice: &'static mut [u8] = alloc(mem, na.max(1))?;
+    for q in 1..na {
+        let (a, b) = (at(idx, q - 1) as usize, at(idx, q) as usize);
+        if akey(a) == akey(b) {
+            put(twice, a.max(b), 1);
+        }
+    }
     for j in 0..m.ans_q.n {
         let (d, q, v) = (m.ans_day.get(j) as usize, m.ans_q.get(j) as usize, m.ans_val.get(j));
         if d >= n || q >= 7 {
             e.add(rank::ANSWERS, -1, |b| ext(b, b"answers", j, b".day", b"is not an integer 0..days-1"));
             continue;
         }
-        let slot = d * 7 + q;
-        if at(once, slot) != 0 {
-            e.add(rank::ANSWERS, d as i64, |b| ext(b, b"answers", j, b"", b"the same question answered twice on one day"));
+        if at(twice, j) != 0 {
+            e.add(rank::ANSWERS, d as i64, |b| ext(b, b"answers", j, b"", b"the same question answered twice on one day at the same time (or both without a time)"));
         }
-        put(once, slot, 1);
         if decoded {
             let qq = vocab::QUESTIONS.get(q);
             let ok = match qq {
@@ -449,24 +594,24 @@ fn validate_wave2<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts, e: &mut Errs, d
 
 /// Sorts every day of every set series into canonical order (the decoder stores
 /// items in coding order).
-pub fn sort_sets(m: &mut Model, cs: &Concepts, rank: &[u32]) {
+pub fn sort_sets<M: Mem>(mem: &mut M, m: &mut Model, cs: &Concepts, rank: &[u32]) -> R<()> {
     let n = (m.days as usize).min(MAXD);
-    let one = |items: &mut [u32], off: &[u32], table: &[u32]| {
+    let mut sc = SortScratch::new(mem)?;
+    let mut one = |items: &mut [u32], tms: &mut [u32], off: &[u32], table: &[u32]| {
         for d in 0..n {
             let a = at(off, d) as usize;
             let b = (at(off, d + 1) as usize).max(a);
-            if let Some(day) = items.get_mut(a..b) {
-                sort_day(day, rank, table);
-            }
+            sort_day_tm(&mut sc, items, tms, a, b, rank, table);
         }
     };
-    one(m.items, m.symptoms.off, &cs.sym_g);
-    one(m.items, m.meds.off, &cs.med_g);
+    one(m.items, m.item_tm, m.symptoms.off, &cs.sym_g);
+    one(m.items, m.item_tm, m.meds.off, &cs.med_g);
     for c in m.custom.iter().take(m.ncustom) {
         if c.shape == SH_CODED {
-            one(m.items, c.set.off, &[]);
+            one(m.items, m.item_tm, c.set.off, &[]);
         }
     }
+    Ok(())
 }
 
 /// `normalize`, in place (FORMAT.md 1.2).
@@ -476,6 +621,9 @@ pub fn normalize<M: Mem>(mem: &mut M, m: &mut Model, cs: &mut Concepts, rank: &[
     for d in n..MAXD {
         put(m.volume, d, NONE16);
         put(m.st, d, STNONE);
+        for a in m.tm.iter_mut() {
+            put(a, d, TNONE);
+        }
         put(m.bleeding, d, 0);
         put(m.pain, d, 0);
         put(m.pill, d, 0);
@@ -500,8 +648,6 @@ pub fn normalize<M: Mem>(mem: &mut M, m: &mut Model, cs: &mut Concepts, rank: &[
         *p = Patient::default();
     }
     if !m.bbt_on {
-        m.bbt_time = -1;
-        m.bbt_off = -1;
         m.bbt_unit = 0;
     }
     // escape values equal to a built-in level are written as the level
@@ -520,24 +666,36 @@ pub fn normalize<M: Mem>(mem: &mut M, m: &mut Model, cs: &mut Concepts, rank: &[
             }
         }
     }
+    for q in 0..m.ex.n {
+        let mut x = m.ex.get(q);
+        let k = x.key as usize;
+        if (T_CODED0..T_CODED0 + 7).contains(&k) && (x.val as u32) & ESC != 0 {
+            let s = k - T_CODED0;
+            let nl = vocab::level_concepts(s).len();
+            let lv: [u32; 7] = cs.level_g.get(s).copied().unwrap_or([u32::MAX; 7]);
+            if let Some(l) = lv.iter().take(nl).position(|&b| b == (x.val as u32) & !ESC) {
+                x.val = l as i64 + 1;
+                m.ex.set(q, x);
+            }
+        }
+    }
     // sets: canonical order within each day
     let sym_tab: [u32; 35] = cs.sym_g;
     let med_tab: [u32; 7] = cs.med_g;
     {
-        let sort_set = |items: &mut [u32], off: &[u32], table: &[u32]| {
+        let mut sc = SortScratch::new(mem)?;
+        let mut sort_set = |items: &mut [u32], tms: &mut [u32], off: &[u32], table: &[u32]| {
             for d in 0..n {
                 let a = at(off, d) as usize;
                 let b = (at(off, d + 1) as usize).max(a);
-                if let Some(day) = items.get_mut(a..b) {
-                    sort_day(day, rank, table);
-                }
+                sort_day_tm(&mut sc, items, tms, a, b, rank, table);
             }
         };
-        sort_set(m.items, m.symptoms.off, &sym_tab);
-        sort_set(m.items, m.meds.off, &med_tab);
+        sort_set(m.items, m.item_tm, m.symptoms.off, &sym_tab);
+        sort_set(m.items, m.item_tm, m.meds.off, &med_tab);
         for c in m.custom.iter().take(m.ncustom) {
             if c.shape == SH_CODED {
-                sort_set(m.items, c.set.off, &[]);
+                sort_set(m.items, m.item_tm, c.set.off, &[]);
             }
         }
     }
@@ -579,6 +737,25 @@ pub fn normalize<M: Mem>(mem: &mut M, m: &mut Model, cs: &mut Concepts, rank: &[
         permute(m.iv_code, &idx, m.niv);
         permute(m.iv_val, &idx, m.niv);
     }
+    // intervals of one state that overlap or touch are one interval (model.ts normalize)
+    {
+        let mut k = 0usize;
+        for i in 0..m.niv {
+            let (s, e, ki, co, va) = (at(m.iv_start, i), at(m.iv_end, i), at(m.iv_kind, i), at(m.iv_code, i), at(m.iv_val, i));
+            let same = |q: usize| at(m.iv_kind, q) == ki && (ki != IV_CUSTOM || (at(m.iv_code, q) == co && at(m.iv_val, q) == va));
+            if let Some(q) = (0..k).find(|&q| same(q) && s as u32 <= at(m.iv_end, q) as u32 + 1) {
+                put(m.iv_end, q, at(m.iv_end, q).max(e));
+                continue;
+            }
+            put(m.iv_start, k, s);
+            put(m.iv_end, k, e);
+            put(m.iv_kind, k, ki);
+            put(m.iv_code, k, co);
+            put(m.iv_val, k, va);
+            k += 1;
+        }
+        m.niv = k;
+    }
     // procedures: built-in codes as kinds, then sorted (date, kind, code)
     for i in 0..m.npr {
         if at(m.pr_kind, i) == PR_CUSTOM {
@@ -600,10 +777,12 @@ pub fn normalize<M: Mem>(mem: &mut M, m: &mut Model, cs: &mut Concepts, rank: &[
         for (i, x) in idx.iter_mut().enumerate() {
             *x = i as u16;
         }
-        insertion_sort(&mut idx, np, |a, b| at(&key, a as usize) < at(&key, b as usize));
+        let tk = |i: usize| tm_key(tget(m.pr_tm, i));
+        insertion_sort(&mut idx, np, |a, b| (at(&key, a as usize), tk(a as usize)) < (at(&key, b as usize), tk(b as usize)));
         permute(m.pr_date, &idx, np);
         permute(m.pr_kind, &idx, np);
         permute(m.pr_code, &idx, np);
+        permute(m.pr_tm, &idx, np);
     }
     // conditions (table order, then canonical concept order)
     let cond_tab = cs.cond_g;
@@ -632,10 +811,11 @@ pub fn normalize<M: Mem>(mem: &mut M, m: &mut Model, cs: &mut Concepts, rank: &[
         let v = ans_canon(cs, m.ans_q.get(j) as usize, m.ans_val.get(j));
         m.ans_val.set(j, v);
     }
-    let idx = sorted_index(mem, m.ans_q.n, |i| ((m.ans_day.get(i) as u64) << 8) | m.ans_q.get(i) as u64)?;
+    let idx = sorted_index(mem, m.ans_q.n, |i| ((m.ans_day.get(i) as u64) << 48) | ((m.ans_q.get(i) as u64) << 40) | tm_key(m.ans_tm.get(i)))?;
     permute_grow(mem, &mut m.ans_day, idx)?;
     permute_grow(mem, &mut m.ans_q, idx)?;
     permute_grow(mem, &mut m.ans_val, idx)?;
+    permute_grow(mem, &mut m.ans_tm, idx)?;
     // custom series: drop empty, reduce scale, sort by code
     let mut k = 0usize;
     for i in 0..m.ncustom {
@@ -657,18 +837,30 @@ pub fn normalize<M: Mem>(mem: &mut M, m: &mut Model, cs: &mut Concepts, rank: &[
     }
     m.ncustom = k;
     for c in m.custom.iter_mut().take(k) {
+        let key = (NTIMED + c.uid as usize) as u8;
         if c.shape == SH_COMP {
-            normalize_comps(c, n, rank);
+            normalize_comps(c, n, rank, &m.ex, &mut m.ex_cv, key);
         }
         if c.shape == SH_QTY {
-            while c.scale > 0 && (0..n).all(|d| {
-                let v = at(c.v, d);
-                v == QNONE || v % 10 == 0
-            }) {
+            let ex_ok = |ex: &Grow<Ex>| ex.as_slice().iter().filter(|x| x.key == key).all(|x| x.val % 10 == 0);
+            while c.scale > 0
+                && (0..n).all(|d| {
+                    let v = at(c.v, d);
+                    v == QNONE || v % 10 == 0
+                })
+                && ex_ok(&m.ex)
+            {
                 for d in 0..n {
                     let v = at(c.v, d);
                     if v != QNONE {
                         put(c.v, d, v / 10);
+                    }
+                }
+                for q in 0..m.ex.n {
+                    let mut x = m.ex.get(q);
+                    if x.key == key {
+                        x.val /= 10;
+                        m.ex.set(q, x);
                     }
                 }
                 c.scale -= 1;
@@ -688,7 +880,180 @@ pub fn normalize<M: Mem>(mem: &mut M, m: &mut Model, cs: &mut Concepts, rank: &[
             swap_custom(&mut m.custom, i, best);
         }
     }
+    // entry keys: from the series' index when read to its canonical index
+    let mut map = [0u8; MAX_CUSTOM];
+    for (i, c) in m.custom.iter_mut().take(k).enumerate() {
+        put(&mut map, c.uid as usize, i as u8);
+        c.uid = i as u8;
+    }
+    for q in 0..m.ex.n {
+        let mut x = m.ex.get(q);
+        if x.key as usize >= NTIMED {
+            x.key = (NTIMED + at(&map, x.key as usize - NTIMED) as usize) as u8;
+            m.ex.set(q, x);
+        }
+    }
+    canon_entries(mem, m, cs, rank)?;
     Ok(())
+}
+
+/// The value order of single-valued series k, or of a set item (built-in tables first).
+fn val_key(m: &Model, cs: &Concepts, rank: &[u32], k: usize, v: i64) -> u64 {
+    if (T_CODED0..T_CODED0 + 7).contains(&k) {
+        let u = v as u32;
+        if u & ESC != 0 {
+            (1u64 << 40) | at(rank, (u & !ESC) as usize) as u64
+        } else {
+            u as u64
+        }
+    } else if k == T_SYMPTOMS {
+        rank_key(rank, &cs.sym_g, v as u32) as u64
+    } else if k == T_MEDS {
+        ((rank_key(rank, &cs.med_g, (v as u32) & !MISSED) as u64) << 1) | (((v as u32) & MISSED != 0) as u64)
+    } else if m.is_set(k) {
+        at(rank, v as usize) as u64
+    } else {
+        (v.clamp(-(1i64 << 40), 1i64 << 40) + (1i64 << 41)) as u64
+    }
+}
+/// The order of two component readings (values at ex_cv[a..] and [b..], or the base when None).
+fn reading_cmp(c: &Custom, rank: &[u32], cv: &Grow<i64>, a: usize, b: usize) -> core::cmp::Ordering {
+    use core::cmp::Ordering::*;
+    for j in 0..c.ncomp {
+        let (x, y) = (cv.get(a + j), cv.get(b + j));
+        if x == y {
+            continue;
+        }
+        if x == QNONE {
+            return Less;
+        }
+        if y == QNONE {
+            return Greater;
+        }
+        let o = if c.k(j).shape == SH_CODED { at(rank, x as usize).cmp(&at(rank, y as usize)) } else { x.cmp(&y) };
+        if o != Equal {
+            return o;
+        }
+    }
+    Equal
+}
+
+/// Every day's entries in canonical order (model.ts compareEntries): the base value is the
+/// first entry, the others follow in order; for a set, each item's base occurrence is its
+/// first. Then `ex` sorted by (key, day, order) and indexed.
+fn canon_entries<M: Mem>(mem: &mut M, m: &mut Model, cs: &Concepts, rank: &[u32]) -> R<()> {
+    use core::cmp::Ordering;
+    let nex = m.ex.n;
+    if nex == 0 {
+        return m.index_ex(mem);
+    }
+    let idx = sorted_index(mem, nex, |i| ((m.ex.get(i).key as u64) << 16) | m.ex.get(i).day as u64)?;
+    permute_grow(mem, &mut m.ex, idx)?;
+    let dpos: &'static mut [u32] = alloc(mem, cs.n.max(1) + 1)?;
+    let mut i = 0usize;
+    while i < m.ex.n {
+        let (k, d) = (m.ex.get(i).key as usize, m.ex.get(i).day as usize);
+        let mut j = i;
+        while j < m.ex.n && m.ex.get(j).key as usize == k && m.ex.get(j).day as usize == d {
+            j += 1;
+        }
+        // the base (first) entry must be the least of the day's entries; the global sort
+        // below orders the others
+        if m.is_set(k) {
+            // each item's base occurrence is its least: one pass, swapping a lesser repeat in
+            let idm = |v: i64| if k == T_MEDS { v & !(MISSED as i64) } else { v };
+            let (a, b) = m.set_of(k).map(|s| s.range(d)).unwrap_or((0, 0));
+            for p in a..b {
+                put(dpos, idm(at(m.items, p) as i64) as usize, p as u32 + 1);
+            }
+            for q in i..j {
+                let x = m.ex.get(q);
+                let p = at(dpos, idm(x.val) as usize) as usize;
+                if p == 0 || p - 1 < a || p - 1 >= b {
+                    continue;
+                }
+                let p = p - 1;
+                let (bv, bt) = (at(m.items, p) as i64, m.item_tm_get(p));
+                let less = tm_cmp(x.tm, bt).then(val_key(m, cs, rank, k, x.val).cmp(&val_key(m, cs, rank, k, bv))) == Ordering::Less;
+                if less {
+                    put(m.items, p, x.val as u32);
+                    m.set_item_tm(mem, p, x.tm)?;
+                    m.ex.set(q, Ex { val: bv, tm: bt, ..x });
+                }
+            }
+        } else if m.is_comp(k) {
+            let ci = k - NTIMED;
+            let nc = m.custom.get(ci).map(|c| c.ncomp).unwrap_or(0);
+            // the least further reading, compared with the base
+            let mut best = i;
+            for q in i + 1..j {
+                let (x, y) = (m.ex.get(q), m.ex.get(best));
+                if let Some(cu) = m.custom.get(ci) {
+                    if tm_cmp(x.tm, y.tm).then_with(|| reading_cmp(cu, rank, &m.ex_cv, x.val as usize, y.val as usize)) == Ordering::Less {
+                        best = q;
+                    }
+                }
+            }
+            let start = m.ex_cv.n;
+            for c in 0..nc {
+                let v = m.custom.get(ci).map(|cu| cu.cval(c, d)).unwrap_or(QNONE);
+                m.ex_cv.push(mem, v)?;
+            }
+            let x = m.ex.get(best);
+            let less = m.custom.get(ci).map(|cu| tm_cmp(x.tm, m.base_tm(k, d)).then_with(|| reading_cmp(cu, rank, &m.ex_cv, x.val as usize, start)) == Ordering::Less).unwrap_or(false);
+            if less {
+                let bt = m.base_tm(k, d);
+                for c in 0..nc {
+                    let v = m.ex_cv.get(x.val as usize + c);
+                    if let Some(cu) = m.custom.get_mut(ci) {
+                        cu.set_cval(c, d, v);
+                    }
+                }
+                m.set_base_tm(mem, k, d, x.tm)?;
+                m.ex.set(best, Ex { val: start as i64, tm: bt, ..x });
+            }
+        } else if let Some(bv) = m.base_get(k, d) {
+            let mut best = i;
+            for q in i + 1..j {
+                let (x, y) = (m.ex.get(q), m.ex.get(best));
+                if tm_cmp(x.tm, y.tm).then(val_key(m, cs, rank, k, x.val).cmp(&val_key(m, cs, rank, k, y.val))) == Ordering::Less {
+                    best = q;
+                }
+            }
+            let x = m.ex.get(best);
+            let bt = m.base_tm(k, d);
+            if tm_cmp(x.tm, bt).then(val_key(m, cs, rank, k, x.val).cmp(&val_key(m, cs, rank, k, bv))) == Ordering::Less {
+                m.base_set(k, d, Some(x.val));
+                m.set_base_tm(mem, k, d, x.tm)?;
+                m.ex.set(best, Ex { val: bv, tm: bt, ..x });
+            }
+        }
+        i = j;
+    }
+    // the whole list in canonical order
+    let n2 = m.ex.n;
+    let ix: &'static mut [u32] = alloc(mem, n2)?;
+    let tmp: &'static mut [u32] = alloc(mem, n2)?;
+    for q in 0..n2 {
+        put(ix, q, q as u32);
+    }
+    {
+        let mm: &Model = m;
+        merge_sort(ix, tmp, |a, b| {
+            let (x, y) = (mm.ex.get(a as usize), mm.ex.get(b as usize));
+            let o = x.key.cmp(&y.key).then(x.day.cmp(&y.day)).then(tm_cmp(x.tm, y.tm)).then_with(|| {
+                let k = x.key as usize;
+                if mm.is_comp(k) {
+                    mm.custom.get(k - NTIMED).map(|c| reading_cmp(c, rank, &mm.ex_cv, x.val as usize, y.val as usize)).unwrap_or(Ordering::Equal)
+                } else {
+                    val_key(mm, cs, rank, k, x.val).cmp(&val_key(mm, cs, rank, k, y.val))
+                }
+            });
+            o == Ordering::Less
+        });
+    }
+    permute_grow(mem, &mut m.ex, ix)?;
+    m.index_ex(mem)
 }
 
 /// The order of `0..n` by `key` (stable).
@@ -721,21 +1086,38 @@ fn permute_grow<M: Mem, T: Pod>(mem: &mut M, g: &mut Grow<T>, idx: &[u32]) -> R<
 
 /// A components series: each quantity component at its smallest exact scale, components
 /// never recorded dropped, the rest in canonical concept order.
-fn normalize_comps(c: &mut Custom, n: usize, rank: &[u32]) {
+fn normalize_comps(c: &mut Custom, n: usize, rank: &[u32], ex: &Grow<Ex>, cv: &mut Grow<i64>, key: u8) {
+    // the readings of this series' further entries: their first value in `cv`
+    let xs = |ex: &Grow<Ex>, q: usize| -> Option<usize> { let x = ex.get(q); if x.key == key { Some(x.val as usize) } else { None } };
+    let nex = ex.n;
     for j in 0..c.ncomp {
         for d in n..MAXD {
             c.set_cval(j, d, QNONE);
         }
         let mut k = c.k(j);
         if k.shape == SH_QTY {
-            while k.scale > 0 && (0..n).all(|d| {
-                let v = c.cval(j, d);
-                v == QNONE || v % 10 == 0
-            }) {
+            while k.scale > 0
+                && (0..n).all(|d| {
+                    let v = c.cval(j, d);
+                    v == QNONE || v % 10 == 0
+                })
+                && (0..nex).filter_map(|q| xs(ex, q)).all(|s| {
+                    let v = cv.get(s + j);
+                    v == QNONE || v % 10 == 0
+                })
+            {
                 for d in 0..n {
                     let v = c.cval(j, d);
                     if v != QNONE {
                         c.set_cval(j, d, v / 10);
+                    }
+                }
+                for q in 0..nex {
+                    if let Some(s) = xs(ex, q) {
+                        let v = cv.get(s + j);
+                        if v != QNONE {
+                            cv.set(s + j, v / 10);
+                        }
                     }
                 }
                 k.scale -= 1;
@@ -743,11 +1125,21 @@ fn normalize_comps(c: &mut Custom, n: usize, rank: &[u32]) {
             put(c.comp, j, k);
         }
     }
+    let swap = |c: &mut Custom, cv: &mut Grow<i64>, a: usize, b: usize| {
+        c.swap_comp(a, b);
+        for q in 0..nex {
+            if let Some(s) = xs(ex, q) {
+                let (x, y) = (cv.get(s + a), cv.get(s + b));
+                cv.set(s + a, y);
+                cv.set(s + b, x);
+            }
+        }
+    };
     let mut kept = 0usize;
     for j in 0..c.ncomp {
-        if (0..n).any(|d| c.cval(j, d) != QNONE) {
+        if (0..n).any(|d| c.cval(j, d) != QNONE) || (0..nex).filter_map(|q| xs(ex, q)).any(|s| cv.get(s + j) != QNONE) {
             if j != kept {
-                c.swap_comp(j, kept);
+                swap(c, cv, j, kept);
             }
             kept += 1;
         }
@@ -762,21 +1154,47 @@ fn normalize_comps(c: &mut Custom, n: usize, rank: &[u32]) {
             }
         }
         if best != i {
-            c.swap_comp(i, best);
+            swap(c, cv, i, best);
         }
     }
 }
 
-/// Sorts one day's items (at most 64) by canonical key, computed once per item.
-fn sort_day(day: &mut [u32], rank: &[u32], table: &[u32]) {
-    let mut kv = [0u64; MAX_SET];
-    let n = day.len().min(MAX_SET);
-    for (i, &x) in day.iter().take(n).enumerate() {
-        put(&mut kv, i, ((rank_key(rank, table, x & !MISSED) as u64) << 32) | x as u64);
+/// Scratch for sorting days of set items.
+pub struct SortScratch {
+    keys: &'static mut [u64],
+    tms: &'static mut [u32],
+    ix: &'static mut [u32],
+    tmp: &'static mut [u32],
+}
+impl SortScratch {
+    pub fn new<M: Mem>(mem: &mut M) -> R<SortScratch> {
+        Ok(SortScratch { keys: alloc(mem, DAY_CAP)?, tms: alloc(mem, DAY_CAP)?, ix: alloc(mem, DAY_CAP)?, tmp: alloc(mem, DAY_CAP)? })
     }
-    insertion_sort(&mut kv, n, |a, b| a < b);
-    for (i, d) in day.iter_mut().take(n).enumerate() {
-        *d = at(&kv, i) as u32;
+}
+
+/// Sorts one day's items (items[a..b]) by canonical key, computed once per item, with their
+/// times of day (when the card has any).
+fn sort_day_tm(sc: &mut SortScratch, items: &mut [u32], tms: &mut [u32], a: usize, b: usize, rank: &[u32], table: &[u32]) {
+    let n = b.saturating_sub(a).min(DAY_CAP);
+    if n < 2 {
+        return;
+    }
+    for i in 0..n {
+        let x = at(items, a + i);
+        put(sc.keys, i, ((rank_key(rank, table, x & !MISSED) as u64) << 32) | x as u64);
+        put(sc.tms, i, tget(tms, a + i));
+        put(sc.ix, i, i as u32);
+    }
+    {
+        let keys: &[u64] = sc.keys;
+        merge_sort(sc.ix.get_mut(..n).unwrap_or(&mut []), sc.tmp.get_mut(..n).unwrap_or(&mut []), |x, y| at(keys, x as usize) < at(keys, y as usize));
+    }
+    for i in 0..n {
+        let q = at(sc.ix, i) as usize;
+        put(items, a + i, at(sc.keys, q) as u32);
+        if !tms.is_empty() {
+            put(tms, a + i, at(sc.tms, q));
+        }
     }
 }
 

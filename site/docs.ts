@@ -32,6 +32,7 @@ const repo = join(import.meta.dir, "..");
 
 export function docList(): Doc[] {
   const docs: Doc[] = [
+    { src: "PRINCIPLES.md", out: "reference/principles/", label: "Principles", group: "project", line: "How this is meant to work: the statements the design, the model, the profiles and the pages are held to." },
     { src: "DESIGN.md", out: "reference/design/", label: "Design", group: "project", line: "The design: digits in the QR, the card, the codec, what has been measured and what is still open." },
     { src: "CODEC-ABI.md", out: "reference/codec-abi/", label: "Codec interface", group: "project", line: "What a codec module must export and guarantee, and what a host does to run one." },
     { src: "codecs/cycle-year/README.md", out: "codecs/cycle-year/", label: "cycle-year codec", group: "codec", line: "The cycle-year codec's files, build, tests and measurements for each sample record." },

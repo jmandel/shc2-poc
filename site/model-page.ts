@@ -9,6 +9,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { esc, page } from "./layout.ts";
 import { tocHtml } from "./docs.ts";
+import { PAGE_NAMES } from "./shared/terms.ts";
 
 const dir = join(import.meta.dir, "../codecs/cycle-year");
 export const MODEL_FILES = {
@@ -169,8 +170,10 @@ ${tocHtml([
 ${notes}</section>
 
 <section id="conventions"><h2>Not recorded, explicit negatives, concepts</h2>
-<ul class="dense prose" data-source="model.d.ts">${conv.map((c) => `<li>${c}</li>`).join("")}</ul>
-<p class="prose">Custom series carry what has no built-in slot, one value per day in one of four shapes: ${["CustomBooleanSeries", "CustomCodedSeries", "CustomQuantitySeries", "CustomComponentsSeries"].filter((k) => schema.$defs?.[k]).map(defLink).join(", ")}.${schema.$defs?.CustomComponentsSeries ? ` A series with components is a reading of several values taken together, such as blood pressure: each day is either not recorded or one entry per component (${["CustomBooleanComponent", "CustomCodedComponent", "CustomQuantityComponent"].filter((k) => schema.$defs?.[k]).map(defLink).join(", ")}), where null means that component was not recorded. A custom series may use an R4 vital-sign code; its Observations then carry the vital-signs category. The <a href="../../../reference/#sample-files">vitals-follow-up sample</a> has blood pressure, heart rate and body weight.` : ""}</p></section>
+<ul class="dense prose">${conv.map((c) => `<li>${c}</li>`).join("")}</ul>
+<p class="prose">Custom series carry what has no built-in slot, one value per day in one of four shapes: ${["CustomBooleanSeries", "CustomCodedSeries", "CustomQuantitySeries", "CustomComponentsSeries"].filter((k) => schema.$defs?.[k]).map(defLink).join(", ")}.${schema.$defs?.CustomComponentsSeries ? ` A series with components is a reading of several values taken together, such as blood pressure: each day is either not recorded or one entry per component (${["CustomBooleanComponent", "CustomCodedComponent", "CustomQuantityComponent"].filter((k) => schema.$defs?.[k]).map(defLink).join(", ")}), where null means that component was not recorded. A custom series may use an R4 vital-sign code; its Observations then carry the vital-signs category. The <a href="../../../reference/#sample-files">vitals-follow-up sample</a> has blood pressure, heart rate and body weight.` : ""}</p>
+<p class="prose">A day of a series is normally one value (for symptoms and medications, a set of items). A day with times of day, with more than one entry of a single-valued series, or with an item that repeats is written instead as an array of entries, each <code>{"value": …, "time": …}</code> with the time optional: pain in the morning and the evening, two blood pressure readings, spotting then flow. ${schema.$defs?.TimeOfDay ? defLink("TimeOfDay") : "<code>TimeOfDay</code>"} is a local time with its UTC offset ("07:10-05:00", or with seconds "07:10:42-05:00"); screening answers and procedures inside the window carry their own <code>time</code>. A card without times or repeated entries pays almost nothing for them. The <a href="../../../reference/#sample-files">timestamped and bp-twice-daily samples</a> have times of day and several entries a day.</p>
+<p class="prose">In FHIR, a model is exactly what the <a href="../../../reference/profiles/">${PAGE_NAMES.profiles}</a> allow: a Bundle that conforms to them lifts into the model with nothing lost.</p></section>
 
 <section id="typescript"><h2>The definition, in TypeScript (normative)</h2>
 <p class="prose">The whole file, ${types.split("\n").length} lines. <a href="../model.d.ts" download>Download model.d.ts</a>.</p>
@@ -178,12 +181,12 @@ ${notes}</section>
 
 <section id="field-reference"><h2>Field reference</h2>
 <p class="note prose">Generated from model.schema.json: each field's title, description, values and bounds.</p>
-<div data-source="model.schema.json">${ref.html}</div></section>
+<div>${ref.html}</div></section>
 
 <section id="rules"><h2>Rules a schema cannot express</h2>
 <p class="prose">A model that satisfies the schema can still be refused. The codec's encoder, like <code>validate()</code> in model.ts, also checks:</p>
-<ul class="dense prose" data-source="model.schema.json">${ref.rules.map((r) => `<li>${r}</li>`).join("")}</ul>
-${ref.notes ? `<p class="prose note" data-source="model.schema.json">${ref.notes}</p>` : ""}</section>
+<ul class="dense prose">${ref.rules.map((r) => `<li>${r}</li>`).join("")}</ul>
+${ref.notes ? `<p class="prose note">${ref.notes}</p>` : ""}</section>
 </div></div>`;
   return page({ title: "Input model: cycle-year codec", description: "The cycle-year input model: the normative TypeScript definition, the derived JSON Schema, the smallest valid model and a field reference.", current: "reference", root: "../../../", body, mainClass: "docpage modelpage" })
     .replace("</body>", `<script>(function(){var t=document.getElementById("toc");if(t&&matchMedia("(max-width: 63.99rem)").matches)t.open=false;})();</script>\n</body>`);

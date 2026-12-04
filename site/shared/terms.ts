@@ -18,6 +18,7 @@ export const PAGE_NAMES = {
   fit: "Fit a FHIR Bundle",
   developers: "For developers",
   reference: "Reference",
+  profiles: "FHIR profiles",
 } as const;
 
 /** Names of the record's categories and of other recurring concepts. */

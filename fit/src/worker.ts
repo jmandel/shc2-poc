@@ -3,7 +3,7 @@
 // request carries an id; the reply echoes it. A newer plan aborts the one running.
 //
 //   init  { module, codecId }                 the codec module the page compiled
-//   lift  { text, options }                   → { ok, refusal, report, model, untouchedKinds, inputReduced, inputEntries }
+//   lift  { text, options }                   → { ok, refusal, report, model, untouchedKinds, inputReduced, inputEntries, guideCodes }
 //   plan  { target, hints }                   → progress messages { progress } (with each new frontier point), then { result, card, bundle }
 //   point { steps }                           → { model, card, bundle } for a frontier point (its steps, replayed)
 //   abort {}                                  stops the plan running
@@ -41,6 +41,13 @@ function card(m: CycleYear): { card: Uint8Array; bundle: string } {
   return { card: pack({ codec: { id: codecId }, input: e.bytes }), bundle: d.text };
 }
 
+/** Whether a Bundle has codes the lifter's guideCodes option reads (asked once per Bundle). */
+let guideFor: { text: string; seen: boolean } | null = null;
+function guideSeen(p: { text: string; value: Json }): boolean {
+  if (guideFor?.text !== p.text) guideFor = { text: p.text, seen: (lift(p.value, { guideCodes: true, allow: "all" }).report.byReason["guide-code"] ?? 0) > 0 };
+  return guideFor.seen;
+}
+
 self.onmessage = async (ev: MessageEvent) => {
   const { id, type } = ev.data;
   const reply = (body: object) => (self as any).postMessage({ id, ...body });
@@ -53,7 +60,11 @@ self.onmessage = async (ev: MessageEvent) => {
         try { value = JSON.parse(ev.data.text); } catch (e) { reply({ error: `This is not JSON: ${(e as Error).message}` }); return; }
         parsed = { text: ev.data.text, value };
       }
-      const r = lift(parsed.value, ev.data.options as LiftOptions);
+      const opts = ev.data.options as LiftOptions;
+      const r = lift(parsed.value, opts);
+      // whether the Bundle has Period Tracking guide codes, so the page offers the guideCodes option only then:
+      // the lifter reports each such code it reads as guide-code, so read it once more with the option on
+      const guideCodes = opts.guideCodes ? (r.report.byReason["guide-code"] ?? 0) > 0 : guideSeen(parsed);
       original = r.ok ? r.model : null;
       // the untouched card's Bundle, counted by kind of entry: what the page explains a reduced card's Bundle against
       let untouchedKinds = null;
@@ -62,7 +73,7 @@ self.onmessage = async (ev: MessageEvent) => {
       // a model marked reduced for another reason: the page says "already reduced before it reached this page" only then
       const subsetted = (t: any) => t?.system === "http://terminology.hl7.org/CodeSystem/v3-ObservationValue" && t?.code === "SUBSETTED";
       const inputReduced = (parsed.value?.meta?.tag ?? []).some(subsetted) || r.report.resources.some((x) => x.outcome !== "excluded" && x.notes.some((n) => n.reason === "subsetted-resource"));
-      reply({ ok: r.ok, refusal: r.refusal ?? null, report: r.report, model: r.model, untouchedKinds, inputReduced, inputEntries: Array.isArray(parsed.value?.entry) ? parsed.value.entry.length : 0 });
+      reply({ ok: r.ok, refusal: r.refusal ?? null, report: r.report, model: r.model, untouchedKinds, inputReduced, inputEntries: Array.isArray(parsed.value?.entry) ? parsed.value.entry.length : 0, guideCodes });
       return;
     }
     if (!original) throw new Error("no lifted record");

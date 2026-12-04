@@ -23,7 +23,11 @@
 import { MAX_DAYS, addDays, dayDiff, emptyModel, isDate, validate, type Bleeding, type CycleYear, type Problem } from "./model.ts";
 
 export type PositiveBleeding = Exclude<Bleeding, "no-bleeding" | "flow-none">;
-export type Match = { state: PositiveBleeding } | { skip: string } | null;
+/**
+ * A title's verdict: a bleeding state; skipped with a reason (about cycles, but not a
+ * recorded bleeding day); unrelated with a reason (`none`); or null (unrelated).
+ */
+export type Match = { state: PositiveBleeding } | { skip: string } | { none: string } | null;
 export type Matcher = (summary: string) => Match;
 
 export interface ImportOptions {
@@ -36,6 +40,8 @@ export interface ImportOptions {
 }
 
 export interface Skipped { uid: string; summary: string; reason: string }
+/** An event whose title the matcher did not read as bleeding (`reason` says why). */
+export interface Unmatched { uid: string; summary: string; reason: string }
 export interface ImportReport {
   events: number;
   matchedEvents: number;
@@ -43,6 +49,8 @@ export interface ImportReport {
   bleedingDays: number;
   outsideWindow: number;
   skipped: Skipped[];
+  /** Events whose titles are not about bleeding: not imported, listed so a page can show them. */
+  unmatched: Unmatched[];
   /** Days where several matched events disagreed; the most specific state was kept. */
   merged: { date: string; states: PositiveBleeding[]; kept: PositiveBleeding }[];
   problems: Problem[];
@@ -52,13 +60,36 @@ export interface ImportReport {
 /* Title classification                                                */
 /* ------------------------------------------------------------------ */
 
-const NOT_A_RECORD = /\b(due|expected|predict(ed|ion)?|forecast|reminder|remind|late|missed|start pill|pill|ovulation|fertile|pms|no period|not on|period app|period tracker)\b|\?/i;
-const SPOTTING = /\b(spotting|spot)\b/i;
-const HEAVY = /\b(heavy|very heavy)\b/i;
-const LIGHT = /\b(light)\b/i;
-const BLEEDING = /\b(period|periods|menses|menstruation|menstrual|bleeding|bleed|on my period|aunt flo|time of the month)\b|🩸/i;
+/**
+ * The words the default matcher reads in a title (whole words, any case). Exported so
+ * a page can show or explain the rule without keeping its own copy.
+ */
+export const TITLE_WORDS = {
+  /** A bleeding day. */
+  bleeding: ["period", "periods", "menses", "menstruation", "menstrual", "bleeding", "bleed", "on my period", "aunt flo", "time of the month"],
+  /** Also a bleeding day, anywhere in the title. */
+  bleedingSymbols: ["🩸"],
+  /** Bleeding words that "period" in another sense cannot outweigh. */
+  unambiguous: ["menses", "menstruation", "menstrual", "bleeding", "bleed"],
+  spotting: ["spotting", "spot"],
+  heavy: ["heavy", "very heavy"],
+  light: ["light"],
+  /** A prediction, reminder, negation or other cycle event, not a recorded bleeding day (a "?" anywhere also). */
+  notARecord: ["due", "expected", "predict", "predicted", "prediction", "forecast", "reminder", "remind", "late", "missed", "start pill", "pill",
+    "ovulation", "fertile", "pms", "no period", "not on", "period app", "period tracker"],
+  /** "<word> period" in another sense (also "period" followed by a number, as in "Period 2"). */
+  otherPeriod: ["free", "grace", "trial", "reporting", "billing", "pay", "notice", "waiting", "study", "lunch", "class"],
+} as const;
+const reEsc = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const words = (ws: readonly string[]) => new RegExp(`\\b(${ws.map(reEsc).join("|")})\\b`, "i");
+const NOT_A_RECORD = new RegExp(`${words(TITLE_WORDS.notARecord).source}|\\?`, "i");
+const SPOTTING = words(TITLE_WORDS.spotting);
+const HEAVY = words(TITLE_WORDS.heavy);
+const LIGHT = words(TITLE_WORDS.light);
+const BLEEDING = new RegExp(`${words(TITLE_WORDS.bleeding).source}|${TITLE_WORDS.bleedingSymbols.join("|")}`, "iu");
+const UNAMBIGUOUS = new RegExp(`${words(TITLE_WORDS.unambiguous).source}|${TITLE_WORDS.bleedingSymbols.join("|")}`, "iu");
 /** "period" in other senses: class periods, billing and grace periods. */
-const OTHER_PERIOD = /\bperiod\s*\d|\b(free|grace|trial|reporting|billing|pay|notice|waiting|study|lunch|class)\s+period\b/i;
+const OTHER_PERIOD = new RegExp(`\\bperiod\\s*\\d|\\b(${TITLE_WORDS.otherPeriod.map(reEsc).join("|")})\\s+period\\b`, "i");
 
 /**
  * Default matcher. Titles about predictions, reminders, negations or other cycle
@@ -67,10 +98,10 @@ const OTHER_PERIOD = /\bperiod\s*\d|\b(free|grace|trial|reporting|billing|pay|no
  */
 export const defaultMatcher: Matcher = (summary) => {
   const s = summary.trim();
-  if (!s) return null;
+  if (!s) return { none: "the event has no title" };
   const isSpotting = SPOTTING.test(s), isBleeding = BLEEDING.test(s);
-  if (!isSpotting && !isBleeding) return null;
-  if (!isSpotting && OTHER_PERIOD.test(s) && !/\b(menses|menstruation|menstrual|bleeding|bleed)\b|🩸/i.test(s)) return null;
+  if (!isSpotting && !isBleeding) return { none: "the title has no bleeding word" };
+  if (!isSpotting && OTHER_PERIOD.test(s) && !UNAMBIGUOUS.test(s)) return { none: "\"period\" in another sense (a numbered, class, billing or similar period)" };
   if (NOT_A_RECORD.test(s)) return { skip: "title reads as a prediction, reminder, negation or other cycle event, not a recorded bleeding day" };
   if (isSpotting) return { state: "spotting" };
   if (HEAVY.test(s)) return { state: "heavy" };
@@ -222,7 +253,7 @@ export function importIcs(text: string, options: ImportOptions = {}): { model: C
   const match = options.match ?? defaultMatcher;
   const { events, calTz } = parseCalendar(text);
   const tz = options.timeZone ?? (calTz && validZone(calTz) ? calTz : "UTC");
-  const report: ImportReport = { events: events.length, matchedEvents: 0, occurrences: 0, bleedingDays: 0, outsideWindow: 0, skipped: [], merged: [], problems: [] };
+  const report: ImportReport = { events: events.length, matchedEvents: 0, occurrences: 0, bleedingDays: 0, outsideWindow: 0, skipped: [], unmatched: [], merged: [], problems: [] };
   const byDate = new Map<string, PositiveBleeding[]>();
   const get = (e: VEvent, n: string) => e.props.find((p) => p.name === n);
   const all = (e: VEvent, n: string) => e.props.filter((p) => p.name === n);
@@ -239,7 +270,7 @@ export function importIcs(text: string, options: ImportOptions = {}): { model: C
     const summary = unescapeText(get(e, "SUMMARY")?.value ?? "");
     const skip = (reason: string) => report.skipped.push({ uid, summary, reason });
     const verdict = match(summary);
-    if (!verdict) continue; // unrelated event: not reported
+    if (!verdict || "none" in verdict) { report.unmatched.push({ uid, summary, reason: verdict?.none ?? "the matcher did not read the title as bleeding" }); continue; }
     if ("skip" in verdict) { skip(verdict.skip); continue; }
     if ((get(e, "STATUS")?.value ?? "").toUpperCase() === "CANCELLED") { skip("event is cancelled"); continue; }
     const start = parseWhen(get(e, "DTSTART"));

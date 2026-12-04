@@ -1,32 +1,21 @@
-// The page states import-ics.ts's title rule in words; these checks hold the words to the importer.
+// The page states import-ics.ts's title rule from the importer's own words; ticking a title counts it.
 import { expect, test } from "bun:test";
-import { defaultMatcher } from "../../codecs/cycle-year/import-ics.ts";
-import { BLEEDING_WORDS, FLOW_WORDS, OTHER_PERIODS, SKIP_WORDS, SPOTTING_WORDS } from "./rule.ts";
-import { unmatchedReason } from "./ignored.ts";
+import { importIcs, TITLE_WORDS } from "../../codecs/cycle-year/import-ics.ts";
+import { ruleText } from "./rule.ts";
+import { unmatchedTitles, watchingMatcher } from "./ignored.ts";
 
-test("every bleeding word makes a bleeding day, in any letter case", () => {
-  for (const w of BLEEDING_WORDS) for (const t of [w, w.toUpperCase(), `My ${w}`]) expect(defaultMatcher(t)).toEqual({ state: "bleeding" });
+test("the rule on the page names every word the importer reads", () => {
+  const text = ruleText().join(" ");
+  for (const ws of Object.values(TITLE_WORDS)) for (const w of ws) expect(text).toContain(`“${w}”`);
 });
-test("spotting words make a spotting day; heavy and light set the flow", () => {
-  for (const w of SPOTTING_WORDS) expect(defaultMatcher(w)).toEqual({ state: "spotting" });
-  expect(defaultMatcher(`${FLOW_WORDS.heavy[0]} period`)).toEqual({ state: "heavy" });
-  expect(defaultMatcher(`${FLOW_WORDS.light[0]} period`)).toEqual({ state: "light" });
-});
-test("every skip word skips a title that has a bleeding word", () => {
-  for (const w of SKIP_WORDS) {
-    const t = w.includes("period") ? w : `period ${w}`;
-    const v = defaultMatcher(t);
-    expect(v && "skip" in v).toBe(true);
-  }
-  const q = defaultMatcher("period?");
-  expect(q && "skip" in q).toBe(true);
-});
-test("period in another sense is not used, and the page names the reason", () => {
-  for (const w of OTHER_PERIODS) {
-    expect(defaultMatcher(`${w} period`)).toBeNull();
-    expect(unmatchedReason(`${w} period`)).toContain("another sense");
-  }
-  expect(defaultMatcher("period 3")).toBeNull();
-  expect(unmatchedReason("Regel")).toContain("no period");
-  expect(unmatchedReason("")).toContain("no title");
+test("a ticked title is counted as bleeding days; the others are listed with the importer's reason", () => {
+  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", ...[["1", "20260105", "Regel"], ["2", "20260110", "Dentist"], ["3", "20260202", "Period"]]
+    .flatMap(([uid, d, t]) => ["BEGIN:VEVENT", `UID:${uid}@t`, `DTSTART;VALUE=DATE:${d}`, `SUMMARY:${t}`, "END:VEVENT"]), "END:VCALENDAR"].join("\r\n");
+  const w = watchingMatcher(new Set(["Regel"]));
+  const { report } = importIcs(ics, { match: w.match });
+  expect(w.ticked().map((u) => [u.title, u.events])).toEqual([["Regel", 1]]);
+  expect(report.bleedingDays).toBe(2);
+  const left = unmatchedTitles(report);
+  expect(left.map((u) => u.title)).toEqual(["Dentist"]);
+  expect(left[0].reason.length).toBeGreaterThan(5);
 });

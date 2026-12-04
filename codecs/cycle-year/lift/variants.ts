@@ -2,26 +2,28 @@
  * variants.ts — reshaped and degraded copies of a canonical Bundle, for the lifter tests.
  *
  * Each variant says what the lifter should make of it:
- *   same      every resource exact, the same model, equivalent under EQUIVALENCES
- *   changed   the same model, but the report names changes (or exclusions), and the
- *             Bundles are not equivalent
+ *   same      conformant: every resource exact, the same model, equivalent (CONFORMANT in equiv.ts)
+ *   spelling  the same content written another way: the same model, named changes that lose
+ *             nothing (SPELLING in equiv.ts), equivalent, not reduced, refused by strict mode
+ *   changed   the same model, but the report names a loss, and the Bundles are not equivalent
  *   blocked   refused until `allow` is given; then the same model
  * All inputs are synthetic; app code systems use the reserved .invalid TLD.
  */
-import { OBS, SYS, conceptKey, normalize, type CycleYear } from "../model.ts";
+import { OBS, SYS, conceptKey, dayEntries, normalize, perDaySeries, type CycleYear } from "../model.ts";
 import { rng } from "../sample.ts";
 import type { AllowGroup } from "./lift.ts";
+import { PROFILE_URL, profileNameOf } from "../to-bundle.ts";
 
 type Json = any;
 export interface Variant {
   name: string;
-  expect: "same" | "changed" | "blocked";
+  expect: "same" | "spelling" | "changed" | "blocked";
   allow?: AllowGroup[];
   reasons?: string[];
   make: (b: Json, seed: number) => Json | null;
   /** The model the lift should give, from the original's and the variant Bundle; default: the original. Its `reduced` is set by `reduced`. */
   model?: (m: CycleYear, variant: Json) => CycleYear;
-  /** Whether the lift loses information, so the lifted card is reduced; default: false for "same", true otherwise. */
+  /** Whether the lift loses information, so the lifted card is reduced; default: false for "same" and "spelling", true otherwise. */
   reduced?: boolean;
 }
 
@@ -29,7 +31,24 @@ const clone = <T>(x: T): T => structuredClone(x);
 const facts = (b: Json) => b.entry.map((e: Json) => e.resource).filter((r: Json) => ["Observation", "MedicationStatement", "Procedure", "Condition"].includes(r.resourceType));
 const obsCode = (r: Json) => (r.code?.coding?.[0] ? conceptKey(r.code.coding[0].system, r.code.coding[0].code) : "");
 const is = (r: Json, c: { system: string; code: string }) => obsCode(r) === conceptKey(c.system, c.code);
-const perDay = (r: Json) => r.resourceType === "Observation" && typeof r.effectiveDateTime === "string" && r.effectiveDateTime.length === 10;
+const perDay = (r: Json) => r.resourceType === "Observation" && typeof r.effectiveDateTime === "string";
+const dateOnly = (r: Json) => typeof r.effectiveDateTime === "string" && r.effectiveDateTime.length === 10;
+/** The model with time `t` on every entry of the given series (built-in names or custom codes), and on every answer. */
+function withTimes(m: CycleYear, keys: (k: string) => boolean, t: string, answers = true): CycleYear {
+  const out: any = structuredClone(normalize(m));
+  const timed = (slots: any[]) => slots.map((x) => { const es = dayEntries(x, false); return es.length ? es.map((e) => ({ value: e.value, time: t })) : x; });
+  const timedSet = (slots: any[]) => slots.map((x) => { const es = dayEntries(x, true); return es.length ? es.map((e) => ({ value: e.value, time: t })) : x; });
+  for (const sr of perDaySeries(out)) {
+    if (!keys(sr.name)) continue;
+    const f = sr.set ? timedSet : timed;
+    if (sr.name === "bbt" || sr.name === "skinTemp") { if (out[sr.name]) out[sr.name].values = f(out[sr.name].values); }
+    else if (out[sr.name] !== undefined && !sr.name.includes("|") && !/^\d+$/.test(sr.name)) out[sr.name] = f(out[sr.name]);
+    else { const c = out.custom.find((x: any) => x.code === sr.name); c.values = f(c.values); }
+  }
+  if (answers) out.answers = out.answers.map((a: any) => ({ ...a, time: t }));
+  return normalize(out);
+}
+const hasTimes = (b: Json) => b.entry.some((e: Json) => typeof e.resource.effectiveDateTime === "string" && e.resource.effectiveDateTime.length > 10);
 /** Every reference in a resource tree. */
 function eachRef(v: Json, f: (o: Json) => void) {
   if (Array.isArray(v)) return v.forEach((x) => eachRef(x, f));
@@ -53,31 +72,63 @@ export const VARIANTS: Variant[] = [
     for (const e of x.entry) eachRef(e.resource, (o) => { o.reference = map.get(o.reference) ?? o.reference; });
     return x;
   } },
-  { name: "RESTful fullUrls, relative references, meta and generated narrative", expect: "same", make: (b) => {
+  { name: "RESTful fullUrls, relative references, each resource's own profile claimed", expect: "same", make: (b) => {
     const x = clone(b), map = new Map<string, string>();
     x.entry.forEach((e: Json, i: number) => {
       const id = `x-${i}`; e.resource.id = id; const rel = `${e.resource.resourceType}/${id}`;
       map.set(e.fullUrl, rel); e.fullUrl = `https://fhir.app.invalid/r4/${rel}`;
-      e.resource.meta = { versionId: "3", lastUpdated: "2026-01-01T00:00:00Z", profile: ["https://fhir.app.invalid/StructureDefinition/x"] };
-      if (i % 3 === 0) e.resource.text = { status: "generated", div: '<div xmlns="http://www.w3.org/1999/xhtml">generated</div>' };
+      const own = profileNameOf(e.resource);
+      if (own) e.resource.meta = { profile: [PROFILE_URL(own)] };
     });
-    for (const e of x.entry) eachRef(e.resource, (o) => { o.reference = `${map.get(o.reference) ?? o.reference}/_history/1`; });
-    x.id = "export-1"; x.meta = { lastUpdated: "2026-01-01T00:00:00Z" };
+    for (const e of x.entry) eachRef(e.resource, (o) => { o.reference = map.get(o.reference) ?? o.reference; });
     return x;
   } },
-  { name: "Patient contained in every fact", expect: "same", make: (b) => {
+  { name: "RESTful fullUrls, version-specific references (_history), each resource's own profile claimed", expect: "spelling", reasons: ["reference-spelling"], make: (b) => {
+    const x = clone(b), map = new Map<string, string>();
+    x.entry.forEach((e: Json, i: number) => {
+      const id = `x-${i}`; e.resource.id = id; const rel = `${e.resource.resourceType}/${id}`;
+      map.set(e.fullUrl, rel); e.fullUrl = `https://fhir.app.invalid/r4/${rel}`;
+      const own = profileNameOf(e.resource);
+      if (own) e.resource.meta = { profile: [PROFILE_URL(own)] };
+    });
+    for (const e of x.entry) eachRef(e.resource, (o) => { o.reference = `${map.get(o.reference) ?? o.reference}/_history/1`; });
+    return x;
+  } },
+  { name: "a sibling profile of this project claimed", expect: "changed", reasons: ["element-dropped"], make: (b) => {
+    const x = clone(b);
+    const e = x.entry.find((y: Json) => y.resource.resourceType === "Observation");
+    e.resource.meta = { profile: [PROFILE_URL(profileNameOf(e.resource) === "bbt" ? "pain" : "bbt")] };
+    return x;
+  } },
+  { name: "meta bookkeeping, generated narrative, Bundle id and timestamp", expect: "changed", reasons: ["element-dropped", "bundle-element"], make: (b) => {
+    const x = clone(b);
+    x.entry.forEach((e: Json, i: number) => {
+      e.resource.meta = { versionId: "3", lastUpdated: "2026-01-01T00:00:00Z" };
+      if (i % 3 === 0) e.resource.text = { status: "generated", div: '<div xmlns="http://www.w3.org/1999/xhtml">generated</div>' };
+    });
+    x.id = "export-1"; x.timestamp = "2026-01-02T00:00:00Z";
+    return x;
+  } },
+  { name: "Patient contained in every fact", expect: "spelling", make: (b) => {
     const x = clone(b);
     const pat = x.entry[0].resource;
     x.entry = x.entry.slice(1);
     for (const e of x.entry) if (e.resource.subject) { e.resource.contained = [{ ...clone(pat), id: "p" }]; eachRef(e.resource, (o) => { if (o.reference === "resource:0") o.reference = "#p"; }); }
     return x;
   } },
-  { name: "no subject on any fact", expect: "same", make: (b) => {
+  { name: "no subject on any fact", expect: "spelling", make: (b) => {
     const x = clone(b);
     for (const e of x.entry) { delete e.resource.subject; if (e.resource.asserter) delete e.resource.asserter; }
     return x.entry.some((e: Json) => e.resource.resourceType === "Condition") ? null : x; // Condition.asserter is a named change
   } },
-  { name: "displays on standard codes, no guide displays, unit text", expect: "same", make: (b) => {
+  { name: "fixed displays left out", expect: "spelling", reasons: ["fixed-display-added"], make: (b) => {
+    const x = clone(b);
+    let n = 0;
+    const fixed = new Set(Object.values(OBS).filter((o: any) => o.display).map((o: any) => conceptKey(o.system, o.code)));
+    for (const r of facts(x)) for (const c of r.code?.coding ?? []) if (c.display && fixed.has(conceptKey(c.system, c.code))) { delete c.display; n++; }
+    return n ? x : null;
+  } },
+  { name: "the app's own displays on standard codes, userSelected, unit text", expect: "changed", reasons: ["element-dropped"], make: (b) => {
     const x = clone(b);
     for (const r of facts(x)) {
       for (const c of r.code?.coding ?? []) if (c.system !== SYS.proposed && !/invalid/.test(c.system)) { if (c.display) delete c.display; else if (c.system === SYS.sct || c.system === SYS.loinc) c.display = "Looked up"; }
@@ -86,7 +137,7 @@ export const VARIANTS: Variant[] = [
     }
     return x;
   } },
-  { name: "sleep in hours, volume in L where exact", expect: "same", make: (b) => {
+  { name: "sleep in hours, volume in L where exact", expect: "spelling", make: (b) => {
     const x = clone(b);
     let n = 0;
     for (const r of facts(x)) {
@@ -95,7 +146,7 @@ export const VARIANTS: Variant[] = [
     }
     return n ? x : null;
   } },
-  { name: "contraception, pregnancy, lactation as daily facts", expect: "same", make: (b) => {
+  { name: "contraception, pregnancy, lactation as daily facts", expect: "spelling", make: (b) => {
     const x = clone(b);
     const out: Json[] = [];
     let n = 0;
@@ -113,7 +164,7 @@ export const VARIANTS: Variant[] = [
     x.entry = out;
     return n ? x : null;
   } },
-  { name: "states split into overlapping periods, exact duplicates", expect: "same", make: (b) => {
+  { name: "states split into overlapping periods, exact duplicates", expect: "spelling", make: (b) => {
     const x = clone(b);
     const add: Json[] = [];
     for (const e of x.entry) {
@@ -129,11 +180,23 @@ export const VARIANTS: Variant[] = [
     return x;
   } },
   // ---- changes that keep the model ----
-  { name: "times of day on per-day facts", expect: "changed", reasons: ["time-dropped"], make: (b) => {
+  { name: "times of day on per-day facts", expect: "same", make: (b) => {
+    if (hasTimes(b)) return null;
     const x = clone(b);
-    for (const r of facts(x)) if (perDay(r) && !is(r, OBS.bbt) && !INTERVAL.some((c) => is(r, c))) r.effectiveDateTime += "T08:30:00+02:00";
-    for (const r of facts(x)) if (r.resourceType === "MedicationStatement") r.effectiveDateTime += "T21:00:00-05:00";
+    for (const r of facts(x)) if (perDay(r) && dateOnly(r) && !INTERVAL.some((c) => is(r, c))) r.effectiveDateTime += "T08:30:00+02:00";
+    for (const r of facts(x)) if (r.resourceType === "MedicationStatement") r.effectiveDateTime += "T08:30:00+02:00";
     return x;
+  }, model: (m) => withTimes(m, () => true, "08:30+02:00") },
+  { name: "times with fractional seconds on the flow facts", expect: "changed", reasons: ["time-fraction"], make: (b) => {
+    if (hasTimes(b)) return null;
+    const x = clone(b);
+    let n = 0;
+    for (const r of facts(x)) if (dateOnly(r) && (is(r, OBS.bleeding) || is(r, OBS.flow))) { r.effectiveDateTime += is(r, OBS.flow) ? "T07:45:12.5-05:00" : "T07:45:12-05:00"; if (is(r, OBS.flow)) n++; }
+    return n ? x : null;
+  }, model: (m, v) => {
+    // the flow fact's fraction of a second is dropped (time-fraction); it then has the bleeding fact's time, so the day keeps it
+    void v;
+    return withTimes(m, (k) => k === "bleeding", "07:45:12-05:00", false);
   } },
   { name: "extensions and other elements on facts", expect: "changed", reasons: ["extension-dropped", "element-dropped"], make: (b) => {
     const x = clone(b);
@@ -156,7 +219,7 @@ export const VARIANTS: Variant[] = [
     for (const r of facts(x).slice(0, 3)) if (r.resourceType === "Observation") r.performer = [{ reference: "urn:uuid:prac-1" }];
     return x;
   } },
-  { name: "flow facts without the Layer 0 bleeding fact", expect: "changed", reasons: ["layer0-added"], reduced: false, make: (b) => {
+  { name: "flow facts without the bleeding fact", expect: "spelling", reasons: ["layer0-added"], make: (b) => {
     const x = clone(b);
     const flowDays = new Set(facts(x).filter((r: Json) => is(r, OBS.flow)).map((r: Json) => r.effectiveDateTime));
     const before = x.entry.length;
@@ -223,10 +286,10 @@ export const VARIANTS: Variant[] = [
     }
     return normalize(out);
   } },
-  { name: "heart rate in {beats}/min and height in m", expect: "same", make: (b) => {
+  { name: "heart rate in {beats}/min and height in m", expect: "spelling", make: (b) => {
     const x = clone(b);
     let n = 0;
-    for (const r of facts(x)) if (isLoinc(r, "8867-4") && r.valueQuantity) { r.valueQuantity = { ...r.valueQuantity, unit: "beats/minute", code: "{beats}/min" }; n++; }
+    for (const r of facts(x)) if (isLoinc(r, "8867-4") && r.valueQuantity) { r.valueQuantity = { ...r.valueQuantity, unit: "{beats}/min", code: "{beats}/min" }; n++; }
     for (const r of facts(x)) if (isLoinc(r, "8302-2") && r.valueQuantity?.code === "cm") { r.valueQuantity = { value: r.valueQuantity.value / 100, unit: "m", system: SYS.ucum, code: "m" }; n++; }
     return n ? x : null;
   } },

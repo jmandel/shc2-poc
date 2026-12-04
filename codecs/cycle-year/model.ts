@@ -62,14 +62,14 @@ export const SOURCE_VERSION_MAX = 32;
 import type {
   Answer, Bbt, BuiltinInterval, BuiltinProcedure, CodedInterval, CodedProcedure, ConditionEntry, Coverage, CustomBooleanSeries, CustomCodedSeries,
   CustomQuantitySeries, CustomSeries, CycleYear, Interval, IntervalKind, MedEntry, PatientInfo, Procedure, ProcedureKind, Question, SkinTemp, SkinTempKind, Source,
-  CustomComponentsSeries, CustomComponent, ComponentValue,
+  CustomComponentsSeries, CustomComponent, ComponentValue, Entry,
 } from "./model.d.ts";
 export type {
   Answer, Bbt, Bleeding, BuiltinCondition, BuiltinInterval, BuiltinMedication, BuiltinProcedure, BuiltinSymptom, Coded, CodedInterval, CodedProcedure,
   ConceptKey, ConditionEntry, ConditionStatus, Coverage, CoverageSeries, CoverageStatus, CustomBooleanSeries, CustomCodedSeries, CustomQuantitySeries,
   CustomSeries, CycleYear, DayIndex, Energy, HistoryDate, Interval, IntervalKind, MedEntry, MedStatus, Mood, Mucus, OvulationTest, PatientInfo,
   PeriodsStopped, PillLog, Procedure, ProcedureKind, Question, Sex, SkinTemp, SkinTempKind, Source, TemperatureUnit, TestResult, UsualCycleLength, YesNo,
-  CustomComponentsSeries, CustomComponent, CustomBooleanComponent, CustomCodedComponent, CustomQuantityComponent, ComponentValue,
+  CustomComponentsSeries, CustomComponent, CustomBooleanComponent, CustomCodedComponent, CustomQuantityComponent, ComponentValue, Day, DaySet, Entry,
 } from "./model.d.ts";
 
 /* ------------------------------------------------------------------ */
@@ -159,9 +159,10 @@ const canonKey = (key: string) => (typeof key === "string" && key.startsWith("ht
 export function mentionedEscapes(m: CycleYear): Set<ConceptKey> {
   const out = new Set<ConceptKey>();
   const add = (k: ConceptKey) => { if (!BUILTIN_CONCEPTS.has(k)) out.add(k); };
-  m.symptoms.flat().forEach(add);
-  m.medications.flat().forEach((e) => add(e.code));
-  for (const s of CODED_SERIES) for (const v of m[s]) if (v != null && !isLevelName(s, v)) add(v);
+  const vals = (slots: unknown[] | null | undefined, set: boolean) => (slots ?? []).flatMap((x) => dayEntries(x, set).map((e) => e.value));
+  vals(m.symptoms, true).forEach(add);
+  vals(m.medications, true).forEach((e) => add(e.code));
+  for (const s of CODED_SERIES) for (const v of vals(m[s], false)) if (v != null && !isLevelName(s, v)) add(v);
   for (const iv of m.intervals) if ("code" in iv) { add(iv.code); add(iv.value); }
   for (const p of m.procedures) if ("code" in p) add(p.code);
   for (const c of m.conditions) add(c.code);
@@ -169,15 +170,95 @@ export function mentionedEscapes(m: CycleYear): Set<ConceptKey> {
   for (const a of m.answers) if (typeof a.value === "string" && !answerNames(a.question).includes(a.value)) add(a.value);
   for (const c of m.custom) {
     add(c.code);
-    if (c.shape === "coded") c.values.flat().forEach(add);
+    if (c.shape === "coded") vals(c.values, true).forEach(add);
     if (c.shape === "components") {
-      c.components.forEach((k, j) => { add(k.code); if (k.shape === "coded") for (const r of c.values) if (r?.[j] != null) add(r[j] as string); });
+      const readings = vals(c.values, false) as ComponentValue[][];
+      c.components.forEach((k, j) => { add(k.code); if (k.shape === "coded") for (const r of readings) if (r?.[j] != null) add(r[j] as string); });
     }
   }
   return out;
 }
 
 /* ------------------------------------------------------------------ */
+/* Entries: several values a day, times of day                          */
+/* ------------------------------------------------------------------ */
+
+/** One entry of a day as the code handles it: the value and the time (null: none). */
+export interface DayEntry<T = any> { value: T; time: string | null }
+const hasValueField = (x: unknown) => isObj(x) && "value" in x;
+/** Whether a day is written in the entries form: an array of {value, time?} objects. */
+export const isEntryDay = (slot: unknown): boolean => Array.isArray(slot) && slot.length > 0 && slot.some(hasValueField);
+/** The entries of one day, in either spelling, values as written (null slot: none). */
+export function dayEntries(slot: unknown, set: boolean): DayEntry[] {
+  if (slot == null) return [];
+  if (isEntryDay(slot)) return (slot as any[]).map((e) => ({ value: e?.value, time: e?.time ?? null }));
+  if (set) return Array.isArray(slot) ? slot.map((v) => ({ value: v, time: null })) : [];
+  return [{ value: slot, time: null }];
+}
+/** Seconds since midnight of a valid time of day. */
+export const timeSecs = (t: string) => +t.slice(0, 2) * 3600 + +t.slice(3, 5) * 60 + (t.length === 14 ? +t.slice(6, 8) : 0);
+/** The UTC offset of a valid time of day, in seconds. */
+export const offsetSecs = (t: string) => { const o = t.slice(-6); return (o[0] === "-" ? -1 : 1) * (+o.slice(1, 3) * 3600 + +o.slice(4, 6) * 60); };
+/**
+ * Canonical order of one day's entries of a series: entries without a time first (by
+ * value), then by instant (local time minus offset), then by local time, then by value.
+ */
+export function compareEntries<T>(cmp: (a: T, b: T) => number) {
+  return (a: DayEntry<T>, b: DayEntry<T>): number => {
+    if ((a.time == null) !== (b.time == null)) return a.time == null ? -1 : 1;
+    if (a.time != null && b.time != null) {
+      const d = timeSecs(a.time) - offsetSecs(a.time) - (timeSecs(b.time) - offsetSecs(b.time)) || timeSecs(a.time) - timeSecs(b.time);
+      if (d) return d;
+    }
+    return cmp(a.value, b.value);
+  };
+}
+/**
+ * One day in canonical spelling, from its canonical entries in canonical order: the
+ * plain form (the value; for a set series the items) when no entry has a time and a
+ * single-valued series has one entry; otherwise the entries.
+ */
+export function daySlot(es: DayEntry[], set: boolean): any {
+  if (!es.length) return set ? [] : null;
+  if (es.every((e) => e.time == null) && (set || es.length === 1)) return set ? es.map((e) => e.value) : es[0].value;
+  return es.map((e) => (e.time == null ? { value: e.value } : { value: e.value, time: e.time }));
+}
+/** Built-in per-day series in canonical order (the codec's order for entries and times). */
+export const PER_DAY_SERIES = ["bleeding", "volume", "pain", "symptoms", "bbt", "skinTemp", "mucus", "ovulationTest", "progesteroneTest", "pregnancyTest",
+  "sex", "mood", "energy", "sleep", "pill", "medications"] as const;
+/** Every per-day series of a model: name (a custom series: its code), whether it is a set series, and its days. */
+export function perDaySeries(m: CycleYear): { name: string; set: boolean; slots: unknown[] }[] {
+  const out: { name: string; set: boolean; slots: unknown[] }[] = [];
+  for (const k of PER_DAY_SERIES) {
+    const raw = k === "bbt" || k === "skinTemp" ? (m as any)[k]?.values : (m as any)[k];
+    out.push({ name: k, set: k === "symptoms" || k === "medications", slots: Array.isArray(raw) ? raw : [] });
+  }
+  for (const c of m.custom ?? []) out.push({ name: c.code, set: c.shape === "coded", slots: Array.isArray(c.values) ? c.values : [] });
+  return out;
+}
+/** Whether a bleeding value says the person bled. */
+const bleeds = (v: string) => v !== "no-bleeding" && v !== "flow-none";
+/** Lexicographic order of component readings: per component, not recorded first, then false < true, numbers, concepts. */
+export const compareReading = (a: ComponentValue[], b: ComponentValue[]): number => {
+  for (let j = 0; j < Math.max(a.length, b.length); j++) {
+    const x = a[j] ?? null, y = b[j] ?? null;
+    if (x === y) continue;
+    if (x == null) return -1;
+    if (y == null) return 1;
+    const c = typeof x === "boolean" ? Number(x) - Number(y) : typeof x === "number" ? x - (y as number) : compareAnyConcept(x as string, y as string);
+    if (c) return c;
+  }
+  return 0;
+};
+const MED_STATUS_ORDER = (s: string) => MED_STATUS.indexOf(s as any);
+const codedCmp = (s: CodedSeries) => (a: string, b: string) => {
+  const ia = (LEVEL_NAMES[s] as readonly string[]).indexOf(a), ib = (LEVEL_NAMES[s] as readonly string[]).indexOf(b);
+  if (ia >= 0 || ib >= 0) return ia < 0 ? 1 : ib < 0 ? -1 : ia - ib;
+  return compareAnyConcept(a, b);
+};
+
+/* ------------------------------------------------------------------ */
+/* Construction and normalization/* ------------------------------------------------------------------ */
 /* Construction and normalization                                      */
 /* ------------------------------------------------------------------ */
 
@@ -198,16 +279,19 @@ export function emptyModel(start: string, days: number): CycleYear {
  * the rest in canonical concept order, readings with no value null; null when empty.
  */
 function normalizeComponents(code: ConceptKey, c: CustomComponentsSeries, n: number): CustomSeries | null {
-  const rows = Array.from({ length: n }, (_, d) => (Array.isArray(c.values?.[d]) ? (c.values![d] as ComponentValue[]) : null));
+  const days = Array.from({ length: n }, (_, d) => dayEntries(c.values?.[d], false)
+    .map((e) => ({ value: (e.value as ComponentValue[]).map((v, j) => (v == null ? null : c.components[j]?.shape === "coded" ? canonKey(v as string) : v === 0 ? 0 : v)), time: e.time == null ? null : canonTime(e.time) })));
+  const all = days.flat();
   const cols = c.components.map((k, j) => {
-    const col: ComponentValue[] = rows.map((r) => (r?.[j] == null ? null : k.shape === "coded" ? canonKey(r[j] as string) : r[j] === 0 ? 0 : r[j]));
-    if (k.shape !== "quantity") return { def: { code: canonKey(k.code), shape: k.shape } as CustomComponent, col };
-    let scale = k.scale, v = col as (number | null)[];
-    while (scale > 0 && v.every((x) => x == null || x % 10 === 0)) { v = v.map((x) => (x == null ? null : x / 10)); scale--; }
-    return { def: { code: canonKey(k.code), shape: "quantity", unit: k.unit, scale } as CustomComponent, col: v as ComponentValue[] };
-  }).filter((x) => x.col.some((v) => v != null)).sort((a, b) => compareAnyConcept(a.def.code, b.def.code));
+    if (k.shape !== "quantity") return { def: { code: canonKey(k.code), shape: k.shape } as CustomComponent, j, div: 1 };
+    let scale = k.scale, div = 1;
+    while (scale > 0 && all.every((e) => e.value[j] == null || (e.value[j] as number) % (div * 10) === 0)) { div *= 10; scale--; }
+    return { def: { code: canonKey(k.code), shape: "quantity", unit: k.unit, scale } as CustomComponent, j, div };
+  }).filter((x) => all.some((e) => e.value[x.j] != null)).sort((a, b) => compareAnyConcept(a.def.code, b.def.code));
   if (!cols.length) return null;
-  const values = Array.from({ length: n }, (_, d) => (cols.some((x) => x.col[d] != null) ? cols.map((x) => x.col[d]) : null));
+  const cmp = compareEntries(compareReading);
+  const values = days.map((es) => daySlot(es.map((e) => ({ value: cols.map((x) => (e.value[x.j] == null ? null : x.def.shape === "quantity" ? (e.value[x.j] as number) / x.div : e.value[x.j])), time: e.time }))
+    .filter((e) => e.value.some((v) => v != null)).sort(cmp), false));
   return { code, shape: "components", components: cols.map((x) => x.def), values };
 }
 
@@ -223,10 +307,15 @@ function normalizeComponents(code: ConceptKey, c: CustomComponentsSeries, n: num
 export function normalize(m: CycleYear): CycleYear {
   const n = m.days;
   const noNegZero = (v: any) => (v === 0 ? 0 : v); // -0 → 0
-  const series = <T>(a: (T | null | undefined)[] | undefined, f: (v: T) => T = (v) => v): (T | null)[] =>
-    Array.from({ length: n }, (_, i) => (a?.[i] == null ? null : noNegZero(f(a[i] as T))));
-  const sets = <T>(a: T[][] | undefined, cmp: (x: T, y: T) => number, f: (v: T) => T = (v) => v): T[][] =>
-    Array.from({ length: n }, (_, i) => (a?.[i] ?? []).map(f).sort(cmp));
+  /** The days of a series: entries canonical and in canonical order. */
+  const days = <T>(a: unknown, set: boolean, cmp: (x: T, y: T) => number, f: (v: T) => T = (v) => v): DayEntry<T>[][] =>
+    Array.from({ length: n }, (_, i) => dayEntries(Array.isArray(a) ? a[i] : null, set)
+      .map((e) => ({ value: noNegZero(f(e.value)), time: e.time == null ? null : canonTime(e.time) })).sort(compareEntries(cmp)));
+  const slots = (es: DayEntry[][], set: boolean) => es.map((x) => daySlot(x, set));
+  const num = (x: number, y: number) => x - y;
+  const series = (a: unknown, cmp: (x: any, y: any) => number = num, f?: (v: any) => any) => slots(days(a, false, cmp, f), false);
+  const sets = (a: unknown, cmp: (x: any, y: any) => number, f?: (v: any) => any) => slots(days(a, true, cmp, f), true);
+  const idx = (t: readonly string[]) => (x: string, y: string) => t.indexOf(x) - t.indexOf(y);
   const out = emptyModel(m.start, n);
   const p = m.patient;
   if (p && (p.family || p.given?.length || p.birthDate)) {
@@ -243,16 +332,16 @@ export function normalize(m: CycleYear): CycleYear {
   const seriesIdx = (s: string) => { const i = (COVERAGE_SERIES as readonly string[]).indexOf(s); return i < 0 ? COVERAGE_SERIES.length : i; };
   out.coverage = (m.coverage ?? []).map((c): Coverage => ({ series: coverageSeriesOf(c.series, absoluteSkinTemp(m.skinTemp)), start: c.start, end: c.end, status: c.status }))
     .sort((a, b) => seriesIdx(a.series) - seriesIdx(b.series) || (seriesIdx(a.series) === COVERAGE_SERIES.length ? compareAnyConcept(a.series, b.series) : 0) || a.start - b.start);
-  out.bleeding = series(m.bleeding);
+  out.bleeding = series(m.bleeding, idx(BLEEDING));
   out.volume = series(m.volume);
   out.pain = series(m.pain);
   out.symptoms = sets(m.symptoms, compareSymptom, canonKey);
-  if (m.bbt && m.bbt.values.some((v) => v != null)) out.bbt = { unit: m.bbt.unit, time: m.bbt.time ?? null, offset: m.bbt.offset ?? null, values: series(m.bbt.values) };
+  if (m.bbt && m.bbt.values.some((v) => v != null)) out.bbt = { unit: m.bbt.unit, values: series(m.bbt.values) };
   if (m.skinTemp && m.skinTemp.values.some((v) => v != null)) out.skinTemp = { kind: m.skinTemp.kind, unit: m.skinTemp.unit, values: series(m.skinTemp.values) };
-  for (const s of CODED_SERIES) (out as any)[s] = series((m as any)[s], (v: string) => levelOf(s, canonKey(v)));
+  for (const s of CODED_SERIES) (out as any)[s] = series((m as any)[s], codedCmp(s), (v: string) => levelOf(s, canonKey(v)));
   out.sleep = series(m.sleep);
-  out.pill = series(m.pill);
-  out.medications = sets(m.medications, (a, b) => compareMedication(a.code, b.code), (e) => ({ code: canonKey(e.code), status: e.status }));
+  out.pill = series(m.pill, idx(PILL_LOG));
+  out.medications = sets(m.medications, (a, b) => compareMedication(a.code, b.code) || MED_STATUS_ORDER(a.status) - MED_STATUS_ORDER(b.status), (e) => ({ code: canonKey(e.code), status: e.status }));
 
   const kIdx = (x: Interval) => ("kind" in x ? INTERVAL_KIND.indexOf(x.kind) : INTERVAL_KIND.length);
   out.intervals = (m.intervals ?? []).map((x): Interval => {
@@ -261,24 +350,35 @@ export function normalize(m: CycleYear): CycleYear {
     return kind ? { kind, start: x.start, end: x.end } : { code, value, start: x.start, end: x.end };
   }).sort((a, b) => a.start - b.start || kIdx(a) - kIdx(b)
     || ("code" in a && "code" in b ? compareAnyConcept(a.code, b.code) || compareAnyConcept(a.value, b.value) : 0) || a.end - b.end);
+  // intervals of one state that overlap or touch are one interval (the same days in that state)
+  const ivSame = (a: Interval, b: Interval) => ("kind" in a ? "kind" in b && a.kind === b.kind : "code" in b && a.code === b.code && a.value === b.value);
+  out.intervals = out.intervals.reduce((acc: Interval[], x) => {
+    const prev = acc.find((y) => ivSame(y, x) && x.start <= y.end + 1);
+    if (prev) prev.end = Math.max(prev.end, x.end); else acc.push({ ...x });
+    return acc;
+  }, []);
   const pIdx = (x: Procedure) => ("kind" in x ? PROCEDURE.indexOf(x.kind) : PROCEDURE.length);
   out.procedures = (m.procedures ?? []).map((x): Procedure => {
-    if ("kind" in x) return { kind: x.kind, date: x.date };
+    const t = x.time != null ? { time: canonTime(x.time) } : {};
+    if ("kind" in x) return { kind: x.kind, date: x.date, ...t };
     const code = canonKey(x.code), kind = procedureKindOf(code);
-    return kind ? { kind, date: x.date } : { code, date: x.date };
-  }).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || pIdx(a) - pIdx(b) || ("code" in a && "code" in b ? compareAnyConcept(a.code, b.code) : 0));
-  out.answers = (m.answers ?? []).map((a): Answer => ({ question: a.question, day: a.day, value: noNegZero(answerOf(a.question, a.value)) }))
-    .sort((a, b) => a.day - b.day || QUESTION_NAMES.indexOf(a.question) - QUESTION_NAMES.indexOf(b.question));
+    return kind ? { kind, date: x.date, ...t } : { code, date: x.date, ...t };
+  }).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || pIdx(a) - pIdx(b) || ("code" in a && "code" in b ? compareAnyConcept(a.code, b.code) : 0)
+    || compareEntries<null>(() => 0)({ value: null, time: a.time ?? null }, { value: null, time: b.time ?? null }));
+  out.answers = (m.answers ?? []).map((a): Answer => ({ question: a.question, day: a.day, value: noNegZero(answerOf(a.question, a.value)), ...(a.time != null ? { time: canonTime(a.time) } : {}) }))
+    .sort((a, b) => a.day - b.day || QUESTION_NAMES.indexOf(a.question) - QUESTION_NAMES.indexOf(b.question)
+      || compareEntries<null>(() => 0)({ value: null, time: a.time ?? null }, { value: null, time: b.time ?? null }));
 
   out.custom = (m.custom ?? []).map((c): CustomSeries | null => {
     const code = canonKey(c.code);
-    if (c.shape === "boolean") { const v = series(c.values); return v.some((x) => x != null) ? { code, shape: "boolean", values: v } : null; }
+    if (c.shape === "boolean") { const v = series(c.values, (x: boolean, y: boolean) => Number(x) - Number(y)); return v.some((x) => x != null) ? { code, shape: "boolean", values: v } : null; }
     if (c.shape === "coded") { const v = sets(c.values, compareAnyConcept, canonKey); return v.some((x) => x.length) ? { code, shape: "coded", values: v } : null; }
     if (c.shape === "components") return normalizeComponents(code, c, n);
-    let v = series(c.values), scale = c.scale;
-    if (!v.some((x) => x != null)) return null;
-    while (scale > 0 && v.every((x) => x == null || x % 10 === 0)) { v = v.map((x) => (x == null ? null : x / 10)); scale--; }
-    return { code, shape: "quantity", unit: c.unit, scale, values: v };
+    const es = days<number>(c.values, false, num);
+    let scale = c.scale, div = 1;
+    if (!es.some((x) => x.length)) return null;
+    while (scale > 0 && es.flat().every((e) => e.value % (div * 10) === 0)) { div *= 10; scale--; }
+    return { code, shape: "quantity", unit: c.unit, scale, values: slots(es.map((x) => x.map((e) => ({ value: noNegZero(e.value / div), time: e.time }))), false) };
   }).filter((c): c is CustomSeries => c != null).sort((a, b) => compareAnyConcept(a.code, b.code));
 
   const used = mentionedEscapes(out);
@@ -298,8 +398,14 @@ export interface Problem { level: "error" | "warning"; path: string; message: st
 
 /** Integers as the model allows them: safe integers (|v| < 2^53). -0 is reported separately. */
 const isInt = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v);
-const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-const OFFSET_RE = /^[+-](0\d|1[0-4]):(00|15|30|45)$/;
+const TIME_OF_DAY_RE = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?[+-](0\d|1[0-4]):(00|15|30|45)$/;
+/** Why `v` is not a `TimeOfDay`, or null. */
+export function timeProblem(v: unknown): string | null {
+  return typeof v === "string" && TIME_OF_DAY_RE.test(v) && !v.endsWith("-00:00") ? null
+    : `${JSON.stringify(v)} is not a time of day HH:MM or HH:MM:SS with a UTC offset ±HH:MM (hours ≤ 14, minutes 00/15/30/45, not -00:00)`;
+}
+/** Canonical spelling of a valid time: seconds only when not 00. */
+export const canonTime = (v: string) => (v.length === 14 && v.slice(5, 8) === ":00" ? v.slice(0, 5) + v.slice(8) : v);
 const UNIT_RE = /^[\x21-\x7e]+$/;
 
 /**
@@ -336,7 +442,7 @@ function validateUnsafe(m: CycleYear): Problem[] {
   fields(m, "", MODEL_FIELDS);
   // numbers: JSON-parsed values cannot show their spelling, but -0, NaN and ±Infinity are visible and never allowed
   const walk = (v: unknown, path: string, depth: number): void => {
-    if (depth > 6) return;
+    if (depth > 9) return;
     if (typeof v === "number") { if (Object.is(v, -0)) err(path, "-0 is not allowed; write 0"); else if (!Number.isFinite(v)) err(path, `${v} is not a number JSON can carry`); }
     else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`, depth + 1));
     else if (isObj(v)) for (const [k, x] of Object.entries(v)) walk(x, path ? `${path}.${k}` : k, depth + 1);
@@ -402,8 +508,40 @@ function validateUnsafe(m: CycleYear): Problem[] {
     if (perDay && a.length > n) err(name, `has ${a.length} entries for a ${n}-day window`);
     return a;
   };
-  const checkSeries = (name: string, a: unknown, ok: (v: any) => string | null) =>
-    arr(name, a)?.forEach((v, i) => { if (v != null) { const p = ok(v); if (p) err(`${name}[${i}]`, p, i); } });
+  /** One day in the entries form: each entry {value, time?}, no identical entries, and for bleeding one state per time. */
+  const checkEntries = (dp: string, d: number, slot: any[], ok: (v: any) => string | null, id: ((v: any) => string) | "time", bleeding = false) => {
+    const good: { k: string; v: any; t: string | null; j: number }[] = [];
+    slot.forEach((e, j) => {
+      const ep = `${dp}[${j}]`;
+      if (!hasValueField(e)) return err(ep, "must be an entry {value, time?}: a day is written either as plain values or as entries, never both", d);
+      fields(e, ep, ["value", "time"]);
+      let t: string | null = null, bad = false;
+      if (e.time != null) { const tp = timeProblem(e.time); if (tp) { err(`${ep}.time`, tp, d); bad = true; } else t = canonTime(e.time); }
+      if (e.value == null) return err(`${ep}.value`, "is required: an entry without a value is no entry", d);
+      const p = ok(e.value);
+      if (p) return err(`${ep}.value`, p, d);
+      if (!bad) good.push({ k: id === "time" ? "" : id(e.value), v: e.value, t, j });
+    });
+    const seen = new Set<string>();
+    for (const g of good) {
+      const key = `${g.k}@${g.t}`;
+      if (seen.has(key)) err(dp, id === "time" ? "two readings at the same time on one day (or two without a time): a reading is identified by its time" : "two identical entries on one day (the same value, and the same time or both without a time)", d);
+      seen.add(key);
+    }
+    if (!bleeding) return;
+    const untimed = good.filter((g) => g.t == null), at = new Map<string, number>();
+    for (const g of good) if (g.t != null) { if (at.has(g.t)) err(`${dp}[${g.j}]`, "a second bleeding entry at the same time; one bleeding state per time", d); at.set(g.t, g.j); }
+    if (untimed.length > 1) err(`${dp}[${untimed[1].j}]`, "a second bleeding entry without a time; a day has one bleeding state unless its entries carry times", d);
+    else if (untimed.length === 1) for (const g of good) if (g.t != null && bleeds(g.v) !== bleeds(untimed[0].v))
+      err(`${dp}[${Math.max(g.j, untimed[0].j)}]`, "contradicts the day's bleeding entry without a time (bleeding against no bleeding); only timed entries can change during a day", d);
+  };
+  const checkSeries = (name: string, a: unknown, ok: (v: any) => string | null, id: (v: any) => string = (v) => JSON.stringify(v), bleeding = false) =>
+    arr(name, a)?.forEach((v, i) => {
+      if (v == null) return;
+      if (isEntryDay(v)) return checkEntries(`${name}[${i}]`, i, v, ok, id, bleeding);
+      const p = ok(v);
+      if (p) err(`${name}[${i}]`, p, i);
+    });
   const enumOk = (vals: readonly string[]) => (v: any) => (vals.includes(v) ? null : `${JSON.stringify(v)} is not one of ${vals.join(", ")}`);
   const codedOk = (series: CodedSeries) => (v: any) => {
     if (typeof v !== "string") return `${JSON.stringify(v)} must be a level name or a concept key`;
@@ -412,18 +550,18 @@ function validateUnsafe(m: CycleYear): Problem[] {
     return p ? `${JSON.stringify(v)} is neither a level (${LEVEL_NAMES[series].join(", ")}) nor a valid concept key: ${p}` : null;
   };
 
-  checkSeries("bleeding", m.bleeding, enumOk(BLEEDING));
+  checkSeries("bleeding", m.bleeding, enumOk(BLEEDING), String, true);
   checkSeries("volume", m.volume, (v) => (isInt(v) && v >= 0 && v <= VOLUME_MAX_ML ? null : `${JSON.stringify(v)} is not a whole number of mL in 0..${VOLUME_MAX_ML}`));
   checkSeries("pain", m.pain, (v) => (isInt(v) && v >= 0 && v <= 10 ? null : `${JSON.stringify(v)} is not an integer 0..10 (LOINC 72514-3 is a 0-10 scale; use a custom quantity series for other scales)`));
-  for (const s of CODED_SERIES) checkSeries(s, (m as any)[s], codedOk(s));
+  for (const s of CODED_SERIES) checkSeries(s, (m as any)[s], codedOk(s), (v) => levelOf(s, canonKey(v)));
   checkSeries("sleep", m.sleep, (v) => (isInt(v) && v >= 0 && v <= SLEEP_MAX_MIN ? null : `${JSON.stringify(v)} is not an integer number of minutes 0..${SLEEP_MAX_MIN}`));
   checkSeries("pill", m.pill, enumOk(PILL_LOG));
 
   const checkSets = (name: string, a: unknown, check: (v: any) => string | null, key: (v: any) => string) =>
     arr(name, a)?.forEach((day, i) => {
       if (day == null) return;
+      if (isEntryDay(day)) return checkEntries(`${name}[${i}]`, i, day, check, (v) => canonKey(key(v)));
       if (!Array.isArray(day)) return err(`${name}[${i}]`, "must be an array", i);
-      if (day.length > LIMITS.maxPerDaySet) err(`${name}[${i}]`, `has ${day.length} entries (limit ${LIMITS.maxPerDaySet} per day)`, i);
       const seen = new Set<string>();
       day.forEach((v: any, j: number) => {
         const p = check(v);
@@ -438,14 +576,11 @@ function validateUnsafe(m: CycleYear): Problem[] {
   checkSets("medications", m.medications, (v) =>
     !isObj(v) ? "must be {code, status}" : Object.keys(v).some((k) => k !== "code" && k !== "status") ? `unknown field(s) ${Object.keys(v).filter((k) => k !== "code" && k !== "status").join(", ")} (allowed: code, status)` : !MED_STATUS.includes(v.status) ? `status ${JSON.stringify(v.status)} is not ${MED_STATUS.join(" or ")}` : conceptOk(v.code), (v) => v.code);
 
-  if (m.bbt != null && !isObj(m.bbt)) err("bbt", "must be an object {unit, time, offset, values} or null");
+  if (m.bbt != null && !isObj(m.bbt)) err("bbt", "must be an object {unit, values} or null");
   else if (m.bbt != null) {
     const b = m.bbt;
-    fields(b, "bbt", ["unit", "time", "offset", "values"]);
+    fields(b, "bbt", ["unit", "values"]);
     if (b.unit !== "Cel" && b.unit !== "[degF]") err("bbt.unit", `${JSON.stringify(b.unit)} is not Cel or [degF] (another temperature series can be a custom quantity series)`);
-    if ((b.time == null) !== (b.offset == null)) err("bbt.time", "time and offset must both be present or both absent");
-    if (b.time != null && !TIME_RE.test(b.time)) err("bbt.time", `${JSON.stringify(b.time)} is not HH:MM`);
-    if (b.offset != null && (!OFFSET_RE.test(b.offset) || b.offset === "-00:00")) err("bbt.offset", `${JSON.stringify(b.offset)} is not ±HH:MM (hours ≤ 14, minutes 00/15/30/45, not -00:00)`);
     const r = BBT_RANGE[b.unit] ?? [0, 0];
     checkSeries("bbt.values", b.values, (v) => (isInt(v) && v >= r[0] && v <= r[1] ? null : `${JSON.stringify(v)} is not an integer number of hundredths in ${r[0]}..${r[1]}`));
   }
@@ -498,7 +633,8 @@ function validateUnsafe(m: CycleYear): Problem[] {
   answers.forEach((a: any, i: number) => {
     const p = `answers[${i}]`;
     if (!isObj(a)) return err(p, "must be {question, day, value}");
-    fields(a, p, ["question", "day", "value"]);
+    fields(a, p, ["question", "day", "value", "time"]);
+    if (a.time != null) { const tp = timeProblem(a.time); if (tp) err(`${p}.time`, tp); }
     if (!QUESTION_NAMES.includes(a.question)) return err(`${p}.question`, `${JSON.stringify(a.question)} is not one of ${QUESTION_NAMES.join(", ")}`);
     if (!isInt(a.day) || a.day < 0 || a.day >= n) err(`${p}.day`, `${JSON.stringify(a.day)} is not an integer 0..${n - 1}`);
     const q = a.question as Question;
@@ -509,15 +645,14 @@ function validateUnsafe(m: CycleYear): Problem[] {
       const r = (QUESTIONS[q] as any).range as [number, number];
       if (!isInt(a.value) || a.value < r[0] || a.value > r[1]) err(`${p}.value`, `${JSON.stringify(a.value)} is not an integer in ${r[0]}..${r[1]}`);
     }
-    const kk = `${a.question}@${a.day}`;
-    if (seenA.has(kk)) err(p, "the same question answered twice on one day", isInt(a.day) ? a.day : undefined);
+    const kk = `${a.question}@${a.day}@${a.time != null && !timeProblem(a.time) ? canonTime(a.time) : null}`;
+    if (seenA.has(kk)) err(p, "the same question answered twice on one day at the same time (or both without a time)", isInt(a.day) ? a.day : undefined);
     seenA.add(kk);
   });
 
   // intervals and procedures
   const intervals = arr("intervals", m.intervals, false) ?? [];
   if (intervals.length > LIMITS.maxIntervals) err("intervals", `has ${intervals.length} intervals (limit ${LIMITS.maxIntervals})`);
-  const ivKey = (x: any) => ("kind" in x ? `${INTERVAL_CODE[x.kind as IntervalKind]?.code}|${INTERVAL_CODE[x.kind as IntervalKind]?.value}` : `${canonKey(x.code)}|${canonKey(x.value)}`);
   intervals.forEach((x: any, i: number) => {
     const p = `intervals[${i}]`;
     if (!isObj(x)) return err(p, "must be {kind, start, end} or {code, value, start, end}");
@@ -534,10 +669,7 @@ function validateUnsafe(m: CycleYear): Problem[] {
     } else err(p, "must be {kind, start, end} or {code, value, start, end}");
     if (!isInt(x?.start) || !isInt(x?.end) || x.start < 0 || x.end >= n || x.start > x.end) err(p, `start ${x?.start} / end ${x?.end} must be integers with 0 ≤ start ≤ end ≤ ${n - 1}`);
   });
-  for (let i = 0; i < intervals.length; i++) for (let j = i + 1; j < intervals.length; j++) {
-    const a = intervals[i], b = intervals[j];
-    if (isObj(a) && isObj(b) && ivKey(a) === ivKey(b) && a.start <= b.end && b.start <= a.end) err(`intervals[${j}]`, `overlaps intervals[${i}] with the same code and value`);
-  }
+  // intervals of one state may overlap: normalize merges them
   const procedures = arr("procedures", m.procedures, false) ?? [];
   if (procedures.length > LIMITS.maxProcedures) err("procedures", `has ${procedures.length} procedures (limit ${LIMITS.maxProcedures})`);
   const seenP = new Set<string>();
@@ -546,7 +678,12 @@ function validateUnsafe(m: CycleYear): Problem[] {
     let key = "";
     if (!isObj(x)) return err(p, "must be {kind, date} or {code, date}");
     if ("kind" in x && "code" in x) err(p, "has both kind and code; use one form");
-    fields(x, p, "kind" in x ? ["kind", "date"] : ["code", "date"]);
+    fields(x, p, "kind" in x ? ["kind", "date", "time"] : ["code", "date", "time"]);
+    if (x.time != null) {
+      const tp = timeProblem(x.time);
+      if (tp) err(`${p}.time`, tp);
+      else if (startOk && !(typeof x.date === "string" && x.date.length === 10 && x.date >= m.start)) err(`${p}.time`, "a time of day only on a procedure dated inside the window");
+    }
     if ("kind" in x) { if (!PROCEDURE.includes(x.kind)) err(p, `kind ${JSON.stringify(x.kind)} is not one of ${PROCEDURE.join(", ")} (use {code} for others)`); key = PROCEDURE_CODE[x.kind as ProcedureKind]; }
     else if ("code" in x) { const pc = conceptProblem(canonKey(x.code)); if (pc) err(`${p}.code`, pc); key = canonKey(x.code); }
     else err(p, "must be {kind, date} or {code, date}");
@@ -554,8 +691,9 @@ function validateUnsafe(m: CycleYear): Problem[] {
     if (pd) err(`${p}.date`, pd);
     else if (startOk && x.date.length < 10 && lastDayOf(x.date) >= m.start)
       err(`${p}.date`, `${x.date} overlaps the window; a procedure inside the window needs a full date YYYY-MM-DD (a partial date is only for history before ${m.start})`);
-    if (seenP.has(`${key}@${x.date}`)) err(p, "the same procedure twice on one date");
-    seenP.add(`${key}@${x.date}`);
+    const pk = `${key}@${x.date}@${x.time != null && !timeProblem(x.time) ? canonTime(x.time) : null}`;
+    if (seenP.has(pk)) err(p, "the same procedure twice on one date at the same time (or both without a time)");
+    seenP.add(pk);
   });
 
   // custom series
@@ -575,13 +713,14 @@ function validateUnsafe(m: CycleYear): Problem[] {
     const unitOk = (u: unknown) => typeof u === "string" && UNIT_RE.test(u) && u.length <= LIMITS.unitMaxChars;
     const unitMsg = (u: unknown) => `${JSON.stringify(u)} is not a UCUM code (printable ASCII without spaces, ≤ ${LIMITS.unitMaxChars} characters)`;
     const scaleOk = (v: unknown) => isInt(v) && v >= 0 && v <= LIMITS.quantityMaxScale;
-    const qtyOk = (v: any) => (isInt(v) && Math.abs(v) <= LIMITS.quantityMaxAbs ? null : `${JSON.stringify(v)} is not an integer with |v| ≤ ${LIMITS.quantityMaxAbs}`);
+    /** A quantity at a scale: the value v / 10^scale is below LIMITS.quantityLimit in magnitude. */
+    const qtyOk = (scale: unknown) => { const sc = scaleOk(scale) ? (scale as number) : 0; const max = LIMITS.quantityLimit * 10 ** sc; return (v: any) => (isInt(v) && Math.abs(v) < max ? null : `${JSON.stringify(v)} is not an integer with |v / 10^${sc}| < ${LIMITS.quantityLimit.toLocaleString("en-US")}`); };
     if (c?.shape === "boolean") checkSeries(`${p}.values`, c.values, (v) => (typeof v === "boolean" ? null : `${JSON.stringify(v)} is not true, false or null`));
     else if (c?.shape === "coded") checkSets(`${p}.values`, c.values, conceptOk, (v) => v);
     else if (c?.shape === "quantity") {
       if (!unitOk(c.unit)) err(`${p}.unit`, unitMsg(c.unit));
       if (!scaleOk(c.scale)) err(`${p}.scale`, `${JSON.stringify(c.scale)} is not an integer 0..${LIMITS.quantityMaxScale}`);
-      checkSeries(`${p}.values`, c.values, qtyOk);
+      checkSeries(`${p}.values`, c.values, qtyOk(c.scale));
     } else if (c?.shape === "components") {
       const comps = Array.isArray(c.components) ? c.components : null;
       if (!comps || comps.length < 1 || comps.length > LIMITS.maxComponents) err(`${p}.components`, `must be an array of 1..${LIMITS.maxComponents} components {code, shape} (plus unit and scale for quantity)`);
@@ -602,11 +741,17 @@ function validateUnsafe(m: CycleYear): Problem[] {
           else if (R4_VITAL_SIGN_CODES.has(code) && !UCUM_VITALS_COMMON.includes(k.unit))
             err(`${q}.unit`, `${JSON.stringify(k.unit)}: a vital sign's quantity components use one of ${UCUM_VITALS_COMMON.join(", ")} (the R4 vital-signs profile binds them)`);
           if (!scaleOk(k.scale)) err(`${q}.scale`, `${JSON.stringify(k.scale)} is not an integer 0..${LIMITS.quantityMaxScale}`);
-          checks.push(qtyOk);
+          checks.push(qtyOk(k.scale));
         } else { checks.push(() => null); err(`${q}.shape`, `${JSON.stringify(k.shape)} is not boolean, coded or quantity`); }
       });
+      const readingOk = (r: any): string | null => {
+        if (!Array.isArray(r) || (comps && r.length !== comps.length)) return `must be an array with one entry per component (${comps?.length ?? "?"})`;
+        for (let j = 0; j < r.length; j++) if (r[j] != null) { const pr = checks[j]?.(r[j]); if (pr) return `component ${j}: ${pr}`; }
+        return r.some((v: any) => v != null) ? null : "records no component";
+      };
       arr(`${p}.values`, c.values)?.forEach((r: any, d: number) => {
         if (r == null) return;
+        if (isEntryDay(r)) return checkEntries(`${p}.values[${d}]`, d, r, readingOk, "time");
         if (!Array.isArray(r) || (comps && r.length !== comps.length)) return err(`${p}.values[${d}]`, `must be an array with one entry per component (${comps?.length ?? "?"}) or null`, d);
         r.forEach((v: any, j: number) => { if (v != null) { const pr = checks[j]?.(v); if (pr) err(`${p}.values[${d}][${j}]`, pr, d); } });
       });
@@ -623,6 +768,18 @@ function validateUnsafe(m: CycleYear): Problem[] {
           err(k.shape === "quantity" ? `${p}.components[${j}].unit` : `${p}.components[${j}].shape`, `${canonKey(k.code)} in the R4 ${prof.profile} profile is a quantity in ${us.join(" or ")}`);
       });
     }
+  });
+
+  // a component code has one shape (and for a quantity one unit) on the whole card
+  const compDef = new Map<string, string>();
+  custom.forEach((c: any, i: number) => {
+    if (!isObj(c) || c.shape !== "components" || !Array.isArray(c.components)) return;
+    c.components.forEach((k: any, j: number) => {
+      if (!isObj(k) || typeof k.code !== "string" || conceptProblem(canonKey(k.code))) return;
+      const kc = canonKey(k.code), def = `${k.shape}|${k.shape === "quantity" ? k.unit : ""}`;
+      if (compDef.has(kc) && compDef.get(kc) !== def) err(`custom[${i}].components[${j}]`, `${kc} is a component of another series with another shape or unit; a component code has one shape and unit on the card`);
+      else compDef.set(kc, def);
+    });
   });
 
   // labels
@@ -645,7 +802,6 @@ function validateUnsafe(m: CycleYear): Problem[] {
   if (out.every((p) => p.level !== "error")) {
     const facts = countFacts(m);
     if (facts > MAX_FACTS) err("", `the model has ${facts} facts (limit ${MAX_FACTS})`);
-    if (!(m.bleeding ?? []).some((v) => v != null)) warn("bleeding", "no bleeding fact: the Bundle will not satisfy the guide's ptmvp-bundle-bleeding-core invariant");
     const mentioned = Object.keys(labels).length ? mentionedEscapes(normalize(m)) : new Set<string>();
     const unused = Object.keys(labels).filter((k) => !mentioned.has(canonKey(k)));
     if (unused.length) warn("labels", `labels for concepts that appear nowhere are dropped: ${unused.slice(0, 5).join(", ")}${unused.length > 5 ? "…" : ""}`);
@@ -686,17 +842,12 @@ export function validateJson(text: string): Problem[] {
  * per recorded component (it is one entry).
  */
 export function countFacts(m: CycleYear): number {
-  const nn = (a?: any[]) => (a ?? []).filter((v) => v != null).length;
   let c = 0;
-  for (const b of m.bleeding ?? []) if (b != null) c += b === "no-bleeding" || b === "bleeding" ? 1 : 2;
-  c += nn(m.pain) + (m.symptoms ?? []).flat().length + nn(m.bbt?.values) + nn(m.sleep) + nn(m.pill);
-  for (const s of CODED_SERIES) c += nn((m as any)[s]);
-  c += (m.medications ?? []).flat().length + (m.intervals ?? []).length + (m.procedures ?? []).length;
-  c += nn(m.volume) + nn(m.skinTemp?.values) + (m.conditions ?? []).length + (m.coverage ?? []).length + (m.answers ?? []).length;
-  for (const s of m.custom ?? []) {
-    if (s.shape === "coded") c += (s.values as any[][]).flat().length;
-    else if (s.shape === "components") for (const r of s.values ?? []) c += Array.isArray(r) ? nn(r) : 0;
-    else c += nn(s.values as any[]);
+  for (const sr of perDaySeries(m)) for (const slot of sr.slots) for (const e of dayEntries(slot, sr.set)) {
+    if (sr.name === "bleeding") c += e.value === "no-bleeding" || e.value === "bleeding" ? 1 : 2;
+    else if (Array.isArray(e.value) && !sr.set) c += e.value.filter((v: unknown) => v != null).length; // a reading: one fact per recorded component
+    else c++;
   }
+  c += (m.intervals ?? []).length + (m.procedures ?? []).length + (m.conditions ?? []).length + (m.coverage ?? []).length + (m.answers ?? []).length;
   return c;
 }

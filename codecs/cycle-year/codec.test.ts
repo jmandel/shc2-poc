@@ -109,7 +109,7 @@ describe("random models (the existing generator)", () => {
       if (d.text !== want) throw new Error(`seed ${seed}: decoded Bundle differs`);
       ok++;
     }
-    expect(ok).toBeGreaterThan(2900);
+    expect(ok).toBeGreaterThan(2800); // 73 near-full cards refused without times; times and repeated entries (on 40% of cards) push about 100 more over
     console.log(`random models: ${ok} round trips, ${limited} refused LIMIT`);
   }, 600000);
   test("models at the generator's limits all round-trip", () => {
@@ -150,7 +150,7 @@ describe("the encoder refuses exactly what validate() rejects", () => {
     const m: any = emptyModel("2026-01-01", 2); m.bleeding[0] = "light";
     const cases: ((m: any) => void)[] = [
       (m) => { m.note = "hi"; },
-      (m) => { m.bbt = { unit: "Cel", time: null, offset: null, values: [3650, null], device: "x" }; },
+      (m) => { m.bbt = { unit: "Cel", values: [3650, null], device: "x" }; },
       (m) => { m.medications[0] = [{ code: "38268001", status: "taken", dose: 1 }]; },
       (m) => { m.intervals = [{ kind: "ring", start: 0, end: 1, note: 1 }]; },
       (m) => { m.intervals = [{ kind: "patch", code: "urn:x|y", value: "urn:x|z", start: 0, end: 1 }]; },
@@ -193,10 +193,10 @@ describe("the encoder refuses exactly what validate() rejects", () => {
     const pos = `{"start":"2026-01-01","days":2,"labels":{"urn:x|😀":"é"},"symptoms":[["urn:x|😀"],[]],"bleeding":["light",null],"pain":[1.5,null]}`;
     expect(encodeModel(mod, pos).text.startsWith(reference(pos)[0].path + ":")).toBe(true);
   });
-  test("guide codes as escape values, long-form SNOMED in coded slots, and the vital-signs category", () => {
+  test("built-in Observation codes as escape values, long-form SNOMED in coded slots, and the vital-signs category", () => {
     const m = emptyModel("2026-01-01", 3); m.bleeding[0] = "light";
-    m.symptoms[1] = ["http://loinc.org|8310-5", `${SYS.cycle}|menstrual-bleeding`, `${SYS.obsCat}|vital-signs`, "http://loinc.org|72514-3"];
-    m.mood[1] = `${SYS.cycle}|symptom`;
+    m.symptoms[1] = ["http://loinc.org|8310-5", `${SYS.proposed}|menstrual-bleeding`, `${SYS.obsCat}|vital-signs`, "http://loinc.org|72514-3"];
+    m.mood[1] = `${SYS.proposed}|symptom`;
     m.pregnancyTest[0] = "http://snomed.info/sct|260385009";
     m.mood[0] = "http://snomed.info/sct|84229001";
     m.custom = [{ code: `${SYS.obsCat}|vital-signs`, shape: "boolean", values: [true, null, false] }];
@@ -281,6 +281,84 @@ describe("the encoder refuses exactly what validate() rejects", () => {
     // null and absent mean not reduced
     const n: any = emptyModel("2026-01-01", 30); n.bleeding[0] = "heavy"; n.reduced = null;
     expect(encodeModel(mod, JSON.stringify(n)).bytes).toEqual(encodeModel(mod, json({ ...n, reduced: false })).bytes);
+  });
+  test("entries and times of day: every kind of series, both ways, canonical spelling, and the trace", () => {
+    const m: any = emptyModel("2026-03-01", 40);
+    const L = "http://loinc.org";
+    const t = (h: number, mi: number, off = "-05:00", s = 0) => `${String(h).padStart(2, "0")}:${String(mi).padStart(2, "0")}${s ? ":" + String(s).padStart(2, "0") : ""}${off}`;
+    m.bbt = { unit: "Cel", values: [] };
+    for (let d = 0; d < 40; d++) {
+      // BBT habitual with a DST change on day 20
+      m.bbt.values[d] = [{ value: 3640 + (d % 7), time: t(6, 30 + (d % 4), d < 20 ? "-05:00" : "-04:00") }];
+      if (d % 2) m.mood[d] = [{ value: "pleasant", time: t(22, 0) }];
+      // symptoms at their own times, a cramp twice
+      if (d % 3 === 0) m.symptoms[d] = [{ value: "25064002", time: t(9, 0) }, { value: "431416001", time: t(21, 0) }, ...(d % 6 === 0 ? [{ value: "431416001", time: t(7, 15) }] : [])];
+      if (d % 4 === 0) m.medications[d] = [{ value: { code: "38268001", status: "taken" }, time: t(8, 0) }, { value: { code: "38268001", status: "not-taken" }, time: t(20, 0) }];
+    }
+    // bleeding: spotting in the morning, the flow in the evening; untimed days; seconds
+    m.bleeding = [[{ value: "spotting", time: t(8, 2, "-05:00", 41) }, { value: "moderate", time: t(19, 30) }], "heavy", [{ value: "light", time: "08:15:00-05:00" }], null, "no-bleeding"];
+    // two pain scores, one without a time; three untimed scores the next day
+    m.pain[0] = [{ value: 6, time: t(20, 0) }, { value: 4 }];
+    m.pain[1] = [{ value: 2 }, { value: 7 }, { value: 5 }];
+    m.custom = [
+      { code: `${L}|85354-9`, shape: "components", components: [{ code: `${L}|8480-6`, shape: "quantity", unit: "mm[Hg]", scale: 0 }, { code: `${L}|8462-4`, shape: "quantity", unit: "mm[Hg]", scale: 0 }],
+        values: Array.from({ length: 40 }, (_, d) => (d % 5 ? null : [{ value: [128, 84], time: t(7, 10) }, { value: [121, null], time: t(21, 40) }])) },
+      { code: "https://app.invalid/cs|water", shape: "boolean", values: Array.from({ length: 40 }, (_, d) => (d % 2 === 0 ? [{ value: true, time: t(9, 0) }, { value: true, time: t(15, 0) }] : null)) },
+      { code: "https://app.invalid/cs|caffeine", shape: "quantity", unit: "mg", scale: 0, values: Array.from({ length: 40 }, (_, d) => (d % 3 ? null : [{ value: 80 }, { value: 120, time: t(14, 0) }])) },
+    ];
+    m.answers = [{ question: "age-at-menarche", day: 3, value: 12, time: "09:00+00:00" }, { question: "age-at-menarche", day: 3, value: 13, time: "10:00+00:00" }];
+    m.procedures = [{ kind: "iud-insertion", date: "2026-03-10", time: "14:45-05:00" }, { kind: "hysterectomy", date: "2019" }];
+    expect(errors(m)).toEqual([]);
+    const n: any = normalize(m);
+    expect(n.bleeding[2]).toEqual([{ value: "light", time: "08:15-05:00" }]);
+    expect(n.pain[0]).toEqual([{ value: 4 }, { value: 6, time: "20:00-05:00" }]);
+    expect(n.pain[1]).toEqual([{ value: 2 }, { value: 5 }, { value: 7 }]);
+    expect(n.symptoms[0]).toEqual([{ value: "431416001", time: "07:15-05:00" }, { value: "25064002", time: "09:00-05:00" }, { value: "431416001", time: "21:00-05:00" }]);
+    const { e, d } = roundTrip(m);
+    expect(e.status).toBe(ST.OK);
+    expect(d.text).toBe(stringify(toBundle(m)));
+    expect(fromBundle(JSON.parse(d.text))).toEqual(n);
+    expect(d.text).toContain('"effectiveDateTime":"2026-03-01T08:02:41-05:00"');
+    expect(d.text).toContain('"effectiveDateTime":"2026-03-21T06:30:00-04:00"');
+    expect(d.text).toContain('"performedDateTime":"2026-03-10T14:45:00-05:00"');
+    // the same model spelled canonically gives the same card
+    expect(encodeModel(mod, json(n)).bytes).toEqual(e.bytes);
+    const tr = JSON.parse(traceCard(tools, e.bytes).text);
+    const tsyms = tr.symbols.filter((x: any) => x.cat === "times");
+    expect(tsyms[0].what).toBe("times of day and days with several entries on this card");
+    expect(tsyms.some((x: any) => x.what === "bbt times of day: 40 of 40 facts")).toBe(true);
+    expect(tsyms.some((x: any) => x.what === "mood times of day: 20 of 20 facts, all at 22:00-05:00")).toBe(true);
+    expect(tr.symbols.some((x: any) => x.cat === "pain" && x.what === "pain: 3 further entries on 2 days")).toBe(true);
+    expect(tr.symbols.some((x: any) => x.cat === "bbt" && x.what === "bbt: one entry a day")).toBe(true);
+    // no times and no repeats cost one flag, well under a bit
+    const plain = encodeModel(mod, json(emptyModelWith({ start: "2026-03-01", days: 40, pain: [4, 3] })));
+    const pt = JSON.parse(traceCard(tools, plain.bytes).text);
+    expect(pt.categories.times).toBeLessThan(256);
+    expect(pt.symbols.filter((x: any) => x.cat === "times").map((x: any) => x.what)).toEqual(["no times of day and one entry per series per day on this card"]);
+  });
+  test("quantities below 10^9 at any scale, and any number of entries on one day", () => {
+    const m: any = emptyModel("2026-01-01", 3);
+    m.custom = [
+      { code: "urn:x|big", shape: "quantity", unit: "mg", scale: 6, values: [999999999999999, -999999999999999, 1] },
+      { code: "urn:x|int", shape: "quantity", unit: "mg", scale: 0, values: [999999999, -999999999, null] },
+      { code: "urn:x|many", shape: "quantity", unit: "mg", scale: 0, values: [Array.from({ length: 5000 }, (_, i) => ({ value: i }))] },
+    ];
+    expect(errors(m)).toEqual([]);
+    const { e, d } = roundTrip(m);
+    expect(e.status).toBe(ST.OK);
+    expect(d.text).toBe(stringify(toBundle(m)));
+    expect(d.text).toContain('"value":999999999.999999');
+    expect(fromBundle(JSON.parse(d.text))).toEqual(normalize(m));
+    const big = structuredClone(m); big.custom[1].values[2] = 1000000000;
+    expect(encodeModel(mod, json(big)).status).toBe(ST.MALFORMED);
+  });
+  test("one time for a whole series costs a few bytes", () => {
+    const m: any = emptyModel("2026-01-01", 365);
+    m.bbt = { unit: "Cel", values: Array.from({ length: 365 }, (_, d) => 3640 + (d % 9)) };
+    const a = encodeModel(mod, json(m)).bytes.length;
+    m.bbt.values = m.bbt.values.map((v: number) => [{ value: v, time: "06:45-05:00" }]);
+    const b = encodeModel(mod, json(m)).bytes.length;
+    expect(b - a).toBeLessThanOrEqual(4);
   });
   test("readings with components: partial readings, every component shape, vital signs, round trip", () => {
     const L = "http://loinc.org";
@@ -503,6 +581,8 @@ describe("determinism", () => {
   });
 });
 
+const emptyModelWith = (x: any) => ({ ...emptyModel(x.start, x.days), ...x });
+
 describe("trace", () => {
   test("per-category totals add up to the card, and symbols are described", () => {
     for (const s of SAMPLES) {
@@ -532,7 +612,7 @@ describe("trace", () => {
     const t = JSON.parse(traceCard(tools, encodeModel(mod, json(m)).bytes).text);
     expect(Object.keys(t.categories)).toEqual(["header", "intervals", "procedures", "bleeding", "pain", "symptoms", "bbt", "mucus", "ovulationTest",
       "progesteroneTest", "pregnancyTest", "sex", "mood", "energy", "sleep", "pill", "medications", "custom", "declarations", "termination", "patient",
-      "source", "conditions", "coverage", "answers", "volume", "skinTemp"]);
+      "source", "conditions", "coverage", "answers", "volume", "skinTemp", "times"]);
     for (const c of ["source", "conditions", "coverage", "answers", "volume", "skinTemp", "procedures"]) {
       expect(t.categories[c]).toBeGreaterThan(0);
       expect(t.symbols.some((x: any) => x.cat === c && x.what.length > 0)).toBe(true);

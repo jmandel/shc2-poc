@@ -10,7 +10,7 @@
 import {
   BLEEDING, BUILTIN_CONDITIONS, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, COVERAGE_SERIES, COVERAGE_STATUS, ENERGY, INTERVAL_KIND, LIMITS, MAX_DAYS,
   MED_STATUS, MOOD, MUCUS, OVULATION_TEST, PILL_LOG, PROCEDURE, QUESTIONS, QUESTION_NAMES, SEX, TEST_RESULT, addDays, answerNames, emptyModel,
-  isCodedQuestion, normalize, type CycleYear,
+  isCodedQuestion, normalize, canonTime, dayEntries, perDaySeries, type CycleYear,
 } from "./model.ts";
 import { rng } from "./sample.ts";
 
@@ -34,14 +34,13 @@ function randomModel(seed: number, atLimits = false): CycleYear {
   const dens = () => (atLimits ? 1 : r.chance(0.3) ? 0 : r.next());
   const d = { b: dens(), p: dens(), s: dens(), t: dens(), x: dens(), med: dens(), w: dens() };
   const unit = r.chance(0.5) ? "Cel" : "[degF]";
-  if (d.t > 0) m.bbt = { unit, time: null, offset: null, values: Array(days).fill(null) };
-  if (m.bbt && r.chance(0.4)) { m.bbt.time = r.pick(["06:00", "05:45", "23:59"]); m.bbt.offset = r.pick(["-05:00", "+00:00", "+05:30", "+14:00", "-12:00"]); }
+  if (d.t > 0) m.bbt = { unit, values: Array(days).fill(null) };
   const step = r.pick([1, 5, 10]);
   const setOf = (n: number, gen: () => string) => { const s = new Set<string>(); for (let k = 0; k < n * 2 && s.size < n; k++) s.add(gen()); return [...s]; };
   for (let i = 0; i < days; i++) {
     if (r.chance(d.b)) m.bleeding[i] = r.pick(BLEEDING);
     if (r.chance(d.p)) m.pain[i] = r.int(0, 10);
-    if (r.chance(d.s)) m.symptoms[i] = setOf(atLimits ? LIMITS.maxPerDaySet : r.int(1, 5), () => (r.chance(0.7) ? r.pick(BUILTIN_SYMPTOMS).id : anyConcept()));
+    if (r.chance(d.s)) m.symptoms[i] = setOf(atLimits ? 64 : r.int(1, 5), () => (r.chance(0.7) ? r.pick(BUILTIN_SYMPTOMS).id : anyConcept()));
     if (m.bbt && r.chance(d.t)) m.bbt.values[i] = Math.round((unit === "Cel" ? r.int(3500, 3800) : r.int(9500, 10000)) / step) * step;
     const coded = <T extends string>(levels: readonly T[]) => (r.chance(0.85) ? r.pick(levels) : anyConcept());
     if (r.chance(d.x)) m.mucus[i] = coded(MUCUS);
@@ -53,7 +52,7 @@ function randomModel(seed: number, atLimits = false): CycleYear {
     if (r.chance(d.w)) m.energy[i] = coded(ENERGY);
     if (r.chance(d.w)) m.sleep[i] = r.int(0, 1440);
     if (r.chance(d.med)) m.pill[i] = r.pick(PILL_LOG);
-    if (r.chance(d.med)) m.medications[i] = setOf(atLimits ? LIMITS.maxPerDaySet : r.int(1, 3), () => (r.chance(0.6) ? r.pick(BUILTIN_MEDICATIONS).id : r.chance(0.5) ? `${RXN}|${r.pick(["197805", "849574", "313161"])}` : anyConcept()))
+    if (r.chance(d.med)) m.medications[i] = setOf(atLimits ? 64 : r.int(1, 3), () => (r.chance(0.6) ? r.pick(BUILTIN_MEDICATIONS).id : r.chance(0.5) ? `${RXN}|${r.pick(["197805", "849574", "313161"])}` : anyConcept()))
       .map((code) => ({ code, status: r.pick(MED_STATUS) }));
   }
   const nCustom = atLimits ? LIMITS.maxCustomSeries : r.int(0, 6);
@@ -63,11 +62,11 @@ function randomModel(seed: number, atLimits = false): CycleYear {
     const shape = r.pick(["boolean", "coded", "quantity"] as const);
     const fill = atLimits ? 1 : r.next();
     if (shape === "boolean") m.custom.push({ code, shape, values: Array.from({ length: days }, () => (r.chance(fill) ? r.chance(0.5) : null)) });
-    else if (shape === "coded") m.custom.push({ code, shape, values: Array.from({ length: days }, () => (r.chance(fill) ? setOf(atLimits ? LIMITS.maxPerDaySet : r.int(1, 3), anyConcept) : [])) });
+    else if (shape === "coded") m.custom.push({ code, shape, values: Array.from({ length: days }, () => (r.chance(fill) ? setOf(atLimits ? 64 : r.int(1, 3), anyConcept) : [])) });
     else {
       const scale = r.int(0, LIMITS.quantityMaxScale);
       m.custom.push({ code, shape, unit: r.pick(["mg", "/min", "{steps}", "Cel", "kg", "10*3/uL"]), scale,
-        values: Array.from({ length: days }, () => (r.chance(fill) ? (atLimits ? r.pick([LIMITS.quantityMaxAbs, -LIMITS.quantityMaxAbs, 0, 1, -1]) : r.int(-100000, 100000)) : null)) });
+        values: Array.from({ length: days }, () => (r.chance(fill) ? (atLimits ? r.pick([LIMITS.quantityLimit * 10 ** scale - 1, 1 - LIMITS.quantityLimit * 10 ** scale, 0, 1, -1]) : r.int(-100000, 100000)) : null)) });
     }
   }
   for (let k = r.int(0, atLimits ? 20 : 4); k > 0; k--) {
@@ -118,11 +117,13 @@ function randomModel(seed: number, atLimits = false): CycleYear {
     const range = { deviation: { Cel: [-500, 500], "[degF]": [-900, 900] }, absolute: { Cel: [2500, 4000], "[degF]": [7700, 10400] } }[kind][unit];
     m.skinTemp = { kind, unit, values: Array.from({ length: days }, () => (r.chance(0.7) ? r.int(range[0], range[1]) : null)) };
   }
+  addTimes(m, seed, atLimits);
   // labels for a random share of the escapes (all of them at limits), with tricky characters
   const labels: Record<string, string> = {};
   const norm = normalize(m);
   const esc = new Set<string>();
-  for (const x of [...norm.symptoms.flat(), ...norm.medications.flat().map((e) => e.code), ...norm.custom.flatMap((c) => [c.code, ...(c.shape === "coded" ? c.values.flat() : [])]),
+  const items = (slots: unknown[]) => slots.flatMap((x) => dayEntries(x, true).map((e) => e.value));
+  for (const x of [...items(norm.symptoms), ...items(norm.medications).map((e) => e.code), ...norm.custom.flatMap((c) => [c.code, ...(c.shape === "coded" ? items(c.values) : [])]),
     ...norm.conditions.map((c) => c.code)]) esc.add(x);
   for (const k of esc) {
     if (BUILTIN_SYMPTOMS.some((e) => e.id === k) || BUILTIN_CONDITIONS.some((e) => e.id === k) || /^\d+$/.test(k) || /^(http:\/\/loinc\.org|http:\/\/www\.nlm\.nih\.gov)/.test(k)) continue; // built-ins and standard codes carry no label
@@ -134,6 +135,48 @@ function randomModel(seed: number, atLimits = false): CycleYear {
   m.intervals.reverse();
   m.custom.reverse();
   return m;
+}
+
+/**
+ * Times of day and several entries a day for a random model, from their own generator (so the rest of
+ * the model does not depend on them): per series none, one time, habitual times (minute or 5-, 15- or
+ * 60-minute grid), uniform times or seconds; one or two offsets (a DST change) or arbitrary ones; some
+ * days with a repeat of an entry at another time; times on answers and in-window procedures.
+ */
+function addTimes(m: CycleYear, seed: number, atLimits: boolean) {
+  const r = rng(seed * 7919 + 17);
+  if (!atLimits && r.chance(0.6)) return; // times or repeats on 40% of cards
+  const pad = (x: number) => String(x).padStart(2, "0");
+  const offs = ["-05:00", "-04:00", "+00:00", "+05:30", "+05:45", "+14:00", "-12:00", "-09:30", "+12:45"];
+  const offMode = atLimits ? 2 : r.int(0, 2), o1 = r.pick(offs), o2 = r.pick(offs), cut = r.int(0, m.days);
+  const off = (d: number) => (offMode === 0 ? o1 : offMode === 1 ? (d < cut ? o1 : o2) : r.pick(offs));
+  const tod = (min: number, sec: number, d: number) => `${pad(Math.floor(min / 60))}:${pad(min % 60)}${sec || r.chance(0.05) ? ":" + pad(sec) : ""}${off(d)}`;
+  for (const sr of perDaySeries(m)) {
+    if (!atLimits && r.chance(0.5)) continue;
+    // 0 one time, 1 habitual, 2 uniform, 3 uniform, 4 habitual with seconds; the costly ones (2-4) are sparse so most cards still fit
+    const mode = atLimits ? r.int(2, 4) : r.pick([0, 0, 1, 1, 1, 2, 3, 4]), mean = r.int(0, 1439), grid = r.pick([1, 1, 5, 15, 60]);
+    const fill = mode >= 2 ? r.pick([0.05, 0.2]) : r.pick([1, 1, 0.5, 0.1]);
+    const repeat = atLimits ? 0.5 : r.pick([0, 0, 0.05, 0.3]);
+    const time = (d: number) => {
+      const min = mode === 0 ? mean : mode === 1 || mode === 4 ? Math.min(1439, Math.max(0, Math.round((mean + (r.next() - 0.5) * 120) / grid) * grid)) : r.int(0, 1439);
+      return tod(min, mode === 4 || (atLimits && r.chance(0.5)) ? r.int(0, 59) : 0, d);
+    };
+    sr.slots.forEach((slot, d) => {
+      const es = dayEntries(slot, sr.set).filter((e) => !(Array.isArray(e.value) && !sr.set && e.value.every((v: unknown) => v == null))); // a reading records something
+      if (!es.length || (atLimits && d > 0)) return; // at limits: the first day of each series (the cards are already near full)
+      const out: { value: any; time: string | null }[] = es.map((e, i) => ({ value: e.value, time: (atLimits ? i < 1 : r.chance(fill)) ? time(d) : null }));
+      // a repeat of one of the day's entries at another time (never two identical entries)
+      if (r.chance(repeat)) {
+        const e = r.pick(out), t = time(d);
+        // a reading is identified by its time alone
+        if (!out.some((x) => x.time != null && canonTime(x.time) === canonTime(t) && (JSON.stringify(x.value) === JSON.stringify(e.value) || (!sr.set && Array.isArray(e.value))))) out.push({ value: e.value, time: t });
+      }
+      if (out.every((x) => x.time == null)) return;
+      sr.slots[d] = out.map((x) => (x.time == null ? { value: x.value } : { value: x.value, time: x.time }));
+    });
+  }
+  for (const a of m.answers) if (atLimits || r.chance(0.5)) a.time = tod(r.int(0, 1439), r.chance(0.2) ? r.int(1, 59) : 0, a.day);
+  for (const p of m.procedures) if (p.date.length === 10 && p.date >= m.start && (atLimits || r.chance(0.5))) p.time = tod(r.int(0, 1439), 0, 0);
 }
 
 // ---- end of verbatim copy 1 ----
@@ -159,16 +202,31 @@ export function badCases(): { base: () => CycleYear; bad: [string, (m: any) => v
     ["code too long", (m) => { m.symptoms[2] = ["urn:x|" + "a".repeat(LIMITS.codeMaxChars + 1)]; }, "symptoms[2][0]", /limit 128/],
     ["code with control char", (m) => { m.symptoms[2] = ["urn:x|a\nb"]; }, "symptoms[2][0]", /control/],
     ["code with double space", (m) => { m.symptoms[2] = ["urn:x|a  b"]; }, "symptoms[2][0]", /whitespace/],
-    ["too many per day", (m) => { m.symptoms[2] = Array.from({ length: 65 }, (_, i) => `urn:x|s${i}`); }, "symptoms[2]", /limit 64/],
-    ["bbt out of range", (m) => { m.bbt = { unit: "Cel", time: null, offset: null, values: [4500] }; }, "bbt.values[0]", /3400\.\.4200/],
-    ["bbt time without offset", (m) => { m.bbt = { unit: "Cel", time: "06:30", offset: null, values: [3650] }; }, "bbt.time", /both/],
+    ["bbt out of range", (m) => { m.bbt = { unit: "Cel", values: [4500] }; }, "bbt.values[0]", /3400\.\.4200/],
+    ["bbt with a time field", (m) => { m.bbt = { unit: "Cel", time: "06:30", values: [3650] }; }, "bbt.time", /not carried|unknown|not a field/],
+    ["time without an offset", (m) => { m.pain[1] = [{ value: 3, time: "07:00" }]; }, "pain[1][0].time", /UTC offset/],
+    ["time with offset -00:00", (m) => { m.pain[1] = [{ value: 3, time: "07:00-00:00" }]; }, "pain[1][0].time", /not -00:00/],
+    ["time offset not on a quarter hour", (m) => { m.pain[1] = [{ value: 3, time: "07:00+05:20" }]; }, "pain[1][0].time", /00\/15\/30\/45/],
+    ["an entry's value out of range", (m) => { m.pain[1] = [{ value: 11, time: "07:00+00:00" }]; }, "pain[1][0].value", /0\.\.10/],
+    ["an entry without a value", (m) => { m.pain[1] = [{ value: 3 }, { time: "07:00+00:00" }]; }, "pain[1][1]", /must be an entry/],
+    ["an entry with another field", (m) => { m.pain[1] = [{ value: 3, note: "x" }]; }, "pain[1][0].note", /unknown field/],
+    ["two identical timed entries", (m) => { m.pain[1] = [{ value: 3, time: "07:00-05:00" }, { value: 3, time: "07:00-05:00" }]; }, "pain[1]", /identical/],
+    ["the same symptom twice without a time", (m) => { m.symptoms[1] = [{ value: "25064002", time: "09:00-05:00" }, { value: "25064002" }, { value: "http://snomed.info/sct|25064002" }]; }, "symptoms[1]", /identical/],
+    ["the same medication twice at one time", (m) => { m.medications[1] = [{ value: { code: "38268001", status: "taken" }, time: "09:00-05:00" }, { value: { code: "38268001", status: "not-taken" }, time: "09:00-05:00" }]; }, "medications[1]", /identical/],
+    ["two bleeding entries without a time", (m) => { m.bleeding[1] = [{ value: "light" }, { value: "heavy" }]; }, "bleeding[1][1]", /without a time/],
+    ["two bleeding entries at one time", (m) => { m.bleeding[1] = [{ value: "light", time: "09:00-05:00" }, { value: "heavy", time: "09:00-05:00" }]; }, "bleeding[1][1]", /same time/],
+    ["a timed bleeding entry contradicting the untimed one", (m) => { m.bleeding[1] = [{ value: "no-bleeding" }, { value: "light", time: "20:00-05:00" }]; }, "bleeding[1][1]", /contradicts/],
+    ["one component code with two units on the card", (m) => { m.custom = [{ code: "urn:x|r", shape: "components", components: [{ code: "urn:x|a", shape: "quantity", unit: "mg", scale: 0 }], values: [[1]] }, { code: "urn:x|s", shape: "components", components: [{ code: "urn:x|a", shape: "quantity", unit: "g", scale: 0 }], values: [[1]] }]; }, "custom[1].components[0]", /one shape and unit/],
+    ["two readings without a time", (m) => { m.custom = [{ code: "urn:x|r", shape: "components", components: [{ code: "urn:x|a", shape: "quantity", unit: "mg", scale: 0 }], values: [[{ value: [1] }, { value: [2] }]] }]; }, "custom[0].values[0]", /identified by its time/],
+    ["a reading entry with no component", (m) => { m.custom = [{ code: "urn:x|r", shape: "components", components: [{ code: "urn:x|a", shape: "boolean" }], values: [[{ value: [null], time: "07:00+00:00" }]] }]; }, "custom[0].values[0][0].value", /records no component/],
+    ["procedure time before the window", (m) => { m.procedures = [{ kind: "hysterectomy", date: "2019-05-01", time: "07:00+00:00" }]; }, "procedures[0].time", /inside the window/],
+    ["answer time malformed", (m) => { m.answers = [{ question: "periods-per-year", day: 0, value: 12, time: "7:00+00:00" }]; }, "answers[0].time", /not a time of day/],
     ["sleep > 24 h", (m) => { m.sleep[3] = 1441; }, "sleep[3]", /0\.\.1440/],
     ["mood not a level or concept", (m) => { m.mood[3] = "great"; }, "mood[3]", /neither a level/],
     ["pill value", (m) => { m.pill[3] = "late"; }, "pill[3]", /taken, missed/],
     ["med status", (m) => { m.medications[3] = [{ code: "38268001", status: "maybe" }]; }, "medications[3][0]", /status/],
     ["series too long", (m) => { m.pain = Array(11).fill(null); }, "pain", /11 entries/],
     ["interval outside window", (m) => { m.intervals = [{ kind: "pregnant", start: 5, end: 10 }]; }, "intervals[0]", /≤ 9/],
-    ["overlapping same intervals", (m) => { m.intervals = [{ kind: "ring", start: 0, end: 5 }, { code: "http://loinc.org|8659-5", value: "http://loinc.org|LA27911-9", start: 5, end: 6 }]; }, "intervals[1]", /overlaps/],
     ["interval with a per-day built-in code", (m) => { m.intervals = [{ code: "http://loinc.org|72514-3", value: "urn:x|y", start: 0, end: 1 }]; }, "intervals[0].code", /per-day series code/],
     ["duplicate procedure", (m) => { m.procedures = [{ kind: "iud-insertion", date: "2026-01-02" }, { code: "65200003", date: "2026-01-02" }]; }, "procedures[1]", /twice/],
     ["procedure partial date overlapping the window", (m) => { m.procedures = [{ kind: "hysterectomy", date: "2026" }]; }, "procedures[0].date", /needs a full date/],
@@ -196,7 +254,8 @@ export function badCases(): { base: () => CycleYear; bad: [string, (m: any) => v
     ["reduced not a boolean", (m) => { m.reduced = "yes"; }, "reduced", /true, false or null/],
     ["two custom series, same code", (m) => { m.custom = [{ code: "urn:x|a", shape: "boolean", values: [true] }, { code: "urn:x|a", shape: "boolean", values: [false] }]; }, "custom[1].code", /one series per code/],
     ["custom shape", (m) => { m.custom = [{ code: "urn:x|a", shape: "text", values: ["hi"] }]; }, "custom[0].shape", /boolean, coded, quantity or components/],
-    ["quantity too big", (m) => { m.custom = [{ code: "urn:x|a", shape: "quantity", unit: "mg", scale: 0, values: [2 ** 31] }]; }, "custom[0].values[0]", /2147483647/],
+    ["quantity too big", (m) => { m.custom = [{ code: "urn:x|a", shape: "quantity", unit: "mg", scale: 0, values: [10 ** 9] }]; }, "custom[0].values[0]", /1,000,000,000/],
+    ["quantity too big for the schema", (m) => { m.custom = [{ code: "urn:x|a", shape: "quantity", unit: "mg", scale: 6, values: [10 ** 15] }]; }, "custom[0].values[0]", /1,000,000,000/],
     ["quantity scale", (m) => { m.custom = [{ code: "urn:x|a", shape: "quantity", unit: "mg", scale: 7, values: [1] }]; }, "custom[0].scale", /0\.\.6/],
     ["unit with space", (m) => { m.custom = [{ code: "urn:x|a", shape: "quantity", unit: "m g", scale: 0, values: [1] }]; }, "custom[0].unit", /UCUM/],
     ["too many custom series", (m) => { m.custom = Array.from({ length: 33 }, (_, i) => ({ code: `urn:x|s${i}`, shape: "boolean", values: [true] })); }, "custom", /limit 32/],
@@ -238,7 +297,7 @@ export function alternating(days = 365): CycleYear {
     m.sleep[d] = d % 2 ? 1440 : 0;
     m.symptoms[d] = d % 2 ? BUILTIN_SYMPTOMS.slice(0, 10).map((e) => e.id) : [];
   }
-  m.bbt = { unit: "Cel", time: null, offset: null, values: Array.from({ length: days }, (_, d) => (d % 2 ? 4200 : 3400)) };
+  m.bbt = { unit: "Cel", values: Array.from({ length: days }, (_, d) => (d % 2 ? 4200 : 3400)) };
   return normalize(m);
 }
 
@@ -262,7 +321,7 @@ export function uniformNoise(seed: number, days = 365): CycleYear {
     m.symptoms[d] = BUILTIN_SYMPTOMS.filter(() => r.chance(0.1)).map((e) => e.id);
     m.medications[d] = BUILTIN_MEDICATIONS.filter(() => r.chance(0.2)).map((e) => ({ code: e.id, status: r.pick(MED_STATUS) }));
   }
-  m.bbt = { unit: "Cel", time: null, offset: null, values: Array.from({ length: days }, () => (r.chance(0.5) ? r.int(3400, 4200) : null)) };
+  m.bbt = { unit: "Cel", values: Array.from({ length: days }, () => (r.chance(0.5) ? r.int(3400, 4200) : null)) };
   return normalize(m);
 }
 
@@ -276,7 +335,7 @@ export function maxCustom(seed: number, days = 60): CycleYear {
     const shape = (["boolean", "coded", "quantity"] as const)[c % 3];
     if (shape === "boolean") m.custom.push({ code, shape, values: Array.from({ length: days }, () => r.chance(0.5)) });
     else if (shape === "coded") m.custom.push({ code, shape, values: Array.from({ length: days }, () => Array.from({ length: r.int(0, 4) }, (_, k) => `${APP}|v${c}-${r.int(0, 30)}-${k}`).filter((x, i, a) => a.indexOf(x) === i)) });
-    else m.custom.push({ code, shape, unit: "mg", scale: r.int(0, 6), values: Array.from({ length: days }, () => r.int(-2147483647, 2147483647)) });
+    else m.custom.push({ code, shape, unit: "mg", scale: r.int(0, 6), values: Array.from({ length: days }, () => r.int(-999999999, 999999999)) });
   }
   return normalize(m);
 }
@@ -293,7 +352,19 @@ export function corrupt(m: CycleYear, seed: number): any {
     () => (x.mood[d] = r.pick(["great", 7, "urn:x|", "|x", "http://snomed.info/sct|260385009"])),
     () => (x.symptoms[d] = [r.pick(["431416002", "headache", "codes|x", "urn:x|a  b", "urn:x|a\nb"])]),
     () => (x.medications[d] = [{ code: "38268001", status: r.pick(["maybe", null, 1]) }]),
-    () => (x.bbt = { unit: r.pick(["Cel", "K"]), time: r.pick([null, "6:00", "25:00"]), offset: r.pick([null, "-00:00", "+15:00"]), values: [r.pick([3300, 4300, 3650.5])] }),
+    () => (x.bbt = { unit: r.pick(["Cel", "K"]), values: [r.pick([3300, 4300, 3650.5])], ...(r.chance(0.3) ? { time: "06:00" } : {}) }),
+    // entries: malformed times, values, fields and spellings; identical entries; bleeding contradictions; times outside the window
+    () => {
+      const k = r.pick(["bleeding", "pain", "symptoms", "medications", "mood", "sleep"]);
+      const t = r.pick(["6:00+00:00", "24:00+00:00", "07:60+00:00", "07:00:60+00:00", "07:00", "07:00-00:00", "07:00+15:00", "07:00+05:20", "07:00Z", 700, "07:00+00:00", "07:00:00+00:00", null]);
+      const v = k === "bleeding" ? r.pick(["light", "no-bleeding", "gushing"]) : k === "pain" ? r.pick([3, 11, "3"]) : k === "sleep" ? r.pick([400, 1441])
+        : k === "mood" ? r.pick(["pleasant", "great"]) : k === "medications" ? r.pick([{ code: "38268001", status: "taken" }, { code: "38268001" }, "38268001"]) : r.pick(["25064002", "headache", 5]);
+      const e = (vv: unknown, tt: unknown) => (tt === null ? { value: vv } : { value: vv, time: tt });
+      const day = r.pick([[e(v, t)], [e(v, t), e(v, t)], [e(v, null), e(v, "08:00+00:00")], [e(v, t), { time: "08:00+00:00" }], [e(v, t), { value: v, note: 1 }], [e(v, t), v], [e("no-bleeding", null), e("light", "08:00+00:00")]]);
+      (x as any)[k] = Object.assign([...((x as any)[k] ?? [])], { [r.chance(0.2) ? m.days : d]: day });
+    },
+    () => (x.answers = [...x.answers, { question: "age-at-menarche", day: 0, value: 12, time: r.pick(["7:00+00:00", "07:00", 7, "07:00:00+00:00"]) }]),
+    () => (x.procedures = [...x.procedures, { kind: "hysterectomy", date: r.pick(["2019", "2019-05-01", m.start]), time: r.pick(["07:00+00:00", "7:00"]) }]),
     () => (x.intervals = [...x.intervals, { kind: r.pick(["ring", "bogus"]), start: r.int(-1, m.days), end: r.int(-1, m.days + 1) }]),
     () => (x.procedures = [...x.procedures, { kind: "iud-insertion", date: r.pick(["1899", "2026-13", "2026", addDays(m.start, m.days), 20260101]) }]),
     () => (x.volume = Object.assign([...x.volume], { [d]: r.pick([501, -1, 2.5, "10"]) })),

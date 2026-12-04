@@ -1,7 +1,7 @@
 /**
  * vitals.ts — numbers for vital-sign series (any series carrying the vital-signs category or an R4
  * vital-sign code): per numeric part, the median, the range, and the medians of the first and last
- * four weeks with readings. Numbers only: no classification and no thresholds. Works for any series,
+ * four weeks with readings, all of them over readings (a day with two readings counts twice). Numbers only: no classification and no thresholds. Works for any series,
  * plain or with components; blood pressure reads systolic/diastolic.
  */
 import { median } from "./dates.ts";
@@ -59,4 +59,11 @@ export function partsText(stats: PartStats[], pick: (p: PartStats) => number): s
 export function vitalMedianText(s: OtherSeries): string {
   const st = partStats(s);
   return st.length ? partsText(st, (p) => p.median) : "";
+}
+
+/** How much a series holds: "on 30 days", or "412 readings on 198 days" when some day has more than one. */
+export function readingsText(s: OtherSeries): string {
+  const days = new Set(s.values.map((v) => v.date)).size, n = s.values.length;
+  const pl = (k: number, w: string) => `${k.toLocaleString("en-US")} ${w}${k === 1 ? "" : "s"}`;
+  return n === days ? `on ${pl(days, "day")}` : `${pl(n, "reading")} on ${pl(days, "day")}`;
 }

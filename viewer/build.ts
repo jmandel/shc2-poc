@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * build.ts — `bun build.ts` writes the viewer to dist/:
- *   dist/index.html, dist/app.js, dist/style.css
+ *   dist/index.html, dist/app.js, dist/style.css, and the paste path's chunk (loaded on first use)
  * The site publishes dist/ at view/; the page links the site's shared stylesheet as ../common.css.
  * The nine synthetic sample Bundles are generated here from the codec's
  * sample.ts + toBundle, each with its card from the codec's own encoder; they and
@@ -59,12 +59,15 @@ await Bun.write(
 // 2. Bundle the app.
 await rm(dist, { recursive: true, force: true });
 await mkdir(dist, { recursive: true });
+// An ES module, split: the lifter and its report (src/paste.ts, for a pasted or dropped Bundle) are a
+// separate chunk the page imports on the first paste or drop; a card or a sample never loads it.
 const result = await Bun.build({
   entrypoints: [`${root}/src/main.ts`],
   outdir: dist,
-  naming: "app.js",
+  naming: { entry: "app.js", chunk: "[name]-[hash].js" },
   target: "browser",
-  format: "iife",
+  format: "esm",
+  splitting: true,
   minify: true,
 });
 if (!result.success) {
@@ -74,4 +77,5 @@ if (!result.success) {
 await Bun.write(`${dist}/index.html`, fillChrome(readFileSync(`${root}/static/index.html`, "utf8"), "viewer", "../"));
 await Bun.write(`${dist}/style.css`, Bun.file(`${root}/static/style.css`));
 const size = (await Bun.file(`${dist}/app.js`).arrayBuffer()).byteLength;
-console.log(`dist/: index.html, style.css, app.js (${(size / 1024).toFixed(0)} KiB); samples: ${bundles.map((r) => `${r.name} ${(r.bytes / 1024).toFixed(0)} KiB`).join(", ")}`);
+const chunks = result.outputs.filter((o) => o.kind === "chunk").map((o) => `${o.path.slice(dist.length + 1)} (${(o.size / 1024).toFixed(0)} KiB)`);
+console.log(`dist/: index.html, style.css, app.js (${(size / 1024).toFixed(0)} KiB)${chunks.length ? `, ${chunks.join(", ")}` : ""}; samples: ${bundles.map((r) => `${r.name} ${(r.bytes / 1024).toFixed(0)} KiB`).join(", ")}`);

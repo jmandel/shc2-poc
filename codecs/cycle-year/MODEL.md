@@ -43,12 +43,12 @@ The model is one JSON object. The smallest valid model is a window and nothing i
 {"start": "2026-01-05", "days": 90}
 ```
 
-It is valid but says nothing; `validate` warns that the Bundle has no bleeding fact, which the Period Tracking guide expects. The smallest *useful* model adds one per-day series. [`examples/minimal-teaching.model.json`](examples/minimal-teaching.model.json) is three months of bleeding days and nothing else, explained line by line in [`examples/minimal-teaching.model.md`](examples/minimal-teaching.model.md). Every persona in §12 is published as a full example in `examples/<persona>.model.json`.
+It is valid but says nothing. The smallest *useful* model adds one per-day series. [`examples/minimal-teaching.model.json`](examples/minimal-teaching.model.json) is three months of bleeding days and nothing else, explained line by line in [`examples/minimal-teaching.model.md`](examples/minimal-teaching.model.md). Every persona in §12 is published as a full example in `examples/<persona>.model.json`.
 
 To write an exporter:
 
 1. Pick the window: `start` is the first day, `days` its length (at most 400). Day *i* is `start` + *i*.
-2. For each thing the app logged, find its field in §2. Write per-day values at their day index, `null` where nothing was logged.
+2. For each thing the app logged, find its field in §2. Write per-day values at their day index, `null` where nothing was logged. A day with several entries, or entries with times of day, is written as entries (§8).
 3. Write only what the person logged. Leave out what they did not; never fill in a negative (§3).
 4. For a value without a built-in name, write a concept (§4). For a whole kind of data without a field, add a custom series (§5).
 5. Check the result with `validateJson` (or the codec's encoder, which refuses exactly what it rejects). The JSON Schema catches shape errors in any language; the rules in §6 need `validate`.
@@ -74,31 +74,31 @@ One card: a tracking window and everything logged in it.
 | field | required | type | meaning |
 |---|---|---|---|
 | `patient` |  | [PatientInfo](#patientinfo), or null | Who the card is about, kept deliberately small. Not recorded: null or absent; the card then carries no identity at all. |
-| `source` |  | [Source](#source), or null | The app the card was exported from. Not recorded: null or absent. |
+| `source` |  | [Source](#source), or null | The source app: its name and version. Not recorded: null or absent. |
 | `reduced` |  | boolean, or null | The sender deliberately coarsened or left out data to fit a size: values may be less precise than they were logged, and a series that is absent may have been tracked. It says nothing about which. Not reduced: false, null or absent (canonical: false). Written as the Bundle tag SUBSETTED. |
 | `start` | yes | string (pattern) | First day of the tracking window, a calendar date YYYY-MM-DD from 2000-01-01 to 2099-12-31. Required. Day 0 is this date. |
 | `days` | yes | integer 1..400 | Length of the tracking window in days. Required. Every per-day array has at most this many entries, and days with nothing logged inside the window are "not recorded", never "nothing happened". |
 | `conditions` |  | array of [ConditionEntry](#conditionentry), or null | Conditions the person reports having (background context such as PCOS or fibroids). Not recorded: [] or absent. Explicit negative: status "resolved". Each code at most once. |
 | `coverage` |  | array of [Coverage](#coverage), or null | The person's statements about how completely they logged a series over a range of days. No statement means nothing is known about completeness (it does not mean complete). Statements for the same series may not overlap. |
-| `bleeding` |  | array (≤ 400) of ([Bleeding](#bleeding), or null), or null | Menstrual bleeding per day. Not recorded: null. Explicit negative: "no-bleeding" (or "flow-none"). |
-| `volume` |  | array (≤ 400) of (integer 0..500, or null), or null | Collected menstrual fluid per day, whole mL (a smart or graduated cup). Fluid, not blood: the blood fraction varies widely between people, so a fluid volume does not establish a blood loss. Independent of `bleeding`: neither implies the other. Not recorded: null. Explicit negative: 0. |
-| `pain` |  | array (≤ 400) of (integer 0..10, or null), or null | Pain on a 0-10 numeric rating scale per day (LOINC 72514-3). Not recorded: null. Explicit negative: 0 ("no pain"). Another scale goes in a custom series. |
-| `symptoms` |  | array (≤ 400) of (array (≤ 64) of ([BuiltinSymptom](#builtinsymptom) \| [concept](#4-concepts-and-escapes)), or null), or null | The symptoms present on each day, as a set of concepts (presence only; for severity use a custom coded series). Built-ins: `BuiltinSymptom`; any other concept is an escape. Not recorded: [] or null. There is no explicit "symptom absent". |
-| `bbt` |  | [Bbt](#bbt), or null | Basal body temperature (one waking reading per day). Not recorded: null or absent. |
+| `bleeding` |  | array (≤ 400) of ([Bleeding](#bleeding) \| array of object, or null), or null | Menstrual bleeding per day. Not recorded: null. Explicit negative: "no-bleeding" (or "flow-none"). |
+| `volume` |  | array (≤ 400) of (integer 0..500 \| array of object, or null), or null | Collected menstrual fluid per day, whole mL (a smart or graduated cup). Fluid, not blood: the blood fraction varies widely between people, so a fluid volume does not establish a blood loss. Independent of `bleeding`: neither implies the other. Not recorded: null. Explicit negative: 0. |
+| `pain` |  | array (≤ 400) of (integer 0..10 \| array of object, or null), or null | Pain on a 0-10 numeric rating scale per day (LOINC 72514-3). Not recorded: null. Explicit negative: 0 ("no pain"). Another scale goes in a custom series. |
+| `symptoms` |  | array (≤ 400) of (array of ([BuiltinSymptom](#builtinsymptom) \| [concept](#4-concepts-and-escapes)) \| array of object, or null), or null | The symptoms present on each day, as a set of concepts (presence only; for severity use a custom coded series). Built-ins: `BuiltinSymptom`; any other concept is an escape. Not recorded: [] or null. There is no explicit "symptom absent". |
+| `bbt` |  | [Bbt](#bbt), or null | Basal body temperature (waking readings). Not recorded: null or absent. |
 | `skinTemp` |  | [SkinTemp](#skintemp), or null | Nightly skin or wrist temperature from a wearable (one device per card). Never pooled with BBT. Not recorded: null or absent. |
-| `mucus` |  | array (≤ 400) of ([Mucus](#mucus) \| [concept](#4-concepts-and-escapes), or null), or null | Cervical mucus per day. Not recorded: null. "dry" is a value. |
-| `ovulationTest` |  | array (≤ 400) of ([OvulationTest](#ovulationtest) \| [concept](#4-concepts-and-escapes), or null), or null | LH (ovulation) test result per day. Not recorded: null. Explicit negative: "negative". |
-| `progesteroneTest` |  | array (≤ 400) of ([TestResult](#testresult) \| [concept](#4-concepts-and-escapes), or null), or null | Progesterone (PdG) urine test result per day. Not recorded: null. Explicit negative: "negative". |
-| `pregnancyTest` |  | array (≤ 400) of ([TestResult](#testresult) \| [concept](#4-concepts-and-escapes), or null), or null | Pregnancy test result per day. Not recorded: null. Explicit negative: "negative". |
-| `sex` |  | array (≤ 400) of ([Sex](#sex) \| [concept](#4-concepts-and-escapes), or null), or null | Sexual intercourse per day. Not recorded: null. Explicit negative: "none". |
-| `mood` |  | array (≤ 400) of ([Mood](#mood) \| [concept](#4-concepts-and-escapes), or null), or null | Mood per day on a 7-point valence scale. Not recorded: null. Other mood scales or multi-select moods go in a custom series. |
-| `energy` |  | array (≤ 400) of ([Energy](#energy) \| [concept](#4-concepts-and-escapes), or null), or null | Energy per day on a 4-point scale. Not recorded: null. |
-| `sleep` |  | array (≤ 400) of (integer 0..1440, or null), or null | Minutes of sleep ending on this day (attributed to the wake day). Not recorded: null. 0 is a value (no sleep). |
-| `pill` |  | array (≤ 400) of ([PillLog](#pilllog), or null), or null | Contraceptive pill log per day. Which pill is named by the contraception interval covering the day. Not recorded: null. Explicit negative: "missed". |
-| `medications` |  | array (≤ 400) of (array (≤ 64) of [MedEntry](#medentry), or null), or null | Medications per day, at most one entry per medication. Built-ins: `BuiltinMedication`; any other product (RxNorm, SNOMED CT, ...) is an escape. Not recorded: [] or null. Explicit negative: status "not-taken" (a missed dose). |
-| `intervals` |  | array (≤ 256) of ([BuiltinInterval](#builtininterval) \| [CodedInterval](#codedinterval)), or null | States that last over a range of days: contraception, pregnancy, breastfeeding, or any other coded state. Not recorded: [] or absent. Explicit negative for contraception: kind "none". Intervals with the same code and value may not overlap. |
-| `procedures` |  | array (≤ 512) of ([BuiltinProcedure](#builtinprocedure) \| [CodedProcedure](#codedprocedure)), or null | Procedures: inside the window (a full date) and surgical history before it (a year, month or full date). Not recorded: [] or absent. The same procedure at most once per date. |
-| `answers` |  | array of [Answer](#answer), or null | Screening questions the person answered, each on the day they answered it. What they said, never a value computed from the log. Not recorded: [] or absent. Each question at most once per day. |
+| `mucus` |  | array (≤ 400) of ([Mucus](#mucus) \| [concept](#4-concepts-and-escapes) \| array of object, or null), or null | Cervical mucus per day. Not recorded: null. "dry" is a value. |
+| `ovulationTest` |  | array (≤ 400) of ([OvulationTest](#ovulationtest) \| [concept](#4-concepts-and-escapes) \| array of object, or null), or null | LH (ovulation) test result per day. Not recorded: null. Explicit negative: "negative". |
+| `progesteroneTest` |  | array (≤ 400) of ([TestResult](#testresult) \| [concept](#4-concepts-and-escapes) \| array of object, or null), or null | Progesterone (PdG) urine test result per day. Not recorded: null. Explicit negative: "negative". |
+| `pregnancyTest` |  | array (≤ 400) of ([TestResult](#testresult) \| [concept](#4-concepts-and-escapes) \| array of object, or null), or null | Pregnancy test result per day. Not recorded: null. Explicit negative: "negative". |
+| `sex` |  | array (≤ 400) of ([Sex](#sex) \| [concept](#4-concepts-and-escapes) \| array of object, or null), or null | Sexual intercourse per day. Not recorded: null. Explicit negative: "none". |
+| `mood` |  | array (≤ 400) of ([Mood](#mood) \| [concept](#4-concepts-and-escapes) \| array of object, or null), or null | Mood per day on a 7-point valence scale. Not recorded: null. Other mood scales or multi-select moods go in a custom series. |
+| `energy` |  | array (≤ 400) of ([Energy](#energy) \| [concept](#4-concepts-and-escapes) \| array of object, or null), or null | Energy per day on a 4-point scale. Not recorded: null. |
+| `sleep` |  | array (≤ 400) of (integer 0..1440 \| array of object, or null), or null | Minutes of sleep ending on this day (attributed to the wake day). Not recorded: null. 0 is a value (no sleep). |
+| `pill` |  | array (≤ 400) of ([PillLog](#pilllog) \| array of object, or null), or null | Contraceptive pill log per day. Which pill is named by the contraception interval covering the day. Not recorded: null. Explicit negative: "missed". |
+| `medications` |  | array (≤ 400) of (array of [MedEntry](#medentry) \| array of object, or null), or null | Medications per day (a dose taken twice is two entries with their times). Built-ins: `BuiltinMedication`; any other product (RxNorm, SNOMED CT, ...) is an escape. Not recorded: [] or null. Explicit negative: status "not-taken" (a missed dose). |
+| `intervals` |  | array (≤ 256) of ([BuiltinInterval](#builtininterval) \| [CodedInterval](#codedinterval)), or null | States that last over a range of days: contraception, pregnancy, breastfeeding, or any other coded state. Not recorded: [] or absent. Explicit negative for contraception: kind "none". Intervals of one state that overlap or touch are one interval: normalize merges them. |
+| `procedures` |  | array (≤ 512) of ([BuiltinProcedure](#builtinprocedure) \| [CodedProcedure](#codedprocedure)), or null | Procedures: inside the window (a full date) and surgical history before it (a year, month or full date). Not recorded: [] or absent. The same procedure twice on one date carries a different time on each. |
+| `answers` |  | array of [Answer](#answer), or null | Screening questions the person answered, each on the day they answered it. What they said, never a value computed from the log. Not recorded: [] or absent. A question answered twice on one day carries a different time on each answer. |
 | `custom` |  | array (≤ 32) of ([CustomBooleanSeries](#custombooleanseries) \| [CustomCodedSeries](#customcodedseries) \| [CustomQuantitySeries](#customquantityseries) \| [CustomComponentsSeries](#customcomponentsseries)), or null | Per-day series without a built-in slot, each with its own Observation code and one of three value shapes, or a reading of several components (blood pressure). Not recorded: [] or absent. One series per code. |
 | `labels` |  | object {concept: string (1–200 chars)}, ≤ 512 keys, or null | Display text for concepts in code systems outside the well-known terminologies (app-specific codes). Keys are concept keys used somewhere on the card; built-ins, SNOMED CT, LOINC, RxNorm and the other well-known systems never take a label (receivers look their displays up). Not recorded: {} or absent. |
 
@@ -111,6 +111,7 @@ A screening question answered on a day.
 | `question` | yes | [Question](#question) | Which question. |
 | `day` | yes | DayIndex | The day the person answered. |
 | `value` | yes | string \| integer | The answer: for a coded question its answer name (or any concept as an escape), for a numeric question an integer in the question's range. See `Question`. |
+| `time` |  | TimeOfDay, or null | The time of day of the answer. Not recorded: null or absent. |
 
 Exactly one of: usual-cycle-length → [UsualCycleLength](#usualcyclelength) \| [concept](#4-concepts-and-escapes); periods-per-year → integer 0..100; missed-periods-3-months → integer 0..3; period-in-last-year → [YesNo](#yesno) \| [concept](#4-concepts-and-escapes); periods-stopped → [PeriodsStopped](#periodsstopped) \| [concept](#4-concepts-and-escapes); age-periods-stopped → integer 0..100; age-at-menarche → integer 0..100.
 
@@ -121,13 +122,9 @@ Basal body temperature readings.
 | field | required | type | meaning |
 |---|---|---|---|
 | `unit` | yes | [TemperatureUnit](#temperatureunit) | Unit of every reading. |
-| `time` |  | string (pattern), or null | Local time "HH:MM" shared by every reading, only if every reading had that time. Not recorded: null or absent. Requires `offset`. |
-| `offset` |  | string (pattern), or null | UTC offset "±HH:MM" of `time` (hours at most 14, minutes 00/15/30/45, never "-00:00"). Present exactly when `time` is. |
-| `values` |  | array (≤ 400) of (integer, or null), or null | Per day, hundredths of a degree in `unit` (3652 = 36.52 °C). Cel 3400-4200, [degF] 9300-10760. Not recorded: null. |
+| `values` |  | array (≤ 400) of (integer \| array of object, or null), or null | Per day, hundredths of a degree in `unit` (3652 = 36.52 °C). Cel 3400-4200, [degF] 9300-10760. Not recorded: null. |
 
-`time` and `offset`: both or neither.
-
-The range of `values` depends on `unit`. readings in Cel (3400..4200); readings in [degF] (9300..10760).
+Exactly one of: readings in Cel (3400..4200); readings in [degF] (9300..10760).
 
 ### BuiltinInterval
 
@@ -147,6 +144,7 @@ A built-in procedure.
 |---|---|---|---|
 | `kind` | yes | [ProcedureKind](#procedurekind) | Which procedure. |
 | `date` | yes | HistoryDate | When: inside the window a full date YYYY-MM-DD; before the window YYYY, YYYY-MM or YYYY-MM-DD (surgical history). Never after the window. |
+| `time` |  | TimeOfDay, or null | The time of day, only for a procedure dated inside the window. Not recorded: null or absent. |
 
 ### CodedInterval
 
@@ -167,6 +165,7 @@ Any other procedure.
 |---|---|---|---|
 | `code` | yes | [concept](#4-concepts-and-escapes) | The procedure concept. |
 | `date` | yes | HistoryDate | When: inside the window a full date YYYY-MM-DD; before the window YYYY, YYYY-MM or YYYY-MM-DD (surgical history). Never after the window. |
+| `time` |  | TimeOfDay, or null | The time of day, only for a procedure dated inside the window. Not recorded: null or absent. |
 
 ### ConditionEntry
 
@@ -206,7 +205,7 @@ Yes / no per day (also events: only `true`).
 |---|---|---|---|
 | `code` | yes | [concept](#4-concepts-and-escapes) (restricted) | The Observation code. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); a code with its own R4 profile needs that profile's unit (`VITAL_SIGN_PROFILES`). |
 | `shape` | yes | `"boolean"` | The value shape. |
-| `values` |  | array (≤ 400) of (boolean, or null), or null | Per day: true, false (explicit negative) or null (not recorded). |
+| `values` |  | array (≤ 400) of (boolean \| array of object, or null), or null | Per day: true, false (explicit negative) or null (not recorded). |
 
 ### CustomCodedComponent
 
@@ -225,7 +224,7 @@ A set of concepts per day: categorical, ordinal or multi-select alike.
 |---|---|---|---|
 | `code` | yes | [concept](#4-concepts-and-escapes) (restricted) | The Observation code. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); a code with its own R4 profile needs that profile's unit (`VITAL_SIGN_PROFILES`). |
 | `shape` | yes | `"coded"` | The value shape. |
-| `values` |  | array (≤ 400) of (array (≤ 64) of [concept](#4-concepts-and-escapes), or null), or null | Per day, the concepts that apply (each one fact). Not recorded: [] or null. Level order is not carried, so labels should state the rank ("3 of 5"). |
+| `values` |  | array (≤ 400) of (array of [concept](#4-concepts-and-escapes) \| array of object, or null), or null | Per day, the concepts that apply (each one fact). Not recorded: [] or null. Level order is not carried, so labels should state the rank ("3 of 5"). |
 
 ### CustomComponentsSeries
 
@@ -236,7 +235,7 @@ A reading of several components per day, written as one Observation with a `comp
 | `code` | yes | [concept](#4-concepts-and-escapes) (restricted) | The Observation code. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); 85354-9 must be a components series whose 8480-6 and 8462-4 components are quantities in mm[Hg]. |
 | `shape` | yes | `"components"` | The value shape. |
 | `components` | yes | array (≤ 16) of ([CustomBooleanComponent](#custombooleancomponent) \| [CustomCodedComponent](#customcodedcomponent) \| [CustomQuantityComponent](#customquantitycomponent)) | The components, each with its own code and value shape. Codes differ. The canonical order is the concepts' canonical order (the Bundle carries no order); a component with no value on any day is dropped. |
-| `values` |  | array (≤ 400) of (array (≤ 16) of (boolean \| [concept](#4-concepts-and-escapes) \| integer -2147483647..2147483647, or null), or null), or null | Per day, the reading: one entry per component, in the order of `components`, each the component's value or null (that component not recorded). Not recorded: null. A reading whose every entry is null is the same as null. |
+| `values` |  | array (≤ 400) of (array (≤ 16) of (boolean \| [concept](#4-concepts-and-escapes) \| integer -999999999999999..999999999999999, or null) \| array of object, or null), or null | Per day, the reading: one entry per component, in the order of `components`, each the component's value or null (that component not recorded). Not recorded: null. A reading whose every entry is null is the same as null. |
 
 ### CustomQuantityComponent
 
@@ -259,7 +258,7 @@ A number per day: integer v means v × 10^-scale `unit`.
 | `shape` | yes | `"quantity"` | The value shape. |
 | `unit` | yes | string (1–64 chars) | UCUM unit code (printable ASCII, no spaces). |
 | `scale` | yes | integer 0..6 | Decimal places: value = v / 10^scale. |
-| `values` |  | array (≤ 400) of (integer -2147483647..2147483647, or null), or null | Per day, the integer v. Not recorded: null. 0 is a value. |
+| `values` |  | array (≤ 400) of (integer -999999999999999..999999999999999 \| array of object, or null), or null | Per day, the integer v; the value v / 10^scale is below 1,000,000,000 in magnitude. Not recorded: null. 0 is a value. |
 
 ### MedEntry
 
@@ -288,7 +287,7 @@ Wearable nightly temperature from one device.
 |---|---|---|---|
 | `kind` | yes | [SkinTempKind](#skintempkind) | Whether values are deviations from the device's baseline or absolute temperatures. |
 | `unit` | yes | [TemperatureUnit](#temperatureunit) | Unit of every value. For a deviation, a temperature difference in this unit. |
-| `values` |  | array (≤ 400) of (integer, or null), or null | Per wake day, signed hundredths of a degree in `unit` (-31 = 0.31 below baseline). Deviation: Cel -500..500, [degF] -900..900. Absolute: Cel 2500..4000, [degF] 7700..10400. Not recorded: null. |
+| `values` |  | array (≤ 400) of (integer \| array of object, or null), or null | Per wake day, signed hundredths of a degree in `unit` (-31 = 0.31 below baseline). Deviation: Cel -500..500, [degF] -900..900. Absolute: Cel 2500..4000, [degF] 7700..10400. Not recorded: null. |
 
 Exactly one of: deviation in Cel (-500..500); deviation in [degF] (-900..900); absolute in Cel (2500..4000); absolute in [degF] (7700..10400).
 
@@ -311,7 +310,7 @@ Each built-in value is a short name for a concept. A coded field accepts the nam
 
 ### Bleeding
 
-Menstrual bleeding on one day: the guide's legal combinations of bleeding and flow.
+Menstrual bleeding on one day: the legal combinations of bleeding and flow.
 
 | value | meaning |
 |---|---|
@@ -361,7 +360,7 @@ Built-in medications (SNOMED CT medicinal products).
 
 ### BuiltinSymptom
 
-Built-in symptoms (SNOMED CT unless noted); the first 14 are the Period Tracking guide's starter set.
+Built-in symptoms (SNOMED CT unless noted); the first 14 are the starter set of the Period Tracking guide the design started from.
 
 | value | meaning |
 |---|---|
@@ -674,8 +673,8 @@ The card distinguishes three things for every day and every field:
 | shape | model values | FHIR value[x] | limits |
 |---|---|---|---|
 | `boolean` | `true` / `false` / `null` per day | `valueBoolean` | – |
-| `coded` | a set of concepts per day | `valueCodeableConcept`, one fact per concept | 0–64 per day |
-| `quantity` | integer per day; `unit` (UCUM), `scale` | `valueQuantity` {value = v × 10^−scale, unit = code = `unit`} | \|v\| ≤ 2,147,483,647; scale 0–6 (canonical: smallest exact); unit ≤ 64 chars |
+| `coded` | a set of concepts per day | `valueCodeableConcept`, one fact per concept | any number per day |
+| `quantity` | integer per day; `unit` (UCUM), `scale` | `valueQuantity` {value = v × 10^−scale, unit = code = `unit`} | \|v / 10^scale\| < 10^9; scale 0–6 (canonical: smallest exact); unit ≤ 64 chars |
 | `components` | per day a reading: one entry per declared component (boolean, concept or integer by the component's shape, null = that component not recorded), or null | no value; one `component` per recorded value | 1–16 components with different codes |
 
 - A custom series' `code` is any concept except a built-in series code.
@@ -685,11 +684,11 @@ The card distinguishes three things for every day and every field:
   - Each reading counts one fact per recorded component toward the 20,000-fact limit.
 - **Vital signs.** A series whose code is an R4 vital-sign LOINC code (`R4_VITAL_SIGN_CODES`, about 90) is written with the vital-signs category. A code with its own R4 profile must have that profile's shape (rule `vital-sign-profile`): heart rate 8867-4 and respiratory rate 9279-1 in `/min`, oxygen saturation 2708-6 in `%`, body height 8302-2 and head circumference 9843-4 in `cm` or `[in_i]`, body weight 29463-7 in `kg`, `g` or `[lb_av]`, BMI 39156-5 in `kg/m2`, and blood pressure 85354-9 as a components series. MAPPING.md §1 says exactly which Bundles then conform to the R4 vital-signs profiles; in short, use each measurement's own profile code, and record both blood-pressure values.
 - **Body temperature is BBT.** LOINC 8310-5 "Body temperature" is the built-in `bbt` series: waking basal readings, written with the vital-signs category and conforming to R4 bodytemp. A custom series may not use 8310-5. Temperatures that are not basal readings (a fever log) go in a custom quantity series under a site-specific LOINC code such as 8331-1 "Oral temperature"; it is written as a vital sign, but the validator applies bodytemp, which expects the 8310-5 coding, so it does not conform to that profile.
-- At most 32 series, one per code. Each fact has the Period Tracking Fact base shape.
+- At most 32 series, one per code. Each fact has the shape of every built-in fact (MAPPING.md §1).
 - An *event* is a boolean series with only `true`, or a coded series, or a custom procedure.
 - **Ordinal scales.** Levels are coded concepts. Their *order* is not carried, because FHIR has no element for it without a CodeSystem or an extension, so labels should state the rank ("3 of 5").
 - **Built-ins are cheaper spellings of the same thing.** Pain and sleep are quantity series. Symptoms, mucus, the tests, sex, mood and energy are coded series. The pill log is a boolean series. Their facts are identical to the equivalent custom series apart from `Observation.code` (tested).
-- **Special built-ins.** Bleeding/flow (the guide's paired facts), BBT (category, time), the window, built-in intervals, and medications and procedures (MedicationStatement and Procedure resources, open to any concept).
+- **Special built-ins.** Bleeding/flow (two paired facts), BBT (category), the window, built-in intervals, and medications and procedures (MedicationStatement and Procedure resources, open to any concept).
 
 ## 6. Cross-field rules and what `validate` accepts
 
@@ -703,18 +702,19 @@ The JSON Schema is necessary, not sufficient. Any model `validate` accepts satis
 | `day-in-window` | Every day offset (`coverage`, `intervals` and `answers`) is less than `days`, and every range has `start` ≤ `end`. |
 | `calendar-date` | `start`, and every full date in `patient.birthDate`, condition `onset` and procedure `date`, is a real calendar date (no 2026-02-30; 29 February only in leap years). |
 | `not-after-window` | `patient.birthDate` is not after `start`; condition onsets and procedure dates do not begin after the window's last day (`start` + `days` − 1). |
-| `partial-date-before-window` | A procedure dated by year or month alone must end before `start`; a procedure inside the window has a full date. |
+| `partial-date-before-window` | A procedure dated by year or month alone must end before `start`; a procedure inside the window has a full date. Only a procedure inside the window has a `time`. |
 | `snomed-check-digit` | A SNOMED CT id, bare or as `http://snomed.info/sct\|<id>`, passes the Verhoeff check digit and is a concept id (partition 00 or 10), not a description or relationship id. |
 | `no-unpaired-surrogates` | Codes, labels and names contain no unpaired UTF-16 surrogate (possible only through a `\ud800`-style escape in JSON text). |
 | `unique-per-day` | Within one day's set (`symptoms`, `medications`, a custom coded series), each concept appears once; `http://snomed.info/sct\|<id>` and the bare id are the same concept. |
 | `unique-conditions` | Each condition code appears once (same spelling rule). |
-| `unique-answer` | Each question is answered at most once per day. |
-| `unique-procedure` | A procedure appears at most once per date; a built-in kind and its SNOMED CT code are the same procedure. |
+| `unique-answer` | Each question is answered at most once per day and time (two answers without a time count as the same time). |
+| `unique-procedure` | A procedure appears at most once per date and time; a built-in kind and its SNOMED CT code are the same procedure. |
 | `unique-custom-code` | Each custom series has a different code. |
-| `component-reading` | A components series has at least one component, its components have different codes, and each day's reading has exactly one entry per component, of that component's shape (null: not recorded). |
+| `quantity-magnitude` | A custom quantity (or a quantity component) is below 1,000,000,000 in magnitude as a decimal: \|v\| < 1,000,000,000 × 10^scale. |
+| `entries` | In a day written as entries, no two entries are identical (the same value, and the same time or both without a time; a medication is the same whatever its status; the same concept spelled two ways is the same); a reading records at least one component; bleeding has at most one entry per time, at most one without a time, and no timed entry contradicts the one without a time (bleeding against no bleeding). |
+| `component-reading` | A components series has at least one component, its components have different codes, and each day's reading has exactly one entry per component, of that component's shape (null: not recorded). A component code has one shape, and as a quantity one unit, on the whole card. |
 | `vital-sign-profile` | A custom series whose code has its own R4 vital-signs profile has that profile's shape: 8867-4 and 9279-1 in /min, 2708-6 in %, 8302-2 and 9843-4 in cm or [in_i], 29463-7 in kg, g or [lb_av], 39156-5 in kg/m2 (quantity series), and 85354-9 a components series whose 8480-6 and 8462-4 components are quantities in mm[Hg]; in any R4 vital-sign series a quantity component's unit is one of %, cm, [in_i], kg, g, [lb_av], Cel, [degF], mm[Hg], /min, kg/m2, m2. |
 | `no-overlap-coverage` | Coverage statements for the same series do not overlap; a series name and its built-in Observation code name the same series, except that a skin-temperature code names `skinTemp` only when it is the code the card's readings use (the absolute code when `skinTemp` is absolute with a reading, otherwise the deviation code) and the other code is a separate series. |
-| `no-overlap-intervals` | Intervals with the same code and value do not overlap; a built-in kind and its code/value pair are the same. |
 | `fact-limit` | The model has at most 20,000 facts in all (a bound on encoder and decoder work, far above real use). |
 | `number-spelling` | In JSON text every number is a plain integer `-?(0\|[1-9][0-9]*)`: never `2.0`, `1e3` or `-0`, which JSON Schema treats as integers but `validateJson` rejects. |
 
@@ -736,7 +736,8 @@ The tests check that every invalid case in the rejection table is either rejecte
 - **Non-canonical spellings are accepted and normalized, uniformly.** `validate` accepts them and `normalize` canonicalizes them. An encoder must produce exactly `normalize(model)`. The accepted non-canonical forms are:
   - `http://snomed.info/sct|<id>` for a valid SNOMED CT id, in every concept slot, normalized to the bare id;
   - a concept equal to a built-in level, interval pair, procedure or screening answer, normalized to its name or kind;
-  - a coverage `series` written as the concept key of a built-in series' Observation code (e.g. the guide's `menstrual-bleeding`), normalized to the series name; a skin-temperature code only when it is the code the card's own readings use (deviation unless the readings are absolute), the other code staying a concept;
+  - a coverage `series` written as the concept key of a built-in series' Observation code (e.g. the proposed `menstrual-bleeding`), normalized to the series name; a skin-temperature code only when it is the code the card's own readings use (deviation unless the readings are absolute), the other code staying a concept;
+  - a time of day with `:00` seconds, normalized to `HH:MM±HH:MM`; a day in the entries form that the plain form can say (one untimed entry; a set's untimed, distinct items), written plain; entries in any order, normalized to the canonical order;
   - any order of sets, conditions, coverage statements, intervals, procedures, answers, custom series and label keys;
   - series shorter than `days` (missing days are not recorded), and `null` for an empty per-day set;
   - a quantity series at a larger scale than needed, normalized to the smallest exact scale;
@@ -751,7 +752,7 @@ The tests check that every invalid case in the rejection table is either rejecte
 |---|---|---|
 | `model.d.ts` | the normative definition (TypeScript types with TSDoc) | https://joshuamandel.com/shc2-poc/codecs/cycle-year/model.d.ts |
 | `model.schema.json` | JSON Schema 2020-12, derived from `model.d.ts` | its `$id`, https://joshuamandel.com/shc2-poc/codecs/cycle-year/model.schema.json |
-| `examples/<persona>.model.json` | the fourteen personas of §12 as normalized models | `examples/` beside the schema |
+| `examples/<persona>.model.json` | the sixteen personas of §12 as normalized models | `examples/` beside the schema |
 | `examples/minimal-teaching.model.json`, `.md` | the hand-written teaching example and its explanation | `examples/` |
 
 **How the three stay in agreement.** `model.d.ts` holds every description and every enumeration's members and meanings. `make-schema.ts` reads it (a small reader for that one file) and takes field names, optionality, nullability, descriptions, examples and enumeration members from it. It takes limits, patterns, table order and reserved codes from the constants `validate` uses. Wherever the two meet it checks them, and any disagreement fails the build:
@@ -809,7 +810,26 @@ The tests regenerate the schema, the examples and the generated sections of this
 - The unit is `Cel` (or `[degF]` for a Fahrenheit device) in both cases. For `deviation` the value is a temperature *difference* in that unit: −0.31 means 0.31 °C below baseline, and the Observation code says it is a deviation. This is the owner's choice over UCUM's `K` for differences.
 - It is never pooled with BBT.
 
-**Source (`source`).** One Device per card, named by the exporting app (and version). Every Observation references it.
+**Source (`source`).** One Device per card, named by the source app (and version). Every Observation references it.
+
+**Several entries a day, and times of day.** A day of a per-day series normally holds one value (a set series: a set of items), written as today: `"pain": [3, null, 5]`. When the source app recorded more than that, the day is written as **entries** instead: an array of `{"value": …, "time": …}` objects, one per entry (a set series: one per item occurrence), each with its own optional time of day.
+- **When.** A day uses the entries form exactly when the plain form cannot say it: an entry has a time, a single-valued series has more than one entry, or an item of a set repeats. Otherwise it must be plain (`normalize` writes it so), so a set of facts has one spelling.
+- **Times.** `HH:MM±HH:MM`, or `HH:MM:SS±HH:MM` when seconds were recorded (rare: a device sync). The local time the source app recorded, with its UTC offset; the day is the day the fact belongs to (sleep and skin temperature: the wake day). Optional per entry: a day may mix entries with and without a time. The offset may change from day to day (daylight saving time, travel) and within a day.
+- **Order** (canonical): entries without a time first, then by instant (local time minus offset), then by local time; ties by value (the series' value order: levels in table order, then concepts; numbers ascending).
+- **Repeats.** Any number of entries a day (the model's 20,000-fact limit is the only bound), each a fact: two pain scores, morning and evening blood pressure, a symptom at 09:00 and another at 21:00, the same symptom twice. Two entries may not be **identical** (the same value, and the same time or both without one): a repeat needs its own time (a medication is the same entry whatever its status, so a dose taken and missed at one time is a contradiction). A **reading with components is identified by its time alone**, like a bleeding state: at most one reading of a series per time and one without a time, so two different untimed readings on one day are refused (give them times, or keep one).
+- **Bleeding** keeps one state per moment: at most one entry per time, at most one without a time, and an entry without a time may not contradict a timed one (bleeding against no bleeding). Timed entries may change during a day ("no bleeding" in the morning, "light" in the evening: a period starting).
+- **Not recorded and negatives** keep their per-day meaning: an absent day or `null` is not recorded; "no-bleeding", pain 0, a medication "not-taken" are entries like any other. Coverage statements are about days.
+- Screening answers and procedures inside the window carry their own `time`; the same question or procedure may appear twice on one day at different times. Intervals, coverage statements, conditions and the window have no time.
+- In the Bundle every entry is its own Observation (or MedicationStatement), and a timed one's `effectiveDateTime` is `YYYY-MM-DDTHH:MM:SS±HH:MM` (MAPPING.md §1).
+
+| what was logged | model |
+|---|---|
+| one pain score, no time | `"pain": [3]` (unchanged) |
+| two pain scores with times | `"pain": [[{"value": 3, "time": "08:00-05:00"}, {"value": 6, "time": "20:30-05:00"}]]` |
+| headache at 09:00, cramps at 21:00 | `"symptoms": [[{"value": "25064002", "time": "09:00-05:00"}, {"value": "431416001", "time": "21:00-05:00"}]]` |
+| blood pressure morning and evening | `"values": [[{"value": [128, 84], "time": "07:10-05:00"}, {"value": [121, 79], "time": "21:40-05:00"}]]` in the 85354-9 components series |
+| BBT at 06:45 | `"bbt": {"unit": "Cel", "values": [[{"value": 3652, "time": "06:45-05:00"}]]}` |
+| ibuprofen twice | `"medications": [[{"value": {"code": "38268001", "status": "taken"}, "time": "08:00-05:00"}, {"value": {"code": "38268001", "status": "taken"}, "time": "20:00-05:00"}]]` |
 
 **Screening answers (`answers`).**
 
@@ -831,15 +851,15 @@ The tests regenerate the schema, the examples and the generated sections of this
 | decision | why |
 |---|---|
 | `days` 1..**400** | 13 calendar months starting on any day span at most 397 days; a day offset fits in 9 bits. |
-| bleeding: 7 values + `null` | Exactly the guide's legal one-day combinations (MAPPING.md §1). HealthKit `unspecified` → `bleeding`; `intermenstrualBleeding` → `spotting`. |
+| bleeding: 7 values + `null` | Exactly the legal one-day combinations of the bleeding and flow facts (MAPPING.md §1). HealthKit `unspecified` → `bleeding`; `intermenstrualBleeding` → `spotting`. |
 | symptoms and medications are sets of **concepts from any system**; the built-in tables only fix short codes and order | One representation for every source: tables are shortcuts, not limits. |
 | BBT in integer **hundredths** of Cel or [degF]; the grid is implied by the values | Real thermometers read to 0.01 in both units (§10). A resolution field would not survive the Bundle round trip (JSON loses trailing zeros); a codec detects the grid. |
-| one optional BBT `time` + `offset`, both or neither | FHIR `dateTime` with a time needs a zone. Use it only when every reading had that time; a DST change means two offsets, so the time must then be null. |
+| **any number of entries a day**, each with an optional **time of day with UTC offset**; the plain per-day value stays the spelling of the common case | Apps log several pain scores, morning and evening readings, symptoms when they happen. One mechanism for times and repeats; a card with one untimed entry per series per day pays about half a bit for it (FORMAT.md §4.11, 4.12). The plain form keeps simple exporters simple; normalize allows exactly one spelling. |
 | mood: 7-point valence; energy: 4-point; **sleep in any whole minute** | HealthKit and Clue scales. A coarser grid is the exporting app's choice and simply compresses better (`coarsen`, §13). |
 | fertility signs: mucus, LH (4 values), PdG and pregnancy tests | HealthKit's value sets exactly. Other values (Flo "ClumpyWhite", Clue "atypical") are escapes. |
 | a per-day **`pill` log** (taken / missed) and an **`emergency-contraception` procedure** | The pill's identity is carried by the contraception interval covering the day: a viewer reads a `pill` fact together with the 8659-5 interval that contains its day. A pill log with no covering interval is allowed and means "a contraceptive pill, kind not recorded". |
 | an optional, deliberately small **`patient`** (name, birth date); a Patient is **always** `resource:0` and every fact references it | Facts are linked to a patient. R4 bodytemp, MedicationStatement and Procedure need a subject. Without identity the Patient is `{"resourceType":"Patient","id":"0"}`, the least assertive valid Patient (MAPPING.md §1). |
-| medications are MedicationStatements, procedures are Procedures | The FHIR resources made for them, as in the guide's own example. |
+| medications are MedicationStatements, procedures are Procedures | The FHIR resources made for them. |
 | **custom series, custom intervals and procedures, labels, escapes in every coded slot** | Nothing short of a new kind of structure is unrepresentable (§5, EXPRESSIVENESS.md). |
 | **tracking window** carried explicitly | Trailing unrecorded days would otherwise be lost, and the window tells a viewer where "not recorded" applies. |
 | **logging-completeness statements** per series and range | Tells a gap in logging from a real gap in bleeding (§8). |
@@ -847,7 +867,7 @@ The tests regenerate the schema, the examples and the generated sections of this
 | procedures carry a **date**, with partial precision before the window | One list holds in-window events and prior surgical history (§8). |
 | **measured fluid volume** as its own series | The only calibrated amount; flow categories are uncalibrated (§8). |
 | **wearable skin temperature** as its own series, deviation or absolute | What Oura, Fitbit, Apple Watch and others actually provide; not BBT (§8). |
-| one **Device** for the source application | The guide's own pattern; names where the data came from (§8). |
+| one **Device** for the source app | Names where the data came from (§8). |
 | seven **screening answers** with their LOINC questions | What a person says about their cycles, kept apart from anything computed (§8). |
 
 ## 10. Evidence for the built-ins
@@ -872,7 +892,7 @@ Clinical relevance:
 
 - bleeding, flow, clots and pain give the FIGO AUB System 1 parameters;
 - BBT, LH, PdG and mucus confirm ovulation and luteal length;
-- pregnancy and lactation explain amenorrhea;
+- pregnancy and breastfeeding explain amenorrhea;
 - contraception and procedures explain bleeding patterns;
 - analgesics, tranexamic acid and iron show treatment burden;
 - vasomotor and sleep symptoms matter for perimenopause;
@@ -889,11 +909,10 @@ The wellbeing resolutions are:
 These are excluded on principle, not for lack of a slot; the full list with handling advice is EXPRESSIVENESS.md §3:
 
 - free text;
-- more than one value per day, and timing other than one BBT time;
 - sub-daily streams;
 - predictions and derived flags;
 - per-fact attributes (an "excluded" BBT, a device per reading);
-- values outside a built-in code's definition (pain beyond 0–10, flow beyond the guide's five levels) — use a custom series with its own code instead;
+- values outside a built-in code's definition (pain beyond 0–10, flow beyond the five levels) — use a custom series with its own code instead;
 - the order of ordinal levels;
 - identifiers, address, contact and gender (only name and birth date are carried), and more than one source device.
 
@@ -901,7 +920,7 @@ Things that only lack a built-in slot are expressible as a custom series or esca
 
 ## 12. Samples
 
-`generate({persona, seed?, start?, days?})` is deterministic: mulberry32, no clock. `SAMPLES` holds the fourteen personas, and `golden.json` pins them.
+`generate({persona, seed?, start?, days?})` is deterministic: mulberry32, no clock. `SAMPLES` holds the sixteen personas, and `golden.json` pins them.
 
 ### 12.1 Physiology engine and sources
 
@@ -917,7 +936,7 @@ Things that only lack a built-in slot are expressible as a custom series or esca
 | sample | window | story |
 |---|---|---|
 | (a) `power-tracker` | 2025-12-01, 365 d | Fertility awareness, then trying to conceive; conceives in month 11. BBT 0.01 °C, LH with estrogen results, mucus, PdG, pregnancy tests, wearable sleep, mood, energy, ibuprofen, folic acid, one SNOMED escape symptom. Source app; `bleeding complete` all year. |
-| (b) `copper-iud` | 2025-12-08, 365 d | The guide's case extended to a year. IUD inserted 2026-03-18 (procedure + interval, condoms before). Heavier, longer, more painful periods that improve. Intermenstrual spotting that does not fade (Hubacher 2009). BBT for three cycles at 06:45 −05:00. |
+| (b) `copper-iud` | 2025-12-08, 365 d | The case the design started from, extended to a year. IUD inserted 2026-03-18 (procedure + interval, condoms before). Heavier, longer, more painful periods that improve. Intermenstrual spotting that does not fade (Hubacher 2009). BBT for three cycles at 06:45 −05:00. |
 | (c) `pcos` | 2025-10-15, **400 d** | Cycles of 34–88 d, mostly anovulatory. Monophasic BBT in °F. LH strips positive without ovulation. Negative pregnancy tests. Hirsutism and metformin as escapes. One condom failure followed by emergency contraception. Reported PCOS (onset 2019); answers: 5 periods a year, usual cycle 36–90 days. |
 | (d) `minimal` | 2026-01-01, 365 d | Layer 0 only, with gaps; one period unlogged. |
 | (e) `perimenopause` | 2025-11-20, 365 d | STRAW+10 late transition (cycles 20–66 d). Hot flashes and night sweats rising (SWAN). Insomnia, clots, tranexamic acid, iron. Reported perimenopausal state. |
@@ -930,6 +949,8 @@ Things that only lack a built-in slot are expressible as a custom series or esca
 | (l) `wearable` | 2026-03-01, 365 d | A ring: nightly skin temperature deviation (biphasic, about +0.33 °C luteal), minute-precision sleep; light manual logging (bleeding without flow, occasional cramps). Ovulation visible without BBT. |
 | (m) `post-ablation` | 2026-02-01, 365 d | Endometrial ablation 2023-05 (before the window), ovaries intact: almost no bleeding (4 spotting days, explicit no-bleeding days), but biphasic BBT and cyclic breast tenderness, bloating and mood continue. Adenomyosis resolved; `bleeding complete`; answers: 0 periods a year, no period in the last year. Absent bleeding is not menopause. |
 | (n) `vitals-follow-up` | 2026-01-20, 365 d | Hypertension follow-up while tracking cycles: blood pressure (85354-9, systolic and diastolic components in mm[Hg]) on about half the days, falling from about 146/94 to 130/84 as treatment takes effect; resting heart rate (8867-4) most mornings, a little higher in the luteal phase; weight (29463-7, 0.1 kg) on Mondays; daily lisinopril (RxNorm) with occasional misses; essential hypertension reported (onset 2025-09); ordinary bleeding with cramps; source app. |
+| (o) `timestamped` | 2026-01-12, 365 d | **An app that timestamps every entry** (held out; designed after the time and entry coding, which were tuned on synthetic data added to power-tracker). New York offsets (−05:00, −04:00 from 8 March to 31 October) and ten days in Lisbon (+01:00) in June. BBT on waking (about 06:25 on weekdays, 08:00 at weekends), LH tests in the afternoon, mood and energy at an evening check-in, bleeding whenever the app was opened (on the first day of most periods, spotting in the morning and the flow in the evening). Symptoms at the time each was noticed: cramps in the morning and again in the evening on heavy days, a headache in the afternoon, the rest at the check-in. Pain in the morning and at the check-in in the first days of a period; ibuprofen once or twice on those days. A pregnancy test synced with seconds; two onboarding answers and the removal of a hormonal IUD (day 17) with their times. |
+| (p) `bp-twice-daily` | 2026-02-02, 365 d | **Home blood pressure morning and evening** (held out; a variant of (n)). A reading at about 07:10 on most days and another at about 21:30 on three quarters of those, a little lower; resting heart rate with the morning reading; a daily antihypertensive at about 07:25 with occasional misses; Pacific offsets with daylight saving time; ordinary bleeding with cramps; essential hypertension reported. |
 
 ## 13. Measurements
 
@@ -937,23 +958,25 @@ From `bun report.ts`. The QR version is what one codec-reference byte plus the e
 
 | sample | entries | JSON B | deflate-raw B | entropy estimate B | of which declarations B | of which identity B | QR L / M |
 |---|---:|---:|---:|---:|---:|---:|---|
-| power-tracker | 2,842 | 1,153,790 | 31,605 | 1,264 | 6 | 0 | 26 / 30 |
-| copper-iud (named) | 695 | 247,676 | 7,369 | 341 | 1 | 14 | 12 / 14 |
-| pcos | 495 | 162,761 | 5,680 | 284 | 10 | 0 | 11 / 13 |
-| minimal | 62 | 18,784 | 786 | 35 | 1 | 0 | 3 / 4 |
-| perimenopause | 1,435 | 488,000 | 14,547 | 679 | 6 | 0 | 18 / 21 |
-| combined-pill | 631 | 213,487 | 6,456 | 242 | 1 | 0 | 10 / 12 |
-| near-empty | 10 | 3,238 | 503 | 20 | 1 | 0 | 2 / 3 |
-| own-vocabulary (named) | 2,226 | 837,702 | 25,744 | 1,943 | 591 | 25 | 33 / 37 |
-| wellness-diary | 2,417 | 762,574 | 27,506 | 2,498 | 366 | 0 | 37 / – |
-| calendar-only | 73 | 26,400 | 1,192 | 63 | 1 | 3 | 4 / 5 |
-| smart-cup-hmb | 820 | 277,988 | 8,241 | 339 | 1 | 0 | 12 / 14 |
-| wearable | 745 | 281,723 | 8,063 | 709 | 1 | 0 | 19 / 22 |
-| post-ablation | 617 | 260,802 | 7,580 | 473 | 1 | 3 | 15 / 17 |
-| vitals-follow-up | 1,046 | 483,721 | 14,294 | 765 | 75 | 0 | 19 / 23 |
+| power-tracker | 2,842 | 1,175,890 | 31,855 | 1,264 | 6 | 0 | 26 / 30 |
+| copper-iud (named) | 695 | 258,998 | 7,615 | 341 | 1 | 14 | 12 / 14 |
+| pcos | 495 | 165,991 | 5,787 | 284 | 10 | 0 | 11 / 13 |
+| minimal | 62 | 19,804 | 806 | 35 | 1 | 0 | 3 / 4 |
+| perimenopause | 1,435 | 500,716 | 14,575 | 679 | 6 | 0 | 18 / 21 |
+| combined-pill | 631 | 217,346 | 6,499 | 243 | 1 | 0 | 10 / 12 |
+| near-empty | 10 | 3,391 | 493 | 20 | 1 | 0 | 2 / 3 |
+| own-vocabulary (named) | 2,226 | 850,452 | 25,844 | 1,944 | 591 | 25 | 33 / 37 |
+| wellness-diary | 2,417 | 763,101 | 27,713 | 2,499 | 366 | 0 | 37 / – |
+| calendar-only | 73 | 27,675 | 1,215 | 63 | 1 | 3 | 4 / 5 |
+| smart-cup-hmb | 820 | 285,961 | 8,430 | 339 | 1 | 0 | 12 / 14 |
+| wearable | 745 | 282,794 | 8,081 | 709 | 1 | 0 | 19 / 22 |
+| post-ablation | 617 | 263,981 | 7,581 | 473 | 1 | 3 | 15 / 17 |
+| vitals-follow-up | 1,046 | 487,189 | 14,356 | 765 | 75 | 0 | 19 / 23 |
+| timestamped | 1,286 | 585,575 | 19,903 | 2,400 | 1 | 0 | 37 / – |
+| bp-twice-daily | 1,324 | 730,219 | 22,023 | 2,946 | 62 | 0 | – / – |
 | power-tracker coarsened: sleep 30 min, mood 5-pt, BBT 0.05 | | | | 1,110 | 6 | 0 | 24 / 28 |
 | power-tracker coarsened: sleep 60 min, mood 3-pt, BBT 0.1 | | | | 1,017 | 6 | 0 | 23 / 26 |
-| power-tracker coarsened: sleep 60 min, mood 3-pt, BBT unchanged | | | | 1,159 | 6 | 0 | 25 / 28 |
+| power-tracker coarsened: sleep 60 min, mood 3-pt, BBT unchanged | | | | 1,160 | 6 | 0 | 25 / 28 |
 | wearable coarsened: skin temperature 0.05 | | | | 602 | 1 | 0 | 17 / 19 |
 | wearable coarsened: skin temperature 0.1, sleep 15 min | | | | 370 | 1 | 0 | 13 / 15 |
 
@@ -968,6 +991,8 @@ This is an estimate, not a bound. Each category is coded on its own, day by day,
 - **Numeric series** (BBT, skin temperature, volume, sleep, custom quantities, and each quantity component of a reading over the days it was recorded) are coded on their gcd grid, as the cheaper of direct values and day-to-day deltas. A reading with components adds its presence per day and each component's presence per reading.
 - **The header** is the window and one bit for the reduced flag.
 - **Context** (source name and version as UTF-8; conditions as table index, status, onset; coverage statements; answers; procedure dates as a day offset inside the window or year/month/day before it) at fixed-width cost.
+- **Further entries:** per series with repeats, the count per day (KT over 0..3) and about a byte per entry.
+- **Times of day:** a flag; per timed series one shared time (minutes and offset, 20 bits), or the has-time flags (KT), the minutes as a numeric series, the seconds when any and the offset changes; each timed answer or procedure 18 bits.
 - **Declarations** cover each escape concept once (SNOMED and digit codes as numbers; each unknown system URI once; text codes as UTF-8), labels, and custom-series headers.
 - **Not exploited:** the cycle structure across categories. A cycle-aware codec should land below these numbers.
 
@@ -991,7 +1016,7 @@ Per-category bytes are in `bun report.ts`. For the power tracker:
 
 **What this means.**
 
-- Guide-core years need 20–330 B (QR versions 2–14).
+- Years of the core cycle facts alone need 20–330 B (QR versions 2–14).
 - The power tracker needs about 1.2 KB (version 25-L). Half of that is irreducible daily numbers: BBT noise at 0.01 resolution, sleep, mood and energy. Coarsening saves at most about 20%.
 - Leaving the built-ins costs a fixed declaration overhead (EXPRESSIVENESS.md §4): 659 B for (h), mostly labels and app codes. Rich daily wearable numbers are the other large cost: (i)'s steps and resting heart rate.
 - Neither (h) nor (i) fits a small QR. Both are representable and round-trip losslessly.
@@ -1011,15 +1036,18 @@ Per-category bytes are in `bun report.ts`. For the power tracker:
   - volume 0–500 mL; answers per `QUESTIONS` (periods per year and ages 0–100, missed periods 0–3);
   - `source.name` 1–64 and `source.version` 1–32 characters (label character rules);
   - condition onsets and procedure dates before the window: YYYY, YYYY-MM or YYYY-MM-DD from 1900; procedure dates inside the window: full dates; nothing after the window;
-  - quantities |v| ≤ 2³¹−1 with scale 0–6;
-  - concepts and labels per §4; custom series ≤ 32; sets ≤ 64 per day; intervals ≤ 256; procedures ≤ 512; facts ≤ 20,000 (a bound on work, not on Bundle size).
+  - quantities: |v / 10^scale| < 10^9 with scale 0–6 (so |v| < 10^15, 15 significant digits);
+  - a component code has one shape, and as a quantity one unit, on the whole card;
+  - times of day: hours 00–23, minutes and seconds 00–59, offset ±00:00..±14:00 in quarter hours, never −00:00;
+  - entries: any number per series per day, none identical (readings: at most one per time);
+  - concepts and labels per §4; custom series ≤ 32; intervals ≤ 256; procedures ≤ 512; facts ≤ 20,000 (a bound on work, not on Bundle size).
 - **Canonical order:** MAPPING.md §3. Note the code-point order for non-SNOMED keys and the 100 × series index sub-rank for custom facts.
 - **Serialization:** MAPPING.md §2.
-  - The six guide displays are mandatory.
+  - The six fixed displays are mandatory.
   - Labels become `display` on every coding of the concept.
   - Every fact carries `subject: {"reference":"resource:0"}`; with a source, every Observation also carries `device: {"reference":"resource:1"}`.
   - The Patient is `{"resourceType":"Patient","id":"0"}` without identity; otherwise it has `name` and/or `birthDate` and no id.
   - Numbers are printed from integers, with no trailing zeros.
   - Strings get JSON escaping of `"` and `\`, and are otherwise raw UTF-8.
-- **Decimals:** a custom quantity prints v / 10^scale in shortest form. With |v| < 2³¹ and scale ≤ 6 this equals the plain decimal literal.
+- **Decimals:** a custom quantity prints v / 10^scale in shortest form. With |v| < 10^15 and scale ≤ 6 (at most 15 significant digits) this equals the plain decimal literal.
 - **Validation messages:** `validate()` reports the field path and, for per-day data, the day and date (`"... (day 57, 2026-03-03)"`). Encoders should surface them. The accepted set (§6) is the contract an encoder must match exactly.

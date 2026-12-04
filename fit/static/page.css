@@ -10,27 +10,8 @@ body[data-busy] #plan-body, body[data-busy] #result-body { opacity: 0.55; }
 #input textarea { width: 100%; font-family: var(--font-mono); font-size: var(--fs-xs); }
 label.file { position: relative; overflow: hidden; }
 label.file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-
-ul.counts { list-style: none; padding: 0; margin: var(--space-3) 0 var(--space-1); display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
-ul.counts b { font-size: var(--fs-xl); margin-right: 0.2em; }
-.refused { border: 2px solid var(--fg-1); border-left-width: 6px; border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); margin: var(--space-3) 0; background: var(--bg-alt); }
-.refused p { margin: 0; }
-.blocked { margin: var(--space-3) 0; }
-.blocked h3 { margin-top: 0; }
 fieldset { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3) var(--space-3); margin: var(--space-3) 0; min-width: 0; }
 legend { font-weight: 600; padding: 0 var(--space-1); }
-label.check { display: flex; gap: 0.5em; align-items: flex-start; margin: var(--space-1) 0; }
-label.check input[type=checkbox], label.check input[type=radio] { margin-top: 0.3em; flex: none; }
-label.check span { min-width: 0; }
-fieldset.allow { border: 2px solid var(--fg-1); }
-
-details.reason { border-top: 1px solid var(--border-subtle); padding: var(--space-1) 0; }
-/* an open disclosure: a down-pointing triangle on the first line's baseline, rather than the closed one turned (which rides above the line) */
-details.reason summary { cursor: pointer; }
-table.items { font-size: var(--fs-sm); }
-table.items td, table.items th { padding: 3px 8px 3px 0; vertical-align: top; text-align: left; }
-table.items td.d { white-space: nowrap; }
-table.items td { overflow-wrap: anywhere; }
 
 .big { font-size: var(--fs-lg); }
 /* option cards: one even grid, every card the same width (a column of full-width cards on a phone) */
@@ -96,13 +77,6 @@ table.compare tr.changed th[scope=row]::after { content: " (changed)"; font-weig
 
 /* narrow screens: the plan and the comparison as stacked rows, each value labelled */
 @media (max-width: 40rem) {
-  table.items thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  table.items, table.items tbody, table.items tr, table.items td { display: block; width: auto; }
-  table.items tr { padding: var(--space-1) 0; border-bottom: 1px solid var(--border-subtle); }
-  table.items td { padding: 0; }
-  table.items td.rt { font-weight: 600; }
-  table.items td[data-label]:empty { display: none; }
-  table.items td[data-label]::before { content: attr(data-label) ": "; color: var(--fg-2); }
   table.plan thead, table.compare thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   table.plan, table.plan tbody, table.plan tr, table.plan td, table.compare, table.compare tbody, table.compare tr, table.compare td, table.compare th { display: block; width: auto; }
   table.plan tr, table.compare tr { padding: var(--space-2) 0; border-bottom: 1px solid var(--border); }

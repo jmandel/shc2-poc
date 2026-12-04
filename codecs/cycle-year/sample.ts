@@ -2,7 +2,7 @@
  * sample.ts — seeded, deterministic synthetic tracking years (no real person's data).
  *
  *   generate({ persona, seed?, start?, days? }) → CycleYear (normalized)
- *   SAMPLES: the thirteen reference personas, each a full year.
+ *   SAMPLES: the reference personas, each a full year.
  *
  * The physiology engine (cycles, ovulation, BBT, LH, mucus, phase-linked
  * symptoms) and its parameter sources are described in MODEL.md §Samples.
@@ -207,7 +207,7 @@ function ovulatory(r: Rng, p: { meanLen: number; sdFollicular: number; flow: Ble
 
 export const PERSONAS = [
   "power-tracker", "copper-iud", "pcos", "minimal", "perimenopause", "combined-pill", "near-empty", "own-vocabulary", "wellness-diary",
-  "calendar-only", "smart-cup-hmb", "wearable", "post-ablation", "vitals-follow-up",
+  "calendar-only", "smart-cup-hmb", "wearable", "post-ablation", "vitals-follow-up", "timestamped", "bp-twice-daily",
 ] as const;
 export type Persona = (typeof PERSONAS)[number];
 
@@ -215,7 +215,7 @@ export interface GenerateOptions { persona: Persona; seed?: number; start?: stri
 
 export const DEFAULTS: Record<Persona, { start: string; days: number; seed: number; title: string }> = {
   "power-tracker": { start: "2025-12-01", days: 365, seed: 101, title: "(a) power tracker, fertility awareness then trying to conceive" },
-  "copper-iud": { start: "2025-12-08", days: 365, seed: 20260621, title: "(b) the guide's copper-IUD case, extended to a year" },
+  "copper-iud": { start: "2025-12-08", days: 365, seed: 20260621, title: "(b) copper IUD with temperature and mucus charting, a year" },
   pcos: { start: "2025-10-15", days: 400, seed: 303, title: "(c) irregular cycles suggestive of PCOS" },
   minimal: { start: "2026-01-01", days: 365, seed: 404, title: "(d) minimal Layer-0-only tracker with gaps" },
   perimenopause: { start: "2025-11-20", days: 365, seed: 505, title: "(e) perimenopausal transition" },
@@ -228,6 +228,8 @@ export const DEFAULTS: Record<Persona, { start: string; days: number; seed: numb
   "wearable": { start: "2026-03-01", days: 365, seed: 1212, title: "(l) wearable-centric: nightly skin temperature deviation and sleep" },
   "post-ablation": { start: "2026-02-01", days: 365, seed: 1313, title: "(m) after endometrial ablation: no bleeding, ovarian cycles continue" },
   "vitals-follow-up": { start: "2026-01-20", days: 365, seed: 1414, title: "(n) hypertension follow-up while tracking cycles: heart rate, weight, blood pressure" },
+  timestamped: { start: "2026-01-12", days: 365, seed: 1515, title: "(o) an app that timestamps every entry: habitual times, DST, a trip abroad, symptoms at their own times" },
+  "bp-twice-daily": { start: "2026-02-02", days: 365, seed: 1616, title: "(p) home blood pressure morning and evening, with heart rate and a daily antihypertensive" },
 };
 
 const SCT = {
@@ -310,7 +312,7 @@ function powerTracker(r: Rng, start: string, days: number): CycleYear {
     if (d >= 60 && d <= 64) m.symptoms[d].push(SCT.vaginalItch); // a short episode, escape code
     // BBT: oral, 0.01 °C, measured on waking; ~15% mornings missed.
     if (r.chance(0.86)) {
-      m.bbt ??= { unit: "Cel", time: null, offset: null, values: Array(days).fill(null) };
+      m.bbt ??= { unit: "Cel", values: Array(days).fill(null) };
       m.bbt.values[d] = quantize(bbtCelsius(r, info, { base: 36.42, rise: 0.38, noise: 0.07, pregnantFrom, d }), "Cel", 1);
     }
     if (!(d >= mucusPause[0] && d <= mucusPause[1]) && !pregnant && r.chance(0.9)) m.mucus[d] = mucusFor(r, info);
@@ -390,10 +392,10 @@ function copperIud(r: Rng, start: string, days: number): CycleYear {
       m.sex[d] = "unspecified";
       if (r.chance(0.5)) { m.symptoms[d].push(SCT.dyspareunia); m.pain[d] = r.int(3, 5); }
     }
-    // BBT for the first three cycles only, at a fixed reminder time (as in the guide's example).
+    // BBT for the first three cycles only, at a fixed reminder time.
     if (d < 85 && r.chance(0.55)) {
-      m.bbt ??= { unit: "Cel", time: "06:45", offset: "-05:00", values: Array(days).fill(null) };
-      m.bbt.values[d] = quantize(bbtCelsius(r, info, { base: 36.4, rise: 0.32, noise: 0.06, d }), "Cel", 5);
+      m.bbt ??= { unit: "Cel", values: Array(days).fill(null) };
+      m.bbt.values[d] = [{ value: quantize(bbtCelsius(r, info, { base: 36.4, rise: 0.32, noise: 0.06, d }), "Cel", 5), time: "06:45-05:00" }];
       if (info.rel != null && info.rel >= -4 && info.rel <= 1 && r.chance(0.5)) m.mucus[d] = info.rel < -1 ? "egg-white" : "creamy";
       if (info.rel === -1) m.ovulationTest[d] = "lh-surge";
     }
@@ -431,7 +433,7 @@ function pcos(r: Rng, start: string, days: number): CycleYear {
     if (r.chance(0.3)) m.symptoms[d] = symptomsFor(r, info, rules, 1);
     if (r.chance(0.01)) m.symptoms[d].push(SCT.hirsutism);
     if (d >= bbtFrom && d <= bbtTo && r.chance(0.7)) {
-      m.bbt ??= { unit: "[degF]", time: null, offset: null, values: Array(days).fill(null) };
+      m.bbt ??= { unit: "[degF]", values: Array(days).fill(null) };
       m.bbt.values[d] = quantize(bbtCelsius(r, info, { base: 36.45, rise: 0.35, noise: 0.09, d }), "[degF]", 1);
     }
     // LH strips during a long gap: elevated baseline LH gives repeated positives without ovulation.
@@ -781,7 +783,7 @@ function postAblation(r: Rng, start: string, days: number): CycleYear {
     if (pre && r.chance(0.3)) m.symptoms[d].push(SCT.irritable);
     if (info.rel != null && Math.abs(info.rel) <= 0 && r.chance(0.4)) m.symptoms[d].push(SCT.ovulationPain);
     if (r.chance(0.8)) {
-      m.bbt ??= { unit: "Cel", time: null, offset: null, values: Array(days).fill(null) };
+      m.bbt ??= { unit: "Cel", values: Array(days).fill(null) };
       m.bbt.values[d] = quantize(bbtCelsius(r, info, { base: 36.38, rise: 0.36, noise: 0.07, d }), "Cel", 1);
     }
     if (r.chance(0.4)) m.mood[d] = moodFor(r, info, 1 + (pre ? 0.15 : 0));
@@ -833,10 +835,130 @@ function vitalsFollowUp(r: Rng, start: string, days: number): CycleYear {
   return m;
 }
 
+/**
+ * (o) An app that stores the time of every entry (the times are local, with the
+ * UTC offset of the day). The person lives in New York (-05:00, -04:00 from
+ * 8 March to 31 October 2026) and spends ten days in Lisbon in June (+01:00).
+ * BBT on waking, earlier on weekdays than at weekends; ovulation tests in the
+ * afternoon; mood, energy, pain and symptoms in an evening check-in; bleeding
+ * whenever the app is opened that day; ibuprofen when taken; sex late in the
+ * evening. A digital pregnancy-test reader syncs its result with seconds; the
+ * onboarding questionnaire and the removal of a hormonal IUD carry their times.
+ */
+function timestamped(r: Rng, start: string, days: number): CycleYear {
+  const m: any = emptyModel(start, days);
+  const cycles = buildCycles(r, days, -r.int(4, 18), () => ovulatory(r, { meanLen: 28, sdFollicular: 2.4, flow: FLOWS.typical, painPeak: 5 }));
+  const tl = timeline(cycles, days);
+  const pad = (x: number) => String(x).padStart(2, "0");
+  /** the local time on day d of minute `min` (and second `sec`), with the day's offset */
+  const tod = (d: number, min: number, sec = 0) => {
+    const date = addDays(start, d);
+    const off = date >= "2026-06-12" && date <= "2026-06-21" ? "+01:00" : date >= "2026-03-08" && date <= "2026-10-31" ? "-04:00" : "-05:00";
+    const mm = Math.round(r.clamp(min, 0, 1439));
+    return `${pad(Math.floor(mm / 60))}:${pad(mm % 60)}${sec ? ":" + pad(sec) : ""}${off}`;
+  };
+  /** adds a timed entry to series `a` on day d (a set series holds one item per entry) */
+  const add = (a: any[], d: number, value: unknown, time: string) => { if (!Array.isArray(a[d]) || !a[d].length || !("value" in a[d][0])) a[d] = []; a[d].push({ value, time }); };
+  const rules: SymptomRule[] = [
+    { id: SCT.cramp, p: menses(3, 0.85) }, { id: SCT.fatigue, p: (i) => menses(2, 0.5)(i) + pms(1, 3, 0.3)(i) },
+    { id: SCT.bloating, p: (i) => pms(1, 5, 0.45)(i) + menses(2, 0.3)(i) }, { id: SCT.breastTender, p: pms(1, 7, 0.5) },
+    { id: SCT.headache, p: (i) => pms(1, 2, 0.25)(i) + 0.03 }, { id: SCT.ovulationPain, p: ovul(0.4) },
+  ];
+  for (let d = 0; d < days; d++) {
+    const info = tl[d], weekend = isWeekend(start, d);
+    const checkIn = r.chance(0.82) ? r.normal(weekend ? 1320 : 1290, 35) : null; // evening check-in, most days
+    if (r.chance(0.8)) {
+      m.bbt ??= { unit: "Cel", values: Array(days).fill(null) };
+      add(m.bbt.values, d, quantize(bbtCelsius(r, info, { base: 36.4, rise: 0.35, noise: 0.08, d }), "Cel", 1), tod(d, weekend ? r.normal(480, 30) : r.normal(385, 8)));
+    }
+    if (info.menses) {
+      const flow = info.cycle!.flow[info.cd];
+      // the first day: spotting noticed in the morning, the day's flow logged in the evening
+      if (info.cd === 0 && flow !== "spotting" && r.chance(0.6)) { add(m.bleeding, d, "spotting", tod(d, r.normal(450, 40))); add(m.bleeding, d, flow, tod(d, r.normal(1200, 60))); }
+      else add(m.bleeding, d, flow, tod(d, r.chance(0.6) ? r.normal(450, 40) : r.int(420, 1380)));
+    }
+    // symptoms at the time each was noticed: cramps in the morning and again in the evening on heavy days,
+    // a headache in the afternoon, the rest at the evening check-in
+    for (const id of symptomsFor(r, info, rules, 1)) {
+      if (id === SCT.cramp) { add(m.symptoms, d, id, tod(d, r.normal(500, 50))); if (info.cd <= 1 && r.chance(0.5)) add(m.symptoms, d, id, tod(d, r.normal(1260, 60))); }
+      else if (id === SCT.headache) add(m.symptoms, d, id, tod(d, r.normal(900, 120)));
+      else if (checkIn != null) add(m.symptoms, d, id, tod(d, checkIn + r.int(0, 2)));
+    }
+    if (checkIn != null) {
+      add(m.mood, d, moodFor(r, info, 1), tod(d, checkIn));
+      if (r.chance(0.6)) add(m.energy, d, r.pick(["low", "high", "high", "energized"] as const), tod(d, checkIn));
+    }
+    // pain in the first days of a period: in the morning, and at the check-in
+    if (info.menses && info.cd <= 2) {
+      const peak = info.cycle!.painPeak * (1 - info.cd / 3);
+      if (r.chance(0.7)) add(m.pain, d, Math.round(r.clamp(peak + 1 + r.normal(0, 1), 0, 10)), tod(d, r.normal(500, 50)));
+      if (checkIn != null) add(m.pain, d, Math.round(r.clamp(peak + r.normal(0, 1), 0, 10)), tod(d, checkIn));
+    }
+    if (info.rel != null && info.cd >= 8 && info.rel <= 0 && r.chance(0.85)) add(m.ovulationTest, d, ovulationTestFor(r, info, 1), tod(d, r.normal(900, 45)));
+    if (info.menses && info.cd <= 1 && r.chance(0.7)) {
+      add(m.medications, d, { code: MED.ibuprofen, status: "taken" }, tod(d, r.normal(540, 60)));
+      if (r.chance(0.5)) add(m.medications, d, { code: MED.ibuprofen, status: "taken" }, tod(d, r.normal(1200, 60)));
+    }
+    if (r.chance(info.rel != null && info.rel >= -4 && info.rel <= 0 ? 0.3 : 0.1)) add(m.sex, d, r.pick(["protected", "unprotected"] as const), tod(d, r.normal(1370, 30)));
+  }
+  // a pregnancy test after a late period, synced from a digital reader with seconds
+  const late = cycles.find((c) => c.start > 200 && c.start < days - 5);
+  if (late) add(m.pregnancyTest, late.start - 1, "negative", tod(late.start - 1, 412, 37));
+  m.answers = [{ question: "age-at-menarche", day: 0, value: 12, time: "20:41-05:00" }, { question: "usual-cycle-length", day: 0, value: "26-32", time: "20:42-05:00" }];
+  // a hormonal IUD removed in the third week, at a clinic appointment
+  m.intervals = [{ kind: "hormonal-iud", start: 0, end: 16 }];
+  m.procedures = [{ kind: "iud-removal", date: addDays(start, 17), time: "10:30-05:00" }, { kind: "iud-insertion", date: "2021-04" }];
+  m.source = { name: "Daylog (synthetic)", version: "4.0" };
+  return m;
+}
+
+/**
+ * (p) Home blood pressure twice a day: a variant of (n) for a person told to measure
+ * morning and evening. A morning reading (about 07:10) on most days and an evening
+ * one (about 21:30) on most of those, a little lower; resting heart rate with the
+ * morning reading; weight on Mondays; a daily antihypertensive taken in the morning.
+ */
+function bpTwiceDaily(r: Rng, start: string, days: number): CycleYear {
+  const m: any = emptyModel(start, days);
+  const cycles = buildCycles(r, days, -r.int(2, 10), () => ovulatory(r, { meanLen: 29, sdFollicular: 2.5, flow: FLOWS.typical, painPeak: 4 }));
+  const tl = timeline(cycles, days);
+  const LOINC = "http://loinc.org";
+  const pad = (x: number) => String(x).padStart(2, "0");
+  const tod = (d: number, min: number) => {
+    const date = addDays(start, d), mm = Math.round(r.clamp(min, 0, 1439));
+    return `${pad(Math.floor(mm / 60))}:${pad(mm % 60)}${date >= "2026-03-08" && date <= "2026-10-31" ? "-07:00" : "-08:00"}`;
+  };
+  const bp = { code: `${LOINC}|85354-9`, shape: "components" as const,
+    components: [{ code: `${LOINC}|8480-6`, shape: "quantity" as const, unit: "mm[Hg]", scale: 0 }, { code: `${LOINC}|8462-4`, shape: "quantity" as const, unit: "mm[Hg]", scale: 0 }],
+    values: Array(days).fill(null) as any[] };
+  const hr = { code: `${LOINC}|8867-4`, shape: "quantity" as const, unit: "/min", scale: 0, values: Array(days).fill(null) as any[] };
+  for (let d = 0; d < days; d++) {
+    const info = tl[d];
+    const t = d / days;
+    if (info.menses) m.bleeding[d] = info.cycle!.flow[info.cd];
+    if (info.menses && info.cd <= 1 && r.chance(0.5)) m.symptoms[d].push(SCT.cramp);
+    if (r.chance(0.92)) m.medications[d] = [{ value: { code: "http://www.nlm.nih.gov/research/umls/rxnorm|314076", status: r.chance(0.96) ? "taken" : "not-taken" }, time: tod(d, r.normal(445, 15)) }];
+    if (r.chance(0.85)) {
+      const morning = tod(d, r.normal(430, 12));
+      const shared = r.normal(0, 6);
+      const reading = (drop: number) => [Math.round(144 - 14 * t - drop + shared + r.normal(0, 4)), Math.round(92 - 9 * t - 0.6 * drop + 0.6 * shared + r.normal(0, 3))];
+      const entries: any[] = [{ value: reading(0), time: morning }];
+      if (r.chance(0.75)) entries.push({ value: reading(6), time: tod(d, r.normal(1290, 25)) });
+      bp.values[d] = entries;
+      hr.values[d] = [{ value: Math.round(74 - 5 * t + (info.rel != null && info.rel > 1 ? 2 : 0) + r.normal(0, 3)), time: morning }];
+    }
+  }
+  m.custom = [bp, hr];
+  m.conditions = [{ code: "59621000", status: "active", onset: "2025-11" }];
+  m.source = { name: "BP & Cycle (synthetic)", version: "2.1" };
+  return m;
+}
+
 const BUILDERS: Record<Persona, (r: Rng, start: string, days: number) => CycleYear> = {
   "power-tracker": powerTracker, "copper-iud": copperIud, pcos, minimal, perimenopause, "combined-pill": combinedPill, "near-empty": nearEmpty,
   "own-vocabulary": ownVocabulary, "wellness-diary": wellnessDiary,
   "calendar-only": calendarOnly, "smart-cup-hmb": smartCupHmb, wearable, "post-ablation": postAblation, "vitals-follow-up": vitalsFollowUp,
+  timestamped, "bp-twice-daily": bpTwiceDaily,
 };
 
 export function generate(opts: GenerateOptions): CycleYear {

@@ -20,7 +20,6 @@ export const SYS = {
   loinc: "http://loinc.org",
   rxnorm: "http://www.nlm.nih.gov/research/umls/rxnorm",
   ucum: "http://unitsofmeasure.org",
-  cycle: "https://cycle.fhir.me/CodeSystem/cycle",
   proposed: CYCLE_YEAR_CS,
   atc: "http://www.whocc.no/atc",
   icd10cm: "http://hl7.org/fhir/sid/icd-10-cm",
@@ -30,7 +29,7 @@ export const SYS = {
 } as const;
 
 /** Systems a codec should be able to name in a few bits; any other absolute URI is spelled out. */
-export const WELL_KNOWN_SYSTEMS: readonly string[] = [SYS.sct, SYS.loinc, SYS.rxnorm, SYS.ucum, SYS.cycle, SYS.proposed, SYS.atc, SYS.icd10cm, SYS.ndc];
+export const WELL_KNOWN_SYSTEMS: readonly string[] = [SYS.sct, SYS.loinc, SYS.rxnorm, SYS.ucum, SYS.proposed, SYS.atc, SYS.icd10cm, SYS.ndc];
 
 export type ConceptKey = string;
 export interface Code { system: string; code: string; display?: string }
@@ -44,10 +43,12 @@ export const LIMITS = {
   maxLabels: 512,
   maxCustomSeries: 32,
   maxComponents: 16,
-  maxPerDaySet: 64,
   maxIntervals: 256,
   maxProcedures: 512,
-  quantityMaxAbs: 2147483647,
+  /** A custom quantity's magnitude as a decimal is below this (with at most 6 decimals: 15 significant digits, exact in a double). */
+  quantityLimit: 1_000_000_000,
+  /** So the integer v at its scale is at most this. */
+  quantityMaxAbs: 999_999_999_999_999,
   quantityMaxScale: 6,
   unitMaxChars: 64,
   patientNameMaxChars: 64,
@@ -173,13 +174,13 @@ export const SKIN_TEMP_KIND = ["deviation", "absolute"] as const;
 /* ---- built-in series codes (Observation.code) -------------------------- */
 
 const k = (system: string, code: string): ConceptKey => conceptKey(system, code);
-/** Observation.code of every built-in. Guide codes carry the display the guide's profiles fix by pattern. */
+/** Observation.code of every built-in. A code with a `display` carries it on Observation.code (and nowhere else). */
 export const OBS = {
   window: { system: SYS.proposed, code: "tracking-window" },
-  bleeding: { system: SYS.cycle, code: "menstrual-bleeding", display: "Menstrual bleeding" },
-  flow: { system: SYS.cycle, code: "menstrual-flow", display: "Patient-reported menstrual flow category" },
+  bleeding: { system: SYS.proposed, code: "menstrual-bleeding", display: "Menstrual bleeding" },
+  flow: { system: SYS.proposed, code: "menstrual-flow", display: "Patient-reported menstrual flow category" },
   pain: { system: SYS.loinc, code: "72514-3", display: "Pain severity - 0-10 verbal numeric rating [Score] - Reported" },
-  symptom: { system: SYS.cycle, code: "symptom", display: "Symptom" },
+  symptom: { system: SYS.proposed, code: "symptom", display: "Symptom" },
   bbt: { system: SYS.loinc, code: "8310-5", display: "Body temperature" },
   mucus: { system: SYS.proposed, code: "cervical-mucus" },
   ovulationTest: { system: SYS.proposed, code: "ovulation-test" },
@@ -283,8 +284,8 @@ export const UCUM_VITALS_COMMON: readonly string[] = ["%", "cm", "[in_i]", "kg",
 
 const SCT_NEG = k(SYS.sct, "260385009"), SCT_POS = k(SYS.sct, "10828004"), SCT_IND = k(SYS.sct, "82334004");
 export const FLOW_VALUE: Record<string, ConceptKey> = {
-  "flow-none": k(SYS.cycle, "flow-none"), spotting: k(SYS.cycle, "flow-spotting"), light: k(SYS.cycle, "flow-light"),
-  moderate: k(SYS.cycle, "flow-moderate"), heavy: k(SYS.cycle, "flow-heavy"),
+  "flow-none": k(SYS.proposed, "flow-none"), spotting: k(SYS.proposed, "flow-spotting"), light: k(SYS.proposed, "flow-light"),
+  moderate: k(SYS.proposed, "flow-moderate"), heavy: k(SYS.proposed, "flow-heavy"),
 };
 export const LEVELS = {
   mucus: MUCUS.map((m) => k(SYS.proposed, `mucus-${m}`)),
@@ -300,7 +301,7 @@ export type CodedSeries = keyof typeof LEVELS;
 export const CODED_SERIES = Object.keys(LEVELS) as CodedSeries[];
 
 export interface VocabEntry { id: ConceptKey; label: string; source: string }
-/** Built-in symptoms: 0–13 the guide's starter set in its order, 14+ extensions (MODEL.md). */
+/** Built-in symptoms: 0–13 the starter set of the Period Tracking guide the design started from, in its order; 14+ extensions (MODEL.md). */
 export const BUILTIN_SYMPTOMS: readonly VocabEntry[] = [
   { id: "431416001", label: "Menstrual cramp", source: "guide" },
   { id: "161891005", label: "Backache", source: "guide" },

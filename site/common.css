@@ -446,3 +446,34 @@ ul.downloads .note { overflow-wrap: anywhere; min-width: 0; }
 
 /* visually hidden, still read by screen readers */
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* The lift report (site/shared/lift-report.ts), on the fit page and the viewer's paste path */
+ul.counts { list-style: none; padding: 0; margin: var(--space-3) 0 var(--space-1); display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
+ul.counts b { font-size: var(--fs-xl); margin-right: 0.2em; }
+.refused { border: 2px solid var(--fg-1); border-left-width: 6px; border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); margin: var(--space-3) 0; background: var(--bg-alt); }
+.refused p { margin: 0; }
+.blocked { margin: var(--space-3) 0; }
+.blocked h3 { margin-top: 0; }
+fieldset.allow { border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3) var(--space-3); margin: var(--space-3) 0; min-width: 0; }
+fieldset.allow legend { font-weight: 600; padding: 0 var(--space-1); }
+label.check { display: flex; gap: 0.5em; align-items: flex-start; margin: var(--space-1) 0; }
+label.check input[type=checkbox], label.check input[type=radio] { margin-top: 0.3em; flex: none; }
+label.check span { min-width: 0; }
+fieldset.allow { border: 2px solid var(--fg-1); }
+
+details.reason { border-top: 1px solid var(--border-subtle); padding: var(--space-1) 0; }
+/* an open disclosure: a down-pointing triangle on the first line's baseline, rather than the closed one turned (which rides above the line) */
+details.reason summary { cursor: pointer; }
+table.items { font-size: var(--fs-sm); }
+table.items td, table.items th { padding: 3px 8px 3px 0; vertical-align: top; text-align: left; }
+table.items td.d { white-space: nowrap; }
+table.items td { overflow-wrap: anywhere; }
+@media (max-width: 40rem) {
+  table.items thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  table.items, table.items tbody, table.items tr, table.items td { display: block; width: auto; }
+  table.items tr { padding: var(--space-1) 0; border-bottom: 1px solid var(--border-subtle); }
+  table.items td { padding: 0; }
+  table.items td.rt { font-weight: 600; }
+  table.items td[data-label]:empty { display: none; }
+  table.items td[data-label]::before { content: attr(data-label) ": "; color: var(--fg-2); }
+}

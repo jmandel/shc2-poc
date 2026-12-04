@@ -1,10 +1,10 @@
 // bun test site/shared — the non-DOM logic behind the lab and the explainer.
 import { describe, expect, test } from "bun:test";
-import { addDays, validate, type CycleYear } from "../../codecs/cycle-year/model.ts";
+import { addDays, normalize, validate, type CycleYear } from "../../codecs/cycle-year/model.ts";
 import { SAMPLES } from "../../codecs/cycle-year/sample.ts";
 import { stringify, toBundle } from "../../codecs/cycle-year/to-bundle.ts";
 import { compile, decodeInput, encodeModelJson, traceInput } from "./codec.ts";
-import { editModel, FULL_RESOLUTION, hasData, lastDays, spans, TOGGLES, applyResolution, type ToggleId } from "./model-edit.ts";
+import { editModel, FULL_RESOLUTION, hasData, hasTimes, lastDays, multiEntryDays, oneEntryADay, roundTime, spans, TOGGLES, applyResolution, type TimesSetting, type ToggleId } from "./model-edit.ts";
 import { capacity, digitCount, qrFor, versionFor } from "./qrfit.ts";
 import { categoryName, categoryRows, cycleRows, cycleSpans, moments, onsets, parseTrace, reconcile, symbolsForDay } from "./trace.ts";
 import { PAGE_NAMES, retiredTerms, sampleTitle, TERMS } from "./terms.ts";
@@ -252,3 +252,41 @@ describe("the shared picture's file name", () => {
     expect(safeFileName("../x.PNG")).toBe("x.PNG");
   });
 });
+
+describe("times of day and several entries a day in the lab's edits", () => {
+  const named = (n: string) => normalize(SAMPLES.find((s) => s.name === n)!.model);
+  const errorsOf = (m: CycleYear) => validate(m).filter((p) => p.level === "error").map((p) => `${p.path}: ${p.message}`);
+  const timesSettings: TimesSetting[] = ["keep", 5, 15, 60, "drop"];
+  for (const name of ["timestamped", "bp-twice-daily"]) {
+    test(`${name}: every span, category off, times setting and one entry a day gives a model the codec accepts`, () => {
+      const m = named(name);
+      expect(hasTimes(m)).toBe(true);
+      expect(multiEntryDays(m)).toBeGreaterThan(0);
+      for (const sp of spans(m)) expect(errorsOf(editModel(m, { spanDays: sp.days, off: [], resolution: FULL_RESOLUTION }))).toEqual([]);
+      for (const t of TOGGLES) expect(errorsOf(editModel(m, { spanDays: m.days, off: [t.id], resolution: FULL_RESOLUTION }))).toEqual([]);
+      for (const times of timesSettings) for (const oneEntry of [false, true]) {
+        const e = editModel(m, { spanDays: m.days, off: [], resolution: { sleepStep: 30, moodPoints: 3, bbtStep: 10, skinTempStep: 10, volumeStep: 10 }, times, oneEntry });
+        expect(errorsOf(e), `${times} ${oneEntry}`).toEqual([]);
+        if (times === "drop") expect(hasTimes(e)).toBe(false);
+        if (oneEntry) expect(multiEntryDays(e)).toBe(0);
+      }
+      expect(errorsOf(editModel(m, { spanDays: 30, off: ["bbt", "context", "answers"], resolution: FULL_RESOLUTION, times: 15 }))).toEqual([]);
+    });
+  }
+  test("a time rounds to the nearest step, seconds dropped, never past 23:59", () => {
+    expect(roundTime("07:52-05:00", 15)).toBe("07:45-05:00");
+    expect(roundTime("07:53-05:00", 15)).toBe("08:00-05:00");
+    expect(roundTime("07:07:31+01:00", 5)).toBe("07:10+01:00");
+    expect(roundTime("23:58-04:00", 60)).toBe("23:00-04:00");
+  });
+  test("one entry a day: bleeding keeps the heaviest, a single-valued series the latest, and a day ends in the plain form", () => {
+    const m = named("timestamped");
+    const e = oneEntryADay(m);
+    const d = m.bleeding.findIndex((x) => Array.isArray(x) && x.length > 1);
+    expect(d).toBeGreaterThanOrEqual(0);
+    const heaviest = (m.bleeding[d] as any[]).map((x) => x.value).sort((a, b) => ["no-bleeding", "flow-none", "bleeding", "spotting", "light", "moderate", "heavy"].indexOf(b) - ["no-bleeding", "flow-none", "bleeding", "spotting", "light", "moderate", "heavy"].indexOf(a))[0];
+    const got = e.bleeding[d] as any;
+    expect(Array.isArray(got) ? got[0].value : got).toBe(heaviest);
+  });
+});
+

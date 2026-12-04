@@ -1,17 +1,23 @@
-/** main.ts — boot: loadBundle() -> sortByMeaning() -> transformBundle() -> analyse() -> render. */
+/** main.ts — boot: loadBundle() -> transformBundle() -> analyse() -> render. A pasted Bundle goes through the lifter first (paste.ts, loaded on first use). */
 import { sampleTitle as cleanTitle, TERMS } from "../../site/shared/terms.ts";
 import { analyse, type Analysis } from "./derive.ts";
-import { CardError, lastCard, lastText, loadBundle, NoSource, SAMPLE_CARDS, SAMPLE_LIST, sourceFromLocation, UnknownLink, type Source } from "./load.ts";
+import { CardError, codecModule, lastCard, lastText, loadBundle, NoSource, SAMPLE_CARDS, SAMPLE_LIST, sourceFromLocation, UnknownLink, type Source } from "./load.ts";
 import { bindFhirJson, fhirJsonActions } from "../../site/shared/fhir-json.ts";
 import { encodeQr, qrToSvg } from "../../src/qr.ts";
 import { bytesToDigits, digitsToBytes, SCHEME, toLinkText } from "../../src/transport.ts";
 import { bindShare, shareHtml } from "../../site/shared/share.ts";
 import { fmtRange } from "./dates.ts";
 import type { QrCode } from "../../src/qr.ts";
-import { esc, renderRecord, type Chart } from "./render.ts";
+import { esc, renderRecord, type Chart, type PastedInfo } from "./render.ts";
 import { attachDayPanel, detachDayPanel, endPreview, isPinned, pin, pinnedDay, preview, remark, stepKey, unpin } from "./daypanel.ts";
 import { transformBundle, type ViewModel } from "./transform.ts";
-import { sortByMeaning } from "./meaning.ts";
+
+/** The paste path (the lifter and its report), loaded on the first paste or drop. */
+type PasteModule = typeof import("./paste.ts");
+let pasteModule: PasteModule | null = null;
+const loadPaste = async () => (pasteModule ??= await import("./paste.ts"));
+/** The text of the Bundle last pasted or dropped, kept in memory only: the fit page link hands it over. */
+let pastedText = "";
 
 const app = document.getElementById("app")!;
 let current: { vm: ViewModel; a: Analysis; charts: Chart[] } | null = null;
@@ -109,6 +115,7 @@ const CARD_ADVICE = "Ask the person to show the code again, or to send the link 
 const savedY = () => (history.state && typeof history.state.y === "number" ? history.state.y as number : null);
 
 async function show(source: Source, focusResult = false) {
+  pasteModule?.closePasted();
   detachDayPanel();
   document.body.classList.remove("has-day");
   const restoreY = savedY();
@@ -127,23 +134,43 @@ async function show(source: Source, focusResult = false) {
     else showError((e as Error).message, "This Bundle could not be read.");
     return;
   }
+  if (source.kind === "json") {
+    pastedText = source.text;
+    current = null;
+    try {
+      const P = await loadPaste();
+      await P.openPasted(bundle, {
+        app, codec: codecModule, focus: focusResult, tail: sampleNav() + openForm(),
+        draw: (w) => drawRecord(source, w.bundle, w.text, w.info, focusResult || !w.info.exact, null),
+        fail: (m) => showError(m, "This Bundle could not be shown."),
+      });
+    } catch (e) {
+      current = null;
+      console.error(e);
+      showError(`Could not read this Bundle: ${(e as Error).message}`, "This Bundle could not be read.");
+    }
+    return;
+  }
+  drawRecord(source, bundle, lastText, undefined, focusResult, restoreY);
+}
+
+/** Draw the record of a Bundle the codec wrote (a card's, a sample's, or a pasted Bundle's after the lifter). */
+function drawRecord(source: Source, bundle: any, text: string, pasted: PastedInfo | undefined, focusResult: boolean, restoreY: number | null) {
   try {
-    const sorted = sortByMeaning(bundle);
-    const vm = transformBundle(sorted.bundle);
+    const vm = transformBundle(bundle);
     const a = analyse(vm);
     const title = source.kind === "sample" ? sampleTitle(source.name) : "";
     const label = source.kind === "sample" ? `synthetic sample "${source.name}"${title ? `: ${title}` : ""}`
       : source.kind === "shc2" && lastCard ? `QR card of ${count.format(lastCard.cardBytes)} bytes, decoded on this device by registered codec ${lastCard.codecId} (${lastCard.codecName}) in ${Math.max(1, Math.round(lastCard.milliseconds))} ms`
-      : "pasted or dropped Bundle";
+      : pasted?.exact ? "pasted or dropped Bundle, carried exactly" : "pasted or dropped Bundle, reduced to what a card holds";
     const sampleCard = source.kind === "sample" ? SAMPLE_CARDS.get(source.name) : undefined;
     const card = sampleCard ? cardSection(digitsToBytes(sampleCard.digits), sampleCard.bundleBytes, "")
       : source.kind === "shc2" && lastCard ? cardSection(lastCard.bytes, lastCard.bundleBytes, source.digits.startsWith("b/") ? "link" : "qr") : "";
     if (!card) shownQr = null;
-    const { html, charts } = renderRecord(vm, a, label, { origin: source.kind === "sample" ? "sample" : source.kind === "shc2" ? "card" : "pasted", setAside: sorted.setAside, cautions: sorted.cautions, hasCard: !!card });
+    const { html, charts } = renderRecord(vm, a, label, { origin: source.kind === "sample" ? "sample" : source.kind === "shc2" ? "card" : "pasted", pasted, hasCard: !!card });
     current = { vm, a, charts };
-    const text = lastText;
     const bytes = new TextEncoder().encode(text).length;
-    // the Bundle as given (set-aside entries included): the JSON actions are about the input
+    // the Bundle drawn: a card's or sample's as the codec writes it; for a pasted Bundle, the codec's Bundle for the lifted record
     const json = fhirJsonActions("fhir-json", (bundle.entry ?? []).length, bytes);
     const qrButton = shownQr ? `<p class="qr-open"><button type="button" class="small" data-qr-open aria-haspopup="dialog">Show QR code</button></p>` : "";
     // The record is the main column; the day panel docks beside it (a sheet on narrow screens); the
@@ -167,6 +194,18 @@ async function show(source: Source, focusResult = false) {
     console.error(e);
     showError(`Could not display this Bundle: ${(e as Error).message}`, "This Bundle could not be shown.");
   }
+}
+
+/** Open the fit page in a new window and hand it the Bundle once it says it is ready (same origin only). */
+function openInFit(href: string, text: string) {
+  const w = window.open(href, "_blank");
+  if (!w) { location.href = href; return; }
+  const onMessage = (ev: MessageEvent) => {
+    if (ev.source !== w || ev.origin !== location.origin || ev.data?.type !== "fit-ready") return;
+    window.removeEventListener("message", onMessage);
+    w.postMessage({ type: "fit-bundle", text }, location.origin);
+  };
+  window.addEventListener("message", onMessage);
 }
 
 /* events */
@@ -200,6 +239,9 @@ document.addEventListener("click", (ev) => {
     }
     return;
   }
+  // the fit page, with the same pasted Bundle: handed over by message to the window it opens, never stored or put in an address
+  const fitLink = t.closest<HTMLAnchorElement>("a[data-fit-open]");
+  if (fitLink && pastedText) { ev.preventDefault(); openInFit(fitLink.href, pastedText); return; }
   if (t.closest("[data-qr-open]")) { (document.getElementById("qr-big") as HTMLDialogElement | null)?.showModal(); return; }
   if (t.closest("[data-qr-close]")) { (document.getElementById("qr-big") as HTMLDialogElement | null)?.close(); return; }
   if (t instanceof HTMLDialogElement && t.id === "qr-big") { t.close(); return; } // a tap on the backdrop

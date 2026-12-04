@@ -4,22 +4,21 @@
  *   bun test codecs/cycle-year/lift/lift.test.ts
  *
  * Optional inputs (tests skip when unset):
- *   CYCLE_GUIDE_EXAMPLES  a directory with the Period Tracking guide's generated examples
- *                         (in the guide: EXAMPLE_OUT=<dir>/Bundle-period-tracking-longitudinal-example.json bun scripts/gen-example.ts)
  *   R4_DEFINITIONS        a directory with profiles-resources.json and profiles-types.json (FHIR R4)
  */
 import { describe, expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
 import { OBS, SYS, normalize, type CycleYear } from "../model.ts";
-import { stringify, toBundle } from "../to-bundle.ts";
+import { PROFILE_URL, stringify, toBundle } from "../to-bundle.ts";
 import { SAMPLES } from "../sample.ts";
 import { randomModel } from "../codec-fixtures.ts";
 import { lift, LOSES, MODIFIER_HANDLING, REASONS, ALLOW_GROUPS, type LiftResult } from "./lift.ts";
-import { equivalentBundles, EQUIVALENCES } from "./equiv.ts";
+import { equivalentBundles, CONFORMANT, SPELLING } from "./equiv.ts";
 import { VARIANTS } from "./variants.ts";
 
 const canon = (m: CycleYear) => JSON.stringify(normalize(m));
 const bundleOf = (m: CycleYear) => JSON.parse(stringify(toBundle(m)));
+const lossless = (r: LiftResult) => r.ok && !r.report.loses && r.report.counts.excluded === 0;
 const clean = (r: LiftResult) => r.ok && r.report.counts.changed === 0 && r.report.counts.excluded === 0 && r.report.bundle.length === 0;
 const sample = (name: string) => SAMPLES.find((s) => s.name === name)!.model;
 
@@ -62,7 +61,7 @@ describe("reshaped and degraded variants", () => {
       applied++;
       const where = `${v.name} on ${name}`;
       const r = lift(b);
-      const reduced = v.reduced ?? v.expect !== "same";
+      const reduced = v.reduced ?? !(v.expect === "same" || v.expect === "spelling");
       const want = canon({ ...(v.model ? v.model(m, b) : m), reduced });
       if (v.expect === "blocked") {
         if (r.ok) throw new Error(`${where}: not refused`);
@@ -77,8 +76,14 @@ describe("reshaped and degraded variants", () => {
       if (canon(r.model!) !== want) throw new Error(`${where}: model differs (reduced ${r.model!.reduced}, expected ${reduced})`);
       expect(r.report.loses).toBe(reduced);
       const eq = equivalentBundles(b, toBundle(r.model!));
-      if (v.expect === "same") {
-        if (!clean(r)) throw new Error(`${where}: not all exact: ${JSON.stringify(r.report.byReason)} ${JSON.stringify(r.report.bundle)}`);
+      if (v.expect === "same" || v.expect === "spelling") {
+        if (v.expect === "same" && !clean(r)) throw new Error(`${where}: not all exact: ${JSON.stringify(r.report.byReason)} ${JSON.stringify(r.report.bundle)}`);
+        if (v.expect === "spelling") {
+          if (clean(r)) throw new Error(`${where}: no spelling change reported`);
+          if (r.report.loses) throw new Error(`${where}: a loss reported: ${JSON.stringify(r.report.losing.byReason)}`);
+          for (const reason of v.reasons ?? []) if (!r.report.byReason[reason]) throw new Error(`${where}: reason ${reason} not reported`);
+          expect(lift(b, { strict: true }).ok).toBe(false);
+        }
         if (!eq.equal) throw new Error(`${where}: not equivalent: ${eq.onlyInA.slice(0, 2).join("\n")} vs ${eq.onlyInB.slice(0, 2).join("\n")}`);
       } else {
         if (clean(r)) throw new Error(`${where}: no change reported`);
@@ -124,34 +129,64 @@ describe("boundaries", () => {
     expect(diary).toMatchObject({ resourceType: "Observation", outcome: "excluded", code: { system: APP, code: "diary" }, date: "2026-01-03" });
   });
 
-  test("several values on one day: the latest by time is kept; without times all are left out", () => {
+  test("several entries on one day: each carried with its time; identical ones merge; only true contradictions are left out", () => {
     const pain = [OBS.pain.system, OBS.pain.code] as [string, string];
     const q = (v: number) => ({ valueQuantity: { value: v, unit: "{score}", system: SYS.ucum, code: "{score}" } });
-    const timed = lift(B(obs(pain, "2026-01-01T08:00:00Z", q(3)), obs(pain, "2026-01-01T20:00:00Z", q(7)), obs(BLEED, "2026-01-01", { valueBoolean: true })));
-    expect(timed.model!.pain![0]).toBe(7);
-    expect(timed.report.byReason.superseded).toBe(1);
+    const timed = lift(B(obs(pain, "2026-01-01T08:00:00+00:00", q(3)), obs(pain, "2026-01-01T20:00:00+00:00", q(7)), obs(BLEED, "2026-01-01", { valueBoolean: true })));
+    expect(timed.model!.pain![0]).toEqual([{ value: 3, time: "08:00+00:00" }, { value: 7, time: "20:00+00:00" }]);
+    expect(timed.report.loses).toBe(false);
     const untimed = lift(B(obs(pain, "2026-01-01", q(3)), obs(pain, "2026-01-01", q(7)), obs(BLEED, "2026-01-01", { valueBoolean: true })));
-    expect(untimed.model!.pain![0]).toBeNull();
-    expect(untimed.report.byReason.conflict).toBe(2);
-    const excl = lift(B(obs(pain, "2026-01-01T08:00:00Z", q(3)), obs(pain, "2026-01-01T20:00:00Z", q(7))), { sameDay: "exclude" });
-    expect(excl.report.byReason.conflict).toBe(2);
+    expect(untimed.model!.pain![0]).toEqual([{ value: 3 }, { value: 7 }]); // the model allows two untimed values of a single-valued series
+    const same = lift(B(obs(pain, "2026-01-01", q(3)), obs(pain, "2026-01-01", q(3)), obs(BLEED, "2026-01-01", { valueBoolean: true })));
+    expect(same.model!.pain![0]).toBe(3);
+    expect(same.report.byReason["exact-duplicate"]).toBe(1);
+    expect(same.report.loses).toBe(false);
+    // bleeding: one state per time; an untimed state may not contradict a timed one
+    const two = lift(B(obs(BLEED, "2026-01-01", { valueBoolean: true }), obs(BLEED, "2026-01-01", { valueBoolean: false }), obs(BLEED, "2026-01-02", { valueBoolean: true })));
+    expect(two.model!.bleeding![0]).toBeNull();
+    expect(two.report.byReason["bleeding-conflict"]).toBe(2);
+    const against = lift(B(obs(BLEED, "2026-01-01", { valueBoolean: false }), obs(BLEED, "2026-01-01T09:00:00+00:00", { valueBoolean: true }), obs(BLEED, "2026-01-02", { valueBoolean: true })));
+    expect(against.model!.bleeding![0]).toBeNull();
+    expect(against.report.byReason["bleeding-conflict"]).toBe(2);
+    const during = lift(B(obs(BLEED, "2026-01-01T07:00:00+00:00", { valueBoolean: false }), obs(BLEED, "2026-01-01T15:00:00+00:00", { valueBoolean: true })));
+    expect(during.model!.bleeding![0]).toEqual([{ value: "no-bleeding", time: "07:00+00:00" }, { value: "bleeding", time: "15:00+00:00" }]);
   });
 
   test("bleeding and flow that contradict each other are left out together", () => {
-    const flow = (c: string) => obs([OBS.flow.system, OBS.flow.code], "2026-01-01", { valueCodeableConcept: { coding: [{ system: SYS.cycle, code: c }] } });
+    const flow = (c: string) => obs([OBS.flow.system, OBS.flow.code], "2026-01-01", { valueCodeableConcept: { coding: [{ system: SYS.proposed, code: c }] } });
     const r = lift(B(obs(BLEED, "2026-01-01", { valueBoolean: false }), flow("flow-heavy"), obs(BLEED, "2026-01-02", { valueBoolean: true })));
     expect(r.model!.bleeding![0]).toBeNull();
     expect(r.report.byReason["bleeding-conflict"]).toBe(2);
   });
 
-  test("BBT: a shared time is kept; Z equals +00:00; mixed times are dropped", () => {
-    const bbt = (d: string, v: number) => obs([OBS.bbt.system, OBS.bbt.code], d, { valueQuantity: { value: v, unit: "degree Celsius", system: SYS.ucum, code: "Cel" } });
-    const same = lift(B(bbt("2026-01-01T06:30:00Z", 36.4), bbt("2026-01-02T06:30:00.000+00:00", 36.45), obs(BLEED, "2026-01-01", { valueBoolean: true })));
-    expect(same.model!.bbt).toMatchObject({ unit: "Cel", time: "06:30", offset: "+00:00", values: [3640, 3645] });
-    expect(same.report.counts.changed).toBe(0);
-    const mixed = lift(B(bbt("2026-01-01T06:30:00Z", 36.4), bbt("2026-01-02T07:10:00Z", 36.45)));
-    expect(mixed.model!.bbt!.time).toBeNull();
-    expect(mixed.report.byReason["time-dropped"]).toBe(2);
+  test("times of day: one entry per fact with its time; Z and zero fractions are spelling; what cannot be held is named", () => {
+    const bbt = (d: string, v: number) => obs([OBS.bbt.system, OBS.bbt.code], d, { valueQuantity: { value: v, unit: "Cel", system: SYS.ucum, code: "Cel" } });
+    const sym = (d: string, c: string) => obs([OBS.symptom.system, OBS.symptom.code], d, { valueCodeableConcept: { coding: [{ system: SYS.sct, code: c }] } });
+    const r = lift(B(
+      bbt("2026-01-01T06:30:00Z", 36.4), bbt("2026-01-02T06:31:15.000-05:00", 36.45), bbt("2026-01-03T06:30-05:00", 36.5),
+      obs(BLEED, "2026-01-01T07:00:00+01:00", { valueBoolean: true }),
+      obs([OBS.flow.system, OBS.flow.code], "2026-01-01T07:00:00+01:00", { valueCodeableConcept: { coding: [{ system: SYS.proposed, code: "flow-light" }] } }),
+      sym("2026-01-03T08:00:00+00:00", "25064002"), sym("2026-01-03T21:00:00+00:00", "84229001"),
+      obs(BLEED, "2026-01-03T09:00:00.250+05:20", { valueBoolean: false }),
+    ));
+    expect(r.ok).toBe(true);
+    expect(r.model!.bleeding).toEqual([[{ value: "light", time: "07:00+01:00" }], null, "no-bleeding"]);
+    expect(r.model!.bbt!.values).toEqual([[{ value: 3640, time: "06:30+00:00" }], [{ value: 3645, time: "06:31:15-05:00" }], 3650]);
+    expect(r.model!.symptoms![2]).toEqual([{ value: "25064002", time: "08:00+00:00" }, { value: "84229001", time: "21:00+00:00" }]);
+    const dropped = r.report.resources.flatMap((x) => x.notes.filter((n) => n.reason === "time-dropped").map((n) => n.detail));
+    expect(dropped).toEqual(expect.arrayContaining([expect.stringContaining("no seconds"), expect.stringContaining("offset +05:20")]));
+    expect(r.report.byReason["time-spelling"]).toBe(2);
+    expect(r.model!.reduced).toBe(true);
+    // answers and procedures in the window carry their own time; a procedure before the window does not
+    const a = lift(B(obs(BLEED, "2026-01-01", { valueBoolean: true }),
+      obs([SYS.loinc, "92656-8"], "2026-01-02T10:15:00-05:00", { valueQuantity: q(12, "/a") }),
+      { resourceType: "Procedure", status: "completed", code: { coding: [{ system: SYS.sct, code: "65200003" }] }, subject: subj, performedDateTime: "2026-01-02T11:00:00-05:00" },
+      { resourceType: "Procedure", status: "completed", code: { coding: [{ system: SYS.sct, code: "11401008" }] }, subject: subj, performedDateTime: "2025-06-02T11:00:00-05:00" }), { window: { start: "2026-01-01", days: 3 } });
+    expect(a.model!.answers![0].time).toBe("10:15-05:00");
+    expect(a.model!.procedures).toEqual([{ kind: "d-and-c", date: "2025-06-02" }, { kind: "iud-insertion", date: "2026-01-02", time: "11:00-05:00" }]);
+    expect(a.report.resources.some((x) => x.notes.some((n) => n.detail === "a procedure before the window carries no time"))).toBe(true);
+    const exact = lift(toBundle(a.model!), { strict: true });
+    expect(canon(exact.model!)).toBe(canon(a.model!));
   });
 
   test("units: exact conversions are carried, others are left out", () => {
@@ -216,17 +251,19 @@ describe("boundaries", () => {
     expect(r.report.byReason["several-devices"]).toBe(2);
   });
 
-  test("a single resource is read as a one-entry collection; strict refuses any change", () => {
+  test("a single resource is read as a one-entry collection (a spelling change); strict refuses any change", () => {
     const r = lift(obs(BLEED, "2026-01-01T09:00:00Z", { valueBoolean: true }, { subject: undefined }));
     expect(r.ok).toBe(true);
-    expect(r.report.bundle).toEqual([]);
-    expect(r.report.byReason["time-dropped"]).toBe(1);
+    expect(r.report.bundle.map((n) => n.reason).sort()).toEqual(["patient-added", "window-from-facts", "wrapped"]);
+    expect(r.report.loses).toBe(false);
+    expect(r.model!.bleeding![0]).toEqual([{ value: "bleeding", time: "09:00+00:00" }]);
     expect(lift(obs(BLEED, "2026-01-01T09:00:00Z", { valueBoolean: true }), { strict: true }).ok).toBe(false);
   });
 
   test("every reason is documented and every blocking reason names an allow group", () => {
     for (const [k, v] of Object.entries(REASONS)) { expect(v.text.length).toBeGreaterThan(10); if (v.group) expect(ALLOW_GROUPS[v.group]).toBeDefined(); void k; }
-    expect(EQUIVALENCES.length).toBeGreaterThan(10);
+    expect(CONFORMANT.length + SPELLING.length).toBeGreaterThan(15);
+    for (const sp of SPELLING) for (const r of sp.reason.split(" / ")) expect(LOSES[r]?.loses).toBe(false);
   });
 });
 
@@ -235,6 +272,25 @@ const L = (c: string): [string, string] => [SYS.loinc, c];
 const q = (value: number, code: string) => ({ value, unit: code, system: SYS.ucum, code });
 const bpComp = (sys: any, dia: any) => [{ code: { coding: [{ system: SYS.loinc, code: "8480-6" }] }, ...sys }, { code: { coding: [{ system: SYS.loinc, code: "8462-4" }] }, ...dia }];
 const vitalsOf = (r: LiftResult) => Object.fromEntries(r.model!.custom!.map((c: any) => [c.code.split("|")[1], c]));
+
+describe("the Period Tracking guide's codes", () => {
+  const G = "https://cycle.fhir.me/CodeSystem/cycle";
+  const gb = () => B(obs([G, "menstrual-bleeding"], "2026-01-01", { valueBoolean: true }), obs([G, "menstrual-flow"], "2026-01-01", { valueCodeableConcept: { coding: [{ system: G, code: "flow-heavy" }] } }));
+  test("by default they are codes the model does not know as built-ins: custom series, carried exactly", () => {
+    const r = lift(gb());
+    expect(lossless(r)).toBe(true);
+    expect(r.model!.bleeding!.every((v) => v == null)).toBe(true);
+    expect(r.model!.custom!.map((c) => c.code).sort()).toEqual([`${G}|menstrual-bleeding`, `${G}|menstrual-flow`]);
+  });
+  test("with guideCodes they are recoded to the project's concepts, each reported, without flagging the card", () => {
+    const r = lift(gb(), { guideCodes: true });
+    expect(r.model!.bleeding![0]).toBe("heavy");
+    expect(r.model!.custom).toEqual([]);
+    expect(r.report.byReason["guide-code"]).toBe(2);
+    expect(r.model!.reduced).toBe(false);
+    expect(lift(gb(), { guideCodes: true, strict: true }).ok).toBe(false);
+  });
+});
 
 describe("reduced is reduced: the lift flags any loss", () => {
   test("LOSES classifies every reason code, and only those", () => {
@@ -245,11 +301,12 @@ describe("reduced is reduced: the lift flags any loss", () => {
   const bleed = (d: string, extra: any = {}) => obs(BLEED, d, { valueBoolean: true }, extra);
   const cases: [string, () => any, any?][] = [
     ["a resource left out (no-place)", () => { const b: any = B(bleed("2026-01-01")); b.entry.push({ fullUrl: "urn:uuid:x", resource: { resourceType: "Practitioner" } }); return b; }],
-    ["a named change that loses (time-dropped)", () => B(bleed("2026-01-01T08:00:00Z"))],
+    ["a named change that loses (time-dropped: no UTC offset)", () => B(bleed("2026-01-01T08:00:00"))],
+    ["fractional seconds (time-fraction)", () => B(bleed("2026-01-01T08:00:00.250Z"))],
     ["an element dropped (Patient.gender)", () => { const b: any = B(bleed("2026-01-01")); b.entry[0].resource.gender = "unknown"; return b; }],
     ["a Bundle-level element (timestamp)", () => ({ ...B(bleed("2026-01-01")), timestamp: "2026-01-02T00:00:00Z" })],
     ["a blocked item left out because its group was allowed", () => { const b: any = B(bleed("2026-01-01")); b.entry.push({ fullUrl: "urn:uuid:e", resource: { ...bleed("2026-01-02"), status: "entered-in-error" } }); return b; }, { allow: ["retracted"] }],
-    ["a conflict resolved by the latest time (superseded)", () => B(bleed("2026-01-01T08:00:00Z"), obs(BLEED, "2026-01-01T20:00:00Z", { valueBoolean: false }))],
+    ["contradicting bleeding facts at one time (bleeding-conflict)", () => B(bleed("2026-01-01T08:00:00Z"), obs(BLEED, "2026-01-01T08:00:00Z", { valueBoolean: false }), bleed("2026-01-02"))],
     ["the window capped at 400 days", () => B(bleed("2024-01-01"), bleed("2025-06-30"))],
   ];
   for (const [name, make, opts] of cases) test(`flagged: ${name}`, () => {
@@ -265,7 +322,7 @@ describe("reduced is reduced: the lift flags any loss", () => {
     expect(canon(again.model!)).toBe(canon(r.model!));
   });
   const fine: [string, () => any][] = [
-    ["a flow fact without the bleeding fact (layer0-added)", () => B(obs([OBS.flow.system, OBS.flow.code], "2026-01-01", { valueCodeableConcept: { coding: [{ system: SYS.cycle, code: "flow-light" }] } }))],
+    ["a flow fact without the bleeding fact (layer0-added)", () => B(obs([OBS.flow.system, OBS.flow.code], "2026-01-01", { valueCodeableConcept: { coding: [{ system: SYS.proposed, code: "flow-light" }] } }))],
     ["valueInteger on a custom code (value-as-quantity)", () => B(bleed("2026-01-01"), obs([APP, "glasses"], "2026-01-01", { valueInteger: 6 }))],
     ["a one-day Period of dates (period-to-day)", () => B(obs(BLEED, "", { valueBoolean: true }, { effectiveDateTime: undefined, effectivePeriod: { start: "2026-01-01", end: "2026-01-01" } }))],
     ["an exact unit conversion (E8)", () => B(bleed("2026-01-01"), obs([OBS.sleep.system, OBS.sleep.code], "2026-01-01", { valueQuantity: { value: 7.5, unit: "h", system: SYS.ucum, code: "h" } }))],
@@ -278,7 +335,7 @@ describe("reduced is reduced: the lift flags any loss", () => {
     expect(r.model!.reduced).toBe(false);
   });
   test("strict mode still refuses rather than flags", () => {
-    const r = lift(B(bleed("2026-01-01T08:00:00Z")), { strict: true });
+    const r = lift(B(bleed("2026-01-01T08:00:00")), { strict: true });
     expect(r.ok).toBe(false);
     expect(r.model).toBeNull();
   });
@@ -289,13 +346,13 @@ describe("the reduced flag", () => {
   test("the Bundle tag SUBSETTED sets reduced and is exact; with other tags beside it those are named", () => {
     const b: any = B(obs(BLEED, "2026-01-01", { valueBoolean: true }));
     b.meta = { tag: [SUB] };
-    const r = lift(b, { strict: true });
-    expect(r.ok && r.model!.reduced).toBe(true);
+    const r = lift(b);
+    expect(lossless(r) && r.model!.reduced).toBe(true);
     expect(equivalentBundles(b, toBundle(r.model!)).equal).toBe(true);
     b.meta = { tag: [{ system: "https://app.invalid/tags", code: "export" }, { ...SUB, display: "subsetted" }], lastUpdated: "2026-01-02T00:00:00Z" };
     const r2 = lift(b);
     expect(r2.model!.reduced).toBe(true);
-    expect(r2.report.bundle.map((n) => n.path)).toEqual(["Bundle.meta.tag"]);
+    expect(r2.report.bundle.filter((n) => n.loss).map((n) => n.path)).toEqual(["Bundle.meta.tag[0]", "Bundle.meta.lastUpdated"]);
     expect(lift(B(obs(BLEED, "2026-01-01", { valueBoolean: true }))).model!.reduced).toBe(false);
   });
   test("SUBSETTED on one resource: carried, named, and the card is reduced", () => {
@@ -314,8 +371,9 @@ describe("vital signs and readings with components", () => {
       obs(L("85354-9"), "2026-01-02", {}, { component: bpComp({ valueQuantity: q(128, "mm[Hg]") }, {}).slice(0, 1) }),
       obs(L("8331-1"), "2026-01-02", { valueQuantity: q(38.2, "Cel") }), // oral temperature: a vital sign without its own profile
       obs(BLEED, "2026-01-01", { valueBoolean: true }),
-    ), { strict: true });
+    ));
     expect(r.refusal).toBeUndefined();
+    expect(lossless(r)).toBe(true);
     const v = vitalsOf(r);
     expect(v["8867-4"]).toMatchObject({ shape: "quantity", unit: "/min", values: [72, null] });
     expect(v["29463-7"]).toMatchObject({ unit: "kg", scale: 1, values: [794, null] });
@@ -324,7 +382,7 @@ describe("vital signs and readings with components", () => {
     expect(v["85354-9"].values).toEqual([[84, 132], [null, 128]]);
     expect(v["8331-1"]).toMatchObject({ unit: "Cel", scale: 1, values: [null, 382] });
   });
-  test("converted exactly into the profile's unit (equivalence E8): {beats}/min, m, a fraction for %, cm[Hg]", () => {
+  test("converted exactly into the profile's unit (a spelling change): {beats}/min, m, a fraction for %, cm[Hg]", () => {
     const r = lift(B(
       obs(L("8867-4"), "2026-01-01", { valueQuantity: q(64, "{beats}/min") }),
       obs(L("8302-2"), "2026-01-01", { valueQuantity: q(1.68, "m") }),
@@ -332,7 +390,8 @@ describe("vital signs and readings with components", () => {
       obs(L("85354-9"), "2026-01-01", {}, { component: bpComp({ valueQuantity: q(12.4, "cm[Hg]") }, { valueQuantity: q(8.1, "cm[Hg]") }) }),
       obs(BLEED, "2026-01-01", { valueBoolean: true }),
     ));
-    expect(r.report.counts.changed + r.report.counts.excluded).toBe(0);
+    expect(lossless(r)).toBe(true);
+    expect(r.report.byReason["unit-converted"]).toBe(4);
     const v = vitalsOf(r);
     expect(v["8867-4"]).toMatchObject({ unit: "/min", values: [64] });
     expect(v["8302-2"]).toMatchObject({ unit: "cm", values: [168] });
@@ -367,38 +426,16 @@ describe("vital signs and readings with components", () => {
   });
   test("a vital-signs panel with components is a components series of its own; one with only hasMember is left out", () => {
     const panel = obs(L("85353-1"), "2026-01-01", {}, { category: [VS], component: [{ code: { coding: [{ system: SYS.loinc, code: "8867-4" }] }, valueQuantity: q(70, "/min") }, ...bpComp({ valueQuantity: q(118, "mm[Hg]") }, { valueQuantity: q(76, "mm[Hg]") })] });
-    const r = lift(B(panel, obs(BLEED, "2026-01-01", { valueBoolean: true })), { strict: true });
+    const r = lift(B(panel, obs(BLEED, "2026-01-01", { valueBoolean: true })));
+    expect(lossless(r)).toBe(true);
     expect(vitalsOf(r)["85353-1"].values).toEqual([[76, 118, 70]]);
     const members = lift(B(obs(L("85353-1"), "2026-01-01", {}, { hasMember: [{ reference: "urn:uuid:e1" }] }), obs(BLEED, "2026-01-01", { valueBoolean: true })));
     expect(members.report.byReason["no-value"]).toBe(1);
   });
-  test("8310-5 is BBT (MODEL.md §5): one reading a day is carried; several different ones on a day are a fever log and are left out", () => {
+  test("8310-5 is BBT (MODEL.md §5): several readings on one day are several BBT entries", () => {
     const t = (d: string, v: number) => obs([OBS.bbt.system, OBS.bbt.code], d, { valueQuantity: q(v, "Cel") });
     const r = lift(B(t("2026-01-01", 36.4), t("2026-01-02T08:00:00Z", 37.9), t("2026-01-02T20:00:00Z", 38.6), obs(BLEED, "2026-01-01", { valueBoolean: true })));
-    expect(r.model!.bbt!.values).toEqual([3640, null]);
-    expect(r.report.byReason["several-temperatures"]).toBe(2);
-  });
-});
-
-const GUIDE = Bun.env.CYCLE_GUIDE_EXAMPLES;
-describe.skipIf(!GUIDE)("the Period Tracking guide's examples", () => {
-  const files = GUIDE ? readdirSync(GUIDE).filter((f) => f.endsWith(".json")) : [];
-  for (const f of files) test(f, async () => {
-    const b = JSON.parse(await Bun.file(`${GUIDE}/${f}`).text());
-    // the longitudinal example blocks on two modifiers the model cannot hold: Device.status and HumanName.use
-    const first = lift(b);
-    if (!first.ok) expect(first.report.blocked.map((x) => `${x.path}=${x.detail}`).sort()).toEqual(["Device.status=active", "Patient.name[0].use=usual"]);
-    const r = first.ok ? first : lift(b, { allow: ["modifier"] });
-    if (!r.ok) throw new Error(r.refusal);
-    expect(r.report.counts.excluded).toBe(first.ok ? 0 : 1); // the Device
-    const again = lift(toBundle(r.model!), { strict: true });
-    expect(canon(again.model!)).toBe(canon(r.model!));
-    // equivalent exactly when the report names no change; the resources that differ are the changed and left-out ones
-    const eq = equivalentBundles(b, toBundle(r.model!));
-    expect(eq.equal).toBe(clean(r));
-    if (b.resourceType === "Bundle") expect(eq.onlyInA.length).toBe(r.report.counts.changed + r.report.counts.excluded);
-    expect(eq.bundle != null).toBe(r.report.bundle.length > 0 || (r.model!.reduced === true && !b.meta?.tag));
-    expect(r.model!.reduced).toBe(r.report.loses);
+    expect(r.model!.bbt!.values).toEqual([3640, [{ value: 3790, time: "08:00+00:00" }, { value: 3860, time: "20:00+00:00" }]]);
   });
 });
 
@@ -537,3 +574,106 @@ describe.skipIf(!R4)("the rule: modifier elements are always preserved", () => {
   });
 });
 
+
+/* ---- one agreement test with the profiles: conforms ⇔ lifted exactly with no note ---- */
+describe.skipIf(!R4)("agreement with the closed profiles", () => {
+  test("every mechanical addition, rule mutation and variant: the checker and the lifter agree", async () => {
+    const A = await import("../profiles/agreement.ts");
+    const ok = (o: { conforms: boolean; lift: string }) => o.conforms === (o.lift === "exact");
+    const { outcomes } = await A.runMutations();
+    const dis = outcomes.filter((o) => !ok(o)).map((o) => `${o.profile}: ${o.detail} (${o.conforms ? "conforms" : "rejected"}, lift ${o.lift})`);
+    expect(dis).toEqual([]);
+    const rules = (await A.runRuleMutations()).filter((o) => !ok(o)).map((o) => `${o.detail} (${o.conforms ? "conforms" : "rejected"}, lift ${o.lift})`);
+    expect(rules).toEqual([]);
+    // variants: a base lifts exactly exactly when it conforms
+    for (const v of await A.runVariants()) expect(v.verdicts.exact ?? 0).toBe(v.conforming);
+  }, 600_000);
+});
+
+describe("wave 6 rules", () => {
+  const comp = (code: string, v: any) => ({ code: { coding: [{ system: APP, code }] }, ...v });
+  const reading = (code: string, date: string, comps: any[]) => obs([APP, code], date, {}, { component: comps });
+  test("a reading is identified by its time: two different untimed readings of one series on one day are both left out", () => {
+    const r = lift(B(
+      reading("panel", "2026-01-01", [comp("a", { valueQuantity: q(1, "kg") })]),
+      reading("panel", "2026-01-01", [comp("a", { valueQuantity: q(2, "kg") })]),
+      reading("panel", "2026-01-01T08:00:00+01:00", [comp("a", { valueQuantity: q(3, "kg") })]),
+      reading("panel", "2026-01-02", [comp("a", { valueQuantity: q(4, "kg") })]),
+      reading("panel", "2026-01-02", [comp("a", { valueQuantity: q(4, "kg") })]),
+    ));
+    expect(r.ok).toBe(true);
+    expect(r.report.byReason["conflict"]).toBe(2);
+    expect(r.report.byReason["exact-duplicate"]).toBe(1);
+    const c = r.model!.custom!.find((x) => x.code === `${APP}|panel`)!;
+    expect(c.values).toEqual([[{ value: [3], time: "08:00+01:00" }], [4]]);
+  });
+  test("a component code has one unit on the card: an exact conversion is a spelling change, another unit leaves the component out", () => {
+    const r = lift(B(
+      reading("one", "2026-01-01", [comp("w", { valueQuantity: q(2, "g") }), comp("x", { valueBoolean: true })]),
+      reading("one", "2026-01-02", [comp("w", { valueQuantity: q(3, "g") })]),
+      reading("two", "2026-01-01", [comp("w", { valueQuantity: q(0.5, "kg") }), comp("x", { valueBoolean: false })]),
+      reading("two", "2026-01-02", [comp("w", { valueQuantity: q(5, "[lb_av]") }), comp("x", { valueBoolean: true })]),
+    ));
+    expect(r.ok).toBe(true);
+    const units = r.model!.custom!.flatMap((c: any) => c.components.filter((k: any) => k.code === `${APP}|w`).map((k: any) => k.unit));
+    expect(units).toEqual(["g", "g"]);
+    expect(r.report.losing.byReason["unit-converted"]).toBeUndefined();
+    expect(r.report.byReason["unit-converted"]).toBe(1);
+    expect(r.report.losing.byReason["component-dropped"]).toBe(1);
+  });
+  test("quantities: below 10^9 in magnitude, at most 6 decimals", () => {
+    const r = lift(B(
+      obs([APP, "big"], "2026-01-01", { valueQuantity: q(999999999.999999, "mg") }),
+      obs([APP, "big"], "2026-01-02", { valueQuantity: q(1e9, "mg") }),
+      obs([APP, "big"], "2026-01-03", { valueQuantity: q(1.0000001, "mg") }),
+    ));
+    expect(r.ok).toBe(true);
+    expect(r.report.byReason["out-of-range"]).toBe(1);
+    expect(r.report.byReason["precision"]).toBe(1);
+    expect(r.model!.custom![0]).toMatchObject({ scale: 6, values: [999999999999999, null, null] });
+  });
+  test("Periods of one state that touch are one interval (a spelling change)", () => {
+    const iv = (s: string, e: string) => ({ resourceType: "Observation", status: "final", code: { coding: [{ system: APP, code: "phase" }] }, subject: subj, effectivePeriod: { start: s, end: e }, valueCodeableConcept: { coding: [{ system: APP, code: "on" }] } });
+    const r = lift(B(iv("2026-01-01", "2026-01-03"), iv("2026-01-04", "2026-01-06"), obs(BLEED, "2026-01-08", { valueBoolean: true })));
+    expect(r.ok).toBe(true);
+    expect(r.model!.intervals).toEqual([{ code: `${APP}|phase`, value: `${APP}|on`, start: 0, end: 5 }]);
+    expect(r.report.byReason["state-merged"]).toBe(2);
+    expect(r.report.loses).toBe(false);
+  });
+  test("meta.profile is carried only when it names the resource's own profile", () => {
+    const own = { ...obs(BLEED, "2026-01-01", { valueBoolean: true }), meta: { profile: [PROFILE_URL("bleeding")] } };
+    const sibling = { ...obs(BLEED, "2026-01-02", { valueBoolean: true }), meta: { profile: [PROFILE_URL("pain")] } };
+    const r = lift(B(own, sibling));
+    expect(r.ok).toBe(true);
+    const dropped = (i: number) => r.report.resources[i].notes.filter((n) => n.reason === "element-dropped").map((n) => n.path);
+    expect(dropped(1)).toEqual([]);
+    expect(dropped(2)).toEqual(["Observation.meta"]);
+  });
+});
+
+describe("reference forms", () => {
+  const bundle = (patUrl: string, ref: string, extra: any[] = []) => ({ resourceType: "Bundle", type: "collection", entry: [
+    { fullUrl: patUrl, resource: { resourceType: "Patient", id: "p1", name: [{ family: "Testperson" }] } },
+    { fullUrl: patUrl.replace(/Patient\/p1$/, "Observation/o1").replace(/:p$/, ":o"), resource: { ...obs(BLEED, "2026-01-01", { valueBoolean: true }), id: "o1", subject: { reference: ref } } },
+    ...extra] });
+  const notes = (r: LiftResult) => r.report.resources[1].notes.map((n) => n.reason);
+  test("conformant: the exact fullUrl, or Type/id against a RESTful base", () => {
+    expect(notes(lift(bundle("urn:uuid:p", "urn:uuid:p")))).not.toContain("reference-spelling");
+    expect(notes(lift(bundle("https://fhir.app.invalid/r4/Patient/p1", "Patient/p1")))).not.toContain("reference-spelling");
+    expect(notes(lift(bundle("https://fhir.app.invalid/r4/Patient/p1", "https://fhir.app.invalid/r4/Patient/p1")))).not.toContain("reference-spelling");
+  });
+  test("a spelling change: Type/id without a RESTful base, or version-specific", () => {
+    for (const [url, ref] of [["urn:uuid:p", "Patient/p1"], ["https://fhir.app.invalid/r4/Patient/p1", "Patient/p1/_history/2"]]) {
+      const r = lift(bundle(url, ref));
+      expect(r.ok).toBe(true);
+      expect(r.report.resources[1].notes).toContainEqual({ path: "Observation.subject.reference", reason: "reference-spelling", detail: ref, loss: false });
+      expect(r.report.loses).toBe(false);
+      expect(lift(bundle(url, ref), { strict: true }).ok).toBe(false);
+    }
+  });
+  test("a type and id two entries share does not resolve", () => {
+    const twin = { fullUrl: "urn:uuid:p2", resource: { resourceType: "Patient", id: "p1", name: [{ family: "Other" }] } };
+    const r = lift(bundle("urn:uuid:p", "Patient/p1", [twin]));
+    expect(notes(r)).not.toContain("reference-spelling");
+  });
+});

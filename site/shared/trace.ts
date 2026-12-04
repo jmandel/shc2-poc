@@ -1,7 +1,7 @@
 // Byte accounting from the codec's own trace (cy_trace in cycle-year-tools.wasm). No DOM; tested in
 // trace.test.ts. Costs in the trace are in 1/256 bit.
 
-import { BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, type CycleYear } from "../../codecs/cycle-year/model.ts";
+import { BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, dayEntries, type CycleYear } from "../../codecs/cycle-year/model.ts";
 import { CHECK_BYTES } from "../../src/card.ts";
 import { TERMS } from "./terms.ts";
 import { knownLabels } from "../../viewer/src/vocab.ts";
@@ -48,6 +48,7 @@ export const CATEGORY_NAMES: Record<string, string> = {
   pill: "Pill log",
   medications: "Medications",
   custom: "Custom series",
+  times: "Times of day",
   declarations: "Declarations (new concepts, systems, labels)",
   termination: "Termination",
 };
@@ -125,8 +126,8 @@ export const EPISODE_GAP = 7;
 export function onsets(m: CycleYear): number[] {
   const out: number[] = [];
   let lastBleed = -Infinity;
-  m.bleeding.forEach((v, d) => {
-    if (v != null && BLEED.has(v)) {
+  m.bleeding.forEach((slot, d) => {
+    if (dayEntries(slot, false).some((e) => BLEED.has(e.value))) {
       if (d - lastBleed > EPISODE_GAP) out.push(d);
       lastBleed = d;
     }

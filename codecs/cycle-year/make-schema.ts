@@ -163,18 +163,19 @@ export const CROSS_FIELD_RULES: { id: string; rule: string }[] = [
   { id: "day-in-window", rule: "Every day offset (`coverage`, `intervals` and `answers`) is less than `days`, and every range has `start` ≤ `end`." },
   { id: "calendar-date", rule: "`start`, and every full date in `patient.birthDate`, condition `onset` and procedure `date`, is a real calendar date (no 2026-02-30; 29 February only in leap years)." },
   { id: "not-after-window", rule: "`patient.birthDate` is not after `start`; condition onsets and procedure dates do not begin after the window's last day (`start` + `days` − 1)." },
-  { id: "partial-date-before-window", rule: "A procedure dated by year or month alone must end before `start`; a procedure inside the window has a full date." },
+  { id: "partial-date-before-window", rule: "A procedure dated by year or month alone must end before `start`; a procedure inside the window has a full date. Only a procedure inside the window has a `time`." },
   { id: "snomed-check-digit", rule: "A SNOMED CT id, bare or as `http://snomed.info/sct|<id>`, passes the Verhoeff check digit and is a concept id (partition 00 or 10), not a description or relationship id." },
   { id: "no-unpaired-surrogates", rule: "Codes, labels and names contain no unpaired UTF-16 surrogate (possible only through a `\\ud800`-style escape in JSON text)." },
   { id: "unique-per-day", rule: "Within one day's set (`symptoms`, `medications`, a custom coded series), each concept appears once; `http://snomed.info/sct|<id>` and the bare id are the same concept." },
   { id: "unique-conditions", rule: "Each condition code appears once (same spelling rule)." },
-  { id: "unique-answer", rule: "Each question is answered at most once per day." },
-  { id: "unique-procedure", rule: "A procedure appears at most once per date; a built-in kind and its SNOMED CT code are the same procedure." },
+  { id: "unique-answer", rule: "Each question is answered at most once per day and time (two answers without a time count as the same time)." },
+  { id: "unique-procedure", rule: "A procedure appears at most once per date and time; a built-in kind and its SNOMED CT code are the same procedure." },
   { id: "unique-custom-code", rule: "Each custom series has a different code." },
-  { id: "component-reading", rule: "A components series has at least one component, its components have different codes, and each day's reading has exactly one entry per component, of that component's shape (null: not recorded)." },
+  { id: "quantity-magnitude", rule: `A custom quantity (or a quantity component) is below ${LIMITS.quantityLimit.toLocaleString("en-US")} in magnitude as a decimal: |v| < ${LIMITS.quantityLimit.toLocaleString("en-US")} × 10^scale.` },
+  { id: "entries", rule: "In a day written as entries, no two entries are identical (the same value, and the same time or both without a time; a medication is the same whatever its status; the same concept spelled two ways is the same); a reading records at least one component; bleeding has at most one entry per time, at most one without a time, and no timed entry contradicts the one without a time (bleeding against no bleeding)." },
+  { id: "component-reading", rule: "A components series has at least one component, its components have different codes, and each day's reading has exactly one entry per component, of that component's shape (null: not recorded). A component code has one shape, and as a quantity one unit, on the whole card." },
   { id: "vital-sign-profile", rule: "A custom series whose code has its own R4 vital-signs profile has that profile's shape: 8867-4 and 9279-1 in /min, 2708-6 in %, 8302-2 and 9843-4 in cm or [in_i], 29463-7 in kg, g or [lb_av], 39156-5 in kg/m2 (quantity series), and 85354-9 a components series whose 8480-6 and 8462-4 components are quantities in mm[Hg]; in any R4 vital-sign series a quantity component's unit is one of %, cm, [in_i], kg, g, [lb_av], Cel, [degF], mm[Hg], /min, kg/m2, m2." },
   { id: "no-overlap-coverage", rule: "Coverage statements for the same series do not overlap; a series name and its built-in Observation code name the same series, except that a skin-temperature code names `skinTemp` only when it is the code the card's readings use (the absolute code when `skinTemp` is absolute with a reading, otherwise the deviation code) and the other code is a separate series." },
-  { id: "no-overlap-intervals", rule: "Intervals with the same code and value do not overlap; a built-in kind and its code/value pair are the same." },
   { id: "fact-limit", rule: `The model has at most ${MAX_FACTS.toLocaleString("en-US")} facts in all (a bound on encoder and decoder work, far above real use).` },
   { id: "number-spelling", rule: "In JSON text every number is a plain integer `-?(0|[1-9][0-9]*)`: never `2.0`, `1e3` or `-0`, which JSON Schema treats as integers but `validateJson` rejects." },
 ];
@@ -204,8 +205,19 @@ export function buildSchema(typesSrc?: string): S {
   const dateTail = "(-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01]))?)?";
   defs.HistoryDate = { ...annotate(decl("HistoryDate").doc), type: "string", pattern: `^(19[0-9]{2}|[2-9][0-9]{3})${dateTail}$` };
   const text = (max: number): S => ({ type: "string", minLength: 1, maxLength: max, pattern: "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]*[^\\s\\x00-\\x1f\\x7f])?$" });
-  const perDay = (item: S): S => ({ type: "array", maxItems: MAX_DAYS, items: { anyOf: [item, NULL_DAY] } });
-  const perDaySet = (item: S): S => perDay({ type: "array", maxItems: LIMITS.maxPerDaySet, items: item });
+  defs.TimeOfDay = { ...annotate(decl("TimeOfDay").doc), type: "string", pattern: "^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?(?!-00:00$)[+-](0[0-9]|1[0-4]):(00|15|30|45)$" };
+  const ed = decl("Entry");
+  const fieldDoc = (n: string) => annotate(ed.fields!.find((f) => f.name === n)!.doc);
+  /** A day in the entries form: one {value, time?} per entry. */
+  const entries = (item: S): S => ({
+    type: "array", description: "The day's entries (see Entry).",
+    items: { title: "Entry", description: ed.doc.text, type: "object", required: ["value"], additionalProperties: false,
+      properties: { value: { ...fieldDoc("value"), ...item }, time: { ...fieldDoc("time"), anyOf: [ref("TimeOfDay"), { type: "null" }] } } },
+  });
+  /** A per-day array of a single-valued series: each day the value, its entries, or null. */
+  const perDay = (item: S): S => ({ type: "array", maxItems: MAX_DAYS, items: { anyOf: [item, NULL_DAY, entries(item)] } });
+  /** A per-day array of a set series: each day the set, one entry per item occurrence, or null. */
+  const perDaySet = (item: S): S => ({ type: "array", maxItems: MAX_DAYS, items: { anyOf: [{ type: "array", items: item }, NULL_DAY, entries(item)] } });
   const int = (min: number, max: number): S => ({ type: "integer", minimum: min, maximum: max });
   const coded = (alias: string): S => perDay({ anyOf: [ref(alias), ref("ConceptKey")] });
 
@@ -254,7 +266,7 @@ export function buildSchema(typesSrc?: string): S {
   };
   const intervalOk = new Set([OBS.contraception, OBS.pregnancy, OBS.lactation].map((o) => conceptKey(o.system, o.code)));
   defs.IntervalReservedCode = {
-    title: "Per-day series code", description: "Built-in per-day series codes, which an interval may not use (the contraception, pregnancy and lactation codes are allowed).",
+    title: "Per-day series code", description: "Built-in per-day series codes, which an interval may not use (the contraception, pregnancy and breastfeeding codes are allowed).",
     enum: longForms([...RESERVED_SERIES_CODES].filter((c) => !intervalOk.has(c))),
   };
   const customCode: S = { allOf: [ref("ConceptKey"), { not: ref("ReservedSeriesCode") }] };
@@ -275,26 +287,21 @@ export function buildSchema(typesSrc?: string): S {
   const units = Object.keys(BBT_RANGE) as (keyof typeof BBT_RANGE)[];
   defs.Bbt = obj("Bbt", {
     unit: ref("TemperatureUnit"),
-    time: { type: "string", pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
-    offset: { type: "string", pattern: "^(?!-00:00$)[+-](0[0-9]|1[0-4]):(00|15|30|45)$" },
     values: perDay({ type: "integer" }),
   }, defs, {
-    allOf: [
-      { description: "`time` and `offset`: both or neither.", anyOf: [{ properties: { time: { type: "null" }, offset: { type: "null" } } }, { required: ["time", "offset"], properties: { time: { type: "string" }, offset: { type: "string" } } }] },
-      { description: "The range of `values` depends on `unit`.", oneOf: units.map((u) => ({ title: `readings in ${u}`, properties: { unit: { const: u }, values: { items: { anyOf: [int(...BBT_RANGE[u]), { type: "null" }] } } } })) },
-    ],
+    oneOf: units.map((u) => ({ title: `readings in ${u}`, properties: { unit: { const: u }, values: { items: { anyOf: [int(...BBT_RANGE[u]), { type: "null" }, entries(int(...BBT_RANGE[u]))] } } } })),
   });
   defs.SkinTemp = obj("SkinTemp", { kind: ref("SkinTempKind"), unit: ref("TemperatureUnit"), values: perDay({ type: "integer" }) }, defs, {
-    oneOf: SKIN_TEMP_KIND.flatMap((k) => units.map((u) => ({ title: `${k} in ${u}`, properties: { kind: { const: k }, unit: { const: u }, values: { items: { anyOf: [int(...SKIN_TEMP_RANGE[k][u]), { type: "null" }] } } } }))),
+    oneOf: SKIN_TEMP_KIND.flatMap((k) => units.map((u) => ({ title: `${k} in ${u}`, properties: { kind: { const: k }, unit: { const: u }, values: { items: { anyOf: [int(...SKIN_TEMP_RANGE[k][u]), { type: "null" }, entries(int(...SKIN_TEMP_RANGE[k][u]))] } } } }))),
   });
   defs.MedEntry = obj("MedEntry", { code: { anyOf: [ref("BuiltinMedication"), ref("ConceptKey")] }, status: ref("MedStatus") }, defs);
   defs.BuiltinInterval = obj("BuiltinInterval", { kind: ref("IntervalKind"), start: ref("DayIndex"), end: ref("DayIndex") }, defs);
   defs.CodedInterval = obj("CodedInterval", {
     code: { allOf: [ref("ConceptKey"), { not: ref("IntervalReservedCode") }, { not: ref("R4VitalSignCode") }] }, value: ref("ConceptKey"), start: ref("DayIndex"), end: ref("DayIndex"),
   }, defs);
-  defs.BuiltinProcedure = obj("BuiltinProcedure", { kind: ref("ProcedureKind"), date: ref("HistoryDate") }, defs);
-  defs.CodedProcedure = obj("CodedProcedure", { code: ref("ConceptKey"), date: ref("HistoryDate") }, defs);
-  defs.Answer = obj("Answer", { question: ref("Question"), day: ref("DayIndex"), value: { type: ["string", "integer"] } }, defs, {
+  defs.BuiltinProcedure = obj("BuiltinProcedure", { kind: ref("ProcedureKind"), date: ref("HistoryDate"), time: ref("TimeOfDay") }, defs);
+  defs.CodedProcedure = obj("CodedProcedure", { code: ref("ConceptKey"), date: ref("HistoryDate"), time: ref("TimeOfDay") }, defs);
+  defs.Answer = obj("Answer", { question: ref("Question"), day: ref("DayIndex"), value: { type: ["string", "integer"] }, time: ref("TimeOfDay") }, defs, {
     oneOf: QUESTION_NAMES.map((q) => {
       const range = (QUESTIONS[q] as any).range as [number, number] | undefined;
       return { title: q, properties: { question: { const: q }, value: isCodedQuestion(q) ? { anyOf: [ref(answerAlias[q]), ref("ConceptKey")] } : int(range![0], range![1]) } };

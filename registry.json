@@ -7,7 +7,7 @@
       "module": "codecs/cycle-year/cycle-year.wasm",
       "format": "codecs/cycle-year/FORMAT.md",
       "canonical": true,
-      "summary": "Up to 400 days of menstrual-cycle tracking: bleeding and flow, pain, symptoms, basal temperature, fertility signs, wellbeing series, pill log, medications, context intervals and procedures, custom series, optional name and birth date."
+      "summary": "Up to 400 days of menstrual-cycle tracking: bleeding and flow, pain, symptoms, basal temperature, fertility signs, wellbeing series, pill log, medications, contraception, pregnancy and breastfeeding, procedures, custom series, optional name and birth date."
     }
   ]
 }

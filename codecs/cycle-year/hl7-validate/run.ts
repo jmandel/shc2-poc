@@ -4,21 +4,27 @@
  *
  *   bun hl7-validate/run.ts [--tx https://tx.fhir.org | --tx n/a] [--only name]
  *
- * Two passes per sample:
- *   base  — the canonical Bundle as emitted, against FHIR R4 core (+ the R4
- *           vital-signs profiles the validator applies to LOINC 8310-5);
- *   guide — a copy with meta.profile added (Bundle → period-tracking-bundle,
- *           each Layer 0/1 fact → its guide profile), validated with the
- *           guide's StructureDefinitions, CodeSystem and ValueSets loaded.
+ * Passes per sample:
+ *   base    — the canonical Bundle as emitted, against FHIR R4 core (+ the R4
+ *             vital-signs profiles the validator applies by LOINC code), with
+ *             this codec's CodeSystem (CodeSystem-cycle-year.json) loaded.
+ *   project — only when PROJECT_PROFILES is set: the hook for the project's own
+ *             profiles (generated from the model). PROJECT_PROFILES is a directory
+ *             of conformance resources (StructureDefinitions, ValueSets, ...),
+ *             loaded as an IG, holding a `profile-map.json`:
+ *               { "bundle": "<Bundle profile URL>" | null,
+ *                 "byCode": { "<system>|<code>": "<profile URL>", ... } }
+ *             Each Bundle copy gets meta.profile (the Bundle profile, and per entry
+ *             the profile of its code), then is validated with those resources.
  * Inputs and outputs go to the scratch dir (env SCRATCH).
  */
 import { mkdir } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { SAMPLES } from "../sample.ts";
 import { stringify, toBundle } from "../to-bundle.ts";
-import { OBS } from "../model.ts";
 
 // SCRATCH: a working directory. PUBLISHER_JAR: the HL7 IG Publisher jar, which contains the
-// validator engine. GUIDE_RESOURCES: the cycle guide's SUSHI output (fsh-generated/resources).
+// validator engine. PROJECT_PROFILES (optional): see above.
 function need(name: string): string {
   const value = Bun.env[name];
   if (!value) throw new Error(`set ${name} (see the comment at the top of this file)`);
@@ -26,36 +32,40 @@ function need(name: string): string {
 }
 const SCRATCH = Bun.env.SCRATCH ?? `${import.meta.dir}/.scratch`;
 const JAR = need("PUBLISHER_JAR");
-const GUIDE = need("GUIDE_RESOURCES");
+const PROJECT = Bun.env.PROJECT_PROFILES ?? null;
 const args = Bun.argv.slice(2);
 const tx = args.includes("--tx") ? args[args.indexOf("--tx") + 1] : "https://tx.fhir.org";
 const only = args.includes("--only") ? args[args.indexOf("--only") + 1] : null;
 
-const P = "https://cycle.fhir.me/StructureDefinition/";
+/** The project-profile hook: how a Bundle and its entries name their profiles. */
+interface ProfileMap { bundle: string | null; byCode: Record<string, string> }
+let map: ProfileMap | null = null;
+if (PROJECT) {
+  const f = `${PROJECT}/profile-map.json`;
+  if (!existsSync(f)) throw new Error(`PROJECT_PROFILES is set but ${f} is missing`);
+  map = await Bun.file(f).json();
+}
 const profileFor = (r: any): string | null => {
   const c = r.code?.coding?.[0];
-  if (!c) return null;
-  for (const [k, p] of [["bleeding", "menstrual-bleeding"], ["flow", "menstrual-flow"], ["symptom", "symptom"], ["pain", "numeric-pain-severity"], ["bbt", "basal-body-temperature"]] as const) {
-    const o = (OBS as any)[k];
-    if (c.system === o.system && c.code === o.code) return P + p;
-  }
-  return null;
+  return c && map ? map.byCode[`${c.system}|${c.code}`] ?? null : null;
 };
 
 await mkdir(`${SCRATCH}/bundles`, { recursive: true });
 await mkdir(`${SCRATCH}/ig-proposed`, { recursive: true });
 await Bun.write(`${SCRATCH}/ig-proposed/CodeSystem-cycle-year.json`, Bun.file(`${import.meta.dir}/../CodeSystem-cycle-year.json`));
-const base: string[] = [], guide: string[] = [];
+const base: string[] = [], project: string[] = [];
 for (const s of SAMPLES) {
   if (only && s.name !== only) continue;
   const b = toBundle(s.model);
   await Bun.write(`${SCRATCH}/bundles/${s.name}.json`, stringify(b));
-  const g = structuredClone(b);
-  g.meta = { profile: [P + "period-tracking-bundle"] };
-  for (const e of g.entry) { const p = profileFor(e.resource); if (p) e.resource.meta = { profile: [p] }; }
-  await Bun.write(`${SCRATCH}/bundles/${s.name}.guide.json`, JSON.stringify(g));
   base.push(`${SCRATCH}/bundles/${s.name}.json`);
-  guide.push(`${SCRATCH}/bundles/${s.name}.guide.json`);
+  if (map) {
+    const g = structuredClone(b);
+    if (map.bundle) g.meta = { ...(g.meta ?? {}), profile: [map.bundle] };
+    for (const e of g.entry) { const p = profileFor(e.resource); if (p) e.resource.meta = { ...(e.resource.meta ?? {}), profile: [p] }; }
+    await Bun.write(`${SCRATCH}/bundles/${s.name}.project.json`, JSON.stringify(g));
+    project.push(`${SCRATCH}/bundles/${s.name}.project.json`);
+  }
 }
 
 async function run(label: string, igs: string, files: string[]) {
@@ -67,9 +77,9 @@ async function run(label: string, igs: string, files: string[]) {
   return out;
 }
 
-const outBase = await run("base", `${SCRATCH}/ig-proposed`, base);
-const outGuide = await run("guide", `${GUIDE},${SCRATCH}/ig-proposed`, guide);
-for (const [label, out] of [["base", outBase], ["guide", outGuide]] as const) {
+const passes: [string, string][] = [["base", await run("base", `${SCRATCH}/ig-proposed`, base)]];
+if (map) passes.push(["project", await run("project", `${PROJECT},${SCRATCH}/ig-proposed`, project)]);
+for (const [label, out] of passes) {
   console.log(`\n## ${label}`);
   const lines = out.replace(/\x1b\[[0-9;]*m/g, "").split("\n");
   for (const l of lines.filter((l) => l.startsWith("SUMMARY"))) console.log(l.replace(SCRATCH + "/bundles/", ""));

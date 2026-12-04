@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { importIcs, defaultMatcher } from "./import-ics.ts";
+import { importIcs, defaultMatcher, TITLE_WORDS } from "./import-ics.ts";
 import { addDays, errors } from "./model.ts";
 import { fromBundle, stringify, toBundle } from "./to-bundle.ts";
 
@@ -21,6 +21,9 @@ describe("ICS import: fixtures", () => {
       "2026-03-31=bleeding", "2026-04-01=bleeding", "2026-04-02=bleeding", "2026-04-03=bleeding", "2026-04-04=bleeding",
     ]);
     expect(report.skipped.map((s) => s.summary)).toEqual(["Period due?"]); // "Period 2 - chemistry" and "Tom's birthday" are unrelated, not skipped
+    // unrelated titles are listed with the reason, so a page needs no copy of the rule
+    expect(report.unmatched.map((u) => [u.summary, u.reason])).toEqual(expect.arrayContaining([
+      ["Period 2 - chemistry (sub)", expect.stringMatching(/another sense/)], ["Tom's birthday", expect.stringMatching(/no bleeding word/)]]));
     expect(report.problems).toEqual([]);
   });
   test("timed events: TZID, UTC, daily RRULE with COUNT, EXDATE, an override, cancelled and unsupported events", async () => {
@@ -110,7 +113,17 @@ describe("ICS import: default matcher", () => {
   for (const [title, want] of cases) {
     test(`${JSON.stringify(title)} → ${want}`, () => {
       const r = defaultMatcher(title);
-      expect(r == null ? null : "skip" in r ? "skip" : r.state).toBe(want);
+      expect(r == null || "none" in r ? null : "skip" in r ? "skip" : r.state).toBe(want);
     });
   }
+});
+
+describe("the title rule as data", () => {
+  test("TITLE_WORDS drive the default matcher", () => {
+    expect(TITLE_WORDS.bleeding).toContain("period");
+    for (const w of TITLE_WORDS.bleeding) expect(defaultMatcher(`My ${w}`)).toEqual({ state: "bleeding" });
+    for (const w of TITLE_WORDS.notARecord) expect("skip" in (defaultMatcher(`period ${w}`) ?? {})).toBe(true);
+    for (const w of TITLE_WORDS.otherPeriod) expect(defaultMatcher(`${w} period`)).toEqual({ none: expect.any(String) });
+    expect(defaultMatcher("Dentist")).toEqual({ none: "the title has no bleeding word" });
+  });
 });

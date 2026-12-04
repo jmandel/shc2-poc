@@ -2,10 +2,13 @@
 // the same starting point, target and rules. The Bundle itself is never put in the address: a pasted
 // or dropped Bundle is recorded only as "pasted", and the page asks for it again. No DOM.
 //
-//   #from=sample:power-tracker&qr=22-L&form=viewer&pin=bbt&forbid=2&forbid=grid(sleep, 30)&order=…&max=4&prefer-window=1&allow=retracted&strict=1&steps=[…]&point=12
+//   #from=sample:power-tracker&qr=22-L&form=viewer&pin=bbt&forbid=3&forbid=grid(sleep, 30)&order=…&max=5&prefer-window=1&allow=retracted&strict=1&guide=1&steps=[…]&point=12
 //
 // The older form, #sample:power-tracker or #variant:<name>, is read as from=… with the defaults.
 
+import { LOSS_CLASSES } from "../../codecs/cycle-year/lift/steps.ts";
+/** The highest loss class (lift's LOSS_CLASSES): the default "at most". */
+const MAX_CLASS = Math.max(...Object.keys(LOSS_CLASSES).map(Number));
 import type { Step } from "../../codecs/cycle-year/lift/steps.ts";
 
 export type FitForm = "viewer" | "bare";
@@ -20,6 +23,8 @@ export interface FitUrlState {
   preferWindowOverSeries: boolean;
   allow: string[];
   strict: boolean;
+  /** Read the Period Tracking guide's codes as the project's own (lift's guideCodes option). */
+  guide: boolean;
   steps: Step[] | null;
   /** The frontier point shown, when it is not the planner's choice. */
   point: number | null;
@@ -34,10 +39,11 @@ export function encodeState(s: FitUrlState): string {
   if (s.target.form !== "viewer") q.set("form", s.target.form);
   for (const a of s.allow) q.append("allow", a);
   if (s.strict) q.set("strict", "1");
+  if (s.guide) q.set("guide", "1");
   for (const p of s.pin) q.append("pin", p);
   for (const f of s.forbid) q.append("forbid", String(f));
   for (const o of s.order ?? []) q.append("order", o);
-  if (s.maxLossClass < 5) q.set("max", String(s.maxLossClass));
+  if (s.maxLossClass < MAX_CLASS) q.set("max", String(s.maxLossClass));
   if (s.preferWindowOverSeries) q.set("prefer-window", "1");
   if (s.steps) q.set("steps", JSON.stringify(s.steps));
   if (s.point != null) q.set("point", String(s.point));
@@ -49,7 +55,7 @@ export function encodeState(s: FitUrlState): string {
 export function decodeState(hash: string): FitUrlState | null {
   const h = hash.replace(/^#/, "");
   if (!h) return null;
-  const base: FitUrlState = { from: "", target: { ...DEFAULT_TARGET }, pin: [], forbid: [], order: null, maxLossClass: 5, preferWindowOverSeries: false, allow: [], strict: false, steps: null, point: null };
+  const base: FitUrlState = { from: "", target: { ...DEFAULT_TARGET }, pin: [], forbid: [], order: null, maxLossClass: MAX_CLASS, preferWindowOverSeries: false, allow: [], strict: false, guide: false, steps: null, point: null };
   if (!h.includes("=")) {
     const from = decodeURIComponent(h);
     return /^(sample|variant):/.test(from) ? { ...base, from } : null;
@@ -62,7 +68,7 @@ export function decodeState(hash: string): FitUrlState | null {
   const bytes = Number(q.get("bytes"));
   const target: FitTarget = qr && +qr[1] >= 1 && +qr[1] <= 40 ? { kind: "qr", version: +qr[1], level: qr[2] as "L", form }
     : Number.isFinite(bytes) && bytes >= 8 && bytes <= 4000 ? { kind: "bytes", bytes: Math.round(bytes), form } : { ...DEFAULT_TARGET, form };
-  const max = Number(q.get("max") ?? 5);
+  const max = Number(q.get("max") ?? MAX_CLASS);
   let steps: Step[] | null = null;
   try {
     const j = JSON.parse(q.get("steps") ?? "null");
@@ -72,12 +78,13 @@ export function decodeState(hash: string): FitUrlState | null {
   return {
     from, target,
     pin: q.getAll("pin"),
-    forbid: q.getAll("forbid").map((f) => (/^[0-5]$/.test(f) ? Number(f) : f)),
+    forbid: q.getAll("forbid").map((f) => (/^\d$/.test(f) && +f <= MAX_CLASS ? Number(f) : f)),
     order: q.getAll("order").length ? q.getAll("order") : null,
-    maxLossClass: Number.isInteger(max) && max >= 0 && max <= 5 ? max : 5,
+    maxLossClass: Number.isInteger(max) && max >= 0 && max <= MAX_CLASS ? max : MAX_CLASS,
     preferWindowOverSeries: q.get("prefer-window") === "1",
     allow: q.getAll("allow"),
     strict: q.get("strict") === "1",
+    guide: q.get("guide") === "1",
     steps,
     point: point != null && Number.isInteger(point) && point >= 0 ? point : null,
   };
