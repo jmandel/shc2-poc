@@ -9,7 +9,7 @@
  * exactly this list and nothing more; it does not call the lifter (so a test that lifts b
  * and compares through it checks the lifter against an independent statement of the rules).
  */
-import { OBS, SYS, VITAL_SIGNS, WELL_KNOWN_SYSTEMS, conceptKey, addDays } from "../model.ts";
+import { OBS, R4_VITAL_SIGN_CODES, SYS, VITAL_SIGNS, WELL_KNOWN_SYSTEMS, conceptKey, addDays } from "../model.ts";
 
 type Json = any;
 
@@ -22,13 +22,14 @@ export const EQUIVALENCES = [
   { id: "E5", text: "A fact without a subject in a Bundle about one person versus the same fact with subject = that person; an identity-free Patient ({resourceType, id \"0\"}) versus no Patient." },
   { id: "E6", text: "Coding.display, Coding.version and Coding.userSelected on concepts from the well-known terminologies (SNOMED CT, LOINC, RxNorm, UCUM, the guide's cycle system, the cycle-year system, ATC, ICD-10-CM, NDC): receivers look the display up. This includes the displays the guide fixes on Observation.code." },
   { id: "E7", text: "SNOMED CT written as http://snomed.info/sct with the code, whatever the case of the scheme (one concept key)." },
-  { id: "E8", text: "Quantity.unit (the human-readable unit) when system is UCUM and code is given; the same quantity in another UCUM unit that converts exactly (h, s, d to min; L, cL, dL, cm3 to mL); decimal trailing zeros (36.50 = 36.5)." },
+  { id: "E8", text: "Quantity.unit (the human-readable unit) when system is UCUM and code is given; the same quantity in another UCUM unit that converts exactly (h, s, d to min; L, cL, dL, cm3 to mL; m, mm to cm; [ft_i] to [in_i]; mg, kg, [lb_av], [oz_av] by mass; a fraction 1 to %; {beats}/min, /s, /h to /min; kg.m-2 to kg/m2; cm[Hg] to mm[Hg]); decimal trailing zeros (36.50 = 36.5)." },
   { id: "E9", text: "The same instant spelled differently: Z and +00:00, and fractional seconds that are zero." },
-  { id: "E10", text: "The vital-signs category on a body-temperature (LOINC 8310-5) Observation, which the guide and R4 require and toBundle always writes." },
+  { id: "E10", text: "The vital-signs category on a body-temperature (LOINC 8310-5) Observation and on an Observation with an R4 vital-sign code, which R4 requires and toBundle always writes." },
   { id: "E11", text: "The tracking-window Observation when its period equals the span of the Bundle's dated facts (no window in b means the window is that span)." },
   { id: "E12", text: "For a state over days (an Observation with a coded value and a Period of dates, or a contraception / pregnancy / lactation Observation): a date d and the Period [d, d]; and facts with the same state whose periods overlap or touch versus their union. (The lifter merges overlaps, and touching spans when one is a single-day fact, so lift(toBundle(m)) = m holds exactly.)" },
   { id: "E13", text: "An exact duplicate: the same resource content twice." },
   { id: "E14", text: "A single resource versus a collection Bundle holding only it." },
+  { id: "E15", text: "The Bundle's SUBSETTED tag (v3-ObservationValue) with or without its display, and in any position among the Bundle's tags." },
 ] as const;
 
 const SCT_RE = /^https?:\/\/snomed\.info\/sct$/i;
@@ -39,6 +40,11 @@ const BODY_TEMP = conceptKey(OBS.bbt.system, OBS.bbt.code);
 const TO_BASE: Record<string, [string, number, number]> = {
   h: ["min", 60, 1], s: ["min", 1, 60], d: ["min", 1440, 1], min: ["min", 1, 1],
   L: ["mL", 1000, 1], l: ["mL", 1000, 1], cL: ["mL", 10, 1], dL: ["mL", 100, 1], cm3: ["mL", 1, 1], mL: ["mL", 1, 1],
+  "/min": ["/min", 1, 1], "{beats}/min": ["/min", 1, 1], "{beat}/min": ["/min", 1, 1], "{breaths}/min": ["/min", 1, 1], "{breath}/min": ["/min", 1, 1], "1/min": ["/min", 1, 1], "/s": ["/min", 60, 1], "/h": ["/min", 1, 60],
+  "%": ["%", 1, 1], "1": ["%", 100, 1],
+  cm: ["cm", 1, 1], m: ["cm", 100, 1], mm: ["cm", 1, 10], "[in_i]": ["[in_i]", 1, 1], "[ft_i]": ["[in_i]", 12, 1],
+  g: ["g", 1, 1], kg: ["g", 1000, 1], mg: ["g", 1, 1000], "[lb_av]": ["g", 453.59237, 1], "[oz_av]": ["g", 28.349523125, 1],
+  "kg/m2": ["kg/m2", 1, 1], "kg.m-2": ["kg/m2", 1, 1], "mm[Hg]": ["mm[Hg]", 1, 1], "cm[Hg]": ["mm[Hg]", 10, 1],
 };
 
 interface R { r: Json; key: string; parentKey?: string; fullUrl?: string }
@@ -128,7 +134,7 @@ export function canonicalBundle(input: Json): { bundle: string; entries: string[
   };
   let cs: Json[] = items.map((i) => deref(i.c));
   // E10
-  for (const c of cs) if (c.resourceType === "Observation" && c.code?.coding?.length === 1 && c.code.coding[0].key === BODY_TEMP && c.category?.length === 1
+  for (const c of cs) if (c.resourceType === "Observation" && c.code?.coding?.length === 1 && (c.code.coding[0].key === BODY_TEMP || R4_VITAL_SIGN_CODES.has(c.code.coding[0].key)) && c.category?.length === 1
     && c.category[0].coding?.length === 1 && c.category[0].coding[0].key === conceptKey(VITAL_SIGNS.system, VITAL_SIGNS.code) && Object.keys(c.category[0]).length === 1) delete c.category;
   // E12: states over days
   const codeKey = (c: Json) => (c.code?.coding?.length === 1 ? c.code.coding[0].key : null);
@@ -162,7 +168,16 @@ export function canonicalBundle(input: Json): { bundle: string; entries: string[
   // E1, E13
   const entries = [...new Set(cs.map(stable))].sort();
   const b: Json = Object.fromEntries(Object.entries(bundle).filter(([k]) => !["entry", "id", "total"].includes(k)));
-  if (b.meta) { b.meta = Object.fromEntries(Object.entries(b.meta).filter(([k]) => !["versionId", "lastUpdated", "profile", "source"].includes(k))); if (!Object.keys(b.meta).length) delete b.meta; }
+  if (b.meta) {
+    b.meta = Object.fromEntries(Object.entries(b.meta).filter(([k]) => !["versionId", "lastUpdated", "profile", "source"].includes(k)));
+    if (Array.isArray(b.meta.tag)) { // E15
+      const sub = (t: Json) => t?.system === "http://terminology.hl7.org/CodeSystem/v3-ObservationValue" && t?.code === "SUBSETTED";
+      const rest = b.meta.tag.filter((t: Json) => !sub(t));
+      if (rest.length !== b.meta.tag.length) b.subsetted = true;
+      if (rest.length) b.meta.tag = rest; else delete b.meta.tag;
+    }
+    if (!Object.keys(b.meta).length) delete b.meta;
+  }
   return { bundle: JSON.stringify(sortKeys(b)), entries };
 }
 

@@ -26,7 +26,10 @@
  * 10. Send this record: with navigator.share / canShare stubbed, the payload of each option, the
  *    fallbacks without file sharing and without share, AbortError and other errors; the shared PNG
  *    scans with zbarimg as shared, after JPEG quality 60 and after a downscale to 1024 px.
- * Fails fast: 30 s per page, 20 min overall.
+ * 11. The fit page: the plan for power-tracker at Version 22-L with the link is plan.ts's own;
+ *    every starting point is read; a blocking variant unblocks when its group is allowed; rules
+ *    and a pasted explicit plan change the plan; frontier points by keyboard; an unreachable target.
+ * Fails fast: 30 s per page, 25 min overall.
  */
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
@@ -38,6 +41,11 @@ import { decodeCard, encodeModel, load } from "../../../codecs/cycle-year/codec-
 import { pack } from "../../../src/card.ts";
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toLinkText } from "../../../src/transport.ts";
 import { EXAMPLE_MODEL } from "../../developers.ts";
+import { stringify, toBundle } from "../../../codecs/cycle-year/to-bundle.ts";
+import { lift, REASONS } from "../../../codecs/cycle-year/lift/lift.ts";
+import { explainRows, plan as fitPlan } from "../../../codecs/cycle-year/lift/plan.ts";
+import { REASON_TEXT } from "../../../fit/src/reasons.ts";
+import { VARIANTS } from "../../../codecs/cycle-year/lift/variants.ts";
 
 const args = process.argv.slice(2);
 const out = args.find((a) => !a.startsWith("--") && !/^\d+x\d+/.test(a));
@@ -45,7 +53,7 @@ const sizes = (args.find((a) => /^\d+x\d+/.test(a)) ?? "390x16,320x24,1280x16").
 const shots = !args.includes("--no-shots");
 if (!out) { console.error("usage: check-site.ts <output dir> [sizes] [--no-shots]"); process.exit(2); }
 await Bun.$`mkdir -p ${out}`;
-const overall = setTimeout(() => { console.error("OVERALL TIMEOUT"); process.exit(3); }, 20 * 60_000);
+const overall = setTimeout(() => { console.error("OVERALL TIMEOUT"); process.exit(3); }, 25 * 60_000);
 
 const dist = join(import.meta.dir, "../../dist");
 if (!existsSync(join(dist, "index.html"))) { console.error("no site/dist: run bun site/build.ts first"); process.exit(2); }
@@ -122,10 +130,10 @@ const cards = new Map(SAMPLES.map((s) => {
   return [s.name, { digits: bytesToDigits(card), text: decodeCard(codec, e.bytes).text }];
 }));
 
-const READY = `(document.body.dataset.ready || document.querySelector('#summary, .error, #samples, [role=alert]') || !document.querySelector('#app') || (document.querySelector('#app') && !/Loading/.test(document.querySelector('#app').textContent) && document.querySelector('#app').textContent.length > 50))`;
+const READY = `(!location.pathname.endsWith('/fit/') || (document.body.dataset.ready && document.body.dataset.settled)) && (document.body.dataset.ready || document.querySelector('#summary, .error, #samples, [role=alert]') || !document.querySelector('#app') || (document.querySelector('#app') && !/Loading/.test(document.querySelector('#app').textContent) && document.querySelector('#app').textContent.length > 50))`;
 const pages = [
   "", "view/", ...SAMPLES.map((x) => `view/#sample=${x.name}`), `view/#shc2:/${cards.get("minimal")!.digits}`, "import/", "import/#sample", "lab/", "explain/", "scan-test/",
-  "developers/", "developers/example/",
+  "developers/", "developers/example/", "fit/", "fit/#variant:entered-in-error%20rows",
   ...htmlFiles.filter((f) => /^(reference|codecs)\//.test(f)).map((f) => f.replace(/index\.html$/, "")),
 ];
 const LAYOUT = `(() => {
@@ -587,6 +595,119 @@ await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: phoneShar
   await p.ev("document.querySelector('#result').scrollIntoView()");
   if (shots) await p.shot(`${out}/share-import-390-16.png`, { viewport: true });
   await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: scriptId });
+}
+
+/* ---------------- 11. the fit page ---------------- */
+{
+  const settled = async (action: string, timeout = 60000) => {
+    const before = await p.ev<string>("document.body.dataset.ready ?? ''");
+    await p.ev(action);
+    await p.waitFor(`document.body.dataset.settled && (document.body.dataset.ready ?? '') !== ${JSON.stringify(before)}`, timeout);
+    await Bun.sleep(50);
+  };
+  const tableRows = () => p.ev<{ id: string; bytes: string }[]>("[...document.querySelectorAll('#plan-table tbody tr:not(.start)')].map((tr) => ({ id: tr.querySelector('code')?.textContent ?? '', bytes: tr.querySelector('td[data-label=\"Card bytes\"]')?.textContent ?? '' }))");
+  await p.viewport(1280, 16);
+  p.logs.length = 0;
+  await p.goto("about:blank");
+  await p.goto(`${base}fit/`, "document.body.dataset.ready && document.body.dataset.settled", 60000);
+  // power-tracker to Version 22-L with the viewer link: the page's plan is plan.ts's own
+  const bundle = JSON.parse(stringify(toBundle(SAMPLES.find((x) => x.name === "power-tracker")!.model)));
+  const lifted = lift(bundle, {});
+  const expected = await fitPlan(lifted.model!, { version: 22, level: "L", form: "viewer" }, {});
+  const rows = await tableRows();
+  const want = explainRows(expected).steps.map((x) => ({ id: x.id, bytes: `${x.before.toLocaleString("en-US")} → ${x.after.toLocaleString("en-US")}` }));
+  const unknown = Object.keys(REASONS).filter((k) => !REASON_TEXT[k]);
+  check("fit: the page has its own plain-language text for every reason code lift.ts can give", !unknown.length, unknown.join(", "));
+  const resultBytes = await p.ev<string>("document.getElementById('result-bytes')?.textContent ?? ''");
+  check("fit: power-tracker reaches Version 22-L with the viewer link, and the plan table is plan.ts's own plan for the same inputs",
+    expected.met && JSON.stringify(rows) === JSON.stringify(want) && resultBytes === expected.card.toLocaleString("en-US") && !p.logs.length,
+    `${rows.length} steps on the page, ${want.length} from plan.ts; card ${resultBytes} vs ${expected.card} ${p.logs.join(" ")}`);
+  // every starting point is read, with the outcome its kind promises
+  const options = await p.ev<string[]>("[...document.querySelectorAll('#start option')].map((o) => o.value).filter((v) => v !== 'pasted')");
+  const bad: string[] = [];
+  for (const v of options) {
+    await settled(`(() => { const s = document.getElementById('start'); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`, 90000).catch(() => bad.push(`${v}: timed out`));
+    const state = await p.ev<{ counts: boolean; blocked: boolean; plan: boolean }>("({ counts: !!document.getElementById('counts'), blocked: !!document.getElementById('blocked'), plan: !!document.getElementById('plan-table') })");
+    const variant = v.startsWith("variant:") ? VARIANTS.find((x) => x.name === v.slice(8)) : null;
+    const ok = variant?.expect === "blocked" ? state.blocked && !state.counts : state.counts && state.plan && !state.blocked;
+    if (!ok) bad.push(`${v}: ${JSON.stringify(state)}`);
+  }
+  check(`fit: each of the ${options.length} starting points is read; the blocking variants show their items and the others reach a plan`, !bad.length && !p.logs.length, `${bad.join("; ")} ${p.logs.join(" ")}`);
+  // a blocked variant unblocks when its group is allowed
+  await settled(`(() => { const s = document.getElementById('start'); s.value = 'variant:entered-in-error rows'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  const groups = await p.ev<string[]>("[...document.querySelectorAll('[data-allow]')].map((c) => c.dataset.allow + (c.checked ? ' on' : ' off'))");
+  await settled("document.querySelector('[data-allow=retracted]').click()");
+  const after = await p.ev<{ counts: string; plan: boolean; blocked: boolean }>("({ counts: document.getElementById('counts')?.innerText ?? '', plan: !!document.getElementById('plan-table'), blocked: !!document.getElementById('blocked') })");
+  check("fit: an entered-in-error variant is refused with its items and a group checkbox, off by default; allowing the group leaves the rows out and goes on",
+    groups.join() === "retracted off" && !after.blocked && after.plan && /4\s+left out/.test(after.counts), `${groups.join()}; ${after.counts.replace(/\s+/g, " ")}`);
+  // rules change the plan: forbidding precision steps removes every grid step; pinning BBT keeps it exact
+  await settled(`(() => { const s = document.getElementById('start'); s.value = 'sample:power-tracker'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`, 90000);
+  await p.ev("document.getElementById('rules-box').open = true");
+  const base0 = (await tableRows()).map((r) => r.id);
+  await settled("document.querySelector('[data-forbid-class=\"2\"]').click()", 90000);
+  const noPrecision = (await tableRows()).map((r) => r.id);
+  await settled("document.querySelector('[data-forbid-class=\"2\"]').click()", 90000);
+  await settled("document.querySelector('[data-pin=\"bbt\"]').click()", 90000);
+  const pinned = (await tableRows()).map((r) => r.id);
+  await settled("document.querySelector('[data-pin=\"bbt\"]').click()", 90000);
+  // moving a series earlier in the drop order
+  await settled("document.querySelector('#order li[data-part=\"bbt\"] [data-move=up]').click()", 90000);
+  const moved = await p.ev<string>("document.querySelector('#order li:nth-child(9)')?.dataset.part ?? ''");
+  const json = await p.ev<string>("document.getElementById('json').value");
+  check("fit: rules change the plan (no precision steps when precision is ruled out; no BBT step when BBT is kept exact; the drop order reaches the JSON)",
+    base0.some((x) => x.startsWith("grid(")) && !noPrecision.some((x) => x.startsWith("grid(")) && noPrecision.join() !== base0.join()
+    && base0.some((x) => x.includes("bbt")) && !pinned.some((x) => x.includes("bbt")) && moved === "bbt" && /"priority"/.test(json),
+    `default: ${base0.join(", ")}; no precision: ${noPrecision.join(", ")}; BBT kept: ${pinned.join(", ")}; 9th in the order: ${moved}`);
+  await settled("document.getElementById('order-reset').click()", 90000);
+  // an explicit plan pasted as JSON is replayed
+  await settled(`(() => { const t = document.getElementById('json'); const j = JSON.parse(t.value); j.steps = [{ kind: "omit", scope: "sleep" }, { kind: "omit", scope: "mood" }]; t.value = JSON.stringify(j); document.getElementById('json-apply').click(); })()`, 90000);
+  const replay = (await tableRows()).map((r) => r.id);
+  check("fit: an explicit plan pasted as JSON is replayed as given", replay.join() === "omit(sleep),omit(mood)", replay.join(", "));
+  await settled("document.getElementById('replan').click()", 90000);
+  // the frontier by keyboard: focus the chosen point, move right, press Enter; the card shown follows
+  const focus = await p.ev<string>("(() => { const g = document.querySelector('#frontier .pt.sel'); g.focus(); return document.activeElement?.getAttribute('data-point') ?? ''; })()");
+  await p.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+  await p.send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+  const moved2 = await p.ev<string>("document.activeElement?.getAttribute('data-point') ?? ''");
+  const before = await p.ev<string>("document.body.dataset.ready");
+  await p.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await p.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await p.waitFor(`document.body.dataset.settled && document.body.dataset.ready !== ${JSON.stringify(before)}`, 30000).catch(() => {});
+  const sel = await p.ev<{ pressed: string; focus: string; bytes: string; label: string }>("({ pressed: document.querySelector('#frontier .pt[aria-pressed=true]')?.getAttribute('data-point') ?? '', focus: document.activeElement?.getAttribute('data-point') ?? '', bytes: document.getElementById('result-bytes')?.textContent ?? '', label: document.querySelector('#frontier .pt[aria-pressed=true]')?.getAttribute('aria-label') ?? '' })");
+  check("fit: frontier points are reached by keyboard; Enter shows that point's card and keeps the focus on it",
+    focus !== "" && moved2 === String(Number(focus) + 1) && sel.pressed === moved2 && sel.focus === moved2 && sel.label.includes(`${sel.bytes} bytes`),
+    `focus ${focus} → ${moved2}, selected ${sel.pressed}, focus after ${sel.focus}, card ${sel.bytes}; ${sel.label}`);
+  // an unreachable target says so, with the smallest reachable card
+  await settled("(() => { document.getElementById('maxclass').value = '2'; document.getElementById('maxclass').dispatchEvent(new Event('change', { bubbles: true })); })()", 90000);
+  await settled("(() => { document.querySelector('input[name=tkind][value=bytes]').checked = true; const b = document.getElementById('tbytes'); b.value = '300'; b.dispatchEvent(new Event('change', { bubbles: true })); })()", 90000);
+  const unreach = await p.ev<string>("document.getElementById('unreachable')?.innerText ?? ''");
+  check("fit: an unreachable target is said plainly, with the smallest reachable card and what it still holds", /cannot be reached/.test(unreach) && /smallest card they allow is [\d,]+ bytes/.test(unreach) && /still holds: /.test(unreach), unreach.slice(0, 200));
+  // vitals-follow-up at Version 16-L with the link: blood pressure stays one reading, coarsened or dropped whole
+  await settled("(() => { document.getElementById('maxclass').value = '5'; document.getElementById('maxclass').dispatchEvent(new Event('change', { bubbles: true })); })()", 90000);
+  await settled(`(() => { const s = document.getElementById('start'); s.value = 'sample:vitals-follow-up'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`, 90000);
+  await settled("(() => { document.querySelector('input[name=tkind][value=qr]').checked = true; const v = document.getElementById('tver'); v.value = '16'; v.dispatchEvent(new Event('change', { bubbles: true })); })()", 90000);
+  const vit = await p.ev<{ bytes: string; bp: string; receiver: boolean; unreachable: boolean }>("({ bytes: document.getElementById('result-bytes')?.textContent ?? '', bp: [...document.querySelectorAll('#compare tr')].find((tr) => /Blood pressure/.test(tr.textContent))?.innerText.split(String.fromCharCode(9)).join(' | ') ?? '', receiver: !!document.getElementById('receiver'), unreachable: !!document.getElementById('unreachable') })");
+  const vModel = lift(JSON.parse(stringify(toBundle(SAMPLES.find((x) => x.name === "vitals-follow-up")!.model))), {}).model!;
+  const vPlan = await fitPlan(vModel, { version: 16, level: "L", form: "viewer" }, {});
+  check("fit: vitals-follow-up reaches Version 16-L with the link as plan.ts does, the receiver statement is shown, and blood pressure is compared as readings",
+    vPlan.met && !vit.unreachable && vit.bytes === vPlan.card.toLocaleString("en-US") && vit.receiver && /readings/.test(vit.bp), `${vit.bytes} vs ${vPlan.card}; ${vit.bp}`);
+  for (const [w, f] of sizes) {
+    await p.viewport(w, f);
+    await Bun.sleep(400);
+    if (shots) await p.shot(`${out}/fit-vitals-16L-${w}-${f}.png`, { full: true });
+  }
+  await settled(`(() => { const s = document.getElementById('start'); s.value = 'sample:power-tracker'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`, 90000);
+  await settled("(() => { document.getElementById('rules-box').open = true; document.getElementById('maxclass').value = '2'; document.getElementById('maxclass').dispatchEvent(new Event('change', { bubbles: true })); })()", 90000);
+  await settled("(() => { document.querySelector('input[name=tkind][value=bytes]').checked = true; const b = document.getElementById('tbytes'); b.value = '300'; b.dispatchEvent(new Event('change', { bubbles: true })); })()", 90000);
+  for (const [w, f] of sizes) {
+    await p.viewport(w, f);
+    await Bun.sleep(400);
+    await p.ev("document.querySelectorAll('#app details').forEach((d) => d.open = true)");
+    await Bun.sleep(200);
+    const layout = await p.ev<string>(LAYOUT);
+    if (shots) await p.shot(`${out}/fit-unreachable-${w}-${f}.png`, { full: true });
+    check(`fit: with every section open and an unreachable target, nothing runs past the edge at ${w}px/${f}px`, !layout, layout);
+  }
 }
 
 clearTimeout(overall);

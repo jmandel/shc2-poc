@@ -367,6 +367,29 @@ pub fn is_vital_sign_loinc(code: &[u8]) -> bool {
     !code.is_empty() && R4_VITAL_SIGN_CODES.iter().any(|c| *c == code)
 }
 
+/// What an R4 vital-signs profile fixes for its own LOINC code (`VITAL_SIGN_PROFILES`):
+/// the profile name, the allowed units of the value, or (bp) the components and their units.
+pub struct VitalProfile {
+    pub code: &'static [u8],
+    pub profile: &'static [u8],
+    pub units: &'static [&'static [u8]],
+    pub components: &'static [(&'static [u8], &'static [&'static [u8]])],
+}
+pub const VITAL_PROFILES: [VitalProfile; 8] = [
+    VitalProfile { code: b"8867-4", profile: b"heartrate", units: &[b"/min"], components: &[] },
+    VitalProfile { code: b"9279-1", profile: b"resprate", units: &[b"/min"], components: &[] },
+    VitalProfile { code: b"2708-6", profile: b"oxygensat", units: &[b"%"], components: &[] },
+    VitalProfile { code: b"8302-2", profile: b"bodyheight", units: &[b"cm", b"[in_i]"], components: &[] },
+    VitalProfile { code: b"9843-4", profile: b"headcircum", units: &[b"cm", b"[in_i]"], components: &[] },
+    VitalProfile { code: b"29463-7", profile: b"bodyweight", units: &[b"kg", b"g", b"[lb_av]"], components: &[] },
+    VitalProfile { code: b"39156-5", profile: b"bmi", units: &[b"kg/m2"], components: &[] },
+    VitalProfile { code: b"85354-9", profile: b"bp", units: &[], components: &[(b"8480-6", &[b"mm[Hg]"]), (b"8462-4", &[b"mm[Hg]"])] },
+];
+/// Units the R4 vitalsigns profile allows for a Quantity component (ucum-vitals-common, required).
+pub const UCUM_VITALS_COMMON: [&[u8]; 12] = [b"%", b"cm", b"[in_i]", b"kg", b"g", b"[lb_av]", b"Cel", b"[degF]", b"mm[Hg]", b"/min", b"kg/m2", b"m2"];
+/// The Bundle tag of a reduced card.
+pub const SUBSETTED_META: &[u8] = b"\"meta\":{\"tag\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/v3-ObservationValue\",\"code\":\"SUBSETTED\",\"display\":\"subsetted\"}]},";
+
 /// Every built-in concept, in a fixed order; interned first by both encoder
 /// and decoder so that their concept ids are identical (ids 0..N).
 pub fn all_builtins() -> impl Iterator<Item = Bc> {

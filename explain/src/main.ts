@@ -9,6 +9,8 @@
 import { addDays, type CycleYear } from "../../codecs/cycle-year/model.ts";
 import { CHECK_BYTES, pack, parse } from "../../src/card.ts";
 import { bytesToDigits, SCHEME, VIEWER } from "../../src/transport.ts";
+import { readingText, type ReadingPart } from "../../viewer/src/transform.ts";
+import { unitLabel } from "../../viewer/src/vocab.ts";
 import { qrToSvg } from "../../src/qr.ts";
 import { decodeInput, encodeModelJson, traceInput } from "../../site/shared/codec.ts";
 import { capacity, qrFor } from "../../site/shared/qrfit.ts";
@@ -78,7 +80,7 @@ const dateOf = (d: number) => addDays(cur.model.start, d);
 /** Trace text with names for known concepts: "SNOMED CT 431416001" becomes "… (Menstrual cramp)". */
 function gloss(what: string): string {
   let out = esc(what);
-  out = out.replace(/SNOMED CT (\d+)/g, (m, id) => (cur.gloss.has(id) ? `${m} <span class="gl">(${esc(cur.gloss.get(id)!)})</span>` : m));
+  out = out.replace(/(?:SNOMED CT|LOINC|RxNorm) ([\dA-Z]+(?:-\d)?)/g, (m, id) => (cur.gloss.has(id) ? `${m} <span class="gl">(${esc(cur.gloss.get(id)!)})</span>` : m));
   return out;
 }
 
@@ -263,7 +265,7 @@ function secMoments(): string {
 function dayFacts(d: number): [string, string][] {
   const m = cur.model;
   const out: [string, string][] = [];
-  const name = (k: string) => cur.gloss.get(k) ?? k;
+  const name = (k: string) => cur.gloss.get(k) ?? cur.gloss.get(k.slice(k.indexOf("|") + 1)) ?? k;
   for (const [k, label] of SERIES_LABELS) {
     const v = (m[k] as unknown[])[d];
     if (v != null) out.push([label, k === "sleep" ? `${v} min` : String(v)]);
@@ -279,7 +281,17 @@ function dayFacts(d: number): [string, string][] {
   for (const c of m.custom) {
     const v = c.values[d];
     if (v == null || (Array.isArray(v) && !v.length)) continue;
-    const val = Array.isArray(v) ? v.map(name).join(", ") : c.shape === "quantity" ? `${(v as number) / 10 ** c.scale} ${c.unit}` : String(v);
+    let val: string;
+    if (c.shape === "components") {
+      // one reading, one entry per component (null: not recorded); blood pressure reads systolic/diastolic
+      const parts: ReadingPart[] = c.components.flatMap((k, j) => {
+        const x = (v as unknown[])[j];
+        if (x == null) return [];
+        const text = k.shape === "quantity" ? `${(x as number) / 10 ** (k.scale ?? 0)} ${unitLabel(k.unit)}`.trim() : Array.isArray(x) ? x.map(name).join(", ") : String(x);
+        return [{ key: k.code, label: name(k.code), text, num: k.shape === "quantity" ? (x as number) / 10 ** (k.scale ?? 0) : undefined, unit: k.unit }];
+      });
+      val = readingText(parts);
+    } else val = Array.isArray(v) ? v.map(name).join(", ") : c.shape === "quantity" ? `${(v as number) / 10 ** c.scale} ${unitLabel(c.unit)}`.trim() : String(v);
     out.push([`Custom: ${name(c.code)}`, val]);
   }
   return out;
@@ -313,7 +325,7 @@ function secNumbers(): string {
     const total = facts.reduce((a, s) => a + s.cost, 0);
     return `<li>${esc(categoryName(cat))}: ${num.format(facts.length)} values, ${fmtBytes(total)} bytes, ${(total / 256 / facts.length).toFixed(1)} bits per value on average.</li>`;
   });
-  const custom = cur.model.custom.filter((c) => c.shape === "quantity").length;
+  const custom = cur.model.custom.filter((c) => c.shape === "quantity" || (c.shape === "components" && c.components.some((k) => k.shape === "quantity"))).length;
   return `<h2>9. Daily numbers</h2>
 <p>Temperature, sleep and other daily measurements are where most of a heavy tracker's bytes go. Each value is coded as its difference from a prediction (yesterday's value, a running level, the level for this part of the cycle, or for this weekday, whichever has been closest lately), on the coarsest grid all the values share. The prediction removes the trend, but not the day-to-day noise: a thermometer that reads to 0.01 °C with noise of several hundredths needs a few bits for every reading, however good the model.</p>
 ${rows.length ? `<ul class="dense">${rows.join("")}</ul>` : `<p>This card has no basal temperature or sleep series${custom ? "; its custom quantity series are coded the same way, in the custom category" : ""}. The power-tracker persona has both.</p>`}`;

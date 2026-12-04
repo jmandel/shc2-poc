@@ -43,6 +43,13 @@ export interface CycleYear {
   /** The app the card was exported from. Not recorded: null or absent. */
   source?: Source | null;
   /**
+   * The sender deliberately coarsened or left out data to fit a size: values may be
+   * less precise than they were logged, and a series that is absent may have been
+   * tracked. It says nothing about which. Not reduced: false, null or absent
+   * (canonical: false). Written as the Bundle tag SUBSETTED.
+   */
+  reduced?: boolean | null;
+  /**
    * First day of the tracking window, a calendar date YYYY-MM-DD from 2000-01-01
    * to 2099-12-31. Required. Day 0 is this date.
    */
@@ -163,7 +170,8 @@ export interface CycleYear {
   answers?: Answer[] | null;
   /**
    * Per-day series without a built-in slot, each with its own Observation code and
-   * one of three value shapes. Not recorded: [] or absent. One series per code.
+   * one of three value shapes, or a reading of several components (blood pressure).
+   * Not recorded: [] or absent. One series per code.
    * @maxItems 32
    */
   custom?: CustomSeries[] | null;
@@ -390,13 +398,14 @@ export interface Answer {
 }
 
 /** A per-day series without a built-in slot. */
-export type CustomSeries = CustomBooleanSeries | CustomCodedSeries | CustomQuantitySeries;
+export type CustomSeries = CustomBooleanSeries | CustomCodedSeries | CustomQuantitySeries | CustomComponentsSeries;
 
 /** Yes / no per day (also events: only `true`). */
 export interface CustomBooleanSeries {
   /**
-   * The Observation code. Not a built-in series code and not an R4 vital-sign
-   * code (the HL7 validator would apply the vital-signs profile).
+   * The Observation code. Not a built-in series code. An R4 vital-sign code makes
+   * the series a vital sign (category vital-signs); a code with its own R4 profile
+   * needs that profile's unit (`VITAL_SIGN_PROFILES`).
    */
   code: ConceptKey;
   /** The value shape. */
@@ -408,8 +417,9 @@ export interface CustomBooleanSeries {
 /** A set of concepts per day: categorical, ordinal or multi-select alike. */
 export interface CustomCodedSeries {
   /**
-   * The Observation code. Not a built-in series code and not an R4 vital-sign
-   * code (the HL7 validator would apply the vital-signs profile).
+   * The Observation code. Not a built-in series code. An R4 vital-sign code makes
+   * the series a vital sign (category vital-signs); a code with its own R4 profile
+   * needs that profile's unit (`VITAL_SIGN_PROFILES`).
    */
   code: ConceptKey;
   /** The value shape. */
@@ -425,8 +435,9 @@ export interface CustomCodedSeries {
 /** A number per day: integer v means v × 10^-scale `unit`. */
 export interface CustomQuantitySeries {
   /**
-   * The Observation code. Not a built-in series code and not an R4 vital-sign
-   * code (the HL7 validator would apply the vital-signs profile).
+   * The Observation code. Not a built-in series code. An R4 vital-sign code makes
+   * the series a vital sign (category vital-signs); a code with its own R4 profile
+   * needs that profile's unit (`VITAL_SIGN_PROFILES`).
    */
   code: ConceptKey;
   /** The value shape. */
@@ -452,6 +463,83 @@ export interface CustomQuantitySeries {
    */
   values?: (number | null)[] | null;
 }
+
+/**
+ * A reading of several components per day, written as one Observation with a
+ * `component` per recorded value and no value of its own (blood pressure:
+ * 85354-9 with 8480-6 and 8462-4 in mm[Hg]). Nothing here is specific to blood
+ * pressure: any code may have components.
+ */
+export interface CustomComponentsSeries {
+  /**
+   * The Observation code. Not a built-in series code. An R4 vital-sign code makes
+   * the series a vital sign (category vital-signs); 85354-9 must be a components
+   * series whose 8480-6 and 8462-4 components are quantities in mm[Hg].
+   */
+  code: ConceptKey;
+  /** The value shape. */
+  shape: "components";
+  /**
+   * The components, each with its own code and value shape. Codes differ. The
+   * canonical order is the concepts' canonical order (the Bundle carries no
+   * order); a component with no value on any day is dropped.
+   * @maxItems 16
+   */
+  components: CustomComponent[];
+  /**
+   * Per day, the reading: one entry per component, in the order of `components`,
+   * each the component's value or null (that component not recorded). Not
+   * recorded: null. A reading whose every entry is null is the same as null.
+   * @maxItems 400
+   */
+  values?: (ComponentValue[] | null)[] | null;
+}
+
+/** One component of a `CustomComponentsSeries`: the value shapes of a custom series, one value per reading. */
+export type CustomComponent = CustomBooleanComponent | CustomCodedComponent | CustomQuantityComponent;
+
+/** A yes / no component (valueBoolean). */
+export interface CustomBooleanComponent {
+  /** The component code. */
+  code: ConceptKey;
+  /** The value shape. */
+  shape: "boolean";
+}
+
+/** A coded component: one concept per reading (valueCodeableConcept). */
+export interface CustomCodedComponent {
+  /** The component code. */
+  code: ConceptKey;
+  /** The value shape. */
+  shape: "coded";
+}
+
+/** A number component: integer v means v × 10^-scale `unit` (valueQuantity). */
+export interface CustomQuantityComponent {
+  /** The component code. */
+  code: ConceptKey;
+  /** The value shape. */
+  shape: "quantity";
+  /**
+   * UCUM unit code (printable ASCII, no spaces). In a vital-sign series, one of the
+   * units the R4 vital-signs profile allows for components (`UCUM_VITALS_COMMON`).
+   * @maxLength 64
+   * @example "mm[Hg]"
+   */
+  unit: string;
+  /**
+   * Decimal places: value = v / 10^scale.
+   * @minimum 0
+   * @maximum 6
+   */
+  scale: number;
+}
+
+/**
+ * One component's value in a reading: a boolean, a concept key or an integer
+ * (v × 10^-scale), by the component's shape; null when not recorded.
+ */
+export type ComponentValue = boolean | ConceptKey | number | null;
 
 /* ======================================================================== */
 /* Enumerations                                                              */

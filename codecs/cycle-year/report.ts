@@ -104,14 +104,15 @@ export function entropyBits(model: CycleYear): Breakdown {
   const m = normalize(model);
   const n = m.days;
   const out: Breakdown = {};
-  out.header = log2(36525) + log2(MAX_DAYS);
+  out.header = log2(36525) + log2(MAX_DAYS) + 1; // window, and the reduced flag
   // identity: a presence bit; names as length-prefixed UTF-8; birth date as day since 1900 plus 2 bits of precision
   const p = m.patient;
   out.identity = 1 + (p ? 2 + (p.family ? 8 + 8 * utf8(p.family) : 0) + (p.given ?? []).reduce((a, g) => a + 8 + 8 * utf8(g), 0) + (p.birthDate ? 2 + 16 : 0) : 0);
   const escapes = mentionedEscapes(m);
   out.declarations = conceptsBits(escapes)
     + Object.values(m.labels).reduce((a, l) => a + 8 + 8 * utf8(l), 0)
-    + m.custom.reduce((a, c) => a + 2 + (c.shape === "quantity" ? 8 + 8 * utf8(c.unit) + 3 : 0), 0);
+    + m.custom.reduce((a, c) => a + 2 + (c.shape === "quantity" ? 8 + 8 * utf8(c.unit) + 3 : 0)
+      + (c.shape === "components" ? 4 + c.components.reduce((b, k) => b + 2 + (k.shape === "quantity" ? 8 + 8 * utf8(k.unit) + 3 : 0), 0) : 0), 0);
   out.bleeding = bestKt(m.bleeding.map((v) => (v == null ? 0 : BLEEDING.indexOf(v) + 1)), BLEEDING.length + 1);
   out.pain = bestKt(m.pain.map((v) => (v == null ? 0 : v + 1)), 12);
   const setBits = (days: string[][]) => {
@@ -145,7 +146,15 @@ export function entropyBits(model: CycleYear): Breakdown {
   void CONDITION_INDEX;
   out.custom = gamma(m.custom.length) + m.custom.reduce((a, c) => a + (c.shape === "boolean"
     ? bestKt(c.values.map((v) => (v == null ? 0 : v ? 1 : 2)), 3)
-    : c.shape === "coded" ? setBits(c.values) : numberSeriesBits(c.values)), 0);
+    : c.shape === "coded" ? setBits(c.values)
+    : c.shape === "quantity" ? numberSeriesBits(c.values)
+    // a reading: whether there is one each day, then each component as its own series over the readings
+    : bestKt(c.values.map((r) => (r ? 1 : 0)), 2) + c.components.reduce((a, k, j) => {
+      const col = c.values.filter((r) => r != null).map((r) => r![j]);
+      return a + (k.shape === "boolean" ? bestKt(col.map((v) => (v == null ? 0 : v ? 1 : 2)), 3)
+        : k.shape === "coded" ? setBits(col.map((v) => (v == null ? [] : [v as string])))
+        : bestKt(col.map((v) => (v == null ? 0 : 1)), 2) + numberSeriesBits(col.filter((v) => v != null) as number[]));
+    }, 0)), 0);
 
   return out;
 }
@@ -168,7 +177,8 @@ export function factCounts(model: CycleYear) {
     pregnancyTest: nn(m.pregnancyTest), sex: nn(m.sex), mood: nn(m.mood), energy: nn(m.energy), sleep: nn(m.sleep),
     medications: m.medications.flat().length, pill: nn(m.pill), intervals: m.intervals.length, procedures: m.procedures.length,
     volume: nn(m.volume), skinTemp: m.skinTemp ? nn(m.skinTemp.values) : 0, conditions: m.conditions.length, coverage: m.coverage.length, answers: m.answers.length,
-    custom: m.custom.reduce((a, c) => a + (c.shape === "coded" ? (c.values as string[][]).flat().length : (c.values as any[]).filter((v) => v != null).length), 0),
+    custom: m.custom.reduce((a, c) => a + (c.shape === "coded" ? (c.values as string[][]).flat().length
+      : c.shape === "components" ? c.values.reduce((b, r) => b + (r ? r.filter((v) => v != null).length : 0), 0) : (c.values as any[]).filter((v) => v != null).length), 0),
   };
 }
 

@@ -13,7 +13,8 @@
     "sample perimenopause",
     "sample combined-pill",
     "sample wellness-diary",
-    "sample smart-cup-hmb"
+    "sample smart-cup-hmb",
+    "sample vitals-follow-up"
    ],
    "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=72514-3",
    "ok": true,
@@ -297,7 +298,8 @@
     "sample perimenopause",
     "sample combined-pill",
     "sample own-vocabulary",
-    "sample wearable"
+    "sample wearable",
+    "sample vitals-follow-up"
    ],
    "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=431416001",
    "ok": true,
@@ -2953,7 +2955,8 @@
     "Condition.clinicalStatus",
     "sample pcos",
     "sample perimenopause",
-    "sample smart-cup-hmb"
+    "sample smart-cup-hmb",
+    "sample vitals-follow-up"
    ],
    "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fterminology.hl7.org%2FCodeSystem%2Fcondition-clinical&code=active",
    "ok": true,
@@ -3006,7 +3009,8 @@
     "sample perimenopause",
     "sample combined-pill",
     "sample wellness-diary",
-    "sample smart-cup-hmb"
+    "sample smart-cup-hmb",
+    "sample vitals-follow-up"
    ],
    "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=%7Bscore%7D",
    "ok": true,
@@ -3330,7 +3334,8 @@
    "system": "http://unitsofmeasure.org",
    "code": "/min",
    "uses": [
-    "sample wellness-diary"
+    "sample wellness-diary",
+    "sample vitals-follow-up"
    ],
    "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=%2Fmin",
    "ok": true,
@@ -3364,6 +3369,146 @@
    "ok": true,
    "display": "riboflavin 400 MG Oral Tablet",
    "version": "RXNORM-2026-11-24",
+   "inactive": false,
+   "answerLists": [],
+   "parents": []
+  },
+  {
+   "system": "http://snomed.info/sct",
+   "code": "59621000",
+   "uses": [
+    "sample vitals-follow-up"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=59621000",
+   "ok": true,
+   "display": "Essential hypertension",
+   "version": "http://snomed.info/sct/900000000000207008/version/20260701",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "38341003 Hypertensive disorder"
+   ]
+  },
+  {
+   "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+   "code": "314076",
+   "uses": [
+    "sample vitals-follow-up"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fwww.nlm.nih.gov%2Fresearch%2Fumls%2Frxnorm&code=314076",
+   "ok": true,
+   "display": "lisinopril 10 MG Oral Tablet",
+   "version": "RXNORM-2026-11-24",
+   "inactive": false,
+   "answerLists": [],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "85354-9",
+   "uses": [
+    "sample vitals-follow-up"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=85354-9",
+   "ok": true,
+   "display": "Blood pressure panel with all children optional",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "LP248771-0 Clinical terms not yet categorized"
+   ]
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "8462-4",
+   "uses": [
+    "sample vitals-follow-up"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=8462-4",
+   "ok": true,
+   "display": "Diastolic blood pressure",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "LP415809-5 Intravascular diastolic | Arterial system | General blood pressure"
+   ]
+  },
+  {
+   "system": "http://unitsofmeasure.org",
+   "code": "mm[Hg]",
+   "uses": [
+    "sample vitals-follow-up"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=mm%5BHg%5D",
+   "ok": true,
+   "display": "mm[Hg]",
+   "version": "2.2",
+   "inactive": false,
+   "answerLists": [],
+   "parents": []
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "8480-6",
+   "uses": [
+    "sample vitals-follow-up"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=8480-6",
+   "ok": true,
+   "display": "Systolic blood pressure",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [
+    "LL7026-9"
+   ],
+   "parents": [
+    "LP415811-1 Intravascular systolic | Arterial system | General blood pressure"
+   ]
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "8867-4",
+   "uses": [
+    "sample vitals-follow-up"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=8867-4",
+   "ok": true,
+   "display": "Heart rate",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "LP415756-8 Heart rate | XXX | General heart rate"
+   ]
+  },
+  {
+   "system": "http://loinc.org",
+   "code": "29463-7",
+   "uses": [
+    "sample vitals-follow-up"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=29463-7",
+   "ok": true,
+   "display": "Body weight",
+   "version": "2.83",
+   "inactive": false,
+   "answerLists": [],
+   "parents": [
+    "LP415675-0 Body weight | Patient | General body weight"
+   ]
+  },
+  {
+   "system": "http://unitsofmeasure.org",
+   "code": "kg",
+   "uses": [
+    "sample vitals-follow-up"
+   ],
+   "url": "https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Funitsofmeasure.org&code=kg",
+   "ok": true,
+   "display": "kg",
+   "version": "2.2",
    "inactive": false,
    "answerLists": [],
    "parents": []

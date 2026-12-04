@@ -92,16 +92,20 @@ pub fn validate<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts, e: &mut Errs, dec
             if is_reserved(cs, c.code, false) {
                 e.add(rank::CUSTOM, -1, |b| b.s(b"custom: the code of a built-in series"));
             }
-            if is_vital(cs, c.code) {
-                e.add(rank::CUSTOM, -1, |b| b.s(b"custom: an R4 vital-sign code"));
+            let unit_ok = |r: crate::concepts::Sref| {
+                let u = cs.st.get(r);
+                !u.is_empty() && u.len() <= 64 && u.iter().all(|&x| (0x21..=0x7e).contains(&x))
+            };
+            if c.shape == SH_QTY && (!unit_ok(c.unit) || c.scale > 6) {
+                e.add(rank::CUSTOM, -1, |b| b.s(b"custom: unit is not a UCUM code, or scale out of range"));
             }
-            if c.shape == SH_QTY {
-                let u = cs.st.get(c.unit);
-                if u.is_empty() || u.len() > 64 || !u.iter().all(|&x| (0x21..=0x7e).contains(&x)) {
-                    e.add(rank::CUSTOM, -1, |b| b.s(b"custom: unit is not a UCUM code"));
-                }
-                if c.scale > 6 {
-                    e.add(rank::CUSTOM, -1, |b| b.s(b"custom: scale out of range"));
+            if c.shape == SH_COMP {
+                for j in 0..c.ncomp {
+                    let k = c.k(j);
+                    let bad = k.shape > SH_QTY || (k.shape == SH_QTY && (!unit_ok(k.unit) || k.scale > 6)) || (0..j).any(|x| c.k(x).code == k.code);
+                    if bad {
+                        e.add(rank::CUSTOM, -1, |b| b.s(b"custom: a component is not valid, or repeats a code"));
+                    }
                 }
             }
             for d in 0..n {
@@ -165,6 +169,7 @@ pub fn validate<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts, e: &mut Errs, dec
         }
     }
     validate_wave2(mem, m, cs, e, decoded)?;
+    validate_vital(m, cs, e);
     // intervals with the same code and value must not overlap
     for j in 0..m.niv {
         for i in 0..j {
@@ -222,6 +227,70 @@ pub fn validate<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts, e: &mut Errs, dec
         }
     }
     Ok(())
+}
+
+fn path_err(e: &mut Errs, i: usize, suffix: &[u8], j: Option<usize>, msg: &[u8], code: &[u8], profile: &[u8]) {
+    use crate::parse::rank;
+    e.add(rank::CUSTOM, -1, |b| {
+        b.s(b"custom[");
+        b.u(i as u64);
+        b.byte(b']');
+        if let Some(j) = j {
+            b.s(b".components[");
+            b.u(j as u64);
+            b.byte(b']');
+        }
+        b.s(suffix);
+        b.s(b": http://loinc.org|");
+        b.s(code);
+        b.s(b" is a vital sign");
+        if !profile.is_empty() {
+            b.s(b" with the R4 ");
+            b.s(profile);
+            b.s(b" profile");
+        }
+        b.s(b": ");
+        b.s(msg);
+    });
+}
+/// The R4 vital-signs profiles' shapes (`VITAL_SIGN_PROFILES`, rule vital-sign-profile).
+fn validate_vital(m: &Model, cs: &Concepts, e: &mut Errs) {
+    for (i, c) in m.custom.iter().take(m.ncustom).enumerate() {
+        if c.code == u32::MAX || cs.sys_of(c.code) != vocab::LOINC {
+            continue;
+        }
+        let code = cs.code_of(c.code);
+        if let Some(p) = vocab::VITAL_PROFILES.iter().find(|p| p.code == code) {
+            if !p.units.is_empty() && !(c.shape == SH_QTY && p.units.contains(&cs.st.get(c.unit))) {
+                path_err(e, i, if c.shape == SH_QTY { b".unit" } else { b".shape" }, None, b"a quantity series in the profile's unit", code, p.profile);
+            }
+            if !p.components.is_empty() {
+                if c.shape != SH_COMP {
+                    path_err(e, i, b".shape", None, b"a components series", code, p.profile);
+                } else {
+                    for j in 0..c.ncomp {
+                        let k = c.k(j);
+                        if cs.sys_of(k.code) != vocab::LOINC {
+                            continue;
+                        }
+                        if let Some((_, us)) = p.components.iter().find(|(kc, _)| *kc == cs.code_of(k.code)) {
+                            if !(k.shape == SH_QTY && us.contains(&cs.st.get(k.unit))) {
+                                path_err(e, i, if k.shape == SH_QTY { b".unit" } else { b".shape" }, Some(j), b"its components with the profile's codes are quantities in the profile's unit", code, p.profile);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if c.shape == SH_COMP && vocab::is_vital_sign_loinc(code) {
+            for j in 0..c.ncomp {
+                let k = c.k(j);
+                if k.shape == SH_QTY && !vocab::UCUM_VITALS_COMMON.contains(&cs.st.get(k.unit)) {
+                    path_err(e, i, b".unit", Some(j), b"a quantity component's unit is one of the R4 profile's (ucum-vitals-common)", code, b"");
+                }
+            }
+        }
+    }
 }
 
 /// A coverage series in canonical form: a concept naming a built-in series becomes its
@@ -574,6 +643,7 @@ pub fn normalize<M: Mem>(mem: &mut M, m: &mut Model, cs: &mut Concepts, rank: &[
             Some(c) => match c.shape {
                 SH_BOOL => (0..n).any(|d| matches!(at(c.v, d), 1 | 2)),
                 SH_QTY => (0..n).any(|d| at(c.v, d) != QNONE),
+                SH_COMP => (0..n).any(|d| c.reading(d)),
                 _ => (0..n).any(|d| !m.day_items(&c.set, d).is_empty()),
             },
             None => false,
@@ -587,6 +657,9 @@ pub fn normalize<M: Mem>(mem: &mut M, m: &mut Model, cs: &mut Concepts, rank: &[
     }
     m.ncustom = k;
     for c in m.custom.iter_mut().take(k) {
+        if c.shape == SH_COMP {
+            normalize_comps(c, n, rank);
+        }
         if c.shape == SH_QTY {
             while c.scale > 0 && (0..n).all(|d| {
                 let v = at(c.v, d);
@@ -644,6 +717,54 @@ fn permute_grow<M: Mem, T: Pod>(mem: &mut M, g: &mut Grow<T>, idx: &[u32]) -> R<
         g.set(i, at(tmp, i));
     }
     Ok(())
+}
+
+/// A components series: each quantity component at its smallest exact scale, components
+/// never recorded dropped, the rest in canonical concept order.
+fn normalize_comps(c: &mut Custom, n: usize, rank: &[u32]) {
+    for j in 0..c.ncomp {
+        for d in n..MAXD {
+            c.set_cval(j, d, QNONE);
+        }
+        let mut k = c.k(j);
+        if k.shape == SH_QTY {
+            while k.scale > 0 && (0..n).all(|d| {
+                let v = c.cval(j, d);
+                v == QNONE || v % 10 == 0
+            }) {
+                for d in 0..n {
+                    let v = c.cval(j, d);
+                    if v != QNONE {
+                        c.set_cval(j, d, v / 10);
+                    }
+                }
+                k.scale -= 1;
+            }
+            put(c.comp, j, k);
+        }
+    }
+    let mut kept = 0usize;
+    for j in 0..c.ncomp {
+        if (0..n).any(|d| c.cval(j, d) != QNONE) {
+            if j != kept {
+                c.swap_comp(j, kept);
+            }
+            kept += 1;
+        }
+    }
+    c.ncomp = kept;
+    // selection sort by code rank (at most 16)
+    for i in 0..kept {
+        let mut best = i;
+        for j in i + 1..kept {
+            if at(rank, c.k(j).code as usize) < at(rank, c.k(best).code as usize) {
+                best = j;
+            }
+        }
+        if best != i {
+            c.swap_comp(i, best);
+        }
+    }
 }
 
 /// Sorts one day's items (at most 64) by canonical key, computed once per item.

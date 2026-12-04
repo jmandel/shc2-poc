@@ -1,6 +1,7 @@
 {
   "patient": null,
   "source": null,
+  "reduced": false,
   "start": "2026-01-05",
   "days": 364,
   "conditions": [],

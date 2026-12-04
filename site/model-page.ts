@@ -163,7 +163,7 @@ ${notes}</section>
 
 <section id="conventions"><h2>Not recorded, explicit negatives, concepts</h2>
 <ul class="dense prose">${conv.map((c) => `<li>${c}</li>`).join("")}</ul>
-<p class="prose">Custom series carry what has no built-in slot: ${["CustomBooleanSeries", "CustomCodedSeries", "CustomQuantitySeries"].filter((k) => schema.$defs?.[k]).map(defLink).join(", ")}.</p></section>
+<p class="prose">Custom series carry what has no built-in slot, one value per day in one of four shapes: ${["CustomBooleanSeries", "CustomCodedSeries", "CustomQuantitySeries", "CustomComponentsSeries"].filter((k) => schema.$defs?.[k]).map(defLink).join(", ")}.${schema.$defs?.CustomComponentsSeries ? ` A series with components is a reading of several values taken together, such as blood pressure: each day is either not recorded or one entry per component (${["CustomBooleanComponent", "CustomCodedComponent", "CustomQuantityComponent"].filter((k) => schema.$defs?.[k]).map(defLink).join(", ")}), where null means that component was not recorded. A custom series may use an R4 vital-sign code; its Observations then carry the vital-signs category. The <a href="../../../reference/#sample-files">vitals-follow-up sample</a> has blood pressure, heart rate and body weight.` : ""}</p></section>
 
 <section id="typescript"><h2>The definition, in TypeScript (normative)</h2>
 <p class="prose">The whole file, ${types.split("\n").length} lines. <a href="../model.d.ts" download>Download model.d.ts</a>.</p>

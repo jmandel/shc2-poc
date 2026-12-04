@@ -1,26 +1,26 @@
 /**
  * plan.ts — fit a cycle-year model into a target size by named, ordered degradation steps.
  *
- *   plan(model, target, hints?)  → { plan, frontier, model, card, bytes, version, met, report }
- *   apply(model, steps, opts?)   → the reduced model (deterministic, replayable from the step list)
- *   explain(result)              → a readable table: step, what was lost, bytes before and after
+ *   plan(model, target, hints?, run?) → { plan, frontier, model, card, version, met, report, ... }
+ *   apply(model, steps)               → the reduced model (deterministic, replayable from the step list)
+ *   explain(result) / explainRows(result) → the plan as text, or as rows of data
  *
- * Every candidate step is measured by really encoding the reduced model with the codec
- * (cycle-year.wasm; a few milliseconds each), never estimated. The default chooser is greedy:
- * among the candidates that save bytes, take the lowest loss class; within it the most bytes
- * saved per loss unit (class 4: the least important part first, steps.ts PRIORITY). It stops
- * when the target is met for the plan, and carries on to the smallest reachable card for the
- * frontier, so a caller or a UI can pick another point.
+ * Every candidate step is measured by really encoding the reduced model with the codec,
+ * never estimated. The default chooser is greedy: among the candidates that save bytes, take
+ * the lowest loss class; within it the most bytes saved per loss unit (class 4: the least
+ * important part first, steps.ts PRIORITY). The plan is the shortest prefix that meets the
+ * target; the search carries on to the smallest reachable card for the frontier, so a caller
+ * or a UI can pick another point.
  *
- * A reduced card says so: unless hints.marker is false, apply() adds one coded interval over
- * the whole window, code <REDUCTION_SYSTEM>|reduced, value <REDUCTION_SYSTEM>|r1:<summary>
- * (loss classes, omitted parts, days cut; or every step with marker "steps"). This is an
- * interim spelling inside the current model, about 45 bytes because the code system is spelled
- * out; LIFT.md "Proposed model change" proposes a real field of a few bytes. The marker's bytes
- * are counted in every measurement.
+ * The codec is a dependency: pass a compiled WebAssembly.Module or an encode function in
+ * `run.codec`. Without one, plan() loads cycle-year.wasm through codec-host.ts (Bun).
+ *
+ * What the receiver learns. apply() sets the model's `reduced` flag (Bundle tag SUBSETTED)
+ * as soon as any step that loses something (class 1 or higher) is applied; class 0 steps
+ * alone do not set it. The flag is all the card says: the step list, the frontier and the
+ * "what is lost" texts are the sender's record of what was done and never travel with the card.
  */
 import { normalize, type CycleYear } from "../model.ts";
-import { MODULE, encodeModel, load } from "../codec-host.ts";
 import { qrDataCapacityBits, qrSegmentsBitLength, type QrEcLevel } from "../../../src/qr.ts";
 import { SCHEME, VIEWER } from "../../../src/transport.ts";
 import { LOSS_CLASSES, applyStep, candidates, stepId, type LossClass, type RankedStep, type Step, type StepHints } from "./steps.ts";
@@ -63,205 +63,330 @@ export function parseTarget(s: string, form: Form = "bare"): Target {
 }
 
 /* ------------------------------------------------------------------ */
-/* The reduction marker (interim)                                      */
+/* The codec                                                           */
 /* ------------------------------------------------------------------ */
 
-/** Interim: a code system for "this card was reduced"; not published. See LIFT.md "Proposed model change". */
-export const REDUCTION_SYSTEM = "https://joshuamandel.com/shc2-poc/CodeSystem/reduction";
-const KIND_SHORT: Record<Step["kind"], string> = { labels: "L", "flow-none": "F0", grid: "G", history: "H", points: "P", parent: "A", bands: "B", flow: "F", negatives: "N", omit: "O", window: "W" };
-/**
- * The steps in a compact code: kind.scope.param, custom series by their index in the original
- * card. A code holds at most 128 characters; a longer list is cut to 123 and ends "+more", so
- * the code never gets shorter as steps are added (a shrinking marker would look like a saving).
- */
-export function reductionCode(original: CycleYear, steps: Step[], detail: MarkerDetail = "summary"): string {
-  const customs = (normalize(original).custom ?? []).map((c) => c.code);
-  const scope = (s: Step) => (s.scope === "window" || s.scope === "history" ? null : s.scope.startsWith("custom:") ? `c${customs.indexOf(s.scope.slice(7))}` : s.scope);
-  let code: string;
-  if (detail === "steps") {
-    const short = (s: Step) => [KIND_SHORT[s.kind], scope(s), s.param].filter((x) => x != null).join(".");
-    code = `r1:${steps.map(short).join(",")}`;
-  } else {
-    // summary: the loss classes taken, the parts omitted, the days cut from the window
-    const classes = [...new Set(steps.map(classOf))].sort().join("");
-    const omitted = steps.filter((s) => s.kind === "omit").map(scope);
-    const cut = steps.filter((s) => s.kind === "window").reduce((a, s) => a + Number(s.param), 0);
-    code = `r1:c${classes}${omitted.length ? `:o.${omitted.join(".")}` : ""}${cut ? `:w${cut}` : ""}`;
-  }
-  return code.length <= 128 ? code : `${code.slice(0, 123)}+more`;
+/** Model JSON → the codec input (the card without its 3 bytes of reference and check); throws when the codec refuses. */
+export type Encoder = (modelJson: string) => Uint8Array;
+/** A compiled cycle-year module (shc_encode is used) or an encode function. */
+export type Codec = WebAssembly.Module | Encoder;
+
+const textEncoder = new TextEncoder();
+/** An encoder over a module, as CODEC-ABI.md: a fresh instance per call, input through shc_alloc, a 12-byte result record. */
+export function moduleEncoder(mod: WebAssembly.Module): Encoder {
+  return (json) => {
+    const ex = new WebAssembly.Instance(mod, {}).exports as any;
+    const input = textEncoder.encode(json);
+    const ptr = ex.shc_alloc(input.length) >>> 0;
+    if (ptr === 0) throw new Error("shc_alloc failed");
+    new Uint8Array(ex.memory.buffer, ptr, input.length).set(input);
+    const rec = ex.shc_encode(ptr, input.length) >>> 0;
+    const dv = new DataView(ex.memory.buffer);
+    const status = dv.getInt32(rec, true), out = dv.getUint32(rec + 4, true), len = dv.getUint32(rec + 8, true);
+    const bytes = new Uint8Array(ex.memory.buffer, out, len).slice();
+    if (status) throw new Error(`encoder refused the model: ${new TextDecoder().decode(bytes)}`);
+    return bytes;
+  };
 }
-/** What the marker spells out: a summary (default), every step, or nothing. */
-export type MarkerDetail = "summary" | "steps";
-const CLASS_OF: Record<Step["kind"], LossClass> = { labels: 1, "flow-none": 1, grid: 2, history: 2, points: 3, parent: 3, bands: 3, flow: 3, negatives: 4, omit: 4, window: 5 };
-const classOf = (s: Step): LossClass => (s.kind === "labels" && s.scope === "redundant" ? 0 : CLASS_OF[s.kind]);
-/** Steps that lose nothing (class 0) do not make a card "reduced". */
-export const lossless = (s: Step) => s.kind === "labels" && s.scope === "redundant";
+let DEFAULT: Encoder | null = null;
+/** The encoder for a codec, or the default (cycle-year.wasm via codec-host.ts, which needs Bun). */
+async function encoderFor(codec?: Codec): Promise<Encoder> {
+  if (typeof codec === "function") return codec;
+  if (codec) return moduleEncoder(codec);
+  if (!DEFAULT) { const host = await import("../codec-host.ts"); DEFAULT = moduleEncoder(await host.load(host.MODULE)); }
+  return DEFAULT;
+}
+
+/** Encoded sizes by (codec, model) across calls: a page that replans on every change encodes most models once. */
+const CACHE = new Map<string, number>();
+const CACHE_MAX = 20000;
+const codecIds = new WeakMap<object, number>();
+let nextCodecId = 1;
+/** FNV-1a over the UTF-16 code units, 2 × 32 bits, plus the length: a cache key, not a security property. */
+function hash(s: string): string {
+  let a = 0x811c9dc5, b = 0x01000193 ^ s.length;
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = Math.imul(b ^ c, 0x5bd1e995) ^ (b >>> 13); }
+  return `${s.length}:${(a >>> 0).toString(36)}:${(b >>> 0).toString(36)}`;
+}
+/** Card bytes for a model (codec input + CARD_OVERHEAD), by encoding it; cached. */
+export function cardBytesWith(enc: Encoder, m: CycleYear, stats?: { encodes: number; hits: number }, normalized = false): number {
+  let id = codecIds.get(enc);
+  if (id == null) { id = nextCodecId++; codecIds.set(enc, id); }
+  const json = JSON.stringify(normalized ? m : normalize(m));
+  const k = `${id}/${hash(json)}`;
+  const hit = CACHE.get(k);
+  if (hit != null) { if (stats) stats.hits++; return hit; }
+  const n = enc(json).length + CARD_OVERHEAD;
+  if (stats) stats.encodes++;
+  if (CACHE.size >= CACHE_MAX) CACHE.delete(CACHE.keys().next().value!);
+  CACHE.set(k, n);
+  return n;
+}
+/** Card bytes for a model with any codec (a module, an encoder, or the default). */
+export async function cardBytes(m: CycleYear, codec?: Codec): Promise<number> {
+  return cardBytesWith(await encoderFor(codec), m);
+}
 
 /* ------------------------------------------------------------------ */
 /* apply                                                               */
 /* ------------------------------------------------------------------ */
 
-/** Apply steps in order; with the marker (default) the result says it was reduced and by which steps. */
-export function apply(model: CycleYear, steps: Step[], opts: { marker?: boolean | MarkerDetail } = {}): CycleYear {
+/** Steps that lose nothing (class 0) and so do not make a card "reduced". */
+export const lossless = (s: Step) => s.kind === "labels" && s.scope === "redundant";
+/** Apply steps in order. Any step of class 1 or higher sets `reduced`; an already reduced model stays reduced. */
+export function apply(model: CycleYear, steps: Step[]): CycleYear {
   let m = normalize(model);
   for (const s of steps) m = applyStep(m, s);
-  return opts.marker === false ? m : finalize(m, model, steps, opts.marker === "steps" ? "steps" : "summary");
+  return markReduced(m, steps);
 }
-/** The reduced model plus the marker naming the steps (nothing when no step was taken). */
-export function finalize(reduced: CycleYear, original: CycleYear, all: Step[], detail: MarkerDetail = "summary"): CycleYear {
-  const steps = all.filter((s) => !lossless(s));
-  if (!steps.length) return reduced;
-  const iv = { code: `${REDUCTION_SYSTEM}|reduced`, value: `${REDUCTION_SYSTEM}|${reductionCode(original, steps, detail)}`, start: 0, end: reduced.days - 1 };
-  return normalize({ ...reduced, intervals: [...(reduced.intervals ?? []), iv] });
-}
+/** `m` is normalized (applyStep's output), so setting the flag keeps it canonical. */
+const markReduced = (m: CycleYear, steps: Step[]): CycleYear => (steps.some((s) => !lossless(s)) && !m.reduced ? { ...m, reduced: true } : m);
 
 /* ------------------------------------------------------------------ */
 /* plan                                                                */
 /* ------------------------------------------------------------------ */
 
-/** saved: bytes before − after. gain: what the chooser ranks by; equal to saved, except that the first step is not charged for the reduction marker (every reduced card pays it once). */
-export interface Measured extends RankedStep { before: number; bytes: number; saved: number; gain: number }
-export interface Point { bytes: number; version: number | null; maxClass: LossClass | -1; loss: number; steps: Measured[] }
+/** A measured candidate. `fresh`: measured on the current state (else the saving carried over from an earlier round, for a step whose part was not touched since). */
+export interface Measured extends RankedStep { before: number; bytes: number; saved: number; fresh: boolean }
+export interface Point {
+  bytes: number;
+  version: number | null;
+  maxClass: LossClass | -1;
+  loss: number;
+  steps: Measured[];
+  /** The reduced model at this point (with run.pointModels; else pointModel(result, i)). */
+  model?: CycleYear;
+}
 export interface ChooseContext { model: CycleYear; bytes: number; target: number; applied: Measured[] }
 export interface PlanHints extends StepHints {
   /** Consider shortening the window (class 5) before omitting series (class 4). */
   preferWindowOverSeries?: boolean;
-  /** The reduction marker: "summary" (default; loss classes, omitted parts, days cut), "steps" (every step), or false (none: a receiver cannot tell). */
-  marker?: boolean | MarkerDetail;
   /** Execute these steps as given (no search); the target is only checked. */
   steps?: Step[];
-  /** Choose the next step from the measured candidates (null stops). Replaces the default heuristic. */
+  /** Choose the next step from the measured candidates (null stops). Replaces the default heuristic; every candidate is then measured fresh. */
   choose?: (candidates: Measured[], ctx: ChooseContext) => Measured | null;
   /** Compute the frontier down to the smallest reachable card (default true); false stops at the target. */
   frontier?: boolean;
+}
+export interface Progress {
+  /** Rounds of the search done (steps chosen). */
+  round: number;
+  /** Card bytes after the last chosen step. */
+  bytes: number;
+  /** The target is met by a point found so far. */
+  met: boolean;
+  /** The newest frontier point, when this round added one. */
+  point?: Point;
+  encodes: number;
+  cacheHits: number;
+}
+export interface PlanRun {
+  /** The codec (a compiled module or an encode function); default: cycle-year.wasm through codec-host.ts. */
+  codec?: Codec;
+  /** Called after every round (and once at the start). */
+  onProgress?: (p: Progress) => void;
+  /** Aborting rejects plan() with signal.reason (an AbortError). */
+  signal?: AbortSignal;
+  /** Returning true stops the search; plan() resolves with what it has (result.stopped). */
+  shouldStop?: () => boolean;
+  /** Put the reduced model on every frontier point. */
+  pointModels?: boolean;
+  /** Leave `rounds` out of the result. */
+  compact?: boolean;
+  /** Measure every candidate on every round instead of carrying savings over for untouched parts (slower; the reference behaviour). */
+  exhaustive?: boolean;
 }
 export interface PlanResult {
   target: number;
   qr: { level: QrEcLevel; form: Form };
   met: boolean;
+  /** The search was stopped by run.shouldStop before it finished. */
+  stopped: boolean;
   plan: Measured[];
   frontier: Point[];
+  /** The input, normalized (the base every point's steps apply to). */
+  original: CycleYear;
   model: CycleYear;
   card: number;
   version: number | null;
   report: string[];
-  /** Every round of the search: the candidates measured and the one chosen (for audits and UIs). */
-  rounds: { chosen: string; candidates: { id: string; lossClass: LossClass; loss: number; bytes: number; gain: number }[] }[];
+  stats: { encodes: number; cacheHits: number; ms: number };
+  /** Every round of the search: the candidates and the one chosen (absent with run.compact). */
+  rounds?: { chosen: string; candidates: { id: string; lossClass: LossClass; loss: number; bytes: number; saved: number; fresh: boolean }[] }[];
 }
 
-let MOD: WebAssembly.Module | null = null;
-async function codec() { return (MOD ??= await load(MODULE)); }
-/** Card bytes for a model, by encoding it. */
-export function cardBytes(mod: WebAssembly.Module, m: CycleYear): number {
-  const e = encodeModel(mod, JSON.stringify(normalize(m)));
-  if (e.status) throw new Error(`encoder refused a reduced model: ${e.text}`);
-  return e.bytes.length + CARD_OVERHEAD;
-}
-
-/** The default chooser. */
+/** The default chooser: lowest loss class that saves bytes; within it most bytes per loss unit (class 4: the priority order). */
 export function greedy(cands: Measured[], ctx: ChooseContext, hints: PlanHints = {}): Measured | null {
   void ctx;
-  const helpful = cands.filter((c) => c.gain > 0);
+  const helpful = cands.filter((c) => c.saved > 0);
   if (!helpful.length) return null;
   const eff = (c: Measured) => (c.lossClass === 5 && hints.preferWindowOverSeries ? 3.5 : c.lossClass);
   const min = Math.min(...helpful.map(eff));
   const pool = helpful.filter((c) => eff(c) === min);
-  const score = (c: Measured) => (min === 4 ? -c.loss : c.gain / Math.max(c.loss, 1e-9));
-  return pool.sort((a, b) => score(b) - score(a) || b.gain - a.gain || (a.id < b.id ? -1 : 1))[0];
+  const score = (c: Measured) => (min === 4 ? -c.loss : c.saved / Math.max(c.loss, 1e-9));
+  return pool.sort((a, b) => score(b) - score(a) || b.saved - a.saved || (a.id < b.id ? -1 : 1))[0];
 }
 
-export async function plan(model: CycleYear, target: Target, hints: PlanHints = {}): Promise<PlanResult> {
-  const mod = await codec();
+/** Steps that change more than their own part: a saving measured before them is not carried over. */
+const global = (s: Step) => s.kind === "window" || s.kind === "history" || (s.kind === "labels" && (s.scope === "other" || s.scope === "redundant"));
+const abortError = (signal: AbortSignal) => signal.reason ?? Object.assign(new Error("plan aborted"), { name: "AbortError" });
+const yieldToEvents = () => new Promise<void>((r) => setTimeout(r, 0));
+
+export async function plan(model: CycleYear, target: Target, hints: PlanHints = {}, run: PlanRun = {}): Promise<PlanResult> {
+  const t0 = performance.now();
+  const enc = await encoderFor(run.codec);
+  const stats = { encodes: 0, hits: 0 };
   const original = normalize(model);
   const limit = targetBytes(target), qr = qrOf(target);
-  const marker = hints.marker !== false;
-  const detail: MarkerDetail = hints.marker === "steps" ? "steps" : "summary";
-  /** Bytes of the card after `next` on the current state (the marker names every step so far). */
-  const measureFrom = (state: CycleYear, steps: Step[], next: Step | null) => {
-    const reduced = next ? applyStep(state, next) : state;
-    const all = next ? [...steps, next] : steps;
-    return { reduced, bytes: cardBytes(mod, marker ? finalize(reduced, original, all, detail) : reduced) };
-  };
-  const point = (bytes: number, steps: Measured[]): Point => ({
+  const interactive = !!(run.onProgress || run.signal || run.shouldStop);
+  const check = () => { if (run.signal?.aborted) throw abortError(run.signal); };
+  /** Card bytes of a state reached by `steps` (the flag set as apply() would set it). */
+  const measure = (state: CycleYear, steps: Step[]) => cardBytesWith(enc, markReduced(state, steps), stats, true);
+  const point = (bytes: number, steps: Measured[], state: CycleYear): Point => ({
     bytes, version: versionFor(bytes, qr.level, qr.form), maxClass: steps.reduce((a, s) => Math.max(a, s.lossClass), -1) as LossClass | -1,
-    loss: steps.reduce((a, s) => a + s.loss, 0), steps: [...steps],
+    loss: steps.reduce((a, s) => a + s.loss, 0), steps: [...steps], ...(run.pointModels ? { model: markReduced(state, steps) } : {}),
   });
-  const start = measureFrom(original, [], null).bytes;
-  const frontier: Point[] = [point(start, [])];
+  check();
+  const start = measure(original, []);
+  const path: Point[] = [point(start, [], original)];
   const applied: Measured[] = [];
-  const rounds: PlanResult["rounds"] = [];
-  let state = original, bytes = start;
+  const rounds: NonNullable<PlanResult["rounds"]> = [];
+  const progress = (p?: Point) => run.onProgress?.({ round: applied.length, bytes, met: path.some((x) => x.bytes <= limit), ...(p ? { point: p } : {}), encodes: stats.encodes, cacheHits: stats.hits });
+  let state = original, bytes = start, stopped = false;
+  progress(path[0]);
 
   if (hints.steps) {
     for (const s of hints.steps) {
+      check();
       const ranked = candidates(state, {}).find((c) => c.id === stepId(s)) ?? { ...s, id: stepId(s), lossClass: 4 as LossClass, loss: 0, lost: "(not offered for this card; applied as given)" };
-      const { reduced, bytes: after } = measureFrom(state, applied, s);
-      const m: Measured = { ...ranked, before: bytes, bytes: after, saved: bytes - after, gain: bytes - after };
-      applied.push(m); state = reduced; bytes = after; frontier.push(point(bytes, applied));
+      const reduced = applyStep(state, s);
+      const after = measure(reduced, [...applied, s]);
+      applied.push({ ...ranked, before: bytes, bytes: after, saved: bytes - after, fresh: true });
+      state = reduced; bytes = after;
+      path.push(point(bytes, applied, state)); progress(path[path.length - 1]);
     }
   } else {
     const wantFrontier = hints.frontier !== false;
+    const exhaustive = run.exhaustive || !!hints.choose;
+    /** Savings measured in earlier rounds, by step id, with the part they belong to. */
+    let carried = new Map<string, number>();
     for (let guard = 0; guard < 400; guard++) {
       if (!wantFrontier && bytes <= limit) break;
+      if (run.shouldStop?.()) { stopped = true; break; }
+      check();
+      if (interactive) { await yieldToEvents(); check(); }
       const reducedOf = new Map<string, CycleYear>();
-      const cands: Measured[] = candidates(state, hints).map((c) => {
-        const { reduced, bytes: after } = measureFrom(state, applied, c);
+      const fresh = (c: RankedStep): Measured => {
+        const reduced = applyStep(state, c);
         reducedOf.set(c.id, reduced);
-        const base = marker && !applied.length ? cardBytes(mod, finalize(state, original, [c], detail)) : bytes;
-        return { ...c, before: bytes, bytes: after, saved: bytes - after, gain: base - after };
+        const after = measure(reduced, [...applied, c]);
+        return { ...c, before: bytes, bytes: after, saved: bytes - after, fresh: true };
+      };
+      const cands: Measured[] = candidates(state, hints).map((c) => {
+        const old = carried.get(c.id);
+        return !exhaustive && old != null ? { ...c, before: bytes, bytes: bytes - old, saved: old, fresh: false } : fresh(c);
       });
-      const ctx = { model: state, bytes, target: limit, applied: [...applied] };
-      const pick = hints.choose ? hints.choose(cands, ctx) : greedy(cands, ctx, hints);
+      const ctx = () => ({ model: state, bytes, target: limit, applied: [...applied] });
+      let pick: Measured | null;
+      if (hints.choose) pick = hints.choose(cands, ctx());
+      else {
+        // lazy greedy: a carried-over saving is re-measured before it is taken, and so is every lower-class
+        // candidate whose carried saving says it does not help; the class rule holds on fresh values
+        for (;;) {
+          pick = greedy(cands, ctx(), hints);
+          const stale = cands.filter((c) => !c.fresh && (c === pick || (pick && c.lossClass < pick.lossClass && c.saved <= 0) || (!pick && c.saved <= 0)));
+          if (!stale.length) break;
+          for (const c of stale) cands[cands.indexOf(c)] = fresh(c);
+          check();
+        }
+      }
       if (!pick) break;
-      rounds.push({ chosen: pick.id, candidates: cands.map(({ id, lossClass, loss, bytes, gain }) => ({ id, lossClass, loss, bytes, gain })) });
+      if (!run.compact) rounds.push({ chosen: pick.id, candidates: cands.map(({ id, lossClass, loss, bytes, saved, fresh }) => ({ id, lossClass, loss, bytes, saved, fresh })) });
       applied.push(pick); state = reducedOf.get(pick.id) ?? applyStep(state, pick); bytes = pick.bytes;
-      frontier.push(point(bytes, applied));
+      // carry savings over to the next round for steps on parts this step did not touch
+      carried = new Map();
+      if (!global(pick)) for (const c of cands) if (c.id !== pick.id && c.scope !== pick.scope && !global(c)) carried.set(c.id, c.saved);
+      path.push(point(bytes, applied, state)); progress(path[path.length - 1]);
     }
   }
   // the frontier keeps the points smaller than every point before them (a step that grew the card is only a means to a later point)
-  const path = frontier.splice(0);
+  const frontier: Point[] = [];
   for (const p of path) if (hints.steps || !frontier.length || p.bytes < frontier[frontier.length - 1].bytes) frontier.push(p);
   // the plan: the shortest prefix that meets the target, else the smallest reachable card
   const firstFit = frontier.findIndex((p) => p.bytes <= limit);
   const chosen = hints.steps ? frontier[frontier.length - 1] : firstFit >= 0 ? frontier[firstFit] : frontier[frontier.length - 1];
   const met = chosen.bytes <= limit;
-  const out = apply(original, chosen.steps, { marker: marker ? detail : false });
+  const out = chosen.model ?? apply(original, chosen.steps);
   const report: string[] = [];
-  report.push(met ? `fits: ${chosen.bytes} of ${limit} card bytes after ${chosen.steps.length} step(s)` : `UNREACHABLE: the smallest card reachable with these hints is ${Math.min(...frontier.map((p) => p.bytes))} bytes (target ${limit})`);
+  report.push(met ? `fits: ${chosen.bytes} of ${limit} card bytes after ${chosen.steps.length} step(s)` : `UNREACHABLE: the smallest card reachable with these hints is ${frontier[frontier.length - 1].bytes} bytes (target ${limit})`);
+  if (stopped) report.push("stopped before the search finished: the frontier is partial");
   const cov = (m: CycleYear) => new Set((m.coverage ?? []).map((c) => JSON.stringify(c)));
   const before = cov(original), after = cov(out);
   const lostCov = [...before].filter((c) => !after.has(c)), newCov = [...after].filter((c) => !before.has(c));
   if (lostCov.length) report.push(`completeness statements removed or narrowed: ${lostCov.map(fmtCov).join("; ")}${newCov.length ? `; now: ${newCov.map(fmtCov).join("; ")}` : ""}`);
-  const lossy = chosen.steps.filter((s) => !lossless(s));
-  if (lossy.length) report.push(marker ? `marked as reduced: ${REDUCTION_SYSTEM}|${reductionCode(original, lossy, detail)}` : "NOT marked as reduced (hints.marker false): a receiver cannot tell");
-  return { target: limit, qr, met, plan: chosen.steps, frontier, model: out, card: chosen.bytes, version: versionFor(chosen.bytes, qr.level, qr.form), report, rounds };
+  if (chosen.steps.some((s) => !lossless(s))) report.push("the card says only that it was reduced (Bundle tag SUBSETTED); the steps are the sender's record and do not travel with it");
+  else if (chosen.steps.length) report.push("no step lost anything: the card is not marked reduced");
+  return {
+    target: limit, qr, met, stopped, plan: chosen.steps, frontier, original, model: out, card: chosen.bytes, version: versionFor(chosen.bytes, qr.level, qr.form), report,
+    stats: { encodes: stats.encodes, cacheHits: stats.hits, ms: performance.now() - t0 },
+    ...(run.compact ? {} : { rounds }),
+  };
 }
 const fmtCov = (s: string) => { const c = JSON.parse(s); return `${c.series} ${c.status} days ${c.start}–${c.end}`; };
+
+/** The reduced model at frontier point i (the stored one, or by applying its steps). */
+export const pointModel = (r: PlanResult, i: number): CycleYear => r.frontier[i].model ?? apply(r.original, r.frontier[i].steps);
 
 /* ------------------------------------------------------------------ */
 /* explain                                                             */
 /* ------------------------------------------------------------------ */
 
+export interface StepRow { n: number; id: string; step: Step; lossClass: LossClass; className: string; lost: string; before: number; after: number; qr: string | null }
+export interface FrontierRow { point: number; bytes: number; qr: string | null; maxClass: LossClass | -1; loss: number; added: string[]; planned: boolean }
+export interface Explanation {
+  target: number;
+  form: Form;
+  level: QrEcLevel;
+  report: string[];
+  /** What the receiver learns: only the flag. */
+  receiver: string;
+  untouched: { bytes: number; qr: string | null };
+  steps: StepRow[];
+  frontier: FrontierRow[];
+}
+
+/** The plan as data: one row per step of the plan and one per frontier point. */
+export function explainRows(r: PlanResult): Explanation {
+  const v = (n: number) => { const x = versionFor(n, r.qr.level, r.qr.form); return x == null ? null : `${x}-${r.qr.level}`; };
+  const planned = r.frontier.findIndex((p) => p.steps.length === r.plan.length && p.bytes === r.card);
+  return {
+    target: r.target, form: r.qr.form, level: r.qr.level, report: r.report,
+    receiver: r.plan.some((s) => !lossless(s)) ? "The receiver learns only that the card was reduced (reduced: true, Bundle tag SUBSETTED); not which steps were taken." : "The card is not marked reduced.",
+    untouched: { bytes: r.frontier[0].bytes, qr: v(r.frontier[0].bytes) },
+    steps: r.plan.map((s, i) => ({ n: i + 1, id: s.id, step: { kind: s.kind, scope: s.scope, ...(s.component ? { component: s.component } : {}), ...(s.param != null ? { param: s.param } : {}) },
+      lossClass: s.lossClass, className: LOSS_CLASSES[s.lossClass].split(":")[0], lost: s.lost, before: s.before, after: s.bytes, qr: v(s.bytes) })),
+    frontier: r.frontier.map((p, i) => ({ point: i, bytes: p.bytes, qr: v(p.bytes), maxClass: p.maxClass, loss: Math.round(p.loss * 10) / 10,
+      added: p.steps.slice(i ? r.frontier[i - 1].steps.length : 0).map((s) => s.id), planned: i === planned })),
+  };
+}
+
 export function explain(r: PlanResult, opts: { frontier?: boolean } = {}): string {
+  const e = explainRows(r);
   const out: string[] = [];
-  const v = (n: number) => { const x = versionFor(n, r.qr.level, r.qr.form); return x == null ? "–" : `${x}-${r.qr.level}`; };
-  out.push(`target: ${r.target} card bytes (${r.qr.form === "viewer" ? "with the viewer link" : "bare shc2:/"}, level ${r.qr.level})`);
-  out.push(...r.report);
-  const start = r.frontier[0].bytes;
+  out.push(`target: ${e.target} card bytes (${e.form === "viewer" ? "with the viewer link" : "bare shc2:/"}, level ${e.level})`);
+  out.push(...e.report);
+  out.push(e.receiver);
   out.push("");
   out.push("| # | step | class | what is lost | bytes before → after | QR |");
   out.push("|---|---|---|---|---|---|");
-  out.push(`| 0 | (untouched) | – | – | ${start} | ${v(start)} |`);
-  r.plan.forEach((s, i) => out.push(`| ${i + 1} | ${s.id} | ${s.lossClass} ${LOSS_CLASSES[s.lossClass].split(":")[0]} | ${s.lost} | ${s.before} → ${s.bytes} | ${v(s.bytes)} |`));
+  out.push(`| 0 | (untouched) | – | – | ${e.untouched.bytes} | ${e.untouched.qr ?? "–"} |`);
+  for (const s of e.steps) out.push(`| ${s.n} | ${s.id} | ${s.lossClass} ${s.className} | ${s.lost} | ${s.before} → ${s.after} | ${s.qr ?? "–"} |`);
   if (opts.frontier !== false) {
     out.push("");
-    out.push("frontier (each point applies every step above it):");
+    out.push("frontier (each point applies every step above it; ◀ the plan):");
     out.push("| point | bytes | QR | highest class | loss units | steps added since the previous point |");
     out.push("|---|---|---|---|---|---|");
-    r.frontier.forEach((p, i) => {
-      const added = p.steps.slice(i ? r.frontier[i - 1].steps.length : 0).map((s) => s.id).join("; ");
-      out.push(`| ${i} | ${p.bytes} | ${v(p.bytes)} | ${p.maxClass < 0 ? "–" : p.maxClass} | ${Math.round(p.loss * 10) / 10} | ${added || "(untouched)"} |`);
-    });
+    for (const p of e.frontier) out.push(`| ${p.point}${p.planned ? " ◀" : ""} | ${p.bytes} | ${p.qr ?? "–"} | ${p.maxClass < 0 ? "–" : p.maxClass} | ${p.loss} | ${p.added.join("; ") || "(untouched)"} |`);
   }
   return out.join("\n");
 }

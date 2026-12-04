@@ -5,15 +5,15 @@
 import { addDays, fmtDate, fmtRange, fmtShort, median, MONTHS } from "./dates.ts";
 import { fmtPartial, PARAMS, risesAcross, type Analysis, type Cycle, type Episode } from "./derive.ts";
 import { CRITERIA, SOURCES } from "./figo.ts";
-import { coverageOn, type DayRec, type ViewModel } from "./transform.ts";
+import { coverageOn, type DayRec, type OtherSeries, type ViewModel } from "./transform.ts";
+import { numericParts, partStats, partsText } from "./vitals.ts";
 import {
-  ENERGY_NAMES, FLOW_NAMES, MOOD_NAMES, MUCUS_NAMES, MUCUS_ORDER, OVTEST_NAMES, SEX_NAMES, TEST_NAMES,
+  ENERGY_NAMES, FLOW_NAMES, MOOD_NAMES, MUCUS_NAMES, MUCUS_ORDER, OVTEST_NAMES, SEX_NAMES, TEST_NAMES, unitLabel,
 } from "./vocab.ts";
 
 export const esc = (s: unknown) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
-const UNIT: Record<string, string> = { Cel: "°C", "[degF]": "°F", "/d": "per day", "/min": "per minute", min: "min", h: "h", mg: "mg", kg: "kg", "{score}": "" };
-const unitText = (u: string | undefined) => (u == null ? "" : UNIT[u] ?? u);
+const unitText = (u: string | undefined) => unitLabel(u);
 const hm = (min: number) => `${Math.floor(min / 60)} h ${String(Math.round(min % 60)).padStart(2, "0")}`;
 
 /** A chart drawn once its container's width is known (and again on resize). */
@@ -86,6 +86,7 @@ export function renderRecord(vm: ViewModel, a: Analysis, sourceLabel: string): {
   parts.push(sexSection(vm, a, charts));
   parts.push(testsSection(vm));
   parts.push(medsSection(vm, a, charts));
+  parts.push(vitalsSection(vm, a, charts));
   parts.push(otherSection(vm, a, charts));
   parts.push(recordedSection(vm, a));
   return { html: parts.filter(Boolean).join("\n"), charts };
@@ -127,6 +128,7 @@ function header(vm: ViewModel, sourceLabel: string): string {
   return `<header class="top">
 <h1>Menstrual cycle record</h1>
 <p class="who">${who}</p>
+${vm.reduced ? `<p class="reduced-note" id="reduced-note"><b>This record was reduced to fit.</b> Values may be coarser than logged, and some tracked series may be absent.</p>` : ""}
 ${subj}<p class="meta">${esc(fmtRange(w.start, w.end))} (${w.days} days${w.declared ? "" : ", from the first and last entry"}) · ${vm.entryCount.toLocaleString("en-US")} entries · patient-reported</p>
 <p class="meta">Source: ${esc(sourceLabel)}${vm.source ? `. Exported from ${esc(vm.source.name)}${vm.source.version ? ` ${esc(vm.source.version)}` : ""}` : ""}</p>
 </header>`;
@@ -733,13 +735,90 @@ function recordedSection(vm: ViewModel, a: Analysis): string {
 ${a.notTracked.length ? `<p>No entries at all for: ${esc(a.notTracked.join(", "))}. These were not tracked; that is not the same as "none".</p>` : ""}</section>`;
 }
 
+/* ---------- vital signs ---------- */
+
+function vitalsSection(vm: ViewModel, a: Analysis, charts: Chart[]): string {
+  const series = vm.otherSeries.filter((s) => s.vital);
+  if (!series.length) return "";
+  const items = series.map((s, k) => {
+    const dates = [...new Set(s.values.map((v) => v.date))].sort();
+    const st = partStats(s);
+    const id = `vital-${k}`;
+    if (st.length) charts.push({ id, draw: (w, fs) => vitalSvg(vm, a, s, w, fs) });
+    const nums = st.length
+      ? ` · median ${esc(partsText(st, (p) => p.median))}; ${st.map((p) => `${esc(st.length > 1 ? p.label.replace(/ blood pressure$/, "").toLowerCase() : "range")}${st.length > 1 ? " range" : ""} ${fmtNum(p.min, p.decimals)} to ${fmtNum(p.max, p.decimals)}`).join(", ")}${st.length ? ` ${esc(st[0].unit)}` : ""} · first four weeks ${esc(partsText(st, (p) => p.first))}, last four weeks ${esc(partsText(st, (p) => p.last))}`
+      : ` · ${esc(s.values.slice(0, 3).map((v) => v.text).join(", "))}`;
+    return `<li><b>${esc(s.label)}</b> · ${plural(dates.length, "day")}, ${esc(fmtRange(dates[0], dates[dates.length - 1]))}${nums}${st.length ? `<div class="chart" data-chart="${id}"></div>` : ""}</li>`;
+  }).join("");
+  return `<section id="vitals"><h2>Vital signs</h2>
+<p class="note">As recorded, numbers only: medians, ranges, and the medians of the first and last four weeks with readings. Blood pressure is written systolic/diastolic. Each reading also appears in the day view.</p>
+<ul class="series vitals">${items}</ul>
+<p class="note">Each mark is one day's reading${series.some((s) => isPair(s)) ? "; a blood pressure reading is a vertical bar from diastolic (bottom end) to systolic (top end)" : ""}. Marks along the bottom are periods.</p></section>`;
+}
+const fmtNum = (v: number, d: number) => v.toFixed(d);
+/** A series drawn as one bar per reading: two quantity components in one unit (blood pressure: diastolic to systolic). */
+const isPair = (s: OtherSeries) => { const p = numericParts(s); return p.length === 2 && p[0].unit === p[1].unit; };
+
+function vitalSvg(vm: ViewModel, a: Analysis, s: OtherSeries, w: number, rootPx: number): string {
+  const fs = Math.round(rootPx * 0.75);
+  const n = vm.days.length;
+  const left = fs * 3.2, pw = w - left, px = pw / n;
+  const parts = numericParts(s);
+  const pair = isPair(s);
+  const pts: { i: number; vals: (number | null)[] }[] = s.values.map((v) => ({ i: vm.index(v.date), vals: parts.map((p) => p.get(v)) })).filter((o) => o.i >= 0 && o.i < n);
+  const all = pts.flatMap((o) => o.vals).filter((x): x is number => x != null);
+  if (!all.length) return "";
+  let lo = Math.min(...all), hi = Math.max(...all);
+  const pad = (hi - lo || Math.abs(hi) || 1) * 0.08; lo -= pad; hi += pad;
+  const h = fs * 8, top = fs * 1.6;
+  const Y = (v: number) => top + (1 - (v - lo) / (hi - lo)) * h;
+  const out: string[] = [];
+  // gridlines and labels at three round values
+  const step = niceStep((hi - lo) / 4);
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+    const y = Y(v);
+    out.push(`<line x1="${left}" x2="${w}" y1="${y}" y2="${y}" stroke="#e3e7eb"/><text x="${left - 4}" y="${y + fs * 0.35}" font-size="${fs}" fill="${MUTED}" text-anchor="end">${Number(v.toFixed(6))}</text>`);
+  }
+  const SHAPES = ["circle", "square", "triangle"];
+  for (const o of pts) {
+    const x = left + (o.i + 0.5) * px;
+    if (pair) {
+      const [a1, b1] = o.vals;
+      if (a1 == null || b1 == null) continue;
+      const yt = Y(Math.max(a1, b1)), yb = Y(Math.min(a1, b1)), cw = Math.max(1.5, Math.min(px * 0.8, fs * 0.5));
+      out.push(`<g data-i="${o.i}" stroke="${LINE}" stroke-width="1.4"><line x1="${x}" x2="${x}" y1="${yt}" y2="${yb}"/><line x1="${x - cw / 2}" x2="${x + cw / 2}" y1="${yt}" y2="${yt}"/><line x1="${x - cw / 2}" x2="${x + cw / 2}" y1="${yb}" y2="${yb}"/></g>`);
+    } else {
+      o.vals.forEach((v, j) => {
+        if (v == null) return;
+        const y = Y(v), r = Math.max(1.6, Math.min(px * 0.6, fs * 0.28));
+        const shape = SHAPES[j % 3];
+        out.push(shape === "circle" ? `<circle cx="${x}" cy="${y}" r="${r}" fill="${LINE}" data-i="${o.i}"/>`
+          : shape === "square" ? `<rect x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}" fill="none" stroke="${LINE}" stroke-width="1.2" data-i="${o.i}"/>`
+          : `<path d="M${x},${y - r * 1.2} L${x + r * 1.1},${y + r} L${x - r * 1.1},${y + r}Z" fill="none" stroke="${LINE}" stroke-width="1.2" data-i="${o.i}"/>`);
+      });
+    }
+  }
+  let y = top + h + fs * 0.4;
+  for (const p of a.periods) out.push(`<rect x="${left + p.s * px}" y="${y}" width="${Math.max(1.5, (p.e - p.s + 1) * px)}" height="${fs * 0.5}" fill="${FLOW_FILL[3]}"/>`);
+  y += fs * 0.6;
+  out.push(`<g transform="translate(${left},0)">${monthTicks(vm, px, fs * 0.9, y, y + fs * 0.3, y + fs * 1.1, pw)}</g>`);
+  y += fs * 1.5;
+  const unit = unitLabel(parts[0].unit);
+  const legend = !pair && parts.length > 1 ? ` (${parts.map((p, j) => `${SHAPES[j % 3]}: ${p.label}`).join(", ")})` : "";
+  return `<svg width="${w}" height="${Math.ceil(y)}" viewBox="0 0 ${w} ${Math.ceil(y)}" role="img" aria-label="${esc(s.label)} by day, in ${esc(unit)}${esc(legend)}"><text x="0" y="${fs * 1}" font-size="${fs}" fill="${MUTED}">${esc(unit)}</text>${out.join("")}</svg>`;
+}
+function niceStep(raw: number): number {
+  const p = 10 ** Math.floor(Math.log10(raw || 1));
+  return [1, 2, 5, 10].map((k) => k * p).find((x) => x >= raw) ?? raw;
+}
+
 function otherSection(vm: ViewModel, a: Analysis, charts: Chart[]): string {
-  if (!vm.otherEntries.length && !vm.issues.length && !vm.otherSeries.length) return "";
+  if (!vm.otherEntries.length && !vm.issues.length && !vm.otherSeries.some((s) => !s.vital)) return "";
   const blocks: string[] = [];
   const quantities: { id: string; name: string; get: (d: DayRec, i: number) => number | null; lo: number; hi: number }[] = [];
   const bleed = a.allWithdrawal ? "bleed" : "period";
   let heatShown = false;
-  for (const s of vm.otherSeries) {
+  for (const s of vm.otherSeries.filter((x) => !x.vital)) {
     const byIdx = new Map<number, typeof s.values>();
     for (const v of s.values) { const i = vm.index(v.date); byIdx.set(i, [...(byIdx.get(i) ?? []), v]); }
     const dates = s.values.map((v) => v.date).sort();

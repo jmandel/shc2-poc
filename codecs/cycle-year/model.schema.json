@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://joshuamandel.com/shc2-poc/codecs/cycle-year/model.schema.json",
   "title": "cycle-year model",
-  "description": "The input of the cycle-year codec: one tracking window of consumer menstrual-cycle tracking, as JSON. Derived from the TypeScript types in model.d.ts (https://joshuamandel.com/shc2-poc/codecs/cycle-year/model.d.ts), which are the normative definition; where this schema and the types or validate() in model.ts differ, the types and validate() win.\nThis schema is necessary, not sufficient. A model that validate() accepts always satisfies it, but these cross-field rules are checked only by validate() / validateJson() and the codec's encoder:\n- series-length: Every per-day array (the built-in series, `bbt.values`, `skinTemp.values` and each custom series' `values`) has at most `days` entries; a shorter array leaves the remaining days not recorded.\n- day-in-window: Every day offset (`coverage`, `intervals` and `answers`) is less than `days`, and every range has `start` ≤ `end`.\n- calendar-date: `start`, and every full date in `patient.birthDate`, condition `onset` and procedure `date`, is a real calendar date (no 2026-02-30; 29 February only in leap years).\n- not-after-window: `patient.birthDate` is not after `start`; condition onsets and procedure dates do not begin after the window's last day (`start` + `days` − 1).\n- partial-date-before-window: A procedure dated by year or month alone must end before `start`; a procedure inside the window has a full date.\n- snomed-check-digit: A SNOMED CT id, bare or as `http://snomed.info/sct|<id>`, passes the Verhoeff check digit and is a concept id (partition 00 or 10), not a description or relationship id.\n- no-unpaired-surrogates: Codes, labels and names contain no unpaired UTF-16 surrogate (possible only through a `\\ud800`-style escape in JSON text).\n- unique-per-day: Within one day's set (`symptoms`, `medications`, a custom coded series), each concept appears once; `http://snomed.info/sct|<id>` and the bare id are the same concept.\n- unique-conditions: Each condition code appears once (same spelling rule).\n- unique-answer: Each question is answered at most once per day.\n- unique-procedure: A procedure appears at most once per date; a built-in kind and its SNOMED CT code are the same procedure.\n- unique-custom-code: Each custom series has a different code.\n- no-overlap-coverage: Coverage statements for the same series do not overlap; a series name and its built-in Observation code name the same series, except that a skin-temperature code names `skinTemp` only when it is the code the card's readings use (the absolute code when `skinTemp` is absolute with a reading, otherwise the deviation code) and the other code is a separate series.\n- no-overlap-intervals: Intervals with the same code and value do not overlap; a built-in kind and its code/value pair are the same.\n- fact-limit: The model has at most 20,000 facts in all (a bound on encoder and decoder work, far above real use).\n- number-spelling: In JSON text every number is a plain integer `-?(0|[1-9][0-9]*)`: never `2.0`, `1e3` or `-0`, which JSON Schema treats as integers but `validateJson` rejects.\nOrder inside arrays of statements and per-day sets is free, and non-canonical spellings (http://snomed.info/sct|<id>, a concept equal to a built-in value) are accepted: the encoder normalizes.\nPatterns are ECMA-262 regular expressions with Unicode (u flag) semantics.",
+  "description": "The input of the cycle-year codec: one tracking window of consumer menstrual-cycle tracking, as JSON. Derived from the TypeScript types in model.d.ts (https://joshuamandel.com/shc2-poc/codecs/cycle-year/model.d.ts), which are the normative definition; where this schema and the types or validate() in model.ts differ, the types and validate() win.\nThis schema is necessary, not sufficient. A model that validate() accepts always satisfies it, but these cross-field rules are checked only by validate() / validateJson() and the codec's encoder:\n- series-length: Every per-day array (the built-in series, `bbt.values`, `skinTemp.values` and each custom series' `values`) has at most `days` entries; a shorter array leaves the remaining days not recorded.\n- day-in-window: Every day offset (`coverage`, `intervals` and `answers`) is less than `days`, and every range has `start` ≤ `end`.\n- calendar-date: `start`, and every full date in `patient.birthDate`, condition `onset` and procedure `date`, is a real calendar date (no 2026-02-30; 29 February only in leap years).\n- not-after-window: `patient.birthDate` is not after `start`; condition onsets and procedure dates do not begin after the window's last day (`start` + `days` − 1).\n- partial-date-before-window: A procedure dated by year or month alone must end before `start`; a procedure inside the window has a full date.\n- snomed-check-digit: A SNOMED CT id, bare or as `http://snomed.info/sct|<id>`, passes the Verhoeff check digit and is a concept id (partition 00 or 10), not a description or relationship id.\n- no-unpaired-surrogates: Codes, labels and names contain no unpaired UTF-16 surrogate (possible only through a `\\ud800`-style escape in JSON text).\n- unique-per-day: Within one day's set (`symptoms`, `medications`, a custom coded series), each concept appears once; `http://snomed.info/sct|<id>` and the bare id are the same concept.\n- unique-conditions: Each condition code appears once (same spelling rule).\n- unique-answer: Each question is answered at most once per day.\n- unique-procedure: A procedure appears at most once per date; a built-in kind and its SNOMED CT code are the same procedure.\n- unique-custom-code: Each custom series has a different code.\n- component-reading: A components series has at least one component, its components have different codes, and each day's reading has exactly one entry per component, of that component's shape (null: not recorded).\n- vital-sign-profile: A custom series whose code has its own R4 vital-signs profile has that profile's shape: 8867-4 and 9279-1 in /min, 2708-6 in %, 8302-2 and 9843-4 in cm or [in_i], 29463-7 in kg, g or [lb_av], 39156-5 in kg/m2 (quantity series), and 85354-9 a components series whose 8480-6 and 8462-4 components are quantities in mm[Hg]; in any R4 vital-sign series a quantity component's unit is one of %, cm, [in_i], kg, g, [lb_av], Cel, [degF], mm[Hg], /min, kg/m2, m2.\n- no-overlap-coverage: Coverage statements for the same series do not overlap; a series name and its built-in Observation code name the same series, except that a skin-temperature code names `skinTemp` only when it is the code the card's readings use (the absolute code when `skinTemp` is absolute with a reading, otherwise the deviation code) and the other code is a separate series.\n- no-overlap-intervals: Intervals with the same code and value do not overlap; a built-in kind and its code/value pair are the same.\n- fact-limit: The model has at most 20,000 facts in all (a bound on encoder and decoder work, far above real use).\n- number-spelling: In JSON text every number is a plain integer `-?(0|[1-9][0-9]*)`: never `2.0`, `1e3` or `-0`, which JSON Schema treats as integers but `validateJson` rejects.\nOrder inside arrays of statements and per-day sets is free, and non-canonical spellings (http://snomed.info/sct|<id>, a concept equal to a built-in value) are accepted: the encoder normalizes.\nPatterns are ECMA-262 regular expressions with Unicode (u flag) semantics.",
   "type": "object",
   "properties": {
     "patient": {
@@ -27,6 +27,14 @@
         {
           "type": "null"
         }
+      ]
+    },
+    "reduced": {
+      "title": "The sender deliberately coarsened or left out data to fit a size: values may be less precise than they were logged, and a series that is absent may have been tracked",
+      "description": "The sender deliberately coarsened or left out data to fit a size: values may be less precise than they were logged, and a series that is absent may have been tracked. It says nothing about which. Not reduced: false, null or absent (canonical: false). Written as the Bundle tag SUBSETTED.",
+      "type": [
+        "boolean",
+        "null"
       ]
     },
     "start": {
@@ -488,8 +496,8 @@
       }
     },
     "custom": {
-      "title": "Per-day series without a built-in slot, each with its own Observation code and one of three value shapes",
-      "description": "Per-day series without a built-in slot, each with its own Observation code and one of three value shapes. Not recorded: [] or absent. One series per code.",
+      "title": "Per-day series without a built-in slot, each with its own Observation code and one of three value shapes, or a reading of several components (blood pressure)",
+      "description": "Per-day series without a built-in slot, each with its own Observation code and one of three value shapes, or a reading of several components (blood pressure). Not recorded: [] or absent. One series per code.",
       "type": [
         "array",
         "null"
@@ -505,6 +513,9 @@
           },
           {
             "$ref": "#/$defs/CustomQuantitySeries"
+          },
+          {
+            "$ref": "#/$defs/CustomComponentsSeries"
           }
         ]
       }
@@ -1454,6 +1465,28 @@
         }
       ]
     },
+    "CustomBooleanComponent": {
+      "title": "A yes / no component (valueBoolean)",
+      "description": "A yes / no component (valueBoolean).",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "The component code",
+          "description": "The component code.",
+          "$ref": "#/$defs/ConceptKey"
+        },
+        "shape": {
+          "title": "The value shape",
+          "description": "The value shape.",
+          "const": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "shape"
+      ],
+      "additionalProperties": false
+    },
     "CustomBooleanSeries": {
       "title": "Yes / no per day (also events: only `true`)",
       "description": "Yes / no per day (also events: only `true`).",
@@ -1461,7 +1494,7 @@
       "properties": {
         "code": {
           "title": "The Observation code",
-          "description": "The Observation code. Not a built-in series code and not an R4 vital-sign code (the HL7 validator would apply the vital-signs profile).",
+          "description": "The Observation code. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); a code with its own R4 profile needs that profile's unit (`VITAL_SIGN_PROFILES`).",
           "allOf": [
             {
               "$ref": "#/$defs/ConceptKey"
@@ -1469,11 +1502,6 @@
             {
               "not": {
                 "$ref": "#/$defs/ReservedSeriesCode"
-              }
-            },
-            {
-              "not": {
-                "$ref": "#/$defs/R4VitalSignCode"
               }
             }
           ]
@@ -1510,6 +1538,28 @@
       ],
       "additionalProperties": false
     },
+    "CustomCodedComponent": {
+      "title": "A coded component: one concept per reading (valueCodeableConcept)",
+      "description": "A coded component: one concept per reading (valueCodeableConcept).",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "The component code",
+          "description": "The component code.",
+          "$ref": "#/$defs/ConceptKey"
+        },
+        "shape": {
+          "title": "The value shape",
+          "description": "The value shape.",
+          "const": "coded"
+        }
+      },
+      "required": [
+        "code",
+        "shape"
+      ],
+      "additionalProperties": false
+    },
     "CustomCodedSeries": {
       "title": "A set of concepts per day: categorical, ordinal or multi-select alike",
       "description": "A set of concepts per day: categorical, ordinal or multi-select alike.",
@@ -1517,7 +1567,7 @@
       "properties": {
         "code": {
           "title": "The Observation code",
-          "description": "The Observation code. Not a built-in series code and not an R4 vital-sign code (the HL7 validator would apply the vital-signs profile).",
+          "description": "The Observation code. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); a code with its own R4 profile needs that profile's unit (`VITAL_SIGN_PROFILES`).",
           "allOf": [
             {
               "$ref": "#/$defs/ConceptKey"
@@ -1525,11 +1575,6 @@
             {
               "not": {
                 "$ref": "#/$defs/ReservedSeriesCode"
-              }
-            },
-            {
-              "not": {
-                "$ref": "#/$defs/R4VitalSignCode"
               }
             }
           ]
@@ -1570,14 +1615,14 @@
       ],
       "additionalProperties": false
     },
-    "CustomQuantitySeries": {
-      "title": "A number per day: integer v means v × 10^-scale `unit`",
-      "description": "A number per day: integer v means v × 10^-scale `unit`.",
+    "CustomComponentsSeries": {
+      "title": "A reading of several components per day, written as one Observation with a `component` per recorded value and no value of its own (blood pressure: 85354-9 with 8480-6 and 8462-4 in mm[Hg])",
+      "description": "A reading of several components per day, written as one Observation with a `component` per recorded value and no value of its own (blood pressure: 85354-9 with 8480-6 and 8462-4 in mm[Hg]). Nothing here is specific to blood pressure: any code may have components.",
       "type": "object",
       "properties": {
         "code": {
           "title": "The Observation code",
-          "description": "The Observation code. Not a built-in series code and not an R4 vital-sign code (the HL7 validator would apply the vital-signs profile).",
+          "description": "The Observation code. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); 85354-9 must be a components series whose 8480-6 and 8462-4 components are quantities in mm[Hg].",
           "allOf": [
             {
               "$ref": "#/$defs/ConceptKey"
@@ -1586,10 +1631,137 @@
               "not": {
                 "$ref": "#/$defs/ReservedSeriesCode"
               }
+            }
+          ]
+        },
+        "shape": {
+          "title": "The value shape",
+          "description": "The value shape.",
+          "const": "components"
+        },
+        "components": {
+          "title": "The components, each with its own code and value shape",
+          "description": "The components, each with its own code and value shape. Codes differ. The canonical order is the concepts' canonical order (the Bundle carries no order); a component with no value on any day is dropped.",
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/CustomBooleanComponent"
+              },
+              {
+                "$ref": "#/$defs/CustomCodedComponent"
+              },
+              {
+                "$ref": "#/$defs/CustomQuantityComponent"
+              }
+            ]
+          }
+        },
+        "values": {
+          "title": "Per day, the reading: one entry per component, in the order of `components`, each the component's value or null (that component not recorded)",
+          "description": "Per day, the reading: one entry per component, in the order of `components`, each the component's value or null (that component not recorded). Not recorded: null. A reading whose every entry is null is the same as null.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 400,
+          "items": {
+            "anyOf": [
+              {
+                "type": "array",
+                "maxItems": 16,
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "$ref": "#/$defs/ConceptKey"
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": -2147483647,
+                      "maximum": 2147483647
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "null",
+                "description": "Not recorded on this day."
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "code",
+        "shape",
+        "components"
+      ],
+      "additionalProperties": false
+    },
+    "CustomQuantityComponent": {
+      "title": "A number component: integer v means v × 10^-scale `unit` (valueQuantity)",
+      "description": "A number component: integer v means v × 10^-scale `unit` (valueQuantity).",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "The component code",
+          "description": "The component code.",
+          "$ref": "#/$defs/ConceptKey"
+        },
+        "shape": {
+          "title": "The value shape",
+          "description": "The value shape.",
+          "const": "quantity"
+        },
+        "unit": {
+          "title": "UCUM unit code (printable ASCII, no spaces)",
+          "description": "UCUM unit code (printable ASCII, no spaces). In a vital-sign series, one of the units the R4 vital-signs profile allows for components (`UCUM_VITALS_COMMON`).",
+          "examples": [
+            "mm[Hg]"
+          ],
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[\\x21-\\x7e]+$"
+        },
+        "scale": {
+          "title": "Decimal places: value = v / 10^scale",
+          "description": "Decimal places: value = v / 10^scale.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6
+        }
+      },
+      "required": [
+        "code",
+        "shape",
+        "unit",
+        "scale"
+      ],
+      "additionalProperties": false
+    },
+    "CustomQuantitySeries": {
+      "title": "A number per day: integer v means v × 10^-scale `unit`",
+      "description": "A number per day: integer v means v × 10^-scale `unit`.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "The Observation code",
+          "description": "The Observation code. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); a code with its own R4 profile needs that profile's unit (`VITAL_SIGN_PROFILES`).",
+          "allOf": [
+            {
+              "$ref": "#/$defs/ConceptKey"
             },
             {
               "not": {
-                "$ref": "#/$defs/R4VitalSignCode"
+                "$ref": "#/$defs/ReservedSeriesCode"
               }
             }
           ]
@@ -2139,7 +2311,7 @@
     },
     "R4VitalSignCode": {
       "title": "R4 vital-sign code",
-      "description": "LOINC codes for which the HL7 validator applies an R4 vital-signs profile (requiring category vital-signs). Custom series and custom intervals may not use them.",
+      "description": "LOINC codes for which the HL7 validator applies an R4 vital-signs profile (requiring category vital-signs). Custom intervals may not use them; a custom series with one is a vital sign, written with category vital-signs.",
       "enum": [
         "http://loinc.org|11291-2",
         "http://loinc.org|11328-2",

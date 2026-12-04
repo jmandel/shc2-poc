@@ -5,6 +5,7 @@
     "birthDate": "1994-02-09"
   },
   "source": null,
+  "reduced": false,
   "start": "2025-12-08",
   "days": 365,
   "conditions": [],

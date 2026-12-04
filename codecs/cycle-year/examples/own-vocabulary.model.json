@@ -5,6 +5,7 @@
     "birthDate": "1988-11"
   },
   "source": null,
+  "reduced": false,
   "start": "2026-02-01",
   "days": 365,
   "conditions": [],

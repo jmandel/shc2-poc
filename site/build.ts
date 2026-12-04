@@ -4,7 +4,7 @@
 // Needs only Bun: no network, no Rust (the codec modules are committed). Layout:
 //   index.html, home.css         the home page (site/home.ts); a scanned "#shc2:/…" link is sent on to view/
 //   view/                        the viewer (viewer/build.ts)
-//   lab/, explain/, import/      the squeeze lab, the explainer and the calendar import (their build.ts)
+//   lab/, explain/, import/, fit/  the squeeze lab, the explainer, the calendar import and the fit page (their build.ts)
 //   scan-test/                   the QR scanning test
 //   developers/, developers/example/   for developers, and its example running (site/developers.ts)
 //   reference/                   the documents, rendered (site/docs.ts), the registry and research notes
@@ -34,7 +34,7 @@ const REPO = "https://github.com/jmandel/shc2-poc";
 
 const write = (path: string, data: string | Uint8Array) => { mkdirSync(dirname(join(out, path)), { recursive: true }); writeFileSync(join(out, path), data); };
 
-for (const pkg of ["viewer", "lab", "explain", "import"]) {
+for (const pkg of ["viewer", "lab", "explain", "import", "fit"]) {
   const built = Bun.spawnSync(["bun", "build.ts"], { cwd: join(root, pkg), stdout: "inherit", stderr: "inherit" });
   if (built.exitCode !== 0) throw new Error(`${pkg} build failed`);
 }
@@ -46,6 +46,7 @@ cpSync(join(root, "viewer/dist"), join(out, "view"), { recursive: true });
 cpSync(join(root, "lab/dist"), join(out, "lab"), { recursive: true });
 cpSync(join(root, "explain/dist"), join(out, "explain"), { recursive: true });
 cpSync(join(root, "import/dist"), join(out, "import"), { recursive: true });
+cpSync(join(root, "fit/dist"), join(out, "fit"), { recursive: true });
 cpSync(join(import.meta.dir, "common.css"), join(out, "common.css"));
 cpSync(join(import.meta.dir, "fonts"), join(out, "fonts"), { recursive: true });
 cpSync(join(root, "LICENSE"), join(out, "LICENSE"));
@@ -202,9 +203,9 @@ ${item(REPO, "Source on GitHub", "Everything on this site, the codec's Rust sour
 }
 
 /* ---- every page has its header and footer ---- */
-for (const f of ["index.html", "view/index.html", "import/index.html", "codecs/cycle-year/input-model/index.html", "lab/index.html", "explain/index.html", "scan-test/index.html", "developers/index.html", "reference/index.html"]) {
+for (const f of ["index.html", "view/index.html", "import/index.html", "fit/index.html", "codecs/cycle-year/input-model/index.html", "lab/index.html", "explain/index.html", "scan-test/index.html", "developers/index.html", "reference/index.html"]) {
   const html = readFileSync(join(out, f), "utf8");
   if (html.includes("<!--site-")) throw new Error(`${f}: an unfilled header or footer marker`);
 }
 if (process.env.SITE_SUMMARY) console.log(JSON.stringify({ home: home.summary, developers: { ...dev.facts, digits: dev.facts.digits.length } }, null, 1));
-console.log(`site/dist: home, view/, lab/, explain/, scan-test/, developers/, ${rendered.length} documents, registry (${published.map((c) => `${c.id} ${c.name}`).join(", ")})`);
+console.log(`site/dist: home, view/, lab/, explain/, fit/, scan-test/, developers/, ${rendered.length} documents, registry (${published.map((c) => `${c.id} ${c.name}`).join(", ")})`);

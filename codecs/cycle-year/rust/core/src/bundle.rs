@@ -20,6 +20,7 @@ const ENTRY_CLOSE: &[u8] = b"}}";
 /// The subject of every resource except the Patient: the Patient entry.
 const SUBJECT: &[u8] = b",\"subject\":{\"reference\":\"resource:0\"}";
 const OBS_HEAD: &[u8] = b"Observation\",\"status\":\"final\",\"code\":";
+const OBS_VITAL_HEAD: &[u8] = b"Observation\",\"status\":\"final\",\"category\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/observation-category\",\"code\":\"vital-signs\",\"display\":\"Vital Signs\"}]}],\"code\":";
 const OBS_BBT_HEAD: &[u8] = b"Observation\",\"status\":\"final\",\"category\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/observation-category\",\"code\":\"vital-signs\",\"display\":\"Vital Signs\"}]}],\"code\":";
 const PROC_HEAD: &[u8] = b"Procedure\",\"status\":\"completed\",\"code\":";
 const MED_TAKEN_HEAD: &[u8] = b"MedicationStatement\",\"status\":\"completed\",\"medicationCodeableConcept\":";
@@ -229,7 +230,11 @@ impl<'a> Rd<'a> {
     }
     /// A dated Observation: head + code + subject + effectiveDateTime (a value follows).
     fn day_obs(&mut self, code: &[u8]) {
-        self.open(OBS_HEAD);
+        self.day_obs_v(code, false);
+    }
+    /// The same, with category vital-signs when `vital`.
+    fn day_obs_v(&mut self, code: &[u8], vital: bool) {
+        self.open(if vital { OBS_VITAL_HEAD } else { OBS_HEAD });
         self.s.s(code);
         self.s.s(SUBJECT);
         self.s.s(EFF_DT);
@@ -283,7 +288,13 @@ fn date_of(start: u32, d: usize) -> [u8; 10] {
 /// Renders the Bundle into `s` (or counts it when `s.out` is empty). Returns the length.
 pub fn render(m: &Model, cs: &Concepts, cache: &Cache, s: &mut Sink) -> usize {
     let n = (m.days as usize).clamp(1, MAXD);
-    s.s(BUNDLE_OPEN);
+    if m.reduced {
+        s.s(b"{\"resourceType\":\"Bundle\",");
+        s.s(vocab::SUBSETTED_META);
+        s.s(b"\"type\":\"collection\",\"entry\":[");
+    } else {
+        s.s(BUNDLE_OPEN);
+    }
     let mut r = Rd { s, k: Counter { d: [b'0'; 8], n: 1, first: true }, date: date_of(m.start, 0), dev: m.src_on };
     // resource:0, the Patient
     let p = &m.patient;
@@ -549,26 +560,74 @@ pub fn render(m: &Model, cs: &Concepts, cache: &Cache, s: &mut Sink) -> usize {
         }
         // rank 21: custom series
         for cu in m.custom.iter().take(m.ncustom) {
+            let vital = cs.sys_of(cu.code) == vocab::LOINC && vocab::is_vital_sign_loinc(cs.code_of(cu.code));
             match cu.shape {
                 SH_BOOL => {
                     let v = at(cu.v, d);
                     if v == 1 || v == 2 {
-                        r.day_obs(cache.cc(cu.code));
+                        r.day_obs_v(cache.cc(cu.code), vital);
                         r.v_bool(v == 2);
                     }
                 }
                 SH_CODED => {
                     for &g in m.day_items(&cu.set, d) {
-                        r.day_obs(cache.cc(cu.code));
+                        r.day_obs_v(cache.cc(cu.code), vital);
                         r.v_cc(cache.cc(g));
                     }
                 }
-                _ => {
+                SH_QTY => {
                     let v = at(cu.v, d);
                     if v != QNONE {
-                        r.day_obs(cache.cc(cu.code));
+                        r.day_obs_v(cache.cc(cu.code), vital);
                         r.v_qty(v, cu.scale, cs.st.get(cu.unit));
                     }
+                }
+                _ => {
+                    if !cu.reading(d) {
+                        continue;
+                    }
+                    r.day_obs_v(cache.cc(cu.code), vital);
+                    r.s.s(b"\"");
+                    if r.dev {
+                        r.s.s(DEVICE_REF);
+                    }
+                    r.s.s(b",\"component\":[");
+                    let mut first = true;
+                    for j in 0..cu.ncomp {
+                        let k = cu.k(j);
+                        let v = cu.cval(j, d);
+                        if v == QNONE {
+                            continue;
+                        }
+                        r.s.s(if first { b"{\"code\":" as &[u8] } else { b",{\"code\":" });
+                        first = false;
+                        r.s.s(cache.cc(k.code));
+                        match k.shape {
+                            SH_BOOL => r.s.s(if v == 1 { b",\"valueBoolean\":true}" as &[u8] } else { b",\"valueBoolean\":false}" }),
+                            SH_CODED => {
+                                r.s.s(b",\"valueCodeableConcept\":");
+                                r.s.s(cache.cc(v as u32));
+                                r.s.s(b"}");
+                            }
+                            _ => {
+                                r.s.s(b",\"valueQuantity\":{\"value\":");
+                                let mut tmp = [0u8; 32];
+                                let mut n = 0usize;
+                                fmt_scaled(v, k.scale, |c| {
+                                    put(&mut tmp, n, c);
+                                    n += 1;
+                                });
+                                r.s.s(tmp.get(..n).unwrap_or(&[]));
+                                r.s.s(Q_UNIT);
+                                r.s.esc(cs.st.get(k.unit));
+                                r.s.s(Q_SYS);
+                                r.s.esc(cs.st.get(k.unit));
+                                r.s.s(b"\"}}");
+                            }
+                        }
+                    }
+                    r.s.s(b"]");
+                    r.s.s(ENTRY_CLOSE);
                 }
             }
         }

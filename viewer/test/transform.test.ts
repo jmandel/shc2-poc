@@ -32,9 +32,9 @@ const window = (start: string, end: string) => ({ resourceType: "Observation", s
 const bundle = (...resources: any[]) => ({ resourceType: "Bundle", type: "collection", entry: resources.map((resource, i) => ({ fullUrl: `resource:${i}`, resource })) });
 
 describe("sample Bundles", () => {
-  test("all thirteen samples are present", () => {
+  test("all fourteen samples are present", () => {
     expect(SAMPLES.map((s) => s.name)).toEqual(["power-tracker", "copper-iud", "pcos", "minimal", "perimenopause", "combined-pill", "near-empty", "own-vocabulary", "wellness-diary",
-      "calendar-only", "smart-cup-hmb", "wearable", "post-ablation"]);
+      "calendar-only", "smart-cup-hmb", "wearable", "post-ablation", "vitals-follow-up"]);
   });
 
   // Drift check between this viewer's code table and the cycle-year mapping: built-in-only samples
@@ -420,5 +420,58 @@ describe("screening answers beside the log", () => {
     expect(vm.answers).toEqual([{ question: "periods-per-year", code: "92656-8", label: "Number of menstrual periods per year", date: "2026-01-01", answer: "5", text: "5 a year", num: 5 }]);
     expect(a.answers[0]).toMatchObject({ differs: true });
     expect(renderRecord(vm, a, "").html).toContain("Neither is taken to be wrong.");
+  });
+});
+
+describe("a reduced card", () => {
+  test("the SUBSETTED Bundle tag shows the reduced notice near the top; untagged records do not", () => {
+    const b = sample("copper-iud");
+    const plainView = view(b);
+    expect(plainView.vm.reduced).toBe(false);
+    expect(renderRecord(plainView.vm, plainView.a, "test").html).not.toContain("reduced-note");
+    const tagged = { ...b, meta: { tag: [{ system: "http://terminology.hl7.org/CodeSystem/v3-ObservationValue", code: "SUBSETTED", display: "subsetted" }] } };
+    const v = view(tagged);
+    expect(v.vm.reduced).toBe(true);
+    const html = renderRecord(v.vm, v.a, "test").html;
+    expect(html).toContain("This record was reduced to fit.");
+    expect(html.indexOf("reduced-note")).toBeLessThan(html.indexOf('id="summary"'));
+  });
+});
+
+describe("vital signs and readings with components", () => {
+  test("vitals-follow-up: blood pressure, heart rate and weight are vital-sign series; nothing else is left over", () => {
+    const { vm, a } = view(sample("vitals-follow-up"));
+    expect(vm.otherSeries.map((s) => [s.label, s.vital]).sort()).toEqual([["Blood pressure", true], ["Body weight", true], ["Heart rate", true]]);
+    expect(vm.otherEntries).toEqual([]);
+    expect(vm.issues).toEqual([]);
+    const bp = vm.otherSeries.find((s) => s.label === "Blood pressure")!;
+    // components arrive diastolic first (canonical order); the reading reads systolic/diastolic
+    const first = bp.values[0];
+    const sys = first.parts!.find((p) => p.label === "Systolic blood pressure")!.num!, dia = first.parts!.find((p) => p.label === "Diastolic blood pressure")!.num!;
+    expect(sys).toBeGreaterThan(dia);
+    expect(first.text).toBe(`${sys}/${dia} mmHg`);
+    const d = vm.days[vm.index(first.date)];
+    expect(d.vitals[bp.key]).toBe(`${sys}/${dia} mmHg`);
+    expect(d.other).toEqual([]);
+    const html = renderRecord(vm, a, "test").html;
+    expect(html).toContain('id="vitals"');
+    expect(html).not.toContain('id="other"');
+    expect(a.statements.some((s) => /^Vital signs: blood pressure on \d+ days \(median \d+\/\d+ mmHg\); heart rate on \d+ days \(median \d+ per minute\); body weight on \d+ days \(median [\d.]+ kg\)/.test(s.text))).toBe(true);
+  });
+  test("any reading with components is read generically, in the order given, when it is not blood pressure", () => {
+    const b = bundle(window("2026-01-01", "2026-01-10"), {
+      resourceType: "Observation", status: "final", code: cc("https://example.org/app", "grip", "Grip strength"), effectiveDateTime: "2026-01-02",
+      component: [
+        { code: cc("https://example.org/app", "left", "Left hand"), valueQuantity: { value: 31, unit: "kg", system: "http://unitsofmeasure.org", code: "kg" } },
+        { code: cc("https://example.org/app", "right", "Right hand"), valueQuantity: { value: 34, unit: "kg", system: "http://unitsofmeasure.org", code: "kg" } },
+      ],
+    });
+    const { vm } = view(b);
+    expect(vm.otherSeries.length).toBe(1);
+    const s = vm.otherSeries[0];
+    expect(s.vital).toBe(false);
+    expect(s.components!.map((c) => c.label)).toEqual(["Left hand", "Right hand"]);
+    expect(s.values[0].text).toBe("Left hand 31 kg; Right hand 34 kg");
+    expect(vm.days[1].other).toEqual(["Grip strength: Left hand 31 kg; Right hand 34 kg"]);
   });
 });

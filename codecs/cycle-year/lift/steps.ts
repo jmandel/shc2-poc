@@ -19,7 +19,7 @@
  *   5 window        the tracking window shortened from the oldest end
  */
 import {
-  BUILTIN_CONCEPTS, COVERAGE_SERIES, MOOD, WELL_KNOWN_SYSTEMS, addDays, coverageSeriesKey, lastDayOf, normalize, parseConcept,
+  BUILTIN_CONCEPTS, COVERAGE_SERIES, MOOD, R4_VITAL_SIGN_CODES, VITAL_SIGN_PROFILES, WELL_KNOWN_SYSTEMS, addDays, coverageSeriesKey, lastDayOf, normalize, parseConcept,
   type ConceptKey, type Coverage, type CycleYear,
 } from "../model.ts";
 import { MOOD_MAP } from "../coarsen.ts";
@@ -30,8 +30,10 @@ export const LOSS_CLASSES: Record<LossClass, string> = {
 };
 export interface Step {
   kind: "labels" | "flow-none" | "grid" | "history" | "points" | "parent" | "flow" | "bands" | "negatives" | "omit" | "window";
-  /** Which part of the card: a series name, "custom:<code>", "history", "window", or "other" for labels. */
+  /** Which part of the card: a series name, "custom:<code>", "history", "window", or "other" / "redundant" for labels. */
   scope: string;
+  /** For a step on one component of a components series (a reading such as blood pressure): the component's code. */
+  component?: string;
   param?: number | string;
 }
 export interface RankedStep extends Step { id: string; lossClass: LossClass; loss: number; lost: string }
@@ -54,6 +56,7 @@ export const PRIORITY: { part: string; why: string }[] = [
   { part: "ovulationTest", why: "ovulation timing; partly recoverable from BBT" },
   { part: "progesteroneTest", why: "confirms ovulation; rare" },
   { part: "bbt", why: "biphasic pattern: ovulation and luteal length" },
+  { part: "vitals", why: "measured clinical signs (blood pressure, heart rate, weight, ...) on R4 vital-sign codes: a receiver may act on them, but the card is a cycle record and a clinic usually measures these itself" },
   { part: "medications", why: "analgesics, tranexamic acid, iron: treatment context" },
   { part: "pill", why: "adherence explains breakthrough bleeding on the pill" },
   { part: "volume", why: "the only calibrated amount for heavy menstrual bleeding" },
@@ -73,22 +76,40 @@ export const PARENTS: { scope: "symptoms" | "sex"; from: ConceptKey[]; to: Conce
 ];
 
 export interface StepHints {
+  /** Parts that stay exact: a part name (PARTS), "custom:<code>", "window" or "labels". */
   pin?: string[];
+  /** Step ids, id prefixes, step kinds, or loss classes the planner may not use. */
   forbid?: (string | number)[];
+  /**
+   * The drop order, first dropped first: part names (PARTS) and "custom:<code>" for one
+   * custom series. Listed entries come first, in the order given; every part not listed
+   * follows in the default order (PRIORITY). A custom series not listed by its code takes
+   * the place of its part ("custom", or "vitals" for an R4 vital-sign code).
+   */
   priority?: string[];
   maxLossClass?: LossClass;
 }
 
-/** The priority order after hints.priority moves the named parts to the front (dropped first). */
+/** The default parts, least clinically important first. */
+export const PARTS: readonly string[] = PRIORITY.map((p) => p.part);
+/** The full drop order under hints.priority (see StepHints.priority). */
 export function priorityOrder(h: StepHints = {}): string[] {
-  const base = PRIORITY.map((p) => p.part);
-  const front = (h.priority ?? []).filter((p) => base.includes(p));
-  return [...front, ...base.filter((p) => !front.includes(p))];
+  const known = (p: string) => PARTS.includes(p) || p.startsWith("custom:");
+  const front = [...new Set((h.priority ?? []).filter(known))];
+  return [...front, ...PARTS.filter((p) => !front.includes(p))];
 }
-const partOf = (scope: string) => (scope.startsWith("custom:") ? "custom" : scope === "history" ? "procedures" : scope === "other" || scope === "redundant" ? "source" : scope);
-export const weight = (scope: string, h: StepHints = {}) => priorityOrder(h).indexOf(partOf(scope)) + 1;
+/** The part a step scope belongs to: "custom:<code>" → "vitals" for an R4 vital-sign code, else "custom"; labels and history map to their part. */
+export const partOf = (scope: string) =>
+  scope.startsWith("custom:") ? (R4_VITAL_SIGN_CODES.has(scope.slice(7)) ? "vitals" : "custom")
+    : scope === "history" ? "procedures" : scope === "other" || scope === "redundant" ? "source" : scope;
+/** A scope's weight: its 1-based place in the drop order (a custom series listed by its code takes its own place). */
+export function weight(scope: string, h: StepHints = {}): number {
+  const order = priorityOrder(h);
+  const own = scope.startsWith("custom:") ? order.indexOf(scope) : -1;
+  return (own >= 0 ? own : order.indexOf(partOf(scope))) + 1;
+}
 
-export const stepId = (s: Step) => `${s.kind}(${s.scope}${s.param != null ? `, ${s.param}` : ""})`;
+export const stepId = (s: Step) => `${s.kind}(${s.scope}${s.component ? ` > ${s.component}` : ""}${s.param != null ? `, ${s.param}` : ""})`;
 
 /* ------------------------------------------------------------------ */
 /* What a model has                                                    */
@@ -108,7 +129,10 @@ export function presentParts(m: CycleYear): string[] {
 }
 
 /** Concepts a custom series uses (its code and values). */
-const customConcepts = (c: any): ConceptKey[] => [c.code, ...(c.shape === "coded" ? c.values.flat() : [])];
+const customConcepts = (c: any): ConceptKey[] => [c.code, ...(c.shape === "coded" ? c.values.flat() : []),
+  ...(c.shape === "components" ? c.components.flatMap((k: any, j: number) => [k.code, ...(k.shape === "coded" ? (c.values as any[]).map((r) => r?.[j]).filter((v: any) => v != null) : [])]) : [])];
+/** One quantity column of a components series, as a quantity series (for the rung ladder). */
+const column = (c: any, j: number) => ({ scale: c.components[j].scale, values: (c.values as any[]).map((r) => (r ? r[j] : null)) });
 const labelsOf = (m: CycleYear, keys: Iterable<ConceptKey>) => [...new Set(keys)].filter((k) => m.labels?.[k] != null);
 
 /** Ladder rungs for a quantity grid, in the series' unit (hundredths for temperatures). */
@@ -148,10 +172,10 @@ export function candidates(m: CycleYear, h: StepHints = {}): RankedStep[] {
   const out: RankedStep[] = [];
   const add = (s: Step, lossClass: LossClass, severity: number, lost: string) => {
     const id = stepId(s);
-    const pinned = (h.pin ?? []).some((p) => p === s.scope || p === partOf(s.scope) || (s.kind === "window" && p === "window") || (s.kind === "labels" && p === "labels"));
+    const pinned = (h.pin ?? []).some((p) => p === s.scope || (p === partOf(s.scope) && !(s.kind === "labels" && (s.scope === "other" || s.scope === "redundant"))) || (s.kind === "window" && p === "window") || (s.kind === "labels" && p === "labels"));
     const forbidden = (h.forbid ?? []).some((f) => (typeof f === "number" ? f === lossClass : id === f || id.startsWith(f) || s.kind === f));
     if (pinned || forbidden || lossClass > (h.maxLossClass ?? 5)) return;
-    const loss = lossClass === 4 ? weight(s.scope, h) - (s.kind === "negatives" ? 0.5 : 0) : lossClass === 5 ? severity : severity * weight(s.scope, h);
+    const loss = lossClass === 4 ? weight(s.scope, h) - (s.kind === "negatives" ? 0.5 : s.component ? 0.25 : 0) : lossClass === 5 ? severity : severity * weight(s.scope, h);
     out.push({ ...s, id, lossClass, loss, lost });
   };
   // 0 none: labels that only repeat their own code
@@ -175,7 +199,10 @@ export function candidates(m: CycleYear, h: StepHints = {}): RankedStep[] {
   }
   for (const c of m.custom ?? []) if (c.shape === "quantity") {
     customRungs(c).forEach((g, i) => add({ kind: "grid", scope: `custom:${c.code}`, param: g }, 2, i + 1, `custom series ${c.code} to steps of ${g} ${c.unit} (was ${10 ** -c.scale})`));
-  }
+  } else if (c.shape === "components") c.components.forEach((k, j) => {
+    if (k.shape === "quantity") customRungs(column(c, j)).forEach((g, i) => add({ kind: "grid", scope: `custom:${c.code}`, component: k.code, param: g }, 2, i + 1,
+      `component ${k.code} of ${c.code} to steps of ${g} ${k.unit} (was ${10 ** -k.scale})`));
+  });
   const history = [...(m.procedures ?? []).filter((p) => p.date < m.start).map((p) => p.date), ...(m.conditions ?? []).map((c) => c.onset ?? ""), m.patient?.birthDate ?? ""].filter(Boolean);
   if (history.some((d) => d.length === 10)) add({ kind: "history", scope: "history", param: "month" }, 2, 1, "day of month of procedures before the window, condition onsets and the birth date");
   if (history.some((d) => d.length >= 7)) add({ kind: "history", scope: "history", param: "year" }, 2, 2, "month and day of procedures before the window, condition onsets and the birth date");
@@ -195,6 +222,9 @@ export function candidates(m: CycleYear, h: StepHints = {}): RankedStep[] {
   if ((m.pain ?? []).some((v) => v === 0)) add({ kind: "negatives", scope: "pain" }, 4, 1, "explicit pain 0 days");
   if ((m.sex ?? []).some((v) => v === "none")) add({ kind: "negatives", scope: "sex" }, 4, 1, "explicit no-intercourse days");
   for (const c of m.custom ?? []) if (c.shape === "boolean" && (c.values as any[]).includes(false) && (c.values as any[]).includes(true)) add({ kind: "negatives", scope: `custom:${c.code}` }, 4, 1, `explicit "no" days of custom series ${c.code}`);
+  // one component of a reading, only where no R4 profile fixes the components: a blood pressure without its diastolic no longer conforms and misleads
+  for (const c of m.custom ?? []) if (c.shape === "components" && c.components.length > 1 && !VITAL_SIGN_PROFILES[c.code]?.components)
+    for (const k of c.components) add({ kind: "omit", scope: `custom:${c.code}`, component: k.code }, 4, 1, `component ${k.code} of every ${c.code} reading`);
   for (const part of presentParts(m)) add({ kind: "omit", scope: part }, 4, 1, `the whole ${part.startsWith("custom:") ? `custom series ${part.slice(7)}` : part === "source" ? "source application" : `${part} series`}`);
   // 5 window: start at the next bleeding onset (whole cycles), else 30 days later
   const cut = windowCut(m);
@@ -242,7 +272,12 @@ export function applyStep(model: CycleYear, s: Step): CycleYear {
       else if (s.scope === "skinTemp") m.skinTemp!.values = m.skinTemp!.values!.map((v) => (v == null ? null : round(v, g)));
       else if (s.scope === "sleep") m.sleep = m.sleep!.map((v) => (v == null ? null : Math.min(1440, round(v, g))));
       else if (s.scope === "volume") m.volume = m.volume!.map((v) => (v == null ? null : Math.min(500, round(v, g))));
-      else {
+      else if (s.component) {
+        const c: any = (m.custom ?? []).find((x) => `custom:${x.code}` === s.scope);
+        const j = c.components.findIndex((k: any) => k.code === s.component);
+        const unitG = Math.round(g * 10 ** c.components[j].scale);
+        c.values = c.values.map((r: any[] | null) => (r == null || r[j] == null ? r : r.map((v, i) => (i === j ? Math.round(round(v as number, unitG)) : v))));
+      } else {
         const c: any = (m.custom ?? []).find((x) => `custom:${x.code}` === s.scope);
         const unitG = g * 10 ** c.scale; // grid in the series' integer units
         if (unitG >= 1) c.values = c.values.map((v: number | null) => (v == null ? null : round(v, Math.round(unitG))));
@@ -287,6 +322,13 @@ export function applyStep(model: CycleYear, s: Step): CycleYear {
       if (p === "source") m.source = null;
       else if (p === "bbt") m.bbt = null;
       else if (p === "skinTemp") m.skinTemp = null;
+      else if (p.startsWith("custom:") && s.component) {
+        const c: any = m.custom!.find((x) => `custom:${x.code}` === p);
+        const j = c.components.findIndex((k: any) => k.code === s.component);
+        c.components = c.components.filter((_: any, i: number) => i !== j);
+        c.values = c.values.map((r: any[] | null) => (r == null ? null : r.filter((_, i) => i !== j)));
+        c.values = c.values.map((r: any[] | null) => (r && r.some((v) => v != null) ? r : null));
+      }
       else if (p.startsWith("custom:")) m.custom = m.custom!.filter((c) => `custom:${c.code}` !== p);
       else if (["answers", "conditions", "procedures", "intervals"].includes(p)) (m as any)[p] = [];
       else (m as any)[p] = null;

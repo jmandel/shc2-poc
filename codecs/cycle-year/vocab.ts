@@ -43,6 +43,7 @@ export const LIMITS = {
   labelMaxChars: 200,
   maxLabels: 512,
   maxCustomSeries: 32,
+  maxComponents: 16,
   maxPerDaySet: 64,
   maxIntervals: 256,
   maxProcedures: 512,
@@ -237,7 +238,9 @@ export const RESERVED_SERIES_CODES = new Set([...Object.values(OBS).map((c) => k
  * "magic" code). This is the R4 ValueSet observation-vitalsignresult plus the
  * related codes the validator maps to each profile, taken from the IG
  * Publisher 3.0.9 jar (org/hl7/fhir/validation/instance/advisor/
- * BasePolicyAdvisorForFullValidation). Custom series and intervals may not use them.
+ * BasePolicyAdvisorForFullValidation). Intervals may not use them; a custom
+ * series with one of them is a vital sign and is written with category
+ * vital-signs (MAPPING.md §1).
  */
 export const R4_VITAL_SIGN_CODES = new Set([
   // vitalspanel, resprate
@@ -252,6 +255,29 @@ export const R4_VITAL_SIGN_CODES = new Set([
   "8302-2", "3137-7", "3138-5", "8306-3", "8308-9", "9843-4", "8287-5", "29463-7", "3141-9", "3142-7", "75292-3", "79348-9", "8350-1", "8351-9",
   "39156-5", "89270-3", "85354-9", "35094-2", "8459-0", "76534-7", "55284-4", "8480-6", "8462-4", "8478-0",
 ].map((c) => k(SYS.loinc, c)));
+
+/**
+ * What the R4 vital-signs profiles (hl7.fhir.r4.core 4.0.1: heartrate, resprate,
+ * oxygensat, bodyheight, headcircum, bodyweight, bmi, bp) fix for their own code:
+ * the value is a Quantity whose UCUM code is one of `units`, or (bp) the reading
+ * has components, and those with these codes are Quantities in one of their
+ * units. A custom series with the code must have that shape. Codes absent here (the
+ * validator's related codes, the panel 85353-1) get the category only. The
+ * bp profile also needs both components in every reading; a reading without
+ * one is carried but does not conform (MAPPING.md §1).
+ */
+export const VITAL_SIGN_PROFILES: Record<ConceptKey, { profile: string; units?: readonly string[]; components?: Record<ConceptKey, readonly string[]> }> = {
+  [k(SYS.loinc, "8867-4")]: { profile: "heartrate", units: ["/min"] },
+  [k(SYS.loinc, "9279-1")]: { profile: "resprate", units: ["/min"] },
+  [k(SYS.loinc, "2708-6")]: { profile: "oxygensat", units: ["%"] },
+  [k(SYS.loinc, "8302-2")]: { profile: "bodyheight", units: ["cm", "[in_i]"] },
+  [k(SYS.loinc, "9843-4")]: { profile: "headcircum", units: ["cm", "[in_i]"] },
+  [k(SYS.loinc, "29463-7")]: { profile: "bodyweight", units: ["kg", "g", "[lb_av]"] },
+  [k(SYS.loinc, "39156-5")]: { profile: "bmi", units: ["kg/m2"] },
+  [k(SYS.loinc, "85354-9")]: { profile: "bp", components: { [k(SYS.loinc, "8480-6")]: ["mm[Hg]"], [k(SYS.loinc, "8462-4")]: ["mm[Hg]"] } },
+};
+/** The R4 vitalsigns profile binds a Quantity component's unit to ucum-vitals-common (required). */
+export const UCUM_VITALS_COMMON: readonly string[] = ["%", "cm", "[in_i]", "kg", "g", "[lb_av]", "Cel", "[degF]", "mm[Hg]", "/min", "kg/m2", "m2"];
 
 /* ---- built-in value vocabularies (index-aligned with the enumerations) -- */
 

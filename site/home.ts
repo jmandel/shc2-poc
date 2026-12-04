@@ -209,6 +209,7 @@ export async function homePage(): Promise<{ html: string; rows: PersonaRow[]; su
 <div><dt>Scan a code with your phone</dt><dd>Point a phone camera at the code above, or at the code on any record page. The phone opens the viewer, which decodes the card on the phone.</dd></div>
 <div><dt><a href="import/">Import a calendar</a></dt><dd>Turn the period days in a calendar export (.ics) into a record, with its card and QR code. The file is read in the browser and never leaves it.</dd></div>
 <div><dt><a href="lab/">Squeeze a year</a></dt><dd>The squeeze lab: shorten the span, drop categories, coarsen sleep, mood or temperature, and watch the real card size, QR version and byte breakdown change.</dd></div>
+<div><dt><a href="fit/">Fit a FHIR Bundle to a QR code</a></dt><dd>Read any FHIR Bundle of cycle tracking into the model, see what is carried, changed or left out, and reduce it step by step to the QR code you choose, with every loss named. Experimental.</dd></div>
 <div><dt><a href="explain/">See where the bits go</a></dt><dd>How a card is packed: one real card taken apart, from the digits to the cost of each day's facts.</dd></div>
 <div><dt><a href="scan-test/">Test what your phone can scan</a></dt><dd>Test codes from Version 15 to 40 that link back to a page which checks every digit arrived.</dd></div>
 <div><dt><a href="developers/">Build it into an app</a></dt><dd>For developers: fill in the input model, call the encoder, draw the code; and how a receiving app reads one. With an example that runs in the browser.</dd></div>

@@ -4,6 +4,7 @@
     "name": "FertilityApp (synthetic)",
     "version": "3.2"
   },
+  "reduced": false,
   "start": "2025-12-01",
   "days": 365,
   "conditions": [],

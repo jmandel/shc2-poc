@@ -25,6 +25,8 @@ The coded model is always `normalize(m)` of `model.ts`, re-implemented in `check
 - coverage statements with a built-in series given by its concept written as the series name (a skin-temperature code only when it is the code the card's readings use: absolute when the card has absolute readings, otherwise deviation; the other code stays a concept), sorted by (series in table order, then custom codes in canonical order, start);
 - answers whose value equals one of the question's answer codes written as the answer name, sorted by (day, question);
 - empty custom series dropped, custom series sorted by code, each quantity series at its smallest exact scale;
+- in a components series: components recorded on no day dropped, the rest sorted by code (canonical concept order), each quantity component at its smallest exact scale; a reading with no recorded component is no reading;
+- `reduced` false when not true;
 - an empty patient is null, and `bbt` and `skinTemp` are null when they have no readings.
 
 Concepts are interned (`concepts.rs`). The built-in concepts are interned first, always in the order given by `vocab::all_builtins()`, so their ids are the same on both sides:
@@ -212,7 +214,7 @@ The integer coders use one shared `IntCm` with a context per use (constants `IC_
 ## 4. The walk (`walk.rs`)
 
 The sections come in this order:
-1. header
+1. header (the window, then the reduced flag)
 2. patient
 3. source
 4. conditions
@@ -233,7 +235,7 @@ The sections come in this order:
 19. custom series
 
 **Presence.** Every optional part starts with a **present** decision: one chain with only a root, shared by all of them, so a card that leaves most parts empty learns to code "absent" cheaply. These are:
-- the patient and source flags;
+- the reduced flag (right after the window: the context's first decision, so it costs 1 bit either way), and the patient and source flags;
 - the count of conditions, coverage statements, intervals, procedures before and inside the window, answers and custom series: `count(n)` codes present = [n > 0], then `uint(n − 1)` in the count's own context;
 - the **used** flag of each per-day built-in series: if 0, the series is entirely unrecorded and nothing else of it is coded. The BBT and skin-temperature flags precede their headers. Custom series have no used flag, because they are never empty.
 
@@ -245,6 +247,7 @@ The sections come in this order:
 
 - `uni(36525, start − 2000-01-01)` (days)
 - `uni(400, days − 1)`
+- the reduced flag: one present decision (1 = the sender coarsened or left out data, `reduced: true`).
 
 ### 4.1b Patient
 
@@ -283,7 +286,7 @@ The decoder rejects a statement outside the window; validation rejects overlappi
 
 ### 4.2 Concept references
 
-A concept slot is coded with a choice symbol, using a chain (root, kind of slot: 10 kinds). It has 4 symbols when the slot has a built-in table (symptoms, medications, conditions) and 3 symbols otherwise:
+A concept slot is coded with a choice symbol, using a chain (root, kind of slot: 12 kinds: symptom, medication, escape value, custom code, custom value, interval, procedure, condition, coverage series, answer, component code, component value). It has 4 symbols when the slot has a built-in table (symptoms, medications, conditions) and 3 symbols otherwise:
 - **table** (choice 0): `uni(table size, position)`.
 - **seen**: `uni(number of concepts seen so far on this card, position in first-appearance order)`.
 - **built-in**: `uni(NB, id)`.
@@ -468,9 +471,21 @@ A day holds at most 64 items. The decoder stores items in coding order and sorts
 
 `count(n, IC_CUSTOM_COUNT, 6)` (≤ 32). Then, for each series in canonical order:
 1. the code (concept reference, slot kind: custom code);
-2. the shape: 3 symbols;
+2. the shape: 4 symbols (boolean, coded, quantity, components), chain root only;
 3. for quantity: the unit as text (code family, front-coded against the previous unit, ≤ 64 bytes), then `uni(7, scale)`;
-4. the values: section 4.7 (boolean), 4.9 (coded) or 4.8 (quantity), without a used flag.
+4. for components: `uni(16, count − 1)`, then for each component in canonical order its code (concept reference, slot kind: component code), its shape (3 symbols: boolean, coded, quantity; chain root only, shared by the card's components series) and, for a quantity, its unit and scale as in 3;
+5. the values: section 4.7 (boolean), 4.9 (coded), 4.8 (quantity) or below (components), without a used flag.
+
+**Readings with components.** For every day:
+- a recorded flag, mixture `REC` (section 4.7);
+- if recorded, for each component k in order:
+  - a present flag, chain (root, k·3 + state), the state being 0 before the component's first value, 1 if it was present in the previous reading, 2 if not. The last component's flag is not coded when no earlier component was present (a reading has at least one value);
+  - if present, the value:
+    - quantity: the component's own numeric stream (section 4.8: grid, first value, predictor and residual chain), with the BBT class and weekday as its keys;
+    - boolean: a flag, chain (root, k·3 + previous value of this component: 0 none, 1 false, 2 true);
+    - coded: if the component had a value before, a flag "same as its previous value" (chain: root, k); otherwise, or if not the same, a flag "new" (chain: root, k) when the component has values seen before, then `uni(seen, index)` into its own first-appearance list, or for a new value a concept reference (slot kind: component value).
+
+The chains are per series. A component's value is not predicted from its siblings': measured on synthetic blood pressure with correlated systolic and diastolic values (about 150 readings a year), a sibling-residual context made the series 0.05 bits a reading longer, because the extra contexts do not learn in a year.
 
 ## 5. Limits, modes and bounds
 
@@ -504,7 +519,7 @@ The `cy_sizes` export reports both sizes. Measured with `sizes.ts`: on the rando
 ### 5.3 Termination and the true worst cases
 
 **Every decode terminates**, by the model's own limits:
-- Every loop runs over something the model bounds: days (≤ 400), series (15 built-in + ≤ 32 custom), items per set per day (≤ 64), facts in total (≤ 20,000, which also bounds conditions, coverage statements and answers), answers (≤ 7 per day), intervals (≤ 256), procedures (≤ 512), distinct concepts (≤ 21,504) and code systems (≤ the concepts), string lengths (code 512, URI 255, label 800, name 256, source name 256 and version 128 bytes), and integer widths (≤ 64 bits).
+- Every loop runs over something the model bounds: days (≤ 400), series (15 built-in + ≤ 32 custom), components per reading (≤ 16), items per set per day (≤ 64), facts in total (≤ 20,000, which also bounds conditions, coverage statements and answers), answers (≤ 7 per day), intervals (≤ 256), procedures (≤ 512), distinct concepts (≤ 21,504) and code systems (≤ the concepts), string lengths (code 512, URI 255, label 800, name 256, source name 256 and version 128 bytes), and integer widths (≤ 64 bits).
 - A decoded count beyond its limit is refused as soon as it is read. There is no recursion; JSON skipping uses an explicit stack ≤ 128 deep. All indexing is checked.
 - The module contains no panic path: the panic handler calls an undefined symbol, so a build in which any panic survives optimisation fails to link.
 
@@ -514,15 +529,19 @@ The `cy_sizes` export reports both sizes. Measured with `sizes.ts`: on the rando
 
 | card | card B | work | instructions | Bun | Node | memory | Bundle |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 2,006 concepts, each in its own 255-character system | 4,096 | 4.54 M | 5.2 G | 0.47 s | 0.51 s | 25 MiB | 1.2 MB |
-| 1,085 completeness statements for custom codes of 128 code points | 4,096 | 4.88 M | 4.7 G | 0.38 s | 0.39 s | 24 MiB | 1.2 MB |
-| 1,083 new concepts, 128-code-point codes spelled byte by byte | 4,095 | 4.86 M | 4.6 G | 0.37 s | 0.28 s | 23 MiB | 0.9 MB |
-| 804 conditions with 128-code-point codes | 4,093 | 3.63 M | 3.5 G | 0.30 s | 0.28 s | 14 MiB | 0.7 MB |
-| 20,000 facts (the model's limit), every coding long and labelled | 777 | 0.46 M | 0.45 G | 0.10 s | 0.10 s | 71 MiB | 66.6 MB |
-| 34 set series scanning a 24-item vocabulary on all 400 days | 847 | 0.34 M | 0.48 G | 0.04 s | 0.06 s | 10 MiB | 3.7 MB |
-| the heaviest sample (wellness-diary) | 1,859 | 24 k | 30 M | 7 ms | 6 ms | 7 MiB | 0.76 MB |
+| 2,006 concepts, each in its own 255-character system | 4,096 | 4.54 M | 5.2 G | 0.24 s | 0.26 s | 25 MiB | 1.2 MB |
+| 1,085 completeness statements for custom codes of 128 code points | 4,096 | 4.88 M | 4.7 G | 0.22 s | 0.23 s | 24 MiB | 1.2 MB |
+| 1,083 new concepts, 128-code-point codes spelled byte by byte | 4,095 | 4.86 M | 4.6 G | 0.22 s | 0.23 s | 23 MiB | 0.9 MB |
+| 1,024 component values, each a new concept with a 128-code-point code (readings of 16 coded components) | 4,095 | 4.60 M | 4.4 G | 0.28 s | 0.21 s | 23 MiB | 0.7 MB |
+| 804 conditions with 128-code-point codes | 4,093 | 3.63 M | 3.5 G | 0.17 s | 0.17 s | 14 MiB | 0.7 MB |
+| 20,000 facts (the model's limit), every coding long and labelled | 778 | 0.46 M | 0.45 G | 0.07 s | 0.09 s | 71 MiB | 66.6 MB |
+| 20,000 facts as readings of 16 components, every coding long and labelled | 2,927 | 0.21 M | 0.20 G | 0.10 s | 0.04 s | 69 MiB | 65.6 MB |
+| 34 set series scanning a 24-item vocabulary on all 400 days | 848 | 0.34 M | 0.48 G | 0.04 s | 0.03 s | 10 MiB | 3.7 MB |
+| the heaviest sample (wellness-diary) | 1,859 | 24 k | 30 M | 5 ms | 7 ms | 7 MiB | 0.76 MB |
 
-**The worst rejected input** is a worst card with one byte appended. It decodes fully, then fails the canonical check: 4.6 G instructions and 0.4 s.
+Components do not move the bounds: each recorded component value counts as one fact toward the 20,000, so the largest Bundle stays about the same.
+
+**The worst rejected input** is a worst card with one byte appended. It decodes fully, then fails the canonical check: 4.6 G instructions and 0.2 s.
 
 **The largest Bundle** the model allows is 20,000 facts, each with two codings of a 255-character system, a 128-code-point code and a 200-code-point label. That is about 67 MB.
 
@@ -572,10 +591,11 @@ The constants are structural; none were fitted to particular samples. Their sens
 A five-day window from 2026-03-01: bleeding moderate, heavy, light, (not recorded), no-bleeding; pain 4 and a menstrual cramp on day 0. Model JSON, card bytes and the trace (`cy_trace`), as produced by the build in this directory:
 
 ```
-720 byte model JSON → 9 byte card: a17bd04bd6ef88805e
+736 byte model JSON → 9 byte card: a17bd04bab77c4402f
 decodes to 3628 bytes; equal: true
   1.00 bits  coding mode: plain (every decision at probability 1/2)
  23.80 bits  window: 2026-03-01, 5 days
+  1.00 bits  card not marked as reduced
   1.00 bits  no patient identity
   1.00 bits  no source application
   1.00 bits  number of reported conditions: 0
@@ -610,18 +630,18 @@ decodes to 3628 bytes; equal: true
   1.00 bits  pill: series not used (nothing recorded all year)
   1.00 bits  medications: series not used (nothing recorded all year)
   1.00 bits  number of custom series: 0
-sum 87.9 bits; card 72 bits
+sum 88.9 bits; card 72 bits
 ```
 
 Reading it:
 - The coder chose **plain** mode: with five days, the adaptive models cannot repay what they cost to learn, so every modelled decision is a flat bit.
 - The window start is `uni(36525)` and the length `uni(400)`: 15.2 + 8.6 = 23.8 bits.
-- Each empty optional part costs its present decision only: the patient, the source, the counts (two for procedures: before and inside the window) and each unused series.
+- Each empty optional part costs its present decision only: the reduced flag, the patient, the source, the counts (two for procedures: before and inside the window) and each unused series.
 - The onset list is: "any onset" = 1 and the first onset `uint(0)`, a single stop bit (2 bits together), then "another onset?" = 0 (1 bit).
 - Day 0 is an onset, so no recorded flag is coded. Its value is one of 4 symbols, i.e. two tree decisions, giving "moderate".
 - Days 1–2 are in-episode, with one of 7 values; day 3 is not recorded; day 4 is in-episode, "no-bleeding".
 - The cramp is a symptom given by table position: choice symbol, then `uni(35, 0)`.
-- The ideal costs add up to 87.9 bits. The terminated card is 72 bits: termination (section 2.2) chose a final value with many trailing zero bytes, and they are not transmitted.
+- The ideal costs add up to 88.9 bits. The terminated card is 72 bits: termination (section 2.2) chose a final value with many trailing zero bytes, and they are not transmitted.
 
 ## 8. The trace (tools module)
 
@@ -641,3 +661,6 @@ Reading it:
 - Every symbol stands alone: its `what` describes that symbol only.
 
 The categories, in the order of the `categories` object: `header`, `intervals`, `procedures`, `bleeding`, `pain`, `symptoms`, `bbt`, `mucus`, `ovulationTest`, `progesteroneTest`, `pregnancyTest`, `sex`, `mood`, `energy`, `sleep`, `pill`, `medications`, `custom`, `declarations`, `termination`, `patient`, `source`, `conditions`, `coverage`, `answers`, `volume`, `skinTemp`. `termination` collects nothing from the walk; the coding-mode decision belongs to `header`.
+
+- The reduced flag is its own symbol in `header`, right after the window: "card reduced: values may be coarsened and series left out to fit a size" or "card not marked as reduced".
+- A components series is described in `custom`: its declaration "custom series <code> (reading with components: <code>, <code>)", then one symbol per day, "day d custom reading: <component code> <value>, …" listing the recorded components in order (quantities with their unit), or "day d custom reading: not recorded" (merged into runs like other unrecorded days).

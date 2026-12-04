@@ -26,7 +26,7 @@ import {
   RESERVED_SERIES_CODES, SEX, SYMPTOM_INDEX, TEST_RESULT, compareAnyConcept, compareMedication, compareSymptom, conceptProblem,
   labelProblem, OBS, conceptKey, parseConcept, WELL_KNOWN_SYSTEMS, VITAL_SIGNS, type CodedSeries, type ConceptKey,
   BUILTIN_CONDITIONS, CONDITION_STATUS, COVERAGE_STATUS, COVERAGE_SERIES, SKIN_TEMP_KIND, QUESTIONS, QUESTION_NAMES, CONDITION_INDEX,
-  compareCondition, coverageSeriesKey, isCodedQuestion, answerNames, answerKey, COVERAGE_VALUE, SYS,
+  compareCondition, coverageSeriesKey, isCodedQuestion, answerNames, answerKey, COVERAGE_VALUE, SYS, VITAL_SIGN_PROFILES, UCUM_VITALS_COMMON,
 } from "./vocab.ts";
 
 export * from "./vocab.ts";
@@ -62,12 +62,14 @@ export const SOURCE_VERSION_MAX = 32;
 import type {
   Answer, Bbt, BuiltinInterval, BuiltinProcedure, CodedInterval, CodedProcedure, ConditionEntry, Coverage, CustomBooleanSeries, CustomCodedSeries,
   CustomQuantitySeries, CustomSeries, CycleYear, Interval, IntervalKind, MedEntry, PatientInfo, Procedure, ProcedureKind, Question, SkinTemp, SkinTempKind, Source,
+  CustomComponentsSeries, CustomComponent, ComponentValue,
 } from "./model.d.ts";
 export type {
   Answer, Bbt, Bleeding, BuiltinCondition, BuiltinInterval, BuiltinMedication, BuiltinProcedure, BuiltinSymptom, Coded, CodedInterval, CodedProcedure,
   ConceptKey, ConditionEntry, ConditionStatus, Coverage, CoverageSeries, CoverageStatus, CustomBooleanSeries, CustomCodedSeries, CustomQuantitySeries,
   CustomSeries, CycleYear, DayIndex, Energy, HistoryDate, Interval, IntervalKind, MedEntry, MedStatus, Mood, Mucus, OvulationTest, PatientInfo,
   PeriodsStopped, PillLog, Procedure, ProcedureKind, Question, Sex, SkinTemp, SkinTempKind, Source, TemperatureUnit, TestResult, UsualCycleLength, YesNo,
+  CustomComponentsSeries, CustomComponent, CustomBooleanComponent, CustomCodedComponent, CustomQuantityComponent, ComponentValue,
 } from "./model.d.ts";
 
 /* ------------------------------------------------------------------ */
@@ -165,7 +167,13 @@ export function mentionedEscapes(m: CycleYear): Set<ConceptKey> {
   for (const c of m.conditions) add(c.code);
   for (const c of m.coverage) if (!(COVERAGE_SERIES as readonly string[]).includes(c.series)) add(c.series);
   for (const a of m.answers) if (typeof a.value === "string" && !answerNames(a.question).includes(a.value)) add(a.value);
-  for (const c of m.custom) { add(c.code); if (c.shape === "coded") c.values.flat().forEach(add); }
+  for (const c of m.custom) {
+    add(c.code);
+    if (c.shape === "coded") c.values.flat().forEach(add);
+    if (c.shape === "components") {
+      c.components.forEach((k, j) => { add(k.code); if (k.shape === "coded") for (const r of c.values) if (r?.[j] != null) add(r[j] as string); });
+    }
+  }
   return out;
 }
 
@@ -177,11 +185,30 @@ export function emptyModel(start: string, days: number): CycleYear {
   const nul = () => Array.from({ length: days }, () => null);
   const sets = () => Array.from({ length: days }, () => []);
   return {
-    patient: null, source: null, start, days, conditions: [], coverage: [],
+    patient: null, source: null, reduced: false, start, days, conditions: [], coverage: [],
     bleeding: nul(), volume: nul(), pain: nul(), symptoms: sets(), bbt: null, skinTemp: null,
     mucus: nul(), ovulationTest: nul(), progesteroneTest: nul(), pregnancyTest: nul(), sex: nul(), mood: nul(), energy: nul(),
     sleep: nul(), pill: nul(), medications: sets(), intervals: [], procedures: [], answers: [], custom: [], labels: {},
   };
+}
+
+/**
+ * A components series in canonical form: codes and coded values canonical, each
+ * quantity component at its smallest exact scale, components never recorded dropped,
+ * the rest in canonical concept order, readings with no value null; null when empty.
+ */
+function normalizeComponents(code: ConceptKey, c: CustomComponentsSeries, n: number): CustomSeries | null {
+  const rows = Array.from({ length: n }, (_, d) => (Array.isArray(c.values?.[d]) ? (c.values![d] as ComponentValue[]) : null));
+  const cols = c.components.map((k, j) => {
+    const col: ComponentValue[] = rows.map((r) => (r?.[j] == null ? null : k.shape === "coded" ? canonKey(r[j] as string) : r[j] === 0 ? 0 : r[j]));
+    if (k.shape !== "quantity") return { def: { code: canonKey(k.code), shape: k.shape } as CustomComponent, col };
+    let scale = k.scale, v = col as (number | null)[];
+    while (scale > 0 && v.every((x) => x == null || x % 10 === 0)) { v = v.map((x) => (x == null ? null : x / 10)); scale--; }
+    return { def: { code: canonKey(k.code), shape: "quantity", unit: k.unit, scale } as CustomComponent, col: v as ComponentValue[] };
+  }).filter((x) => x.col.some((v) => v != null)).sort((a, b) => compareAnyConcept(a.def.code, b.def.code));
+  if (!cols.length) return null;
+  const values = Array.from({ length: n }, (_, d) => (cols.some((x) => x.col[d] != null) ? cols.map((x) => x.col[d]) : null));
+  return { code, shape: "components", components: cols.map((x) => x.def), values };
 }
 
 /**
@@ -209,6 +236,7 @@ export function normalize(m: CycleYear): CycleYear {
       ...(p.birthDate ? { birthDate: p.birthDate } : {}),
     };
   }
+  out.reduced = m.reduced === true;
   if (m.source) out.source = { name: m.source.name, ...(m.source.version != null ? { version: m.source.version } : {}) };
   out.conditions = (m.conditions ?? []).map((c): ConditionEntry => ({ code: canonKey(c.code), ...(c.status != null ? { status: c.status } : {}), ...(c.onset != null ? { onset: c.onset } : {}) }))
     .sort((a, b) => compareCondition(a.code, b.code));
@@ -246,6 +274,7 @@ export function normalize(m: CycleYear): CycleYear {
     const code = canonKey(c.code);
     if (c.shape === "boolean") { const v = series(c.values); return v.some((x) => x != null) ? { code, shape: "boolean", values: v } : null; }
     if (c.shape === "coded") { const v = sets(c.values, compareAnyConcept, canonKey); return v.some((x) => x.length) ? { code, shape: "coded", values: v } : null; }
+    if (c.shape === "components") return normalizeComponents(code, c, n);
     let v = series(c.values), scale = c.scale;
     if (!v.some((x) => x != null)) return null;
     while (scale > 0 && v.every((x) => x == null || x % 10 === 0)) { v = v.map((x) => (x == null ? null : x / 10)); scale--; }
@@ -287,7 +316,7 @@ export function validate(m: CycleYear): Problem[] {
 }
 
 /** Fields each object may carry. Anything else is reported, never dropped silently. */
-export const MODEL_FIELDS = ["patient", "source", "start", "days", "conditions", "coverage", "bleeding", "volume", "pain", "symptoms", "bbt", "skinTemp",
+export const MODEL_FIELDS = ["patient", "source", "reduced", "start", "days", "conditions", "coverage", "bleeding", "volume", "pain", "symptoms", "bbt", "skinTemp",
   "mucus", "ovulationTest", "progesteroneTest", "pregnancyTest", "sex", "mood", "energy", "sleep", "pill", "medications", "intervals", "procedures",
   "answers", "custom", "labels"] as const;
 const isObj = (v: unknown): v is Record<string, any> => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -345,6 +374,7 @@ function validateUnsafe(m: CycleYear): Problem[] {
     }
   }
 
+  if (m.reduced != null && typeof m.reduced !== "boolean") err("reduced", `${JSON.stringify(m.reduced)} is not true, false or null`);
   if (m.source != null) {
     if (!isObj(m.source)) err("source", "must be an object {name, version?} or null");
     else {
@@ -534,22 +564,65 @@ function validateUnsafe(m: CycleYear): Problem[] {
   const seenC = new Set<string>();
   custom.forEach((c: any, i: number) => {
     const p = `custom[${i}]`;
-    if (!isObj(c)) return err(p, "must be {code, shape, values} (plus unit and scale for quantity)");
-    fields(c, p, c.shape === "quantity" ? ["code", "shape", "unit", "scale", "values"] : ["code", "shape", "values"]);
+    if (!isObj(c)) return err(p, "must be {code, shape, values} (plus unit and scale for quantity, components for components)");
+    fields(c, p, c.shape === "quantity" ? ["code", "shape", "unit", "scale", "values"] : c.shape === "components" ? ["code", "shape", "components", "values"] : ["code", "shape", "values"]);
     const code = canonKey(c?.code);
     const pc = conceptProblem(code);
     if (pc) err(`${p}.code`, pc);
     else if (RESERVED_SERIES_CODES.has(code)) err(`${p}.code`, `${code} is the code of a built-in series; put the values in that built-in (its coded values accept any concept as an escape)`);
-    else if (R4_VITAL_SIGN_CODES.has(code)) err(`${p}.code`, `${code} is an R4 vital-sign code; the R4 vital-signs profile would require a subject and category vital-signs, which custom series do not emit. Use another code.`);
     if (seenC.has(code)) err(`${p}.code`, `another custom series already uses ${code}; one series per code`);
     seenC.add(code);
+    const unitOk = (u: unknown) => typeof u === "string" && UNIT_RE.test(u) && u.length <= LIMITS.unitMaxChars;
+    const unitMsg = (u: unknown) => `${JSON.stringify(u)} is not a UCUM code (printable ASCII without spaces, ≤ ${LIMITS.unitMaxChars} characters)`;
+    const scaleOk = (v: unknown) => isInt(v) && v >= 0 && v <= LIMITS.quantityMaxScale;
+    const qtyOk = (v: any) => (isInt(v) && Math.abs(v) <= LIMITS.quantityMaxAbs ? null : `${JSON.stringify(v)} is not an integer with |v| ≤ ${LIMITS.quantityMaxAbs}`);
     if (c?.shape === "boolean") checkSeries(`${p}.values`, c.values, (v) => (typeof v === "boolean" ? null : `${JSON.stringify(v)} is not true, false or null`));
     else if (c?.shape === "coded") checkSets(`${p}.values`, c.values, conceptOk, (v) => v);
     else if (c?.shape === "quantity") {
-      if (typeof c.unit !== "string" || !UNIT_RE.test(c.unit) || c.unit.length > LIMITS.unitMaxChars) err(`${p}.unit`, `${JSON.stringify(c.unit)} is not a UCUM code (printable ASCII without spaces, ≤ ${LIMITS.unitMaxChars} characters)`);
-      if (!isInt(c.scale) || c.scale < 0 || c.scale > LIMITS.quantityMaxScale) err(`${p}.scale`, `${JSON.stringify(c.scale)} is not an integer 0..${LIMITS.quantityMaxScale}`);
-      checkSeries(`${p}.values`, c.values, (v) => (isInt(v) && Math.abs(v) <= LIMITS.quantityMaxAbs ? null : `${JSON.stringify(v)} is not an integer with |v| ≤ ${LIMITS.quantityMaxAbs}`));
-    } else err(`${p}.shape`, `${JSON.stringify(c?.shape)} is not boolean, coded or quantity`);
+      if (!unitOk(c.unit)) err(`${p}.unit`, unitMsg(c.unit));
+      if (!scaleOk(c.scale)) err(`${p}.scale`, `${JSON.stringify(c.scale)} is not an integer 0..${LIMITS.quantityMaxScale}`);
+      checkSeries(`${p}.values`, c.values, qtyOk);
+    } else if (c?.shape === "components") {
+      const comps = Array.isArray(c.components) ? c.components : null;
+      if (!comps || comps.length < 1 || comps.length > LIMITS.maxComponents) err(`${p}.components`, `must be an array of 1..${LIMITS.maxComponents} components {code, shape} (plus unit and scale for quantity)`);
+      const seenK = new Set<string>();
+      const checks: ((v: any) => string | null)[] = [];
+      (comps ?? []).forEach((k: any, j: number) => {
+        const q = `${p}.components[${j}]`;
+        if (!isObj(k)) { checks.push(() => null); return err(q, "must be {code, shape} (plus unit and scale for quantity)"); }
+        fields(k, q, k.shape === "quantity" ? ["code", "shape", "unit", "scale"] : ["code", "shape"]);
+        const kc = canonKey(k.code), kp = conceptProblem(kc);
+        if (kp) err(`${q}.code`, kp);
+        else if (seenK.has(kc)) err(`${q}.code`, `another component of this series already uses ${kc}`);
+        seenK.add(kc);
+        if (k.shape === "boolean") checks.push((v) => (typeof v === "boolean" ? null : `${JSON.stringify(v)} is not true, false or null`));
+        else if (k.shape === "coded") checks.push(conceptOk);
+        else if (k.shape === "quantity") {
+          if (!unitOk(k.unit)) err(`${q}.unit`, unitMsg(k.unit));
+          else if (R4_VITAL_SIGN_CODES.has(code) && !UCUM_VITALS_COMMON.includes(k.unit))
+            err(`${q}.unit`, `${JSON.stringify(k.unit)}: a vital sign's quantity components use one of ${UCUM_VITALS_COMMON.join(", ")} (the R4 vital-signs profile binds them)`);
+          if (!scaleOk(k.scale)) err(`${q}.scale`, `${JSON.stringify(k.scale)} is not an integer 0..${LIMITS.quantityMaxScale}`);
+          checks.push(qtyOk);
+        } else { checks.push(() => null); err(`${q}.shape`, `${JSON.stringify(k.shape)} is not boolean, coded or quantity`); }
+      });
+      arr(`${p}.values`, c.values)?.forEach((r: any, d: number) => {
+        if (r == null) return;
+        if (!Array.isArray(r) || (comps && r.length !== comps.length)) return err(`${p}.values[${d}]`, `must be an array with one entry per component (${comps?.length ?? "?"}) or null`, d);
+        r.forEach((v: any, j: number) => { if (v != null) { const pr = checks[j]?.(v); if (pr) err(`${p}.values[${d}][${j}]`, pr, d); } });
+      });
+    } else err(`${p}.shape`, `${JSON.stringify(c?.shape)} is not boolean, coded, quantity or components`);
+    // a code with its own R4 vital-signs profile: the profile's unit or components
+    const prof = pc ? undefined : VITAL_SIGN_PROFILES[code];
+    if (prof?.units && !(c?.shape === "quantity" && prof.units.includes(c.unit)))
+      err(c?.shape === "quantity" ? `${p}.unit` : `${p}.shape`, `${code} is a vital sign with the R4 ${prof.profile} profile: a quantity series in ${prof.units.join(" or ")}`);
+    if (prof?.components) {
+      if (c?.shape !== "components") err(`${p}.shape`, `${code} is a vital sign with the R4 ${prof.profile} profile: a components series (${Object.keys(prof.components).join(", ")})`);
+      else if (Array.isArray(c.components)) c.components.forEach((k: any, j: number) => {
+        const us = isObj(k) ? prof.components![canonKey(k.code)] : undefined;
+        if (us && !(k.shape === "quantity" && us.includes(k.unit)))
+          err(k.shape === "quantity" ? `${p}.components[${j}].unit` : `${p}.components[${j}].shape`, `${canonKey(k.code)} in the R4 ${prof.profile} profile is a quantity in ${us.join(" or ")}`);
+      });
+    }
   });
 
   // labels
@@ -607,7 +680,11 @@ export function validateJson(text: string): Problem[] {
   return [...out, ...validate(m as CycleYear)];
 }
 
-/** Number of facts: the Bundle's entries other than the Patient, the Device (when there is a source) and the window. */
+/**
+ * Number of facts: the Bundle's entries other than the Patient, the Device (when there
+ * is a source) and the window, except that a reading with components counts one fact
+ * per recorded component (it is one entry).
+ */
 export function countFacts(m: CycleYear): number {
   const nn = (a?: any[]) => (a ?? []).filter((v) => v != null).length;
   let c = 0;
@@ -616,6 +693,10 @@ export function countFacts(m: CycleYear): number {
   for (const s of CODED_SERIES) c += nn((m as any)[s]);
   c += (m.medications ?? []).flat().length + (m.intervals ?? []).length + (m.procedures ?? []).length;
   c += nn(m.volume) + nn(m.skinTemp?.values) + (m.conditions ?? []).length + (m.coverage ?? []).length + (m.answers ?? []).length;
-  for (const s of m.custom ?? []) c += s.shape === "coded" ? (s.values as any[][]).flat().length : nn(s.values as any[]);
+  for (const s of m.custom ?? []) {
+    if (s.shape === "coded") c += (s.values as any[][]).flat().length;
+    else if (s.shape === "components") for (const r of s.values ?? []) c += Array.isArray(r) ? nn(r) : 0;
+    else c += nn(s.values as any[]);
+  }
   return c;
 }

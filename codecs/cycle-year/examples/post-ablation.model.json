@@ -3,6 +3,7 @@
     "birthDate": "1984"
   },
   "source": null,
+  "reduced": false,
   "start": "2026-02-01",
   "days": 365,
   "conditions": [

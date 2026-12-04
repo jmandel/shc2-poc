@@ -10,6 +10,7 @@ header.top h1 { margin-bottom: var(--space-2); }
 header.top .meta { max-width: var(--measure); }
 .who { margin: 0 0 var(--space-2); font-size: var(--fs-lg); }
 .caution-line { color: var(--fg-1); border-left: 4px solid var(--fg-1); padding-left: var(--space-2); }
+.reduced-note { border: 2px solid var(--fg-1); border-left-width: 6px; border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); margin: var(--space-2) 0; max-width: 40rem; }
 nav.samples { border-top: 1px solid var(--border); padding: var(--space-5) 0 var(--space-3); }
 nav.samples h2 { font-size: var(--fs-lg); }
 .after h2 { font-size: var(--fs-lg); }

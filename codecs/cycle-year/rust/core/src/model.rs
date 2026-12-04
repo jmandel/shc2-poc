@@ -20,6 +20,10 @@ pub const QNONE: i64 = i64::MIN;
 pub const SH_BOOL: u8 = 0;
 pub const SH_CODED: u8 = 1;
 pub const SH_QTY: u8 = 2;
+/// A reading of several components (`shape: "components"`).
+pub const SH_COMP: u8 = 3;
+/// Components per series (`LIMITS.maxComponents`).
+pub const MAX_COMP: usize = 16;
 pub const IV_CUSTOM: u8 = 15;
 pub const PR_CUSTOM: u8 = 13;
 /// Skin temperature not recorded.
@@ -94,6 +98,69 @@ pub struct Custom {
     /// boolean: 0 not recorded, 1 false, 2 true; quantity: QNONE or the integer
     pub v: &'static mut [i64],
     pub set: SetS,
+    /// components (shape SH_COMP), allocated on the first: code, shape (SH_BOOL /
+    /// SH_CODED / SH_QTY), unit, scale; their values in `cv`, MAXD per component
+    pub ncomp: usize,
+    pub comp: &'static mut [Comp],
+    pub cv: &'static mut [i64],
+}
+/// One component of a components series. Values (in `Custom::cv`): QNONE not
+/// recorded; boolean 0 false / 1 true; coded the concept id; quantity the integer.
+#[derive(Clone, Copy, Default)]
+pub struct Comp {
+    pub code: u32,
+    pub shape: u8,
+    pub unit: Sref,
+    pub scale: u32,
+}
+impl Pod for Comp {}
+impl Custom {
+    #[inline]
+    pub fn k(&self, k: usize) -> Comp {
+        at(self.comp, k)
+    }
+    #[inline]
+    pub fn cval(&self, k: usize, d: usize) -> i64 {
+        match self.cv.get(k * MAXD + d) {
+            Some(v) => *v,
+            None => QNONE,
+        }
+    }
+    #[inline]
+    pub fn set_cval(&mut self, k: usize, d: usize, v: i64) {
+        put(self.cv, k * MAXD + d, v)
+    }
+    /// Whether day d has a reading (components: any component recorded).
+    pub fn reading(&self, d: usize) -> bool {
+        (0..self.ncomp).any(|k| self.cval(k, d) != QNONE)
+    }
+    /// Swaps components a and b with their values.
+    pub fn swap_comp(&mut self, a: usize, b: usize) {
+        let (x, y) = (self.k(a), self.k(b));
+        put(self.comp, a, y);
+        put(self.comp, b, x);
+        for d in 0..MAXD {
+            let (u, v) = (self.cval(a, d), self.cval(b, d));
+            self.set_cval(a, d, v);
+            self.set_cval(b, d, u);
+        }
+    }
+    /// Adds a component slot (storage allocated with the first).
+    pub fn add_comp<M: Mem>(&mut self, m: &mut M) -> R<usize> {
+        if self.ncomp >= MAX_COMP {
+            return Err(malformed("more than 16 components"));
+        }
+        if self.comp.is_empty() {
+            self.comp = alloc(m, MAX_COMP)?;
+            let cv: &'static mut [i64] = alloc(m, MAX_COMP * MAXD)?;
+            cv.fill(QNONE);
+            self.cv = cv;
+        }
+        let k = self.ncomp;
+        put(self.comp, k, Comp::default());
+        self.ncomp += 1;
+        Ok(k)
+    }
 }
 
 /// Optional identity (model.ts `PatientInfo`).
@@ -135,6 +202,8 @@ impl Patient {
 
 pub struct Model {
     pub patient: Patient,
+    /// the sender coarsened or left out data to fit a size (Bundle tag SUBSETTED)
+    pub reduced: bool,
     /// the source application (a Device): name, optional version
     pub src_on: bool,
     pub src_name: Sref,
@@ -213,6 +282,7 @@ impl Model {
         st.fill(STNONE);
         Ok(Model {
             patient: Patient::default(),
+            reduced: false,
             src_on: false,
             src_name: Sref::default(),
             src_ver: None,
@@ -265,6 +335,9 @@ impl Model {
                 scale: 0,
                 v: <&mut [i64]>::default(),
                 set: SetS { off: <&mut [u32]>::default() },
+                ncomp: 0,
+                comp: <&mut [Comp]>::default(),
+                cv: <&mut [i64]>::default(),
             }),
         })
     }
@@ -284,6 +357,9 @@ impl Model {
             c.shape = 0;
             c.unit = Sref::default();
             c.scale = 0;
+            c.ncomp = 0;
+            c.comp = <&mut [Comp]>::default();
+            c.cv = <&mut [i64]>::default();
         }
         self.ncustom += 1;
         Ok(i)
@@ -323,7 +399,11 @@ impl Model {
         c += self.nitems; // symptoms, medications and custom coded sets
         c += self.niv + self.npr + self.cond.n + self.cov_series.n + self.ans_q.n;
         for cs in self.custom.iter().take(self.ncustom) {
-            if cs.shape != SH_CODED {
+            if cs.shape == SH_COMP {
+                for k in 0..cs.ncomp {
+                    c += (0..n).filter(|&d| cs.cval(k, d) != QNONE).count();
+                }
+            } else if cs.shape != SH_CODED {
                 for d in 0..n {
                     let v = at(cs.v, d);
                     c += if cs.shape == SH_BOOL { (v == 1 || v == 2) as usize } else { (v != QNONE) as usize };

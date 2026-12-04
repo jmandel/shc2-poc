@@ -33,7 +33,7 @@ rust/build.sh
 - The build needs the rustup `stable` toolchain with the `wasm32-unknown-unknown` standard library. A distribution's own `rustc` may lack it (for example, Arch's 1.100 has no wasm32 std).
 - It has no dependencies and needs no network.
 - Build output goes to `$CARGO_TARGET_DIR`, by default `rust/target`, which is git-ignored. The script copies both modules here and prints their SHA-256.
-- The crate is built at `opt-level = 3`, the decoder that executes the fewest instructions and stays panic-free (`"z"` leaves a panic path; `"s"` is 40% smaller but executes 15–30% more instructions; 2 is 12% smaller and executes 2–10% more). The codec is about 440 KiB.
+- The crate is built at `opt-level = 3`, the decoder that executes the fewest instructions and stays panic-free (`"z"` leaves a panic path; `"s"` is 39% smaller but executes 15–20% more instructions; 2 is 11% smaller and executes 2–4% more). The codec is about 490 KiB.
 - Target features are pinned in `rust/.cargo/config.toml`: `target-cpu=mvp` plus mutable-globals, sign-ext, bulk-memory and multivalue.
 
 The panic handler refers to an undefined symbol. If any panic path survives optimisation, linking fails, so a module that builds has no reachable panic.
@@ -65,17 +65,18 @@ QR versions are for the codec input plus 3 bytes: the codec reference and the ca
 | power-tracker | tuning | 1,264 | 1,151 | 25 / 28 | ≤ 25-L |
 | copper-iud (named) | tuning | 341 | 288 | 11 / 13 | ≤ 25-L |
 | combined-pill | tuning | 242 | 233 | 10 / 11 | ≤ 25-L |
-| pcos | held out | 283 | 277 | 11 / 13 | ≤ 25-L |
+| pcos | held out | 284 | 277 | 11 / 13 | ≤ 25-L |
 | minimal | held out | 35 | 31 | 3 / 3 | ≤ 25-L |
-| perimenopause | held out | 678 | 690 | 18 / 21 | ≤ 25-L |
-| near-empty | held out | 19 | 15 | 2 / 2 | ≤ 25-L |
+| perimenopause | held out | 679 | 690 | 18 / 21 | ≤ 25-L |
+| near-empty | held out | 20 | 15 | 2 / 2 | ≤ 25-L |
 | own-vocabulary (named) | held out | 1,943 | 1,570 | 29 / 33 | ≤ 30-L |
 | wellness-diary | held out | 2,498 | 1,859 | 32 / 36 | over 30-L |
 | calendar-only | held out | 63 | 46 | 4 / 4 | ≤ 25-L |
 | smart-cup-hmb | held out | 339 | 305 | 11 / 13 | ≤ 25-L |
 | wearable | held out | 709 | 673 | 18 / 21 | ≤ 25-L |
 | post-ablation | held out | 473 | 455 | 15 / 17 | ≤ 25-L |
+| vitals-follow-up | held out | 765 | 698 | 18 / 22 | ≤ 25-L |
 
-The tuning samples were looked at while designing the model; the others are held out. calendar-only, smart-cup-hmb, wearable and post-ablation, the personas that exercise the source, conditions, completeness statements, answers, measured volume and wearable temperature, were not looked at while modelling those fields.
+The tuning samples were looked at while designing the model; the others are held out. calendar-only, smart-cup-hmb, wearable and post-ablation, the personas that exercise the source, conditions, completeness statements, answers, measured volume and wearable temperature, were not looked at while modelling those fields. vitals-follow-up (heart rate, weight and blood pressure readings with components) was not looked at while modelling components: they were designed on synthetic readings added to the tuning persona power-tracker.
 
 The full tables, with the per-category breakdown, random and adversarial models, and the sensitivity of every model constant, are printed by `bun sizes.ts`.

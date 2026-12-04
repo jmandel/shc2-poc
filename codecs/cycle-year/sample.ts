@@ -207,7 +207,7 @@ function ovulatory(r: Rng, p: { meanLen: number; sdFollicular: number; flow: Ble
 
 export const PERSONAS = [
   "power-tracker", "copper-iud", "pcos", "minimal", "perimenopause", "combined-pill", "near-empty", "own-vocabulary", "wellness-diary",
-  "calendar-only", "smart-cup-hmb", "wearable", "post-ablation",
+  "calendar-only", "smart-cup-hmb", "wearable", "post-ablation", "vitals-follow-up",
 ] as const;
 export type Persona = (typeof PERSONAS)[number];
 
@@ -227,6 +227,7 @@ export const DEFAULTS: Record<Persona, { start: string; days: number; seed: numb
   "smart-cup-hmb": { start: "2026-01-15", days: 365, seed: 1111, title: "(k) heavy menstrual bleeding measured with a smart cup, fibroids, myomectomy" },
   "wearable": { start: "2026-03-01", days: 365, seed: 1212, title: "(l) wearable-centric: nightly skin temperature deviation and sleep" },
   "post-ablation": { start: "2026-02-01", days: 365, seed: 1313, title: "(m) after endometrial ablation: no bleeding, ovarian cycles continue" },
+  "vitals-follow-up": { start: "2026-01-20", days: 365, seed: 1414, title: "(n) hypertension follow-up while tracking cycles: heart rate, weight, blood pressure" },
 };
 
 const SCT = {
@@ -793,10 +794,49 @@ function postAblation(r: Rng, start: string, days: number): CycleYear {
   return m;
 }
 
+/**
+ * (n) Hypertension follow-up alongside ordinary cycle tracking: a home cuff
+ * three or four times a week (blood pressure, 85354-9, as a reading with
+ * systolic and diastolic components), resting heart rate most mornings, weight
+ * once a week, and a daily antihypertensive. Readings fall over the year as the
+ * treatment takes effect; heart rate is a little higher in the luteal phase.
+ */
+function vitalsFollowUp(r: Rng, start: string, days: number): CycleYear {
+  const m = emptyModel(start, days);
+  const cycles = buildCycles(r, days, -r.int(2, 10), () => ovulatory(r, { meanLen: 28, sdFollicular: 2.5, flow: FLOWS.typical, painPeak: 4 }));
+  const tl = timeline(cycles, days);
+  const LOINC = "http://loinc.org";
+  const bp = { code: `${LOINC}|85354-9`, shape: "components" as const,
+    components: [{ code: `${LOINC}|8480-6`, shape: "quantity" as const, unit: "mm[Hg]", scale: 0 }, { code: `${LOINC}|8462-4`, shape: "quantity" as const, unit: "mm[Hg]", scale: 0 }],
+    values: Array(days).fill(null) as ((number | null)[] | null)[] };
+  const hr = { code: `${LOINC}|8867-4`, shape: "quantity" as const, unit: "/min", scale: 0, values: Array(days).fill(null) as (number | null)[] };
+  const weight = { code: `${LOINC}|29463-7`, shape: "quantity" as const, unit: "kg", scale: 1, values: Array(days).fill(null) as (number | null)[] };
+  for (let d = 0; d < days; d++) {
+    const info = tl[d];
+    const t = d / days; // treatment effect over the year
+    if (info.menses) m.bleeding[d] = info.cycle!.flow[info.cd];
+    if (info.menses && info.cd <= 1 && r.chance(0.6)) m.pain[d] = r.int(2, 6);
+    if (info.menses && info.cd <= 1 && r.chance(0.5)) m.symptoms[d].push(SCT.cramp);
+    if (r.chance(0.9)) m.medications[d].push({ code: "http://www.nlm.nih.gov/research/umls/rxnorm|314076", status: r.chance(0.95) ? "taken" : "not-taken" }); // lisinopril 10 MG
+    const luteal = info.rel != null && info.rel > 1 ? 2 : 0;
+    if (r.chance(0.85)) hr.values[d] = Math.round(76 - 6 * t + luteal + r.normal(0, 3));
+    if (weekday(start, d) === 1 && r.chance(0.9)) weight.values[d] = Math.round((79.2 - 2.5 * t + r.normal(0, 0.4)) * 10);
+    if (r.chance(0.5)) {
+      const shared = r.normal(0, 6);
+      const sys = Math.round(146 - 16 * t + shared + r.normal(0, 4)), dia = Math.round(94 - 10 * t + 0.6 * shared + r.normal(0, 3));
+      bp.values[d] = [sys, dia];
+    }
+  }
+  m.custom = [bp, hr, weight];
+  m.conditions = [{ code: "59621000", status: "active", onset: "2025-09" }]; // essential hypertension
+  m.source = { name: "BP & Cycle (synthetic)", version: "2.0" };
+  return m;
+}
+
 const BUILDERS: Record<Persona, (r: Rng, start: string, days: number) => CycleYear> = {
   "power-tracker": powerTracker, "copper-iud": copperIud, pcos, minimal, perimenopause, "combined-pill": combinedPill, "near-empty": nearEmpty,
   "own-vocabulary": ownVocabulary, "wellness-diary": wellnessDiary,
-  "calendar-only": calendarOnly, "smart-cup-hmb": smartCupHmb, wearable, "post-ablation": postAblation,
+  "calendar-only": calendarOnly, "smart-cup-hmb": smartCupHmb, wearable, "post-ablation": postAblation, "vitals-follow-up": vitalsFollowUp,
 };
 
 export function generate(opts: GenerateOptions): CycleYear {

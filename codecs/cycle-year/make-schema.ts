@@ -171,6 +171,8 @@ export const CROSS_FIELD_RULES: { id: string; rule: string }[] = [
   { id: "unique-answer", rule: "Each question is answered at most once per day." },
   { id: "unique-procedure", rule: "A procedure appears at most once per date; a built-in kind and its SNOMED CT code are the same procedure." },
   { id: "unique-custom-code", rule: "Each custom series has a different code." },
+  { id: "component-reading", rule: "A components series has at least one component, its components have different codes, and each day's reading has exactly one entry per component, of that component's shape (null: not recorded)." },
+  { id: "vital-sign-profile", rule: "A custom series whose code has its own R4 vital-signs profile has that profile's shape: 8867-4 and 9279-1 in /min, 2708-6 in %, 8302-2 and 9843-4 in cm or [in_i], 29463-7 in kg, g or [lb_av], 39156-5 in kg/m2 (quantity series), and 85354-9 a components series whose 8480-6 and 8462-4 components are quantities in mm[Hg]; in any R4 vital-sign series a quantity component's unit is one of %, cm, [in_i], kg, g, [lb_av], Cel, [degF], mm[Hg], /min, kg/m2, m2." },
   { id: "no-overlap-coverage", rule: "Coverage statements for the same series do not overlap; a series name and its built-in Observation code name the same series, except that a skin-temperature code names `skinTemp` only when it is the code the card's readings use (the absolute code when `skinTemp` is absolute with a reading, otherwise the deviation code) and the other code is a separate series." },
   { id: "no-overlap-intervals", rule: "Intervals with the same code and value do not overlap; a built-in kind and its code/value pair are the same." },
   { id: "fact-limit", rule: `The model has at most ${MAX_FACTS.toLocaleString("en-US")} facts in all (a bound on encoder and decoder work, far above real use).` },
@@ -247,7 +249,7 @@ export function buildSchema(typesSrc?: string): S {
     enum: longForms(RESERVED_SERIES_CODES),
   };
   defs.R4VitalSignCode = {
-    title: "R4 vital-sign code", description: "LOINC codes for which the HL7 validator applies an R4 vital-signs profile (requiring category vital-signs). Custom series and custom intervals may not use them.",
+    title: "R4 vital-sign code", description: "LOINC codes for which the HL7 validator applies an R4 vital-signs profile (requiring category vital-signs). Custom intervals may not use them; a custom series with one is a vital sign, written with category vital-signs.",
     enum: [...R4_VITAL_SIGN_CODES].sort(),
   };
   const intervalOk = new Set([OBS.contraception, OBS.pregnancy, OBS.lactation].map((o) => conceptKey(o.system, o.code)));
@@ -255,7 +257,7 @@ export function buildSchema(typesSrc?: string): S {
     title: "Per-day series code", description: "Built-in per-day series codes, which an interval may not use (the contraception, pregnancy and lactation codes are allowed).",
     enum: longForms([...RESERVED_SERIES_CODES].filter((c) => !intervalOk.has(c))),
   };
-  const customCode: S = { allOf: [ref("ConceptKey"), { not: ref("ReservedSeriesCode") }, { not: ref("R4VitalSignCode") }] };
+  const customCode: S = { allOf: [ref("ConceptKey"), { not: ref("ReservedSeriesCode") }] };
 
   // --- objects
   defs.PatientInfo = obj("PatientInfo", {
@@ -306,6 +308,18 @@ export function buildSchema(typesSrc?: string): S {
     scale: int(0, LIMITS.quantityMaxScale),
     values: perDay(int(-LIMITS.quantityMaxAbs, LIMITS.quantityMaxAbs)),
   }, defs);
+  defs.CustomBooleanComponent = obj("CustomBooleanComponent", { code: ref("ConceptKey"), shape: { const: "boolean" } }, defs);
+  defs.CustomCodedComponent = obj("CustomCodedComponent", { code: ref("ConceptKey"), shape: { const: "coded" } }, defs);
+  defs.CustomQuantityComponent = obj("CustomQuantityComponent", {
+    code: ref("ConceptKey"), shape: { const: "quantity" },
+    unit: { type: "string", minLength: 1, maxLength: LIMITS.unitMaxChars, pattern: "^[\\x21-\\x7e]+$" },
+    scale: int(0, LIMITS.quantityMaxScale),
+  }, defs);
+  defs.CustomComponentsSeries = obj("CustomComponentsSeries", {
+    code: customCode, shape: { const: "components" },
+    components: { type: "array", maxItems: LIMITS.maxComponents, items: { oneOf: [ref("CustomBooleanComponent"), ref("CustomCodedComponent"), ref("CustomQuantityComponent")] } },
+    values: perDay({ type: "array", maxItems: LIMITS.maxComponents, items: { anyOf: [{ type: "boolean" }, ref("ConceptKey"), int(-LIMITS.quantityMaxAbs, LIMITS.quantityMaxAbs), { type: "null" }] } }),
+  }, defs);
 
   // --- labels: keys outside the well-known systems and not built-in
   const builtinOther = [...BUILTIN_CONCEPTS].filter((k) => !/^\d+$/.test(k) && !WELL_KNOWN_SYSTEMS.some((s) => k.startsWith(s + "|"))).sort();
@@ -320,6 +334,7 @@ export function buildSchema(typesSrc?: string): S {
   const root = obj("CycleYear", {
     patient: ref("PatientInfo"),
     source: ref("Source"),
+    reduced: { type: "boolean" },
     start: { type: "string", pattern: `^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$` },
     days: int(1, MAX_DAYS),
     conditions: { type: "array", items: ref("ConditionEntry") },
@@ -343,7 +358,7 @@ export function buildSchema(typesSrc?: string): S {
     intervals: { type: "array", maxItems: LIMITS.maxIntervals, items: { oneOf: [ref("BuiltinInterval"), ref("CodedInterval")] } },
     procedures: { type: "array", maxItems: LIMITS.maxProcedures, items: { oneOf: [ref("BuiltinProcedure"), ref("CodedProcedure")] } },
     answers: { type: "array", items: ref("Answer") },
-    custom: { type: "array", maxItems: LIMITS.maxCustomSeries, items: { oneOf: [ref("CustomBooleanSeries"), ref("CustomCodedSeries"), ref("CustomQuantitySeries")] } },
+    custom: { type: "array", maxItems: LIMITS.maxCustomSeries, items: { oneOf: [ref("CustomBooleanSeries"), ref("CustomCodedSeries"), ref("CustomQuantitySeries"), ref("CustomComponentsSeries")] } },
     labels: { type: "object", maxProperties: LIMITS.maxLabels, propertyNames: labelKey, additionalProperties: text(LIMITS.labelMaxChars) },
   }, defs);
 

@@ -1,0 +1,597 @@
+/**
+ * The fit page: read any FHIR Bundle of cycle tracking into the cycle-year model with a report on
+ * every resource (codecs/cycle-year/lift/lift.ts), then reduce the record by named steps until it
+ * fits a chosen QR code (lift/plan.ts). The lifting and planning run in a worker (worker.ts); this
+ * file draws the page and keeps its state. Nothing is uploaded.
+ */
+import { SAMPLES } from "../../viewer/src/generated/samples.ts";
+import { VARIANTS } from "../../codecs/cycle-year/lift/variants.ts";
+import { ALLOW_GROUPS, REASONS, type AllowGroup, type LiftReport } from "../../codecs/cycle-year/lift/lift.ts";
+import { capacity, explainRows, versionFor, type Form, type PlanResult, type Point } from "../../codecs/cycle-year/lift/plan.ts";
+import { LOSS_CLASSES, PARTS, partOf, presentParts, priorityOrder, type LossClass, type Step } from "../../codecs/cycle-year/lift/steps.ts";
+import type { CycleYear } from "../../codecs/cycle-year/model.ts";
+import type { QrEcLevel } from "../../src/qr.ts";
+import { bytesToDigits, SCHEME, toLinkText, toQr, toViewerQr, VIEWER } from "../../src/transport.ts";
+import { qrToSvg } from "../../src/qr.ts";
+import { CODEC_ID, esc, loadModules, missingFeatures, num } from "../../site/shared/runtime.ts";
+import { QR_LINES } from "../../site/shared/qrfit.ts";
+import { bindShare, shareHtml } from "../../site/shared/share.ts";
+import { bindFhirJson, fhirJsonActions } from "../../site/shared/fhir-json.ts";
+import { compare, partName, PART_NAMES } from "./compare.ts";
+import { frontierChart, bindChart } from "./chart.ts";
+import { REASON_TEXT } from "./reasons.ts";
+
+const app = document.getElementById("app")!;
+
+/* ---------------- talking to the worker ---------------- */
+
+let worker: Worker;
+let seq = 0;
+const pending = new Map<number, { done: (d: any) => void; progress?: (p: any) => void }>();
+class Aborted extends Error {}
+function ask<T = any>(type: string, body: object = {}, progress?: (p: any) => void): Promise<T> {
+  const id = ++seq;
+  return new Promise((resolve, reject) => {
+    pending.set(id, { done: (d) => (d.aborted ? reject(new Aborted(d.error)) : d.error ? reject(new Error(d.error)) : resolve(d)), progress });
+    worker.postMessage({ id, type, ...body });
+  });
+}
+/** "Working…" after 200 ms, so short updates do not flicker. */
+let busyCount = 0;
+let busyTimer: ReturnType<typeof setTimeout> | null = null;
+/** body[data-settled]: nothing is running or scheduled (for tests and for anyone waiting on the page). */
+function markSettled() { if (busyCount === 0 && !planTimer) document.body.dataset.settled = "1"; else delete document.body.dataset.settled; }
+async function busy<T>(p: Promise<T>): Promise<T> {
+  busyCount++;
+  markSettled();
+  if (!busyTimer) busyTimer = setTimeout(() => { document.body.dataset.busy = "1"; if (!document.getElementById("busy")?.textContent) status("Working…"); }, 200);
+  try { return await p; } finally {
+    if (--busyCount === 0) { if (busyTimer) clearTimeout(busyTimer); busyTimer = null; if (document.body.dataset.busy) { delete document.body.dataset.busy; status(""); } }
+    markSettled();
+  }
+}
+const status = (t: string) => { const e = document.getElementById("busy"); if (e) e.textContent = t; };
+
+/* ---------------- state ---------------- */
+
+type Target = { kind: "qr"; version: number; level: QrEcLevel; form: Form } | { kind: "bytes"; bytes: number; form: Form };
+interface Hints { pin: string[]; forbid: (string | number)[]; order: string[] | null; maxLossClass: LossClass; preferWindowOverSeries: boolean }
+interface LiftReply { ok: boolean; refusal: string | null; report: LiftReport; model: CycleYear | null }
+interface Card { model: CycleYear; card: Uint8Array; bundle: string }
+
+const st = {
+  source: { key: "sample:power-tracker", label: "", text: "" },
+  strict: false,
+  allow: new Set<AllowGroup>(),
+  groupsSeen: new Set<AllowGroup>(),
+  lift: null as LiftReply | null,
+  target: { kind: "qr", version: 22, level: "L", form: "viewer" } as Target,
+  hints: { pin: [], forbid: [], order: null, maxLossClass: 5, preferWindowOverSeries: false } as Hints,
+  steps: null as Step[] | null, // an explicit plan to replay
+  plan: null as PlanResult | null,
+  planned: -1, // the frontier index of the planner's choice
+  selected: -1, // the frontier index shown
+  card: null as Card | null,
+};
+
+const CLASS_TEXT: Record<LossClass, string> = {
+  0: "nothing: a label that only repeats its code",
+  1: "display text and how a value was entered; the codes stay",
+  2: "numeric resolution, and the day or month of dates before the window",
+  3: "distinctions within a scale (flow amounts, pain or mood levels), codes merged into a parent",
+  4: "explicit negatives, then whole series",
+  5: "the oldest days of the record",
+};
+const className = (c: number) => (c < 0 ? "none" : LOSS_CLASSES[c as LossClass].split(":")[0]);
+const targetOf = (t: Target) => (t.kind === "qr" ? { version: t.version, level: t.level, form: t.form } : { bytes: t.bytes });
+const targetBytes = (t: Target) => (t.kind === "qr" ? capacity(t.version, t.level, t.form) : t.bytes);
+const qrLabel = (bytes: number) => { const lv = st.plan?.qr.level ?? "L", form = st.plan?.qr.form ?? "bare"; const v = versionFor(bytes, lv, form); return v == null ? "too large for any QR code" : `${v}\u2011${lv}`; };
+/** The full drop order, first dropped first (lift's priorityOrder: listed entries, then the default order). */
+const fullPriority = () => priorityOrder(st.hints.order ? { priority: st.hints.order } : {});
+function planHints(): object {
+  const h: Record<string, unknown> = {};
+  if (st.hints.pin.length) h.pin = st.hints.pin;
+  if (st.hints.forbid.length) h.forbid = st.hints.forbid;
+  if (st.hints.order) h.priority = st.hints.order;
+  if (st.hints.maxLossClass < 5) h.maxLossClass = st.hints.maxLossClass;
+  if (st.hints.preferWindowOverSeries) h.preferWindowOverSeries = true;
+  if (st.steps) h.steps = st.steps;
+  return h;
+}
+const stepOnly = (s: Step): Step => ({ kind: s.kind, scope: s.scope, ...(s.component ? { component: s.component } : {}), ...(s.param != null ? { param: s.param } : {}) });
+/** The plain-language text of a lift reason code (fit/src/reasons.ts; lift's own text if the page does not know it yet). */
+const reasonText = (r: string) => REASON_TEXT[r] ?? REASONS[r]?.text ?? r;
+const codeText = (c?: { system?: string; code?: string; display?: string; text?: string }) => (c ? c.display ? `${c.display} (${c.code})` : c.code ?? c.text ?? "" : "");
+
+/* ---------------- starting points ---------------- */
+
+const VARIANT_NAMES = [
+  "alternate codings beside the carried one", "times of day on per-day facts", "unrelated resources and performers",
+  "entered-in-error rows", "a preliminary and a cancelled fact", "a fact with dataAbsentReason", "a modifierExtension and a comparator",
+  "a second patient with a fact",
+  "blood pressure with the diastolic missing on some readings", "heart rate in {beats}/min and height in m",
+  "a vital-signs panel 85353-1 pointing at the readings", "blood pressure with a value of its own, and one in kPa",
+];
+/** The sample a variant reshapes: the vital-sign variants need the record that has vital signs. */
+const variantBase = (name: string) => (/blood pressure|heart rate|vital-signs/.test(name) && SAMPLES.some((s) => s.name === "vitals-follow-up") ? "vitals-follow-up" : "copper-iud");
+const fromB64 = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+async function sampleText(name: string): Promise<string> {
+  const s = SAMPLES.find((x) => x.name === name)!;
+  const stream = new Blob([fromB64(s.gz)]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Response(stream).text();
+}
+async function startingText(key: string): Promise<{ text: string; label: string }> {
+  const [kind, name] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
+  if (kind === "sample") return { text: await sampleText(name), label: `the synthetic sample "${name}"` };
+  const v = VARIANTS.find((x) => x.name === name)!;
+  const base = variantBase(name);
+  const b = v.make(JSON.parse(await sampleText(base)), 1);
+  return { text: JSON.stringify(b), label: `the "${base}" sample with ${name}` };
+}
+
+/* ---------------- the page ---------------- */
+
+function shell(): string {
+  const samples = SAMPLES.map((s) => `<option value="sample:${esc(s.name)}">${esc(s.name)}: ${esc(s.title.replace(/^\(\w\)\s*/, ""))}</option>`).join("");
+  const variants = VARIANT_NAMES.filter((n) => VARIANTS.some((v) => v.name === n)).map((n) => `<option value="variant:${esc(n)}">${esc(variantBase(n))} with ${esc(n)}</option>`).join("");
+  return `<div class="pagehead"><h1>Fit a FHIR Bundle to a QR code</h1>
+<p class="lede">Read a FHIR Bundle of cycle tracking into the cycle-year model, see what happens to each resource, then reduce the record step by step until it fits the QR code you choose.</p>
+<p>Everything runs in this browser; nothing is uploaded. The lifting and the planning are experimental: <a href="../codecs/cycle-year/lift/">how they work and what they promise</a>.</p></div>
+<p class="busy" id="busy" role="status" aria-live="polite"></p>
+
+<section id="input" aria-labelledby="input-h"><h2 id="input-h">1. The Bundle</h2>
+<label for="start">Start from</label>
+<select id="start"><optgroup label="Synthetic samples">${samples}</optgroup><optgroup label="Awkward variants, to see the report at work">${variants}</optgroup><option value="pasted">A Bundle I paste or drop</option></select>
+<div class="paste" id="paste-box" hidden>
+<label for="paste">Paste a FHIR Bundle (JSON), or drop a .json file anywhere on this page</label>
+<textarea id="paste" rows="6" spellcheck="false"></textarea>
+<p class="actions"><button type="button" id="read">Read this Bundle</button> <label class="button small file">Choose a file<input type="file" id="file" accept=".json,application/json,application/fhir+json"></label></p>
+</div>
+<p class="note" id="source-line"></p>
+</section>
+
+<section id="report" aria-labelledby="report-h"><h2 id="report-h">2. What the model carries</h2><div id="report-body"><p>Reading…</p></div></section>
+
+<section id="target" aria-labelledby="target-h"><h2 id="target-h">3. The target</h2><div id="target-body"></div></section>
+
+<section id="plan" aria-labelledby="plan-h"><h2 id="plan-h">4. The plan</h2><div id="plan-body"></div></section>
+
+<section id="result" aria-labelledby="result-h"><h2 id="result-h">5. The card</h2><div id="result-body"></div></section>
+
+<section id="rules" aria-labelledby="rules-h"><h2 id="rules-h">6. Change how it is reduced</h2>
+<p>The planner takes the step that loses least first: nothing, then presentation, precision, scale, omission and, last, the window. Rules narrow its choices; the plan is worked out again on every change.</p>
+<details id="rules-box"><summary id="rules-summary">Rules</summary><div id="rules-body"></div></details></section>`;
+}
+
+/* ---------------- 2. the lift report ---------------- */
+
+function reportHtml(l: LiftReply): string {
+  const r = l.report;
+  const total = r.counts.exact + r.counts.changed + r.counts.excluded;
+  const win = r.window ? `<p>Tracking window: from ${esc(r.window.start)}, ${num.format(r.window.days)} days (${r.window.from === "facts" ? "the span of the dated facts; the Bundle has no window Observation" : r.window.from === "caller" ? "set by the caller" : "from the Bundle's window Observation"}).</p>` : "";
+  const counts = `<ul class="counts" id="counts">
+<li><b>${num.format(r.counts.exact)}</b> carried exactly</li>
+<li><b>${num.format(r.counts.changed)}</b> carried with a named change</li>
+<li><b>${num.format(r.counts.excluded)}</b> left out, each with a reason</li></ul>
+<p class="note">${num.format(total)} resources in the Bundle${r.bundle.length ? `; at the Bundle level: ${r.bundle.map((n) => esc(reasonText(n.reason))).join("; ")}` : ""}.</p>`;
+  const reduced = l.model?.reduced ? `<p class="reduced-note" id="input-reduced"><b>This record was already reduced to fit</b> before it reached this page: values may be coarser than logged, and some tracked series may be absent. Reducing it further adds to that; the card stays marked as reduced.</p>` : "";
+  const groups = [...st.groupsSeen];
+  const blocked = r.blocked.length ? blockedHtml(l) : "";
+  const allowBox = groups.length ? `<fieldset class="allow" id="allow"><legend>Leave out items that would change meaning</legend>
+<p class="note">Allowing a group never carries the item with the troublesome element ignored: the item is left out, and the report says so.</p>
+${groups.map((g) => `<label class="check"><input type="checkbox" data-allow="${g}"${st.allow.has(g) ? " checked" : ""}> <span><b>Allow ${esc(g)}</b>. ${esc(ALLOW_MEANS[g])} <span class="note">Covers ${esc(ALLOW_GROUPS[g])}.</span></span></label>`).join("")}</fieldset>` : "";
+  const strict = `<label class="check"><input type="checkbox" id="strict"${st.strict ? " checked" : ""}> <span><b>Strict</b>: refuse the Bundle if anything at all would be changed or left out.</span></label>`;
+  const refused = !l.ok ? `<div class="refused" role="alert" id="refused"><p><b>Not read.</b> ${esc(refusalText(l))}</p></div>` : "";
+  return `${refused}${blocked}${allowBox}${reduced}${l.ok ? win + counts : ""}${strict}${l.ok ? byReason(l) : ""}`;
+}
+const ALLOW_MEANS: Record<AllowGroup, string> = {
+  retracted: "Allowing it leaves the retracted rows out, which is what a receiver should do with them anyway.",
+  "not-final": "Allowing it leaves out facts that are not settled; amended or corrected ones are carried as final.",
+  negated: "Allowing it leaves out procedures recorded as not done.",
+  "data-absent": "Allowing it leaves out facts recorded as missing.",
+  modifier: "Allowing it leaves out the resources whose meaning is changed (a Patient or Condition is carried without the element).",
+  "other-subject": "Allowing it leaves out facts about someone or something else.",
+  qualified: "Allowing it leaves out values that are bounds (such as less than 5) rather than measurements.",
+  uncertain: "Allowing it carries the conditions without their uncertain verification status.",
+};
+function refusalText(l: LiftReply): string {
+  if (l.report.blocked.length) return `${num.format(l.report.blocked.length)} item${l.report.blocked.length === 1 ? "" : "s"} would change what other data mean if left out silently. Allow their group below to leave them out, or fix the Bundle.`;
+  return l.refusal ?? "The Bundle was refused.";
+}
+function blockedHtml(l: LiftReply): string {
+  const byGroup = new Map<string, typeof l.report.blocked>();
+  for (const b of l.report.blocked) { const g = REASONS[b.reason]?.group ?? "?"; byGroup.set(g, [...(byGroup.get(g) ?? []), b]); }
+  return `<div class="blocked" id="blocked"><h3>Items that change meaning</h3>${[...byGroup].map(([g, items]) => `<p><b>${esc(g)}</b>: ${num.format(items.length)} item${items.length === 1 ? "" : "s"}</p>
+<div class="tablewrap"><table class="items"><thead><tr><th>Resource</th><th>Code</th><th>Date</th><th>Element</th></tr></thead><tbody>${items.slice(0, 20).map((b) => {
+    const res = l.report.resources.find((x) => x.at === b.at);
+    return `<tr><td class="rt">${esc(res?.resourceType ?? "")} <span class="note">entry ${esc(b.at)}</span></td><td data-label="Code">${esc(codeText(res?.code))}</td><td data-label="Date" class="d">${esc(res?.date ?? "")}</td><td data-label="Element">${esc(b.path)}: ${esc(reasonText(b.reason))}${b.detail ? ` (${esc(b.detail)})` : ""}</td></tr>`;
+  }).join("")}</tbody></table></div>${items.length > 20 ? `<p class="note">and ${num.format(items.length - 20)} more</p>` : ""}`).join("")}</div>`;
+}
+function byReason(l: LiftReply): string {
+  const r = l.report;
+  const section = (outcome: "changed" | "excluded", title: string) => {
+    const res = r.resources.filter((x) => x.outcome === outcome);
+    if (!res.length) return "";
+    const reasons = new Map<string, typeof res>();
+    for (const x of res) for (const reason of new Set(x.notes.map((n) => n.reason))) reasons.set(reason, [...(reasons.get(reason) ?? []), x]);
+    const blocks = [...reasons].sort((a, b) => b[1].length - a[1].length).map(([reason, items]) => {
+      const rows = items.slice(0, 50).map((x) => {
+        const n = x.notes.find((y) => y.reason === reason)!;
+        return `<tr><td class="rt">${esc(x.resourceType)}</td><td data-label="Code">${esc(codeText(x.code))}</td><td data-label="Date" class="d">${esc(x.date ?? "")}</td><td data-label="Where">${esc(n.path)}${n.detail ? ` (${esc(n.detail)})` : ""}</td></tr>`;
+      }).join("");
+      return `<details class="reason"${items.length <= 5 ? " open" : ""}><summary><b>${esc(reasonText(reason))}</b>: ${num.format(items.length)} resource${items.length === 1 ? "" : "s"}</summary>
+<div class="tablewrap"><table class="items"><thead><tr><th>Resource</th><th>Code</th><th>Date</th><th>Where</th></tr></thead><tbody>${rows}</tbody></table></div>${items.length > 50 ? `<p class="note">and ${num.format(items.length - 50)} more</p>` : ""}</details>`;
+    }).join("");
+    return `<h3>${title}</h3>${blocks}`;
+  };
+  const out = section("changed", "Carried with a change") + section("excluded", "Left out");
+  return out || `<p>Every resource is carried exactly: the Bundle the codec writes back says the same, apart from differences declared not to matter (entry order, ids, displays of standard codes and the like).</p>`;
+}
+
+/* ---------------- 3. the target ---------------- */
+
+function targetHtml(): string {
+  const t = st.target;
+  const untouched = st.plan?.frontier[0];
+  const head = untouched ? `<p class="big" id="untouched">Untouched, the card is <b>${num.format(untouched.bytes)}</b> bytes: ${untouched.version == null ? "too large for any QR code" : `Version ${untouched.version}\u2011${st.plan!.qr.level}`}${st.plan!.qr.form === "viewer" ? " with the viewer link" : ""}.</p>` : "";
+  const presets = QR_LINES.filter((l) => l.version < 40).map((l) => `<button type="button" class="small" data-preset="${l.version}" aria-pressed="${t.kind === "qr" && t.version === l.version && t.level === "L"}">Version ${l.version}\u2011L<span class="note"> ${esc(l.label)}</span></button>`).join("");
+  const levels = (["L", "M", "Q", "H"] as const).map((lv) => `<option${t.kind === "qr" && t.level === lv ? " selected" : ""}>${lv}</option>`).join("");
+  return `${head}
+<div class="presets" role="group" aria-label="Common targets">${presets}</div>
+<div class="target-grid">
+<fieldset><legend>Aim at</legend>
+<label class="check"><input type="radio" name="tkind" value="qr"${t.kind === "qr" ? " checked" : ""}> <span>A QR code: version <input type="number" id="tver" min="1" max="40" value="${t.kind === "qr" ? t.version : 22}" aria-label="QR version"> level <select id="tlevel" aria-label="Error correction level">${levels}</select></span></label>
+<label class="check"><input type="radio" name="tkind" value="bytes"${t.kind === "bytes" ? " checked" : ""}> <span>A card of at most <input type="number" id="tbytes" min="8" max="4000" value="${t.kind === "bytes" ? t.bytes : 949}" aria-label="Card bytes"> bytes</span></label>
+</fieldset>
+<fieldset><legend>What the QR code holds</legend>
+<label class="check"><input type="radio" name="tform" value="viewer"${t.form === "viewer" ? " checked" : ""}> <span>The viewer link and the card (a phone camera opens it)</span></label>
+<label class="check"><input type="radio" name="tform" value="bare"${t.form === "bare" ? " checked" : ""}> <span>The card alone, <code>shc2:/</code> and digits (for an app that reads them)</span></label>
+</fieldset></div>
+<p class="note" id="target-line">${t.kind === "qr" ? `Version ${t.version}-${t.level} holds ${num.format(targetBytes(t))} card bytes ${t.form === "viewer" ? "with the viewer link" : "as bare digits"}.` : `A budget of ${num.format(t.bytes)} card bytes.`} A card is the codec's output plus 3 bytes: the codec reference and a 2-byte check.</p>`;
+}
+
+/* ---------------- 4. the rules (hints) ---------------- */
+
+/** The parts on this card in drop order, each custom series on its own: one not listed by its code takes its part's place ("custom", or "vitals" for a vital sign). */
+function partsOnCard(): string[] {
+  const m = st.lift?.model;
+  if (!m) return [];
+  const present = presentParts(m);
+  const out: string[] = [];
+  for (const e of fullPriority()) {
+    if (e.startsWith("custom:")) { if (present.includes(e) && !out.includes(e)) out.push(e); continue; }
+    if (e === "custom" || e === "vitals") { for (const c of present) if (c.startsWith("custom:") && partOf(c) === e && !fullPriority().includes(c) && !out.includes(c)) out.push(c); continue; }
+    if (present.includes(e)) out.push(e);
+  }
+  return out;
+}
+function rulesHtml(): string {
+  const m = st.lift?.model;
+  if (!m) return `<p>Rules appear once a Bundle has been read.</p>`;
+  const present = presentParts(m);
+  const pins = [...present, "window", "labels"].map((p) => `<label class="check"><input type="checkbox" data-pin="${esc(p)}"${st.hints.pin.includes(p) ? " checked" : ""}> <span>${esc(partName(m, p))}</span></label>`).join("");
+  const classes = ([0, 1, 2, 3, 4, 5] as LossClass[]).map((c) => `<label class="check"><input type="checkbox" data-forbid-class="${c}"${st.hints.forbid.includes(c) ? " checked" : ""}> <span><b>${c} ${esc(className(c))}</b>: ${esc(CLASS_TEXT[c])}</span></label>`).join("");
+  const steps = st.hints.forbid.filter((f) => typeof f === "string") as string[];
+  const order = partsOnCard();
+  const orderList = order.map((p, i) => `<li data-part="${esc(p)}"><span class="pos">${i + 1}</span> <span class="pname">${esc(partName(m, p))}</span>
+<span class="moves"><button type="button" class="small" data-move="up" aria-label="Drop ${esc(partName(m, p))} earlier"${i === 0 ? " disabled" : ""}>▲</button><button type="button" class="small" data-move="down" aria-label="Drop ${esc(partName(m, p))} later"${i === order.length - 1 ? " disabled" : ""}>▼</button></span></li>`).join("");
+  return `<div class="rules-grid">
+<fieldset><legend>Keep exact</legend><div class="checks">${pins}</div></fieldset>
+<fieldset><legend>Never use these kinds of step</legend><div class="checks">${classes}</div>
+${steps.length ? `<p class="note">Steps you ruled out:</p><ul class="forbidden">${steps.map((s) => `<li><code>${esc(s)}</code> <button type="button" class="small" data-unforbid="${esc(s)}">Allow again</button></li>`).join("")}</ul>` : `<p class="note">To rule out a single step, use "Don't use" in the plan's table.</p>`}</fieldset>
+<fieldset><legend>Order in which series are dropped</legend><p class="note">First dropped at the top. The order also weighs the finer steps on each series.</p><ol class="order" id="order">${orderList}</ol>
+${st.hints.order ? `<p><button type="button" class="small" id="order-reset">Back to the default order</button></p>` : ""}</fieldset>
+<fieldset><legend>How far to go</legend>
+<label for="maxclass">At most</label> <select id="maxclass">${([0, 1, 2, 3, 4, 5] as LossClass[]).map((c) => `<option value="${c}"${st.hints.maxLossClass === c ? " selected" : ""}>${c} ${esc(className(c))}</option>`).join("")}</select>
+<label class="check"><input type="checkbox" id="prefer-window"${st.hints.preferWindowOverSeries ? " checked" : ""}> <span>Shorten the window before dropping a series</span></label></fieldset>
+</div>
+<details class="advanced" id="advanced"><summary>The plan and rules as JSON</summary>
+<p class="note">Edit and apply. With a <code>steps</code> list the page replays exactly those steps; without it the planner chooses.</p>
+<textarea id="json" rows="10" spellcheck="false" aria-label="The target, rules and steps as JSON">${esc(advancedJson())}</textarea>
+<p class="actions"><button type="button" class="small" id="json-apply">Apply</button> <span class="note" id="json-status" role="status"></span></p></details>`;
+}
+function advancedJson(): string {
+  const h = planHints() as Record<string, unknown>;
+  delete h.steps;
+  const steps = st.steps ?? st.plan?.frontier[st.selected]?.steps.map(stepOnly) ?? [];
+  return JSON.stringify({ target: targetOf(st.target), hints: h, steps }, null, 1);
+}
+
+/* ---------------- 5. the plan ---------------- */
+
+function planHtml(): string {
+  const r = st.plan;
+  if (!r) return `<p>The plan appears once a Bundle has been read.</p>`;
+  const pt = r.frontier[st.selected] ?? r.frontier[r.frontier.length - 1];
+  const start = r.frontier[0];
+  const limit = r.target;
+  const met = pt.bytes <= limit;
+  const smallest = r.frontier[r.frontier.length - 1];
+  const head = st.steps ? `<p class="note">Replaying an explicit plan of ${st.steps.length} step${st.steps.length === 1 ? "" : "s"}. <button type="button" class="small" id="replan">Let the planner choose again</button></p>`
+    : !r.met ? `<div class="refused" role="alert" id="unreachable"><p><b>The target cannot be reached with these rules.</b> The smallest card they allow is ${num.format(smallest.bytes)} bytes (QR ${qrLabel(smallest.bytes)}), against ${num.format(limit)} for the target. At that point the card still holds: ${esc(remaining(smallest))}. Relax a rule (section 6), or aim at a larger code.</p></div>`
+    : st.selected !== st.planned ? `<p class="note">Showing point ${st.selected} of the frontier, which you chose; the planner's choice for the target is point ${st.planned}. <button type="button" class="small" id="to-planned">Back to the planner's choice</button></p>`
+    : start.bytes <= limit ? `<p>The untouched card already fits: no step is needed.</p>` : `<p>The planner's choice: the first point on the frontier that fits, after ${pt.steps.length} step${pt.steps.length === 1 ? "" : "s"}.</p>`;
+  // the planner's choice: lift's own rows (explainRows); another point: the same columns from its steps
+  const ex = explainRows(r);
+  const stepRows = st.selected === st.planned ? ex.steps.map((x) => ({ n: x.n, id: x.id, lossClass: x.lossClass, className: x.className, lost: x.lost, before: x.before, after: x.after }))
+    : pt.steps.map((x, i) => ({ n: i + 1, id: x.id, lossClass: x.lossClass, className: className(x.lossClass), lost: x.lost, before: x.before, after: x.bytes }));
+  const rows = stepRows.map((s) => `<tr><td class="n">${s.n}</td><td><code>${esc(s.id)}</code></td><td data-label="Kind of loss"><span class="cls cls-${s.lossClass}">${s.lossClass} ${esc(s.className)}</span></td><td data-label="Lost">${esc(s.lost)}</td><td class="n" data-label="Card bytes">${num.format(s.before)} → ${num.format(s.after)}</td><td data-label="QR">${esc(qrLabel(s.after))}</td><td>${st.steps ? "" : `<button type="button" class="small" data-forbid="${esc(s.id)}">Don't use</button>`}</td></tr>`).join("");
+  const lossy = pt.steps.some((x) => x.lossClass > 0);
+  const table = `<div class="tablewrap"><table class="plan" id="plan-table"><thead><tr><th class="n">#</th><th>Step</th><th>Kind of loss</th><th>What is lost</th><th class="n">Card bytes</th><th>QR</th><th><span class="sr">Rule out</span></th></tr></thead>
+<tbody><tr class="start"><td class="n">0</td><td>(untouched)</td><td class="empty">–</td><td class="empty">–</td><td class="n" data-label="Card bytes">${num.format(start.bytes)}</td><td data-label="QR">${esc(qrLabel(start.bytes))}</td><td class="empty"></td></tr>${rows}</tbody></table></div>
+<p class="note">${met ? `${num.format(pt.bytes)} of ${num.format(limit)} card bytes.` : `${num.format(pt.bytes)} card bytes, over the target of ${num.format(limit)}.`} A step can make the card larger by itself when it only pays off with a later one; every size here is measured by encoding the card, not estimated.</p>
+${lossy ? `<p class="receiver" id="receiver"><b>What a receiver learns:</b> the card carries one flag, reduced (the Bundle tag SUBSETTED). The steps above are this page's record and are not in the card, so a receiver learns only that values may be coarser than logged and that some tracked series may be absent, not which.</p>` : ""}
+<p><button type="button" class="small" id="open-rules">Change how it is reduced</button></p>`;
+  const chart = `<h3>Every point the planner passed</h3>
+<p class="note">Each point applies all the steps before it. Down is smaller; right is more lost. Select a point to see its card; arrow keys move between points.</p>
+${frontierChart(r, st.selected, st.planned, qrLabel)}`;
+  return head + table + chart;
+}
+function remaining(p: Point): string {
+  const m = st.lift?.model;
+  if (!m) return "";
+  const omitted = new Set(p.steps.filter((s) => s.kind === "omit").map((s) => s.scope));
+  const left = presentParts(m).filter((x) => !omitted.has(x)).map((x) => partName(m, x));
+  return left.length ? left.join(", ") : "nothing but the window";
+}
+
+/* ---------------- 6. the result ---------------- */
+
+function resultHtml(): string {
+  const c = st.card, r = st.plan;
+  if (!c || !r || !st.lift?.model) return `<p>The card appears once a plan has been made.</p>`;
+  const form = st.target.form, level = st.target.kind === "qr" ? st.target.level : "L";
+  let qr = null;
+  try { qr = form === "viewer" ? toViewerQr(c.card, { ecLevel: level, maxVersion: 40 }) : toQr(c.card, { ecLevel: level, maxVersion: 40 }); } catch { qr = null; }
+  const digits = bytesToDigits(c.card);
+  const root = new URL("../", location.href).href.replace(/#.*$/, "");
+  const bundleBytes = new TextEncoder().encode(c.bundle).length;
+  const entries = (JSON.parse(c.bundle).entry ?? []).length;
+  const rows = compare(st.lift.model, c.model).map((x) => `<tr${x.changed ? ' class="changed"' : ""}><th scope="row">${esc(x.name)}</th><td data-label="Before">${x.before == null ? "–" : esc(x.before)}</td><td data-label="After">${x.after == null ? (x.before == null ? "–" : "<b>dropped</b>") : x.changed ? `<b>${esc(x.after)}</b>` : esc(x.after)}</td></tr>`).join("");
+  const kept = presentParts(c.model).map((p) => partName(c.model, p));
+  const dropped = presentParts(st.lift.model).filter((p) => !presentParts(c.model).includes(p)).map((p) => partName(st.lift!.model!, p));
+  return `<div class="result-top">
+<div class="qrbox">${qr ? `<div class="qr" role="img" aria-label="QR code, version ${qr.version}-${level}, holding this card">${qrToSvg(qr, { border: 4 }).replace("<svg ", '<svg aria-hidden="true" ')}</div>` : `<p>No QR code at level ${level} holds this card.</p>`}</div>
+<div><p class="big">A card of <b id="result-bytes">${num.format(c.card.length)}</b> bytes${qr ? `: Version ${qr.version}\u2011${level}${form === "viewer" ? " with the viewer link" : ""}` : ""}.</p>
+<p class="actions"><a class="button primary" id="open-viewer" href="../view/#shc2:/${digits}">Open this card in the viewer</a></p>
+${shareHtml("copy-link", toLinkText(c.card, root + "#"), (form === "viewer" ? VIEWER + SCHEME : SCHEME).length + digits.length)}</div></div>
+<h3>What the card holds</h3>
+<p id="summary-line">Window ${esc(c.model.start)}, ${num.format(c.model.days)} days. ${kept.length ? `Carried: ${esc(kept.join(", "))}.` : "No series carried."}${dropped.length ? ` Dropped: ${esc(dropped.join(", "))}.` : ""}</p>
+<p id="reduced-mark">${c.model.reduced ? "The card is marked as reduced: a receiver's viewer says the record was reduced to fit, that values may be coarser than logged and that some tracked series may be absent. Which steps were taken is not on the card." : "The card is not marked as reduced: nothing was lost."}</p>
+<h3>Before and after</h3>
+<div class="tablewrap"><table class="compare" id="compare"><thead><tr><th>Part</th><th>Before</th><th>After</th></tr></thead><tbody>${rows}</tbody></table></div>
+<p class="note">Changed rows are in bold. "Dropped" means the card no longer says anything about that part, which is not the same as "none".</p>
+<h3>The Bundle a receiver gets</h3>
+<p>The viewer and any other reader turn the card back into this FHIR Bundle.</p>
+${fhirJsonActions("fit-json", entries, bundleBytes)}`;
+}
+/* ---------------- actions ---------------- */
+
+async function readSource() {
+  st.lift = null; st.plan = null; st.card = null; st.steps = null;
+  st.groupsSeen = new Set(); st.allow = new Set(); st.hints.pin = []; st.hints.forbid = []; st.hints.order = null;
+  document.getElementById("source-line")!.textContent = `Reading ${st.source.label}…`;
+  await runLift();
+}
+async function runLift() {
+  let l: LiftReply;
+  try {
+    l = await busy(ask<LiftReply>("lift", { text: st.source.text, options: { strict: st.strict, allow: [...st.allow] } }));
+  } catch (e) {
+    document.getElementById("report-body")!.innerHTML = `<p class="refused" role="alert">${esc((e as Error).message)}</p>`;
+    document.getElementById("source-line")!.textContent = `Could not read ${st.source.label}.`;
+    st.lift = null; st.plan = null; st.card = null; drawAll();
+    return;
+  }
+  for (const b of l.report.blocked) { const g = REASONS[b.reason]?.group; if (g) st.groupsSeen.add(g); }
+  st.lift = l;
+  const n = l.report.counts.exact + l.report.counts.changed + l.report.counts.excluded;
+  document.getElementById("source-line")!.textContent = `Read ${st.source.label}: ${num.format(n)} resources, ${num.format(new TextEncoder().encode(st.source.text).length)} bytes of JSON.`;
+  document.getElementById("report-body")!.innerHTML = reportHtml(l);
+  if (!l.ok) { st.plan = null; st.card = null; drawAll(); return; }
+  await runPlan();
+}
+let planTimer: ReturnType<typeof setTimeout> | null = null;
+let planSeq = 0;
+function schedulePlan() {
+  if (planTimer) clearTimeout(planTimer);
+  planTimer = setTimeout(() => { planTimer = null; void runPlan(); }, 250);
+  markSettled();
+}
+async function runPlan() {
+  if (!st.lift?.ok) return;
+  const mine = ++planSeq;
+  try {
+    // a newer plan aborts this one in the worker; progress shows in the busy bar
+    const d = await busy(ask("plan", { target: targetOf(st.target), hints: planHints() }, (pr) => { if (mine === planSeq) status(`Planning: round ${pr.round}, ${num.format(pr.bytes)} bytes${pr.met ? ", target met; finding the smaller points" : ""}…`); }));
+    if (mine !== planSeq) return; // a newer request is on its way
+    st.plan = d.result;
+    const r = st.plan!;
+    st.planned = st.steps ? r.frontier.length - 1 : Math.max(0, r.frontier.findIndex((p) => p.steps.length === r.plan.length && p.bytes === r.card));
+    st.selected = st.planned;
+    st.card = { model: d.result.model, card: d.card, bundle: d.bundle };
+  } catch (e) {
+    if (mine !== planSeq || e instanceof Aborted) return;
+    st.plan = null; st.card = null;
+    document.getElementById("plan-body")!.innerHTML = `<p class="refused" role="alert">The planner stopped: ${esc((e as Error).message)}</p>`;
+    return;
+  }
+  drawAll();
+}
+async function selectPoint(i: number) {
+  const r = st.plan;
+  if (!r || i < 0 || i >= r.frontier.length || i === st.selected) return;
+  st.selected = i;
+  const mine = ++planSeq;
+  const d = await busy(ask("point", { i }));
+  if (mine !== planSeq) return;
+  st.card = { model: d.model, card: d.card, bundle: d.bundle };
+  drawAll(true);
+}
+
+function drawAll(keepChartFocus = false) {
+  const focusIdx = keepChartFocus ? document.activeElement?.getAttribute("data-point") : null;
+  document.getElementById("target-body")!.innerHTML = targetHtml();
+  const rules = document.getElementById("rules-body")!;
+  const advOpen = (document.getElementById("advanced") as HTMLDetailsElement | null)?.open;
+  rules.innerHTML = rulesHtml();
+  const n = st.hints.pin.length + st.hints.forbid.length + (st.hints.order ? 1 : 0) + (st.hints.maxLossClass < 5 ? 1 : 0) + (st.hints.preferWindowOverSeries ? 1 : 0) + (st.steps ? 1 : 0);
+  document.getElementById("rules-summary")!.textContent = n ? `Rules: ${n} set` : "Set rules (none set: the planner's defaults)";
+  if (advOpen) (document.getElementById("advanced") as HTMLDetailsElement).open = true;
+  document.getElementById("plan-body")!.innerHTML = planHtml();
+  document.getElementById("result-body")!.innerHTML = resultHtml();
+  if (st.plan) bindChart(document.getElementById("plan-body")!, (i) => void selectPoint(i));
+  if (focusIdx != null) document.querySelector<HTMLElement>(`[data-point="${focusIdx}"]`)?.focus();
+  if (st.card) {
+    const form = st.target.form, level = st.target.kind === "qr" ? st.target.level : "L";
+    let qr = null;
+    try { qr = form === "viewer" ? toViewerQr(st.card.card, { ecLevel: level, maxVersion: 40 }) : toQr(st.card.card, { ecLevel: level, maxVersion: 40 }); } catch { qr = null; }
+    void bindShare(document, "copy-link", qr, [`Cycle record, ${st.card.model.start}, ${num.format(st.card.model.days)} days`, "Open with a phone camera"]);
+    const text = st.card.bundle;
+    bindFhirJson(document, "fit-json", text, "cycle-year-fitted.fhir.json");
+  }
+  document.body.dataset.ready = String(Number(document.body.dataset.ready ?? 0) + 1);
+  markSettled();
+}
+
+/* ---------------- events ---------------- */
+
+function wire() {
+  const start = document.getElementById("start") as HTMLSelectElement;
+  start.value = st.source.key;
+  start.addEventListener("change", async () => {
+    const box = document.getElementById("paste-box")!;
+    box.hidden = start.value !== "pasted";
+    if (start.value === "pasted") { (document.getElementById("paste") as HTMLTextAreaElement).focus(); return; }
+    st.source = { key: start.value, ...(await startingText(start.value)) };
+    await readSource();
+  });
+  document.getElementById("read")!.addEventListener("click", async () => {
+    const t = (document.getElementById("paste") as HTMLTextAreaElement).value.trim();
+    if (!t) return;
+    st.source = { key: "pasted", label: "the pasted Bundle", text: t };
+    await readSource();
+  });
+  const fromFile = async (f: File) => {
+    start.value = "pasted";
+    document.getElementById("paste-box")!.hidden = false;
+    st.source = { key: "pasted", label: `the file ${f.name}`, text: await f.text() };
+    await readSource();
+  };
+  document.getElementById("file")!.addEventListener("change", (e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) void fromFile(f); });
+  document.addEventListener("dragover", (e) => e.preventDefault());
+  document.addEventListener("drop", (e) => { e.preventDefault(); const f = e.dataTransfer?.files?.[0]; if (f) void fromFile(f); });
+
+  app.addEventListener("change", (e) => {
+    const el = e.target as HTMLInputElement;
+    if (el.dataset.allow) { el.checked ? st.allow.add(el.dataset.allow as AllowGroup) : st.allow.delete(el.dataset.allow as AllowGroup); void runLift(); return; }
+    if (el.id === "strict") { st.strict = el.checked; void runLift(); return; }
+    if (el.name === "tkind" || el.name === "tform" || el.id === "tver" || el.id === "tlevel" || el.id === "tbytes") { readTarget(); return; }
+    if (el.dataset.pin) { const p = el.dataset.pin; st.hints.pin = el.checked ? [...st.hints.pin, p] : st.hints.pin.filter((x) => x !== p); st.steps = null; schedulePlan(); return; }
+    if (el.dataset.forbidClass) { const c = Number(el.dataset.forbidClass); st.hints.forbid = el.checked ? [...st.hints.forbid, c] : st.hints.forbid.filter((x) => x !== c); st.steps = null; schedulePlan(); return; }
+    if (el.id === "maxclass") { st.hints.maxLossClass = Number((el as unknown as HTMLSelectElement).value) as LossClass; st.steps = null; schedulePlan(); return; }
+    if (el.id === "prefer-window") { st.hints.preferWindowOverSeries = el.checked; st.steps = null; schedulePlan(); return; }
+  });
+  app.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest("button");
+    if (!b) return;
+    if (b.dataset.preset) { st.target = { kind: "qr", version: Number(b.dataset.preset), level: "L", form: st.target.form }; drawAll(); schedulePlan(); return; }
+    if (b.dataset.forbid) { st.hints.forbid = [...st.hints.forbid, b.dataset.forbid]; st.steps = null; schedulePlan(); return; }
+    if (b.dataset.unforbid) { st.hints.forbid = st.hints.forbid.filter((x) => x !== b.dataset.unforbid); schedulePlan(); return; }
+    if (b.dataset.move) { move(b.closest("li")!.dataset.part!, b.dataset.move === "up" ? -1 : 1); return; }
+    if (b.id === "order-reset") { st.hints.order = null; schedulePlan(); return; }
+    if (b.id === "replan") { st.steps = null; schedulePlan(); return; }
+    if (b.id === "to-planned") { void selectPoint(st.planned); return; }
+    if (b.id === "json-apply") { applyJson(); return; }
+    if (b.id === "open-rules") { const d = document.getElementById("rules-box") as HTMLDetailsElement; d.open = true; document.getElementById("rules")!.scrollIntoView({ block: "start" }); d.querySelector<HTMLElement>("summary")?.focus(); return; }
+  });
+}
+function readTarget() {
+  const kind = (document.querySelector<HTMLInputElement>("input[name=tkind]:checked")?.value ?? "qr") as "qr" | "bytes";
+  const form = (document.querySelector<HTMLInputElement>("input[name=tform]:checked")?.value ?? "viewer") as Form;
+  const version = Math.max(1, Math.min(40, Number((document.getElementById("tver") as HTMLInputElement).value) || 22));
+  const level = (document.getElementById("tlevel") as HTMLSelectElement).value as QrEcLevel;
+  const bytes = Math.max(8, Math.min(4000, Number((document.getElementById("tbytes") as HTMLInputElement).value) || 949));
+  st.target = kind === "qr" ? { kind, version, level, form } : { kind, bytes, form };
+  schedulePlan();
+}
+/** Move a part one place earlier or later among the parts on this card, keeping every other part where it is in the full order. */
+function move(part: string, dir: -1 | 1) {
+  const order = partsOnCard();
+  const i = order.indexOf(part), j = i + dir;
+  if (i < 0 || j < 0 || j >= order.length) return;
+  // the card's parts, in the new order, are listed first; every part not on the card follows in the default order
+  const before = order.join();
+  [order[i], order[j]] = [order[j], order[i]];
+  const wasDefault = !st.hints.order;
+  st.hints.order = order;
+  if (!wasDefault && partsOnCardDefault().join() === order.join()) st.hints.order = null;
+  void before;
+  st.steps = null;
+  schedulePlan();
+  // keep the focus on the moved part's button once the rules are drawn again
+  pendingFocus = { part, dir };
+}
+let pendingFocus: { part: string; dir: number } | null = null;
+function partsOnCardDefault(): string[] { const keep = st.hints.order; st.hints.order = null; const o = partsOnCard(); st.hints.order = keep; return o; }
+function applyJson() {
+  const out = document.getElementById("json-status")!;
+  try {
+    const j = JSON.parse((document.getElementById("json") as HTMLTextAreaElement).value);
+    const t = j.target ?? {};
+    const form: Form = t.form === "bare" ? "bare" : "viewer";
+    st.target = typeof t.bytes === "number" ? { kind: "bytes", bytes: t.bytes, form } : { kind: "qr", version: Number(t.version ?? 22), level: (t.level ?? "L") as QrEcLevel, form };
+    const h = j.hints ?? {};
+    st.hints = {
+      pin: Array.isArray(h.pin) ? h.pin : [], forbid: Array.isArray(h.forbid) ? h.forbid : [], order: Array.isArray(h.priority) && h.priority.length ? h.priority : null,
+      maxLossClass: typeof h.maxLossClass === "number" ? h.maxLossClass : 5, preferWindowOverSeries: !!h.preferWindowOverSeries,
+    };
+    st.steps = Array.isArray(j.steps) && j.steps.length ? j.steps.map(stepOnly) : null;
+    out.textContent = "Applied.";
+    void runPlan();
+  } catch (e) {
+    out.textContent = `Not applied: ${(e as Error).message}`;
+  }
+}
+
+/* ---------------- boot ---------------- */
+
+async function boot() {
+  const missing = missingFeatures();
+  if (missing) { app.innerHTML = `<div class="pagehead"><h1>Fit a FHIR Bundle to a QR code</h1></div><p class="refused" role="alert">${esc(missing)}</p>`; return; }
+  app.innerHTML = shell();
+  worker = new Worker("worker.js", { type: "module" });
+  worker.onmessage = (e) => {
+    const f = pending.get(e.data.id);
+    if (!f) return;
+    if (e.data.progress) { f.progress?.(e.data.progress); return; }
+    pending.delete(e.data.id);
+    f.done(e.data);
+  };
+  worker.onerror = (e) => status(`The worker stopped: ${e.message}`);
+  const mods = await loadModules();
+  await ask("init", { module: mods.codec, codecId: CODEC_ID });
+  wire();
+  const hash = decodeURIComponent(location.hash.slice(1));
+  const key = /^(sample|variant):/.test(hash) && (SAMPLES.some((s) => `sample:${s.name}` === hash) || VARIANTS.some((v) => `variant:${v.name}` === hash)) ? hash : "sample:power-tracker";
+  (document.getElementById("start") as HTMLSelectElement).value = key;
+  st.source = { key, ...(await startingText(key)) };
+  await readSource();
+}
+new MutationObserver(() => {
+  if (!pendingFocus) return;
+  const li = document.querySelector<HTMLElement>(`#order li[data-part="${CSS.escape(pendingFocus.part)}"]`);
+  if (!li) return;
+  const btn = li.querySelector<HTMLButtonElement>(`[data-move="${pendingFocus.dir < 0 ? "up" : "down"}"]`);
+  (btn && !btn.disabled ? btn : li.querySelector<HTMLButtonElement>("[data-move]:not([disabled])"))?.focus();
+  pendingFocus = null;
+}).observe(app, { childList: true, subtree: true });
+let lastWidth = 0;
+addEventListener("resize", () => {
+  const w = document.getElementById("plan-body")?.clientWidth ?? 0;
+  if (!st.plan || Math.abs(w - lastWidth) < 8) return;
+  lastWidth = w;
+  document.getElementById("plan-body")!.innerHTML = planHtml();
+  bindChart(document.getElementById("plan-body")!, (i) => void selectPoint(i));
+});
+void boot();

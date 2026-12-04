@@ -160,6 +160,10 @@ describe("the encoder refuses exactly what validate() rejects", () => {
       (m) => { m.coverage = [{ series: "bleeding", start: 0, end: 1, status: "complete", note: "x" }]; },
       (m) => { m.answers = [{ question: "age-at-menarche", day: 0, value: 12, unit: "a" }]; },
       (m) => { m.skinTemp = { kind: "deviation", unit: "Cel", values: [10, null], device: "ring" }; },
+      (m) => { m.custom = [{ code: "urn:x|r", shape: "components", components: [{ code: "urn:x|a", shape: "boolean", unit: "mg" }], values: [[true]] }]; },
+      (m) => { m.custom = [{ code: "urn:x|r", shape: "components", unit: "mg", components: [{ code: "urn:x|a", shape: "boolean" }], values: [[true]] }]; },
+      (m) => { m.custom = [{ code: "urn:x|r", shape: "boolean", components: [], values: [true] }]; },
+      (m) => { m.custom = [{ code: "urn:x|r", shape: "components", components: [{ code: "urn:x|a", shape: "boolean", note: 1 }], values: [[true]] }]; },
       (m) => { m.custom = [{ code: "urn:x|b", shape: "boolean", unit: "mg", values: [true, null] }]; },
       (m) => { m.patient = { family: "X", mrn: "1" }; },
     ];
@@ -262,6 +266,52 @@ describe("the encoder refuses exactly what validate() rejects", () => {
       expect(d.text).toBe(stringify(toBundle(m)));
       expect(fromBundle(JSON.parse(d.text))).toEqual(normalize(m));
     }
+  });
+  test("the reduced flag: SUBSETTED tag, both ways, and a header symbol in the trace", () => {
+    for (const reduced of [false, true]) {
+      const m: any = emptyModel("2026-01-01", 30); m.bleeding[0] = "heavy"; m.reduced = reduced;
+      const { e, d } = roundTrip(m);
+      expect(e.status).toBe(ST.OK);
+      expect(d.text).toBe(stringify(toBundle(m)));
+      expect(d.text.includes('"meta":{"tag":[{"system":"http://terminology.hl7.org/CodeSystem/v3-ObservationValue","code":"SUBSETTED","display":"subsetted"}]}')).toBe(reduced);
+      expect(fromBundle(JSON.parse(d.text)).reduced).toBe(reduced);
+      const t = JSON.parse(traceCard(tools, e.bytes).text);
+      expect(t.symbols.some((x: any) => x.cat === "header" && x.what === (reduced ? "card reduced: values may be coarsened and series left out to fit a size" : "card not marked as reduced"))).toBe(true);
+    }
+    // null and absent mean not reduced
+    const n: any = emptyModel("2026-01-01", 30); n.bleeding[0] = "heavy"; n.reduced = null;
+    expect(encodeModel(mod, JSON.stringify(n)).bytes).toEqual(encodeModel(mod, json({ ...n, reduced: false })).bytes);
+  });
+  test("readings with components: partial readings, every component shape, vital signs, round trip", () => {
+    const L = "http://loinc.org";
+    const m: any = emptyModel("2026-01-01", 40); m.bleeding[0] = "light";
+    m.custom = [
+      { code: `${L}|85354-9`, shape: "components", components: [{ code: `${L}|8480-6`, shape: "quantity", unit: "mm[Hg]", scale: 0 }, { code: `${L}|8462-4`, shape: "quantity", unit: "mm[Hg]", scale: 0 }],
+        values: Array.from({ length: 40 }, (_, d) => (d % 3 ? null : [120 + (d % 7), d % 9 ? 80 - (d % 5) : null])) },
+      { code: "https://app.invalid/cs|check", shape: "components", components: [{ code: "https://app.invalid/cs|ok", shape: "boolean" }, { code: "https://app.invalid/cs|how", shape: "coded" }, { code: "https://app.invalid/cs|n", shape: "quantity", unit: "mg", scale: 2 }, { code: "https://app.invalid/cs|never", shape: "boolean" }],
+        values: Array.from({ length: 40 }, (_, d) => (d % 4 ? null : [d % 8 === 0, d % 12 ? `https://app.invalid/cs|v${d % 3}` : null, d % 5 ? 1250 + d * 10 : null, null])) },
+      { code: `${L}|8867-4`, shape: "quantity", unit: "/min", scale: 0, values: Array.from({ length: 40 }, (_, d) => 60 + (d % 5)) },
+      { code: `${L}|40443-4`, shape: "quantity", unit: "/min", scale: 0, values: [58, null, 57] },
+    ];
+    m.labels = { "https://app.invalid/cs|v0": "Zero" };
+    expect(errors(m)).toEqual([]);
+    const { e, d } = roundTrip(m);
+    expect(e.status).toBe(ST.OK);
+    expect(d.text).toBe(stringify(toBundle(m)));
+    expect(fromBundle(JSON.parse(d.text))).toEqual(normalize(m));
+    // the component recorded on no day is dropped; the others are in canonical order
+    expect(normalize(m).custom.find((c: any) => c.code === "https://app.invalid/cs|check").components.map((k: any) => k.code)).toEqual(["https://app.invalid/cs|how", "https://app.invalid/cs|n", "https://app.invalid/cs|ok"]);
+    // vital signs carry the category, the app's reading does not
+    const b = JSON.parse(d.text);
+    for (const x of b.entry.map((y: any) => y.resource).filter((r: any) => r.resourceType === "Observation" && r.code.coding[0].system === L && ["85354-9", "8867-4", "40443-4"].includes(r.code.coding[0].code)))
+      expect(x.category?.[0]?.coding?.[0]?.code).toBe("vital-signs");
+    expect(b.entry.some((y: any) => y.resource.code?.coding?.[0]?.code === "check" && !y.resource.category && y.resource.component?.length)).toBe(true);
+    // a reading whose entries are all null is no reading
+    const z: any = structuredClone(m); z.custom[1].values[1] = [null, null, null, null];
+    expect(encodeModel(mod, JSON.stringify(z)).bytes).toEqual(e.bytes);
+    // the trace describes each reading in the custom category
+    const t = JSON.parse(traceCard(tools, e.bytes).text);
+    expect(t.symbols.some((x: any) => x.cat === "custom" && /^day 0 custom reading: LOINC 8480-6 120 mm\[Hg\]$/.test(x.what))).toBe(true);
   });
   test("a model whose card exceeds 4096 bytes is refused with LIMIT", () => {
     const r = encodeModel(mod, json(maxCustom(1)));

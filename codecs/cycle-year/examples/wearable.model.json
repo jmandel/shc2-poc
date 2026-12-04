@@ -4,6 +4,7 @@
     "name": "RingApp (synthetic)",
     "version": "5.1"
   },
+  "reduced": false,
   "start": "2026-03-01",
   "days": 365,
   "conditions": [],

@@ -82,7 +82,8 @@ Codec 1 carries up to 400 days of menstrual-cycle tracking. Its model follows th
 - answers to seven screening questions, kept apart from anything computed from the log;
 - the person's statements about how completely a series was logged, so a reader can tell "no bleeding" from "nothing written down";
 - the app or device the data came from;
-- custom series declared by the card;
+- custom series declared by the card, including readings with components and vital signs (heart rate, weight, blood pressure);
+- a flag saying the card was reduced to fit a size;
 - an optional name and birth date.
 
 The input model is defined by TypeScript types (`codecs/cycle-year/model.d.ts`); a JSON Schema is derived from them. Both are published on the site with example models.
@@ -104,6 +105,7 @@ Every card emits a Patient as the first entry, and every fact refers to it. With
 | heavy bleeding with measured volume | 278 KB | 8,241 | 308 | 11 |
 | after endometrial ablation | 261 KB | 7,580 | 458 | 15 |
 | wearable: sleep and skin temperature | 282 KB | 8,063 | 676 | 18 |
+| hypertension follow-up: blood pressure, heart rate, weight | 484 KB | 14,294 | 701 | 18 |
 | perimenopause | 488 KB | 14,547 | 693 | 18 |
 | power tracker, everything daily | 1.15 MB | 31,605 | 1,154 | 25 |
 | app with its own vocabulary | 838 KB | 25,744 | 1,573 | 29 |
@@ -111,10 +113,16 @@ Every card emits a Patient as the first entry, and every fact refers to it. With
 
 Card sizes include the one-byte codec reference and the 2-byte check. QR versions are for the bare `shc2:/` form; with the site's link in front, a code is about one version larger. DEFLATE is the browser's default level. `bun demo.ts` reproduces the card sizes end to end: encode, draw, scan with `zbarimg`, decode, compare. The site's home page shows the same records with the link in front.
 
-- The codec's constants were tuned on three personas. Three were tuned on and ten held out. Held-out cards came to 84% of an independent per-category entropy estimate, tuned ones to 91%. One held-out persona is 2% over its estimate.
+- The codec's constants were tuned on three personas. Three were tuned on and eleven held out. Held-out cards came to 84% of an independent per-category entropy estimate, tuned ones to 91%. One held-out persona is 2% over its estimate.
 - Removing the cycle-phase modelling costs about 7%. Most of a heavy tracker's bytes are day-to-day variation in numeric series, which no model removes. Resolution is the lever: the power tracker with sleep to the hour, a 3-point mood scale and temperature to 0.1 is about 920 bytes.
 - Leaving the built-in vocabulary costs text. The own-vocabulary persona spends about 300 bytes declaring codes and labels.
 - A card is never larger than a plain fixed-width coding of the same model.
+
+## Fitting an existing Bundle
+
+`codecs/cycle-year/lift/` is a prototype of the other direction. A lifter reads a FHIR Bundle however it is shaped into the model and reports every resource as carried exactly, carried with a named change, or left out with a reason; elements that change meaning (a modifier extension, entered-in-error) are refused unless the caller allows them. A planner then fits the model to a target size with named steps ordered by how much meaning they lose: presentation, precision, scale, whole series, the window. The default is greedy, and a caller can pin series, forbid steps, reorder priorities or supply a plan.
+
+A card reduced this way carries one flag, emitted as the Bundle tag SUBSETTED. The steps stay with the sender: a receiver learns that values may be coarser than logged and that tracked series may be absent, not which. The `fit/` page on the site runs all of this in the browser. `lift/LIFT.md` has the rules and the judgment calls.
 
 ## How large a QR is practical
 
@@ -164,6 +172,7 @@ Out of scope. The experiment is unsigned, which fits patient-reported data. No a
 | `/` | The site. Opened with `#shc2:/…`, it sends the browser to the viewer, which decodes and shows the record. |
 | `view/`, `lab/`, `explain/`, `scan-test/` | The viewer, the squeeze lab, the bit-level explainer, the scanning test |
 | `import/` | Make a card from a calendar export |
+| `fit/` | Lift a FHIR Bundle into the model and reduce it to a target QR size |
 | `developers/`, `reference/` | How to make and read a code; the documents, rendered |
 | `codecs/cycle-year/input-model/` | The cycle-year input model: types, schema, example models |
 | `registry.json` | The codec registry |

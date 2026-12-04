@@ -59,7 +59,9 @@ const CK_PROC: u32 = 6;
 const CK_COND: u32 = 7;
 const CK_COVSER: u32 = 8;
 const CK_ANSWER: u32 = 9;
-const NCK: u32 = 10;
+const CK_COMP_CODE: u32 = 10;
+const CK_COMP_VALUE: u32 = 11;
+const NCK: u32 = 12;
 
 /* contexts of the shared integer model */
 const IC_ONSET0: u32 = 0;
@@ -103,6 +105,8 @@ enum Sid {
     Symptoms,
     Meds,
     Custom(usize),
+    /// component k of custom series ci
+    Comp(usize, usize),
 }
 
 /* Mixture shapes: parents (byte j = parent of level j, 0xFF root) and candidates. */
@@ -158,6 +162,19 @@ struct TextCm {
     on: bool,
     end: Option<Cm>,
     byte: Option<Cm>,
+}
+
+/// One numeric stream: grid, first value, predictor and residual model.
+struct NumSt {
+    gstep: u64,
+    v0: i64,
+    have: bool,
+    st: Pred,
+    rz: Cm,
+    ri: IntCm,
+    lo: i64,
+    hi: i64,
+    ranged: bool,
 }
 
 /// State of the numeric predictor of one series (FORMAT.md 4.8): the last value,
@@ -360,6 +377,7 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
 
     pub fn run(&mut self) -> R<()> {
         self.header()?;
+        self.reduced()?;
         self.patient()?;
         self.source()?;
         self.conditions()?;
@@ -411,6 +429,21 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
             self.desc.s(b", ");
             self.desc.u(self.m.days as u64);
             self.desc.s(b" days");
+        }
+        self.te(false);
+        Ok(())
+    }
+
+    /// Whether the sender reduced the card to fit a size: one present decision.
+    fn reduced(&mut self) -> R<()> {
+        self.tb(C_HEADER, -1);
+        let mut r = self.m.reduced;
+        self.present(&mut r)?;
+        if !I::ENC {
+            self.m.reduced = r;
+        }
+        if T::ON {
+            self.desc.s(if r { b"card reduced: values may be coarsened and series left out to fit a size" as &[u8] } else { b"card not marked as reduced" });
         }
         self.te(false);
         Ok(())
@@ -1861,6 +1894,14 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
                     Some(v)
                 }
             }
+            Sid::Comp(ci, k) => {
+                let v = self.m.custom.get(ci).map(|c| c.cval(k, d)).unwrap_or(QNONE);
+                if v == QNONE {
+                    None
+                } else {
+                    Some(v)
+                }
+            }
             _ => None,
         }
     }
@@ -1873,6 +1914,11 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
             Sid::Custom(ci) => {
                 if let Some(c) = self.m.custom.get_mut(ci) {
                     put(c.v, d, v)
+                }
+            }
+            Sid::Comp(ci, k) => {
+                if let Some(c) = self.m.custom.get_mut(ci) {
+                    c.set_cval(k, d, v)
                 }
             }
             _ => {}
@@ -1914,6 +1960,15 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
                 fmt_scaled(v, 2, |c| self.desc.byte(c));
                 self.desc.s(if self.m.st_unit == 0 { b" \xC2\xB0C" as &[u8] } else { b" \xC2\xB0F" });
             }
+            Sid::Comp(ci, k) => {
+                let (sc, u) = self.m.custom.get(ci).map(|c| c.k(k)).map(|x| (x.scale, x.unit)).unwrap_or((0, Sref::default()));
+                fmt_scaled(v, sc, |c| self.desc.byte(c));
+                let us = self.cs.st.get(u);
+                self.desc.byte(b' ');
+                for &c in us {
+                    self.desc.byte(c);
+                }
+            }
             Sid::Custom(ci) => {
                 let sc = self.m.custom.get(ci).map(|c| c.scale).unwrap_or(0);
                 fmt_scaled(v, sc, |c| self.desc.byte(c));
@@ -1928,17 +1983,11 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
         }
     }
 
-    fn num_series(&mut self, sid: Sid, cat: u8, with_used: bool) -> R<()> {
+    /// The state of one numeric stream (a series, or one component); the encoder's
+    /// first value and grid step come from the whole stream.
+    fn num_st(&mut self, sid: Sid) -> R<NumSt> {
         let n = self.days();
-        if with_used {
-            let mut used = I::ENC && (0..n).any(|d| self.num_get(sid, d).is_some());
-            self.used_flag(cat, &mut used)?;
-            if !used {
-                return Ok(());
-            }
-        }
         let (lo, hi, ranged) = self.num_range(sid);
-        // encoder: first value and grid
         let (mut v0, mut gstep) = (0i64, 0u64);
         if I::ENC {
             let mut first: Option<i64> = None;
@@ -1952,15 +2001,119 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
             }
             v0 = first.unwrap_or(0);
         }
+        Ok(NumSt {
+            gstep,
+            v0,
+            have: false,
+            st: Pred { last: 0, all: 0, k1: [0; 8], k1_on: [false; 8], k2: [0; 32], k2_on: [false; 32], err: [0; 4], act: 0 },
+            rz: self.cm(2, &[1, 16])?,
+            ri: IntCm::new(self.mem, self.cx.plain, &[1, 16])?,
+            lo,
+            hi,
+            ranged,
+        })
+    }
+
+    /// One recorded value of a numeric stream (FORMAT.md 4.8). `cat`: describe as a
+    /// series' day (`day d <cat>: ...`); None: describe the value alone (a component).
+    fn num_value(&mut self, ns: &mut NumSt, sid: Sid, d: usize, cur: Option<i64>, cat: Option<u8>) -> R<i64> {
+        let ema = self.cx.p.ema.clamp(1, 16);
+        let decay = self.cx.p.decay.clamp(1, 16);
+        let (lo, hi) = (ns.lo, ns.hi);
+        let head = |w: &mut Self, sep: &[u8]| {
+            if let Some(cat) = cat {
+                w.desc.s(b"day ");
+                w.desc.u(d as u64);
+                w.desc.byte(b' ');
+                w.desc.s(at(&CAT_NAMES, cat as usize));
+                w.desc.s(sep);
+            }
+        };
+        let value: i64;
+        if !ns.have {
+            // the grid step (0 = every value equal), then the first value
+            self.ui(IC_GRID, 34, &mut ns.gstep)?;
+            if ns.ranged {
+                let mut x = (ns.v0 - lo) as u64;
+                self.cx.uni((hi - lo + 1) as u64, &mut x)?;
+                ns.v0 = lo + x as i64;
+            } else {
+                self.si(IC_V0, 34, &mut ns.v0)?;
+            }
+            if ns.v0 < lo || ns.v0 > hi {
+                return Err(malformed("value out of range"));
+            }
+            if ns.gstep > (hi - lo) as u64 {
+                return Err(malformed("bad grid step"));
+            }
+            ns.have = true;
+            value = ns.v0;
+            if T::ON && cat.is_some() {
+                head(self, b": ");
+                self.desc.s(b"first value ");
+                self.num_print(sid, value);
+                if ns.gstep > 1 {
+                    self.desc.s(b"; values lie on a grid of ");
+                    self.desc.u(ns.gstep);
+                }
+            }
+            self.pred_update(sid, &mut ns.st, 0, d, ema, decay, true);
+        } else if ns.gstep == 0 {
+            value = ns.v0;
+            if T::ON && cat.is_some() {
+                self.desc.s(b"day ");
+                self.desc.u(d as u64);
+                self.desc.s(b": recorded (every value is the same)");
+            }
+        } else {
+            let g = ns.gstep as i64;
+            let (pfx, which) = self.pred_choose(sid, &ns.st, d);
+            let pred = (pfx + 128) >> 8;
+            let q = if I::ENC { (cur.unwrap_or(ns.v0) - ns.v0).checked_div(g).unwrap_or(0) } else { 0 };
+            let mut res = q - pred;
+            let ab = (bitlen(ns.st.act.max(0) as u64) as u32).min(15);
+            let zc = [0, ab];
+            self.cx.sint(&mut ns.rz, &mut ns.ri, &zc, 40, &mut res)?;
+            let q = pred.checked_add(res).ok_or(malformed("value out of range"))?;
+            value = q.checked_mul(g).and_then(|x| x.checked_add(ns.v0)).ok_or(malformed("value out of range"))?;
+            if value < lo || value > hi {
+                return Err(malformed("value out of range"));
+            }
+            if T::ON && cat.is_some() {
+                head(self, b": ");
+                self.num_print(sid, value);
+                self.desc.s(b", predicted ");
+                self.num_print(sid, ns.v0 + pred * g);
+                let vol = sid == Sid::Volume;
+                self.desc.s(match (which, vol) {
+                    (0, _) => b" (last value)" as &[u8],
+                    (1, _) => b" (running level)",
+                    (2, false) => b" (level of this cycle phase)",
+                    (3, false) => b" (level of this weekday)",
+                    (2, true) => b" (level for this bleeding state)",
+                    _ => b" (level for this bleeding state and period day)",
+                });
+            }
+            self.pred_update(sid, &mut ns.st, q, d, ema, decay, false);
+            ns.st.act += ((res.unsigned_abs().min(1 << 40) as i64) * 16 - ns.st.act) >> 3;
+        }
+        Ok(value)
+    }
+
+    fn num_series(&mut self, sid: Sid, cat: u8, with_used: bool) -> R<()> {
+        let n = self.days();
+        if with_used {
+            let mut used = I::ENC && (0..n).any(|d| self.num_get(sid, d).is_some());
+            self.used_flag(cat, &mut used)?;
+            if !used {
+                return Ok(());
+            }
+        }
+        let mut ns = self.num_st(sid)?;
         // measured volume: whether it is recorded depends on the day's bleeding state
         let vol = sid == Sid::Volume;
         let mut rec = if vol { self.rec_mix_k(8)? } else { self.rec_mix()? };
-        let mut rz = self.cm(2, &[1, 16])?;
-        let mut ri = IntCm::new(self.mem, self.cx.plain, &[1, 16])?;
-        let ema = self.cx.p.ema.clamp(1, 16);
-        let decay = self.cx.p.decay.clamp(1, 16);
-        let mut st = Pred { last: 0, all: 0, k1: [0; 8], k1_on: [false; 8], k2: [0; 32], k2_on: [false; 32], err: [0; 4], act: 0 };
-        let (mut prev, mut prev2, mut have) = (false, false, false);
+        let (mut prev, mut prev2) = (false, false);
         for d in 0..n {
             self.tb(cat, d as i32);
             let cur = if I::ENC { self.num_get(sid, d) } else { None };
@@ -1968,80 +2121,7 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
             let c = if vol { self.rec_ctx_a(prev, prev2, d, at(self.m.bleeding, d).min(7) as u32, 8) } else { self.rec_ctx(prev, prev2, d) };
             self.cx.mbit::<7, REC_PAR, REC_CAND, 4>(&mut rec, &c, 0, &mut r)?;
             if r {
-                let value: i64;
-                if !have {
-                    // the grid step (0 = every value equal), then the first value
-                    self.ui(IC_GRID, 34, &mut gstep)?;
-                    if ranged {
-                        let mut x = (v0 - lo) as u64;
-                        self.cx.uni((hi - lo + 1) as u64, &mut x)?;
-                        v0 = lo + x as i64;
-                    } else {
-                        self.si(IC_V0, 34, &mut v0)?;
-                    }
-                    if v0 < lo || v0 > hi {
-                        return Err(malformed("value out of range"));
-                    }
-                    if gstep > (hi - lo) as u64 {
-                        return Err(malformed("bad grid step"));
-                    }
-                    have = true;
-                    value = v0;
-                    if T::ON {
-                        self.desc.s(b"day ");
-                        self.desc.u(d as u64);
-                        self.desc.byte(b' ');
-                        self.desc.s(at(&CAT_NAMES, cat as usize));
-                        self.desc.s(b": first value ");
-                        self.num_print(sid, value);
-                        if gstep > 1 {
-                            self.desc.s(b"; values lie on a grid of ");
-                            self.desc.u(gstep);
-                        }
-                    }
-                    self.pred_update(sid, &mut st, 0, d, ema, decay, true);
-                } else if gstep == 0 {
-                    value = v0;
-                    if T::ON {
-                        self.desc.s(b"day ");
-                        self.desc.u(d as u64);
-                        self.desc.s(b": recorded (every value is the same)");
-                    }
-                } else {
-                    let g = gstep as i64;
-                    let (pfx, which) = self.pred_choose(sid, &st, d);
-                    let pred = (pfx + 128) >> 8;
-                    let q = if I::ENC { (cur.unwrap_or(v0) - v0).checked_div(g).unwrap_or(0) } else { 0 };
-                    let mut res = q - pred;
-                    let ab = (bitlen(st.act.max(0) as u64) as u32).min(15);
-                    let zc = [0, ab];
-                    self.cx.sint(&mut rz, &mut ri, &zc, 40, &mut res)?;
-                    let q = pred.checked_add(res).ok_or(malformed("value out of range"))?;
-                    value = q.checked_mul(g).and_then(|x| x.checked_add(v0)).ok_or(malformed("value out of range"))?;
-                    if value < lo || value > hi {
-                        return Err(malformed("value out of range"));
-                    }
-                    if T::ON {
-                        self.desc.s(b"day ");
-                        self.desc.u(d as u64);
-                        self.desc.byte(b' ');
-                        self.desc.s(at(&CAT_NAMES, cat as usize));
-                        self.desc.s(b": ");
-                        self.num_print(sid, value);
-                        self.desc.s(b", predicted ");
-                        self.num_print(sid, v0 + pred * g);
-                        self.desc.s(match (which, vol) {
-                            (0, _) => b" (last value)" as &[u8],
-                            (1, _) => b" (running level)",
-                            (2, false) => b" (level of this cycle phase)",
-                            (3, false) => b" (level of this weekday)",
-                            (2, true) => b" (level for this bleeding state)",
-                            _ => b" (level for this bleeding state and period day)",
-                        });
-                    }
-                    self.pred_update(sid, &mut st, q, d, ema, decay, false);
-                    st.act += ((res.unsigned_abs().min(1 << 40) as i64) * 16 - st.act) >> 3;
-                }
+                let value = self.num_value(&mut ns, sid, d, cur, Some(cat))?;
                 if !I::ENC {
                     self.num_set(sid, d, value);
                 }
@@ -2468,14 +2548,15 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
             self.desc.u(n);
         }
         self.te(false);
-        let mut shape_cm = self.cm(tree_nodes(3), &[1])?;
+        let mut shape_cm = self.cm(tree_nodes(4), &[1])?;
+        let mut cshape_cm = self.cm(tree_nodes(3), &[1])?;
         for i in 0..n as usize {
             let ci = if I::ENC { i } else { self.m.add_custom(self.mem)? };
             let mut code = self.m.custom.get(ci).map(|c| c.code).unwrap_or(0);
             self.tb(C_CUSTOM, -1);
             self.concept(CK_CUSTOM_CODE, &[], &mut code)?;
             let mut shape = self.m.custom.get(ci).map(|c| c.shape as u32).unwrap_or(0);
-            self.cx.sym(&mut shape_cm, &[0], 3, &mut shape)?;
+            self.cx.sym(&mut shape_cm, &[0], 4, &mut shape)?;
             if !I::ENC {
                 if let Some(c) = self.m.custom.get_mut(ci) {
                     c.code = code;
@@ -2510,21 +2591,213 @@ impl<'c, I: Io, T: Trace, M: Mem> Walk<'c, I, T, M> {
                     }
                 }
             }
+            if shape == SH_COMP as u32 {
+                self.comp_decl(ci, &mut cshape_cm)?;
+            }
             if T::ON {
                 self.desc.s(b"custom series ");
                 self.describe_concept(code);
                 self.desc.s(match shape {
                     0 => b" (boolean)" as &[u8],
                     1 => b" (coded)",
-                    _ => b" (quantity)",
+                    2 => b" (quantity)",
+                    _ => b" (reading with components",
                 });
+                if shape == SH_COMP as u32 {
+                    let nc = self.m.custom.get(ci).map(|c| c.ncomp).unwrap_or(0);
+                    for k in 0..nc {
+                        let kc = self.m.custom.get(ci).map(|c| c.k(k).code).unwrap_or(0);
+                        self.desc.s(if k == 0 { b": " as &[u8] } else { b", " });
+                        self.describe_concept(kc);
+                    }
+                    self.desc.s(b")");
+                }
             }
             self.te(false);
             match shape as u8 {
                 SH_BOOL => self.cat_series(Sid::Custom(ci), C_CUSTOM, 2, false, false)?,
                 SH_CODED => self.set_series(Sid::Custom(ci), C_CUSTOM, false)?,
-                _ => self.num_series(Sid::Custom(ci), C_CUSTOM, false)?,
+                SH_QTY => self.num_series(Sid::Custom(ci), C_CUSTOM, false)?,
+                _ => self.comp_series(ci)?,
             }
+        }
+        Ok(())
+    }
+
+    /// The components of a components series: count, then each one's code, shape
+    /// and (quantity) unit and scale (FORMAT.md 4.10).
+    fn comp_decl(&mut self, ci: usize, scm: &mut Cm) -> R<()> {
+        let mut nc = (self.m.custom.get(ci).map(|c| c.ncomp).unwrap_or(1) as u64).wrapping_sub(1);
+        self.cx.uni(MAX_COMP as u64, &mut nc)?;
+        for k in 0..nc as usize + 1 {
+            if !I::ENC {
+                if let Some(c) = self.m.custom.get_mut(ci) {
+                    c.add_comp(self.mem)?;
+                }
+            }
+            let (mut code, mut shape, unit, scale) =
+                self.m.custom.get(ci).map(|c| c.k(k)).map(|x| (x.code, x.shape as u32, x.unit, x.scale as u64)).unwrap_or((0, 0, Sref::default(), 0));
+            self.concept(CK_COMP_CODE, &[], &mut code)?;
+            self.cx.sym(scm, &[0], 3, &mut shape)?;
+            let (mut unit, mut scale) = (unit, scale);
+            if shape == SH_QTY as u32 {
+                self.sbuf.clear();
+                if I::ENC {
+                    let us = self.cs.st.get(unit);
+                    self.sbuf.s(us);
+                }
+                let prev = self.last_unit;
+                self.text(TEXT_CODE, prev, 64)?;
+                if !I::ENC {
+                    if self.sbuf.over {
+                        return Err(malformed("bad unit"));
+                    }
+                    let s: &[u8] = self.sbuf.as_slice();
+                    unit = self.cs.st.add(self.mem, s)?;
+                }
+                self.last_unit = unit;
+                self.cx.uni(7, &mut scale)?;
+            }
+            if !I::ENC {
+                if let Some(c) = self.m.custom.get_mut(ci) {
+                    put(c.comp, k, Comp { code, shape: shape as u8, unit, scale: scale as u32 });
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The readings of a components series: a recorded flag per day (as for any
+    /// series), then per component a present flag and its value (FORMAT.md 4.10).
+    fn comp_series(&mut self, ci: usize) -> R<()> {
+        let n = self.days();
+        let nc = self.m.custom.get(ci).map(|c| c.ncomp).unwrap_or(0).min(MAX_COMP);
+        let mut rec = self.rec_mix()?;
+        let mc = MAX_COMP as u32;
+        let mut kp = self.cm(1, &[1, mc * 3])?;
+        let mut kb = self.cm(1, &[1, mc * 3])?;
+        let mut same = self.cm(1, &[1, mc])?;
+        let mut newc = self.cm(1, &[1, mc])?;
+        let mut nums: [Option<NumSt>; MAX_COMP] = core::array::from_fn(|_| None);
+        for (k, slot) in nums.iter_mut().enumerate().take(nc) {
+            if self.m.custom.get(ci).map(|c| c.k(k).shape) == Some(SH_QTY) {
+                *slot = Some(self.num_st(Sid::Comp(ci, k))?);
+            }
+        }
+        let mut pstate = [0u32; MAX_COMP];
+        let mut pval = [QNONE; MAX_COMP];
+        let seen: &'static mut [u32] = alloc(self.mem, MAX_COMP * MAXD)?;
+        let mut nseen = [0usize; MAX_COMP];
+        let (mut prev, mut prev2) = (false, false);
+        for d in 0..n {
+            self.tb(C_CUSTOM, d as i32);
+            let mut r = I::ENC && self.m.custom.get(ci).map(|c| c.reading(d)).unwrap_or(false);
+            let c = self.rec_ctx(prev, prev2, d);
+            self.cx.mbit::<7, REC_PAR, REC_CAND, 4>(&mut rec, &c, 0, &mut r)?;
+            if r {
+                let mut any = false;
+                for k in 0..nc {
+                    let (shape, cur, kcode) = self.m.custom.get(ci).map(|c| (c.k(k).shape, c.cval(k, d), c.k(k).code)).unwrap_or((0, QNONE, 0));
+                    let mut pres = cur != QNONE;
+                    if k + 1 == nc && !any {
+                        pres = true; // a reading has at least one value
+                    } else {
+                        let ps = at(&pstate, k);
+                        self.cx.bit(&mut kp, &[0, k as u32 * 3 + ps], 0, &mut pres)?;
+                    }
+                    if !pres {
+                        put(&mut pstate, k, 2);
+                        continue;
+                    }
+                    let _ = kcode;
+                    any = true;
+                    let v: i64 = match shape {
+                        SH_QTY => {
+                            let Some(ns) = nums.get_mut(k).and_then(|x| x.as_mut()) else { return Err(malformed("component state")) };
+                            let curv = if cur == QNONE { None } else { Some(cur) };
+                            self.num_value(ns, Sid::Comp(ci, k), d, curv, None)?
+                        }
+                        SH_BOOL => {
+                            let pv = at(&pval, k);
+                            let ctx = k as u32 * 3 + if pv == QNONE { 0 } else { pv as u32 + 1 };
+                            let mut b = cur == 1;
+                            self.cx.bit(&mut kb, &[0, ctx], 0, &mut b)?;
+                            b as i64
+                        }
+                        _ => {
+                            let pv = at(&pval, k);
+                            let mut g = cur as u32;
+                            let mut sm = I::ENC && pv != QNONE && cur == pv;
+                            if pv != QNONE {
+                                self.cx.bit(&mut same, &[0, k as u32], 0, &mut sm)?;
+                            }
+                            if sm {
+                                g = pv as u32;
+                            } else {
+                                let ns = at(&nseen, k);
+                                let base = k * MAXD;
+                                let known = if I::ENC { (0..ns).position(|i| at(seen, base + i) == g) } else { None };
+                                let mut new = known.is_none();
+                                if ns > 0 {
+                                    self.cx.bit(&mut newc, &[0, k as u32], 0, &mut new)?;
+                                } else {
+                                    new = true;
+                                }
+                                if !new {
+                                    let mut i = known.unwrap_or(0) as u64;
+                                    self.cx.uni(ns as u64, &mut i)?;
+                                    g = at(seen, base + i as usize);
+                                } else {
+                                    self.concept(CK_COMP_VALUE, &[], &mut g)?;
+                                    if ns < MAXD {
+                                        put(seen, base + ns, g);
+                                        put(&mut nseen, k, ns + 1);
+                                    }
+                                }
+                            }
+                            g as i64
+                        }
+                    };
+                    if !I::ENC {
+                        if let Some(c) = self.m.custom.get_mut(ci) {
+                            c.set_cval(k, d, v);
+                        }
+                    }
+                    put(&mut pstate, k, 1);
+                    put(&mut pval, k, v);
+                }
+                self.bump_act(d);
+            }
+            if T::ON {
+                // described after coding: a concept spelled out inside the reading is its own symbol
+                self.desc.s(b"day ");
+                self.desc.u(d as u64);
+                self.desc.s(b" custom reading: ");
+                if !r {
+                    self.desc.s(b"not recorded");
+                }
+                let mut first = true;
+                for k in 0..if r { nc } else { 0 } {
+                    let (kk, v) = self.m.custom.get(ci).map(|c| (c.k(k), c.cval(k, d))).unwrap_or((Comp::default(), QNONE));
+                    if v == QNONE {
+                        continue;
+                    }
+                    if !first {
+                        self.desc.s(b", ");
+                    }
+                    first = false;
+                    self.describe_concept(kk.code);
+                    self.desc.byte(b' ');
+                    match kk.shape {
+                        SH_QTY => self.num_print(Sid::Comp(ci, k), v),
+                        SH_BOOL => self.desc.s(if v == 1 { b"true" as &[u8] } else { b"false" }),
+                        _ => self.describe_concept(v as u32),
+                    }
+                }
+            }
+            self.te(!r);
+            prev2 = prev;
+            prev = r;
         }
         Ok(())
     }

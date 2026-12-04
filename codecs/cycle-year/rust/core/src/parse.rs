@@ -37,6 +37,7 @@ pub mod rank {
     pub const LABELS: u32 = 27;
     pub const FACTS: u32 = 28;
     pub const OTHER: u32 = 29;
+    pub const REDUCED: u32 = 30;
 }
 
 /// The first error per validate section; reported as "<path>: <message> (day d, date)".
@@ -237,10 +238,10 @@ pub struct P<'a, M: Mem> {
     labels_seen: bool,
 }
 
-const KEYS: [&[u8]; 27] = [
+const KEYS: [&[u8]; 28] = [
     b"start", b"days", b"bleeding", b"pain", b"symptoms", b"bbt", b"mucus", b"ovulationTest", b"progesteroneTest",
     b"pregnancyTest", b"sex", b"mood", b"energy", b"sleep", b"pill", b"medications", b"intervals", b"procedures", b"custom",
-    b"labels", b"patient", b"source", b"conditions", b"coverage", b"volume", b"skinTemp", b"answers",
+    b"labels", b"patient", b"source", b"conditions", b"coverage", b"volume", b"skinTemp", b"answers", b"reduced",
 ];
 
 /// Parses and type-checks a model. Returns the card; errors are in `e`.
@@ -374,7 +375,7 @@ impl<'a, M: Mem> P<'a, M> {
         if self.j.kind()? != Kind::Obj {
             return Err(malformed("the model must be a JSON object"));
         }
-        let mut seen = [false; 27];
+        let mut seen = [false; 28];
         let mut more = self.j.obj_first(&mut self.key)?;
         // labels are parsed last (they need every other concept interned first
         // only for the "unused" warning, which is not an error), so remember where they are
@@ -416,6 +417,7 @@ impl<'a, M: Mem> P<'a, M> {
                         24 => self.volume()?,
                         25 => self.skin_temp()?,
                         26 => self.answers()?,
+                        27 => self.reduced()?,
                         _ => {
                             labels_at = Some(self.j.i);
                             self.j.skip()?;
@@ -1377,7 +1379,7 @@ impl<'a, M: Mem> P<'a, M> {
             let path = self.path.as_slice();
             self.e.add(rank::CUSTOM, -1, |b| {
                 b.s(path);
-                b.s(b": must be {code, shape, values} (plus unit and scale for quantity)");
+                b.s(b": must be {code, shape, values} (plus unit and scale for quantity, components for components)");
             });
             return Ok(());
         }
@@ -1389,6 +1391,7 @@ impl<'a, M: Mem> P<'a, M> {
         let mut scale: Option<i64> = None;
         let mut scale_seen = false;
         let mut values_at: Option<usize> = None;
+        let mut comps_at: Option<usize> = None;
         let mut extra = false;
         let mut extra_key = [0u8; 64];
         let mut extra_len = 0usize;
@@ -1408,6 +1411,7 @@ impl<'a, M: Mem> P<'a, M> {
                             b"boolean" => Some(SH_BOOL),
                             b"coded" => Some(SH_CODED),
                             b"quantity" => Some(SH_QTY),
+                            b"components" => Some(SH_COMP),
                             _ => None,
                         };
                     } else {
@@ -1416,18 +1420,10 @@ impl<'a, M: Mem> P<'a, M> {
                 }
                 b"unit" => {
                     unit_seen = true;
-                    if self.j.kind()? == Kind::Str {
-                        self.j.string(&mut self.sv)?;
-                        let u = self.sv.as_slice();
-                        unit_ok = !self.sv.over && !u.is_empty() && u.len() <= 64 && u.iter().all(|&c| (0x21..=0x7e).contains(&c));
-                        if unit_ok {
-                            let r = self.card.cs.st.add(self.mem, u)?;
-                            if let Some(c) = self.card.m.custom.get_mut(ci) {
-                                c.unit = r;
-                            }
-                        }
-                    } else {
-                        self.j.skip()?;
+                    let r = self.unit_value()?;
+                    unit_ok = r.is_some();
+                    if let (Some(r), Some(c)) = (r, self.card.m.custom.get_mut(ci)) {
+                        c.unit = r;
                     }
                 }
                 b"scale" => {
@@ -1436,6 +1432,10 @@ impl<'a, M: Mem> P<'a, M> {
                 }
                 b"values" => {
                     values_at = Some(self.j.i);
+                    self.j.skip()?;
+                }
+                b"components" => {
+                    comps_at = Some(self.j.i);
                     self.j.skip()?;
                 }
                 _ => {
@@ -1463,20 +1463,13 @@ impl<'a, M: Mem> P<'a, M> {
         }
         if let Some(c) = code {
             let (sys, cc) = (self.card.cs.sys_of(c), self.card.cs.code_of(c));
-            let reserved = vocab::OBS.iter().any(|o| o.0 == sys && o.1 == cc);
-            let vital = sys == vocab::LOINC && vocab::is_vital_sign_loinc(cc);
+            let reserved = vocab::is_reserved_code(sys, cc, false);
             self.ipath(b"custom", i, b".code");
             if reserved {
                 let path = self.path.as_slice();
                 self.e.add(rank::CUSTOM, -1, |b| {
                     b.s(path);
                     b.s(b": is the code of a built-in series; put the values in that built-in (its coded values accept any concept as an escape)");
-                });
-            } else if vital {
-                let path = self.path.as_slice();
-                self.e.add(rank::CUSTOM, -1, |b| {
-                    b.s(path);
-                    b.s(b": is an R4 vital-sign code; the R4 vital-signs profile would require a subject and category vital-signs, which custom series do not emit. Use another code.");
                 });
             }
             // one series per code
@@ -1499,12 +1492,29 @@ impl<'a, M: Mem> P<'a, M> {
             let path = self.path.as_slice();
             self.e.add(rank::CUSTOM, -1, |b| {
                 b.s(path);
-                b.s(b": is not boolean, coded or quantity");
+                b.s(b": is not boolean, coded, quantity or components");
             });
             return Ok(());
         };
         if let Some(cs) = self.card.m.custom.get_mut(ci) {
             cs.shape = sh;
+        }
+        // fields the shape does not define
+        let stray: Option<&'static [u8]> = match sh {
+            SH_QTY if comps_at.is_some() => Some(b"components"),
+            SH_COMP if unit_seen => Some(b"unit"),
+            SH_COMP if scale_seen => Some(b"scale"),
+            SH_BOOL | SH_CODED if unit_seen => Some(b"unit"),
+            SH_BOOL | SH_CODED if scale_seen => Some(b"scale"),
+            SH_BOOL | SH_CODED if comps_at.is_some() => Some(b"components"),
+            _ => None,
+        };
+        if let (Some(k), false) = (stray, extra) {
+            for (d, s) in extra_key.iter_mut().zip(k.iter()) {
+                *d = *s;
+            }
+            extra_len = k.len();
+            extra = true;
         }
         if sh == SH_QTY {
             if !unit_ok {
@@ -1530,13 +1540,6 @@ impl<'a, M: Mem> P<'a, M> {
                     });
                 }
             }
-        } else if (unit_seen || scale_seen) && !extra {
-            let k: &[u8] = if unit_seen { b"unit" } else { b"scale" };
-            for (d, s) in extra_key.iter_mut().zip(k.iter()) {
-                *d = *s;
-            }
-            extra_len = k.len();
-            extra = true;
         }
         if extra {
             self.ipath(b"custom", i, b".");
@@ -1546,6 +1549,26 @@ impl<'a, M: Mem> P<'a, M> {
                 b.s(path);
                 b.s(b": has a field its shape does not define; the encoder refuses rather than drop it");
             });
+        }
+        // the components (declared count, as given, for the reading length check)
+        let mut ndecl = 0usize;
+        if sh == SH_COMP {
+            match comps_at {
+                Some(pos) => {
+                    let save = self.j.i;
+                    self.j.i = pos;
+                    ndecl = self.components(i, ci)?;
+                    self.j.i = save;
+                }
+                None => {
+                    self.ipath(b"custom", i, b".components");
+                    let path = self.path.as_slice();
+                    self.e.add(rank::CUSTOM, -1, |b| {
+                        b.s(path);
+                        b.s(b": must be an array of 1..16 components");
+                    });
+                }
+            }
         }
         if let Some(pos) = values_at {
             let save = self.j.i;
@@ -1577,7 +1600,7 @@ impl<'a, M: Mem> P<'a, M> {
                     }
                     Ok(())
                 })?,
-                _ => self.per_day(rank::CUSTOM, name, |p, d| {
+                SH_QTY => self.per_day(rank::CUSTOM, name, |p, d| {
                     let raw = p.j.raw_value()?;
                     let v = if p.j.kind()? == Kind::Num { p.j.num()? } else { p.j.skip().map(|_| Num::Other)? };
                     match v {
@@ -1592,8 +1615,221 @@ impl<'a, M: Mem> P<'a, M> {
                     }
                     Ok(())
                 })?,
+                _ => self.per_day(rank::CUSTOM, name, |p, d| p.reading(name, ci, d, ndecl))?,
             }
             self.j.i = save;
+        }
+        Ok(())
+    }
+
+    /// A UCUM unit string (printable ASCII, 1..64), stored; None if invalid.
+    fn unit_value(&mut self) -> R<Option<Sref>> {
+        if self.j.kind()? != Kind::Str {
+            self.j.skip()?;
+            return Ok(None);
+        }
+        self.j.string(&mut self.sv)?;
+        let u = self.sv.as_slice();
+        let ok = !self.sv.over && !u.is_empty() && u.len() <= 64 && u.iter().all(|&c| (0x21..=0x7e).contains(&c));
+        Ok(if ok { Some(self.card.cs.st.add(self.mem, u)?) } else { None })
+    }
+
+    /// The components array of custom[i]; returns the number of entries given.
+    fn components(&mut self, i: usize, ci: usize) -> R<usize> {
+        if self.j.kind()? != Kind::Arr {
+            self.j.skip()?;
+            self.ipath(b"custom", i, b".components");
+            let path = self.path.as_slice();
+            self.e.add(rank::CUSTOM, -1, |b| {
+                b.s(path);
+                b.s(b": must be an array of 1..16 components");
+            });
+            return Ok(0);
+        }
+        let mut n = 0usize;
+        let mut more = self.j.arr_first()?;
+        while more {
+            self.component(i, ci, n)?;
+            n += 1;
+            more = self.j.arr_next()?;
+        }
+        if n == 0 || n > MAX_COMP {
+            self.ipath(b"custom", i, b".components");
+            let path = self.path.as_slice();
+            self.e.add(rank::CUSTOM, -1, |b| {
+                b.s(path);
+                b.s(b": must be an array of 1..16 components");
+            });
+        }
+        Ok(n)
+    }
+    fn comp_path(&mut self, i: usize, j: usize, suffix: &[u8]) {
+        self.ipath(b"custom", i, b".components[");
+        self.path.u(j as u64);
+        self.path.byte(b']');
+        self.path.s(suffix);
+    }
+    fn comp_err(&mut self, i: usize, j: usize, suffix: &[u8], msg: &[u8]) {
+        self.comp_path(i, j, suffix);
+        let path = self.path.as_slice();
+        self.e.add(rank::CUSTOM, -1, |b| {
+            b.s(path);
+            b.s(b": ");
+            b.s(msg);
+        });
+    }
+    /// One component definition; always takes a slot (so entry j of a reading is component j).
+    fn component(&mut self, i: usize, ci: usize, j: usize) -> R<()> {
+        let slot = if j < MAX_COMP { self.card.m.custom.get_mut(ci).map(|c| c.add_comp(self.mem)).transpose()? } else { None };
+        if self.j.kind()? != Kind::Obj {
+            self.j.skip()?;
+            self.comp_err(i, j, b"", b"must be {code, shape} (plus unit and scale for quantity)");
+            return Ok(());
+        }
+        let (mut code, mut code_seen, mut shape, mut unit, mut unit_seen, mut scale, mut scale_seen) = (None, false, None, None, false, None, false);
+        let mut more = self.j.obj_first(&mut self.key)?;
+        while more {
+            match self.key.as_slice() {
+                b"code" => {
+                    code_seen = true;
+                    self.comp_path(i, j, b".code");
+                    code = self.concept(rank::CUSTOM, -1, true)?;
+                }
+                b"shape" => {
+                    if self.j.kind()? == Kind::Str {
+                        self.j.string(&mut self.sv)?;
+                        shape = match self.sv.as_slice() {
+                            b"boolean" => Some(SH_BOOL),
+                            b"coded" => Some(SH_CODED),
+                            b"quantity" => Some(SH_QTY),
+                            _ => None,
+                        };
+                    } else {
+                        self.j.skip()?;
+                    }
+                }
+                b"unit" => {
+                    unit_seen = true;
+                    unit = self.unit_value()?;
+                }
+                b"scale" => {
+                    scale_seen = true;
+                    scale = self.int_field()?;
+                }
+                _ => {
+                    self.comp_path(i, j, b".");
+                    self.path.s(self.key.as_slice());
+                    let path = self.path.as_slice();
+                    self.e.add(rank::OTHER, -1, |b| {
+                        b.s(path);
+                        b.s(b": unknown field; the encoder refuses rather than drop it");
+                    });
+                    self.j.skip()?;
+                }
+            }
+            more = self.j.obj_next(&mut self.key)?;
+        }
+        if !code_seen {
+            self.comp_err(i, j, b".code", b"must be a non-empty string");
+        }
+        match shape {
+            None => self.comp_err(i, j, b".shape", b"is not boolean, coded or quantity"),
+            Some(SH_QTY) => {
+                if unit.is_none() {
+                    self.comp_err(i, j, b".unit", b"is not a UCUM code (printable ASCII without spaces, \xE2\x89\xA4 64 characters)");
+                }
+                if !matches!(scale, Some(0..=6)) {
+                    self.comp_err(i, j, b".scale", b"is not an integer 0..6");
+                }
+            }
+            Some(_) => {
+                if unit_seen || scale_seen {
+                    self.comp_path(i, j, if unit_seen { b".unit" as &[u8] } else { b".scale" });
+                    let path = self.path.as_slice();
+                    self.e.add(rank::OTHER, -1, |b| {
+                        b.s(path);
+                        b.s(b": unknown field; the encoder refuses rather than drop it");
+                    });
+                }
+            }
+        }
+        if let (Some(k), Some(c)) = (slot, self.card.m.custom.get_mut(ci)) {
+            let dup = code.is_some() && (0..k).any(|x| Some(c.k(x).code) == code);
+            put(c.comp, k, Comp { code: code.unwrap_or(u32::MAX), shape: shape.unwrap_or(SH_BOOL), unit: unit.unwrap_or_default(), scale: scale.unwrap_or(0).clamp(0, 6) as u32 });
+            if dup {
+                self.comp_err(i, j, b".code", b"another component of this series already uses this code");
+            }
+        }
+        Ok(())
+    }
+
+    /// One day's reading of a components series (an array, one entry per component).
+    fn reading(&mut self, name: &'static [u8], ci: usize, d: usize, ndecl: usize) -> R<()> {
+        let raw = self.j.raw_value()?;
+        if self.j.kind()? != Kind::Arr {
+            self.j.skip()?;
+            self.err_day(rank::CUSTOM, name, d, raw, b" must be an array with one entry per component, or null");
+            return Ok(());
+        }
+        let mut j = 0usize;
+        let mut more = self.j.arr_first()?;
+        while more {
+            let sh = self.card.m.custom.get(ci).and_then(|c| if j < c.ncomp { Some(c.k(j).shape) } else { None });
+            let raw = self.j.raw_value()?;
+            let mut v: Option<i64> = None;
+            let mut bad = false;
+            match (self.j.kind()?, sh) {
+                (Kind::Null, _) => self.j.null()?,
+                (Kind::True | Kind::False, Some(SH_BOOL)) => v = Some(self.j.boolean()? as i64),
+                (Kind::Num, Some(SH_QTY)) => match self.j.num()? {
+                    Num::Int(x) if x.unsigned_abs() <= 2147483647 => v = Some(x),
+                    _ => bad = true,
+                },
+                (Kind::Str, Some(SH_CODED)) => {
+                    self.path.clear();
+                    self.path.s(name);
+                    self.path.byte(b'[');
+                    self.path.u(d as u64);
+                    self.path.s(b"][");
+                    self.path.u(j as u64);
+                    self.path.byte(b']');
+                    self.j.string(&mut self.sv)?;
+                    v = self.key_to_concept(rank::CUSTOM, d as i64, true)?.map(|g| g as i64);
+                }
+                (_, None) => self.j.skip()?,
+                _ => {
+                    self.j.skip()?;
+                    bad = true;
+                }
+            }
+            if bad {
+                self.path.clear();
+                self.path.s(name);
+                self.path.byte(b'[');
+                self.path.u(d as u64);
+                self.path.s(b"][");
+                self.path.u(j as u64);
+                self.path.byte(b']');
+                let path = self.path.as_slice();
+                self.e.add(rank::CUSTOM, d as i64, |b| {
+                    b.s(path);
+                    b.s(b": ");
+                    raw_short(b, raw);
+                    b.s(b" does not fit the component's shape (true, false or null; a concept; or an integer with |v| \xE2\x89\xA4 2147483647)");
+                });
+            }
+            if let (Some(v), true) = (v, d < MAXD) {
+                if let Some(c) = self.card.m.custom.get_mut(ci) {
+                    if j < c.ncomp {
+                        c.set_cval(j, d, v);
+                    }
+                }
+            }
+            j += 1;
+            more = self.j.arr_next()?;
+        }
+        if j != ndecl {
+            self.err_day(rank::CUSTOM, name, d, raw, b" must be an array with one entry per component, or null");
         }
         Ok(())
     }
@@ -2045,6 +2281,18 @@ impl<'a, M: Mem> P<'a, M> {
             }
             Ok(())
         })
+    }
+
+    fn reduced(&mut self) -> R<()> {
+        match self.j.kind()? {
+            Kind::Null => self.j.null()?,
+            Kind::True | Kind::False => self.card.m.reduced = self.j.boolean()?,
+            _ => {
+                self.j.skip()?;
+                self.e.add(rank::REDUCED, -1, |b| b.s(b"reduced: is not true, false or null"));
+            }
+        }
+        Ok(())
     }
 
     fn volume(&mut self) -> R<()> {

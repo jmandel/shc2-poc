@@ -1,13 +1,13 @@
 # cycle-year: FHIR representation
 
-`toBundle(model)` in `to-bundle.ts` returns the exact Bundle a cycle-year codec must emit, and `stringify(bundle)` returns its exact bytes. `fromBundle(bundle)` inverts it. The tests check `fromBundle(JSON.parse(stringify(toBundle(m))))` equals `normalize(m)` on all thirteen samples and on 300 random models that exercise every field, so the mapping is lossless for the model. Each sample's Bundle hash is pinned in `golden.json`.
+`toBundle(model)` in `to-bundle.ts` returns the exact Bundle a cycle-year codec must emit, and `stringify(bundle)` returns its exact bytes. `fromBundle(bundle)` inverts it. The tests check `fromBundle(JSON.parse(stringify(toBundle(m))))` equals `normalize(m)` on all fourteen samples and on 300 random models that exercise every field, so the mapping is lossless for the model. Each sample's Bundle hash is pinned in `golden.json`.
 
 Model semantics are in `MODEL.md`. This file covers the wire shape, the codes and the canonical form.
 
 ## 1. Bundle shape
 
 ```
-Bundle  type=collection, no id/meta/timestamp/identifier
+Bundle  type=collection, no id/timestamp/identifier; meta only on a reduced card
  entry[0]  resource:0  Patient (always)
  entry[1]  resource:1  Device (only when the model has a source)
  next                  Observation tracking-window (always)
@@ -15,6 +15,7 @@ Bundle  type=collection, no id/meta/timestamp/identifier
                        then one Observation, MedicationStatement or Procedure per dated fact, in the order of §3
 ```
 
+- **A reduced card** (`reduced: true`) is tagged `"meta":{"tag":[{"system":"http://terminology.hl7.org/CodeSystem/v3-ObservationValue","code":"SUBSETTED","display":"subsetted"}]}` on the Bundle. SUBSETTED is the R4 v3-ObservationValue code for "some information has been removed from the source object when the view this object contains was constructed" (checked in hl7.fhir.r4.core 4.0.1 and on tx.fhir.org, display "subsetted"); FHIR names it for exactly this use on Bundle.meta.tag. An unreduced card has no `meta`. `fromBundle` accepts no other `meta`.
 - **The Patient is always `resource:0`.** Every fact (Observation, MedicationStatement, Procedure, Condition, including the window) has `"subject":{"reference":"resource:0"}`.
 - **The source application is one Device** at `resource:1`: `{"resourceType":"Device","deviceName":[{"name":…,"type":"user-friendly-name"}],"version":[{"value":…}]}` (version only if stated). Every Observation then carries `"device":{"reference":"resource:1"}`. That is the guide's own fact pattern (`device` 0..1). MedicationStatement, Procedure and Condition have no element that can reference a Device, so they do not.
 - **Identity is optional and small.** The model's `patient` carries at most a family name, up to three given names and a birth date.
@@ -26,7 +27,7 @@ Bundle  type=collection, no id/meta/timestamp/identifier
   - Both `id` and `active` validate cleanly; the id was chosen because it asserts nothing.
   - The id `"0"` matches the `0` of `fullUrl` `resource:0`. `resource:N` is not a RESTful URL, so R4 imposes no fullUrl/id consistency rule, and none is assumed. References always use the fullUrl.
   - A host that knows the person may replace the whole Patient.
-- **No `id`, `meta`, `text`, `identifier`, `performer`, `issued` or `note`** anywhere, except the Patient's `id` above.
+- **No `id`, `meta`, `text`, `identifier`, `performer`, `issued` or `note`** anywhere, except the Patient's `id` and a reduced card's Bundle tag above.
 - `display` appears only where the guide's profiles require it (§4.1) and on labelled non-standard concepts.
 
 ### Resources by model field
@@ -62,6 +63,7 @@ Bundle  type=collection, no id/meta/timestamp/identifier
 | `custom` boolean series | the series code | `valueBoolean` | date |
 | `custom` coded series, one fact per concept | the series code | `valueCodeableConcept` | date |
 | `custom` quantity series | the series code | `valueQuantity` {value = integer × 10^-scale, unit = code = the UCUM unit} | date |
+| `custom` components series, one fact per reading | the series code | no value; `component` [{`code`: the component code, `valueBoolean` / `valueCodeableConcept` / `valueQuantity`}], one per recorded component, in the components' canonical order | date |
 
 ### Escapes, labels and custom series
 
@@ -79,13 +81,36 @@ Bundle  type=collection, no id/meta/timestamp/identifier
   - Built-in concepts never carry a label. The only displays on built-ins are the six the guide's patterns require.
   - `fromBundle` rejects a display on a built-in concept, and two different displays for one concept.
 - **Custom series.**
-  - Each has the Period Tracking Fact base shape: `status` final, `effectiveDateTime` (date), exactly one value, `subject` resource:0, no category.
+  - Each has the Period Tracking Fact base shape: `status` final, `effectiveDateTime` (date), exactly one value (or, for a components series, `component`s and no value), `subject` resource:0.
   - It may not use a built-in series code. Anything with a built-in code is carried by the built-in, whose coded values accept any concept.
-  - It may not use any LOINC code for which the HL7 validator applies an R4 vital-signs profile. That is the R4 ValueSet plus the 90 related codes the validator maps (`R4_VITAL_SIGN_CODES` in `vocab.ts`), for example 40443-4 "Heart rate --resting". Those profiles require the vital-signs category and a profile-specific code.
+  - **Vital signs.** A series whose code is one of the LOINC codes for which the HL7 validator applies an R4 vital-signs profile (the R4 ValueSet observation-vitalsignresult plus the related codes the validator maps, `R4_VITAL_SIGN_CODES` in `vocab.ts`) is a vital sign: every fact carries `"category":[{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/observation-category","code":"vital-signs","display":"Vital Signs"}]}]`, as BBT does. Any other series has no category.
+  - **Components.** A reading is one Observation with no value of its own and a `component` per recorded value. A component not recorded that day is absent from the list; a day with no recorded component has no Observation. `fromBundle` rebuilds the components from the codes and value types it finds; their order is the canonical concept order, because a Bundle carries none.
 - **Quantity scale.** A custom quantity's canonical scale is the smallest that keeps every value an integer, and the number is printed in shortest form. `fromBundle` recovers the scale from the largest number of decimals present.
 - **Equivalence.** Built-in pain and sleep (quantity), symptoms, mucus, tests, sex, mood and energy (coded), and the pill log (boolean) are produced by the same three renderers as custom series. For each, the facts are identical to the equivalent custom series apart from `Observation.code`. A test checks this for six of them. Bleeding/flow, BBT, the window, built-in intervals, and medications and procedures (MedicationStatement and Procedure resources) are special (EXPRESSIVENESS.md §1).
 
 Quantities always carry `value`, `unit`, `system` (`http://unitsofmeasure.org`) and `code`, with `unit` equal to `code`. R4's body-temperature profile requires `unit`, and the same rule everywhere means one rule to implement.
+
+### Vital signs and the R4 vital-signs profiles
+
+What the profiles in hl7.fhir.r4.core 4.0.1 require (StructureDefinitions vitalsigns, heartrate, resprate, oxygensat, bodyheight, headcircum, bodyweight, bmi, bp, bodytemp, vitalspanel), and what the card does about each:
+
+| requirement | guaranteed by |
+|---|---|
+| `status`, `subject` (the Patient), `effective[x]` precise to the day (vs-1) | every fact |
+| `category` vital-signs (slice VSCat, 1..1) | emitted on every fact of a series whose code is in `R4_VITAL_SIGN_CODES` |
+| `code` with the profile's own LOINC coding (e.g. 8867-4 for heartrate) | the series code, when it **is** the profile's own code |
+| a value, or components (vs-2); each component has a value (vs-3) | a reading always has at least one recorded component, and only recorded components are written |
+| the profile's UCUM unit: heart rate and respiratory rate `/min`, oxygen saturation `%`, body height and head circumference `cm` or `[in_i]`, body weight `kg`, `g` or `[lb_av]`, BMI `kg/m2` | `validate` (rule vital-sign-profile) requires it for those seven codes |
+| a Quantity component's unit in ucum-vitals-common (required binding) | `validate` requires it for every quantity component of a vital-sign series |
+| bp: components 8480-6 and 8462-4, each a Quantity in `mm[Hg]` | `validate` requires 85354-9 to be a components series, and its 8480-6 / 8462-4 components to be quantities in `mm[Hg]` |
+
+**Not guaranteed:**
+- **A blood-pressure reading with only one of its two components.** The model carries it (a component can be not recorded), but bp requires both (component min 2, each slice 1..1); the validator reports two errors per such reading.
+- **The validator's related codes** (for example 40443-4 "Heart rate --resting", 8889-8): the validator applies the matching profile, which also requires the profile's own coding (8867-4); the card writes one coding per concept, so such series do not conform to that profile. They carry the category and otherwise validate. Use the profile's own code where it says the same thing.
+- **8480-6 or 8462-4 as series of their own**, and the panel 85353-1 (which requires `hasMember`): carried, not conformant to the profiles the validator applies.
+- **A boolean or coded series under a vital-sign code**: carried with the category; the code-specific profiles expect a Quantity.
+
+The new persona `vitals-follow-up` (heart rate 8867-4 in `/min`, weight 29463-7 in `kg`, blood pressure 85354-9 with both components in `mm[Hg]`) validates with **0 errors** in both passes (§6.1). Body temperature as a vital sign is BBT (LOINC 8310-5, built-in, bodytemp profile): a custom series may not use 8310-5 (MODEL.md §5).
 
 ### Bleeding: the guide's Layer 0/Layer 1 pairing
 
@@ -130,6 +155,7 @@ These are all the combinations the guide allows for one calendar day. The guide 
   - The component names the series by its own Observation.code, so a viewer needs no extra table.
   - The value is the statement.
   - The Bundle never contains facts inferred from a `complete` statement.
+- **Reduced cards** carry the R4 SUBSETTED tag rather than a list of what was reduced: the model has one flag (MODEL.md §8).
 - **Wearable temperature** uses proposed codes, not LOINC.
   - LOINC 39106-0 "Temperature of Skin" is nominal scale (the validator warns on a quantity) and is not a sleep aggregate.
   - Neither proposed code is in the set of LOINC codes the validator binds to R4 vital-signs profiles, so no `category` is needed.
@@ -140,9 +166,9 @@ These are all the combinations the guide allows for one calendar day. The guide 
 ## 2. Canonical serialization (`stringify`)
 
 - UTF-8 JSON with no insignificant whitespace and no trailing newline.
-- **Key order.** Every object's keys follow this single global order, which is FHIR's element order for every object type that occurs (Bundle, entry, Patient, HumanName, Device and its deviceName and version, Observation and its component, MedicationStatement, Procedure, Condition, CodeableConcept, Coding, Quantity, Period, Reference) merged without conflict. Any other key is an error.
+- **Key order.** Every object's keys follow this single global order, which is FHIR's element order for every object type that occurs (Bundle and its meta, entry, Patient, HumanName, Device and its deviceName and version, Observation and its component, MedicationStatement, Procedure, Condition, CodeableConcept, Coding, Quantity, Period, Reference) merged without conflict. Any other key is an error.
   ```
-  resourceType id name type entry fullUrl resource deviceName version status clinicalStatus category coding
+  resourceType id meta tag name type entry fullUrl resource deviceName version status clinicalStatus category coding
   value unit system code display medicationCodeableConcept subject reference effectiveDateTime effectivePeriod
   start end performedDateTime onsetDateTime valueBoolean valueCodeableConcept valueQuantity device component
   asserter family given birthDate
@@ -240,7 +266,7 @@ Every code was looked up on 2026-12-03 with `https://tx.fhir.org/r4/CodeSystem/$
 - HL7 terminology (condition-clinical);
 - UCUM.
 
-The table covers every built-in code and every coding used by the thirteen samples and the test fixtures, 153 codes in all. It also lists codes that were considered and not used: ATC G03AA/AC/AD and SNOMED 315604002.
+The table covers every built-in code and every coding used by the fourteen samples and the test fixtures, 162 codes in all. It also lists codes that were considered and not used: ATC G03AA/AC/AD and SNOMED 315604002.
 
 All are active. `bun verify-codes.ts` repeats the lookups and rewrites `codes-verified.json`, which holds the full evidence: display, inactive flag, version, parents and answer lists. The tests fail if the mapping can emit a code that is not in that file, not from the guide and not in the proposed CodeSystem.
 
@@ -479,11 +505,11 @@ Information-level notes:
    - Without identity the Patient is `{"resourceType":"Patient","id":"0"}`. `{"resourceType":"Patient","active":true}` also validates, but asserts more.
    - With identity it is name and/or birthDate (§1).
 2. **BBT without a subject fails R4 bodytemp**, and R4 `MedicationStatement.subject` and `Procedure.subject` are 1..1. The Patient therefore always exists, and every fact references it as `resource:0`.
-3. **The validator applies R4 vital-signs profiles to about 90 LOINC codes,** not just the 13 in the R4 ValueSet. For example, 40443-4 "Heart rate --resting" triggers the heart-rate profile (347 errors on a year of daily resting heart rate). Custom series and intervals may not use any of these codes (`R4_VITAL_SIGN_CODES`, taken from the validator's own `BasePolicyAdvisorForFullValidation`).
+3. **The validator applies R4 vital-signs profiles to about 90 LOINC codes,** not just the 13 in the R4 ValueSet. For example, 40443-4 "Heart rate --resting" triggers the heart-rate profile. A custom series with any of these codes is therefore written as a vital sign, with the category and, for a code with its own profile, the profile's unit or components (§2); intervals may not use them (`R4_VITAL_SIGN_CODES`, taken from the validator's own `BasePolicyAdvisorForFullValidation`).
 4. **Code systems under example.org (and example.com) are an error**: "Example URLs are not allowed in this context". The samples' fictitious app systems therefore use the reserved `.invalid` TLD.
    - The proposed concepts are therefore at **`https://joshuamandel.com/shc2-poc/CodeSystem/cycle-year`**, where the CodeSystem JSON is served.
    - Validated *without* `CodeSystem-cycle-year.json` loaded (a receiver that has never seen it), the combined-pill year gives **0 errors** and 541 warnings "A definition for CodeSystem 'https://joshuamandel.com/shc2-poc/CodeSystem/cycle-year' could not be found, so the code cannot be validated". The near-empty year gives 0 errors and 1 such warning.
-   - With the CodeSystem loaded, all thirteen samples give 0 errors in both passes.
+   - With the CodeSystem loaded, all fourteen samples give 0 errors in both passes. (`vitals-follow-up` was validated with this build; the other thirteen are unchanged Bundles.)
 5. **A label on a SNOMED CT, LOINC or RxNorm concept that is not an official display is a "Wrong Display Name" error.** Labels are therefore allowed only for concepts outside the well-known terminologies; receivers look those displays up.
 
 ### 6.2 Offline structural checker

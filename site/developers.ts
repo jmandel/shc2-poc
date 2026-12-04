@@ -92,7 +92,7 @@ export async function developerPages(): Promise<{ index: string; example: string
 <section id="model">
 <h2>1. Fill in the input model</h2>
 <div class="prose">
-<p>The <a href="../codecs/cycle-year/input-model/">input model</a> is defined by a TypeScript file, <a href="../codecs/cycle-year/model.d.ts" download>model.d.ts</a> (<a href="../codecs/cycle-year/model.d.ts.txt">view as text</a>), which is normative; a <a href="../codecs/cycle-year/model.schema.json">JSON Schema</a> is derived from it. Every per-day series is an array with one value per day; a missing day or a <code>null</code> means "not recorded", never "no". Concepts outside the built-in vocabulary are allowed and cost more.</p>
+<p>The <a href="../codecs/cycle-year/input-model/">input model</a> is defined by a TypeScript file, <a href="../codecs/cycle-year/model.d.ts" download>model.d.ts</a> (<a href="../codecs/cycle-year/model.d.ts.txt">view as text</a>), which is normative; a <a href="../codecs/cycle-year/model.schema.json">JSON Schema</a> is derived from it. Every per-day series is an array with one value per day; a missing day or a <code>null</code> means "not recorded", never "no". Concepts outside the built-in vocabulary are allowed and cost more. What has no built-in slot goes in a custom series: yes/no, coded, a quantity, or a reading with components such as blood pressure (<a href="../codecs/cycle-year/input-model/#conventions">custom series</a>); vital-sign codes are allowed there.</p>
 <p>The smallest useful model, three months of bleeding days, published as <a href="../${EXAMPLE_PATH}"><code>minimal-teaching.model.json</code></a> and explained line by line on the input model page:</p>
 </div>
 <pre tabindex="0"><code>${esc(exampleText)}</code></pre>
@@ -116,6 +116,7 @@ export async function developerPages(): Promise<{ index: string; example: string
 ${refusals.map((r) => `<tr><td><code>${esc(r.change)}</code></td><td><code>${esc(r.message)}</code></td></tr>`).join("")}
 </tbody></table></div>
 <p class="prose">LIMIT means the data is valid but too much for one card: more than ${num.format(v40)} bytes with this site's link in front (what Version 40 holds), a Bundle over 4 MiB, or more coding work than the format allows.</p>
+<p class="prose">Two experimental tools sit beside the encoder for an app that starts from FHIR or needs a smaller code. The lifter reads an arbitrary FHIR Bundle into the input model, with a report saying for every resource whether it is carried exactly, carried with a named change, or left out and why. The planner reduces a model by named steps until its card fits a chosen QR code, and says what each step lost. <a href="../fit/">Fit a FHIR Bundle to a QR code</a> runs both in the browser; <a href="../codecs/cycle-year/lift/">Lifting and fitting</a> documents them.</p>
 </section>
 
 <section id="receive">

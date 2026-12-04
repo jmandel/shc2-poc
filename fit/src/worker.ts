@@ -1,0 +1,85 @@
+// The fit page's worker: lifts a Bundle (codecs/cycle-year/lift/lift.ts) and plans its reduction
+// (lift/plan.ts), so the page stays responsive while the planner encodes candidate cards. Every
+// request carries an id; the reply echoes it. A newer plan aborts the one running.
+//
+//   init  { module, codecId }                 the codec module the page compiled
+//   lift  { text, options }                   → { ok, refusal, report, model }
+//   plan  { target, hints }                   → progress messages { progress }, then { result, card, bundle }
+//   point { i }                               → { model, card, bundle } for frontier point i of the last plan
+//   abort {}                                  stops the plan running
+
+import { lift, type LiftOptions } from "../../codecs/cycle-year/lift/lift.ts";
+import { moduleEncoder, plan, pointModel, type PlanHints, type PlanResult, type Target } from "../../codecs/cycle-year/lift/plan.ts";
+import { normalize, type CycleYear } from "../../codecs/cycle-year/model.ts";
+import { pack } from "../../src/card.ts";
+
+type Json = any;
+let mod: WebAssembly.Module | null = null;
+let codecId = 1;
+let parsed: { text: string; value: Json } | null = null;
+let original: CycleYear | null = null;
+let last: PlanResult | null = null;
+let running: AbortController | null = null;
+
+function call(fn: string, input: Uint8Array): { status: number; bytes: Uint8Array; text: string } {
+  const ex = new WebAssembly.Instance(mod!, {}).exports as any;
+  const ptr = ex.shc_alloc(input.length) >>> 0;
+  new Uint8Array(ex.memory.buffer, ptr, input.length).set(input);
+  const rec = ex[fn](ptr, input.length) >>> 0;
+  const dv = new DataView(ex.memory.buffer);
+  const status = dv.getInt32(rec, true), p = dv.getUint32(rec + 4, true), n = dv.getUint32(rec + 8, true);
+  const bytes = new Uint8Array(ex.memory.buffer, p, n).slice();
+  return { status, bytes, text: status === 0 && fn === "shc_encode" ? "" : new TextDecoder().decode(bytes) };
+}
+/** The card for a model, and the Bundle a receiver gets from it (the codec's own decode). */
+function card(m: CycleYear): { card: Uint8Array; bundle: string } {
+  const e = call("shc_encode", new TextEncoder().encode(JSON.stringify(normalize(m))));
+  if (e.status) throw new Error(`the codec refused the model: ${e.text}`);
+  const d = call("shc_decode", e.bytes);
+  if (d.status) throw new Error(`the codec could not read back its own card: ${d.text}`);
+  return { card: pack({ codec: { id: codecId }, input: e.bytes }), bundle: d.text };
+}
+
+self.onmessage = async (ev: MessageEvent) => {
+  const { id, type } = ev.data;
+  const reply = (body: object) => (self as any).postMessage({ id, ...body });
+  try {
+    if (type === "init") { mod = ev.data.module; codecId = ev.data.codecId; reply({}); return; }
+    if (type === "abort") { running?.abort(); reply({}); return; }
+    if (type === "lift") {
+      if (parsed?.text !== ev.data.text) {
+        let value: Json;
+        try { value = JSON.parse(ev.data.text); } catch (e) { reply({ error: `This is not JSON: ${(e as Error).message}` }); return; }
+        parsed = { text: ev.data.text, value };
+      }
+      const r = lift(parsed.value, ev.data.options as LiftOptions);
+      original = r.ok ? r.model : null;
+      last = null;
+      reply({ ok: r.ok, refusal: r.refusal ?? null, report: r.report, model: r.model });
+      return;
+    }
+    if (!original) throw new Error("no lifted record");
+    if (type === "plan") {
+      running?.abort();
+      const ctl = (running = new AbortController());
+      const result = await plan(original, ev.data.target as Target, ev.data.hints as PlanHints, {
+        codec: moduleEncoder(mod!), signal: ctl.signal, compact: true,
+        onProgress: (p) => reply({ progress: { round: p.round, bytes: p.bytes, met: p.met } }),
+      });
+      if (running === ctl) running = null;
+      last = result;
+      reply({ result, ...card(result.model) });
+      return;
+    }
+    if (type === "point") {
+      if (!last) throw new Error("no plan");
+      const model = pointModel(last, ev.data.i);
+      reply({ model, ...card(model) });
+      return;
+    }
+    throw new Error(`unknown request ${type}`);
+  } catch (e) {
+    const err = e as Error;
+    reply({ error: err?.message || String(e), aborted: err?.name === "AbortError" });
+  }
+};

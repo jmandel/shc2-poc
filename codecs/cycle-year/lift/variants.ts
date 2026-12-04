@@ -8,12 +8,20 @@
  *   blocked   refused until `allow` is given; then the same model
  * All inputs are synthetic; app code systems use the reserved .invalid TLD.
  */
-import { OBS, SYS, conceptKey } from "../model.ts";
+import { OBS, SYS, conceptKey, normalize, type CycleYear } from "../model.ts";
 import { rng } from "../sample.ts";
 import type { AllowGroup } from "./lift.ts";
 
 type Json = any;
-export interface Variant { name: string; expect: "same" | "changed" | "blocked"; allow?: AllowGroup[]; reasons?: string[]; make: (b: Json, seed: number) => Json | null }
+export interface Variant {
+  name: string;
+  expect: "same" | "changed" | "blocked";
+  allow?: AllowGroup[];
+  reasons?: string[];
+  make: (b: Json, seed: number) => Json | null;
+  /** The model the lift should give, from the original's and the variant Bundle; default: the original. */
+  model?: (m: CycleYear, variant: Json) => CycleYear;
+}
 
 const clone = <T>(x: T): T => structuredClone(x);
 const facts = (b: Json) => b.entry.map((e: Json) => e.resource).filter((r: Json) => ["Observation", "MedicationStatement", "Procedure", "Condition"].includes(r.resourceType));
@@ -28,6 +36,8 @@ function eachRef(v: Json, f: (o: Json) => void) {
   for (const x of Object.values(v)) eachRef(x, f);
 }
 const INTERVAL = [OBS.contraception, OBS.pregnancy, OBS.lactation];
+const LOINC = "http://loinc.org";
+const isLoinc = (r: Json, code: string) => r?.resourceType === "Observation" && r.code?.coding?.some((c: Json) => c.system === LOINC && c.code === code);
 
 export const VARIANTS: Variant[] = [
   { name: "shuffled entries", expect: "same", make: (b, seed) => {
@@ -192,6 +202,49 @@ export const VARIANTS: Variant[] = [
     if (!f) return null;
     x.entry.push({ fullUrl: "urn:uuid:other-patient", resource: { resourceType: "Patient", name: [{ family: "Otherperson" }] } });
     x.entry.push({ fullUrl: "urn:uuid:other-fact", resource: { ...clone(f), subject: { reference: "urn:uuid:other-patient" } } });
+    return x;
+  } },
+  // ---- vital signs: awkward shapes a real export may have ----
+  { name: "blood pressure with the diastolic missing on some readings", expect: "same", make: (b) => {
+    const x = clone(b);
+    const bp = facts(x).filter((r: Json) => isLoinc(r, "85354-9"));
+    if (!bp.length) return null;
+    bp.forEach((r: Json, i: number) => { if (i % 4 === 0 && r.component.length === 2) r.component = r.component.filter((c: Json) => c.code.coding[0].code !== "8462-4"); });
+    return x;
+  }, model: (m, v) => {
+    const out = structuredClone(normalize(m));
+    const s: any = out.custom!.find((c) => c.code === `${LOINC}|85354-9`);
+    const j = s.components.findIndex((k: any) => k.code === `${LOINC}|8462-4`);
+    for (const r of facts(v)) if (isLoinc(r, "85354-9") && !r.component.some((c: Json) => c.code.coding[0].code === "8462-4")) {
+      const day = Math.round((Date.parse(r.effectiveDateTime) - Date.parse(out.start)) / 86400000);
+      if (s.values[day]) s.values[day][j] = null;
+    }
+    return normalize(out);
+  } },
+  { name: "heart rate in {beats}/min and height in m", expect: "same", make: (b) => {
+    const x = clone(b);
+    let n = 0;
+    for (const r of facts(x)) if (isLoinc(r, "8867-4") && r.valueQuantity) { r.valueQuantity = { ...r.valueQuantity, unit: "beats/minute", code: "{beats}/min" }; n++; }
+    for (const r of facts(x)) if (isLoinc(r, "8302-2") && r.valueQuantity?.code === "cm") { r.valueQuantity = { value: r.valueQuantity.value / 100, unit: "m", system: SYS.ucum, code: "m" }; n++; }
+    return n ? x : null;
+  } },
+  { name: "a vital-signs panel 85353-1 pointing at the readings", expect: "changed", reasons: ["no-value"], make: (b) => {
+    const x = clone(b);
+    const members = x.entry.filter((e: Json) => isLoinc(e.resource, "8867-4") || isLoinc(e.resource, "85354-9")).slice(0, 2);
+    if (!members.length) return null;
+    const vs = { coding: [{ system: "http://terminology.hl7.org/CodeSystem/observation-category", code: "vital-signs" }] };
+    x.entry.push({ fullUrl: "urn:uuid:panel", resource: { resourceType: "Observation", status: "final", category: [vs], code: { coding: [{ system: LOINC, code: "85353-1", display: "Vital signs panel" }] },
+      subject: members[0].resource.subject, effectiveDateTime: members[0].resource.effectiveDateTime, hasMember: members.map((e: Json) => ({ reference: e.fullUrl })) } });
+    return x;
+  } },
+  { name: "blood pressure with a value of its own, and one in kPa", expect: "changed", reasons: ["value-and-components", "profile-component"], make: (b) => {
+    const x = clone(b);
+    const bp = facts(x).find((r: Json) => isLoinc(r, "85354-9"));
+    if (!bp) return null;
+    x.entry.push({ fullUrl: "urn:uuid:bp-value", resource: { ...clone(bp), valueQuantity: { value: 120, unit: "mm[Hg]", system: SYS.ucum, code: "mm[Hg]" } } });
+    const kpa = clone(bp);
+    kpa.component = kpa.component.map((c: Json) => ({ ...c, valueQuantity: { value: Math.round(c.valueQuantity.value * 13.3322) / 100, unit: "kPa", system: SYS.ucum, code: "kPa" } }));
+    x.entry.push({ fullUrl: "urn:uuid:bp-kpa", resource: kpa });
     return x;
   } },
 ];

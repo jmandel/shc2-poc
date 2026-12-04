@@ -49,7 +49,7 @@ describe("lift(toBundle(m)) = m", () => {
 });
 
 const BASES: [string, CycleYear][] = [
-  ...["power-tracker", "copper-iud", "near-empty", "own-vocabulary", "calendar-only", "smart-cup-hmb", "perimenopause", "wellness-diary", "post-ablation"].map((n) => [n, sample(n)] as [string, CycleYear]),
+  ...["power-tracker", "copper-iud", "near-empty", "own-vocabulary", "calendar-only", "smart-cup-hmb", "perimenopause", "wellness-diary", "post-ablation", "vitals-follow-up"].map((n) => [n, sample(n)] as [string, CycleYear]),
   ...[3, 7, 11, 19, 23, 42].map((s) => [`random ${s}`, randomModel(s)] as [string, CycleYear]),
 ];
 
@@ -62,17 +62,18 @@ describe("reshaped and degraded variants", () => {
       applied++;
       const where = `${v.name} on ${name}`;
       const r = lift(b);
+      const want = canon(v.model ? v.model(m, b) : m);
       if (v.expect === "blocked") {
         if (r.ok) throw new Error(`${where}: not refused`);
         expect(r.report.blocked.length).toBeGreaterThan(0);
         const r2 = lift(b, { allow: v.allow });
         if (!r2.ok) throw new Error(`${where}: still refused with allow ${v.allow}: ${r2.refusal}`);
-        expect(canon(r2.model!)).toBe(canon(m));
+        expect(canon(r2.model!)).toBe(want);
         expect(r2.report.counts.excluded).toBeGreaterThan(0);
         continue;
       }
       if (!r.ok) throw new Error(`${where}: refused: ${r.refusal}`);
-      if (canon(r.model!) !== canon(m)) throw new Error(`${where}: model differs`);
+      if (canon(r.model!) !== want) throw new Error(`${where}: model differs`);
       const eq = equivalentBundles(b, toBundle(r.model!));
       if (v.expect === "same") {
         if (!clean(r)) throw new Error(`${where}: not all exact: ${JSON.stringify(r.report.byReason)} ${JSON.stringify(r.report.bundle)}`);
@@ -109,15 +110,16 @@ describe("boundaries", () => {
       obs([APP, "steps"], "2026-01-02", { valueQuantity: { value: 8123, unit: "steps", system: SYS.ucum, code: "{steps}" } }),
       obs([APP, "glasses"], "2026-01-03", { valueInteger: 6 }),
       obs([APP, "diary"], "2026-01-03", { valueString: "a long day" }),
-      obs([SYS.loinc, "8867-4"], "2026-01-03", { valueQuantity: { value: 61, unit: "/min", system: SYS.ucum, code: "/min" } }),
     ));
     expect(r.ok).toBe(true);
     const shapes = Object.fromEntries(r.model!.custom!.map((c) => [c.code.split("|")[1], c.shape]));
     expect(shapes).toEqual({ "headache-yes": "boolean", "mood-word": "coded", steps: "quantity", glasses: "quantity" });
     expect(r.model!.labels).toEqual({ [`${APP}|calm`]: "Calm" });
     expect(r.report.byReason["value-type"]).toBe(1);
-    expect(r.report.byReason["vital-sign-code"]).toBe(1);
     expect(r.report.byReason["value-as-quantity"]).toBe(1);
+    // the report can be shown without the input
+    const diary = r.report.resources.find((x) => x.code?.code === "diary")!;
+    expect(diary).toMatchObject({ resourceType: "Observation", outcome: "excluded", code: { system: APP, code: "diary" }, date: "2026-01-03" });
   });
 
   test("several values on one day: the latest by time is kept; without times all are left out", () => {
@@ -217,6 +219,108 @@ describe("boundaries", () => {
   test("every reason is documented and every blocking reason names an allow group", () => {
     for (const [k, v] of Object.entries(REASONS)) { expect(v.text.length).toBeGreaterThan(10); if (v.group) expect(ALLOW_GROUPS[v.group]).toBeDefined(); void k; }
     expect(EQUIVALENCES.length).toBeGreaterThan(10);
+  });
+});
+
+const VS = { coding: [{ system: "http://terminology.hl7.org/CodeSystem/observation-category", code: "vital-signs" }] };
+const L = (c: string): [string, string] => [SYS.loinc, c];
+const q = (value: number, code: string) => ({ value, unit: code, system: SYS.ucum, code });
+const bpComp = (sys: any, dia: any) => [{ code: { coding: [{ system: SYS.loinc, code: "8480-6" }] }, ...sys }, { code: { coding: [{ system: SYS.loinc, code: "8462-4" }] }, ...dia }];
+const vitalsOf = (r: LiftResult) => Object.fromEntries(r.model!.custom!.map((c: any) => [c.code.split("|")[1], c]));
+
+describe("the reduced flag", () => {
+  const SUB = { system: "http://terminology.hl7.org/CodeSystem/v3-ObservationValue", code: "SUBSETTED" };
+  test("the Bundle tag SUBSETTED sets reduced and is exact; with other tags beside it those are named", () => {
+    const b: any = B(obs(BLEED, "2026-01-01", { valueBoolean: true }));
+    b.meta = { tag: [SUB] };
+    const r = lift(b, { strict: true });
+    expect(r.ok && r.model!.reduced).toBe(true);
+    expect(equivalentBundles(b, toBundle(r.model!)).equal).toBe(true);
+    b.meta = { tag: [{ system: "https://app.invalid/tags", code: "export" }, { ...SUB, display: "subsetted" }], lastUpdated: "2026-01-02T00:00:00Z" };
+    const r2 = lift(b);
+    expect(r2.model!.reduced).toBe(true);
+    expect(r2.report.bundle.map((n) => n.path)).toEqual(["Bundle.meta.tag"]);
+    expect(lift(B(obs(BLEED, "2026-01-01", { valueBoolean: true }))).model!.reduced).toBe(false);
+  });
+  test("SUBSETTED on one resource: carried, named, and the card is reduced", () => {
+    const r = lift(B(obs(BLEED, "2026-01-01", { valueBoolean: true }, { meta: { tag: [SUB] } })));
+    expect(r.model!.reduced).toBe(true);
+    expect(r.report.byReason["subsetted-resource"]).toBe(1);
+  });
+});
+
+describe("vital signs and readings with components", () => {
+  test("exact: the profile's own units, with or without the category; blood pressure as components", () => {
+    const r = lift(B(
+      obs(L("8867-4"), "2026-01-01", { valueQuantity: q(72, "/min") }, { category: [VS] }),
+      obs(L("29463-7"), "2026-01-01", { valueQuantity: q(79.4, "kg") }),
+      obs(L("85354-9"), "2026-01-01", {}, { category: [VS], component: bpComp({ valueQuantity: q(132, "mm[Hg]") }, { valueQuantity: q(84, "mm[Hg]") }) }),
+      obs(L("85354-9"), "2026-01-02", {}, { component: bpComp({ valueQuantity: q(128, "mm[Hg]") }, {}).slice(0, 1) }),
+      obs(L("8331-1"), "2026-01-02", { valueQuantity: q(38.2, "Cel") }), // oral temperature: a vital sign without its own profile
+      obs(BLEED, "2026-01-01", { valueBoolean: true }),
+    ), { strict: true });
+    expect(r.refusal).toBeUndefined();
+    const v = vitalsOf(r);
+    expect(v["8867-4"]).toMatchObject({ shape: "quantity", unit: "/min", values: [72, null] });
+    expect(v["29463-7"]).toMatchObject({ unit: "kg", scale: 1, values: [794, null] });
+    expect(v["85354-9"].shape).toBe("components");
+    expect(v["85354-9"].components.map((k: any) => k.code)).toEqual(["http://loinc.org|8462-4", "http://loinc.org|8480-6"]); // canonical concept order
+    expect(v["85354-9"].values).toEqual([[84, 132], [null, 128]]);
+    expect(v["8331-1"]).toMatchObject({ unit: "Cel", scale: 1, values: [null, 382] });
+  });
+  test("converted exactly into the profile's unit (equivalence E8): {beats}/min, m, a fraction for %, cm[Hg]", () => {
+    const r = lift(B(
+      obs(L("8867-4"), "2026-01-01", { valueQuantity: q(64, "{beats}/min") }),
+      obs(L("8302-2"), "2026-01-01", { valueQuantity: q(1.68, "m") }),
+      obs(L("2708-6"), "2026-01-01", { valueQuantity: q(0.97, "1") }),
+      obs(L("85354-9"), "2026-01-01", {}, { component: bpComp({ valueQuantity: q(12.4, "cm[Hg]") }, { valueQuantity: q(8.1, "cm[Hg]") }) }),
+      obs(BLEED, "2026-01-01", { valueBoolean: true }),
+    ));
+    expect(r.report.counts.changed + r.report.counts.excluded).toBe(0);
+    const v = vitalsOf(r);
+    expect(v["8867-4"]).toMatchObject({ unit: "/min", values: [64] });
+    expect(v["8302-2"]).toMatchObject({ unit: "cm", values: [168] });
+    expect(v["2708-6"]).toMatchObject({ unit: "%", values: [97] });
+    expect(v["85354-9"].values).toEqual([[81, 124]]);
+  });
+  test("left out, with the reason", () => {
+    const r = lift(B(
+      obs(L("29463-7"), "2026-01-01", { valueQuantity: q(12.5, "[stone_av]") }), // not one of kg, g, [lb_av], and no conversion is defined
+      obs(L("8867-4"), "2026-01-01", { valueCodeableConcept: { coding: [{ system: APP, code: "fast" }] } }),
+      obs(L("85354-9"), "2026-01-01", { valueQuantity: q(120, "mm[Hg]") }, { component: bpComp({ valueQuantity: q(120, "mm[Hg]") }, { valueQuantity: q(80, "mm[Hg]") }) }),
+      obs(L("85354-9"), "2026-01-02", {}, { component: bpComp({ valueQuantity: q(16, "kPa") }, { valueQuantity: q(10.7, "kPa") }) }),
+      obs(L("85354-9"), "2026-01-03", {}, { component: bpComp({ valueString: "high" }, { valueQuantity: q(80, "mm[Hg]") }) }),
+      obs(L("85354-9"), "2026-01-04", { valueQuantity: q(120, "mm[Hg]") }),
+      obs([APP, "check-in"], "2026-01-04", {}, { component: Array.from({ length: 17 }, (_, j) => ({ code: { coding: [{ system: APP, code: `c${j}` }] }, valueBoolean: true })) }),
+      obs(BLEED, "2026-01-01", { valueBoolean: true }),
+    ));
+    expect(r.ok).toBe(true);
+    expect(r.model!.custom).toEqual([]);
+    expect(r.report.byReason).toMatchObject({ unit: 1, "vital-sign-profile": 2, "value-and-components": 1, "profile-component": 2, limit: 1 });
+  });
+  test("an app's reading keeps what fits and names what it drops; a comparator in a component blocks", () => {
+    const comp = (code: string, v: any) => ({ code: { coding: [{ system: APP, code }] }, ...v });
+    const r = lift(B(obs([APP, "check-in"], "2026-01-01", {}, { component: [comp("stress", { valueInteger: 3 }), comp("note", { valueString: "fine" }), comp("calm", { valueBoolean: true })] }), obs(BLEED, "2026-01-01", { valueBoolean: true })));
+    const s: any = r.model!.custom![0];
+    expect(s.components.map((k: any) => k.code.split("|")[1])).toEqual(["calm", "stress"]);
+    expect(s.values[0]).toEqual([true, 3]);
+    expect(r.report.byReason["component-dropped"]).toBe(1);
+    const blocked = lift(B(obs(L("85354-9"), "2026-01-01", {}, { component: bpComp({ valueQuantity: { ...q(180, "mm[Hg]"), comparator: ">" } }, { valueQuantity: q(80, "mm[Hg]") }) })));
+    expect(blocked.ok).toBe(false);
+    expect(blocked.report.blocked[0].reason).toBe("comparator");
+  });
+  test("a vital-signs panel with components is a components series of its own; one with only hasMember is left out", () => {
+    const panel = obs(L("85353-1"), "2026-01-01", {}, { category: [VS], component: [{ code: { coding: [{ system: SYS.loinc, code: "8867-4" }] }, valueQuantity: q(70, "/min") }, ...bpComp({ valueQuantity: q(118, "mm[Hg]") }, { valueQuantity: q(76, "mm[Hg]") })] });
+    const r = lift(B(panel, obs(BLEED, "2026-01-01", { valueBoolean: true })), { strict: true });
+    expect(vitalsOf(r)["85353-1"].values).toEqual([[76, 118, 70]]);
+    const members = lift(B(obs(L("85353-1"), "2026-01-01", {}, { hasMember: [{ reference: "urn:uuid:e1" }] }), obs(BLEED, "2026-01-01", { valueBoolean: true })));
+    expect(members.report.byReason["no-value"]).toBe(1);
+  });
+  test("8310-5 is BBT (MODEL.md §5): one reading a day is carried; several different ones on a day are a fever log and are left out", () => {
+    const t = (d: string, v: number) => obs([OBS.bbt.system, OBS.bbt.code], d, { valueQuantity: q(v, "Cel") });
+    const r = lift(B(t("2026-01-01", 36.4), t("2026-01-02T08:00:00Z", 37.9), t("2026-01-02T20:00:00Z", 38.6), obs(BLEED, "2026-01-01", { valueBoolean: true })));
+    expect(r.model!.bbt!.values).toEqual([3640, null]);
+    expect(r.report.byReason["several-temperatures"]).toBe(2);
   });
 });
 

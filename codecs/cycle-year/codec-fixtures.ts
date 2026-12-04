@@ -100,6 +100,19 @@ function randomModel(seed: number, atLimits = false): CycleYear {
     m.answers.push({ question, day, value });
   }
   if (r.chance(d.b)) m.volume = Array.from({ length: days }, () => (r.chance(0.3) ? r.int(0, 500) : null));
+  if (atLimits || r.chance(0.2)) m.reduced = atLimits || r.chance(0.5);
+  // a series of readings with components: blood pressure, or an app's own reading with every component shape
+  if (atLimits || r.chance(0.3)) {
+    const bp = !atLimits && r.chance(0.5);
+    const comps: any[] = bp
+      ? [{ code: "http://loinc.org|8480-6", shape: "quantity", unit: "mm[Hg]", scale: 0 }, { code: "http://loinc.org|8462-4", shape: "quantity", unit: "mm[Hg]", scale: 0 }]
+      : Array.from({ length: atLimits ? LIMITS.maxComponents : r.int(1, 4) }, (_, j) => (j % 3 === 0 ? { code: appConcept(7000 + j), shape: "quantity", unit: "mg", scale: r.int(0, 2) } : j % 3 === 1 ? { code: appConcept(7000 + j), shape: "boolean" } : { code: appConcept(7000 + j), shape: "coded" }));
+    const value = (k: any) => (k.shape === "boolean" ? r.chance(0.5) : k.shape === "coded" ? anyConcept() : bp ? r.int(60, 160) : r.int(-100000, 100000));
+    const fill = atLimits ? 1 : r.next();
+    if (m.custom.length >= LIMITS.maxCustomSeries) m.custom.pop();
+    m.custom.push({ code: bp ? "http://loinc.org|85354-9" : appConcept(7100), shape: "components", components: comps,
+      values: Array.from({ length: days }, () => (r.chance(fill) ? comps.map((k) => (r.chance(0.85) ? value(k) : null)) : null)) } as any);
+  }
   if (r.chance(d.t)) {
     const kind = r.pick(["deviation", "absolute"] as const), unit = r.pick(["Cel", "[degF]"] as const);
     const range = { deviation: { Cel: [-500, 500], "[degF]": [-900, 900] }, absolute: { Cel: [2500, 4000], "[degF]": [7700, 10400] } }[kind][unit];
@@ -175,9 +188,14 @@ export function badCases(): { base: () => CycleYear; bad: [string, (m: any) => v
     ["coded answer not an answer", (m) => { m.answers = [{ question: "period-in-last-year", day: 0, value: "maybe" }]; }, "answers[0].value", /neither an answer/],
     ["source name too long", (m) => { m.source = { name: "x".repeat(65) }; }, "source.name", /limit 64/],
     ["custom uses a built-in code", (m) => { m.custom = [{ code: "http://loinc.org|72514-3", shape: "quantity", unit: "{score}", scale: 0, values: [3] }]; }, "custom[0].code", /built-in series/],
-    ["custom uses a validator-triggered vital-sign code", (m) => { m.custom = [{ code: "http://loinc.org|40443-4", shape: "quantity", unit: "/min", scale: 0, values: [60] }]; }, "custom[0].code", /vital-sign/],
+    ["heart rate in a unit its R4 profile does not allow", (m) => { m.custom = [{ code: "http://loinc.org|8867-4", shape: "quantity", unit: "{beats}/min", scale: 0, values: [60] }]; }, "custom[0].unit", /heartrate profile/],
+    ["blood pressure in the wrong unit", (m) => { m.custom = [{ code: "http://loinc.org|85354-9", shape: "components", components: [{ code: "http://loinc.org|8480-6", shape: "quantity", unit: "kPa", scale: 0 }], values: [[16]] }]; }, "custom[0].components[0].unit", /mm\[Hg\]/],
+    ["component reading with the wrong number of entries", (m) => { m.custom = [{ code: "urn:x|r", shape: "components", components: [{ code: "urn:x|a", shape: "boolean" }, { code: "urn:x|b", shape: "quantity", unit: "mg", scale: 0 }], values: [[true]] }]; }, "custom[0].values[0]", /one entry per component/],
+    ["two components with one code", (m) => { m.custom = [{ code: "urn:x|r", shape: "components", components: [{ code: "urn:x|a", shape: "boolean" }, { code: "urn:x|a", shape: "coded" }], values: [[true, null]] }]; }, "custom[0].components[1].code", /already uses/],
+    ["component value of the wrong shape", (m) => { m.custom = [{ code: "urn:x|r", shape: "components", components: [{ code: "urn:x|a", shape: "boolean" }], values: [[1]] }]; }, "custom[0].values[0][0]", /true, false or null/],
+    ["reduced not a boolean", (m) => { m.reduced = "yes"; }, "reduced", /true, false or null/],
     ["two custom series, same code", (m) => { m.custom = [{ code: "urn:x|a", shape: "boolean", values: [true] }, { code: "urn:x|a", shape: "boolean", values: [false] }]; }, "custom[1].code", /one series per code/],
-    ["custom shape", (m) => { m.custom = [{ code: "urn:x|a", shape: "text", values: ["hi"] }]; }, "custom[0].shape", /boolean, coded or quantity/],
+    ["custom shape", (m) => { m.custom = [{ code: "urn:x|a", shape: "text", values: ["hi"] }]; }, "custom[0].shape", /boolean, coded, quantity or components/],
     ["quantity too big", (m) => { m.custom = [{ code: "urn:x|a", shape: "quantity", unit: "mg", scale: 0, values: [2 ** 31] }]; }, "custom[0].values[0]", /2147483647/],
     ["quantity scale", (m) => { m.custom = [{ code: "urn:x|a", shape: "quantity", unit: "mg", scale: 7, values: [1] }]; }, "custom[0].scale", /0\.\.6/],
     ["unit with space", (m) => { m.custom = [{ code: "urn:x|a", shape: "quantity", unit: "m g", scale: 0, values: [1] }]; }, "custom[0].unit", /UCUM/],
@@ -283,6 +301,19 @@ export function corrupt(m: CycleYear, seed: number): any {
     () => (x.source = r.pick([{ name: "" }, { name: "x".repeat(65) }, { name: "App", version: "v".repeat(33) }, { name: "App", build: "1" }, "App", { version: "1" }])),
     () => (x.conditions = [...x.conditions, r.pick([{ code: "95315005", status: "confirmed" }, { code: "95315005", onset: "2199" }, { code: "headache" }, { code: "95315005", onset: "1899-01" }, { code: "95315005", severity: "mild" }])]),
     () => (x.coverage = [...x.coverage, r.pick([{ series: "flow", start: 0, end: 0, status: "complete" }, { series: "bleeding", start: 0, end: m.days, status: "complete" }, { series: "bleeding", start: 0, end: 0, status: "partial" }, { series: "bleeding", start: 0, end: 0 }])]),
+    () => (x.reduced = r.pick(["yes", 1, [], {}])),
+    () => (x.custom = [...x.custom, r.pick([
+      { code: "urn:x|r", shape: "components", components: [], values: [] },
+      { code: "urn:x|r", shape: "components", components: [{ code: "urn:x|a", shape: "boolean" }], values: [[true, false]] },
+      { code: "urn:x|r", shape: "components", components: [{ code: "urn:x|a", shape: "quantity", unit: "mg", scale: 0 }], values: [[true]] },
+      { code: "urn:x|r", shape: "components", components: [{ code: "urn:x|a", shape: "coded" }, { code: "urn:x|a", shape: "boolean" }], values: [["urn:x|v", true]] },
+      { code: "urn:x|r", shape: "components", components: [{ code: "urn:x|a", shape: "components" }], values: [[1]] },
+      { code: "http://loinc.org|85354-9", shape: "components", components: [{ code: "http://loinc.org|8480-6", shape: "quantity", unit: "kPa", scale: 0 }], values: [[16]] },
+      { code: "http://loinc.org|85354-9", shape: "quantity", unit: "mm[Hg]", scale: 0, values: [120] },
+      { code: "http://loinc.org|8867-4", shape: "quantity", unit: "{beats}/min", scale: 0, values: [60] },
+      { code: "http://loinc.org|29463-7", shape: "components", components: [{ code: "urn:x|a", shape: "quantity", unit: "stone", scale: 0 }], values: [[11]] },
+      { code: "urn:x|r", shape: "components", components: Array.from({ length: 17 }, (_, j) => ({ code: `urn:x|c${j}`, shape: "boolean" })), values: [[true]] },
+    ])]),
     () => (x.answers = [...x.answers, r.pick([{ question: "missed-periods-3-months", day: 0, value: 4 }, { question: "favourite-colour", day: 0, value: 1 }, { question: "period-in-last-year", day: 0, value: "maybe" }, { question: "age-at-menarche", day: m.days, value: 12 }, { question: "age-at-menarche", day: 0, value: "12" }])]),
     () => (x.custom = [...x.custom, { code: r.pick(["http://loinc.org|8867-4", "http://loinc.org|72514-3", "urn:x|ok"]), shape: r.pick(["quantity", "text"]), unit: r.pick(["mg", "m g", ""]), scale: r.pick([0, 7, -1]), values: [r.pick([1, 2 ** 31, 0.5])] }]),
     () => (x.labels = { ...x.labels, [r.pick(["25064002", "http://loinc.org|8659-5", "urn:x|unused"])]: r.pick(["ok", " padded", "x".repeat(201)]) }),

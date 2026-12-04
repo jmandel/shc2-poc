@@ -4,6 +4,7 @@
     "name": "SmartCup (synthetic)",
     "version": "1.4"
   },
+  "reduced": false,
   "start": "2026-01-15",
   "days": 365,
   "conditions": [

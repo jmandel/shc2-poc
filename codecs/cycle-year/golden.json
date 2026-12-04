@@ -1,67 +1,72 @@
 {
  "power-tracker": {
-  "modelSha256": "db9b2052fd35844162c06ece4a4c73ef79c4d3e5b0f29ef70dba90b9ac36d6da",
+  "modelSha256": "99170f98b21a078de9813cb16191d39f07daf2c22a3bced410b2c2fb9c17a1a4",
   "bundleSha256": "ffd6d201bd7e069cb24ea3267b1afe06ae9a9925e452f8952a961e22f31fd47a",
   "bundleBytes": 1153790
  },
  "copper-iud": {
-  "modelSha256": "1ae889e66fdb1e37c3eed16d989b1ef58fee125eca3fba698cf39aca4a43ed82",
+  "modelSha256": "8b47525699b4a8075d6c47368d846b2c0ff35040fdc333aa40f81313107d3001",
   "bundleSha256": "734cf9c0e5e77ae1b8d16b2a7ff43a4349cb94e4b4852595282d51d743e7a655",
   "bundleBytes": 247676
  },
  "pcos": {
-  "modelSha256": "7a45c9364418ce406cdba7652ad047dcc97f4c028787da1add6b640b4ef144c8",
+  "modelSha256": "c967e5df89f8f7e754854b9bb3a5c7e71ff51e8d73d7fd276d707365680bf31a",
   "bundleSha256": "d65c2ba1f80e505361d20aab3be5a3321f72fba0c76bff700b2e4d3a30131e56",
   "bundleBytes": 162761
  },
  "minimal": {
-  "modelSha256": "9f86b322c4f2cc1c529064107ae3ba6b51e910170f009e9dd31052613aaee5eb",
+  "modelSha256": "b9f2b743bca49c6e4de1c0d2bedcef58a0421f8c93f8cd0d8df921a504aa772f",
   "bundleSha256": "643d49ca8c0d0d7c28a1a69324b16104d98805f119d54c2642e9f99294e945c4",
   "bundleBytes": 18784
  },
  "perimenopause": {
-  "modelSha256": "89192c3d695b4af22ec380b5e71b219cb1188690d5c951c3687117987066a7d8",
+  "modelSha256": "2a7cd90158ed412c6433f60a8d54f41ae6b8b0951bd3bab8fd4be68952606da2",
   "bundleSha256": "05ce150e6c1c84f327e89f851c0d4e5e3dedb9b6ed7faff241dd478fa4e94736",
   "bundleBytes": 488000
  },
  "combined-pill": {
-  "modelSha256": "35a2788280a1041e1a36c350c22c428a431ba120e9ffb47c58f1d56f59c3afb0",
+  "modelSha256": "d3d3a9dd5bfb43719fe2707d8adc43d8c00c65fcacbd995305c6b1d2a885c58b",
   "bundleSha256": "6e52d7a039662118db6ac36efa852cdfc050e71ad55276284b0b8761130b7ad3",
   "bundleBytes": 213487
  },
  "near-empty": {
-  "modelSha256": "5d433f74bf5ba68b12960200fe7bb816f42893e6a6334110793c00815b42f30c",
+  "modelSha256": "ad3ae32060195a9b415e9a8bef08b4d8794a231189bc7a910001e815a6b84cb2",
   "bundleSha256": "333a8cd9b8d5201f16b8117a38589e91fa0403ba77c5658674a2584d09174b11",
   "bundleBytes": 3238
  },
  "own-vocabulary": {
-  "modelSha256": "756298344fa0f5862d857de9c8ad870ea087507eeb9fbda616acd70ca90a66f6",
+  "modelSha256": "2a6d7fb4296b15a66a549ccd18969e7a7f46da0663052e2f5fb22a94d99a3882",
   "bundleSha256": "4c837ec08e886d9003f31b38b307f2181fc406fce6cfba2c2c7d1de032c0578a",
   "bundleBytes": 837702
  },
  "wellness-diary": {
-  "modelSha256": "e4353a11a78177bba7c070856c975f4baffb941cca48cb3c305a4aaf1068d587",
+  "modelSha256": "aef9da9d4c186211fc71256839ee913ab4104875e1ed15a9d02484f1f97f0252",
   "bundleSha256": "88def24efb5da2d0c8295c11434f89b9d821a86dbc9893f1699ee0a302866d97",
   "bundleBytes": 762574
  },
  "calendar-only": {
-  "modelSha256": "844d87a20988f19aef2adb631d4e1d83d37c60fef6e98f0e77504cacf2dc0259",
+  "modelSha256": "f3b7a1a71edc36155bbe8c716014978223a8875be5c6c82dd1d937b1b7792274",
   "bundleSha256": "5385750f6c840184c9d6de2c37e956b14346c7d2dd05ab84a330a980b03c8582",
   "bundleBytes": 26400
  },
  "smart-cup-hmb": {
-  "modelSha256": "817ff46b383a9b38782fffd8e0bd2254a94e2cb2258998b7981d129a149f2840",
+  "modelSha256": "3fed209d8201011320f67ce1c771360d1c13d6eaa24059c62669c7ce1a1c927b",
   "bundleSha256": "74a6996f710f16040ec1dcad5f4f0872ef613a2e393ebd3b269aa057d2944f62",
   "bundleBytes": 277988
  },
  "wearable": {
-  "modelSha256": "2d7c5f26fabdc6bc03360345bb4c55d3c1f37a699c88d4e88df118e9a469d812",
+  "modelSha256": "793e1dc1dde7846ac854cb6a4162efffe6843df6804ec8fe77b44b3f3a1eec04",
   "bundleSha256": "1b73d5581f66c3d09c57844bb31bedfaa9fcdfd184d574bd381a3ab24229abd2",
   "bundleBytes": 281723
  },
  "post-ablation": {
-  "modelSha256": "8c600c300b619b2eff9070203db5b1d7eea926fd8d3a6d8769ff847d7606a3a7",
+  "modelSha256": "925788175bead329d1bacf0e67134864c225cadeb9274af13cedced02b9c1891",
   "bundleSha256": "1b3c9cf086b661ac81313a191aef5f19d74221f1185dabaf92a1d7ac66f66c19",
   "bundleBytes": 260802
+ },
+ "vitals-follow-up": {
+  "modelSha256": "86b40ad34834965bc9cea3803d68fcec9e375eec6c6bb86f6e45e72f38155426",
+  "bundleSha256": "fa5c191afa1e061c3ad902b24c7a57b9b0eb755e8f1aee186aad55ecbe742931",
+  "bundleBytes": 483721
  }
 }

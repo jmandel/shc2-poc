@@ -3,6 +3,7 @@
 
 import { BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, type CycleYear } from "../../codecs/cycle-year/model.ts";
 import { CHECK_BYTES } from "../../src/card.ts";
+import { knownLabels } from "../../viewer/src/vocab.ts";
 
 export interface TraceSymbol { cat: string; day: number; days?: number; what: string; cost: number }
 export interface Trace {
@@ -182,6 +183,8 @@ export function symbolsForDay(t: Trace, day: number): { s: TraceSymbol; i: numbe
 export function glossary(m: CycleYear): Map<string, string> {
   const g = new Map<string, string>();
   for (const e of [...BUILTIN_SYMPTOMS, ...BUILTIN_MEDICATIONS]) g.set(e.id, e.label);
+  // the viewer's verified labels (vital signs, escapes the samples use), by bare code as the trace spells them
+  for (const [k, label] of knownLabels()) { const code = k.slice(k.indexOf("|") + 1); if (!g.has(code)) g.set(code, label); }
   for (const [k, v] of Object.entries(m.labels)) g.set(k, v);
   return g;
 }

@@ -8,7 +8,7 @@
  * Static page templates hold the markers <!--site-header--> and <!--site-footer-->; fillChrome()
  * replaces them. Kept free of Node imports: browser code imports REPO from here.
  */
-export type SitePage = "home" | "viewer" | "import" | "lab" | "explain" | "scan" | "developers" | "reference";
+export type SitePage = "home" | "viewer" | "import" | "lab" | "explain" | "scan" | "developers" | "reference" | "fit";
 
 export const REPO = "https://github.com/jmandel/shc2-poc";
 
@@ -16,6 +16,7 @@ export const REPO = "https://github.com/jmandel/shc2-poc";
 export const SITE_LINKS: { page: SitePage | null; label: string; href: string }[] = [
   { page: "viewer", label: "Viewer", href: "view/" },
   { page: "lab", label: "Squeeze lab", href: "lab/" },
+  { page: "fit", label: "Fit a Bundle", href: "fit/" },
   { page: "explain", label: "How a card is packed", href: "explain/" },
   { page: "scan", label: "Scan test", href: "scan-test/" },
   { page: "developers", label: "For developers", href: "developers/" },
@@ -33,6 +34,7 @@ export const DOC_LINKS: { label: string; href: string }[] = [
   { label: "FHIR mapping", href: "codecs/cycle-year/mapping/" },
   { label: "Wire format", href: "codecs/cycle-year/format/" },
   { label: "What the model carries", href: "codecs/cycle-year/expressiveness/" },
+  { label: "Lifting and fitting", href: "codecs/cycle-year/lift/" },
   { label: "Research notes", href: "reference/#research" },
 ];
 

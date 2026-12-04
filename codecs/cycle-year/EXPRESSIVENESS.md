@@ -17,15 +17,16 @@ There are four mechanisms, all defined in `model.ts` and `vocab.ts`.
      - code: FHIR `code` syntax, 1–128 characters, any Unicode except control characters and unpaired surrogates;
      - SNOMED CT: 6–18 digits, valid Verhoeff check digit, concept partition.
 2. **Labels.** Any concept in a code system outside the well-known terminologies (so an app's own codes, not SNOMED CT, LOINC or RxNorm, whose official displays receivers look up and check) may carry a display label, at most 200 characters and at most 512 labels per card. The label is emitted as `Coding.display` wherever the concept appears. This is what makes an app's own code system readable to a receiver.
-3. **Custom series.** Up to 32 per card. Each has an Observation code, which may be any concept that is not a built-in series code or an R4 vital-sign code, and one of three value shapes:
+3. **Custom series.** Up to 32 per card. Each has an Observation code, which may be any concept that is not a built-in series code, and one of four value shapes. A code that is an R4 vital-sign LOINC code (heart rate, weight, blood pressure, …) makes the series a vital sign, written with the vital-signs category (MAPPING.md §1):
 
 | shape | value[x] | per day | limits | covers |
 |---|---|---|---|---|
 | `boolean` | `valueBoolean` | true / explicit false / not recorded | – | yes/no logs; *events* (true only) |
 | `coded` | `valueCodeableConcept`, one fact per concept | a set of 0–64 concepts | any concepts, optionally labelled | categorical and ordinal scales, multi-select tags, per-symptom severity |
 | `quantity` | `valueQuantity` {value, unit = code, UCUM system} | ≤ 1 number | integer \|v\| ≤ 2,147,483,647 × 10^−scale, scale 0–6, UCUM unit ≤ 64 chars | any measured or counted daily value |
+| `components` | `component` [{code, value[x]}], no value of its own | ≤ 1 reading: one value per component, each recorded or not | 1–16 components, each boolean, one concept or a quantity | readings of several parts: blood pressure (systolic, diastolic) |
 
-   Every fact has the Period Tracking Fact base shape: `status` final, `effectiveDateTime` at day precision, exactly one value. The custom code becomes `Observation.code`, carrying its label as display if it has one.
+   Every fact has the Period Tracking Fact base shape: `status` final, `effectiveDateTime` at day precision, exactly one value (a reading: its components). The custom code becomes `Observation.code`, carrying its label as display if it has one.
 4. **Custom intervals and procedures.**
    - An interval is `{code, value, start, end}`, emitted as an Observation with `effectivePeriod`. Example: contraception LOINC 8659-5 = "Diaphragm or cervical cap", which is not a built-in kind.
    - A procedure is `{code, date}`, emitted as a Procedure resource with any procedure concept as `code`, dated inside the window or (to any precision) before it. Any medication concept goes into a MedicationStatement; any condition concept into a Condition.
@@ -114,7 +115,7 @@ Source: Clue help article 17320910724125, and the open-source converters forcegk
 | `birth_control_ring` | B | `ring` interval. |
 | `tests`: ovulation_positive, … | B | |
 | `bbt` {celsius, excluded} | B; C for `excluded` | An excluded flag cannot be attached to a BBT reading. Either drop the reading or add a custom boolean "BBT excluded" series. |
-| `weight` {kilograms} | C | Custom quantity with an app code. **Not** LOINC 29463-7: R4 binds it to the vital-signs profile, which needs a subject. |
+| `weight` {kilograms} | C | Custom quantity with LOINC 29463-7 in `kg` (a vital sign: written with the vital-signs category, conforms to R4 bodyweight). |
 | `sleep_duration` {minutes} | B | |
 | `sleep_quality` | C | |
 | `notes` {text} | X | Free text (§3). |
@@ -196,7 +197,6 @@ These are the only things a card cannot say. For each, the table gives what an e
 | **Attributes attached to one fact** (BBT "excluded", per-reading device or source, a note on a reading) | A fact is one value. The model has no per-fact modifiers, and adding them would turn it into a second FHIR. | Drop them, or carry a parallel custom series (e.g. a boolean "BBT excluded" on the same days). |
 | **Values outside a built-in's definition** (pain on a 0–5 or 0–100 scale under LOINC 72514-3, which is 0–10; flow levels beyond the guide's five, e.g. Clue very_heavy) | The guide's codes and ValueSets are fixed and required. | Use a custom series with a different code (e.g. a 0–5 pain score as a custom quantity, or "very heavy" as a custom coded series). Never rescale silently. |
 | **The order of an ordinal scale** | FHIR has no element for the order of codes in a value without a CodeSystem or an extension. The card carries the levels, not their ranking. | Choose codes and labels that state the rank ("3 of 5"), as persona h does. |
-| **Vital-sign LOINC codes in custom series** (heart rate 8867-4, weight 29463-7, BMI, blood pressure…) | R4 binds them to the vital-signs profile, which needs a subject and `category`; custom series emit neither. | Use a non-vital-sign code. Examples: LOINC 40443-4 "Heart rate --resting" (validated without vital-signs errors, persona i), or an app code for weight. |
 | **More than 32 custom series, 64 concepts per day per set, 512 labels, 256 intervals, 512 procedures, 20,000 facts (a bound on work)**; and finally the QR | These are limits of the format. The QR itself holds at most about 2.9 KB at version 40-L. | Coarsen or drop low-value series. Persona (h) needs about 2 KB (QR 33-L) and (i) about 2.5 KB (QR 37-L, does not fit at M). |
 | **Codes in a system with `|` in its URI, or with control characters or non-FHIR whitespace** | Syntax. | Percent-encode the URI or fix the code. |
 | **Patient identifiers, address, contact and gender; more than one source device** | Only a name and a birth date are carried (optional), and one source application (Device). | The host supplies further identity. With several apps, name the exporting one. |

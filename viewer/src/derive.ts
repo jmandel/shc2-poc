@@ -30,6 +30,7 @@ import { addDays, dayDiff, fmtDate, fmtRange, fmtShort, median } from "./dates.t
 import { coverageOn, type CoverageFact, type DayRec, type Interval, type ProcedureFact, type ViewModel } from "./transform.ts";
 import { BLEEDING_ENDS_AFTER, MENOPAUSAL_CONDITIONS, MUCUS_ORDER, SURGICAL_MENOPAUSE_AFTER } from "./vocab.ts";
 import { CRITERIA, figoPattern, pcosIrregular, type Finding } from "./figo.ts";
+import { vitalMedianText } from "./vitals.ts";
 
 export const PARAMS = {
   /** unrecorded days tolerated inside one bleeding episode */
@@ -552,8 +553,12 @@ export function summarise(vm: ViewModel, a: Analysis): Statement[] {
     say(`Nightly skin temperature (${vm.skinTemp!.kind === "deviation" ? "deviation from the device's own baseline" : "absolute"}) on ${plural(skinN, "night")}${charted ? `; charted for ${plural(charted, "cycle")} under "Fertility signs", apart from basal temperature` : ""}.`);
   }
 
-  // 9. Things recorded outside the viewer's categories.
-  if (vm.otherSeries.length) say(`Also recorded: ${vm.otherSeries.map((x) => x.label).join("; ")}. Shown under "Other entries".`);
+  // 9. Vital signs, as numbers only (no classification).
+  const vitals = vm.otherSeries.filter((x) => x.vital);
+  if (vitals.length) say(`Vital signs: ${vitals.map((s) => `${s.label.toLowerCase()} on ${plural(new Set(s.values.map((v) => v.date)).size, "day")}${vitalMedianText(s) ? ` (median ${vitalMedianText(s)})` : ""}`).join("; ")}. Shown under "Vital signs".`);
+  // 10. Things recorded outside the viewer's categories.
+  const others = vm.otherSeries.filter((x) => !x.vital);
+  if (others.length) say(`Also recorded: ${others.map((x) => x.label).join("; ")}. Shown under "Other entries".`);
   if (vm.otherEntries.length) say(`${plural(vm.otherEntries.length, "value")} outside this viewer's lists (for example "${vm.otherEntries[0].text}"); listed under "Other entries".`);
   if (vm.issues.length) say(`${plural(vm.issues.length, "inconsistency", "inconsistencies")} in the record; listed under "Other entries".`, true);
   return out;

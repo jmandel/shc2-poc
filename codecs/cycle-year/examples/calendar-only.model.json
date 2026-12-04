@@ -5,6 +5,7 @@
   "source": {
     "name": "Google Calendar"
   },
+  "reduced": false,
   "start": "2026-01-01",
   "days": 365,
   "conditions": [],

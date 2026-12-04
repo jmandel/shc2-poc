@@ -25,7 +25,7 @@
 import {
   COMPONENT_LOGGED_SERIES, CONDITION_LABELS, COVERAGE_SERIES_OF, COVERAGE_STATUS_OF, ENERGY_OF, FLOW_LEVEL, INTERVAL_GROUP_OF_CODE, INTERVAL_OF,
   MOOD_OF, MUCUS_OF, OBS, OVTEST_OF, PROCEDURE_OF, QUESTION_OF, SEX_OF, TEST_OF,
-  key, labelOf, systemName, unknownLabel,
+  key, labelOf, systemName, unknownLabel, unitLabel, VITAL_SIGN_CODES, BP_SYSTOLIC, BP_DIASTOLIC,
   type CoverageStatus, type IntervalGroup, type Mucus, type OvTest, type Sex, type TestResult,
 } from "./vocab.ts";
 import { addDays, dayDiff } from "./dates.ts";
@@ -61,6 +61,8 @@ export interface DayRec {
   meds: MedFact[];
   /** "Label: value" for other-series facts and entries outside the viewer's scales, for the day view */
   other: string[];
+  /** Readings of vital-sign series on this day, in words, by the series' concept key */
+  vitals: Record<string, string>;
   /** number of facts recorded on this day (any category) */
   n: number;
 }
@@ -75,11 +77,31 @@ export interface OtherEntry { date: string | null; text: string }
 /** An Observation code this viewer does not know, with every value recorded under it. */
 export interface OtherSeries {
   key: string; label: string; labelled: boolean;
-  values: { date: string; kind: "boolean" | "coded" | "quantity" | "other"; text: string; num?: number; bool?: boolean; unit?: string }[];
+  /** Carries the vital-signs category, or is an R4 vital-sign code. */
+  vital: boolean;
+  /** For readings with components (one Observation, several values): the components seen, in order of first appearance. */
+  components?: { key: string; label: string; unit?: string }[];
+  values: { date: string; kind: "boolean" | "coded" | "quantity" | "components" | "other"; text: string; num?: number; bool?: boolean; unit?: string; parts?: ReadingPart[] }[];
+}
+/** One component of a reading. */
+export interface ReadingPart { key: string; label: string; text: string; num?: number; unit?: string }
+
+/** A reading in words. Blood pressure the conventional way, systolic over diastolic ("128/82 mmHg"),
+ *  whatever order the components arrive in; otherwise "label value" per component. */
+export function readingText(parts: ReadingPart[]): string {
+  const sys = parts.find((p) => p.key === BP_SYSTOLIC), dia = parts.find((p) => p.key === BP_DIASTOLIC);
+  const rest = parts.filter((p) => p !== sys && p !== dia);
+  const out: string[] = [];
+  if (sys && dia && sys.num != null && dia.num != null && sys.unit === dia.unit) out.push(`${sys.num}/${dia.num} ${unitLabel(sys.unit)}`.trim());
+  else for (const p of [sys, dia]) if (p) rest.unshift(p);
+  for (const p of rest) out.push(`${p.label} ${p.text}`);
+  return out.join("; ");
 }
 
 export interface ViewModel {
   window: { start: string; end: string; days: number; declared: boolean };
+  /** The Bundle carries the SUBSETTED tag: information was removed to fit (a reduced card). */
+  reduced: boolean;
   /** present: a Patient resource exists; name/birthDate only when the record carries them */
   patient: { present: boolean; name: string | null; birthDate: string | null; gender: string | null; count: number };
   /** facts whose subject is not the record's one Patient (other references, or several Patients) */
@@ -122,17 +144,19 @@ function ccLabel(cc: any): { key: string; label: string; known: boolean } {
 }
 function valueText(r: any): string {
   if (r.valueCodeableConcept) return ccLabel(r.valueCodeableConcept).label;
-  if (r.valueQuantity) { const u = r.valueQuantity.unit ?? r.valueQuantity.code ?? ""; return `${r.valueQuantity.value} ${({ Cel: "°C", "[degF]": "°F", "/d": "per day", "/min": "per minute", "{score}": "" } as Record<string, string>)[u] ?? u}`.trim(); }
+  if (r.valueQuantity) { const u = r.valueQuantity.code ?? r.valueQuantity.unit ?? ""; return `${r.valueQuantity.value} ${unitLabel(u)}`.trim(); }
   if (typeof r.valueBoolean === "boolean") return r.valueBoolean ? "yes" : "no";
   if (r.valueString != null) return `"${r.valueString}"`;
   if (r.valueInteger != null) return String(r.valueInteger);
   return "(no value)";
 }
 
+const hasValue = (r: any) => Object.keys(r).some((k) => k.startsWith("value"));
+
 function emptyDay(date: string): DayRec {
   return {
     date, bleeding: null, flow: null, pain: null, symptoms: [], bbt: null, bbtTime: null, volume: null, skinTemp: null, bleedInferred: false, mucus: null, ovTest: null, pdgTest: null,
-    pregTest: null, sex: null, mood: null, energy: null, sleep: null, pill: null, meds: [], other: [], n: 0,
+    pregTest: null, sex: null, mood: null, energy: null, sleep: null, pill: null, meds: [], other: [], vitals: {}, n: 0,
   };
 }
 
@@ -371,11 +395,27 @@ export function transformBundle(bundle: any): ViewModel {
     }
     // Any other Observation code: an "other series" (custom series in the cycle-year model).
     let s = otherSeries.get(ck);
-    if (!s) otherSeries.set(ck, (s = { key: ck, label: codeL.label, labelled: codeL.known, values: [] }));
+    const vital = (Array.isArray(r.category) ? r.category : []).some((c: any) => (c?.coding ?? []).some((x: any) => x?.code === "vital-signs")) || VITAL_SIGN_CODES.has(ck);
+    if (!s) otherSeries.set(ck, (s = { key: ck, label: codeL.label, labelled: codeL.known, vital, values: [] }));
+    s.vital ||= vital;
+    const comps = Array.isArray(r.component) && r.component.length && !hasValue(r) ? r.component : null;
+    if (comps) {
+      const parts: ReadingPart[] = comps.map((c: any) => {
+        const l = ccLabel(c.code);
+        const unit = c.valueQuantity ? c.valueQuantity.code ?? c.valueQuantity.unit : undefined;
+        return { key: l.key, label: l.label, text: valueText(c), num: numberOf(c) ?? undefined, unit };
+      });
+      s.components ??= [];
+      for (const p of parts) if (!s.components.some((k) => k.key === p.key)) s.components.push({ key: p.key, label: p.label, unit: p.unit });
+      const text = readingText(parts);
+      s.values.push({ date, kind: "components", text, parts });
+      if (s.vital) day(date).vitals[ck] = text; else day(date).other.push(`${s.label}: ${text}`);
+      continue;
+    }
     const text = valueText(r);
     const kind = r.valueCodeableConcept ? "coded" : r.valueQuantity ? "quantity" : typeof r.valueBoolean === "boolean" ? "boolean" : "other";
-    s.values.push({ date, kind, text, num: numberOf(r) ?? undefined, bool: typeof r.valueBoolean === "boolean" ? r.valueBoolean : undefined, unit: r.valueQuantity?.unit ?? r.valueQuantity?.code });
-    day(date).other.push(`${s.label}: ${text}`);
+    s.values.push({ date, kind, text, num: numberOf(r) ?? undefined, bool: typeof r.valueBoolean === "boolean" ? r.valueBoolean : undefined, unit: r.valueQuantity?.code ?? r.valueQuantity?.unit });
+    if (s.vital) day(date).vitals[ck] = text; else day(date).other.push(`${s.label}: ${text}`);
   }
 
   if (patient.count > 1) issues.push(`The Bundle contains ${patient.count} Patient resources; the header shows the first. Facts are not separated by person.`);
@@ -432,6 +472,7 @@ export function transformBundle(bundle: any): ViewModel {
 
   return {
     window: { start, end, days: n, declared: !!declared },
+    reduced: (Array.isArray(bundle.meta?.tag) ? bundle.meta.tag : []).some((t: any) => t?.code === "SUBSETTED" && t?.system === "http://terminology.hl7.org/CodeSystem/v3-ObservationValue"),
     patient, days,
     subjectProblems: { count: otherSubjects, refs: [...otherRefs.keys()].slice(0, 5) },
     index: (date: string) => dayDiff(s0, date),

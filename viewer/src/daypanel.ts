@@ -51,7 +51,9 @@ export function rowsFor(vm: ViewModel, a: Analysis): Row[] {
   if (vm.intervals.length) rows.push({ label: "Context", value: (d) => { const iv = vm.intervals.filter((x) => x.start <= d.date && d.date <= x.end); return iv.length ? iv.map((x) => x.label).join(", ") : null; } });
   if (vm.procedures.length) rows.push({ label: "Procedure", value: (d) => { const p = vm.procedures.filter((x) => x.date === d.date); return p.length ? p.map((x) => x.label).join(", ") : null; } });
   if (vm.answers.length) rows.push({ label: "Answered", value: (d) => { const x = vm.answers.filter((y) => y.date === d.date); return x.length ? x.map((y) => `${y.label}: ${y.text}`).join("; ") : null; } });
-  if (vm.otherSeries.length || vm.otherEntries.some((o) => o.date)) rows.push({ label: "Other", value: (d) => (d.other.length ? d.other.join("; ") : null) });
+  // vital signs: one row per series, a reading as a person reads it (blood pressure systolic/diastolic)
+  for (const s of vm.otherSeries.filter((x) => x.vital)) rows.push({ label: s.label, value: (d) => d.vitals[s.key] ?? null });
+  if (vm.otherSeries.some((x) => !x.vital) || vm.otherEntries.some((o) => o.date)) rows.push({ label: "Other", value: (d) => (d.other.length ? d.other.join("; ") : null) });
   return rows;
 }
 

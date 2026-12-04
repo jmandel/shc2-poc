@@ -13,7 +13,7 @@
  * Bundle carries, or as "Unrecognised code <system> <code>".
  */
 
-import { CYCLE_YEAR_CS } from "../../codecs/cycle-year/vocab.ts";
+import { CYCLE_YEAR_CS, R4_VITAL_SIGN_CODES } from "../../codecs/cycle-year/vocab.ts";
 export { CYCLE_YEAR_CS };
 
 export const SYS = {
@@ -121,7 +121,22 @@ const LABELS = new Map<string, string>([
   [key(SYS.rxnorm, "198741"), "Magnesium oxide 400 mg tablet"], [key(SYS.rxnorm, "313161"), "Sumatriptan 50 mg tablet"],
   [key(SYS.rxnorm, "1368932"), "Riboflavin 400 mg tablet"],
   [loinc("41950-7"), "Steps in 24 hours"],
+  // vital signs, as custom series (displays from codes-verified.json, tx.fhir.org, checked 2026-12-03;
+  // "Blood pressure" shortens "Blood pressure panel with all children optional")
+  [loinc("85354-9"), "Blood pressure"], [loinc("8480-6"), "Systolic blood pressure"], [loinc("8462-4"), "Diastolic blood pressure"],
+  [loinc("8867-4"), "Heart rate"], [loinc("29463-7"), "Body weight"],
+  [key(SYS.rxnorm, "314076"), "Lisinopril 10 mg tablet"],
 ]);
+
+/** The R4 vital-signs codes (from codecs/cycle-year/vocab.ts, which lists the R4 vital-signs profiles' codes), as LOINC concept keys. */
+export const VITAL_SIGN_CODES = new Set([...R4_VITAL_SIGN_CODES].map((c) => loinc(c)));
+export const BP_SYSTOLIC = loinc("8480-6"), BP_DIASTOLIC = loinc("8462-4");
+/** UCUM units as a person reads them. */
+const UNIT_LABELS: Record<string, string> = { Cel: "°C", "[degF]": "°F", "/d": "per day", "/min": "per minute", "{score}": "", "mm[Hg]": "mmHg", "[lb_av]": "lb", "[in_i]": "in", "{beats}/min": "per minute" };
+export const unitLabel = (u: string | undefined | null) => (u == null ? "" : UNIT_LABELS[u] ?? u);
+
+/** Every concept this viewer has its own label for, as [concept key, label]. */
+export const knownLabels = (): [string, string][] => [...LABELS.entries()];
 
 /** Label for a coding: this viewer's table, else the Bundle's display, else null. */
 export function labelOf(system: string | undefined, code: string | undefined, display?: string): string | null {
@@ -181,7 +196,7 @@ export const CONDITION_LABELS = new Map<string, string>([
   [sct("237055002"), "Polycystic ovary syndrome"], [sct("95315005"), "Uterine fibroids (leiomyoma)"], [sct("784314006"), "Adenomyosis"],
   [sct("1237359009"), "Endometrial polyp"], [sct("129103003"), "Endometriosis"], [sct("128105004"), "von Willebrand disease"],
   [sct("64779008"), "Blood coagulation disorder"], [sct("87522002"), "Iron deficiency anaemia"], [sct("40930008"), "Hypothyroidism"],
-  [sct("34486009"), "Hyperthyroidism"], [sct("237662005"), "Hyperprolactinaemia"], [sct("237788002"), "Premature ovarian insufficiency"],
+  [sct("34486009"), "Hyperthyroidism"], [sct("59621000"), "Essential hypertension"], [sct("237662005"), "Hyperprolactinaemia"], [sct("237788002"), "Premature ovarian insufficiency"],
   [sct("237120002"), "Hypothalamic amenorrhoea"], [sct("161541000119104"), "Perimenopause"], [sct("76498008"), "Postmenopause"],
 ]);
 export const PCOS_CONDITION = sct("237055002");

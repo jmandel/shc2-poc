@@ -1,6 +1,6 @@
 # cycle-year: the domain model
 
-The goal is a whole year of rich menstrual-cycle tracking in one small QR code. This directory defines what such a card can say (`model.ts`, `vocab.ts`) and the FHIR Bundle it stands for (`to-bundle.ts`, `MAPPING.md`). It also provides thirteen synthetic years (`sample.ts`), their sizes with an entropy target (`report.ts`), an audit of what real apps store against what the card can carry (`EXPRESSIVENESS.md`), and the tests (`bun test`). A codec (Rust → WebAssembly) and a viewer build on this contract.
+The goal is a whole year of rich menstrual-cycle tracking in one small QR code. This directory defines what such a card can say (`model.ts`, `vocab.ts`) and the FHIR Bundle it stands for (`to-bundle.ts`, `MAPPING.md`). It also provides fourteen synthetic years (`sample.ts`), their sizes with an entropy target (`report.ts`), an audit of what real apps store against what the card can carry (`EXPRESSIVENESS.md`), and the tests (`bun test`). A codec (Rust → WebAssembly) and a viewer build on this contract.
 
 **Design rule.** Built-in series, tables and scales are shortcuts that make expected content cheap. They never limit what can be said:
 
@@ -26,7 +26,7 @@ What remains unrepresentable is listed, with the reason, in EXPRESSIVENESS.md §
 | `EXPRESSIVENESS.md` | field-by-field audit of HealthKit, Clue, Flo, Natural Cycles, Fitbit, Samsung and drip; the "not representable" list |
 | `CodeSystem-cycle-year.json` | the proposed concepts, `https://joshuamandel.com/shc2-poc/CodeSystem/cycle-year` (`CYCLE_YEAR_CS` in vocab.ts), with definitions (written by `make-codesystem.ts`) |
 | `codes-verified.json` | tx.fhir.org `$lookup` evidence for every standard code (`bun verify-codes.ts`) |
-| `sample.ts` | `generate(options)`, `SAMPLES` (13 personas); re-exports `coarsen` |
+| `sample.ts` | `generate(options)`, `SAMPLES` (14 personas); re-exports `coarsen` |
 | `coarsen.ts` | `coarsen(model, options)`: a coarser grid for sleep, mood, BBT, skin temperature and volume |
 | `import-ics.ts` | `importIcs(text, options)`: bleeding days from an iCalendar export (tested in `import-ics.test.ts`, fixtures in `fixtures/ics/`) |
 | `calendar-sample.ts` | the synthetic year-long calendar persona (j) is imported from (also `fixtures/ics/calendar-year.ics`) |
@@ -75,6 +75,7 @@ One card: a tracking window and everything logged in it.
 |---|---|---|---|
 | `patient` |  | [PatientInfo](#patientinfo), or null | Who the card is about, kept deliberately small. Not recorded: null or absent; the card then carries no identity at all. |
 | `source` |  | [Source](#source), or null | The app the card was exported from. Not recorded: null or absent. |
+| `reduced` |  | boolean, or null | The sender deliberately coarsened or left out data to fit a size: values may be less precise than they were logged, and a series that is absent may have been tracked. It says nothing about which. Not reduced: false, null or absent (canonical: false). Written as the Bundle tag SUBSETTED. |
 | `start` | yes | string (pattern) | First day of the tracking window, a calendar date YYYY-MM-DD from 2000-01-01 to 2099-12-31. Required. Day 0 is this date. |
 | `days` | yes | integer 1..400 | Length of the tracking window in days. Required. Every per-day array has at most this many entries, and days with nothing logged inside the window are "not recorded", never "nothing happened". |
 | `conditions` |  | array of [ConditionEntry](#conditionentry), or null | Conditions the person reports having (background context such as PCOS or fibroids). Not recorded: [] or absent. Explicit negative: status "resolved". Each code at most once. |
@@ -98,7 +99,7 @@ One card: a tracking window and everything logged in it.
 | `intervals` |  | array (≤ 256) of ([BuiltinInterval](#builtininterval) \| [CodedInterval](#codedinterval)), or null | States that last over a range of days: contraception, pregnancy, breastfeeding, or any other coded state. Not recorded: [] or absent. Explicit negative for contraception: kind "none". Intervals with the same code and value may not overlap. |
 | `procedures` |  | array (≤ 512) of ([BuiltinProcedure](#builtinprocedure) \| [CodedProcedure](#codedprocedure)), or null | Procedures: inside the window (a full date) and surgical history before it (a year, month or full date). Not recorded: [] or absent. The same procedure at most once per date. |
 | `answers` |  | array of [Answer](#answer), or null | Screening questions the person answered, each on the day they answered it. What they said, never a value computed from the log. Not recorded: [] or absent. Each question at most once per day. |
-| `custom` |  | array (≤ 32) of ([CustomBooleanSeries](#custombooleanseries) \| [CustomCodedSeries](#customcodedseries) \| [CustomQuantitySeries](#customquantityseries)), or null | Per-day series without a built-in slot, each with its own Observation code and one of three value shapes. Not recorded: [] or absent. One series per code. |
+| `custom` |  | array (≤ 32) of ([CustomBooleanSeries](#custombooleanseries) \| [CustomCodedSeries](#customcodedseries) \| [CustomQuantitySeries](#customquantityseries) \| [CustomComponentsSeries](#customcomponentsseries)), or null | Per-day series without a built-in slot, each with its own Observation code and one of three value shapes, or a reading of several components (blood pressure). Not recorded: [] or absent. One series per code. |
 | `labels` |  | object {concept: string (1–200 chars)}, ≤ 512 keys, or null | Display text for concepts in code systems outside the well-known terminologies (app-specific codes). Keys are concept keys used somewhere on the card; built-ins, SNOMED CT, LOINC, RxNorm and the other well-known systems never take a label (receivers look their displays up). Not recorded: {} or absent. |
 
 ### Answer
@@ -188,15 +189,33 @@ A statement about logging completeness for one series over a range of days.
 | `end` | yes | DayIndex | Last day of the range (inclusive), not before `start`. |
 | `status` | yes | [CoverageStatus](#coveragestatus) | How completely the series was logged in the range. |
 
+### CustomBooleanComponent
+
+A yes / no component (valueBoolean).
+
+| field | required | type | meaning |
+|---|---|---|---|
+| `code` | yes | [concept](#4-concepts-and-escapes) | The component code. |
+| `shape` | yes | `"boolean"` | The value shape. |
+
 ### CustomBooleanSeries
 
 Yes / no per day (also events: only `true`).
 
 | field | required | type | meaning |
 |---|---|---|---|
-| `code` | yes | [concept](#4-concepts-and-escapes) (restricted) | The Observation code. Not a built-in series code and not an R4 vital-sign code (the HL7 validator would apply the vital-signs profile). |
+| `code` | yes | [concept](#4-concepts-and-escapes) (restricted) | The Observation code. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); a code with its own R4 profile needs that profile's unit (`VITAL_SIGN_PROFILES`). |
 | `shape` | yes | `"boolean"` | The value shape. |
 | `values` |  | array (≤ 400) of (boolean, or null), or null | Per day: true, false (explicit negative) or null (not recorded). |
+
+### CustomCodedComponent
+
+A coded component: one concept per reading (valueCodeableConcept).
+
+| field | required | type | meaning |
+|---|---|---|---|
+| `code` | yes | [concept](#4-concepts-and-escapes) | The component code. |
+| `shape` | yes | `"coded"` | The value shape. |
 
 ### CustomCodedSeries
 
@@ -204,9 +223,31 @@ A set of concepts per day: categorical, ordinal or multi-select alike.
 
 | field | required | type | meaning |
 |---|---|---|---|
-| `code` | yes | [concept](#4-concepts-and-escapes) (restricted) | The Observation code. Not a built-in series code and not an R4 vital-sign code (the HL7 validator would apply the vital-signs profile). |
+| `code` | yes | [concept](#4-concepts-and-escapes) (restricted) | The Observation code. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); a code with its own R4 profile needs that profile's unit (`VITAL_SIGN_PROFILES`). |
 | `shape` | yes | `"coded"` | The value shape. |
 | `values` |  | array (≤ 400) of (array (≤ 64) of [concept](#4-concepts-and-escapes), or null), or null | Per day, the concepts that apply (each one fact). Not recorded: [] or null. Level order is not carried, so labels should state the rank ("3 of 5"). |
+
+### CustomComponentsSeries
+
+A reading of several components per day, written as one Observation with a `component` per recorded value and no value of its own (blood pressure: 85354-9 with 8480-6 and 8462-4 in mm[Hg]). Nothing here is specific to blood pressure: any code may have components.
+
+| field | required | type | meaning |
+|---|---|---|---|
+| `code` | yes | [concept](#4-concepts-and-escapes) (restricted) | The Observation code. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); 85354-9 must be a components series whose 8480-6 and 8462-4 components are quantities in mm[Hg]. |
+| `shape` | yes | `"components"` | The value shape. |
+| `components` | yes | array (≤ 16) of ([CustomBooleanComponent](#custombooleancomponent) \| [CustomCodedComponent](#customcodedcomponent) \| [CustomQuantityComponent](#customquantitycomponent)) | The components, each with its own code and value shape. Codes differ. The canonical order is the concepts' canonical order (the Bundle carries no order); a component with no value on any day is dropped. |
+| `values` |  | array (≤ 400) of (array (≤ 16) of (boolean \| [concept](#4-concepts-and-escapes) \| integer -2147483647..2147483647, or null), or null), or null | Per day, the reading: one entry per component, in the order of `components`, each the component's value or null (that component not recorded). Not recorded: null. A reading whose every entry is null is the same as null. |
+
+### CustomQuantityComponent
+
+A number component: integer v means v × 10^-scale `unit` (valueQuantity).
+
+| field | required | type | meaning |
+|---|---|---|---|
+| `code` | yes | [concept](#4-concepts-and-escapes) | The component code. |
+| `shape` | yes | `"quantity"` | The value shape. |
+| `unit` | yes | string (1–64 chars) | UCUM unit code (printable ASCII, no spaces). In a vital-sign series, one of the units the R4 vital-signs profile allows for components (`UCUM_VITALS_COMMON`). |
+| `scale` | yes | integer 0..6 | Decimal places: value = v / 10^scale. |
 
 ### CustomQuantitySeries
 
@@ -214,7 +255,7 @@ A number per day: integer v means v × 10^-scale `unit`.
 
 | field | required | type | meaning |
 |---|---|---|---|
-| `code` | yes | [concept](#4-concepts-and-escapes) (restricted) | The Observation code. Not a built-in series code and not an R4 vital-sign code (the HL7 validator would apply the vital-signs profile). |
+| `code` | yes | [concept](#4-concepts-and-escapes) (restricted) | The Observation code. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); a code with its own R4 profile needs that profile's unit (`VITAL_SIGN_PROFILES`). |
 | `shape` | yes | `"quantity"` | The value shape. |
 | `unit` | yes | string (1–64 chars) | UCUM unit code (printable ASCII, no spaces). |
 | `scale` | yes | integer 0..6 | Decimal places: value = v / 10^scale. |
@@ -635,8 +676,15 @@ The card distinguishes three things for every day and every field:
 | `boolean` | `true` / `false` / `null` per day | `valueBoolean` | – |
 | `coded` | a set of concepts per day | `valueCodeableConcept`, one fact per concept | 0–64 per day |
 | `quantity` | integer per day; `unit` (UCUM), `scale` | `valueQuantity` {value = v × 10^−scale, unit = code = `unit`} | \|v\| ≤ 2,147,483,647; scale 0–6 (canonical: smallest exact); unit ≤ 64 chars |
+| `components` | per day a reading: one entry per declared component (boolean, concept or integer by the component's shape, null = that component not recorded), or null | no value; one `component` per recorded value | 1–16 components with different codes |
 
-- A custom series' `code` is any concept except a built-in series code and except the LOINC codes the HL7 validator binds to R4 vital-signs profiles (about 90 codes).
+- A custom series' `code` is any concept except a built-in series code.
+- **Readings with components.** Blood pressure is the motivating case (85354-9 with systolic 8480-6 and diastolic 8462-4 in mm[Hg]), but any code may have components, each with the value shapes above (one value per reading, a coded component one concept).
+  - A day's reading is `null` (nothing measured) or an array with one entry per component; an entry is `null` when that component was not recorded. A reading whose entries are all null is the same as `null` and is not written.
+  - Components are kept in the canonical concept order (the Bundle carries no order), and a component recorded on no day is dropped.
+  - Each reading counts one fact per recorded component toward the 20,000-fact limit.
+- **Vital signs.** A series whose code is an R4 vital-sign LOINC code (`R4_VITAL_SIGN_CODES`, about 90) is written with the vital-signs category. A code with its own R4 profile must have that profile's shape (rule `vital-sign-profile`): heart rate 8867-4 and respiratory rate 9279-1 in `/min`, oxygen saturation 2708-6 in `%`, body height 8302-2 and head circumference 9843-4 in `cm` or `[in_i]`, body weight 29463-7 in `kg`, `g` or `[lb_av]`, BMI 39156-5 in `kg/m2`, and blood pressure 85354-9 as a components series. MAPPING.md §1 says exactly which Bundles then conform to the R4 vital-signs profiles; in short, use each measurement's own profile code, and record both blood-pressure values.
+- **Body temperature is BBT.** LOINC 8310-5 "Body temperature" is the built-in `bbt` series: waking basal readings, written with the vital-signs category and conforming to R4 bodytemp. A custom series may not use 8310-5. Temperatures that are not basal readings (a fever log) go in a custom quantity series under a site-specific LOINC code such as 8331-1 "Oral temperature"; it is written as a vital sign, but the validator applies bodytemp, which expects the 8310-5 coding, so it does not conform to that profile.
 - At most 32 series, one per code. Each fact has the Period Tracking Fact base shape.
 - An *event* is a boolean series with only `true`, or a coded series, or a custom procedure.
 - **Ordinal scales.** Levels are coded concepts. Their *order* is not carried, because FHIR has no element for it without a CodeSystem or an extension, so labels should state the rank ("3 of 5").
@@ -663,6 +711,8 @@ The JSON Schema is necessary, not sufficient. Any model `validate` accepts satis
 | `unique-answer` | Each question is answered at most once per day. |
 | `unique-procedure` | A procedure appears at most once per date; a built-in kind and its SNOMED CT code are the same procedure. |
 | `unique-custom-code` | Each custom series has a different code. |
+| `component-reading` | A components series has at least one component, its components have different codes, and each day's reading has exactly one entry per component, of that component's shape (null: not recorded). |
+| `vital-sign-profile` | A custom series whose code has its own R4 vital-signs profile has that profile's shape: 8867-4 and 9279-1 in /min, 2708-6 in %, 8302-2 and 9843-4 in cm or [in_i], 29463-7 in kg, g or [lb_av], 39156-5 in kg/m2 (quantity series), and 85354-9 a components series whose 8480-6 and 8462-4 components are quantities in mm[Hg]; in any R4 vital-sign series a quantity component's unit is one of %, cm, [in_i], kg, g, [lb_av], Cel, [degF], mm[Hg], /min, kg/m2, m2. |
 | `no-overlap-coverage` | Coverage statements for the same series do not overlap; a series name and its built-in Observation code name the same series, except that a skin-temperature code names `skinTemp` only when it is the code the card's readings use (the absolute code when `skinTemp` is absolute with a reading, otherwise the deviation code) and the other code is a separate series. |
 | `no-overlap-intervals` | Intervals with the same code and value do not overlap; a built-in kind and its code/value pair are the same. |
 | `fact-limit` | The model has at most 20,000 facts in all (a bound on encoder and decoder work, far above real use). |
@@ -701,7 +751,7 @@ The tests check that every invalid case in the rejection table is either rejecte
 |---|---|---|
 | `model.d.ts` | the normative definition (TypeScript types with TSDoc) | https://joshuamandel.com/shc2-poc/codecs/cycle-year/model.d.ts |
 | `model.schema.json` | JSON Schema 2020-12, derived from `model.d.ts` | its `$id`, https://joshuamandel.com/shc2-poc/codecs/cycle-year/model.schema.json |
-| `examples/<persona>.model.json` | the thirteen personas of §12 as normalized models | `examples/` beside the schema |
+| `examples/<persona>.model.json` | the fourteen personas of §12 as normalized models | `examples/` beside the schema |
 | `examples/minimal-teaching.model.json`, `.md` | the hand-written teaching example and its explanation | `examples/` |
 
 **How the three stay in agreement.** `model.d.ts` holds every description and every enumeration's members and meanings. `make-schema.ts` reads it (a small reader for that one file) and takes field names, optionality, nullability, descriptions, examples and enumeration members from it. It takes limits, patterns, table order and reserved codes from the constants `validate` uses. Wherever the two meet it checks them, and any disagreement fails the build:
@@ -714,6 +764,8 @@ The tests check that every invalid case in the rejection table is either rejecte
 The tests regenerate the schema, the examples and the generated sections of this file and fail if any committed file differs. They also check that every persona, every random model and every fuzzed model that `validate` accepts satisfies the schema.
 
 ## 8. Context, completeness and devices
+
+**A reduced card (`reduced`).** An exporter that coarsened values or left out data to fit a size sets `reduced: true`. Then values may be less precise than they were logged (BBT to 0.1, mood on three points), and a series that is absent may have been tracked; the flag says nothing about which. A viewer shows that the card is reduced, does not read precision from the grid of the values, and does not infer "no bleeding" from absence except where a surviving `complete` statement covers the day. In the Bundle it is the R4 tag SUBSETTED (MAPPING.md §1). Not reduced is `false` (canonical), `null` or absent; a card without the flag asserts nothing about reduction beyond that. The flag is one bit, not a list of the steps taken.
 
 **Logging completeness (`coverage`).** The person's statement about their own logging of one series over a range:
 
@@ -843,14 +895,13 @@ These are excluded on principle, not for lack of a slot; the full list with hand
 - per-fact attributes (an "excluded" BBT, a device per reading);
 - values outside a built-in code's definition (pain beyond 0–10, flow beyond the guide's five levels) — use a custom series with its own code instead;
 - the order of ordinal levels;
-- vital-sign LOINC codes in custom series;
 - identifiers, address, contact and gender (only name and birth date are carried), and more than one source device.
 
 Things that only lack a built-in slot are expressible as a custom series or escape: for example symptom severity, multi-select emotions, other energy and mood scales, cervix position, sleep stages, libido scales, app tags and RxNorm medications.
 
 ## 12. Samples
 
-`generate({persona, seed?, start?, days?})` is deterministic: mulberry32, no clock. `SAMPLES` holds the thirteen personas, and `golden.json` pins them.
+`generate({persona, seed?, start?, days?})` is deterministic: mulberry32, no clock. `SAMPLES` holds the fourteen personas, and `golden.json` pins them.
 
 ### 12.1 Physiology engine and sources
 
@@ -878,6 +929,7 @@ Things that only lack a built-in slot are expressible as a custom series or esca
 | (k) `smart-cup-hmb` | 2026-01-15, 365 d | Heavy menstrual bleeding measured with a smart cup: 126–244 mL of fluid per period (about 60–120 mL blood) before a myomectomy on day 196, 59–87 mL after. Clots, fatigue, pain; reported fibroids (2023) and iron-deficiency anaemia; tranexamic acid on heavy days; daily iron with missed doses; `volume complete`. |
 | (l) `wearable` | 2026-03-01, 365 d | A ring: nightly skin temperature deviation (biphasic, about +0.33 °C luteal), minute-precision sleep; light manual logging (bleeding without flow, occasional cramps). Ovulation visible without BBT. |
 | (m) `post-ablation` | 2026-02-01, 365 d | Endometrial ablation 2023-05 (before the window), ovaries intact: almost no bleeding (4 spotting days, explicit no-bleeding days), but biphasic BBT and cyclic breast tenderness, bloating and mood continue. Adenomyosis resolved; `bleeding complete`; answers: 0 periods a year, no period in the last year. Absent bleeding is not menopause. |
+| (n) `vitals-follow-up` | 2026-01-20, 365 d | Hypertension follow-up while tracking cycles: blood pressure (85354-9, systolic and diastolic components in mm[Hg]) on about half the days, falling from about 146/94 to 130/84 as treatment takes effect; resting heart rate (8867-4) most mornings, a little higher in the luteal phase; weight (29463-7, 0.1 kg) on Mondays; daily lisinopril (RxNorm) with occasional misses; essential hypertension reported (onset 2025-09); ordinary bleeding with cramps; source app. |
 
 ## 13. Measurements
 
@@ -887,17 +939,18 @@ From `bun report.ts`. The QR version is what one codec-reference byte plus the e
 |---|---:|---:|---:|---:|---:|---:|---|
 | power-tracker | 2,842 | 1,153,790 | 31,605 | 1,264 | 6 | 0 | 26 / 30 |
 | copper-iud (named) | 695 | 247,676 | 7,369 | 341 | 1 | 14 | 12 / 14 |
-| pcos | 495 | 162,761 | 5,680 | 283 | 10 | 0 | 11 / 13 |
+| pcos | 495 | 162,761 | 5,680 | 284 | 10 | 0 | 11 / 13 |
 | minimal | 62 | 18,784 | 786 | 35 | 1 | 0 | 3 / 4 |
-| perimenopause | 1,435 | 488,000 | 14,547 | 678 | 6 | 0 | 18 / 21 |
+| perimenopause | 1,435 | 488,000 | 14,547 | 679 | 6 | 0 | 18 / 21 |
 | combined-pill | 631 | 213,487 | 6,456 | 242 | 1 | 0 | 10 / 12 |
-| near-empty | 10 | 3,238 | 503 | 19 | 1 | 0 | 2 / 3 |
+| near-empty | 10 | 3,238 | 503 | 20 | 1 | 0 | 2 / 3 |
 | own-vocabulary (named) | 2,226 | 837,702 | 25,744 | 1,943 | 591 | 25 | 33 / 37 |
 | wellness-diary | 2,417 | 762,574 | 27,506 | 2,498 | 366 | 0 | 37 / – |
 | calendar-only | 73 | 26,400 | 1,192 | 63 | 1 | 3 | 4 / 5 |
 | smart-cup-hmb | 820 | 277,988 | 8,241 | 339 | 1 | 0 | 12 / 14 |
 | wearable | 745 | 281,723 | 8,063 | 709 | 1 | 0 | 19 / 22 |
 | post-ablation | 617 | 260,802 | 7,580 | 473 | 1 | 3 | 15 / 17 |
+| vitals-follow-up | 1,046 | 483,721 | 14,294 | 765 | 75 | 0 | 19 / 23 |
 | power-tracker coarsened: sleep 30 min, mood 5-pt, BBT 0.05 | | | | 1,110 | 6 | 0 | 24 / 28 |
 | power-tracker coarsened: sleep 60 min, mood 3-pt, BBT 0.1 | | | | 1,017 | 6 | 0 | 23 / 26 |
 | power-tracker coarsened: sleep 60 min, mood 3-pt, BBT unchanged | | | | 1,159 | 6 | 0 | 25 / 28 |
@@ -912,7 +965,8 @@ Identity is estimated as a presence bit, the names as length-prefixed UTF-8, and
 
 This is an estimate, not a bound. Each category is coded on its own, day by day, with an adaptive Krichevsky–Trofimov (add-½) estimator, using the cheaper of order 0 and order 1 (context = the previous day's value). That is what an adaptive arithmetic coder achieves, learning cost included.
 
-- **Numeric series** (BBT, skin temperature, volume, sleep, custom quantities) are coded on their gcd grid, as the cheaper of direct values and day-to-day deltas.
+- **Numeric series** (BBT, skin temperature, volume, sleep, custom quantities, and each quantity component of a reading over the days it was recorded) are coded on their gcd grid, as the cheaper of direct values and day-to-day deltas. A reading with components adds its presence per day and each component's presence per reading.
+- **The header** is the window and one bit for the reduced flag.
 - **Context** (source name and version as UTF-8; conditions as table index, status, onset; coverage statements; answers; procedure dates as a day offset inside the window or year/month/day before it) at fixed-width cost.
 - **Declarations** cover each escape concept once (SNOMED and digit codes as numbers; each unknown system URI once; text codes as UTF-8), labels, and custom-series headers.
 - **Not exploited:** the cycle structure across categories. A cycle-aware codec should land below these numbers.
