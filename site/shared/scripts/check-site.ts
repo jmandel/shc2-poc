@@ -77,7 +77,7 @@ const htmlFiles: string[] = [];
   }
 })("");
 /** Pages whose fragment is a route for their script, not an element id. */
-const ROUTED = new Set(["view/index.html", "lab/index.html", "explain/index.html", "scan-test/index.html", "index.html"]);
+const ROUTED = new Set(["view/index.html", "codecs/cycle-log/lab/index.html", "codecs/cycle-log/explain/index.html", "scan-test/index.html", "index.html"]);
 const idsOf = new Map<string, Set<string>>();
 const ids = (file: string) => {
   if (!idsOf.has(file)) idsOf.set(file, new Set([...readFileSync(join(dist, file), "utf8").matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]!)));
@@ -136,7 +136,7 @@ const registry = JSON.parse(readFileSync(join(dist, "registry.json"), "utf8"));
     try { const j = JSON.parse(readFileSync(join(dist, path), "utf8")); if (j.url !== u) bad.push(`${path}: url ${j.url}`); } catch (e) { bad.push(`${path}: ${(e as Error).message.slice(0, 60)}`); }
   }
   check(`every FHIR profile and value set in the published index (${urls.length}) is served at its canonical URL and with .json, parses, and names that URL`, urls.length > 40 && urls.every((u) => u.startsWith(BASE_URL)) && !bad.length, bad.slice(0, 5).join("; "));
-  const pageHtml = readFileSync(join(dist, "reference/profiles/index.html"), "utf8");
+  const pageHtml = readFileSync(join(dist, "codecs/cycle-log/profiles/index.html"), "utf8");
   const missing = idx.profiles.filter((p: any) => !pageHtml.includes(`id="p-${p.name.replace(/^cycle-log-/, "")}"`)).map((p: any) => p.name);
   check("the FHIR profiles page summarises every profile in the index and lists the residual rules", !missing.length && idx.residualRules.every((r: any) => pageHtml.includes(r.id)), missing.join(", "));
 }
@@ -155,8 +155,8 @@ const cards = new Map(SAMPLES.map((s) => {
 
 const READY = `(!location.pathname.endsWith('/fit/') || (document.body.dataset.ready && document.body.dataset.settled)) && (document.body.dataset.ready || document.querySelector('#summary, .error, #samples, [role=alert]') || !document.querySelector('#app') || (document.querySelector('#app') && !/Loading/.test(document.querySelector('#app').textContent) && document.querySelector('#app').textContent.length > 50))`;
 const pages = [
-  "", "view/", ...SAMPLES.map((x) => `view/#sample=${x.name}`), `view/#shc2:/${cards.get("minimal")!.digits}`, "import/", "import/#sample", "lab/", "explain/", "scan-test/",
-  "developers/", "developers/example/", "fit/", "fit/#variant:entered-in-error%20rows",
+  "", "view/", ...SAMPLES.map((x) => `view/#sample=${x.name}`), `view/#shc2:/${cards.get("minimal")!.digits}`, "codecs/", "codecs/cycle-log/", "codecs/cycle-log/import/", "codecs/cycle-log/import/#sample", "codecs/cycle-log/lab/", "codecs/cycle-log/explain/", "scan-test/",
+  "developers/", "developers/example/", "codecs/cycle-log/fit/", "codecs/cycle-log/fit/#variant:entered-in-error%20rows",
   ...htmlFiles.filter((f) => /^(reference|codecs)\//.test(f)).map((f) => f.replace(/index\.html$/, "")),
 ];
 const LAYOUT = `(() => {
@@ -257,8 +257,8 @@ await p.viewport(390, 16);
 const ptMs = await jsonActions("viewer, power-tracker sample (about 1 MB)", `${base}view/#sample=power-tracker`, "!!document.querySelector('#summary')", cards.get("power-tracker")!.text);
 check("viewer: opening the 1 MB Bundle does not hold the page up", ptMs < 5000, `${ptMs} ms`);
 await jsonActions("viewer, copper-iud opened from its card", `${base}view/#shc2:/${cards.get("copper-iud")!.digits}`, "!!document.querySelector('#summary')", cards.get("copper-iud")!.text);
-await jsonActions("lab, power-tracker", `${base}lab/#p=power-tracker`, "document.body.dataset.ready && document.querySelector('#fhir-json')", cards.get("power-tracker")!.text);
-await jsonActions("explainer, copper-iud", `${base}explain/#p=copper-iud`, "document.body.dataset.ready", cards.get("copper-iud")!.text);
+await jsonActions("lab, power-tracker", `${base}codecs/cycle-log/lab/#p=power-tracker`, "document.body.dataset.ready && document.querySelector('#fhir-json')", cards.get("power-tracker")!.text);
+await jsonActions("explainer, copper-iud", `${base}codecs/cycle-log/explain/#p=copper-iud`, "document.body.dataset.ready", cards.get("copper-iud")!.text);
 {
   await p.goto("about:blank");
   await p.goto(`${base}view/#sample=pcos`, "!!document.querySelector('#summary')", 30000);
@@ -301,7 +301,7 @@ await jsonActions("explainer, copper-iud", `${base}explain/#p=copper-iud`, "docu
   await p.viewport(390, 16);
   p.logs.length = 0;
   await p.goto("about:blank");
-  await p.goto(`${base}explain/#p=copper-iud`, "document.body.dataset.ready", 30000);
+  await p.goto(`${base}codecs/cycle-log/explain/#p=copper-iud`, "document.body.dataset.ready", 30000);
   const e = encodeModel(codec, JSON.stringify(normalize(SAMPLES.find((x) => x.name === "copper-iud")!.model)));
   const cells = await p.ev<number>("document.querySelectorAll('#bm-map .bm-b').length");
   await p.ev("document.querySelector('#bm-map .bm-b[data-o=\"0\"]').focus()");
@@ -325,7 +325,7 @@ await jsonActions("explainer, copper-iud", `${base}explain/#p=copper-iud`, "docu
   await p.viewport(390, 16);
   p.logs.length = 0;
   await p.goto("about:blank");
-  await p.goto(`${base}import/#sample`, "document.querySelector('#make')", 30000);
+  await p.goto(`${base}codecs/cycle-log/import/#sample`, "document.querySelector('#make')", 30000);
   await p.ev("document.getElementById('make').click()");
   await p.waitFor("document.getElementById('open')", 20000).catch(() => {});
   const href = await p.ev<string>("document.getElementById('open')?.getAttribute('href') ?? ''");
@@ -362,7 +362,7 @@ await jsonActions("explainer, copper-iud", `${base}explain/#p=copper-iud`, "docu
   // Copy link: the clipboard gets exactly the link, which reads back to the card
   await p.send("Browser.grantPermissions", { permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"], origin: new URL(base).origin });
   await p.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  for (const [label, url, ready] of [["viewer", `${base}view/#sample=copper-iud`, "!!document.querySelector('#copy-link')"], ["lab", `${base}lab/#p=copper-iud`, "document.body.dataset.ready && document.querySelector('#copy-link')"]] as const) {
+  for (const [label, url, ready] of [["viewer", `${base}view/#sample=copper-iud`, "!!document.querySelector('#copy-link')"], ["lab", `${base}codecs/cycle-log/lab/#p=copper-iud`, "document.body.dataset.ready && document.querySelector('#copy-link')"]] as const) {
     await p.goto("about:blank");
     await p.goto(url, ready, 30000);
     await p.ev("document.querySelector('#copy-link [data-copy]').click()");
@@ -603,7 +603,7 @@ await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: phoneShar
   }
   await p.viewport(390, 16);
   await p.goto("about:blank");
-  await p.goto(`${base}import/#sample`, "document.querySelector('#make')", 30000);
+  await p.goto(`${base}codecs/cycle-log/import/#sample`, "document.querySelector('#make')", 30000);
   await p.ev("document.getElementById('make').click()");
   await p.waitFor("document.querySelector('#result #copy-link')?.dataset.shareMode", 20000).catch(() => {});
   await p.ev("document.querySelector('#copy-link [data-share]')?.click()"); await Bun.sleep(300);
@@ -632,7 +632,7 @@ await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: phoneShar
   await p.viewport(1280, 16);
   p.logs.length = 0;
   await p.goto("about:blank");
-  await p.goto(`${base}fit/`, "document.body.dataset.ready && document.body.dataset.settled", 60000);
+  await p.goto(`${base}codecs/cycle-log/fit/`, "document.body.dataset.ready && document.body.dataset.settled", 60000);
   // the default table is the planner's plan: for the five largest samples at Version 22-L with the link, the card the
   // table makes is the card plan.ts makes for the same Bundle
   const unknown = Object.keys(REASONS).filter((k) => !REASON_TEXT[k]);
@@ -743,7 +743,7 @@ await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: phoneShar
   const ALIGN = readFileSync(join(import.meta.dir, "align-check.js"), "utf8");
   // text scale 1.3: the root font size the pages get from <meta name="text-scale"> with a 1.3 system text size
   const alignSizes: [number, number][] = [[360, 16], [390, 16], [412, 16], [360, 21], [390, 21], [412, 21], [1280, 16]];
-  const alignPages = ["", "view/", "view/#sample=copper-iud", `view/#shc2:/${cards.get("minimal")!.digits}`, "import/", "import/#sample", "lab/", "explain/", "fit/", "scan-test/", "developers/",
+  const alignPages = ["", "view/", "view/#sample=copper-iud", `view/#shc2:/${cards.get("minimal")!.digits}`, "codecs/", "codecs/cycle-log/", "codecs/cycle-log/import/", "codecs/cycle-log/import/#sample", "codecs/cycle-log/lab/", "codecs/cycle-log/explain/", "codecs/cycle-log/fit/", "scan-test/", "developers/",
     ...htmlFiles.filter((f) => /^(reference|codecs)\//.test(f)).map((f) => f.replace(/index\.html$/, ""))];
   const BRAND = `(() => { const mid = (r) => (r.top + r.bottom) / 2; const t = (e) => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); };
     const b = document.querySelector('.mark-title b'), sp = document.querySelector('.mark-title span'), logo = document.querySelector('.mark-link svg'), menu = document.querySelector('.menu > summary');
@@ -779,7 +779,7 @@ await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: phoneShar
   // option cards in one group are the same width
   await p.viewport(390, 16);
   const groups: string[] = [];
-  for (const [pg, sel, ready] of [["fit/", "#target .presets button", "document.body.dataset.settled"], ["scan-test/", ".choices.narrow label", "document.querySelector('.choices')"], ["scan-test/", ".choices.wide label", "document.querySelector('.choices')"]] as const) {
+  for (const [pg, sel, ready] of [["codecs/cycle-log/fit/", "#target .presets button", "document.body.dataset.settled"], ["scan-test/", ".choices.narrow label", "document.querySelector('.choices')"], ["scan-test/", ".choices.wide label", "document.querySelector('.choices')"]] as const) {
     await p.goto("about:blank");
     await p.goto(base + pg, ready, 30000);
     const ws = await p.ev<number[]>(`[...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => Math.round(e.getBoundingClientRect().width))`);
@@ -805,7 +805,7 @@ await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: phoneShar
   // a record that already fits: the answer is shown at once and the page does not look busy afterwards
   for (const name of ["wearable", "power-tracker"]) {
     await p.goto("about:blank");
-    await p.goto(`${base}fit/#sample:${name}`);
+    await p.goto(`${base}codecs/cycle-log/fit/#sample:${name}`);
     const t0 = Date.now();
     let read = 0, shown = 0, frontierDone = 0, barWhileShown = "";
     while (Date.now() - t0 < 60000) {
@@ -825,7 +825,7 @@ await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: phoneShar
   }
   // switching starting points mid-plan leaves neither a stale bar nor stale results
   await p.goto("about:blank");
-  await p.goto(`${base}fit/#sample:power-tracker`);
+  await p.goto(`${base}codecs/cycle-log/fit/#sample:power-tracker`);
   await p.waitFor("/^Read /.test(document.getElementById('source-line')?.textContent ?? '')", 60000).catch(() => {});
   await p.ev("(() => { const s = document.getElementById('start'); s.value = 'sample:copper-iud'; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
   await p.waitFor("document.body.dataset.settled && document.getElementById('result-bytes') && /copper-iud/.test(document.getElementById('source-line').textContent)", 60000).catch(() => {});

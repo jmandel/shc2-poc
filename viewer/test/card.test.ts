@@ -77,7 +77,14 @@ describe("cards that do not open say why", () => {
   test("a card naming an unregistered codec id", async () => {
     expect(await failure(bytesToDigits(pack({ codec: { id: 99 }, input })))).toBe(`This card needs codec number 99, which is not registered with this viewer (it has ${CODECS.map((c) => `number ${c.id}, ${c.name}`).join("; ")}).`);
   });
-  test("a card naming its codec by hash", async () => {
+  test("a card naming a registered codec by its SHA-256 hash opens offline", async () => {
+    const cycleLog = CODECS.find((c) => c.name === "cycle-log")!;
+    const digest = Uint8Array.from(cycleLog.sha256.match(/../g)!.map((h) => parseInt(h, 16)));
+    const bundle = await open(bytesToDigits(pack({ codec: { sha256: digest }, input })));
+    expect(bundle).toEqual(sampleBundle("copper-iud"));
+    expect(lastCard).toMatchObject({ codecId: CYCLE_LOG_ID, codecName: "cycle-log", codecSha256: cycleLog.sha256 });
+  });
+  test("a card naming an unregistered codec by hash", async () => {
     expect(await failure(bytesToDigits(pack({ codec: { sha256: new Uint8Array(32).fill(7) }, input })))).toMatch(/names its codec by a SHA-256 hash/);
   });
   test("a hash that is cut off", async () => {

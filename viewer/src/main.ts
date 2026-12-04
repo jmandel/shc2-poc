@@ -11,6 +11,7 @@ import type { QrCode } from "../../src/qr.ts";
 import { esc, renderRecord, type Chart, type PastedInfo } from "./render.ts";
 import { attachDayPanel, detachDayPanel, endPreview, isPinned, pin, pinnedDay, preview, remark, stepKey, unpin } from "./daypanel.ts";
 import { transformBundle, type ViewModel } from "./transform.ts";
+import { registerRenderer, resolveRenderer, type RenderContext, type RenderedView } from "./renderers.ts";
 
 /** The paste path (the lifter and its report), loaded on the first paste or drop. */
 type PasteModule = typeof import("./paste.ts");
@@ -66,11 +67,11 @@ function qrDialog(): string {
 }
 
 function openForm(): string {
-  return `<section id="open"><h2>Open a Bundle</h2>
-<p>Paste a FHIR Bundle (JSON) or a card's link or <code>${SCHEME}</code> text, or drop a .json file anywhere on this page. It is read in this browser only.</p>
+  return `<section id="open"><h2>Open a card or FHIR Bundle</h2>
+<p>Paste a card's link or <code>${SCHEME}</code> text (for any registered codec), or paste / drop a FHIR R4 Bundle JSON file anywhere on this page. Everything runs locally in this browser.</p>
 <textarea id="paste" rows="5" spellcheck="false" aria-label="Bundle JSON, or a card's link"></textarea>
 <p class="actions"><button type="button" id="show">Show</button></p>
-<p>Keep your periods in a calendar? <a href="../import/">Import a calendar file (.ics)</a>.</p></section>`;
+<p class="note">Using Codec #1 (<code>cycle-log</code>) with a calendar export? <a href="../codecs/cycle-log/import/">Import a calendar file (.ics)</a>.</p></section>`;
 }
 
 function landing(): string {
@@ -79,11 +80,11 @@ function landing(): string {
     return `<tr><th scope="row"><a href="#sample=${encodeURIComponent(s.name)}">${esc(s.name)}</a></th><td>${esc(sampleTitle(s.name))}</td><td class="n">${count.format(c.cardBytes)}</td><td class="n">${count.format(c.bundleBytes)}</td></tr>`;
   }).join("");
   return `<div class="pagehead"><h1 tabindex="-1">Viewer</h1>
-<p class="lede">Shows a FHIR Bundle of menstrual-cycle tracking the way a clinician would want to read it: cycles, bleeding, symptoms, fertility signs and medications over the tracking window.</p>
-<p>It opens a record from a scanned QR code (the part of the link after <code>#${SCHEME}</code>), from one of the synthetic samples below, or from a Bundle you paste. Everything is decoded and drawn in this browser.</p></div>
-<section id="samples"><h2>Synthetic sample records</h2>
+<p class="lede">Universal SMART Health Cards vNext QR viewer. Decodes any registered WebAssembly codec on this device, then renders the codec's specialized clinical view—or a universal FHIR R4 Bundle view when a codec has no custom visualization yet.</p>
+<p>Open a record from a scanned QR code (the part of the link after <code>#${SCHEME}</code>), from a sample card below, or by pasting a FHIR Bundle. Everything is decoded and drawn in this browser. Browse all registered codecs in the <a href="../codecs/">Codec directory</a>.</p></div>
+<section id="samples"><h2>Codec #1 (cycle-log): synthetic sample records</h2>
 <div class="tablewrap"><table><thead><tr><th>Record</th><th>What it is</th><th class="n">Card, bytes</th><th class="n">FHIR JSON, bytes</th></tr></thead><tbody>${rows}</tbody></table></div>
-<p class="note">Each record page shows the record as a QR code and can reopen it from that code. Each record's input model, card and FHIR Bundle are also published as <a href="../reference/#sample-files">sample files</a>.</p></section>${openForm()}`;
+<p class="note">Each record page shows its QR code and can reopen itself from that code. Each record's input model, card and FHIR Bundle are published on the <a href="../codecs/cycle-log/#sample-files">cycle-log codec hub</a>.</p></section>${openForm()}`;
 }
 
 function drawCharts() {
@@ -103,7 +104,7 @@ function drawCharts() {
 
 /** An error in place of the record, scrolled to and focused so it is seen wherever the page was. */
 function showError(msg: string, heading: string, advice = "") {
-  app.innerHTML = `<div class="pagehead"><h1>Menstrual cycle record</h1></div><div class="error" role="alert" tabindex="-1" id="error"><p><b>${esc(heading)}</b></p><p>${esc(msg)}</p>${advice ? `<p>${esc(advice)}</p>` : ""}</div>${sampleNav()}${openForm()}`;
+  app.innerHTML = `<div class="pagehead"><h1>Viewer</h1></div><div class="error" role="alert" tabindex="-1" id="error"><p><b>${esc(heading)}</b></p><p>${esc(msg)}</p>${advice ? `<p>${esc(advice)}</p>` : ""}</div>${sampleNav()}${openForm()}`;
   const e = document.getElementById("error")!;
   window.scrollTo(0, 0);
   e.focus({ preventScroll: true });
@@ -154,11 +155,41 @@ async function show(source: Source, focusResult = false) {
   drawRecord(source, bundle, lastText, undefined, focusResult, restoreY);
 }
 
-/** Draw the record of a Bundle the codec wrote (a card's, a sample's, or a pasted Bundle's after the lifter). */
+/** Register Codec #1 (`cycle-log`) clinical visualization plugin. */
+registerRenderer("cycle-log", (ctx: RenderContext): RenderedView => {
+  const vm = transformBundle(ctx.bundle);
+  const a = analyse(vm);
+  const { html, charts } = renderRecord(vm, a, ctx.label, {
+    origin: ctx.source.kind === "sample" ? "sample" : ctx.source.kind === "shc2" ? "card" : "pasted",
+    pasted: ctx.pasted,
+    hasCard: ctx.hasCard,
+    cardBytes: ctx.cardBytes,
+    bundleBytes: ctx.bundleBytes,
+    qrVersion: ctx.qrVersion,
+  });
+  current = { vm, a, charts };
+  const cap = vm.window.days > 0 ? `Cycle record, ${fmtRange(vm.window.start, vm.window.end)}` : "Cycle record";
+  const file = vm.window.days > 0 ? `cycle-record-${vm.window.start}_${vm.window.end}-qr.png` : "cycle-record-qr.png";
+  const downloadName = `cycle-log-${ctx.source.kind === "sample" ? ctx.source.name : ctx.source.kind === "shc2" ? "card" : "pasted"}.fhir.json`;
+  return {
+    html,
+    hasDayPanel: true,
+    shareCaption: { caption: cap, filename: file },
+    downloadName,
+    onMount: () => {
+      drawCharts();
+      attachDayPanel(vm, a);
+    },
+  };
+});
+
+/** Draw a decoded Bundle by dispatching to its codec's visualization plugin (or generic FHIR view). */
 function drawRecord(source: Source, bundle: any, text: string, pasted: PastedInfo | undefined, focusResult: boolean, restoreY: number | null) {
   try {
-    const vm = transformBundle(bundle);
-    const a = analyse(vm);
+    current = null;
+    const codecName = source.kind === "shc2" && lastCard ? lastCard.codecName : "cycle-log";
+    const codecId = source.kind === "shc2" && lastCard ? lastCard.codecId : undefined;
+    const codecSha256 = source.kind === "shc2" && lastCard ? lastCard.codecSha256 : undefined;
     const title = source.kind === "sample" ? sampleTitle(source.name) : "";
     const label = source.kind === "sample" ? `synthetic sample "${source.name}"${title ? `: ${title}` : ""}`
       : source.kind === "shc2" && lastCard ? `QR card of ${count.format(lastCard.cardBytes)} bytes, decoded on this device by registered codec ${lastCard.codecId} (${lastCard.codecName}) in ${Math.max(1, Math.round(lastCard.milliseconds))} ms`
@@ -169,37 +200,41 @@ function drawRecord(source: Source, bundle: any, text: string, pasted: PastedInf
     if (!card) shownQr = null;
     const cardBytes = sampleCard ? sampleCard.cardBytes : source.kind === "shc2" && lastCard ? lastCard.cardBytes : undefined;
     const bundleBytes = new TextEncoder().encode(text).length;
-    const { html, charts } = renderRecord(vm, a, label, {
-      origin: source.kind === "sample" ? "sample" : source.kind === "shc2" ? "card" : "pasted",
+    const { renderer } = resolveRenderer(codecName);
+    const view = renderer({
+      source,
+      bundle,
+      text,
+      codecId,
+      codecName,
+      codecSha256,
+      label,
       pasted,
       hasCard: !!card,
       cardBytes,
       bundleBytes,
       qrVersion: shownQr?.version ?? null,
     });
-    current = { vm, a, charts };
-    const bytes = bundleBytes;
-    // the Bundle drawn: a card's or sample's as the codec writes it; for a pasted Bundle, the codec's Bundle for the lifted record
-    const json = fhirJsonActions("fhir-json", (bundle.entry ?? []).length, bytes);
+    const json = fhirJsonActions("fhir-json", (bundle.entry ?? []).length, bundleBytes);
     const qrButton = shownQr ? `<p class="qr-open"><button type="button" class="small" data-qr-open aria-haspopup="dialog">Show QR code</button></p>` : "";
-    // The record is the main column; the day panel docks beside it (a sheet on narrow screens); the
-    // card, the other records and the paste box follow the record.
+    const headerWithActions = view.html.replace("</header>", json + qrButton + "</header>");
     app.classList.remove("opening");
-    app.innerHTML = `<div class="vw"><div class="rec">${html.replace("</header>", json + qrButton + "</header>")}` +
-      `<div class="after">${card}${sampleNav(source.kind === "sample" ? source.name : undefined)}${openForm()}</div></div>` +
-      `<aside id="day" class="daypanel" aria-label="One day" hidden></aside></div>${qrDialog()}`;
-    document.body.classList.add("has-day");
-    // the shared picture's caption: the record's dates and how to open it, never a name or birth date
-    // the saved picture is named for the record's window, never for the person (X2)
-    if (card) {
-      const cap = vm.window.days > 0 ? `Cycle record, ${fmtRange(vm.window.start, vm.window.end)}` : "Cycle record";
-      const file = vm.window.days > 0 ? `cycle-record-${vm.window.start}_${vm.window.end}-qr.png` : "cycle-record-qr.png";
-      void bindShare(app, "copy-link", shownQr, [cap, "Open with a phone camera"], file);
+    if (view.hasDayPanel) {
+      app.innerHTML = `<div class="vw"><div class="rec">${headerWithActions}` +
+        `<div class="after">${card}${sampleNav(source.kind === "sample" ? source.name : undefined)}${openForm()}</div></div>` +
+        `<aside id="day" class="daypanel" aria-label="One day" hidden></aside></div>${qrDialog()}`;
+      document.body.classList.add("has-day");
+    } else {
+      app.innerHTML = `<div class="rec">${headerWithActions}` +
+        `<div class="after">${card}${sampleNav()}${openForm()}</div></div>${qrDialog()}`;
+      document.body.classList.remove("has-day");
     }
-    bindFhirJson(app, "fhir-json", text, `cycle-log-${source.kind === "sample" ? source.name : source.kind === "shc2" ? "card" : "pasted"}.fhir.json`);
+    if (card && view.shareCaption) {
+      void bindShare(app, "copy-link", shownQr, [view.shareCaption.caption, "Open with a phone camera"], view.shareCaption.filename);
+    }
+    bindFhirJson(app, "fhir-json", text, view.downloadName);
     window.scrollTo(0, 0);
-    drawCharts();
-    attachDayPanel(vm, a);
+    view.onMount?.(app);
     if (restoreY != null) window.scrollTo(0, restoreY);
     else if (focusResult) app.querySelector<HTMLElement>("header.top h1")?.focus({ preventScroll: true });
   } catch (e) {

@@ -16,11 +16,11 @@ import { CODECS } from "./generated/codecs.ts";
 import { CARDS } from "./generated/cards.ts";
 import { cardBytesFromText, digitsToBytes, SCHEME } from "../../src/transport.ts";
 import { parse } from "../../src/card.ts";
-import { CodecError, runCodec } from "../../src/host.ts";
+import { CodecError, hex, runCodec } from "../../src/host.ts";
 import { compile, decodeInput } from "../../site/shared/codec.ts";
 
 /** What is known about the card most recently decoded, for the page to state. */
-export interface CardInfo { bytes: Uint8Array; cardBytes: number; digits: number; codecId: number; codecName: string; bundleBytes: number; milliseconds: number }
+export interface CardInfo { bytes: Uint8Array; cardBytes: number; digits: number; codecId: number; codecName: string; codecSha256: string; bundleBytes: number; milliseconds: number }
 export let lastCard: CardInfo | null = null;
 /** The exact minified JSON text of the Bundle most recently loaded: for a card, the codec's own output byte for byte;
  *  for a sample, the build's Bundle (which the build checks equals the codec's output). Empty for a pasted Bundle (see paste.ts). */
@@ -150,10 +150,16 @@ export async function loadBundle(source: Source = sourceFromLocation(location)):
     }
     case "shc2": {
       const card = readCard(source.digits);
-      if (!("id" in card.codec)) throw new CardError("This card names its codec by a SHA-256 hash instead of a registered number. This viewer runs only the codecs registered with it, so it cannot open the card.");
-      const id = card.codec.id;
-      const codec = CODECS.find((c) => c.id === id);
-      if (!codec) throw new CardError(`This card needs codec number ${id}, which is not registered with this viewer (it has ${CODECS.map((c) => `number ${c.id}, ${c.name}`).join("; ")}).`);
+      let codec: (typeof CODECS)[number] | undefined;
+      if ("id" in card.codec) {
+        const id = card.codec.id;
+        codec = CODECS.find((c) => c.id === id);
+        if (!codec) throw new CardError(`This card needs codec number ${id}, which is not registered with this viewer (it has ${CODECS.map((c) => `number ${c.id}, ${c.name}`).join("; ")}).`);
+      } else {
+        const digest = hex(card.codec.sha256);
+        codec = CODECS.find((c) => c.sha256 === digest);
+        if (!codec) throw new CardError(`This card names its codec by a SHA-256 hash (${digest.slice(0, 12)}…) instead of a registered number. This viewer runs only the codecs registered with it, so it cannot open the card.`);
+      }
       let run;
       const wasm = await gunzipBytes(codec.gz);
       try { run = await runCodec(wasm, card.input); }
@@ -162,7 +168,7 @@ export async function loadBundle(source: Source = sourceFromLocation(location)):
       const again = await decodeInput(await compile(wasm), card.input);
       if (again.status !== 0 || again.bytes.length !== run.outputBytes) throw new CardError(codecFailure(codec.name, new Error("the codec gave different output on a second run")));
       lastText = again.text;
-      lastCard = { bytes: card.bytes, cardBytes: card.bytes.length, digits: source.digits.length, codecId: codec.id, codecName: codec.name, bundleBytes: run.outputBytes, milliseconds: run.milliseconds };
+      lastCard = { bytes: card.bytes, cardBytes: card.bytes.length, digits: source.digits.length, codecId: codec.id, codecName: codec.name, codecSha256: codec.sha256, bundleBytes: run.outputBytes, milliseconds: run.milliseconds };
       return run.bundle;
     }
     case "unknown":

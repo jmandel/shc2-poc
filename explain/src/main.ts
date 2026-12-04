@@ -433,7 +433,7 @@ function secLimits(): string {
 <li><b>No ceiling on work.</b> The format sets no budget for time, memory or output. A decode always finishes, because every loop is bounded by a limit of the model itself (days, series, facts). The only refusal for size is a card over 4,096 bytes, which is more than any QR code holds. The worst cards that can be constructed take about half a second to decode on a desktop; real records take milliseconds.</li>
 <li><b>Size.</b> A card is at most what a Version 40 QR code holds: ${num.format(capacity(40, "bare"))} bytes with the bare scheme, ${num.format(capacity(40, "viewer"))} with the viewer link. Free text, per-reading device or exclusion flags, predictions and the order of an app's own ordinal levels are not carried.</li>
 </ul>
-<p>The field-by-field audit against what Apple Health, Clue, Flo, Natural Cycles, Fitbit, Samsung and drip store, with everything that does not fit and why: <a href="../codecs/cycle-log/expressiveness/">What the model can and cannot carry</a>. The wire format: <a href="../codecs/cycle-log/format/">Wire format</a>.</p>`;
+<p>The field-by-field audit against what Apple Health, Clue, Flo, Natural Cycles, Fitbit, Samsung and drip store, with everything that does not fit and why: <a href="../expressiveness/">What the model can and cannot carry</a>. The wire format: <a href="../format/">Wire format</a>.</p>`;
 }
 
 /* ------------------------------------------------------------------ */

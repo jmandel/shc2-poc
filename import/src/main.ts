@@ -124,12 +124,12 @@ async function make() {
   }
   const card = pack({ codec: { id: CODEC_ID }, input: enc.bytes });
   const digits = bytesToDigits(card);
-  const root = new URL("../", location.href).href.replace(/#.*$/, "");
+  const root = new URL("../../../", location.href).href.replace(/#.*$/, "");
   let qr = null;
   try { qr = encodeQr([{ mode: "byte", data: `${root}#${SCHEME}` }, { mode: "numeric", data: digits }], { ecLevel: "L" }); } catch { /* too large for a QR code */ }
   out.innerHTML = `<h2>4. The record</h2><div class="result">
 <p class="big">A card of <b id="card-bytes">${num.format(card.length)}</b> bytes${qr ? `, a Version ${qr.version} QR code` : ", too large for any QR code"}.</p>
-<p class="actions"><a class="button primary" id="open" href="../view/#${SCHEME}${digits}">Open the record in the viewer</a></p>
+<p class="actions"><a class="button primary" id="open" href="../../../view/#${SCHEME}${digits}">Open the record in the viewer</a></p>
 ${qr ? `<div class="qr" role="img" aria-label="QR code for the imported record, Version ${qr.version}">${qrToSvg(qr, { border: 4 }).replace("<svg ", '<svg aria-hidden="true" ')}</div>` : ""}
 <p class="note">The viewer opens the record from this card on this device and shows its QR code, its FHIR Bundle and a link to copy. Nothing has been stored or sent.</p>
 ${shareHtml("copy-link", toLinkText(card, root + "#"), `${root}#${SCHEME}`.length + digits.length)}</div>`;

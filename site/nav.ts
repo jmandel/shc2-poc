@@ -1,69 +1,56 @@
 /**
  * nav.ts — the header and footer shared by every page of the site, in the house style of
- * smart-health-checkin.org (spectrum stripe, SMART logo mark, sections on the right, a footer that
- * is a site map). Pair with site/common.css. No script is needed to show or use them.
+ * smart-health-checkin.org (spectrum stripe, SMART logo mark, platform sections on the right,
+ * a platform-level footer). Pair with site/common.css. No script is needed to show or use them.
  *
- *   siteHeader("lab", "../")   on lab/index.html; `root` is the relative path from the page to the site root
- *   siteFooter("../")
+ *   siteHeader("codecs", "../../../")   `root` is the relative path from the page to the site root
+ *   siteFooter("../../../")
  * Static page templates hold the markers <!--site-header--> and <!--site-footer-->; fillChrome()
  * replaces them. Kept free of Node imports: browser code imports REPO from here.
  */
-import { PAGE_NAMES, TERMS } from "./shared/terms.ts";
+import { PAGE_NAMES } from "./shared/terms.ts";
 
-export type SitePage = "home" | "viewer" | "import" | "lab" | "explain" | "scan" | "developers" | "reference" | "fit";
+export type SitePage = "home" | "viewer" | "codecs" | "scan" | "developers" | "reference";
 
 export const REPO = "https://github.com/jmandel/shc2-poc";
 
 /**
- * The sections, in the order the bar shows them, by who comes for what: a clinician opens a record
- * (Viewer) and a person makes one from their calendar (Import a calendar); someone weighing the
- * design tries the squeeze lab and reads how a card is packed; a tester checks a phone with the
- * scan test; a developer fits their own FHIR and reads For developers; a standards reader goes to
- * the Reference. Names come from site/shared/terms.ts, as do the pages' h1s and the home page's links.
+ * Top-level platform navigation: intentionally codec-agnostic so the site scales from 1 to 100
+ * codecs without crowding the header. Codec-specific tools, profiles, and sample records live
+ * under each codec's hub at codecs/<name>/.
  */
-export const SITE_LINKS: { page: SitePage | null; label: string; href: string }[] = [
+export const SITE_LINKS: { page: SitePage; label: string; href: string }[] = [
   { page: "viewer", label: PAGE_NAMES.viewer, href: "view/" },
-  { page: "import", label: PAGE_NAMES.import, href: "import/" },
-  { page: "lab", label: PAGE_NAMES.lab, href: "lab/" },
-  { page: "explain", label: PAGE_NAMES.explain, href: "explain/" },
+  { page: "codecs", label: PAGE_NAMES.codecs, href: "codecs/" },
   { page: "scan", label: PAGE_NAMES.scan, href: "scan-test/" },
-  { page: "fit", label: PAGE_NAMES.fit, href: "fit/" },
   { page: "developers", label: PAGE_NAMES.developers, href: "developers/" },
   { page: "reference", label: PAGE_NAMES.reference, href: "reference/" },
 ];
 
-/** The documents rendered as pages (site/docs.ts), by site path. Research notes are listed on reference/. */
+/** Platform-level specification documents rendered as pages (site/docs.ts). */
 export const DOC_LINKS: { label: string; href: string }[] = [
   { label: "Architecture & data flow", href: "reference/architecture/" },
   { label: "Principles", href: "reference/principles/" },
   { label: "Design", href: "reference/design/" },
-  { label: "Codec interface", href: "reference/codec-abi/" },
-  { label: "Codec registry", href: "reference/registry/" },
-  { label: "cycle-log codec", href: "codecs/cycle-log/" },
-  { label: TERMS.inputModel, href: "codecs/cycle-log/input-model/" },
-  { label: TERMS.modelDesign, href: "codecs/cycle-log/model/" },
-  { label: "FHIR mapping", href: "codecs/cycle-log/mapping/" },
-  { label: PAGE_NAMES.profiles, href: "reference/profiles/" },
-  { label: "Wire format", href: "codecs/cycle-log/format/" },
-  { label: "What the model carries", href: "codecs/cycle-log/expressiveness/" },
-  { label: "Lifting and fitting", href: "codecs/cycle-log/lift/" },
+  { label: "Codec interface (ABI)", href: "reference/codec-abi/" },
+  { label: "Codec directory & registry", href: "codecs/" },
   { label: "Research notes", href: "reference/#research" },
 ];
 
-/** Links exposed in the header Menu / More dropdown under Specs & Architecture and Agents & Source. */
+/** Links exposed in the header More / Menu dropdown under Specs & Architecture and Agents & Source. */
 export const MENU_SPEC_LINKS: { label: string; href: string }[] = [
   { label: "Architecture & data flow", href: "reference/architecture/" },
-  { label: TERMS.inputModel, href: "codecs/cycle-log/input-model/" },
-  { label: PAGE_NAMES.profiles, href: "reference/profiles/" },
-  { label: "Codec registry", href: "reference/registry/" },
-  { label: "FHIR mapping", href: "codecs/cycle-log/mapping/" },
-  { label: "Wire format", href: "codecs/cycle-log/format/" },
-  { label: "Lifting and fitting", href: "codecs/cycle-log/lift/" },
+  { label: "Codec directory & registry", href: "codecs/" },
+  { label: "Codec interface (ABI)", href: "reference/codec-abi/" },
+  { label: "Design", href: "reference/design/" },
+  { label: "Principles", href: "reference/principles/" },
+  { label: "Research notes", href: "reference/#research" },
 ];
 
 export const MENU_AGENT_LINKS: { label: string; href: string }[] = [
   { label: "llms.txt", href: "llms.txt" },
   { label: "llms-full.txt", href: "llms-full.txt" },
+  { label: "registry.json", href: "registry.json" },
   { label: "Source on GitHub", href: REPO },
 ];
 
@@ -83,14 +70,14 @@ const href = (root: string, h: string) => (/^https?:/.test(h) ? h : root + h || 
 
 export function siteHeader(current: SitePage, root = ""): string {
   const items = SITE_LINKS.map((l) => `<li><a href="${href(root, l.href)}"${l.page === current ? ' aria-current="page"' : ""}>${l.label}</a></li>`).join("");
-  const toolItems = `<li class="menu-group menu-tools">Tools</li>`
+  const navItems = `<li class="menu-group menu-tools">Navigate</li>`
     + `<li class="menu-tools"><a href="${root || "./"}"${current === "home" ? ' aria-current="page"' : ""}>${PAGE_NAMES.home}</a></li>`
     + SITE_LINKS.map((l) => `<li class="menu-tools"><a href="${href(root, l.href)}"${l.page === current ? ' aria-current="page"' : ""}>${l.label}</a></li>`).join("");
   const specItems = `<li class="menu-group menu-desk-first">Specs &amp; Architecture</li>`
     + MENU_SPEC_LINKS.map((l) => `<li><a href="${href(root, l.href)}">${l.label}</a></li>`).join("");
   const agentItems = `<li class="menu-group">Agents &amp; Source</li>`
     + MENU_AGENT_LINKS.map((l) => `<li><a href="${href(root, l.href)}">${l.label}</a></li>`).join("");
-  const menuItems = toolItems + specItems + agentItems;
+  const menuItems = navItems + specItems + agentItems;
   return `<a class="skip" href="#main">Skip to content</a>
 <header class="site">${SPECTRUM}
 <div class="rail bar">
@@ -107,9 +94,9 @@ export function siteFooter(root = ""): string {
   return `<footer class="site">${SPECTRUM}
 <div class="rail">
 <div class="foot-cols">
-${col("Try it", [{ label: PAGE_NAMES.home, href: "" }, ...SITE_LINKS.filter((l) => l.page !== "reference")])}
-${col("Reference", DOC_LINKS)}
-${col("Project", [{ label: "llms.txt", href: "llms.txt" }, { label: "llms-full.txt", href: "llms-full.txt" }, { label: "Source on GitHub", href: REPO }, { label: "MIT licence", href: `${REPO}/blob/main/LICENSE` }, { label: "Fonts and their licences", href: "reference/#fonts" }])}
+${col("Platform", [{ label: PAGE_NAMES.home, href: "" }, ...SITE_LINKS.filter((l) => l.page !== "reference")])}
+${col("Specification", [{ label: PAGE_NAMES.reference, href: "reference/" }, ...DOC_LINKS.filter((l) => l.href !== "codecs/")])}
+${col("Project", [{ label: "llms.txt", href: "llms.txt" }, { label: "llms-full.txt", href: "llms-full.txt" }, { label: "registry.json", href: "registry.json" }, { label: "Source on GitHub", href: REPO }, { label: "MIT licence", href: `${REPO}/blob/main/LICENSE` }, { label: "Fonts and their licences", href: "reference/#fonts" }])}
 </div>
 <div class="foot-fine"><p>An experiment towards the QR form of SMART Health Cards vNext; not a published SMART specification. Every record on this site is synthetic. Cards are unsigned and carry patient-reported data.</p><p>MIT</p></div>
 </div>

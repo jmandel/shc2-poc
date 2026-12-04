@@ -72,8 +72,8 @@ export async function run({ p, base, check, out, shots, dist }: ReviewContext): 
   {
     const pages = sitePages(dist).filter((pg) => !TERMS_SKIP.some((s) => pg.startsWith(s)));
     // states drawn by script, besides each page as first opened
-    const states = [...pages, "lab/#p=minimal", "explain/#p=own-vocabulary", "explain/#p=near-empty",
-      ...SAMPLES.map((x) => `view/#sample=${x.name}`), "import/#sample", "fit/#sample:vitals-follow-up", "fit/#sample:own-vocabulary"];
+    const states = [...pages, "codecs/cycle-log/lab/#p=minimal", "codecs/cycle-log/explain/#p=own-vocabulary", "codecs/cycle-log/explain/#p=near-empty",
+      ...SAMPLES.map((x) => `view/#sample=${x.name}`), "codecs/cycle-log/import/#sample", "codecs/cycle-log/fit/#sample:vitals-follow-up", "codecs/cycle-log/fit/#sample:own-vocabulary"];
     const bad: string[] = [];
     for (const pg of states) {
       await go(pg);
@@ -168,7 +168,7 @@ export async function run({ p, base, check, out, shots, dist }: ReviewContext): 
   {
     await p.viewport(390, 16);
     const bad: string[] = [];
-    for (const pg of ["developers/", "reference/", "reference/registry/", "reference/design/", "codecs/cycle-log/input-model/", "codecs/cycle-log/format/", "lab/", "explain/"]) {
+    for (const pg of ["developers/", "reference/", "codecs/", "reference/design/", "codecs/cycle-log/input-model/", "codecs/cycle-log/format/", "codecs/cycle-log/lab/", "codecs/cycle-log/explain/"]) {
       await go(pg);
       const wraps = await p.ev<{ over: boolean; sticky: string; shadow: boolean }[]>(`[...document.querySelectorAll('.tablewrap')].filter((t) => t.getClientRects().length).map((t) => ({ over: t.scrollWidth > t.clientWidth + 1, sticky: getComputedStyle(t.querySelector('tr > :first-child') || t).position, shadow: getComputedStyle(t).backgroundImage.includes('radial-gradient') }))`);
       const n = wraps.filter((t) => t.over && (t.sticky !== "sticky" || !t.shadow)).length;
@@ -180,7 +180,7 @@ export async function run({ p, base, check, out, shots, dist }: ReviewContext): 
   /* ---- landmarks and headings ---- */
   {
     const bad: string[] = [];
-    for (const pg of ["", "reference/", "reference/design/", "codecs/cycle-log/", "codecs/cycle-log/mapping/", "codecs/cycle-log/input-model/", "developers/", "lab/", "explain/", "scan-test/"]) {
+    for (const pg of ["", "reference/", "reference/design/", "codecs/", "codecs/cycle-log/", "codecs/cycle-log/mapping/", "codecs/cycle-log/input-model/", "developers/", "codecs/cycle-log/lab/", "codecs/cycle-log/explain/", "scan-test/"]) {
       await go(pg);
       const dup = await p.ev<string>(`(() => { const m = new Map(); for (const e of document.querySelectorAll('[role=region], nav, aside, main, header, footer, form[aria-label], section[aria-label], section[aria-labelledby]')) { if (!e.getClientRects().length) continue; if ((e.tagName === 'HEADER' || e.tagName === 'FOOTER') && e.parentElement.closest('main, article, aside, nav, section')) continue; const role = e.getAttribute('role') || ({ NAV: 'navigation', ASIDE: 'complementary', MAIN: 'main', HEADER: 'banner', FOOTER: 'contentinfo' })[e.tagName] || 'region'; const name = e.getAttribute('aria-label') || (e.getAttribute('aria-labelledby') || '').split(' ').map((id) => document.getElementById(id)?.textContent || '').join(' ').trim(); const k = role + ': ' + name; m.set(k, (m.get(k) || 0) + 1); } return [...m].filter(([, n]) => n > 1).map(([k, n]) => k + ' ×' + n).join('; '); })()`);
       if (dup) bad.push(`${pg || "(home)"}: ${dup}`);
@@ -194,13 +194,13 @@ export async function run({ p, base, check, out, shots, dist }: ReviewContext): 
   /* ---- contents lists on the long pages ---- */
   {
     const bad: string[] = [];
-    for (const [pg, sel] of [["codecs/cycle-log/input-model/", "nav.toc"], ["explain/", "nav#contents"]] as const) {
+    for (const [pg, sel] of [["codecs/cycle-log/input-model/", "nav.toc"], ["codecs/cycle-log/explain/", "nav#contents"]] as const) {
       await go(pg);
       const x = await p.ev<{ links: number; missing: string[] }>(`(() => { const n = document.querySelector(${JSON.stringify(sel)}); if (!n || n.hidden) return { links: 0, missing: ['no contents list'] }; const a = [...n.querySelectorAll('a')]; return { links: a.length, missing: a.map((x) => x.getAttribute('href').slice(1)).filter((id) => !document.getElementById(id)) }; })()`);
       if (x.links < 5 || x.missing.length) bad.push(`${pg}: ${x.links} links, missing targets ${x.missing.join(", ")}`);
     }
     // the explainer's contents jump within the page and keep the record in the address
-    await go("explain/#p=minimal&day=40");
+    await go("codecs/cycle-log/explain/#p=minimal&day=40");
     const jump = await p.ev<{ hash: string; top: number }>(`(async () => { const a = document.querySelectorAll('#contents a')[4]; a.click(); await new Promise((r) => setTimeout(r, 300)); return { hash: location.hash, top: Math.round(document.getElementById(a.getAttribute('href').slice(1)).getBoundingClientRect().top) }; })()`);
     if (!/p=minimal/.test(jump.hash) || Math.abs(jump.top) > 4) bad.push(`explain: a contents link left the address at ${jump.hash} and its section ${jump.top} px from the top`);
     check("contents: the input model page and the explainer have a contents list whose links all reach their sections; the explainer's keep the record in the address", !bad.length, bad.join("; "));
@@ -209,19 +209,19 @@ export async function run({ p, base, check, out, shots, dist }: ReviewContext): 
   /* ---- the explainer's byte map: every run is labelled ---- */
   {
     const bad: string[] = [];
-    for (const pg of ["explain/", "explain/#p=near-empty", "explain/#p=power-tracker"]) {
+    for (const pg of ["codecs/cycle-log/explain/", "codecs/cycle-log/explain/#p=near-empty", "codecs/cycle-log/explain/#p=power-tracker"]) {
       await go(pg);
       const n = await p.ev<string[]>(`[...document.querySelectorAll('#bm-map .bm-run')].filter((r) => !r.querySelector('.bm-rl')?.textContent.trim()).map((r) => r.dataset.cat)`);
       if (n.length) bad.push(`${pg}: ${n.length} runs without a label (${[...new Set(n)].join(", ")})`);
     }
     check("explainer: every run of bytes in the byte map carries its category's name, short runs included", !bad.length, bad.join("; "));
-    if (shots) { await p.viewport(390, 16); await go("explain/#p=copper-iud"); await p.shot(`${out}/review-explain-bytemap-390.png`, { selector: "#bm-map" }); await p.shot(`${out}/review-explain-head-390.png`, { selector: "#app > .pagehead" }); }
+    if (shots) { await p.viewport(390, 16); await go("codecs/cycle-log/explain/#p=copper-iud"); await p.shot(`${out}/review-explain-bytemap-390.png`, { selector: "#bm-map" }); await p.shot(`${out}/review-explain-head-390.png`, { selector: "#app > .pagehead" }); }
   }
 
   /* ---- the lab: no callout before the controls; plain words for the round trip ---- */
   {
     await p.viewport(390, 16);
-    await go("lab/");
+    await go("codecs/cycle-log/lab/");
     const x = await p.ev<{ before: string; rt: string }>(`(() => { const c = document.getElementById('controls'); const before = [...document.querySelectorAll('#app .pagehead > *')].filter((e) => e.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING).map((e) => e.className).join(' '); return { before, rt: document.getElementById('roundtrip')?.textContent ?? '' }; })()`);
     check("lab: nothing but the heading, lede and one line comes before the controls; the round trip is said without function or file names",
       !/oov/.test(x.before) && !hasDevJargon(x.rt) && /byte for byte/.test(x.rt), `${x.before} | ${x.rt}`);
@@ -232,13 +232,13 @@ export async function run({ p, base, check, out, shots, dist }: ReviewContext): 
     await p.send("Emulation.setScriptExecutionDisabled", { value: true });
     const bad: string[] = [];
     try {
-      for (const pg of ["lab/", "explain/", "scan-test/", "developers/example/"]) {
+      for (const pg of ["codecs/cycle-log/lab/", "codecs/cycle-log/explain/", "scan-test/", "developers/example/"]) {
         await p.goto("about:blank");
         await p.goto(base + pg);
         await Bun.sleep(400);
         const x = await p.ev<{ msg: string; loading: boolean }>(`({ msg: [...document.querySelectorAll('main .error')].filter((e) => e.getClientRects().length).map((e) => e.textContent).join(' '), loading: [...document.querySelectorAll('main p')].some((e) => e.getClientRects().length && /^(Loading…|Running…)$/.test(e.textContent.trim())) })`);
         if (!/JavaScript/.test(x.msg) || x.loading) bad.push(`${pg}: message “${x.msg.slice(0, 60)}”, a Loading line ${x.loading ? "still shown" : "hidden"}`);
-        if (shots && pg === "lab/") await p.shot(`${out}/review-nojs-lab-390.png`, { viewport: true });
+        if (shots && pg === "codecs/cycle-log/lab/") await p.shot(`${out}/review-nojs-lab-390.png`, { viewport: true });
       }
     } finally { await p.send("Emulation.setScriptExecutionDisabled", { value: false }); }
     check("without JavaScript: the lab, the explainer, the scan test and the developer example say they need it, and no Loading line is left", !bad.length, bad.join("; "));

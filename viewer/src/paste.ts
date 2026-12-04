@@ -67,7 +67,7 @@ export function reportPage(r: LiftResult, groups: AllowGroup[], allow: Set<Allow
 <section id="paste-report" aria-labelledby="paste-report-h"><h2 id="paste-report-h">What the record would carry</h2>${body}</section>
 <p class="actions"><button type="button" id="paste-continue"${r.ok ? "" : " disabled"}>Continue: show the record a card would hold</button></p>
 ${r.ok ? "" : `<p class="note" id="paste-continue-note">Allow the groups above to leave those items out, or fix the Bundle, to continue.</p>`}
-<p>To reduce it step by step to a QR code, <a href="../fit/#from=pasted" data-fit-open>open the same Bundle in the fit page</a>.</p>`;
+<p>To reduce it step by step to a QR code, <a href="../codecs/cycle-log/fit/#from=pasted" data-fit-open>open the same Bundle in the fit page</a>.</p>`;
 }
 
 /** Read a pasted Bundle: draw it at once when it is carried exactly, else show the report and wait. */

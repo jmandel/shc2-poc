@@ -9,8 +9,8 @@ import { PAGE_NAMES } from "./shared/terms.ts";
 
 type Json = any;
 const BASE = "https://joshuamandel.com/shc2-poc/";
-/** A canonical URL as a link relative to reference/profiles/. */
-const local = (url: string) => (url.startsWith(BASE) ? `../../${url.slice(BASE.length)}` : url);
+/** A canonical URL as a link relative to codecs/cycle-log/profiles/. */
+const local = (url: string) => (url.startsWith(BASE) ? `../../../${url.slice(BASE.length)}` : url);
 const anchor = (name: string) => `p-${name.replace(/^cycle-log-/, "")}`;
 
 /** The order resources are listed in: the Bundle first, then the record's resources as the decoder writes them. */
@@ -46,12 +46,12 @@ export function profilesPage(): { body: string; files: { path: string; text: str
     return `<tr><th scope="row"><a href="${local(v.url)}.json">${esc(v.title)}</a></th><td data-label="Concepts" class="n">${v.concepts}</td><td data-label="Binding">${st.length ? esc(st.join(", ")) : "not bound"}</td></tr>`;
   }).join("");
   const resRows = (residual as Json[]).map((r) => `<tr><th scope="row"><code>${esc(r.id)}</code></th><td data-label="Rule">${esc(r.rule)}</td><td data-label="Why outside">${esc(r.why)}</td><td data-label="Kind">${esc(r.kind)}</td></tr>`).join("");
-  const body = `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../">Reference</a></li><li aria-current="page">${PAGE_NAMES.profiles}</li></ol></nav>
+  const body = `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../../">${PAGE_NAMES.codecs}</a></li><li><a href="../">cycle-log</a></li><li aria-current="page">${PAGE_NAMES.profiles}</li></ol></nav>
 <div class="pagehead"><h1>${PAGE_NAMES.profiles}</h1>
 <p class="lede">The cycle-log codec's FHIR R4 profiles: what a Bundle may hold to be exactly a card's record.</p></div>
 <section id="contract"><h2>The contract</h2>
-<p class="prose">The profiles allow exactly what the <a href="../../codecs/cycle-log/input-model/">input model</a> can say, and nothing else: every other element, extension and modifier value is forbidden. A Bundle that conforms lifts into the model exactly, and the Bundle the decoder writes from a card always conforms. A Bundle that goes beyond them can still be lifted (the <a href="../../fit/">fit page</a> does it), but that is a reduction: what does not fit is left out or changed, each with a reason, and the card is marked as reduced.</p>
-<p class="prose">The profiles are differentials generated from the model (${profiles.length} StructureDefinitions and ${index.valueSets.length} ValueSets); snapshots are not published, as validators build them from the differentials. Each is served at its canonical URL and again with <code>.json</code>. The concepts are in the project's <a href="../registry/#codesystem">CodeSystem</a>. The index of profiles, value sets and residual rules is <a href="../../codecs/cycle-log/profiles/index.json"><code>index.json</code></a>; the summaries below are <a href="../../codecs/cycle-log/profiles/summaries.json"><code>summaries.json</code></a>. How they are made and tested: <a href="https://github.com/jmandel/shc2-poc/blob/main/codecs/cycle-log/profiles/PROFILES.md"><code>PROFILES.md</code></a>.</p>
+<p class="prose">The profiles allow exactly what the <a href="../input-model/">input model</a> can say, and nothing else: every other element, extension and modifier value is forbidden. A Bundle that conforms lifts into the model exactly, and the Bundle the decoder writes from a card always conforms. A Bundle that goes beyond them can still be lifted (the <a href="../fit/">fit page</a> does it), but that is a reduction: what does not fit is left out or changed, each with a reason, and the card is marked as reduced.</p>
+<p class="prose">The profiles are differentials generated from the model (${profiles.length} StructureDefinitions and ${index.valueSets.length} ValueSets); snapshots are not published, as validators build them from the differentials. Each is served at its canonical URL and again with <code>.json</code>. The concepts are in the codec's <a href="../#codesystem">CodeSystem</a>. The index of profiles, value sets and residual rules is <a href="index.json"><code>index.json</code></a>; the summaries below are <a href="summaries.json"><code>summaries.json</code></a>. How they are made and tested: <a href="https://github.com/jmandel/shc2-poc/blob/main/codecs/cycle-log/profiles/PROFILES.md"><code>PROFILES.md</code></a>.</p>
 <p class="prose">To validate Bundles with the HL7 validator against the generated definitions (as the repository does):</p>
 <pre><code>R4_DEFINITIONS=&lt;dir&gt; PUBLISHER_JAR=&lt;jar&gt; SCRATCH=&lt;dir&gt; bun codecs/cycle-log/profiles/validate.ts</code></pre>
 </section>

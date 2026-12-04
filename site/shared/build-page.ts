@@ -48,7 +48,7 @@ export async function writeData(): Promise<void> {
   );
 }
 
-export async function buildPage(root: string, label: SitePage): Promise<void> {
+export async function buildPage(root: string, label: string, sitePage: SitePage = "codecs", siteRoot = "../../../"): Promise<void> {
   await writeData();
   const dist = join(root, "dist");
   await rm(dist, { recursive: true, force: true });
@@ -58,7 +58,7 @@ export async function buildPage(root: string, label: SitePage): Promise<void> {
     for (const l of result.logs) console.error(l);
     process.exit(1);
   }
-  await Bun.write(join(dist, "index.html"), fillChrome(readFileSync(join(root, "static/index.html"), "utf8"), label, "../"));
+  await Bun.write(join(dist, "index.html"), fillChrome(readFileSync(join(root, "static/index.html"), "utf8"), sitePage, siteRoot));
   await Bun.write(join(dist, "style.css"), Bun.file(join(root, "static/page.css")));
   const size = (await Bun.file(join(dist, "app.js")).arrayBuffer()).byteLength;
   console.log(`${label} dist/: index.html, style.css, app.js (${(size / 1024).toFixed(0)} KiB)`);

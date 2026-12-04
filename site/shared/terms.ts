@@ -11,12 +11,13 @@
 export const PAGE_NAMES = {
   home: "Home",
   viewer: "Viewer",
+  codecs: "Codecs",
   import: "Import a calendar",
   lab: "Squeeze lab",
   explain: "How a card is packed",
-  scan: "QR scan test",
+  scan: "Scan test",
   fit: "Fit a FHIR Bundle",
-  developers: "For developers",
+  developers: "Developers",
   reference: "Reference",
   profiles: "FHIR profiles",
 } as const;

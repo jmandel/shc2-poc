@@ -396,7 +396,7 @@ After adding offline sharing to an app, verify all of the following:
 1. **Offline check:** Disconnect network / block external fetches; confirm \`codecs/1.wasm\` and QR generation work from local app assets.
 2. **Round-trip check:** Encode your app's exported \`CycleLog\` JSON → \`pack()\` → \`bytesToDigits()\` → \`digitsToBytes()\` → \`parse()\` → \`shc_decode()\`; verify status \`0\`, expected FHIR resource counts, dates, exact \`0.01°\` temps, doses, and exclusion flags.
 3. **Refusal handling:** Confirm your UI gracefully surfaces \`shc_encode\` status \`1\` (invalid field) and status \`3\` (card exceeds budget) without crashing.
-4. **QR density check:** Test with a realistic user dataset across your target tracking window (days, months, or years); verify card bytes fit your target QR version (≤ ${cap22Viewer} B for Version 22-L or ≤ ${cap25Viewer} B for Version 25-L with viewer link) or trigger omission-only reduction with \`reduced: true\`.
+4. **QR density check:** Test with a realistic user dataset across your target date span (days, months, or years); verify card bytes fit your target QR version (≤ ${cap22Viewer} B for Version 22-L or ≤ ${cap25Viewer} B for Version 25-L with viewer link) or trigger omission-only reduction with \`reduced: true\`.
 5. **Scanner interoperability:** Scan a generated QR code with a standard iOS/Android camera and confirm it opens cleanly in ${SITE}view/ (or your app's own \`${SCHEME}\` handler).
 
 ${sampleTable ? `---
@@ -413,8 +413,9 @@ ${sampleTable}
 - [Architecture & Data Flow](${SITE}reference/architecture/): Four SVG diagrams covering end-to-end flow, lifting vs. input model vs. omission-only planning, codec internals, and benchmarks.
 - [Input Model Reference](${SITE}codecs/cycle-log/input-model/): Visual inventory diagram, grouped field cards, object shapes, built-in vocabularies, and validation rules.
 - [For Developers](${SITE}developers/): Runnable browser/Node/Bun end-to-end example (\`developers/example/\`), refusal table, and receiver steps.
-- [Codec Registry](${SITE}reference/registry/): Registered codec IDs, module SHA-256 hashes, and the \`cycle-log\` FHIR CodeSystem.
-- [FHIR Profiles](${SITE}reference/profiles/): Closed FHIR R4 StructureDefinitions and ValueSets defining the exact Bundle contract.
+- [Codec Directory & Registry](${SITE}codecs/): Registered codec IDs, module SHA-256 hashes, and per-codec hubs.
+- [cycle-log Codec Hub](${SITE}codecs/cycle-log/): Interactive tools (\`import/\`, \`lab/\`, \`explain/\`, \`fit/\`), sample records, and \`cycle-log\` CodeSystem.
+- [FHIR Profiles (cycle-log)](${SITE}codecs/cycle-log/profiles/): Closed FHIR R4 StructureDefinitions and ValueSets defining the exact Bundle contract.
 ${docs
   .filter((d) => d.group !== "research")
   .map((d) => `- [${d.label}](${SITE}${d.out}): ${d.line}`)

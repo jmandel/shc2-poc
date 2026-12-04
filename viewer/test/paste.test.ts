@@ -104,7 +104,7 @@ describe("a Bundle that is not carried exactly", () => {
     const html = renderRecord(vm, analyse(vm), "pasted", { origin: "pasted", pasted: w.info }).html;
     expect(html).toContain('id="reduced-note"');
     expect(strip(html)).toMatch(/This record came from a pasted Bundle that holds more than a card can: of its 9 resources, \d+ carried as written, \d+ written differently \(nothing lost\) and \d+ not carried in full/);
-    expect(html).toContain('href="../fit/#from=pasted"');
+    expect(html).toContain('href="../codecs/cycle-log/fit/#from=pasted"');
     // the retracted Mar 10 entry is not a bleeding day
     expect(vm.days[vm.index("2026-03-10")]?.bleeding ?? null).toBe(null);
   });

@@ -132,7 +132,7 @@ export async function run({ p, base, check, out, shots }: Ctx): Promise<void> {
   const rep = await p.ev<{ t: string; summary: boolean; svg: number; cont: boolean; allow: string[]; guide: boolean | null; fit: boolean; focus: string }>(`(() => ({
     t: document.getElementById('app').innerText, summary: !!document.getElementById('summary'), svg: document.querySelectorAll('#app svg, #app .cal').length,
     cont: document.getElementById('paste-continue')?.disabled ?? null, allow: [...document.querySelectorAll('[data-allow]')].map((e) => e.dataset.allow + (e.checked ? '+' : '-')),
-    guide: document.getElementById('guide')?.checked ?? null, fit: !!document.querySelector('a[data-fit-open][href="../fit/#from=pasted"]'), focus: document.activeElement?.tagName ?? '' }))()`);
+    guide: document.getElementById('guide')?.checked ?? null, fit: !!document.querySelector('a[data-fit-open][href="../codecs/cycle-log/fit/#from=pasted"]'), focus: document.activeElement?.tagName ?? '' }))()`);
   check("viewer (V2): a Bundle not carried exactly shows the lift report, draws nothing of the record, and cannot continue while the retracted entry blocks",
     !rep.summary && rep.svg === 0 && rep.cont === true && rep.allow.join() === "retracted-" && /Items that change meaning/.test(rep.t) && !/1990/.test(rep.t) && rep.fit && rep.focus === "H1",
     `summary ${rep.summary} svg ${rep.svg} continue disabled ${rep.cont} allow ${rep.allow.join()} focus ${rep.focus}`);
@@ -155,7 +155,7 @@ export async function run({ p, base, check, out, shots }: Ctx): Promise<void> {
     line: document.getElementById('pasted-line')?.innerText ?? '', reduced: !!document.getElementById('reduced-note'),
     mar10: [...document.querySelectorAll('.cal [data-i]')].map((c) => c.getAttribute('aria-label')).find((l) => l.startsWith('Mar 10, 2026')) ?? '',
     y: Math.round(document.querySelector('header.top').getBoundingClientRect().top), focus: document.activeElement?.tagName ?? '',
-    fit: !!document.querySelector('#pasted-line a[data-fit-open][href="../fit/#from=pasted"]') }))()`);
+    fit: !!document.querySelector('#pasted-line a[data-fit-open][href="../codecs/cycle-log/fit/#from=pasted"]') }))()`);
   check("viewer (V2): after Continue, the reduced record is shown with the reduced notice, the counts and a link to the fit page; the retracted Mar 10 is not bleeding",
     v2.reduced && /This record came from a pasted Bundle that holds more than a card can: of its 9 resources, \d+ carried as written, \d+ written differently \(nothing lost\) and \d+ not carried in full/.test(v2.line) && v2.fit && /^Mar 10, 2026/.test(v2.mar10) && !/: bleeding(?! not)/.test(v2.mar10),
     `${v2.line.slice(0, 140)} | reduced ${v2.reduced} | ${v2.mar10}`);
@@ -182,7 +182,7 @@ export async function run({ p, base, check, out, shots }: Ctx): Promise<void> {
   await paste(extrasText);
   const viewerCounts = await p.ev<string>("(document.getElementById('counts')?.innerText ?? '').replace(/\\s+/g, ' ')");
   // 1. a fit window opened by hand: messages of the wrong shape, or from a window other than its opener, are ignored; the right one is read
-  const fitUrl = `${base}fit/#from=pasted`;
+  const fitUrl = `${base}codecs/cycle-log/fit/#from=pasted`;
   // window.open needs a user gesture: evaluated as one
   const gesture = (expression: string) => p.send("Runtime.evaluate", { expression, userGesture: true, awaitPromise: true });
   await gesture(`(() => { window.__w = window.open(${JSON.stringify(fitUrl)}, "_blank"); window.__ready = false; window.addEventListener('message', (e) => { if (e.source === window.__w && e.data?.type === 'fit-ready') window.__ready = true; }); })()`);

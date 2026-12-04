@@ -148,21 +148,21 @@ export async function homePage(): Promise<{ html: string; rows: PersonaRow[]; su
 <div class="hero">
 <div class="hero-text">
 <p class="eyebrow">Proof of concept for SMART Health Cards vNext</p>
-<h1>Menstrual-cycle and health tracking in one QR code</h1>
-<p class="lede">A phone camera reads the code, and the page it opens rebuilds the whole tracking history—days, months, or years—as a standard FHIR record on the phone itself. No server holds the data, and none is needed to read it.</p>
-<p>The code carries a compact card of ${num.format(minCard)} to ${num.format(maxCard)} bytes for the records here. A small WebAssembly program, the codec, runs sandboxed on the receiving device and expands the card into a FHIR Bundle of ${kb(minFhir)} to ${kb(maxFhir)}. Everything on this site is synthetic sample data, and nothing is signed.</p>
+<h1>Rich clinical records in one QR code</h1>
+<p class="lede">A phone camera scans a compact code, and a small sandboxed WebAssembly codec runs on the receiving device to rebuild a complete, standard FHIR R4 Bundle. No server holds the data, and no network is needed to read it.</p>
+<p>The platform separates QR transport and card framing from domain-specific compression so dozens of clinical use cases can ship their own codecs and visualizations. <b>Featured codec #1 (<a href="codecs/cycle-log/">cycle-log</a>)</b> proves the approach on longitudinal menstrual-cycle and daily health tracking: ${num.format(minCard)} to ${num.format(maxCard)} bytes in a card expanding to ${kb(minFhir)} to ${kb(maxFhir)} of FHIR JSON. Everything on this site is synthetic sample data, and cards are unsigned.</p>
 </div>
 <figure class="hero-qr">
 <div class="qr" role="img" aria-label="${esc(heroAlt)}">${qrToSvg(qr, { border: 4 }).replace("<svg ", '<svg aria-hidden="true" ')}</div></figure>
 <div class="hero-facts">
-<p class="hero-who">The <b>${HERO}</b> sample: ${esc(hero.title)}.</p>
+<p class="hero-who"><b>Featured codec #1 · cycle-log</b> — the <b>${HERO}</b> ${TERMS.sample}: ${esc(hero.title)}.</p>
 <ol class="stages">
 <li><span class="k">The QR code</span><span class="v">Version ${qr.version}-${qr.ecLevel}</span><span class="d">${qr.size} modules a side; a symbol of this version and level holds ${num.format(qrDataCapacityBits(qr.version, qr.ecLevel) / 8)} bytes of data</span></li>
-<li><span class="k">The card</span><span class="v">${num.format(hero.cardBytes)} bytes</span><span class="d">1 byte naming the codec, ${num.format(hero.cardBytes - 1 - CHECK_BYTES)} bytes of codec input, ${CHECK_BYTES} bytes of check</span></li>
+<li><span class="k">The card</span><span class="v">${num.format(hero.cardBytes)} bytes</span><span class="d">1 byte naming codec #${codecId}, ${num.format(hero.cardBytes - 1 - CHECK_BYTES)} bytes of codec input, ${CHECK_BYTES} bytes of check</span></li>
 <li><span class="k">Expanded on the phone</span><span class="v">${num.format(hero.bundleBytes)} bytes</span><span class="d">of FHIR JSON, ${num.format(hero.entries)} entries, ${num.format(ratio)} times the card</span></li>
 </ol>
-<p class="actions"><a class="button primary" href="${viewLink}">Open this record from its card</a></p>
-<p class="note">The button opens the viewer with the card's digits, as a scan does; pointing a phone camera at the code opens the same record. The digits sit after the “#” in the link, so the browser never sends them to a server. To start from the sample instead, with the other ${TERMS.samples} listed beside it: <a href="view/#sample=${HERO}">the ${HERO} ${TERMS.sample} in the viewer</a>.</p>
+<p class="actions"><a class="button primary" href="${viewLink}">Open this record from its card</a> <a class="button" href="codecs/">Browse codecs</a></p>
+<p class="note">The button opens the universal viewer with the card's digits, as a scan does; pointing a phone camera at the code opens the same record. The digits sit after the “#” in the link, so the browser never sends them to a server. To start from the sample instead, with the other ${TERMS.samples} listed beside it: <a href="view/#sample=${HERO}">the ${HERO} ${TERMS.sample} in the viewer</a>.</p>
 </div>
 </div>
 
@@ -216,22 +216,28 @@ ${[
 </section>
 
 <section id="try">
-<h2>What you can do here</h2>
+<h2>Explore the platform</h2>
 <dl class="facts todo">
-<div><dt><a href="view/">${PAGE_NAMES.viewer}</a></dt><dd>Open one of the ${words(rows.length).toLowerCase()} ${TERMS.samples}, each a synthetic tracking history, as a clinician sees it: ${rows.map((r) => `<a href="view/#sample=${r.name}">${esc(r.name)}</a>`).join(", ")}. Each shows its own QR code and the FHIR Bundle behind it. A phone camera pointed at the code above, or at the code on any record page, opens the viewer too, which decodes the card on the phone.</dd></div>
-<div><dt><a href="import/">${PAGE_NAMES.import}</a></dt><dd>Turn the period days in a calendar export (.ics) into a record, with its card and QR code. The file is read in the browser and never leaves it.</dd></div>
-<div><dt><a href="lab/">${PAGE_NAMES.lab}</a></dt><dd>Shorten the span of a ${TERMS.sample}, drop categories, coarsen sleep, mood or temperature, and watch the real card size, QR version and byte breakdown change.</dd></div>
-<div><dt><a href="explain/">${PAGE_NAMES.explain}</a></dt><dd>One real card taken apart, from the digits to the cost of each day's facts.</dd></div>
+<div><dt><a href="view/">${PAGE_NAMES.viewer}</a></dt><dd>Universal <code>${SCHEME}</code> card decoder with codec-specific visualization plugins. Open a scanned card, paste a FHIR Bundle, or inspect any of Codec #1's ${words(rows.length).toLowerCase()} ${TERMS.samples}: ${rows.map((r) => `<a href="view/#sample=${r.name}">${esc(r.name)}</a>`).join(", ")}.</dd></div>
+<div><dt><a href="codecs/">${PAGE_NAMES.codecs}</a></dt><dd>Directory and registry of WebAssembly codecs. Today it publishes <a href="codecs/cycle-log/">Codec #1 (cycle-log)</a>; the same interface supports 10–100 domain-specific codecs without changing the transport.</dd></div>
 <div><dt><a href="scan-test/">${PAGE_NAMES.scan}</a></dt><dd>Test what your phone can scan: codes from Version 15 to 40 that link back to a page which checks every digit arrived.</dd></div>
-<div><dt><a href="fit/">${PAGE_NAMES.fit}</a></dt><dd>Read any FHIR Bundle of cycle tracking into the input model, see what is carried, changed or left out, and reduce it step by step to the QR code you choose, with every loss named. Experimental.</dd></div>
-<div><dt><a href="developers/">${PAGE_NAMES.developers}</a></dt><dd>Build it into an app: fill in the input model, call the encoder, draw the code; and how a receiving app reads one. With an example that runs in the browser.</dd></div>
-<div><dt><a href="reference/">${PAGE_NAMES.reference}</a></dt><dd><a href="reference/design/">Design</a>, the <a href="codecs/cycle-log/input-model/">input model</a>, the <a href="codecs/cycle-log/mapping/">FHIR mapping</a>, the <a href="codecs/cycle-log/format/">wire format</a>, the <a href="reference/codec-abi/">codec interface</a> and the <a href="reference/registry/">codec registry</a>.</dd></div>
-<div><dt><a href="https://github.com/jmandel/shc2-poc">Get the source</a></dt><dd>Everything on this site, the codec's Rust source and the tests, under the MIT licence.</dd></div>
+<div><dt><a href="developers/">${PAGE_NAMES.developers}</a></dt><dd>Build SHC vNext QR into an app: encode an input model, pack a card, draw the QR code, and decode any registered codec. Includes a runnable browser example.</dd></div>
+<div><dt><a href="reference/">${PAGE_NAMES.reference}</a></dt><dd><a href="reference/architecture/">Architecture &amp; data flow</a>, <a href="reference/principles/">Principles</a>, <a href="reference/design/">Design</a>, <a href="reference/codec-abi/">Codec interface (ABI)</a>, <a href="llms.txt">llms.txt</a>, and research notes.</dd></div>
+<div><dt><a href="https://github.com/jmandel/shc2-poc">Get the source</a></dt><dd>Everything on this site, the Rust codec source, and the test suites, under the MIT licence.</dd></div>
+</dl>
+
+<h3>Featured codec #1: <a href="codecs/cycle-log/">cycle-log</a> tools</h3>
+<dl class="facts todo">
+<div><dt><a href="codecs/cycle-log/">cycle-log codec hub</a></dt><dd>Input model, 38 FHIR R4 profiles, CodeSystem, wire format, sample files, and all cycle-log tools in one place.</dd></div>
+<div><dt><a href="codecs/cycle-log/import/">${PAGE_NAMES.import}</a></dt><dd>Turn the period days in a calendar export (.ics) into a cycle-log card and QR code. The file never leaves your browser.</dd></div>
+<div><dt><a href="codecs/cycle-log/lab/">${PAGE_NAMES.lab}</a></dt><dd>Trim span, toggle categories, and watch the real card size, QR version and byte breakdown react live.</dd></div>
+<div><dt><a href="codecs/cycle-log/explain/">${PAGE_NAMES.explain}</a></dt><dd>One real cycle-log card taken apart, from the QR digits down to the bit cost of each day's facts.</dd></div>
+<div><dt><a href="codecs/cycle-log/fit/">${PAGE_NAMES.fit}</a></dt><dd>Lift any FHIR Bundle into <code>CycleLog</code> with a per-resource report, and reduce it step by step to fit a chosen QR version. Experimental.</dd></div>
 </dl>
 </section>
 
 <section id="results">
-<h2>${words(rows.length)} ${TERMS.samples}, measured</h2>
+<h2>Codec #1 (cycle-log): ${words(rows.length).toLowerCase()} ${TERMS.samples}, measured</h2>
 <div class="prose">
 <p>Each record below was encoded by the codec, decoded back, and checked byte for byte against a FHIR Bundle built independently from the same data. QR versions are for the full text, this site's link and the digits, at error correction level L (the level SMART Health Cards 1.x uses) and M. SMART Health Cards 1.x treats Version 22 (${num.format(v22)} bytes in this form) as the practical limit; Version 40, the largest QR code, holds ${num.format(v40)} bytes.</p>
 <p>${overV22.length ? `${overV22.length} of the ${rows.length} records need more than Version 22 at level L: ${overV22.map((r) => `${esc(r.name)} (Version ${r.qrL})`).join(", ")}.` : `Every record fits within Version 22 at level L.`} The ${["no", "one", "two", "three", "four"][rows.filter((r) => r.outOfVocabulary).length] ?? rows.filter((r) => r.outOfVocabulary).length} records marked “own vocabulary” keep most of their data in an app's own codes and scales, which a card can carry but must spell out once. DEFLATE, the usual general-purpose compression, fits ${deflateFits.length ? listJoin(deflateFits.map((r) => `${esc(r.name)} (Version ${r.deflateQr})`)) : "none of them"} into a QR code${deflateFits.length ? " and none of the others" : ""}.</p>
@@ -244,7 +250,7 @@ ${sizePlot(rows, v22, v40)}
 <tbody>${tableRows}</tbody>
 </table>
 </div>
-<p class="note prose">DEFLATE here is raw DEFLATE (no zlib header) at zlib's highest level, 9, computed when this site is built, on the minified FHIR JSON, and written into the QR code the same way as a card. The <a href="lab/">${PAGE_NAMES.lab.toLowerCase()}</a> and the table on the <a href="reference/design/">Design</a> page use the browser's <code>CompressionStream</code>, which takes no level and gives zlib's default, 6: ${deflateRange(rows)} more bytes for these records (${esc(hero.name)}: ${num.format(hero.deflateDefaultBytes)} against ${num.format(hero.deflateBytes)}). Card bytes include the 1-byte codec reference and the ${CHECK_BYTES}-byte check. Version 25 holds ${num.format(v25)} bytes and Version 30 holds ${num.format(v30)} in this form.</p>
+<p class="note prose">DEFLATE here is raw DEFLATE (no zlib header) at zlib's highest level, 9, computed when this site is built, on the minified FHIR JSON, and written into the QR code the same way as a card. The <a href="codecs/cycle-log/lab/">${PAGE_NAMES.lab.toLowerCase()}</a> and the table on the <a href="reference/design/">Design</a> page use the browser's <code>CompressionStream</code>, which takes no level and gives zlib's default, 6: ${deflateRange(rows)} more bytes for these records (${esc(hero.name)}: ${num.format(hero.deflateDefaultBytes)} against ${num.format(hero.deflateBytes)}). Card bytes include the 1-byte codec reference and the ${CHECK_BYTES}-byte check. Version 25 holds ${num.format(v25)} bytes and Version 30 holds ${num.format(v30)} in this form.</p>
 </section>
 
 <section id="status">
@@ -253,15 +259,15 @@ ${sizePlot(rows, v22, v40)}
 <li><b>An experiment.</b> Not a standard and not a published SMART specification. The <code>${SCHEME}</code> prefix, the registry numbers and the proposed codes in the <a href="CodeSystem/cycle-log.json">cycle-log CodeSystem</a> are provisional.</li>
 <li><b>Unsigned, patient-reported data.</b> A card carries no signature, so a receiver cannot tell who made it. That suits data a person reports about themselves; it is not a verified record.</li>
 <li><b>Synthetic samples only.</b> Every record here is synthetic: generated by a simulator, or imported from a synthetic calendar. Sizes on real tracking data are not yet known.</li>
-<li><b>Days and entries.</b> Facts belong to calendar days; a day can hold several entries of a series, each with an optional time of day, but a wearable's continuous stream does not fit.</li>
+<li><b>Days and entries.</b> Codec #1 (<code>cycle-log</code>) models calendar-day entries with optional timestamps; continuous wearable streams belong in a different codec or transport.</li>
 <li><b>Scanning.</b> Not yet tested systematically on physical phones. The <a href="scan-test/">scan test</a> checks your own phone; its results stay on that phone.</li>
-<li><b>The receiving side.</b> The viewer here ships the registered codec with the page. An app that receives cards needs the module too, from the <a href="reference/registry/">registry</a> or bundled.</li>
+<li><b>The receiving side.</b> The universal viewer ships the registered codecs with the page and can load additional modules from the <a href="codecs/">codec directory</a>. Each codec can provide its own domain-specific viewer plugin, falling back to a generic FHIR Bundle inspector.</li>
 </ul>
 </section>`;
 
   const html = page({
-    title: "Menstrual-cycle and health tracking in one QR code: SHC vNext QR proof of concept",
-    description: `Proof of concept for the QR form of SMART Health Cards vNext: a ${num.format(hero.cardBytes)}-byte card in a QR code expands into ${num.format(hero.bundleBytes)} bytes of FHIR on the receiving phone.`,
+    title: "SHC vNext QR proof of concept: portable WebAssembly codecs for clinical QR cards",
+    description: `Proof of concept for SMART Health Cards vNext QR: portable zero-import WebAssembly codecs expand compact QR cards into standard FHIR R4 Bundles on the receiving device.`,
     current: "home",
     root: "",
     // A scanned link is this page's address with "#shc2:/<digits>"; send it to the viewer before anything renders.

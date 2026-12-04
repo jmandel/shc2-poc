@@ -3,15 +3,13 @@
 //
 // Needs only Bun: no network, no Rust (the codec modules are committed). Layout:
 //   index.html, home.css         the home page (site/home.ts); a scanned "#shc2:/…" link is sent on to view/
-//   view/                        the viewer (viewer/build.ts)
-//   lab/, explain/, import/, fit/  the squeeze lab, the explainer, the calendar import and the fit page (their build.ts)
+//   view/                        the universal viewer with per-codec renderer plugins (viewer/build.ts)
+//   codecs/                      the platform codec directory & registry (site/codecs-page.ts)
+//   codecs/cycle-log/            Codec #1 hub, plus its tools (import/, lab/, explain/, fit/), profiles/, input-model/, docs, examples/
 //   scan-test/                   the QR scanning test
 //   developers/, developers/example/   for developers, and its example running (site/developers.ts)
-//   reference/                   the documents, rendered (site/docs.ts), the registry and research notes
-//   codecs/cycle-log/…          that codec's documents, rendered
+//   reference/                   platform design docs, architecture, ABI, research notes, and raw files
 //   registry.json, codecs/<id>.wasm, codecs/sha256/<hex>.wasm, CodeSystem/cycle-log(.json)
-//   codecs/cycle-log/model.d.ts (+ .txt), model.schema.json, input-model/   the input model
-//   codecs/cycle-log/examples/<persona>.{model.json,card.txt,fhir.json}    each sample's three artifacts
 //   lib/shc2.js                  the browser library the developer example uses
 //   common.css, fonts/           the shared stylesheet and its fonts
 
@@ -29,6 +27,7 @@ import { encodeModel, load } from "../codecs/cycle-log/codec-host.ts";
 import { pack } from "../src/card.ts";
 import { profilesPage } from "./profiles-page.ts";
 import { architecturePage } from "./architecture-page.ts";
+import { codecsDirectoryPage, cycleLogHubPage } from "./codecs-page.ts";
 import { buildLlms } from "./llms.ts";
 import { PAGE_NAMES } from "./shared/terms.ts";
 
@@ -47,10 +46,10 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, ".nojekyll"), "");
 cpSync(join(root, "viewer/dist"), join(out, "view"), { recursive: true });
-cpSync(join(root, "lab/dist"), join(out, "lab"), { recursive: true });
-cpSync(join(root, "explain/dist"), join(out, "explain"), { recursive: true });
-cpSync(join(root, "import/dist"), join(out, "import"), { recursive: true });
-cpSync(join(root, "fit/dist"), join(out, "fit"), { recursive: true });
+cpSync(join(root, "lab/dist"), join(out, "codecs/cycle-log/lab"), { recursive: true });
+cpSync(join(root, "explain/dist"), join(out, "codecs/cycle-log/explain"), { recursive: true });
+cpSync(join(root, "import/dist"), join(out, "codecs/cycle-log/import"), { recursive: true });
+cpSync(join(root, "fit/dist"), join(out, "codecs/cycle-log/fit"), { recursive: true });
 cpSync(join(import.meta.dir, "common.css"), join(out, "common.css"));
 cpSync(join(import.meta.dir, "fonts"), join(out, "fonts"), { recursive: true });
 cpSync(join(root, "LICENSE"), join(out, "LICENSE"));
@@ -69,10 +68,10 @@ write("registry.json", JSON.stringify({ note: registry.note, codecs: published }
 const codeSystemText = readFileSync(join(root, "codecs/cycle-log/CodeSystem-cycle-log.json"), "utf8");
 write("CodeSystem/cycle-log.json", codeSystemText);
 write("CodeSystem/cycle-log", codeSystemText); // the exact path of its canonical URL
-// the FHIR profiles and value sets, each at its canonical address and with .json, and their page (site/profiles-page.ts)
+// the FHIR profiles and value sets, each at its canonical address and with .json, and their page under codecs/cycle-log/profiles/
 const profiles = profilesPage();
 for (const f of profiles.files) write(f.path, f.text);
-write("reference/profiles/index.html", page({ title: `${PAGE_NAMES.profiles}: SHC vNext QR proof of concept`, description: "The cycle-log codec's FHIR R4 profiles, generated from the model: what a Bundle may hold to be exactly a card's record.", current: "reference", root: "../../", body: profiles.body, mainClass: "docpage" }));
+write("codecs/cycle-log/profiles/index.html", page({ title: `${PAGE_NAMES.profiles}: cycle-log codec`, description: "The cycle-log codec's FHIR R4 profiles, generated from the model: what a Bundle may hold to be exactly a card's record.", current: "codecs", root: "../../../", body: profiles.body, mainClass: "docpage" }));
 const arch = architecturePage({ wasmBytes: published[0]?.bytes ?? 0 });
 write("reference/architecture/index.html", page({ title: "Architecture & data flow: SHC vNext QR proof of concept", description: "Diagrams of the input model, lifting, omission-only planning, and the outlier-resilient cycle-log codec.", current: "reference", root: "../../", body: arch.body, mainClass: "docpage" }));
 
@@ -142,8 +141,10 @@ for (const r of rendered) write(`${r.doc.out}index.html`, docPage(r));
 function docPage(r: Rendered): string {
   const back = r.doc.out.split("/").filter(Boolean).length;
   const rootRel = "../".repeat(back);
-  const crumbs = [`<a href="${rel(r.doc.out, "reference/")}">Reference</a>`];
-  if (r.doc.group === "codec" && r.doc.out !== "codecs/cycle-log/") crumbs.push(`<a href="${rel(r.doc.out, "codecs/cycle-log/")}">cycle-log codec</a>`);
+  const isCodec = r.doc.group === "codec";
+  const crumbs = isCodec
+    ? [`<a href="${rel(r.doc.out, "codecs/")}">${PAGE_NAMES.codecs}</a>`, `<a href="${rel(r.doc.out, "codecs/cycle-log/")}">cycle-log</a>`]
+    : [`<a href="${rel(r.doc.out, "reference/")}">${PAGE_NAMES.reference}</a>`];
   if (r.doc.group === "research") crumbs.push(`<a href="${rel(r.doc.out, "reference/")}#research">Research</a>`);
   // the document's text, and its contents list made from its headings, are the Markdown as written
   const toc = tocHtml(r.toc).replace('<nav class="toc"', '<nav class="toc" data-source="markdown"');
@@ -157,75 +158,57 @@ ${r.body}
 </article>
 </div>`;
   return page({
-    title: `${r.title}: SHC vNext QR proof of concept`, description: r.doc.line, current: "reference", root: rootRel, body, mainClass: "docpage",
+    title: `${r.title}: SHC vNext QR proof of concept`, description: r.doc.line, current: isCodec ? "codecs" : "reference", root: rootRel, body, mainClass: "docpage",
   }).replace("</body>", `<script>(function(){var t=document.getElementById("toc");if(t&&matchMedia("(max-width: 63.99rem)").matches)t.open=false;})();</script>\n</body>`);
 }
 
-/* ---- the registry, readable ---- */
+/* ---- codec directory (/codecs/) and cycle-log hub (/codecs/cycle-log/) ---- */
 const codeSystem = JSON.parse(codeSystemText);
-{
-  const rows = published.map((c) => `<h2 id="codec-${c.id}">${c.id}: ${esc(c.name)}</h2>
-<p class="prose">${esc(c.summary)}</p>
-<dl class="facts">
-<div><dt>Registry id</dt><dd>${c.id}, written in a card as the single byte <code>${c.id.toString(16).padStart(2, "0")}</code></dd></div>
-<div><dt>Module</dt><dd><a href="../../${c.module}"><code>${c.module}</code></a>, ${num.format(c.bytes)} bytes</dd></div>
-<div><dt>SHA-256</dt><dd><code>${c.sha256}</code></dd></div>
-<div><dt>Module by hash</dt><dd><a href="../../${c.moduleBySha256}"><code>codecs/sha256/…</code></a></dd></div>
-<div><dt>Canonical</dt><dd>${c.canonical ? "Yes: one encoding per dataset" : "No"}</dd></div>
-<div><dt>Documents</dt><dd><a href="../../codecs/${c.name}/">${esc(c.name)}</a>: <a href="../../codecs/${c.name}/input-model/">input model</a>, <a href="../../codecs/${c.name}/mapping/">FHIR mapping</a>, <a href="../../codecs/${c.name}/format/">wire format</a></dd></div>
-</dl>`).join("");
-  const concepts = (codeSystem.concept as { code: string; display: string; definition?: string }[]).map((c) => `<tr><td><code>${esc(c.code)}</code></td><td>${esc(c.display)}</td><td>${esc(c.definition ?? "")}</td></tr>`).join("");
-  const body = `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../">Reference</a></li><li aria-current="page">Codec registry</li></ol></nav>
-<div class="pagehead"><h1>Codec registry</h1>
-<p class="lede">The codecs a card can name by number. A card's first byte (or bytes) is the registry id; the module with that id turns the rest of the card into FHIR.</p>
-<p>${esc(registry.note)} The same list as JSON: <a href="../../registry.json"><code>registry.json</code></a>. A card can also name an unregistered codec by a zero byte and the SHA-256 of its module; <a href="../codec-abi/">the codec interface</a> says what every module must do.</p></div>
-<section>${rows}</section>
-<section id="codesystem">
-<h2>Proposed codes used by cycle-log</h2>
-<p class="prose">${esc(codeSystem.description)} ${num.format(codeSystem.concept.length)} concepts, version ${esc(codeSystem.version)}, status ${esc(codeSystem.status)}. As FHIR JSON: <a href="../../CodeSystem/cycle-log.json"><code>CodeSystem/cycle-log.json</code></a>, also at its canonical address <a href="../../CodeSystem/cycle-log"><code>CodeSystem/cycle-log</code></a>.</p>
-<div class="tablewrap" tabindex="0" role="region" aria-label="Proposed concepts"><table class="concepts"><thead><tr><th>Code</th><th>Display</th><th>Definition</th></tr></thead><tbody>${concepts}</tbody></table></div>
-</section>`;
-  write("reference/registry/index.html", page({ title: "Codec registry: SHC vNext QR proof of concept", description: "The registered codecs, their modules and hashes, and the proposed codes cycle-log uses.", current: "reference", root: "../../", body, mainClass: "docpage" }));
-}
+write("codecs/index.html", codecsDirectoryPage({ note: registry.note, published }));
+const cycleLogPublished = published.find((c) => c.name === "cycle-log")!;
+write(
+  "codecs/cycle-log/index.html",
+  cycleLogHubPage({
+    codec: cycleLogPublished,
+    docs,
+    rows: home.rows,
+    profileCount: profiles.index.profiles.length,
+    valueSetCount: profiles.index.valueSets.length,
+    codeSystem,
+  }),
+);
 
-/* ---- the reference index ---- */
+/* ---- the reference index (platform-level) ---- */
 {
   const item = (href: string, label: string, line: string) => `<div><dt><a href="${href}">${esc(label)}</a></dt><dd>${esc(line)}</dd></div>`;
   const group = (g: string) => docs.filter((d) => d.group === g).map((d) => item(rel("reference/", d.out), d.label, d.line)).join("");
   const fontFiles = readdirSync(join(import.meta.dir, "fonts")).filter((f) => f.endsWith(".woff2"));
   const fontBytes = fontFiles.reduce((a, f) => a + statSync(join(import.meta.dir, "fonts", f)).size, 0);
-  const body = `<div class="pagehead"><h1>Reference</h1>
-<p class="lede">The design documents, the codec's model, mapping and format, the registry, and the raw files this site publishes.</p></div>
-<section id="design"><h2>Project documents</h2><dl class="facts">${item("architecture/", "Architecture & data flow", "Four diagrams explaining the input model, lifting, omission-only planning, and how the codec packs a tracking record into a QR code.")}${group("project")}${item("registry/", "Codec registry", "The registered codecs with their module hashes, and the proposed codes cycle-log uses.")}${item("profiles/", PAGE_NAMES.profiles, `The cycle-log codec's FHIR R4 profiles (${profiles.index.profiles.length} profiles, ${profiles.index.valueSets.length} value sets), generated from the model: what a Bundle may hold to be exactly a card's record.`)}</dl></section>
-<section id="codec"><h2>The cycle-log codec</h2><dl class="facts">${item("../codecs/cycle-log/input-model/", "Input model", "The JSON an app writes: an inventory diagram of what a model carries, the normative TypeScript definition, the derived JSON Schema and a field reference.")}${group("codec")}</dl></section>
-<section id="sample-files"><h2>Sample files</h2>
-<p class="prose">Each sample record three ways: the input model an app would write, the card the codec makes from it, and the FHIR Bundle the card expands to.</p>
-<div class="tablewrap"><table class="samplefiles"><thead><tr><th>Record</th><th>Input model</th><th>Card</th><th>FHIR Bundle</th></tr></thead><tbody>
-${home.rows.map((r) => `<tr><th scope="row"><a href="../view/#sample=${r.name}">${esc(r.name)}</a></th><td><a href="../codecs/cycle-log/examples/${r.name}.model.json">${esc(r.name)}.model.json</a> <span class="note">${num.format(r.modelBytes)} bytes</span></td><td><a href="../codecs/cycle-log/examples/${r.name}.card.txt">digits</a> · <a href="../${toLinkText(r.firstBytes, "#").replace(/^#/, "#")}">link form</a> <span class="note">${num.format(r.cardBytes)} bytes</span></td><td><a href="../codecs/cycle-log/examples/${r.name}.fhir.json">${esc(r.name)}.fhir.json</a> <span class="note">${num.format(r.bundleBytes)} bytes</span></td></tr>`).join("")}
-</tbody></table></div>
-<p class="note">The input models are also in the repository under <code>codecs/cycle-log/examples/</code>, with <a href="../codecs/cycle-log/examples/minimal-teaching.model.json">minimal-teaching.model.json</a>, the smallest useful one.</p></section>
+  const body = `<div class="pagehead"><h1>${PAGE_NAMES.reference}</h1>
+<p class="lede">Platform-level design documents, architecture diagrams, WebAssembly codec interface, research notes, and machine-readable files.</p></div>
+<section id="design"><h2>Platform specification</h2><dl class="facts">${item("architecture/", "Architecture & data flow", "Four diagrams explaining the input model, lifting, omission-only planning, and how a codec packs a dense record into a QR code.")}${group("project")}${item("../codecs/", "Codec directory & registry", `The registered WebAssembly codecs (${published.length} published), their module hashes, and per-codec hubs for models, profiles, and tools.`)}</dl></section>
+<section id="codecs"><h2>Per-codec documentation</h2>
+<p class="prose">Each codec keeps its own input model, FHIR profiles, CodeSystem, wire format, interactive tools, and sample files under its hub in the <a href="../codecs/">Codec directory</a>:</p>
+<dl class="facts">${published.map((c) => item(`../codecs/${c.name}/`, `Codec #${c.id}: ${c.name}`, `${c.summary} Includes input model, FHIR profiles, wire format, tools, and sample files.`)).join("")}</dl></section>
 <section id="research"><h2>Research</h2><dl class="facts">${group("research")}</dl></section>
-<section id="files"><h2>Files</h2><dl class="facts">
+<section id="files"><h2>Platform files</h2><dl class="facts">
 ${item("../llms.txt", "llms.txt", "Concise coding-agent integration guide: architecture, WASM ABI, TypeScript snippets, QR budgets, and field cheat sheet.")}
 ${item("../llms-full.txt", "llms-full.txt", "Single-file bundle of llms.txt plus verbatim model.d.ts, CODEC-ABI.md, PRINCIPLES.md, and LIFT.md for large-context LLMs.")}
 ${item("../registry.json", "registry.json", "The codec registry as JSON: id, name, SHA-256, size, summary and where to get each module.")}
 ${published.map((c) => item(`../${c.module}`, c.module, `The ${c.name} module by registry id, ${num.format(c.bytes)} bytes. The same bytes are at ${c.moduleBySha256}.`)).join("")}
-${item("../codecs/cycle-log/model.d.ts.txt", "codecs/cycle-log/model.d.ts", "The input model's normative definition, TypeScript types with their documentation.")}
-${item("../codecs/cycle-log/model.schema.json", "codecs/cycle-log/model.schema.json", "The input model as JSON Schema 2020-12, derived from the types, served at its $id.")}
-${item("../CodeSystem/cycle-log.json", "CodeSystem/cycle-log.json", `The proposed concepts as a FHIR CodeSystem (${codeSystem.concept.length} concepts); also served at CodeSystem/cycle-log, its canonical address.`)}
 ${item("../lib/shc2.js", "lib/shc2.js", "A JavaScript module with digits and bytes, card framing, a codec host and a QR encoder, used by the developer example.")}
 ${item(REPO, "Source on GitHub", "Everything on this site, the codec's Rust source and the tests, under the MIT licence.")}
 </dl></section>
 <section id="fonts"><h2>Fonts</h2>
 <p class="prose">The pages use Inter, Source Serif 4 and JetBrains Mono, served from this site (${fontFiles.length} files, ${num.format(Math.round(fontBytes / 1024))} KB, Latin subsets from Fontsource), under the SIL Open Font License 1.1: <a href="../fonts/LICENSE-Inter.txt">Inter</a>, <a href="../fonts/LICENSE-SourceSerif4.txt">Source Serif 4</a>, <a href="../fonts/LICENSE-JetBrainsMono.txt">JetBrains Mono</a>. The look follows the SMART Health IT design system as used on smart-health-checkin.org.</p>
 </section>`;
-  write("reference/index.html", page({ title: "Reference: SHC vNext QR proof of concept", description: "Design documents, the cycle-log codec's model, mapping and format, the codec registry, research notes and the raw files.", current: "reference", root: "../", body, mainClass: "docpage" }));
+  write("reference/index.html", page({ title: `${PAGE_NAMES.reference}: SHC vNext QR proof of concept`, description: "Platform design documents, architecture diagrams, WebAssembly codec interface, research notes and raw files.", current: "reference", root: "../", body, mainClass: "docpage" }));
 }
 
 /* ---- every page has its header and footer ---- */
-for (const f of ["index.html", "view/index.html", "import/index.html", "fit/index.html", "codecs/cycle-log/input-model/index.html", "lab/index.html", "explain/index.html", "scan-test/index.html", "developers/index.html", "reference/index.html", "reference/profiles/index.html", "reference/architecture/index.html"]) {
+for (const f of ["index.html", "view/index.html", "codecs/index.html", "codecs/cycle-log/index.html", "codecs/cycle-log/import/index.html", "codecs/cycle-log/fit/index.html", "codecs/cycle-log/input-model/index.html", "codecs/cycle-log/profiles/index.html", "codecs/cycle-log/lab/index.html", "codecs/cycle-log/explain/index.html", "scan-test/index.html", "developers/index.html", "reference/index.html", "reference/architecture/index.html"]) {
   const html = readFileSync(join(out, f), "utf8");
   if (html.includes("<!--site-")) throw new Error(`${f}: an unfilled header or footer marker`);
 }
 if (process.env.SITE_SUMMARY) console.log(JSON.stringify({ home: home.summary, developers: { ...dev.facts, digits: dev.facts.digits.length } }, null, 1));
-console.log(`site/dist: home, view/, lab/, explain/, fit/, scan-test/, developers/, ${rendered.length} documents, registry (${published.map((c) => `${c.id} ${c.name}`).join(", ")})`);
+console.log(`site/dist: home, view/, codecs/, codecs/cycle-log/ (+import, lab, explain, fit, profiles, input-model), scan-test/, developers/, ${rendered.length} documents, registry (${published.map((c) => `${c.id} ${c.name}`).join(", ")})`);

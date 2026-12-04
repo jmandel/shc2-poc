@@ -24,7 +24,7 @@ for (const entry of ["main", "worker"]) {
     process.exit(1);
   }
 }
-await Bun.write(join(dist, "index.html"), fillChrome(readFileSync(join(root, "static/index.html"), "utf8"), "fit", "../"));
+await Bun.write(join(dist, "index.html"), fillChrome(readFileSync(join(root, "static/index.html"), "utf8"), "codecs", "../../../"));
 await Bun.write(join(dist, "style.css"), Bun.file(join(root, "static/page.css")));
 const kib = async (f: string) => ((await Bun.file(join(dist, f)).arrayBuffer()).byteLength / 1024).toFixed(0);
 console.log(`fit dist/: index.html, style.css, main.js (${await kib("main.js")} KiB), worker.js (${await kib("worker.js")} KiB)`);

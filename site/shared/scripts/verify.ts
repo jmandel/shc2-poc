@@ -80,7 +80,7 @@ for (const { w, f } of SIZES) {
 /* ---- 2. lab controls ---- */
 await p.viewport(390, 16);
 await p.goto("about:blank");
-await p.goto(`${base}lab/#p=power-tracker`, "document.body.dataset.ready", 20000);
+await p.goto(`${base}codecs/cycle-log/lab/#p=power-tracker`, "document.body.dataset.ready", 20000);
 const ready = () => p.ev<string>("document.body.dataset.ready");
 const shown = async () => Number((await p.ev<string>("document.getElementById('card-bytes').textContent")).replace(/,/g, ""));
 
@@ -161,7 +161,7 @@ check("scanned bare QR (edited power tracker) opens in the viewer", !/could not|
 /* ---- 3. explainer numbers ---- */
 for (const s of SAMPLES) {
   await p.goto("about:blank");
-  await p.goto(`${base}explain/#p=${s.name}`, "document.body.dataset.ready", 20000);
+  await p.goto(`${base}codecs/cycle-log/explain/#p=${s.name}`, "document.body.dataset.ready", 20000);
   const e = encodeModel(mod, JSON.stringify(s.model));
   const t = parseTrace(traceCard(tools, e.bytes).text);
   const rec = reconcile(t, e.bytes.length);
@@ -176,7 +176,7 @@ for (const s of SAMPLES) {
 
 /* explainer interactions */
 await p.goto("about:blank");
-await p.goto(`${base}explain/#p=power-tracker`, "document.body.dataset.ready", 20000);
+await p.goto(`${base}codecs/cycle-log/explain/#p=power-tracker`, "document.body.dataset.ready", 20000);
 await p.ev("document.querySelector('details.cat[data-cat=bbt]').open = true");
 await Bun.sleep(200);
 const bbtRows = await p.ev<number>("document.querySelectorAll('details.cat[data-cat=bbt] ol.syms li').length");

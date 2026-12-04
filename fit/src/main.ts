@@ -140,7 +140,7 @@ function shell(): string {
   const variants = VARIANT_NAMES.filter((n) => VARIANTS.some((v) => v.name === n)).map((n) => `<option value="variant:${esc(n)}">${esc(variantBase(n))} with ${esc(n)}</option>`).join("");
   return `<div class="pagehead"><h1>Fit a FHIR Bundle</h1>
 <p class="lede">Read a FHIR Bundle of cycle tracking into the cycle-log model, see what happens to each resource, then reduce the record step by step until it fits the QR code you choose.</p>
-<p>Everything runs in this browser; nothing is uploaded. The lifting and the planning are experimental: <a href="../codecs/cycle-log/lift/">how they work and what they promise</a>.</p></div>
+<p>Everything runs in this browser; nothing is uploaded. The lifting and the planning are experimental: <a href="../lift/">how they work and what they promise</a>.</p></div>
 <p class="busy" id="busy" role="status" aria-live="polite"></p>
 
 <section id="input" aria-labelledby="input-h"><h2 id="input-h">1. The Bundle</h2>
@@ -257,7 +257,7 @@ function resultHtml(): string {
   let qr = null;
   try { qr = form === "viewer" ? toViewerQr(c.card, { ecLevel: level, maxVersion: 40 }) : toQr(c.card, { ecLevel: level, maxVersion: 40 }); } catch { qr = null; }
   const digits = bytesToDigits(c.card);
-  const root = new URL("../", location.href).href.replace(/#.*$/, "");
+  const root = new URL("../../../", location.href).href.replace(/#.*$/, "");
   const bundleBytes = new TextEncoder().encode(c.bundle).length;
   const received = JSON.parse(c.bundle);
   const entries = (received.entry ?? []).length;
@@ -279,7 +279,7 @@ ${diff.lines.length ? `<ul class="dense">${diff.lines.map((l) => `<li>${esc(l)}<
   return `<div class="result-top">
 <div class="qrbox">${qr ? `<div class="qr" role="img" aria-label="QR code, Version ${qr.version}-${level}, holding this card">${qrToSvg(qr, { border: 4 }).replace("<svg ", '<svg aria-hidden="true" ')}</div>` : `<p>No QR code at level ${level} holds this card.</p>`}</div>
 <div><p class="big">A card of <b id="result-bytes">${num.format(c.card.length)}</b> bytes${qr ? `: Version ${qr.version}\u2011${level}${form === "viewer" ? " with the viewer link" : ""}` : ""}.</p>
-<p class="actions"><a class="button primary" id="open-viewer" href="../view/#shc2:/${digits}">Open this card in the viewer</a></p>
+<p class="actions"><a class="button primary" id="open-viewer" href="../../../view/#shc2:/${digits}">Open this card in the viewer</a></p>
 ${shareHtml("copy-link", toLinkText(c.card, root + "#"), (form === "viewer" ? VIEWER + SCHEME : SCHEME).length + digits.length)}</div></div>
 <h3>What the card holds</h3>
 <p id="summary-line">${spanLine}${exportedLine}. ${kept.length ? `Carried: ${esc(kept.join(", "))}.` : "No series carried."}${dropped.length ? ` Dropped: ${esc(dropped.join(", "))}.` : ""}</p>

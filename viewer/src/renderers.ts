@@ -1,0 +1,202 @@
+/**
+ * renderers.ts — codec visualization plugin registry + generic FHIR R4 Bundle fallback renderer.
+ *
+ * The viewer is a universal `#shc2:/` decoder host: any registered WebAssembly codec expands a card
+ * into a standard FHIR R4 Bundle, and then the viewer dispatches to that codec's registered
+ * visualization plugin (e.g., `cycle-log`'s clinical calendar & BBT view). Codecs without a custom
+ * plugin still open cleanly in `renderGenericBundle`, which summarizes any FHIR R4 Bundle.
+ */
+import { esc } from "./render.ts";
+import type { PastedInfo } from "./render.ts";
+import type { Source } from "./load.ts";
+
+export interface RenderContext {
+  source: Source;
+  bundle: any;
+  text: string;
+  codecId?: number;
+  codecName?: string;
+  codecSha256?: string;
+  label: string;
+  pasted?: PastedInfo;
+  hasCard: boolean;
+  cardBytes?: number;
+  bundleBytes: number;
+  qrVersion: number | null;
+}
+
+export interface RenderedView {
+  html: string;
+  hasDayPanel?: boolean;
+  shareCaption?: { caption: string; filename: string };
+  downloadName: string;
+  onMount?: (app: HTMLElement) => void;
+}
+
+export type CodecRenderer = (ctx: RenderContext) => RenderedView;
+
+const plugins = new Map<string, CodecRenderer>();
+
+/** Register a domain-specific clinical visualizer for a codec name (e.g. "cycle-log"). */
+export function registerRenderer(codecName: string, renderer: CodecRenderer): void {
+  plugins.set(codecName, renderer);
+}
+
+/** Return the registered plugin for `codecName`, or fall back to the universal FHIR Bundle view. */
+export function resolveRenderer(codecName?: string): { renderer: CodecRenderer; isGeneric: boolean } {
+  if (codecName && plugins.has(codecName)) {
+    return { renderer: plugins.get(codecName)!, isGeneric: false };
+  }
+  return { renderer: renderGenericBundle, isGeneric: true };
+}
+
+export function registeredRenderers(): string[] {
+  return [...plugins.keys()];
+}
+
+/* ---------- Generic FHIR R4 Bundle fallback renderer ---------- */
+
+const count = new Intl.NumberFormat("en-US");
+const BAR_COLORS = ["#0E6FB8", "#1FA88E", "#6E4FA2", "#F09623", "#6FB43F", "#E5443B", "#5B6675"];
+
+function codingLabel(cc: any): string {
+  if (!cc) return "";
+  if (typeof cc === "string") return cc;
+  if (cc.text) return String(cc.text);
+  const c = Array.isArray(cc.coding) ? cc.coding[0] : cc;
+  if (!c) return "";
+  return String(c.display || (c.code ? `${c.system ? c.system.split("/").pop() + ":" : ""}${c.code}` : ""));
+}
+
+function resourceTitle(r: any): string {
+  if (!r || typeof r !== "object") return "—";
+  if (r.resourceType === "Patient") {
+    const n = Array.isArray(r.name) ? r.name[0] : null;
+    const nameStr = n ? [n.text, [...(n.given ?? []), n.family].filter(Boolean).join(" ")].find(Boolean) : "";
+    const parts = [nameStr, r.birthDate ? `DOB ${r.birthDate}` : "", r.gender].filter(Boolean);
+    return parts.length ? parts.join(" · ") : "Patient";
+  }
+  return (
+    codingLabel(r.code) ||
+    codingLabel(r.vaccineCode) ||
+    codingLabel(r.medicationCodeableConcept) ||
+    codingLabel(r.type) ||
+    (r.deviceName?.[0]?.name ? String(r.deviceName[0].name) : "") ||
+    (r.title ? String(r.title) : "") ||
+    "—"
+  );
+}
+
+function resourceDate(r: any): string {
+  if (!r || typeof r !== "object") return "";
+  if (r.effectiveDateTime) return String(r.effectiveDateTime);
+  if (r.effectivePeriod) return [r.effectivePeriod.start, r.effectivePeriod.end].filter(Boolean).join(" – ");
+  if (r.performedDateTime) return String(r.performedDateTime);
+  if (r.performedPeriod) return [r.performedPeriod.start, r.performedPeriod.end].filter(Boolean).join(" – ");
+  if (r.occurrenceDateTime) return String(r.occurrenceDateTime);
+  if (r.onsetDateTime) return String(r.onsetDateTime);
+  if (r.recordedDate) return String(r.recordedDate);
+  if (r.authoredOn) return String(r.authoredOn);
+  if (r.date) return String(r.date);
+  return "";
+}
+
+function resourceValue(r: any): string {
+  if (!r || typeof r !== "object") return "";
+  if (r.valueQuantity) return `${r.valueQuantity.value ?? ""} ${r.valueQuantity.unit ?? r.valueQuantity.code ?? ""}`.trim();
+  if (r.valueCodeableConcept) return codingLabel(r.valueCodeableConcept);
+  if (typeof r.valueBoolean === "boolean") return r.valueBoolean ? "Yes" : "No";
+  if (r.valueString) return String(r.valueString);
+  if (typeof r.valueInteger === "number") return String(r.valueInteger);
+  if (Array.isArray(r.component) && r.component.length) {
+    return r.component
+      .map((c: any) => `${codingLabel(c.code)}: ${resourceValue(c)}`.replace(/^:\s*/, ""))
+      .filter(Boolean)
+      .join("; ");
+  }
+  if (r.status) return String(r.status);
+  if (r.clinicalStatus) return codingLabel(r.clinicalStatus);
+  return "";
+}
+
+/** Universal FHIR R4 Bundle inspector for any codec without a domain-specific visualizer. */
+export function renderGenericBundle(ctx: RenderContext): RenderedView {
+  const entries: any[] = Array.isArray(ctx.bundle?.entry) ? ctx.bundle.entry : [];
+  const resources = entries.map((e) => e?.resource).filter(Boolean);
+  const byType = new Map<string, any[]>();
+  for (const r of resources) {
+    const rt = String(r.resourceType ?? "Resource");
+    (byType.get(rt) ?? byType.set(rt, []).get(rt)!).push(r);
+  }
+  const typeCounts = [...byType.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
+  const total = resources.length;
+  const ratio = ctx.cardBytes && ctx.cardBytes > 0 ? Math.round(ctx.bundleBytes / ctx.cardBytes) : null;
+  const heading = ctx.codecName ? `FHIR record (${ctx.codecName})` : "FHIR R4 Bundle";
+  const badge = ctx.codecName
+    ? `<p class="codec-head-tags"><span class="tag">Codec${ctx.codecId != null ? ` #${ctx.codecId}` : ""} · ${esc(ctx.codecName)}</span><span class="tag">Universal FHIR view</span></p>`
+    : `<p class="codec-head-tags"><span class="tag">Universal FHIR view</span></p>`;
+
+  const mixSegments = total > 0
+    ? typeCounts.map(([rt, list], i) => {
+        const pct = ((list.length / total) * 100).toFixed(2);
+        const color = BAR_COLORS[i % BAR_COLORS.length]!;
+        return `<span style="width:${pct}%;background:${color}" title="${esc(rt)}: ${list.length}"></span>`;
+      }).join("")
+    : "";
+  const mixLegend = typeCounts.map(([rt, list], i) => {
+    const color = BAR_COLORS[i % BAR_COLORS.length]!;
+    return `<span style="display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-xs);color:var(--fg-2)"><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${color}"></i><b>${esc(rt)}</b> ${count.format(list.length)}</span>`;
+  }).join(" ");
+
+  const kpis = `<div class="kpi-strip" id="summary">
+<div class="kpi-tile"><span class="k">FHIR resources</span><span class="v">${count.format(total)}</span><span class="d">${typeCounts.length} resource ${typeCounts.length === 1 ? "type" : "types"}</span></div>
+<div class="kpi-tile"><span class="k">Bundle size</span><span class="v">${count.format(ctx.bundleBytes)} B</span><span class="d">${esc(ctx.bundle?.type ?? "collection")} Bundle</span></div>
+${ctx.cardBytes != null ? `<div class="kpi-tile"><span class="k">QR card size</span><span class="v">${count.format(ctx.cardBytes)} B</span><span class="d">${ctx.qrVersion ? `Version ${ctx.qrVersion}-L · ` : ""}${ratio ? `${count.format(ratio)}× smaller` : ""}</span></div>` : ""}
+${ctx.bundle?.timestamp ? `<div class="kpi-tile"><span class="k">Timestamp</span><span class="v" style="font-size:var(--fs-md)">${esc(String(ctx.bundle.timestamp).slice(0, 10))}</span><span class="d">${esc(String(ctx.bundle.timestamp))}</span></div>` : ""}
+</div>`;
+
+  const mixBlock = total > 0
+    ? `<div style="margin:var(--space-3) 0 var(--space-4)">
+<div style="display:flex;height:10px;border-radius:4px;overflow:hidden;background:var(--border-subtle)" role="img" aria-label="Resource type breakdown: ${typeCounts.map(([rt, l]) => `${rt} ${l.length}`).join(", ")}">${mixSegments}</div>
+<div style="display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-4);margin-top:var(--space-2)">${mixLegend}</div>
+</div>`
+    : "";
+
+  const groups = typeCounts.map(([rt, list]) => {
+    const rows = list.map((r) => `<tr>
+<th scope="row"><code>${esc(String(r.id ?? "—"))}</code></th>
+<td data-label="Summary">${esc(resourceTitle(r))}</td>
+<td data-label="Date" class="mono">${esc(resourceDate(r) || "—")}</td>
+<td data-label="Value / status">${esc(resourceValue(r) || "—")}</td>
+</tr>`).join("\n");
+    return `<section id="rt-${esc(rt.toLowerCase())}">
+<h2>${esc(rt)} (${count.format(list.length)})</h2>
+<div class="tablewrap stacks"><table>
+<thead><tr><th>ID</th><th>Code / summary</th><th>Date</th><th>Value / status</th></tr></thead>
+<tbody>${rows}</tbody>
+</table></div>
+</section>`;
+  }).join("\n");
+
+  const notice = ctx.codecName
+    ? `<div class="notice"><p>Decoded by the <code>${esc(ctx.codecName)}</code> WebAssembly codec. No domain-specific viewer plugin is registered for this codec yet, so the record is shown in the universal FHIR R4 Bundle inspector.</p></div>`
+    : "";
+
+  const html = `<header class="top">
+${badge}
+<h1 tabindex="-1">${esc(heading)}</h1>
+<p class="meta">${esc(ctx.label)}</p>
+</header>
+${notice}
+${kpis}
+${mixBlock}
+${groups || `<section><p class="prose">This Bundle contains no entries.</p></section>`}`;
+
+  const safeName = (ctx.codecName ?? "fhir-bundle").replace(/[^a-z0-9_-]/gi, "-");
+  return {
+    html,
+    hasDayPanel: false,
+    shareCaption: { caption: `SHC vNext record (${ctx.codecName ?? "FHIR"})`, filename: `${safeName}-qr.png` },
+    downloadName: `${safeName}.fhir.json`,
+  };
+}

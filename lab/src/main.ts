@@ -187,8 +187,8 @@ function renderCard(model: CycleLog, input: Uint8Array, encodeMs: number): void 
 ${qrHtml}
 <p id="qr-fit">${fit}. The text is ${esc(state.form === "viewer" ? "a viewer link" : "the bare scheme")} (${prefix.length} characters) and ${num.format(digits.length)} digits.</p>
 ${linesTable(card.length)}
-<p><a id="open-viewer" href="../view/#${SCHEME}${digits}">Open this record in the viewer</a></p>
-${copyLinkHtml("copy-link", toLinkText(card, new URL("../", location.href).href.replace(/#.*$/, "") + "#"), prefix.length + digits.length)}`;
+<p><a id="open-viewer" href="../../../view/#${SCHEME}${digits}">Open this record in the viewer</a></p>
+${copyLinkHtml("copy-link", toLinkText(card, new URL("../../../", location.href).href.replace(/#.*$/, "") + "#"), prefix.length + digits.length)}`;
   bindCopyLink(document.getElementById("card")!, "copy-link");
   setStatus(`${num.format(card.length)} bytes · ${qr ? `QR Version ${qr.version}` : "no QR fits"}`);
 }

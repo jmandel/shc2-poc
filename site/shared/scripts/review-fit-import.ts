@@ -56,7 +56,7 @@ export async function run(ctx: { p: Page; base: string; check: Check; out: strin
   };
   const openFit = async (hash: string) => {
     await p.goto("about:blank");
-    await p.goto(`${base}fit/${hash}`, "document.body.dataset.ready && document.body.dataset.settled && (document.getElementById('plan-table') || document.getElementById('restore-note') || document.getElementById('unreachable') || document.getElementById('refused'))", 120000);
+    await p.goto(`${base}codecs/cycle-log/fit/${hash}`, "document.body.dataset.ready && document.body.dataset.settled && (document.getElementById('plan-table') || document.getElementById('restore-note') || document.getElementById('unreachable') || document.getElementById('refused'))", 120000);
     await Bun.sleep(100);
   };
   const paste = (text: string) => `(() => { const s = document.getElementById('start'); s.value = 'pasted'; s.dispatchEvent(new Event('change', { bubbles: true })); document.getElementById('paste').value = ${JSON.stringify(text)}; document.getElementById('read').click(); })()`;
@@ -89,7 +89,7 @@ export async function run(ctx: { p: Page; base: string; check: Check; out: strin
   await settled("(() => { const v = document.getElementById('tver'); document.querySelector('input[name=tkind][value=qr]').checked = true; v.value = '25'; v.dispatchEvent(new Event('change', { bubbles: true })); })()");
   const pastedHash = await p.ev<string>("location.hash");
   await p.goto("about:blank");
-  await p.goto(`${base}fit/${pastedHash}`, "document.getElementById('restore-note')", 60000).catch(() => {});
+  await p.goto(`${base}codecs/cycle-log/fit/${pastedHash}`, "document.getElementById('restore-note')", 60000).catch(() => {});
   const restore = await p.ev<{ note: string; box: boolean; start: string; ver: string }>("({ note: document.getElementById('restore-note')?.innerText ?? '', box: !document.getElementById('paste-box')?.hidden, start: document.getElementById('start')?.value ?? '', ver: document.getElementById('tver')?.value ?? '' })");
   check("fit F2: a pasted Bundle leaves only from=pasted in the address (no Bundle in it); on reload the page says the Bundle cannot be brought back, opens the paste box and keeps the target",
     /from=pasted/.test(pastedHash) && pastedHash.length < 400 && !/Immunization|resourceType/.test(decodeURIComponent(pastedHash)) && /cannot be brought back/.test(restore.note) && restore.box && restore.start === "pasted" && restore.ver === "25",
@@ -118,7 +118,7 @@ export async function run(ctx: { p: Page; base: string; check: Check; out: strin
   await settled("document.querySelector('[data-on=\"2\"]').click()", 60000);
   const sel1 = await p.ev<{ hash: string; rows: string; bytes: string }>(`({ hash: location.hash, rows: ${tableOf}, bytes: document.getElementById('result-bytes')?.textContent ?? '' })`);
   await p.goto("about:blank");
-  await p.goto(`${base}fit/${sel1.hash}`, "document.body.dataset.ready && document.body.dataset.settled && document.getElementById('plan-table')", 120000).catch(() => {});
+  await p.goto(`${base}codecs/cycle-log/fit/${sel1.hash}`, "document.body.dataset.ready && document.body.dataset.settled && document.getElementById('plan-table')", 120000).catch(() => {});
   const sel2 = await p.ev<{ rows: string; bytes: string; which: string }>(`({ rows: ${tableOf}, bytes: document.getElementById('result-bytes')?.textContent ?? '', which: document.getElementById('table-which')?.textContent ?? '' })`);
   check("fit F2: power-tracker's rule table with a row moved and one switched off comes back the same after a reload (rows, switches, card bytes), and says it is the person's order",
     /rules=/.test(sel1.hash) && sel2.rows === sel1.rows && sel2.bytes === sel1.bytes && /Your order/.test(sel2.which), `${sel1.rows} | ${sel2.rows}; ${sel1.bytes} / ${sel2.bytes}; ${sel2.which}`);
@@ -156,7 +156,7 @@ export async function run(ctx: { p: Page; base: string; check: Check; out: strin
   /* ---- X1: no JavaScript ---- */
   await p.send("Emulation.setScriptExecutionDisabled", { value: true });
   const nojs: string[] = [];
-  for (const pg of ["fit/", "import/"]) {
+  for (const pg of ["codecs/cycle-log/fit/", "codecs/cycle-log/import/"]) {
     await p.goto("about:blank");
     await p.goto(base + pg);
     await Bun.sleep(300);
@@ -169,7 +169,7 @@ export async function run(ctx: { p: Page; base: string; check: Check; out: strin
 
   /* ---- I1: the import lists what it does not use, states its rule, and lets titles be ticked ---- */
   // the paste box is drawn before the codec modules load; the page is wired (and sets data-ready) after
-  const openImport = async () => { await p.goto("about:blank"); await p.goto(`${base}import/`, "document.getElementById('paste') && document.body.dataset.ready != null", 30000); };
+  const openImport = async () => { await p.goto("about:blank"); await p.goto(`${base}codecs/cycle-log/import/`, "document.getElementById('paste') && document.body.dataset.ready != null", 30000); };
   const readText = (t: string) => `(() => { document.getElementById('paste').value = ${JSON.stringify(t)}; document.getElementById('read').click(); })()`;
   await openImport();
   p.logs.length = 0;

@@ -276,7 +276,7 @@ function header(vm: ViewModel, a: Analysis, sourceLabel: string, ctx: RenderCtx)
     ? p2.spelling
       ? `<details class="meta pasted-spelling" id="pasted-line"><summary>Read from a pasted Bundle with ${plural(p2.spelling, "difference")} in how it is written; nothing was lost. Shown as the codec writes the record back.</summary>${p2.spellingHtml ?? ""}</details>`
       : `<p class="meta" id="pasted-line">Read from a pasted Bundle: all ${plural(p2.resources, "resource")} carried as written. Shown as the codec writes the record back.</p>`
-    : `<p class="meta" id="pasted-line">This record came from a pasted Bundle that holds more than a card can: of its ${plural(p2.resources, "resource")}, ${p2.carried} carried as written, ${p2.changed} written differently (nothing lost) and ${p2.excluded} not carried in full. Shown as the codec writes the reduced record back. <a href="../fit/#from=pasted" data-fit-open>Open the same Bundle in the fit page</a> to see each difference.</p>`;
+    : `<p class="meta" id="pasted-line">This record came from a pasted Bundle that holds more than a card can: of its ${plural(p2.resources, "resource")}, ${p2.carried} carried as written, ${p2.changed} written differently (nothing lost) and ${p2.excluded} not carried in full. Shown as the codec writes the reduced record back. <a href="../codecs/cycle-log/fit/#from=pasted" data-fit-open>Open the same Bundle in the fit page</a> to see each difference.</p>`;
   const spanText = w.days > 0 ? `${fmtRange(w.start, w.end)} (${numFmt.format(w.days)} ${w.days === 1 ? "day" : "days"})` : "No dated entries";
   const exportedText = vm.exportedAt ? ` · exported ${fmtDate(vm.exportedAt.slice(0, 10))}` : "";
   return `<header class="top">

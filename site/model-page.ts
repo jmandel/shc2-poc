@@ -692,7 +692,7 @@ export function inputModelPage(): string {
   const after = desc.split("\n").filter((l) => !l.startsWith("- ") && l.trim()).slice(2).join(" ");
 
   const body = `${PAGE_CSS}
-<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../../../reference/">Reference</a></li><li><a href="../">cycle-log codec</a></li><li aria-current="page">Input model</li></ol></nav>
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../../">${PAGE_NAMES.codecs}</a></li><li><a href="../">cycle-log</a></li><li aria-current="page">Input model</li></ol></nav>
 
 <div class="pagehead">
 <h1>Input model</h1>
@@ -701,7 +701,7 @@ export function inputModelPage(): string {
 <ul class="downloads">
 <li><a class="button primary" href="../model.d.ts" download>model.d.ts</a> <span class="note">normative TypeScript (<a href="../model.d.ts.txt">view raw</a>)</span></li>
 <li><a class="button" href="../model.schema.json">model.schema.json</a> <span class="note">derived JSON Schema 2020-12</span></li>
-<li><a class="button" href="../../../reference/#sample-files">18 sample models</a> <span class="note">realistic JSON records with cards &amp; FHIR</span></li>
+<li><a class="button" href="../#sample-files">18 sample models</a> <span class="note">realistic JSON records with cards &amp; FHIR</span></li>
 </ul>
 </div>
 
@@ -746,7 +746,7 @@ ${inventoryDiagram()}
     <p>Any date holds a plain value or an array of <code>{"value", "time?"}</code> entries (repeats and disagreements preserved verbatim). Numbers are natural JSON integers or exact decimals (up to 2 decimal places for temperatures, 6 for doses and custom quantities; zero floats in WASM).</p>
   </div>
 </div>
-<p class="prose">In FHIR, a valid model corresponds one-to-one with the <a href="../../../reference/profiles/">${PAGE_NAMES.profiles}</a>: any Bundle conforming to those profiles lifts into this model with nothing lost.</p>
+<p class="prose">In FHIR, a valid model corresponds one-to-one with the <a href="../profiles/">${PAGE_NAMES.profiles}</a>: any Bundle conforming to those profiles lifts into this model with nothing lost.</p>
 </section>
 
 <section id="fields">
@@ -805,7 +805,7 @@ ${after ? `<p class="prose note">${inline(after)}</p>` : ""}
 
 <section id="typescript">
 <h2>Normative TypeScript &amp; examples</h2>
-<p class="prose">Browse realistic sample JSON models directly (each paired with its card and FHIR Bundle on the <a href="../../../reference/#sample-files">Reference page</a>):</p>
+<p class="prose">Browse realistic sample JSON models directly (each paired with its card and FHIR Bundle on the <a href="../#sample-files">cycle-log codec hub</a>):</p>
 <div class="m-samples-strip">
   <a href="../examples/power-tracker.model.json">power-tracker</a>
   <a href="../examples/med-doses.model.json">med-doses</a>
@@ -839,7 +839,7 @@ ${after ? `<p class="prose note">${inline(after)}</p>` : ""}
     title: "Input model: cycle-log codec",
     description:
       "The cycle-log input model: an inventory diagram of what a CycleLog JSON object carries, grouped field reference, object shapes, vocabularies, and normative TypeScript.",
-    current: "reference",
+    current: "codecs",
     root: "../../../",
     body,
     mainClass: "docpage modelpage",
