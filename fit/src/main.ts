@@ -39,18 +39,24 @@ function ask<T = any>(type: string, body: object = {}, progress?: (p: any) => vo
 /** "Working…" after 200 ms, so short updates do not flicker. */
 let busyCount = 0;
 let busyTimer: ReturnType<typeof setTimeout> | null = null;
-/** body[data-settled]: nothing is running or scheduled (for tests and for anyone waiting on the page). */
-function markSettled() { if (busyCount === 0 && !planTimer) document.body.dataset.settled = "1"; else delete document.body.dataset.settled; }
-async function busy<T>(p: Promise<T>): Promise<T> {
+/** body[data-settled]: nothing is running or scheduled, the background frontier included (for tests and anyone waiting on the page). */
+function markSettled() { if (busyCount === 0 && !planTimer && !frontierRunning) document.body.dataset.settled = "1"; else delete document.body.dataset.settled; }
+/**
+ * The sticky "Working…" bar covers only what the person is waiting for: reading the Bundle and
+ * finding the plan for the target. It appears after 200 ms and is cleared when the last such
+ * request ends, however it ends. The frontier beyond the target is never shown here.
+ */
+async function busy<T>(p: Promise<T>, label = "Working…"): Promise<T> {
   busyCount++;
   markSettled();
-  if (!busyTimer) busyTimer = setTimeout(() => { document.body.dataset.busy = "1"; if (!document.getElementById("busy")?.textContent) status("Working…"); }, 200);
+  if (!busyTimer) busyTimer = setTimeout(() => { busyTimer = null; if (busyCount > 0) { document.body.dataset.busy = "1"; status(label); } }, 200);
   try { return await p; } finally {
-    if (--busyCount === 0) { if (busyTimer) clearTimeout(busyTimer); busyTimer = null; if (document.body.dataset.busy) { delete document.body.dataset.busy; status(""); } }
+    if (--busyCount === 0) { if (busyTimer) clearTimeout(busyTimer); busyTimer = null; delete document.body.dataset.busy; status(""); }
     markSettled();
   }
 }
 const status = (t: string) => { const e = document.getElementById("busy"); if (e) e.textContent = t; };
+let frontierRunning = false;
 
 /* ---------------- state ---------------- */
 
@@ -72,6 +78,8 @@ const st = {
   planned: -1, // the frontier index of the planner's choice
   selected: -1, // the frontier index shown
   card: null as Card | null,
+  /** The background search for the rest of the frontier. */
+  frontierNote: null as { found: number; smallest: number; done: boolean } | null,
 };
 
 const CLASS_TEXT: Record<LossClass, string> = {
@@ -310,7 +318,7 @@ function planHtml(): string {
   const head = st.steps ? `<p class="note">Replaying an explicit plan of ${st.steps.length} step${st.steps.length === 1 ? "" : "s"}. <button type="button" class="small" id="replan">Let the planner choose again</button></p>`
     : !r.met ? `<div class="refused" role="alert" id="unreachable"><p><b>The target cannot be reached with these rules.</b> The smallest card they allow is ${num.format(smallest.bytes)} bytes (QR ${qrLabel(smallest.bytes)}), against ${num.format(limit)} for the target. At that point the card still holds: ${esc(remaining(smallest))}. Relax a rule (section 6), or aim at a larger code.</p></div>`
     : st.selected !== st.planned ? `<p class="note">Showing point ${st.selected} of the frontier, which you chose; the planner's choice for the target is point ${st.planned}. <button type="button" class="small" id="to-planned">Back to the planner's choice</button></p>`
-    : start.bytes <= limit ? `<p>The untouched card already fits: no step is needed.</p>` : `<p>The planner's choice: the first point on the frontier that fits, after ${pt.steps.length} step${pt.steps.length === 1 ? "" : "s"}.</p>`;
+    : start.bytes <= limit ? `<p class="big" id="fits-as-is"><b>Fits as it is; nothing is reduced.</b> The untouched card, ${num.format(start.bytes)} bytes, is within the target of ${num.format(limit)}.</p>` : `<p>The planner's choice: the first point on the frontier that fits, after ${pt.steps.length} step${pt.steps.length === 1 ? "" : "s"}.</p>`;
   // the planner's choice: lift's own rows (explainRows); another point: the same columns from its steps
   const ex = explainRows(r);
   const stepRows = st.selected === st.planned ? ex.steps.map((x) => ({ n: x.n, id: x.id, lossClass: x.lossClass, className: x.className, lost: x.lost, before: x.before, after: x.after }))
@@ -322,10 +330,27 @@ function planHtml(): string {
 <p class="note">${met ? `${num.format(pt.bytes)} of ${num.format(limit)} card bytes.` : `${num.format(pt.bytes)} card bytes, over the target of ${num.format(limit)}.`} A step can make the card larger by itself when it only pays off with a later one; every size here is measured by encoding the card, not estimated.</p>
 ${lossy ? `<p class="receiver" id="receiver"><b>What a receiver learns:</b> the card carries one flag, reduced (the Bundle tag SUBSETTED). The steps above are this page's record and are not in the card, so a receiver learns only that values may be coarser than logged and that some tracked series may be absent, not which.</p>` : ""}
 <p><button type="button" class="small" id="open-rules">Change how it is reduced</button></p>`;
-  const chart = `<h3>Every point the planner passed</h3>
+  return head + table + `<div id="frontier-box">${frontierHtml()}</div>`;
+}
+function frontierHtml(): string {
+  const r = st.plan;
+  if (!r) return "";
+  const n = st.frontierNote;
+  const note = n && !n.done ? `<p class="note" id="frontier-note" role="status">Looking for smaller versions: ${num.format(n.found)} found so far, the smallest ${num.format(n.smallest)} bytes…</p>`
+    : `<p class="note" id="frontier-note" role="status" data-done="1">${num.format(r.frontier.length)} versions, from ${num.format(r.frontier[0].bytes)} bytes down to ${num.format(r.frontier[r.frontier.length - 1].bytes)}.</p>`;
+  return `<h3>Smaller and larger versions of this card</h3>
 <p class="note">Each point applies all the steps before it. Down is smaller; right is more lost. Select a point to see its card; arrow keys move between points.</p>
-${frontierChart(r, st.selected, st.planned, qrLabel)}`;
-  return head + table + chart;
+${note}${frontierChart(r, st.selected, st.planned, qrLabel)}`;
+}
+/** Redraw only the frontier (as points arrive), keeping the keyboard focus on the same point. */
+function drawFrontier() {
+  const box = document.getElementById("frontier-box");
+  if (!box || !st.plan) return;
+  const focusIdx = box.contains(document.activeElement) ? document.activeElement?.getAttribute("data-point") : null;
+  box.innerHTML = frontierHtml();
+  bindChart(box, (i) => void selectPoint(i));
+  if (focusIdx != null) box.querySelector<HTMLElement>(`[data-point="${focusIdx}"]`)?.focus();
+  document.body.dataset.ready = String(Number(document.body.dataset.ready ?? 0) + 1);
 }
 function remaining(p: Point): string {
   const m = st.lift?.model;
@@ -368,21 +393,27 @@ ${fhirJsonActions("fit-json", entries, bundleBytes)}`;
 /* ---------------- actions ---------------- */
 
 async function readSource() {
+  // a new Bundle: anything still planning for the old one is dropped and stopped
+  planSeq++; frontierRunning = false; st.frontierNote = null; void ask("abort");
   st.lift = null; st.plan = null; st.card = null; st.steps = null;
   st.groupsSeen = new Set(); st.allow = new Set(); st.hints.pin = []; st.hints.forbid = []; st.hints.order = null;
   document.getElementById("source-line")!.textContent = `Reading ${st.source.label}…`;
   await runLift();
 }
+let liftSeq = 0;
 async function runLift() {
+  const mine = ++liftSeq;
   let l: LiftReply;
   try {
-    l = await busy(ask<LiftReply>("lift", { text: st.source.text, options: { strict: st.strict, allow: [...st.allow] } }));
+    l = await busy(ask<LiftReply>("lift", { text: st.source.text, options: { strict: st.strict, allow: [...st.allow] } }), "Reading the Bundle…");
   } catch (e) {
+    if (mine !== liftSeq) return;
     document.getElementById("report-body")!.innerHTML = `<p class="refused" role="alert">${esc((e as Error).message)}</p>`;
     document.getElementById("source-line")!.textContent = `Could not read ${st.source.label}.`;
     st.lift = null; st.plan = null; st.card = null; drawAll();
     return;
   }
+  if (mine !== liftSeq) return; // another Bundle was chosen meanwhile
   for (const b of l.report.blocked) { const g = REASONS[b.reason]?.group; if (g) st.groupsSeen.add(g); }
   st.lift = l;
   const n = l.report.counts.exact + l.report.counts.changed + l.report.counts.excluded;
@@ -398,33 +429,70 @@ function schedulePlan() {
   planTimer = setTimeout(() => { planTimer = null; void runPlan(); }, 250);
   markSettled();
 }
+/**
+ * Two calls. First the plan up to the target (hints.frontier false): the answer, shown at once.
+ * Then, in the background, the rest of the frontier down to the smallest card, with an inline
+ * note in the frontier section and points added to the chart as they arrive. Every plan has a
+ * number; replies and progress from an older plan are dropped, and a newer plan aborts it in the worker.
+ */
 async function runPlan() {
   if (!st.lift?.ok) return;
   const mine = ++planSeq;
+  frontierRunning = false;
+  let first: any;
   try {
-    // a newer plan aborts this one in the worker; progress shows in the busy bar
-    const d = await busy(ask("plan", { target: targetOf(st.target), hints: planHints() }, (pr) => { if (mine === planSeq) status(`Planning: round ${pr.round}, ${num.format(pr.bytes)} bytes${pr.met ? ", target met; finding the smaller points" : ""}…`); }));
-    if (mine !== planSeq) return; // a newer request is on its way
-    st.plan = d.result;
-    const r = st.plan!;
-    st.planned = st.steps ? r.frontier.length - 1 : Math.max(0, r.frontier.findIndex((p) => p.steps.length === r.plan.length && p.bytes === r.card));
-    st.selected = st.planned;
-    st.card = { model: d.result.model, card: d.card, bundle: d.bundle };
+    first = await busy(ask("plan", { target: targetOf(st.target), hints: { ...planHints(), frontier: false } }), "Finding the plan…");
   } catch (e) {
     if (mine !== planSeq || e instanceof Aborted) return;
     st.plan = null; st.card = null;
     document.getElementById("plan-body")!.innerHTML = `<p class="refused" role="alert">The planner stopped: ${esc((e as Error).message)}</p>`;
     return;
   }
+  if (mine !== planSeq) return; // a newer plan is on its way
+  const r: PlanResult = first.result;
+  st.plan = r;
+  st.planned = st.steps ? r.frontier.length - 1 : plannedIndex(r);
+  st.selected = st.planned;
+  st.card = { model: r.model, card: first.card, bundle: first.bundle };
+  // the frontier is complete when the search ran to the smallest card (target out of reach) or replayed explicit steps
+  const more = !st.steps && r.met;
+  st.frontierNote = more ? { found: r.frontier.length, smallest: r.frontier[r.frontier.length - 1].bytes, done: false } : null;
+  frontierRunning = more;
   drawAll();
+  if (!more) return;
+  let full: any;
+  try {
+    let last = 0;
+    full = await ask("plan", { target: targetOf(st.target), hints: planHints() }, (pr) => {
+      if (mine !== planSeq || !pr.point || !st.plan) return;
+      if (pr.point.bytes < st.plan.frontier[st.plan.frontier.length - 1].bytes) st.plan.frontier.push(pr.point);
+      st.frontierNote = { found: st.plan.frontier.length, smallest: st.plan.frontier[st.plan.frontier.length - 1].bytes, done: false };
+      if (performance.now() - last > 250) { last = performance.now(); drawFrontier(); }
+    });
+  } catch (e) {
+    if (mine === planSeq) { frontierRunning = false; st.frontierNote = null; drawFrontier(); markSettled(); }
+    return;
+  }
+  if (mine !== planSeq) return;
+  frontierRunning = false;
+  // the complete frontier; the planner's choice is the same point, so the card shown stays
+  const keepSel = st.selected !== st.planned ? st.plan!.frontier[st.selected]?.steps.length : null;
+  st.plan = full.result;
+  st.planned = plannedIndex(full.result);
+  st.selected = keepSel != null ? Math.max(0, full.result.frontier.findIndex((p: Point) => p.steps.length === keepSel)) : st.planned;
+  st.frontierNote = { found: full.result.frontier.length, smallest: full.result.frontier[full.result.frontier.length - 1].bytes, done: true };
+  drawFrontier();
+  markSettled();
 }
+const plannedIndex = (r: PlanResult) => Math.max(0, r.frontier.findIndex((p) => p.steps.length === r.plan.length && p.bytes === r.card));
+let pointSeq = 0;
 async function selectPoint(i: number) {
   const r = st.plan;
   if (!r || i < 0 || i >= r.frontier.length || i === st.selected) return;
   st.selected = i;
-  const mine = ++planSeq;
-  const d = await busy(ask("point", { i }));
-  if (mine !== planSeq) return;
+  const mine = ++pointSeq, plan = planSeq;
+  const d = await busy(ask("point", { steps: r.frontier[i].steps.map(stepOnly) }));
+  if (mine !== pointSeq || plan !== planSeq) return;
   st.card = { model: d.model, card: d.card, bundle: d.bundle };
   drawAll(true);
 }
@@ -440,7 +508,7 @@ function drawAll(keepChartFocus = false) {
   if (advOpen) (document.getElementById("advanced") as HTMLDetailsElement).open = true;
   document.getElementById("plan-body")!.innerHTML = planHtml();
   document.getElementById("result-body")!.innerHTML = resultHtml();
-  if (st.plan) bindChart(document.getElementById("plan-body")!, (i) => void selectPoint(i));
+  if (st.plan) bindChart(document.getElementById("frontier-box") ?? document.getElementById("plan-body")!, (i) => void selectPoint(i));
   if (focusIdx != null) document.querySelector<HTMLElement>(`[data-point="${focusIdx}"]`)?.focus();
   if (st.card) {
     const form = st.target.form, level = st.target.kind === "qr" ? st.target.level : "L";
@@ -591,7 +659,6 @@ addEventListener("resize", () => {
   const w = document.getElementById("plan-body")?.clientWidth ?? 0;
   if (!st.plan || Math.abs(w - lastWidth) < 8) return;
   lastWidth = w;
-  document.getElementById("plan-body")!.innerHTML = planHtml();
-  bindChart(document.getElementById("plan-body")!, (i) => void selectPoint(i));
+  drawFrontier();
 });
 void boot();

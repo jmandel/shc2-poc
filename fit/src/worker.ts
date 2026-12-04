@@ -4,12 +4,13 @@
 //
 //   init  { module, codecId }                 the codec module the page compiled
 //   lift  { text, options }                   → { ok, refusal, report, model }
-//   plan  { target, hints }                   → progress messages { progress }, then { result, card, bundle }
-//   point { i }                               → { model, card, bundle } for frontier point i of the last plan
+//   plan  { target, hints }                   → progress messages { progress } (with each new frontier point), then { result, card, bundle }
+//   point { steps }                           → { model, card, bundle } for a frontier point (its steps, replayed)
 //   abort {}                                  stops the plan running
 
 import { lift, type LiftOptions } from "../../codecs/cycle-year/lift/lift.ts";
-import { moduleEncoder, plan, pointModel, type PlanHints, type PlanResult, type Target } from "../../codecs/cycle-year/lift/plan.ts";
+import { apply, moduleEncoder, plan, type PlanHints, type Target } from "../../codecs/cycle-year/lift/plan.ts";
+import type { Step } from "../../codecs/cycle-year/lift/steps.ts";
 import { normalize, type CycleYear } from "../../codecs/cycle-year/model.ts";
 import { pack } from "../../src/card.ts";
 
@@ -18,7 +19,6 @@ let mod: WebAssembly.Module | null = null;
 let codecId = 1;
 let parsed: { text: string; value: Json } | null = null;
 let original: CycleYear | null = null;
-let last: PlanResult | null = null;
 let running: AbortController | null = null;
 
 function call(fn: string, input: Uint8Array): { status: number; bytes: Uint8Array; text: string } {
@@ -54,7 +54,6 @@ self.onmessage = async (ev: MessageEvent) => {
       }
       const r = lift(parsed.value, ev.data.options as LiftOptions);
       original = r.ok ? r.model : null;
-      last = null;
       reply({ ok: r.ok, refusal: r.refusal ?? null, report: r.report, model: r.model });
       return;
     }
@@ -64,16 +63,14 @@ self.onmessage = async (ev: MessageEvent) => {
       const ctl = (running = new AbortController());
       const result = await plan(original, ev.data.target as Target, ev.data.hints as PlanHints, {
         codec: moduleEncoder(mod!), signal: ctl.signal, compact: true,
-        onProgress: (p) => reply({ progress: { round: p.round, bytes: p.bytes, met: p.met } }),
+        onProgress: (p) => { if (!ctl.signal.aborted) reply({ progress: { round: p.round, bytes: p.bytes, met: p.met, point: p.point } }); },
       });
       if (running === ctl) running = null;
-      last = result;
       reply({ result, ...card(result.model) });
       return;
     }
     if (type === "point") {
-      if (!last) throw new Error("no plan");
-      const model = pointModel(last, ev.data.i);
+      const model = apply(original, ev.data.steps as Step[]);
       reply({ model, ...card(model) });
       return;
     }

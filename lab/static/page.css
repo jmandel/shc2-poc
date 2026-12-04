@@ -12,6 +12,7 @@ ul.personas li.oov { background: var(--bg-alt); border-left: 4px solid var(--fg-
 .col-controls section, .col-results section:first-child { border-top: 0; }
 .col-controls h2 { font-size: var(--fs-lg); }
 #card .qr svg { border: 1px solid var(--border); }
+#card > #qr { margin: var(--space-3) 0; } /* space above and below the code, as around the other blocks */
 td.n { white-space: nowrap; }
 @media (min-width: 60rem) {
   .lab { display: grid; grid-template-columns: minmax(0, 21rem) minmax(0, 1fr); gap: 0 var(--space-6); align-items: start; border-top: 1px solid var(--border); }

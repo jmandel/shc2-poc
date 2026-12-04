@@ -201,7 +201,7 @@ function volumeSection(vm: ViewModel, a: Analysis): string {
 
 function legendBleed(inferred = false): string {
   const it = (cls: string, label: string) => `<span class="lg"><i class="c ${cls}"></i>${label}</span>`;
-  return `<p class="legend">${it("f4", "Heavy")}${it("f3", "Moderate")}${it("f2", "Light")}${it("f1", "Spotting")}${it("fb", "Bleeding, amount not given")}${it("f0", "No bleeding (recorded)")}${inferred ? it("fi", "No bleeding, inferred: the log is stated to be complete") : ""}${it("nr", "Nothing recorded")}</p>`;
+  return `<p class="legend">${it("f4", "Heavy")}${it("f3", "Moderate")}${it("f2", "Light")}${it("f1", "Spotting")}${it("fb", "Bleeding, amount not given")}${it("f0", "No bleeding, recorded")}${inferred ? it("fi", "No bleeding, inferred: the log is stated to be complete") : ""}${it("nr", "Nothing recorded")}</p>`;
 }
 
 function yearSection(vm: ViewModel, a: Analysis, charts: Chart[]): string {

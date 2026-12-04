@@ -1,7 +1,7 @@
 /* The viewer's own styles, on top of the site's common.css. The flow scale (--f1..--f4) steps in
    lightness, so it reads without telling red from green; the heat map is one blue, light to dark. */
 :root {
-  --f1: #f1d3cc; --f2: #d4877a; --f3: #a8463a; --f4: #5e1a12; --nr: #e9ecef;
+  --f1: #f1d3cc; --f2: #d4877a; --f3: #a8463a; --f4: #5e1a12; --nr: #f7f8f9; --nr-ink: #c3cad2;
   --h1: #dfe6ee; --h2: #b9c7d6; --h3: #8ea3b9; --h4: #5f7a96; --h5: #2f4a66;
 }
 /* page: the record, and beside it on a wide screen its QR code, the other samples and the paste box */
@@ -28,9 +28,13 @@ ul.series .hm { margin-top: 0.2rem; }
 .unk { font-size: 0.8rem; border: 1px solid var(--fg-1); border-radius: 3px; padding: 0 0.25em; white-space: nowrap; }
 
 /* day cells */
-.c { display: block; background: var(--nr); min-width: 0; }
-.c.f0 { background: #fff; box-shadow: inset 0 0 0 1px #b9c1ca; position: relative; }
-.c.f0::after { content: ""; position: absolute; left: 50%; top: 50%; width: 30%; height: 30%; transform: translate(-50%, -50%); border-radius: 50%; background: #6f7a86; }
+/* Day cells. Bleeding days are the figure: filled, dark to light by flow. Everything else is ground,
+   told apart by the cell's own treatment, not by a glyph, in decreasing strength of claim:
+     recorded "no bleeding"  white, with a solid grey border
+     inferred "no bleeding"  a faint tint, no border (the log is stated to be complete)
+     nothing recorded        grey hatching, so gaps in the log read as gaps */
+.c { display: block; min-width: 0; background: repeating-linear-gradient(135deg, var(--nr-ink) 0 1.5px, var(--nr) 1.5px 4px); }
+.c.f0 { background: #fff; box-shadow: inset 0 0 0 1px #9ea8b3; }
 .c.f1 { background: var(--f1); box-shadow: inset 0 0 0 1px var(--f3); }
 .c.f2 { background: var(--f2); }
 .c.f3 { background: var(--f3); }
@@ -130,9 +134,8 @@ svg .sel-day { fill: rgba(31, 41, 51, 0.12); stroke: #1F2933; stroke-width: 1.5;
 .cardqr .qr { margin: var(--space-3) 0; }
 .cardqr .qr svg { display: block; width: min(100%, 24rem); height: auto; background: #fff; border: 1px solid var(--border); }
 
-/* inferred "no bleeding": the log is stated to be complete; a dash, where a recorded "no" has a dot */
-.c.fi { background: #fff; box-shadow: inset 0 0 0 1px #d2d8de; position: relative; }
-.c.fi::after { content: ""; position: absolute; left: 30%; right: 30%; top: 50%; height: 2px; margin-top: -1px; background: #9aa4af; }
+/* inferred "no bleeding" (see the day cells above) */
+.c.fi { background: #eef1f4; }
 
 /* summary: what the person reports, the FIGO findings, the log */
 dl.context { margin-top: var(--space-2); }

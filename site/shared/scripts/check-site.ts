@@ -29,7 +29,10 @@
  * 11. The fit page: the plan for power-tracker at Version 22-L with the link is plan.ts's own;
  *    every starting point is read; a blocking variant unblocks when its group is allowed; rules
  *    and a pasted explicit plan change the plan; frontier points by keyboard; an unreachable target.
- * Fails fast: 30 s per page, 25 min overall.
+ * 12. Alignment (align-check.js) on every main page at 360, 390 and 412 px with text at 1.0 and 1.3,
+ *    and at 1280; option cards of equal width; the bleeding grid's states each with their own look.
+ * 13. The fit page with the CPU slowed six times: the card shows at once, no stale busy bar.
+ * Fails fast: 30 s per page, 40 min overall.
  */
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
@@ -53,7 +56,7 @@ const sizes = (args.find((a) => /^\d+x\d+/.test(a)) ?? "390x16,320x24,1280x16").
 const shots = !args.includes("--no-shots");
 if (!out) { console.error("usage: check-site.ts <output dir> [sizes] [--no-shots]"); process.exit(2); }
 await Bun.$`mkdir -p ${out}`;
-const overall = setTimeout(() => { console.error("OVERALL TIMEOUT"); process.exit(3); }, 25 * 60_000);
+const overall = setTimeout(() => { console.error("OVERALL TIMEOUT"); process.exit(3); }, 40 * 60_000);
 
 const dist = join(import.meta.dir, "../../dist");
 if (!existsSync(join(dist, "index.html"))) { console.error("no site/dist: run bun site/build.ts first"); process.exit(2); }
@@ -708,6 +711,101 @@ await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: phoneShar
     if (shots) await p.shot(`${out}/fit-unreachable-${w}-${f}.png`, { full: true });
     check(`fit: with every section open and an unreachable target, nothing runs past the edge at ${w}px/${f}px`, !layout, layout);
   }
+}
+
+/* ---------------- 12. alignment, at phone widths with text at 1.0 and 1.3, and at 1280 ---------------- */
+{
+  const ALIGN = readFileSync(join(import.meta.dir, "align-check.js"), "utf8");
+  // text scale 1.3: the root font size the pages get from <meta name="text-scale"> with a 1.3 system text size
+  const alignSizes: [number, number][] = [[360, 16], [390, 16], [412, 16], [360, 21], [390, 21], [412, 21], [1280, 16]];
+  const alignPages = ["", "view/", "view/#sample=copper-iud", `view/#shc2:/${cards.get("minimal")!.digits}`, "import/", "import/#sample", "lab/", "explain/", "fit/", "scan-test/", "developers/",
+    ...htmlFiles.filter((f) => /^(reference|codecs)\//.test(f)).map((f) => f.replace(/index\.html$/, ""))];
+  const BRAND = `(() => { const mid = (r) => (r.top + r.bottom) / 2; const t = (e) => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); };
+    const b = document.querySelector('.mark-title b'), sp = document.querySelector('.mark-title span'), logo = document.querySelector('.mark-link svg'), menu = document.querySelector('.menu > summary');
+    const tb = t(b), ts = t(sp), oneLine = Math.abs(tb.top - ts.top) < 2;
+    const menuShown = menu && menu.getBoundingClientRect().width > 0;
+    const out = [];
+    if (oneLine && Math.abs(tb.bottom - ts.bottom) > 1.5) out.push('title and subtitle baselines differ by ' + (tb.bottom - ts.bottom).toFixed(1));
+    const titleMid = oneLine ? mid(tb) : (tb.top + ts.bottom) / 2;
+    if (Math.abs(mid(logo.getBoundingClientRect()) - titleMid) > 2.5) out.push('logo centre ' + (mid(logo.getBoundingClientRect()) - titleMid).toFixed(1) + ' px from the title');
+    if (menuShown && Math.abs(mid(menu.getBoundingClientRect()) - mid(logo.getBoundingClientRect())) > 2.5) out.push('Menu centre ' + (mid(menu.getBoundingClientRect()) - mid(logo.getBoundingClientRect())).toFixed(1) + ' px from the logo');
+    return out; })()`;
+  for (const [w, f] of alignSizes) {
+    await p.viewport(w, f);
+    const bad: string[] = [];
+    for (const pg of alignPages) {
+      await p.goto("about:blank");
+      await p.goto(base + pg);
+      try { await p.waitFor(READY, 30000); } catch { /* reported by the checks below */ }
+      await Bun.sleep(pg.startsWith("explain") || pg.startsWith("lab") ? 500 : 200);
+      const r = await p.ev<{ pad: string[]; center: string[]; edge: string[]; rowH: string[] }>(ALIGN);
+      const brand = await p.ev<string[]>(BRAND);
+      // the home page's code: the full column, or centred in it, never left short by accident
+      if (pg === "") brand.push(...await p.ev<string[]>(`(() => { const q = document.querySelector('.hero-qr .qr'), c = document.querySelector('.hero-qr'); if (!q || !c) return []; const a = q.getBoundingClientRect(), b = c.getBoundingClientRect(); const full = Math.abs(a.width - b.width) <= 1, centred = Math.abs((a.left + a.right) / 2 - (b.left + b.right) / 2) <= 1; return full || centred ? [] : ['home QR card ' + Math.round(a.width) + ' px wide, neither the ' + Math.round(b.width) + ' px column nor centred in it']; })()`));
+      const all = [...r.pad.map((x) => `inset: ${x}`), ...r.center.map((x) => `off-centre: ${x}`), ...r.edge.map((x) => `edge: ${x}`), ...r.rowH.map((x) => `row heights: ${x}`), ...brand.map((x) => `brand row: ${x}`)];
+      if (all.length) bad.push(`${pg || "(home)"}: ${all.slice(0, 4).join("; ")}${all.length > 4 ? ` (+${all.length - 4})` : ""}`);
+      if (shots && w === 412 && f === 21) await p.shot(`${out}/align-${(pg.replace(/#shc2:\/\d+/, "#card").replace(/[^a-z0-9]+/gi, "_") || "home").replace(/_$/, "")}-412-21.png`, { full: true });
+    }
+    check(`alignment at ${w}px/${f}px: controls have their text inset and centred, column children share the left edge, buttons in a row match heights, the brand row is on one line`, !bad.length, bad.slice(0, 6).join(" | "));
+  }
+  // option cards in one group are the same width
+  await p.viewport(390, 16);
+  const groups: string[] = [];
+  for (const [pg, sel, ready] of [["fit/", "#target .presets button", "document.body.dataset.settled"], ["scan-test/", ".choices.narrow label", "document.querySelector('.choices')"], ["scan-test/", ".choices.wide label", "document.querySelector('.choices')"]] as const) {
+    await p.goto("about:blank");
+    await p.goto(base + pg, ready, 30000);
+    const ws = await p.ev<number[]>(`[...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => Math.round(e.getBoundingClientRect().width))`);
+    if (!ws.length || Math.max(...ws) - Math.min(...ws) > 1) groups.push(`${pg} ${sel}: ${ws.join(", ")}`);
+  }
+  await p.goto("about:blank");
+  await p.goto(`${base}view/#sample=copper-iud`, "document.querySelector('#copy-link')?.dataset.shareMode", 30000);
+  // the share choices only show where file sharing works: measure them shown
+  const share = await p.ev<number[]>("(() => { document.querySelector('#copy-link [data-share-native]').hidden = false; return [...document.querySelectorAll('#copy-link .choices label')].map((e) => Math.round(e.getBoundingClientRect().width)); })()");
+  if (!share.length || Math.max(...share) - Math.min(...share) > 1) groups.push(`share choices: ${share.join(", ")}`);
+  check("alignment: option cards in one group have equal widths (fit targets, scan-test versions and levels, the Share choices)", !groups.length, groups.join("; "));
+  // the bleeding grid: every state has its own fill or border, and none is a small glyph
+  const sig = await p.ev<Record<string, string>>(`(() => { const out = {}; for (const c of ["f4", "f3", "f2", "f1", "fb", "f0", "fi", "nr"]) { const e = document.createElement("i"); e.className = "c " + c; e.style.cssText = "width:20px;height:20px;display:block"; document.querySelector('.cal').append(e); const cs = getComputedStyle(e), af = getComputedStyle(e, "::after"); out[c] = [cs.backgroundColor, cs.backgroundImage, cs.boxShadow, af.content].join(" / "); e.remove(); } return out; })()`);
+  const vals = Object.values(sig);
+  const glyph = Object.entries(sig).filter(([, v]) => !/\/ (none|normal)$/.test(v)).map(([k]) => k);
+  check("bleeding grid: the four flow levels, bleeding without an amount, and the three ground states (recorded no, inferred no, nothing recorded) each have a distinct fill or border, and none is drawn as a glyph", new Set(vals).size === vals.length && !glyph.length, glyph.length ? `glyphs on ${glyph.join(", ")}` : JSON.stringify(sig).slice(0, 300));
+}
+
+/* ---------------- 13. the fit page on a slow device ---------------- */
+{
+  await p.viewport(412, 16);
+  await p.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+  // a record that already fits: the answer is shown at once and the page does not look busy afterwards
+  for (const name of ["wearable", "power-tracker"]) {
+    await p.goto("about:blank");
+    await p.goto(`${base}fit/#sample:${name}`);
+    const t0 = Date.now();
+    let read = 0, shown = 0, frontierDone = 0, barWhileShown = "";
+    while (Date.now() - t0 < 60000) {
+      const x = await p.ev<{ read: boolean; result: boolean; done: boolean; bar: string; settled: boolean }>("({ read: /^Read /.test(document.getElementById('source-line')?.textContent ?? ''), result: !!document.getElementById('result-bytes'), done: !!document.querySelector('#frontier-note[data-done]'), bar: document.getElementById('busy')?.textContent ?? '', settled: !!document.body.dataset.settled })");
+      const now = Date.now() - t0;
+      if (x.read && !read) read = now;
+      if (x.result && !shown) { shown = now; barWhileShown = x.bar; }
+      if (x.done && !frontierDone) frontierDone = now;
+      if (x.settled && x.result && x.done) break;
+      await Bun.sleep(50);
+    }
+    const bar = await p.ev<string>("document.getElementById('busy')?.textContent ?? ''");
+    const fits = await p.ev<boolean>("!!document.getElementById('fits-as-is')");
+    check(`fit, CPU slowed 6 times: ${name}'s plan and card show within 3 s of the lift and no later than the frontier; no busy bar once they show, nor after${name === "wearable" ? "; it says it fits as it is" : ""}`,
+      shown > 0 && shown - read < 3000 && (frontierDone === 0 || shown <= frontierDone) && barWhileShown === "" && bar === "" && (name !== "wearable" || fits),
+      `read ${read} ms, card ${shown} ms, frontier done ${frontierDone} ms, bar when shown "${barWhileShown}", bar now "${bar}"`);
+  }
+  // switching starting points mid-plan leaves neither a stale bar nor stale results
+  await p.goto("about:blank");
+  await p.goto(`${base}fit/#sample:power-tracker`);
+  await p.waitFor("/^Read /.test(document.getElementById('source-line')?.textContent ?? '')", 60000).catch(() => {});
+  await p.ev("(() => { const s = document.getElementById('start'); s.value = 'sample:copper-iud'; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
+  await p.waitFor("document.body.dataset.settled && document.getElementById('result-bytes') && /copper-iud/.test(document.getElementById('source-line').textContent)", 60000).catch(() => {});
+  await Bun.sleep(1500); // time for any late message from the old plan
+  const after = await p.ev<{ bar: string; window: string; src: string }>("({ bar: document.getElementById('busy')?.textContent ?? '', window: document.getElementById('summary-line')?.textContent.slice(0, 18) ?? '', src: document.getElementById('source-line')?.textContent.slice(0, 40) ?? '' })");
+  const copperStart = SAMPLES.find((x) => x.name === "copper-iud")!.model.start;
+  check("fit, CPU slowed 6 times: switching from power-tracker to copper-iud mid-plan shows copper-iud's card and no stale bar", after.bar === "" && after.window.includes(copperStart) && /copper-iud/.test(after.src), JSON.stringify(after));
+  await p.send("Emulation.setCPUThrottlingRate", { rate: 1 });
 }
 
 clearTimeout(overall);

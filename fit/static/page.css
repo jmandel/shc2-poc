@@ -32,8 +32,9 @@ table.items td.d { white-space: nowrap; }
 table.items td { overflow-wrap: anywhere; }
 
 .big { font-size: var(--fs-lg); }
-.presets { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0; }
-.presets button { display: inline-flex; flex-direction: column; align-items: flex-start; text-align: left; height: auto; max-width: 16rem; }
+/* option cards: one even grid, every card the same width (a column of full-width cards on a phone) */
+.presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: var(--space-2); margin: var(--space-2) 0; }
+.presets button { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; text-align: left; height: auto; width: 100%; padding: 8px 12px; }
 .presets button .note { font-weight: 400; font-size: var(--fs-xs); }
 .presets button[aria-pressed="true"] { border: 2px solid var(--fg-1); font-weight: 700; }
 .target-grid, .rules-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 0 var(--space-4); }
@@ -56,7 +57,7 @@ table.plan td.n, table.plan th.n { text-align: right; white-space: nowrap; }
 table.plan td:nth-child(4) { min-width: 14rem; }
 table.plan code { white-space: nowrap; }
 table.plan td:nth-child(6) { white-space: nowrap; }
-#rules-box > summary { cursor: pointer; font-weight: 600; padding: var(--space-2) 0; }
+#rules-box > summary { cursor: pointer; font-weight: 600; }
 .cls { white-space: nowrap; }
 
 .chartwrap { overflow: hidden; margin: var(--space-2) 0; }

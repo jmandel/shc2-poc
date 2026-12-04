@@ -71,7 +71,7 @@ export function byteMapSection(c: ByteMapContext): string {
 <p class="note bm-help">Hover or move with the arrow keys for a summary of a byte; click, tap, Enter or Space to list the symbols in it. A dashed left edge marks a byte where a new cycle begins.</p>
 ${jump}
 <p class="bm-read" id="bm-read" aria-live="polite">Byte 0: ${readout(0)}</p>
-<div class="bm-map${map.bytes.length > 120 ? " tall" : ""}" id="bm-map" role="group" aria-label="The card's bytes">${runs}</div>
+<div class="bm-map${map.bytes.length > 120 ? " tall" : ""}" id="bm-map" data-align-skip role="group" aria-label="The card's bytes">${runs}</div>
 <div class="bm-panel" id="bm-panel" tabindex="-1" hidden></div>
 <h3 id="check-h">Why the card ends with a check</h3>
 <p>Codec inputs are not prefix-free: an input cut short can be the complete input of a different record, and the codec has no way to tell. A link pasted into a message can lose its tail. The check makes the card refuse that: a card that was cut short or altered fails it before any codec runs, except about 1 time in 65,536 (two bytes).</p>

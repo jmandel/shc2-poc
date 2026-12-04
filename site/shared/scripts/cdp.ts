@@ -12,9 +12,10 @@ export interface Page {
   close(): void;
 }
 
-export async function launch(profileDir: string): Promise<Page> {
+/** `extraArgs`: more Chromium switches, e.g. --blink-settings=textAutosizingEnabled=true,accessibilityFontScaleFactor=1.3 to behave like Chrome on Android with a larger system text size. */
+export async function launch(profileDir: string, extraArgs: string[] = []): Promise<Page> {
   const port = 9300 + Math.floor(Math.random() * 500);
-  const chrome = Bun.spawn(["/usr/bin/chromium", "--headless", "--no-sandbox", "--disable-gpu", "--hide-scrollbars", `--remote-debugging-port=${port}`, `--user-data-dir=${profileDir}/p${port}`, "about:blank"], { stdout: "ignore", stderr: "ignore" });
+  const chrome = Bun.spawn(["/usr/bin/chromium", "--headless", "--no-sandbox", "--disable-gpu", "--hide-scrollbars", `--remote-debugging-port=${port}`, `--user-data-dir=${profileDir}/p${port}`, ...extraArgs, "about:blank"], { stdout: "ignore", stderr: "ignore" });
   let t: any;
   for (let i = 0; i < 75 && !t; i++) { await Bun.sleep(200); try { t = (await (await fetch(`http://localhost:${port}/json`)).json()).find((x: any) => x.type === "page"); } catch {} }
   if (!t) { chrome.kill(); throw new Error("chromium did not start"); }

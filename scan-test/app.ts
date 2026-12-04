@@ -63,8 +63,8 @@ function showCodes() {
   app.innerHTML = `<div class="pagehead"><h1>QR scan test</h1>
 <p class="lede">Find out which QR versions a phone's camera reads.</p>
 <p>Show a code on one screen and scan it with another phone's camera. If the phone opens the link, the page that appears says whether every digit arrived. Try larger versions until it stops working, and try shrinking the code to the size of a phone screen.</p></div>
-<fieldset><legend>QR version</legend><div class="choices">${VERSIONS.map((v) => `<label><input type="radio" name="v" value="${v}"${v === version ? " checked" : ""}> ${v}</label>`).join("")}</div></fieldset>
-<fieldset><legend>Error correction</legend><div class="choices"><label><input type="radio" name="l" value="L"${level === "L" ? " checked" : ""}> L (most data)</label><label><input type="radio" name="l" value="M"${level === "M" ? " checked" : ""}> M</label></div></fieldset>
+<fieldset><legend>QR version</legend><div class="choices narrow">${VERSIONS.map((v) => `<label><input type="radio" name="v" value="${v}"${v === version ? " checked" : ""}> ${v}</label>`).join("")}</div></fieldset>
+<fieldset><legend>Error correction</legend><div class="choices wide"><label><input type="radio" name="l" value="L"${level === "L" ? " checked" : ""}> L (most data)</label><label><input type="radio" name="l" value="M"${level === "M" ? " checked" : ""}> M</label></div></fieldset>
 <label class="size">Displayed size: <span id="pct">${scale}</span>% of the available width <input id="scale" type="range" min="30" max="100" step="5" value="${scale}"></label>
 <p class="caption"><b>Version ${version}, level ${level}</b>: ${qr.size} modules a side, ${count.format(digits.length)} digits, room for about ${count.format(bytes)} bytes of card after the link.</p>
 <div class="qr" style="width:${scale}%" role="img" aria-label="Test QR code, Version ${version}, level ${level}">${qrToSvg(qr, { border: 4 })}</div>
