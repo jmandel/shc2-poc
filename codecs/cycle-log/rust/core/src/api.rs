@@ -138,6 +138,12 @@ fn decode_checked<M: Mem>(mem: &mut M, card: &[u8], trace_on: bool) -> R<(Model,
         (w.c.work, w.c.decisions, w.c.tracer)
     };
     m.normalize(mem, &mut cs)?;
+    if m.has_dated {
+        match m.dated_min_max() {
+            Some((0, max_d)) if (max_d as usize) + 1 == m.days as usize => {}
+            _ => return Err(malformed("non-canonical dated span (missing fact on first or last day)")),
+        }
+    }
     let again = encode_model_canonical(mem, &mut m, &mut cs)?;
     if again != card {
         return Err(malformed("non-canonical card (re-encoding decoded model gives different bytes)"));

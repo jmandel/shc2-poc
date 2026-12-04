@@ -191,7 +191,11 @@ function drawRecord(source: Source, bundle: any, text: string, pasted: PastedInf
     document.body.classList.add("has-day");
     // the shared picture's caption: the record's dates and how to open it, never a name or birth date
     // the saved picture is named for the record's window, never for the person (X2)
-    if (card) void bindShare(app, "copy-link", shownQr, [`Cycle record, ${fmtRange(vm.window.start, vm.window.end)}`, "Open with a phone camera"], `cycle-record-${vm.window.start}_${vm.window.end}-qr.png`);
+    if (card) {
+      const cap = vm.window.days > 0 ? `Cycle record, ${fmtRange(vm.window.start, vm.window.end)}` : "Cycle record";
+      const file = vm.window.days > 0 ? `cycle-record-${vm.window.start}_${vm.window.end}-qr.png` : "cycle-record-qr.png";
+      void bindShare(app, "copy-link", shownQr, [cap, "Open with a phone camera"], file);
+    }
     bindFhirJson(app, "fhir-json", text, `cycle-log-${source.kind === "sample" ? source.name : source.kind === "shc2" ? "card" : "pasted"}.fhir.json`);
     window.scrollTo(0, 0);
     drawCharts();

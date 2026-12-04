@@ -20,10 +20,10 @@
  * their reason group. Strict mode refuses on any change or exclusion at all.
  */
 import {
-  BLEEDING, BUILTIN_CONCEPTS, CODED_SERIES, EXCLUDED_COMP, EXCLUDE_REASON_BY_KEY, EXCLUDE_REASON_COMP, FLOW_VALUE, LIMITS, MAX_DAYS, MAX_FACTS,
-  MAX_START, MIN_START, OBS, QUESTIONS, QUESTION_NAMES, R4_VITAL_SIGN_CODES, RESERVED_SERIES_CODES, SYS, UCUM_VITALS_COMMON, VITAL_SIGNS, VITAL_SIGN_PROFILES, WELL_KNOWN_SYSTEMS,
-  addDays, answerKey, answerNames, conceptKey, countFacts, conceptProblem, dayDiff, emptyModel, errors, isCodedQuestion, isDate,
-  isPartialDate, labelProblem, lastDayOf, normalize, daySlot as modelDaySlot, tempDaySlot, type DayEntry, type Bleeding, type CodedSeries, type ComponentValue, type ConceptKey, type CustomComponent, type CycleLog, type ExcludeReason, type MedDose, type Question, type TempEntry,
+  BBT_RANGE, BLEEDING, BUILTIN_CONCEPTS, CODED_SERIES, EXCLUDED_COMP, EXCLUDE_REASON_BY_KEY, EXCLUDE_REASON_COMP, FLOW_VALUE, LIMITS, MAX_DATE, MAX_DAYS, MAX_FACTS,
+  MIN_DATE, OBS, QUESTIONS, QUESTION_NAMES, R4_VITAL_SIGN_CODES, RESERVED_SERIES_CODES, SKIN_TEMP_RANGE, SYS, UCUM_VITALS_COMMON, VITAL_SIGNS, VITAL_SIGN_PROFILES, WELL_KNOWN_SYSTEMS,
+  addDays, answerKey, answerNames, conceptKey, countFacts, conceptProblem, dayDiff, decimalParts, emptyModel, errors, fromDecimalParts, fromHundredths, isCodedQuestion, isDate,
+  isHistoryDate, isPartialDate, labelProblem, normalize, daySlot as modelDaySlot, tempDaySlot, toHundredths, type DayEntry, type Bleeding, type CodedSeries, type ComponentValue, type ConceptKey, type CustomComponent, type CycleLog, type ExcludeReason, type MedDose, type NormTempEntry, type Question,
 } from "../model.ts";
 import { PROFILE_URL, profileNameOf } from "../to-bundle.ts";
 
@@ -73,7 +73,7 @@ export const REASONS: Record<string, { text: string; group?: AllowGroup }> = {
   "several-devices": { text: "facts name several Devices; the model has one source application" },
   "device-unnamed": { text: "a Device without a name" },
   "medication-resource": { text: "a Medication resource (its code is carried where a MedicationStatement references it)" },
-  "outside-window": { text: "dated outside the tracking window" },
+  "outside-window": { text: "dated outside the allowed date range or caller window" },
   "over-400-days": { text: `dated before the latest ${MAX_DAYS.toLocaleString("en-US")} days (the model holds at most ${MAX_DAYS.toLocaleString("en-US")})` },
   "no-date": { text: "no usable date (effective[x] / performed[x] missing or not a date)" },
   "spans-days": { text: "a Period over several days for a per-day fact" },
@@ -91,16 +91,14 @@ export const REASONS: Record<string, { text: string; group?: AllowGroup }> = {
   "precision": { text: "more decimals than the field holds" },
   "conflict": { text: "statements the model cannot hold together: skin temperature of another kind than the card's" },
   "flow-unknown": { text: "a flow value outside the model's flow categories" },
-  "partial-date-in-window": { text: "a year or month date that overlaps the window (inside it the model needs a full date)" },
   "limit": { text: "over a model limit (32 custom series, 16 components, 256 intervals, 512 procedures, 20,000 facts)" },
-  "window-duplicate": { text: "a second tracking-window Observation" },
   "malformed": { text: "not a well-formed resource of its type" },
   // changes (carried)
-  "time-dropped": { text: "a time of day not carried: the detail says why (no seconds, no UTC offset, an offset the model cannot hold, a procedure before the window, an interval or a Period)" },
+  "time-dropped": { text: "a time of day not carried: the detail says why (no seconds, no UTC offset, an offset the model cannot hold, an interval or a Period)" },
   "time-fraction": { text: "fractional seconds dropped from a time of day (the model holds whole seconds)" },
   "guide-code": { text: "a Period Tracking guide code (https://cycle.fhir.me/CodeSystem/cycle) recoded to the project's own concept, with the guideCodes option" },
   "period-to-day": { text: "a Period within one day read as that day" },
-  "period-clipped": { text: "an interval clipped to the window, or an open end closed at the window end" },
+  "period-clipped": { text: "an interval clipped to the allowed date range or caller window, or an open end closed at the latest date" },
   "element-dropped": { text: "an element the model has no place for" },
   "extension-dropped": { text: "an extension (not a modifier)" },
   "text-dropped": { text: "CodeableConcept.text or narrative dropped" },
@@ -115,12 +113,12 @@ export const REASONS: Record<string, { text: string; group?: AllowGroup }> = {
   "label-conflict": { text: "a concept with several displays; the most frequent is kept" },
   "label-dropped": { text: "a display the model cannot carry as a label (too long or badly formed)" },
   "name-reduced": { text: "patient name reduced to one family name and up to three given names" },
-  "birthdate-dropped": { text: "a birth date before 1900 or after the window start" },
+  "birthdate-dropped": { text: "a birth date outside 1900..2150 or not a FHIR date" },
   "onset-dropped": { text: "a condition onset the model cannot carry" },
   "bundle-element": { text: "a Bundle element with no place in the model" },
   "bundle-type": { text: "a Bundle of another type read as a collection" },
   "medication-inlined": { text: "medicationReference resolved to the Medication's code" },
-  "window-inferred": { text: "the window was set by the caller" },
+  "window-inferred": { text: "the date window was set by the caller" },
   "unit-assumed": { text: "a Quantity without a UCUM system read by its unit string" },
   "subsetted-resource": { text: "a resource tagged SUBSETTED: carried, and the card is marked reduced (the model's flag is card-wide)" },
   "time-spelling": { text: "a time of day spelled another way: Z for +00:00, or zero fractional seconds" },
@@ -129,11 +127,10 @@ export const REASONS: Record<string, { text: string; group?: AllowGroup }> = {
   "label-added": { text: "a concept labelled on some of its codings but not this one; the card writes the label on every coding" },
   "subject-added": { text: "a fact without a subject in a Bundle about one person; the card names the person" },
   "patient-added": { text: "no Patient in the Bundle, or an empty one (not valid R4: bdl-5); the card writes the identity-free Patient" },
-  "category-added": { text: "the vital-signs category absent on BBT or a vital-sign code; the card writes it" },
+  "category-added": { text: "the vital-signs category absent on a vital-sign code; the card writes it" },
   "contained-patient": { text: "the Patient contained in a fact rather than an entry of its own" },
   "reference-spelling": { text: "a reference R4 does not resolve in a Bundle (relative Type/id without a RESTful base, or version-specific), read by its type and id: one entry has them" },
   "state-merged": { text: "a state over days given as daily facts or as Periods that overlap or touch; the card writes one Period" },
-  "window-from-facts": { text: "no tracking-window Observation; the window is the span of the dated facts" },
   "wrapped": { text: "a single resource rather than a collection Bundle" },
   "identity-left-out": { text: "the person's Patient was left out for a modifier: the card carries the identity-free Patient, with no name and no birth date" },
 };
@@ -214,9 +211,7 @@ export const LOSES: Record<string, { loses: boolean; why: string }> = {
   "precision": { loses: true, why: "the fact is left out" },
   "conflict": { loses: true, why: "the statements are left out" },
   "flow-unknown": { loses: true, why: "the fact is left out" },
-  "partial-date-in-window": { loses: true, why: "the procedure is left out" },
   "limit": { loses: true, why: "facts over a model limit are left out" },
-  "window-duplicate": { loses: true, why: "a second window is left out" },
   "malformed": { loses: true, why: "the resource is left out" },
   // carried with a named change
   "time-dropped": { loses: true, why: "the time of day is lost" },
@@ -256,7 +251,6 @@ export const LOSES: Record<string, { loses: boolean; why: string }> = {
   "contained-patient": { loses: false, why: "the same Patient" },
   "reference-spelling": { loses: false, why: "the reference points at one entry; the card writes the entry's fullUrl" },
   "state-merged": { loses: false, why: "the same days in the same state" },
-  "window-from-facts": { loses: false, why: "the window is what the facts span" },
   "wrapped": { loses: false, why: "the same content" },
   "identity-left-out": { loses: true, why: "the name and birth date are not carried" },
 };
@@ -286,7 +280,7 @@ export interface LiftReport {
   bundle: Note[];
   /** Blocking notes the caller did not allow (lift refused). */
   blocked: (Note & { at: string })[];
-  window: { start: string; days: number; from: "window Observation" | "caller" | "facts" } | null;
+  window: { start: string; end: string; days: number; from: "caller" | "facts" } | null;
   counts: { exact: number; changed: number; excluded: number };
   byReason: Record<string, number>;
   /** Anything was lost (a resource or a Bundle-level note with loss): the model is then `reduced`. */
@@ -299,8 +293,8 @@ export interface LiftOptions {
   strict?: boolean;
   /** Blocking reason groups the caller allows to be left out; "all" for every group. */
   allow?: AllowGroup[] | "all";
-  /** The window, when the Bundle has no tracking-window Observation. Default: the span of the dated facts (the latest 10,000 days). */
-  window?: { start: string; days: number };
+  /** Optional explicit date range to restrict dated facts (either `{ start, end }` or `{ start, days }`). Default: all dated facts, capped to the latest 10,000 days. */
+  window?: { start: string; end: string } | { start: string; days: number };
   /** Reference (fullUrl or Type/id) of the Patient the card is about, when the Bundle holds several. */
   person?: string;
   /**
@@ -437,7 +431,6 @@ const refKey = (rs: Resolver, ref: Json, from: Res): string | null => {
 /* ------------------------------------------------------------------ */
 
 type Cand =
-  | { t: "window"; start: string; end: string }
   | { t: "bleeding"; date: string; time: string; v: boolean }
   | { t: "flow"; date: string; time: string; v: string }
   | { t: "one"; series: "pain" | "sleep" | "volume" | "pill" | CodedSeries; date: string; time: string; v: any }
@@ -491,9 +484,21 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
   }
   // modifiers on the Bundle's own elements (Bundle.link, ...): every level, as in the R4 definitions
   walk(Object.fromEntries(Object.entries(bundle).filter(([k]) => k !== "entry")), "Bundle", (path, k) => { if (k === "modifierExtension") bundleNotes.push({ path, reason: "modifier-extension" }); });
+  let exportedAt: string | null = null;
   for (const k of Object.keys(bundle)) {
     if (k === "resourceType" || k === "entry") continue;
     if (k === "type") { if (bundle.type !== "collection") bundleNotes.push({ path: "Bundle.type", reason: "bundle-type", detail: String(bundle.type) }); continue; }
+    if (k === "timestamp") {
+      const raw = bundle.timestamp;
+      const dm = typeof raw === "string" ? DT_RE.exec(raw) : null;
+      if (!dm || !isDate(dm[1]) || dm[1] < MIN_DATE || dm[1] > MAX_DATE || dm[2] == null) {
+        bundleNotes.push({ path: "Bundle.timestamp", reason: "bundle-element", detail: String(raw) });
+      } else {
+        const t = timeOfDay(dm, (reason, detail) => bundleNotes.push({ path: "Bundle.timestamp", reason, detail }));
+        if (t) exportedAt = `${dm[1]}T${t.time}`;
+      }
+      continue;
+    }
     if (k === "meta") {
       if (takeSubsetted(bundle.meta)) reducedTag = true;
       for (const [mk, mv] of Object.entries(bundle.meta ?? {})) {
@@ -742,17 +747,6 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
       note("Observation.component", "element-dropped");
     }
 
-    // tracking-window statement: period-only
-    if (name === "window") {
-      const p = r.effectivePeriod;
-      if (!p || !isDate(String(p.start).slice(0, 10)) || !isDate(String(p.end).slice(0, 10))) return exclude("no-date");
-      if (String(p.start).length > 10 || String(p.end).length > 10) note("Observation.effectivePeriod", "time-dropped");
-      take(it, "Observation.effectivePeriod.start", "Observation.effectivePeriod.end");
-      it.cand = { t: "window", start: p.start.slice(0, 10), end: p.end.slice(0, 10) };
-      it.report.carried = "window";
-      return;
-    }
-
     // a reading with components and no value of its own: a custom components series
     if (readingWithComponents) {
       if (r.effectivePeriod && String(r.effectivePeriod.start ?? "").slice(0, 10) !== String(r.effectivePeriod.end ?? "").slice(0, 10)) return exclude("spans-days");
@@ -907,9 +901,12 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     } else if (name === "bbt" || name === "skinTempDeviation" || name === "skinTempAbsolute") {
       if (value.kind !== "quantity") return exclude("value-type");
       if (value.unit !== "Cel" && value.unit !== "[degF]") return exclude("unit", value.unit);
-      let h = value.v * 100;
-      if (Math.abs(h - Math.round(h)) > 1e-6) { note("Observation.valueQuantity.value", "rounded", `${value.v} → ${Math.round(h) / 100}`); }
-      h = Math.round(h);
+      const exactH = toHundredths(value.v);
+      let h: number;
+      if (exactH == null) {
+        h = Math.round(value.v * 100);
+        note("Observation.valueQuantity.value", "rounded", `${value.v} → ${fromHundredths(h)}`);
+      } else h = exactH;
       // Optional disturbance/exclusion components
       let excluded = false;
       let excludeReason: ExcludeReason | ConceptKey | undefined;
@@ -924,7 +921,7 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
             take(it, `${path}.valueBoolean`);
             for (const k of Object.keys(c)) if (!["code", "valueBoolean", "extension", "modifierExtension", "id"].includes(k)) note(`${path}.${k}`, "element-dropped");
           } else if (kc === reasonKey && c?.valueCodeableConcept) {
-            const rv = concept(it, c.valueCodeableConcept, `${path}.valueCodeableConcept`, (k) => k in EXCLUDE_REASON_BY_KEY);
+            const rv = concept(it, c.valueCodeableConcept, `${path}.valueCodeableConcept`, (k) => EXCLUDE_REASON_BY_KEY.has(k));
             if (rv) rawReason = rv;
             else note(`${path}.valueCodeableConcept`, "element-dropped", "exclusion reason coding");
             for (const k of Object.keys(c)) if (!["code", "valueCodeableConcept", "extension", "modifierExtension", "id"].includes(k)) note(`${path}.${k}`, "element-dropped");
@@ -933,21 +930,21 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
           }
         }
         if (rawReason) {
-          if (excluded) excludeReason = (EXCLUDE_REASON_BY_KEY[rawReason] ?? rawReason) as ExcludeReason | ConceptKey;
+          if (excluded) excludeReason = (EXCLUDE_REASON_BY_KEY.get(rawReason) ?? rawReason) as ExcludeReason | ConceptKey;
           else note("Observation.component", "element-dropped", "exclusion reason without reading-excluded = true");
         }
       }
       const exFields = excluded ? { excluded: true, ...(excludeReason ? { excludeReason } : {}) } : {};
       if (name === "bbt") {
-        const range = value.unit === "Cel" ? [3400, 4200] : [9300, 10760];
-        if (h < range[0] || h > range[1]) return exclude("out-of-range", String(value.v));
+        const [lo, hi] = BBT_RANGE[value.unit];
+        if (h < Math.round(lo * 100) || h > Math.round(hi * 100)) return exclude("out-of-range", String(value.v));
         it.cand = { t: "bbt", ...base, unit: value.unit, v: h, ...exFields };
         it.report.carried = "bbt";
         return; // time handled when the series is assembled
       }
       const kind = name === "skinTempDeviation" ? "deviation" : "absolute";
-      const range = kind === "deviation" ? (value.unit === "Cel" ? [-500, 500] : [-900, 900]) : value.unit === "Cel" ? [2500, 4000] : [7700, 10400];
-      if (h < range[0] || h > range[1]) return exclude("out-of-range", String(value.v));
+      const [lo, hi] = SKIN_TEMP_RANGE[kind][value.unit];
+      if (h < Math.round(lo * 100) || h > Math.round(hi * 100)) return exclude("out-of-range", String(value.v));
       it.cand = { t: "skinTemp", kind, ...base, unit: value.unit, v: h, ...exFields };
     } else if (name) {
       return exclude("reserved-code", code);
@@ -998,11 +995,9 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
             for (const k of Object.keys(q)) if (!["value", "unit", "system", "code", "comparator", "extension", "id"].includes(k)) notes.push({ path: `${qp}.${k}`, reason: "element-dropped" });
             const unit = q.system === SYS.ucum && typeof q.code === "string" ? q.code : q.system == null && q.code == null && typeof q.unit === "string" && /^[\x21-\x7e]+$/.test(q.unit) ? q.unit : null;
             if (typeof q.value === "number" && Number.isFinite(q.value) && q.value > 0 && q.value < LIMITS.quantityLimit && unit && /^[\x21-\x7e]+$/.test(unit) && unit.length <= LIMITS.unitMaxChars) {
-              const sc = decimals(q.value);
-              if (sc <= LIMITS.quantityMaxScale) {
-                let v = Math.round(q.value * 10 ** sc), s = sc;
-                while (s > 0 && v % 10 === 0) { v /= 10; s--; }
-                dose = { value: v, scale: s, unit };
+              const dp = decimalParts(q.value, LIMITS.quantityMaxScale);
+              if (dp) {
+                dose = { value: fromDecimalParts(dp.int, dp.scale), unit };
                 take(it, `${qp}.value`, `${qp}.system`, `${qp}.code`);
                 if (q.unit === q.code) take(it, `${qp}.unit`);
                 else if (unit !== q.code) { notes.push({ path: qp, reason: "unit-assumed", detail: unit }); take(it, `${qp}.unit`); }
@@ -1060,7 +1055,7 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
       }
       else return exclude("spans-days");
     }
-    if (!date || date < "1900") return exclude("no-date");
+    if (!date || !isHistoryDate(date)) return exclude("no-date");
     it.cand = { t: "procedure", code, date, time };
     it.report.carried = "procedures";
   }
@@ -1126,47 +1121,82 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
   }
   for (const n of bundleNotes) if (REASONS[n.reason]?.group && !allowed(REASONS[n.reason].group!)) blocked.push({ ...n, at: "Bundle" });
 
-  /* ---- window ---- */
+  /* ---- date bounds and span cap ---- */
   const live = () => items.filter((it) => it.cand && it.report.outcome !== "excluded");
-  const winItems = live().filter((it) => it.cand!.t === "window");
+  const excludeCand = (it: Item, reason: string, detail?: string) => {
+    it.report.outcome = "excluded";
+    it.report.notes.push({ path: "", reason, ...(detail != null ? { detail } : {}) });
+    it.cand = undefined;
+  };
+  // Check individual dated facts against CalendarDate bounds (2000-01-01..2099-12-31)
+  for (const it of live()) {
+    const c = it.cand!;
+    if (c.t === "condition" || c.t === "procedure") continue;
+    if (c.t === "interval") {
+      if (c.end != null && c.start > c.end) { excludeCand(it, "malformed", `${c.start}..${c.end}`); continue; }
+      if ((c.end != null && c.end < MIN_DATE) || c.start > MAX_DATE) { excludeCand(it, "outside-window", c.start); continue; }
+      continue;
+    }
+    if (c.date < MIN_DATE || c.date > MAX_DATE) excludeCand(it, "outside-window", c.date);
+  }
   let window: LiftReport["window"] = null;
-  if (winItems.length) {
-    const c = winItems[0].cand as Extract<Cand, { t: "window" }>;
-    window = { start: c.start, days: dayDiff(c.start, c.end) + 1, from: "window Observation" };
-    for (const extra of winItems.slice(1)) { extra.report.outcome = "excluded"; extra.report.notes.push({ path: "", reason: "window-duplicate" }); extra.cand = undefined; }
-  } else if (opt.window) {
-    window = { ...opt.window, from: "caller" };
-    bundleNotes.push({ path: "", reason: "window-inferred", detail: `${opt.window.start}, ${opt.window.days} days` });
+  let boundStart = MIN_DATE, boundEnd = MAX_DATE;
+  if (opt.window) {
+    const wStart = opt.window.start;
+    const wEnd = "end" in opt.window ? opt.window.end : addDays(wStart, opt.window.days - 1);
+    const wDays = isDate(wStart) && isDate(wEnd) ? dayDiff(wStart, wEnd) + 1 : 0;
+    if (!isDate(wStart) || !isDate(wEnd) || wDays < 1 || wDays > MAX_DAYS || wStart < MIN_DATE || wEnd > MAX_DATE) {
+      return refuse(`window ${wStart}..${wEnd} is outside what the model holds (1–${MAX_DAYS} days in ${MIN_DATE}..${MAX_DATE})`, bundleNotes, items, blocked, null);
+    }
+    window = { start: wStart, end: wEnd, days: wDays, from: "caller" };
+    boundStart = wStart; boundEnd = wEnd;
+    bundleNotes.push({ path: "", reason: "window-inferred", detail: `${wStart}..${wEnd} (${wDays} days)` });
+    for (const it of live()) {
+      const c = it.cand!;
+      if (c.t === "condition" || c.t === "procedure") continue;
+      if (c.t === "interval") {
+        const s = c.start, e = c.end ?? boundEnd;
+        if (e < boundStart || s > boundEnd) { excludeCand(it, "outside-window", s); continue; }
+        if (s < boundStart || e > boundEnd || c.end == null) it.report.notes.push({ path: "Observation.effectivePeriod", reason: "period-clipped" });
+        continue;
+      }
+      if (c.date < boundStart || c.date > boundEnd) excludeCand(it, "outside-window", c.date);
+    }
   } else {
     const dates: string[] = [];
     for (const it of live()) {
       const c = it.cand!;
       if ("date" in c && c.t !== "procedure" && c.t !== "condition") dates.push(c.date);
-      if (c.t === "interval") { dates.push(c.start); if (c.end) dates.push(c.end); }
+      if (c.t === "interval") {
+        dates.push(c.start < MIN_DATE ? MIN_DATE : c.start);
+        if (c.end != null) dates.push(c.end > MAX_DATE ? MAX_DATE : c.end);
+      }
     }
-    if (!dates.length) for (const it of live()) if (it.cand!.t === "procedure" && (it.cand as any).date.length === 10) dates.push((it.cand as any).date);
     dates.sort();
     if (dates.length) {
       const last = dates[dates.length - 1];
-      const first = dates[0] < addDays(last, -(MAX_DAYS - 1)) ? addDays(last, -(MAX_DAYS - 1)) : dates[0];
-      window = { start: first, days: dayDiff(first, last) + 1, from: "facts" };
-      bundleNotes.push({ path: "", reason: "window-from-facts", detail: `${first}, ${window.days} days` });
+      const minAllowed = addDays(last, -(MAX_DAYS - 1));
+      const clampMin = minAllowed < MIN_DATE ? MIN_DATE : minAllowed;
+      const first = dates[0] < clampMin ? clampMin : dates[0];
+      boundStart = first; boundEnd = last;
+      window = { start: first, end: last, days: dayDiff(first, last) + 1, from: "facts" };
+      for (const it of live()) {
+        const c = it.cand!;
+        if (c.t === "condition" || c.t === "procedure") continue;
+        if (c.t === "interval") {
+          const s = c.start, e = c.end ?? boundEnd;
+          if (e < boundStart) { excludeCand(it, "over-400-days", s); continue; }
+          if (s < boundStart || e > boundEnd || c.end == null) it.report.notes.push({ path: "Observation.effectivePeriod", reason: "period-clipped" });
+          continue;
+        }
+        if (c.date < boundStart) excludeCand(it, "over-400-days", c.date);
+      }
     }
   }
-  if (window && (window.days < 1 || window.days > MAX_DAYS || window.start < MIN_START || window.start > MAX_START)) {
-    return refuse(`window ${window.start} + ${window.days} days is outside what the model holds (1–${MAX_DAYS} days from ${MIN_START} to ${MAX_START})`, bundleNotes, items, blocked, window);
-  }
-  if (!window) return refuse("nothing dated: no tracking window can be set", bundleNotes, items, blocked, null);
-  const start = window.start, days = window.days, end = addDays(start, days - 1);
-  const dayOf = (d: string) => dayDiff(start, d);
-  const outside = (it: Item, d: string) => {
-    it.report.outcome = "excluded";
-    it.report.notes.push({ path: "", reason: window!.from === "facts" && d < start ? "over-400-days" : "outside-window", detail: d });
-    it.cand = undefined;
-  };
 
   /* ---- assemble ---- */
-  const m = emptyModel(start, days);
+  const m = emptyModel();
+  m.exportedAt = exportedAt;
   const byKey = <T>(xs: Item[], k: (it: Item) => string) => {
     const out = new Map<string, Item[]>();
     for (const x of xs) { const kk = k(x); out.set(kk, [...(out.get(kk) ?? []), x]); }
@@ -1179,26 +1209,11 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
   /** One day of a series: every fact is an entry, repeats and disagreements included (MODEL.md §8); normalize() writes the plain form when it can. */
   const daySlot = (xs: Item[], val: (it: Item) => any, set: boolean): any => modelDaySlot(xs.map((it) => ({ value: val(it), time: tk(it) || null })), set);
 
-  // dated facts: check the window
-  for (const it of live()) {
-    const c = it.cand!;
-    if (c.t === "window" || c.t === "condition") continue;
-    if (c.t === "procedure") { if (c.date > end) outside(it, c.date); continue; }
-    if (c.t === "interval") {
-      const s = c.start, e = c.end ?? end;
-      if (e < start || s > end) { outside(it, s); continue; }
-      if (s < start || e > end || c.end == null) it.report.notes.push({ path: "Observation.effectivePeriod", reason: "period-clipped" });
-      continue;
-    }
-    if (c.date < start || c.date > end) outside(it, c.date);
-  }
-
   /* ---- per-day series: one entry per fact, with its time (wave 5) ---- */
   // bleeding: at each day and time the facts are a multiset of states (MAPPING.md): each flow-none fact pairs with
   // a false bleeding fact and each flow level with a true one; the unpaired false facts are no-bleeding, the unpaired
   // true ones "bleeding". A flow fact with no bleeding fact left to pair with implies its own (layer0-added).
-  for (const [, group] of byKey(live().filter((it) => it.cand!.t === "bleeding" || it.cand!.t === "flow"), (it) => cv(it).date)) {
-    const d = dayOf(cv(group[0]).date);
+  for (const [date, group] of byKey(live().filter((it) => it.cand!.t === "bleeding" || it.cand!.t === "flow"), (it) => cv(it).date)) {
     const es: DayEntry[] = [];
     for (const [time, at] of byKey(group, tk)) {
       const fs = at.filter((g) => g.cand!.t === "bleeding" && !cv(g).v), ts = at.filter((g) => g.cand!.t === "bleeding" && cv(g).v);
@@ -1209,23 +1224,29 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
       levels.forEach((g, i) => { if (i >= ts.length) g.report.notes.push({ path: "", reason: "layer0-added" }); push(cv(g).v); });
       for (let i = levels.length; i < ts.length; i++) push("bleeding");
     }
-    m.bleeding[d] = modelDaySlot(es, false);
-    for (const g of group) g.report.carried = `bleeding day ${d}`;
+    const slot = modelDaySlot(es, false);
+    if (slot != null) m.bleeding![date] = slot;
+    for (const g of group) g.report.carried = `bleeding ${date}`;
   }
   // single-valued series: several entries a day are carried, each with its own time
   for (const [, group] of byKey(live().filter((it) => it.cand!.t === "one"), (it) => `${cv(it).series} ${cv(it).date}`)) {
-    (m as any)[cv(group[0]).series][dayOf(cv(group[0]).date)] = daySlot(group, (g) => cv(g).v, false);
+    const slot = daySlot(group, (g) => cv(g).v, false);
+    if (slot != null) (m as any)[cv(group[0]).series][cv(group[0]).date] = slot;
   }
-  for (const [, group] of byKey(live().filter((it) => it.cand!.t === "set"), (it) => cv(it).date)) {
-    m.symptoms[dayOf(cv(group[0]).date)] = daySlot(group, (g) => cv(g).v, true);
+  for (const [date, group] of byKey(live().filter((it) => it.cand!.t === "set"), (it) => cv(it).date)) {
+    const slot = daySlot(group, (g) => cv(g).v, true);
+    if (slot != null) m.symptoms![date] = slot;
   }
   // medications: one entry per statement (its status and optional dose are part of the entry)
-  for (const [, group] of byKey(live().filter((it) => it.cand!.t === "med"), (it) => cv(it).date))
-    m.medications[dayOf(cv(group[0]).date)] = daySlot(group, (g) => ({ code: cv(g).code, status: cv(g).status, ...(cv(g).dose ? { dose: cv(g).dose } : {}) }), true);
-  const tempSlotFor = (group: Item[]) => tempDaySlot(group.map((g): TempEntry => ({
-    value: cv(g).v,
-    ...(cv(g).time ? { time: cv(g).time } : {}),
-    ...(cv(g).excluded ? { excluded: true, ...(cv(g).excludeReason ? { excludeReason: cv(g).excludeReason } : {}) } : {}),
+  for (const [date, group] of byKey(live().filter((it) => it.cand!.t === "med"), (it) => cv(it).date)) {
+    const slot = daySlot(group, (g) => ({ code: cv(g).code, status: cv(g).status, ...(cv(g).dose ? { dose: cv(g).dose } : {}) }), true);
+    if (slot != null) m.medications![date] = slot;
+  }
+  const tempSlotFor = (group: Item[]) => tempDaySlot(group.map((g): NormTempEntry => ({
+    value: fromHundredths(cv(g).v),
+    time: cv(g).time || null,
+    excluded: cv(g).excluded === true,
+    excludeReason: cv(g).excluded === true && cv(g).excludeReason ? cv(g).excludeReason : null,
   })));
   // BBT: one unit (basal-body-temperature, distinct from LOINC 8310-5 general body temperature)
   {
@@ -1239,8 +1260,12 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
       cv(it).v = h; kept.push(it);
     }
     if (kept.length) {
-      m.bbt = { unit: unit as any, values: Array(days).fill(null) };
-      for (const [, group] of byKey(kept, (it) => cv(it).date)) m.bbt.values![dayOf(cv(group[0]).date)] = tempSlotFor(group);
+      const values: Record<string, any> = {};
+      for (const [date, group] of byKey(kept, (it) => cv(it).date)) {
+        const slot = tempSlotFor(group);
+        if (slot != null) values[date] = slot;
+      }
+      if (Object.keys(values).length) m.bbt = { unit: unit as any, values };
     }
   }
   // skin temperature: one kind and unit per card
@@ -1253,26 +1278,35 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
       if (cv(it).kind !== kind) { conflict([it], "conflict", "the card holds one kind of skin temperature"); continue; }
       const h = cv(it).unit === unit ? cv(it).v : kind === "deviation" ? null : convertTemp(cv(it).v, cv(it).unit, unit!);
       if (h == null) { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason: "unit" }); continue; }
+      if (cv(it).unit !== unit) it.report.notes.push({ path: "Observation.valueQuantity", reason: "unit-converted", detail: `${cv(it).unit} → ${unit}` });
       cv(it).v = h; kept.push(it);
     }
     if (kept.length) {
-      m.skinTemp = { kind: kind as any, unit: unit as any, values: Array(days).fill(null) };
-      for (const [, group] of byKey(kept, (it) => cv(it).date)) m.skinTemp.values![dayOf(cv(group[0]).date)] = tempSlotFor(group);
+      const values: Record<string, any> = {};
+      for (const [date, group] of byKey(kept, (it) => cv(it).date)) {
+        const slot = tempSlotFor(group);
+        if (slot != null) values[date] = slot;
+      }
+      if (Object.keys(values).length) m.skinTemp = { kind: kind as any, unit: unit as any, values };
     }
   }
   // answers: every answer, repeats and different answers at one time included
   for (const w of live().filter((it) => it.cand!.t === "answer"))
-    m.answers!.push({ question: cv(w).question, day: dayOf(cv(w).date), value: cv(w).v, ...(cv(w).time ? { time: cv(w).time } : {}) });
-  // intervals: clip to the window, merge same state that overlaps or touches
+    m.answers!.push({ question: cv(w).question, date: cv(w).date, value: cv(w).v, ...(cv(w).time ? { time: cv(w).time } : {}) });
+  // intervals: clip to the date bounds, merge same state that overlaps or touches
   {
     const all = live().filter((it) => it.cand!.t === "interval");
     for (const [, group] of byKey(all, (it) => `${cv(it).code} ${cv(it).value}`)) {
       // Periods (and daily facts) of one state that overlap or touch mean their union, as normalize() writes it
-      const spans = group.map((it) => ({ s: Math.max(0, dayOf(cv(it).start)), e: Math.min(days - 1, dayOf(cv(it).end ?? end)), day: cv(it).day as boolean })).sort((a, b) => a.s - b.s || a.e - b.e);
-      const merged: { s: number; e: number; day: boolean }[] = [];
+      const spans = group.map((it) => {
+        const rawS = cv(it).start as string;
+        const rawE = (cv(it).end as string | null) ?? boundEnd;
+        return { s: rawS < boundStart ? boundStart : rawS, e: rawE > boundEnd ? boundEnd : rawE, day: cv(it).day as boolean };
+      }).sort((a, b) => (a.s < b.s ? -1 : a.s > b.s ? 1 : a.e < b.e ? -1 : a.e > b.e ? 1 : 0));
+      const merged: { s: string; e: string; day: boolean }[] = [];
       for (const x of spans) {
         const last = merged[merged.length - 1];
-        if (last && x.s <= last.e + 1) { last.e = Math.max(last.e, x.e); last.day = last.day || x.day; }
+        if (last && x.s <= addDays(last.e, 1)) { if (x.e > last.e) last.e = x.e; last.day = last.day || x.day; }
         else merged.push({ ...x });
       }
       for (const x of merged) m.intervals!.push({ code: cv(group[0]).code, value: cv(group[0]).value, start: x.s, end: x.e });
@@ -1285,20 +1319,20 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     }
   }
 
-  // procedures: every statement (the same procedure twice is two)
-  for (const [, group] of byKey(live().filter((it) => it.cand!.t === "procedure"), (it) => `${cv(it).code} ${cv(it).date}`)) {
-    const date: string = cv(group[0]).date;
-    if (date.length < 10 && lastDayOf(date) >= start) { for (const g of group) { g.report.outcome = "excluded"; g.report.notes.push({ path: "", reason: "partial-date-in-window", detail: date }); } continue; }
-    for (const g of group) {
-      let time: string = cv(g).time;
-      if (time && date < start) { g.report.notes.push({ path: "Procedure.performedDateTime", reason: "time-dropped", detail: "a procedure before the window carries no time" }); time = ""; }
-      m.procedures!.push({ code: cv(g).code, date, ...(time ? { time } : {}) });
-    }
+  // procedures: unified HistoryDate (1900..2150); time allowed whenever date is full YYYY-MM-DD
+  for (const g of live().filter((it) => it.cand!.t === "procedure")) {
+    const date: string = cv(g).date;
+    const time: string = date.length === 10 ? cv(g).time : "";
+    m.procedures!.push({ code: cv(g).code, date, ...(time ? { time } : {}) });
+  }
+  if (m.procedures!.length > LIMITS.maxProcedures) {
+    m.procedures = m.procedures!.slice(0, LIMITS.maxProcedures);
+    bundleNotes.push({ path: "", reason: "limit", detail: `procedures over ${LIMITS.maxProcedures}` });
   }
   // conditions: every statement (the same condition stated twice, alike or not, is two)
   for (const w of live().filter((it) => it.cand!.t === "condition")) {
     let onset: string | null = cv(w).onset;
-    if (onset && (onset < "1900" || onset.slice(0, 10) > end)) { w.report.notes.push({ path: "Condition.onset", reason: "onset-dropped", detail: onset }); onset = null; }
+    if (onset && !isHistoryDate(onset)) { w.report.notes.push({ path: "Condition.onset", reason: "onset-dropped", detail: onset }); onset = null; }
     m.conditions!.push({ code: cv(w).code, ...(cv(w).status ? { status: cv(w).status } : {}), ...(onset ? { onset } : {}) });
   }
   /**
@@ -1312,14 +1346,14 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     for (const it of live()) if (it.cand!.t === "custom" && cv(it).shape === "components") for (const c of cv(it).v) { const l = byComp.get(c.code) ?? []; l.push({ shape: c.shape, unit: c.unit }); byComp.set(c.code, l); }
     for (const [kc, l] of byComp) {
       const sh = majority(l.map((x) => x.shape)) as "boolean" | "coded" | "quantity";
-      compDefs.set(kc, sh === "quantity" ? { code: kc, shape: sh, unit: majority(l.filter((x) => x.shape === "quantity").map((x) => x.unit!))!, scale: 0 } : { code: kc, shape: sh });
+      compDefs.set(kc, sh === "quantity" ? { code: kc, shape: sh, unit: majority(l.filter((x) => x.shape === "quantity").map((x) => x.unit!))! } : { code: kc, shape: sh });
     }
   }
   /**
    * A components series from its readings (each reading one entry, repeats included), at most 16
    * components. A reading with no component left is no entry (the model's one rule for readings).
    */
-  function componentsSeries(code: ConceptKey, kept: Item[]): CycleLog["custom"][number] | null {
+  function componentsSeries(code: ConceptKey, kept: Item[]): NonNullable<CycleLog["custom"]>[number] | null {
     const count = new Map<ConceptKey, number>();
     for (const it of kept) for (const c of cv(it).v) count.set(c.code, (count.get(c.code) ?? 0) + 1);
     let codes = [...count.keys()];
@@ -1342,8 +1376,10 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
             if (v == null) { drop(it, `${c.code}: ${c.unit}, while the card holds it in ${(d as any).unit}`); continue; }
             it.report.notes.push({ path: "Observation.component", reason: "unit-converted", detail: `${c.code}: ${c.unit} → ${(d as any).unit}` });
           }
-          if (decimals(v) > LIMITS.quantityMaxScale) { drop(it, `${c.code}: ${v} has more than ${LIMITS.quantityMaxScale} decimals`); continue; }
           if (!(Math.abs(v) < LIMITS.quantityLimit)) { drop(it, `${c.code}: ${v}: the model holds magnitudes below ${LIMITS.quantityLimit}`); continue; }
+          const dp = decimalParts(v, LIMITS.quantityMaxScale);
+          if (!dp) { drop(it, `${c.code}: ${v} has more than ${LIMITS.quantityMaxScale} decimals`); continue; }
+          v = fromDecimalParts(dp.int, dp.scale);
         }
         row[j!] = v;
       }
@@ -1352,17 +1388,18 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
       else { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason: "component-dropped", detail: "no component left" }); }
     }
     const carried = readings;
-    for (const d of defs) if (d.shape === "quantity") (d as any).scale = Math.max(0, ...carried.map((it) => cv(it).row[index.get(d.code)!]).filter((v: any) => v != null).map((v: number) => decimals(v)));
-    const values: any[] = Array(days).fill(null);
-    for (const [, xs] of byKey(carried, (it) => cv(it).date))
-      values[dayOf(cv(xs[0]).date)] = daySlot(xs, (x) => cv(x).row.map((v: any, j: number) => (v == null ? null : defs[j].shape === "quantity" ? Math.round(v * 10 ** (defs[j] as any).scale) : v)), false);
-    return values.some((v) => v != null) ? { code, shape: "components", components: defs, values } : null;
+    const values: Record<string, any> = {};
+    for (const [date, xs] of byKey(carried, (it) => cv(it).date)) {
+      const slot = daySlot(xs, (x) => cv(x).row, false);
+      if (slot != null) values[date] = slot;
+    }
+    return Object.keys(values).length ? { code, shape: "components", components: defs, values } : null;
   }
 
   // custom series: one shape (the most common) and one unit per code
   {
     const all = live().filter((it) => it.cand!.t === "custom");
-    const series: CycleLog["custom"] = [];
+    const series: NonNullable<CycleLog["custom"]> = [];
     for (const [code, group] of byKey(all, (it) => cv(it).code)) {
       const shape = majority(group.map((it) => cv(it).shape)) as "boolean" | "coded" | "quantity" | "components";
       const unit = shape === "quantity" ? majority(group.filter((it) => cv(it).shape === "quantity").map((it) => cv(it).unit)) : undefined;
@@ -1375,23 +1412,28 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
           it.report.notes.push({ path: "Observation.valueQuantity", reason: "unit-converted", detail: `${cv(it).unit} → ${unit}` });
           cv(it).v = v;
         }
-        if (shape === "quantity" && decimals(cv(it).v) > LIMITS.quantityMaxScale) { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason: "precision", detail: String(cv(it).v) }); continue; }
         if (shape === "quantity" && !(Math.abs(cv(it).v) < LIMITS.quantityLimit)) { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason: "out-of-range", detail: `${cv(it).v}: the model holds magnitudes below ${LIMITS.quantityLimit}` }); continue; }
+        if (shape === "quantity") {
+          const dp = decimalParts(cv(it).v, LIMITS.quantityMaxScale);
+          if (!dp) { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason: "precision", detail: String(cv(it).v) }); continue; }
+          cv(it).v = fromDecimalParts(dp.int, dp.scale);
+        }
         kept.push(it);
       }
       if (!kept.length) continue;
       if (shape === "components") { const s = componentsSeries(code, kept); if (s) series.push(s); continue; }
-      const scale = shape === "quantity" ? Math.max(0, ...kept.map((it) => decimals(cv(it).v))) : 0;
-      const val = (g: Item) => (shape === "quantity" ? Math.round(cv(g).v * 10 ** scale) : cv(g).v);
-      const values: any[] = Array.from({ length: days }, () => (shape === "coded" ? [] : null));
-      for (const [, g] of byKey(kept, (it) => cv(it).date)) {
-        const xs = g;
-        if (xs.length) values[dayOf(cv(xs[0]).date)] = daySlot(xs, val, shape === "coded");
+      const val = (g: Item) => cv(g).v;
+      const values: Record<string, any> = {};
+      for (const [date, xs] of byKey(kept, (it) => cv(it).date)) {
+        if (xs.length) {
+          const slot = daySlot(xs, val, shape === "coded");
+          if (slot != null) values[date] = slot;
+        }
       }
-      series.push(shape === "quantity" ? { code, shape, unit: unit!, scale, values } : { code, shape, values } as any);
+      series.push(shape === "quantity" ? { code, shape, unit: unit!, values } : { code, shape, values } as any);
     }
     // at most 32 series: keep those with the most facts
-    const facts = (s: any) => s.values.reduce((a: number, v: any) => a + (v == null ? 0 : Array.isArray(v) ? (v.length && typeof v[0] === "object" && v[0] !== null && "value" in v[0] ? v.length : s.shape === "coded" ? v.length : 1) : 1), 0);
+    const facts = (s: any) => Object.values(s.values ?? {}).reduce((a: number, v: any) => a + (v == null ? 0 : Array.isArray(v) ? (v.length && typeof v[0] === "object" && v[0] !== null && "value" in v[0] ? v.length : s.shape === "coded" ? v.length : 1) : 1), 0);
     series.sort((a, b) => facts(b) - facts(a));
     for (const s of series.slice(LIMITS.maxCustomSeries)) for (const it of all) if (cv(it)?.code === s.code) { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason: "limit", detail: "over 32 custom series" }); }
     m.custom = series.slice(0, LIMITS.maxCustomSeries);
@@ -1416,7 +1458,7 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
       if (lost) notes.push({ path: "Patient.name", reason: "name-reduced" });
     } else if (names.some((x) => x?.use == null)) notes.push({ path: "Patient.name", reason: "name-reduced", detail: "no usable name" });
     if (r.birthDate != null) {
-      if (isPartialDate(r.birthDate) && r.birthDate >= "1900" && r.birthDate <= start) { p.birthDate = r.birthDate; take(personRes, "Patient.birthDate"); }
+      if (isHistoryDate(r.birthDate)) { p.birthDate = r.birthDate; take(personRes, "Patient.birthDate"); }
       else notes.push({ path: "Patient.birthDate", reason: "birthdate-dropped", detail: String(r.birthDate) });
     }
     if (Object.keys(p).length) m.patient = p;
@@ -1539,6 +1581,7 @@ const MODEL_OFFSET = /^[+-](0\d|1[0-4]):(00|15|30|45)$/;
 function timeOfDay(m: RegExpExecArray, lose: (reason: string, detail: string) => void): { time: string; ord: number } | null {
   if (m[2] == null) return null;
   const hhmm = `${m[2]}:${m[3]}`, sec = m[4] ?? "00", frac = m[5];
+  if (+m[2] > 23 || +m[3] > 59 || +sec > 59) { lose("time-dropped", `${hhmm}:${sec}: not a valid time of day`); return null; }
   if (m[4] == null) { lose("time-dropped", `${hhmm}: no seconds, so not an R4 dateTime`); return null; }
   if (m[6] == null) { lose("time-dropped", `${hhmm}: no UTC offset`); return null; }
   const off = m[6] === "Z" ? "+00:00" : m[6];

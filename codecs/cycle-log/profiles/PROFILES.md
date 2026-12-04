@@ -32,14 +32,13 @@ R4_DEFINITIONS=<dir> PUBLISHER_JAR=<jar> SCRATCH=<dir> bun codecs/cycle-log/prof
 
 ## What is generated
 
-39 profiles and 22 ValueSets, canonical URLs `https://joshuamandel.com/shc2-poc/StructureDefinition/cycle-log-<name>` and `…/ValueSet/cycle-log-<name>`. The CodeSystem `…/CodeSystem/cycle-log` is written by `../make-codesystem.ts` and is not duplicated here.
+38 profiles and 22 ValueSets, canonical URLs `https://joshuamandel.com/shc2-poc/StructureDefinition/cycle-log-<name>` and `…/ValueSet/cycle-log-<name>`. The CodeSystem `…/CodeSystem/cycle-log` is written by `../make-codesystem.ts` and is not duplicated here.
 
 | profile | resource | model part |
 |---|---|---|
-| `bundle` | Bundle | the card: closed slicing of `entry` by profile; Patient 1..1, Device 0..1, window 1..1, every other profile 0..* |
+| `bundle` | Bundle | the card: optional `timestamp` (`exportedAt`), closed slicing of `entry` by profile; Patient 1..1, Device 0..1, every other profile 0..* |
 | `patient` | Patient | `patient` (or the identity-free Patient `{"id":"0"}`) |
 | `device` | Device | `source` |
-| `window` | Observation | `start`, `days` |
 | `bleeding`, `flow`, `volume`, `pain`, `symptom`, `bbt`, `skin-temp-deviation`, `skin-temp-absolute`, `mucus`, `ovulation-test`, `progesterone-test`, `pregnancy-test`, `sex`, `mood`, `energy`, `sleep`, `pill` | Observation | the built-in per-day series, one profile per `OBS` code |
 | `answer-<question>` (7) | Observation | `answers`, one profile per entry of `QUESTIONS` |
 | `contraception-interval`, `pregnancy-interval`, `breastfeeding-interval`, `custom-interval` | Observation | `intervals` |
@@ -50,7 +49,7 @@ R4_DEFINITIONS=<dir> PUBLISHER_JAR=<jar> SCRATCH=<dir> bun codecs/cycle-log/prof
 
 ValueSets: flow, temperature units, medication statuses, condition statuses (required); exclude reasons, symptoms, medications, conditions, procedures, the seven coded series' levels, the three interval value lists and the three coded questions' answers (preferred: the model accepts any concept as an escape).
 
-**Derived versus restated.** Derived from `vocab.ts` / `model.ts`: every Observation code and its display, every system, the vital-signs category, every ValueSet, the BBT and skin-temperature ranges and units, pain, sleep and volume ranges, question units and ranges, every `LIMITS` value (code, system, label, name and unit lengths, number of given names, components, custom series, intervals, procedures, labels), the reserved series codes, the R4 vital-sign codes and the per-code vital-sign profiles, the window bounds (`MIN_START`, `MAX_START`, `MAX_DAYS`), the subject and device references (`SUBJECT`, `DEVICE_REF`) and the SUBSETTED tag. Restated (`RESTATED` in `shapes.ts`, each checked against `toBundle`'s output): the Observation status `final`, Procedure status `completed`, the MedicationStatement status mapping, the Device name type, the Bundle type, the pain / sleep / volume units, the identity-free Patient's id, the `resource:N` fullUrl form, and that every Observation (the window included) names the Device when there is one. Which renderer each built-in uses (boolean, coded, quantity) is also restated in `shapes.ts`; the tests catch any disagreement because the decoder's output must conform and every allowed element must be used.
+**Derived versus restated.** Derived from `vocab.ts` / `model.ts`: every Observation code and its display, every system, the vital-signs category, every ValueSet, the BBT and skin-temperature ranges and units, pain, sleep and volume ranges, question units and ranges, every `LIMITS` value (code, system, label, name and unit lengths, number of given names, components, custom series, intervals, procedures, labels), the reserved series codes, the R4 vital-sign codes and the per-code vital-sign profiles, the date and span bounds (`MIN_DATE`, `MAX_DATE`, `MAX_DAYS`, `MIN_HISTORY_YEAR`, `MAX_HISTORY_YEAR`), the subject and device references (`SUBJECT`, `DEVICE_REF`) and the SUBSETTED tag. Restated (`RESTATED` in `shapes.ts`, each checked against `toBundle`'s output): the Observation status `final`, Procedure status `completed`, the MedicationStatement status mapping, the Device name type, the Bundle type, the pain / sleep / volume units, the identity-free Patient's id, the `resource:N` fullUrl form, and that every Observation names the Device when there is one. Which renderer each built-in uses (boolean, coded, quantity) is also restated in `shapes.ts`; the tests catch any disagreement because the decoder's output must conform and every allowed element must be used.
 
 Two further tests make drift visible from both sides. The JSON keys the profiles allow are exactly `KEY_ORDER` (the keys of the canonical form) in `to-bundle.ts`. And every element the profiles allow is used by some decoder output in the test set (the 18 samples, 120 random models, 6 at the limits and one model written to cover shapes the random generator never makes).
 
@@ -96,7 +95,7 @@ The decoder still writes `resource:N` fullUrls and references, the identity-free
 
 `check.ts` reads every rule from the generated snapshots: which elements exist and which are max 0, cardinality, JSON array-ness from the base cardinality, choice types and type slices, fixed values, required bindings (membership in the generated ValueSets), `maxLength` (in code points), `minValue` / `maxValue`, primitive syntax including real calendar dates, the closed profile slicing of `Bundle.entry` (each entry must conform to exactly one entry profile), and primitive extensions (`_status`). Invariants with a `cy-` key run their TypeScript twin; an unknown `cy-` key is an issue. The R4 base invariants (`ele-1`, `dom-*`, `obs-*`, `bdl-*`, `vs-*`) are not evaluated, except what the closed structure already decides (empty values are reported; `bdl-7`'s fullUrl uniqueness is `cy-b-fullurl`). Pattern values are not evaluated (the profiles use none). The largest persona (1.15 MB of Bundle) checks in under a second.
 
-Invariants (36). On resources: `cy-coding` (concept keys), `cy-label` (labels only outside the well-known systems and never on built-in concepts), `cy-time` (a fact's date, with or without a time of day) and `cy-day` (a Period's days), `cy-partial-date`, `cy-birthdate`, `cy-patient-id` (an identity-free Patient has an id), `cy-name-text`, `cy-name-part`, `cy-quantity-unit`, `cy-integer`, `cy-hundredths`, `cy-bbt-range`, `cy-skin-deviation-range`, `cy-skin-absolute-range`, `cy-temp-exclude` (exclusion components on BBT and skin temperature), `cy-med-dose` (positive UCUM quantity on `MedicationStatement.dosage`), `cy-decimals`, `cy-not-reserved`, `cy-interval-not-vital`, `cy-vital-category`, `cy-vital-shape`, `cy-component-codes`, `cy-window`. On the Bundle: `cy-b-fullurl`, `cy-b-references`, `cy-b-in-window`, `cy-b-bleeding-flow`, `cy-b-flow-count`, `cy-b-interval-merge`, `cy-b-components`, `cy-b-bbt`, `cy-b-skin`, `cy-b-custom-shape`, `cy-b-labels`, `cy-b-limits` (including the 20,000-fact limit). The HL7 validator evaluated the FHIRPath of each one it met and agreed with the TypeScript on every case run (below).
+Invariants (36). On resources: `cy-coding` (concept keys), `cy-label` (labels only outside the well-known systems and never on built-in concepts), `cy-time` (a fact's date, with or without a time of day) and `cy-day` (a Period's days), `cy-instant` (optional `Bundle.timestamp` export instant), `cy-partial-date`, `cy-birthdate`, `cy-patient-id` (an identity-free Patient has an id), `cy-name-text`, `cy-name-part`, `cy-quantity-unit`, `cy-integer`, `cy-hundredths`, `cy-bbt-range`, `cy-skin-deviation-range`, `cy-skin-absolute-range`, `cy-temp-exclude` (exclusion components on BBT and skin temperature), `cy-med-dose` (positive UCUM quantity on `MedicationStatement.dosage`), `cy-decimals`, `cy-not-reserved`, `cy-interval-not-vital`, `cy-vital-category`, `cy-vital-shape`, `cy-component-codes`. On the Bundle: `cy-instant`, `cy-b-fullurl`, `cy-b-references`, `cy-b-span`, `cy-b-bleeding-flow`, `cy-b-flow-count`, `cy-b-interval-merge`, `cy-b-components`, `cy-b-bbt`, `cy-b-skin`, `cy-b-custom-shape`, `cy-b-labels`, `cy-b-limits` (including the 20,000-fact limit). The HL7 validator evaluated the FHIRPath of each one it met and agreed with the TypeScript on every case run (below).
 
 ## Residual rules
 
@@ -104,21 +103,18 @@ What the profiles do not state. The model's own list of rules a JSON Schema cann
 
 | rule | in the profiles? |
 |---|---|
-| `series-length` | not applicable (a Bundle has no arrays per day) |
-| `day-in-window` | yes: `cy-b-in-window` |
+| `date-span` | yes: `cy-b-span` (all daily Observations, MedicationStatements, intervals and answers in `2000-01-01..2099-12-31`, intervals `start <= end`, total span at most 10,000 days) |
 | `calendar-date` | yes: R4 requires valid dates; the checker and the HL7 validator both reject 2026-02-30 |
-| `not-after-window` | yes: `cy-b-in-window` (birth date, onsets, procedures) |
-| `partial-date-before-window` | yes: `cy-b-in-window` (string comparison of the partial date with the window start's prefix; a procedure with a time is inside the window) |
+| `procedure-time` | yes: `cy-partial-date` (a procedure time suffix is allowed only after a full `YYYY-MM-DD` date) |
+| `decimal-precision` | yes: `cy-hundredths` (temperatures: at most 2 decimals), `cy-med-dose` and `cy-decimals` (doses and custom quantities: at most 6 decimals) |
 | `snomed-check-digit` | no (residual, inherent) |
 | `no-unpaired-surrogates` | not applicable to well-formed UTF-8 JSON |
-| `entries` | yes: a reading records at least one component (component 1..16); every flow fact has a bleeding fact of the same day and time, false with flow-none and true with a level (`cy-b-bleeding-flow`), and per day and time there are no more flow-none facts than false bleeding facts and no more levels than true ones (`cy-b-flow-count`). Identical and disagreeing entries are all valid. |
+| `entries` | yes: a reading records at least one component (component 1..16); `cy-temp-exclude` requires `reading-excluded = true` whenever `reading-exclusion-reason` is present; every flow fact has a bleeding fact of the same day and time (`cy-b-bleeding-flow`), and per day and time there are no more flow-none facts than false bleeding facts and no more levels than true ones (`cy-b-flow-count`). Identical and disagreeing entries are all valid. |
 | `unique-custom-code` | yes, as `cy-b-custom-shape`: facts under one custom code have one shape (and one unit); a Bundle has facts, not series, so two series under one code cannot be told apart |
 | `component-reading` | yes: component 1..16, `cy-component-codes` (distinct codes in a reading), `cy-b-components` (one shape and, as a quantity, one unit per component code on the card) |
 | `vital-sign-profile` | yes: `cy-vital-shape` |
-| `quantity-magnitude` | yes: `cy-decimals` (at most 6 decimals, magnitude below 1,000,000,000, per value) |
 | `fact-limit` | yes: `cy-b-limits` counts facts as the model does (components of a reading count one each) |
 | `number-spelling` | not applicable (model JSON only) |
-| `time-on-a-value` | not applicable: in a Bundle a time is always on a fact (`cy-time`) |
 
 Label white space is no longer a gap: the regular expressions spell out the set ECMAScript `trim()` removes, so Java and the model agree. Canonical order and numbering are not rules of the contract (order is free; addressing is open).
 

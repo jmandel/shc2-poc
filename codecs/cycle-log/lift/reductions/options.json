@@ -1,8 +1,8 @@
 [
  {
   "persona": "power-tracker",
-  "cardBytes": 1243,
-  "baselineBytes": 1219,
+  "cardBytes": 1246,
+  "baselineBytes": 1224,
   "rows": [
    {
     "id": "flow-none(bleeding)",
@@ -10,8 +10,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 2,
-    "savedAlone": 24,
-    "pctAlone": 1.9308125502815767,
+    "savedAlone": 22,
+    "pctAlone": 1.7656500802568218,
     "savedAfterMilder": null,
     "changes": {
      "factsLeftOut": 260
@@ -24,9 +24,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 94,
-    "pctAlone": 7.56234915526951,
-    "savedAfterMilder": 92,
+    "savedAlone": 92,
+    "pctAlone": 7.3836276083467105,
+    "savedAfterMilder": 93,
     "changes": {
      "values": 305,
      "changed": 239,
@@ -41,8 +41,8 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 132,
-    "pctAlone": 10.619469026548673,
+    "savedAlone": 130,
+    "pctAlone": 10.43338683788122,
     "savedAfterMilder": 131,
     "changes": {
      "values": 305,
@@ -58,9 +58,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 41,
-    "pctAlone": 3.2984714400643607,
-    "savedAfterMilder": 39,
+    "savedAlone": 39,
+    "pctAlone": 3.1300160513643664,
+    "savedAfterMilder": 40,
     "changes": {
      "values": 324,
      "changed": 173,
@@ -75,9 +75,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 77,
-    "pctAlone": 6.1946902654867255,
-    "savedAfterMilder": 75,
+    "savedAlone": 75,
+    "pctAlone": 6.019261637239166,
+    "savedAfterMilder": 76,
     "changes": {
      "values": 324,
      "changed": 260,
@@ -92,9 +92,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 4,
-    "savedAlone": 23,
-    "pctAlone": 1.850362027353178,
-    "savedAfterMilder": 21,
+    "savedAlone": 22,
+    "pctAlone": 1.7656500802568218,
+    "savedAfterMilder": 22,
     "changes": {
      "values": 276,
      "changed": 134,
@@ -123,9 +123,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 4,
-    "savedAlone": 27,
-    "pctAlone": 2.1721641190667738,
-    "savedAfterMilder": 26,
+    "savedAlone": 26,
+    "pctAlone": 2.086677367576244,
+    "savedAfterMilder": 27,
     "changes": {
      "values": 276,
      "changed": 139,
@@ -152,9 +152,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 4,
-    "savedAlone": 23,
-    "pctAlone": 1.850362027353178,
-    "savedAfterMilder": 21,
+    "savedAlone": 21,
+    "pctAlone": 1.6853932584269662,
+    "savedAfterMilder": 22,
     "changes": {
      "values": 266,
      "changed": 38,
@@ -177,8 +177,8 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 4,
-    "savedAlone": 1,
-    "pctAlone": 0.08045052292839903,
+    "savedAlone": -1,
+    "pctAlone": -0.08025682182985554,
     "savedAfterMilder": 0,
     "changes": {
      "values": 328,
@@ -242,8 +242,8 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 4,
-    "savedAlone": 8,
-    "pctAlone": 0.6436041834271923,
+    "savedAlone": 7,
+    "pctAlone": 0.5617977528089888,
     "savedAfterMilder": 7,
     "changes": {
      "values": 72,
@@ -267,8 +267,8 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 4,
-    "savedAlone": 11,
-    "pctAlone": 0.8849557522123894,
+    "savedAlone": 9,
+    "pctAlone": 0.7223113964686998,
     "savedAfterMilder": 10,
     "changes": {
      "values": 92,
@@ -297,9 +297,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 4,
-    "savedAlone": 12,
-    "pctAlone": 0.9654062751407884,
-    "savedAfterMilder": 10,
+    "savedAlone": 10,
+    "pctAlone": 0.8025682182985553,
+    "savedAfterMilder": 11,
     "changes": {
      "values": 351,
      "changed": 50,
@@ -326,9 +326,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 35,
-    "pctAlone": 2.815768302493966,
-    "savedAfterMilder": 11,
+    "savedAlone": 34,
+    "pctAlone": 2.7287319422150884,
+    "savedAfterMilder": 12,
     "changes": {
      "factsLeftOut": 561
     },
@@ -340,8 +340,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 25,
-    "pctAlone": 2.011263073209976,
+    "savedAlone": 23,
+    "pctAlone": 1.8459069020866776,
     "savedAfterMilder": 23,
     "changes": {
      "factsLeftOut": 46
@@ -354,9 +354,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 7,
-    "pctAlone": 0.5631536604987932,
-    "savedAfterMilder": 5,
+    "savedAlone": 6,
+    "pctAlone": 0.4815409309791332,
+    "savedAfterMilder": 6,
     "changes": {
      "factsLeftOut": 7
     },
@@ -368,9 +368,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 25,
-    "pctAlone": 2.011263073209976,
-    "savedAfterMilder": 23,
+    "savedAlone": 24,
+    "pctAlone": 1.9261637239165328,
+    "savedAfterMilder": 25,
     "changes": {
      "factsLeftOut": 0
     },
@@ -382,8 +382,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 95,
-    "pctAlone": 7.642799678197908,
+    "savedAlone": 94,
+    "pctAlone": 7.54414125200642,
     "savedAfterMilder": 94,
     "changes": {
      "factsLeftOut": 266
@@ -396,8 +396,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 112,
-    "pctAlone": 9.010458567980692,
+    "savedAlone": 110,
+    "pctAlone": 8.828250401284109,
     "savedAfterMilder": 110,
     "changes": {
      "factsLeftOut": 276
@@ -410,9 +410,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 182,
-    "pctAlone": 14.641995172968624,
-    "savedAfterMilder": 181,
+    "savedAlone": 181,
+    "pctAlone": 14.526484751203853,
+    "savedAfterMilder": 182,
     "changes": {
      "factsLeftOut": 324
     },
@@ -424,8 +424,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 48,
-    "pctAlone": 3.8616251005631534,
+    "savedAlone": 46,
+    "pctAlone": 3.6918138041733553,
     "savedAfterMilder": 46,
     "changes": {
      "factsLeftOut": 72
@@ -438,9 +438,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 78,
-    "pctAlone": 6.275140788415125,
-    "savedAfterMilder": 76,
+    "savedAlone": 77,
+    "pctAlone": 6.179775280898876,
+    "savedAfterMilder": 77,
     "changes": {
      "factsLeftOut": 218
     },
@@ -452,9 +452,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 211,
-    "pctAlone": 16.975060337892195,
-    "savedAfterMilder": 209,
+    "savedAlone": 209,
+    "pctAlone": 16.773675762439808,
+    "savedAfterMilder": 210,
     "changes": {
      "factsLeftOut": 328
     },
@@ -466,8 +466,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 40,
-    "pctAlone": 3.2180209171359615,
+    "savedAlone": 39,
+    "pctAlone": 3.1300160513643664,
     "savedAfterMilder": 39,
     "changes": {
      "factsLeftOut": 86
@@ -480,9 +480,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 13,
-    "pctAlone": 1.0458567980691875,
-    "savedAfterMilder": 12,
+    "savedAlone": 12,
+    "pctAlone": 0.9630818619582664,
+    "savedAfterMilder": 13,
     "changes": {
      "factsLeftOut": 20
     },
@@ -494,8 +494,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 32,
-    "pctAlone": 2.574416733708769,
+    "savedAlone": 31,
+    "pctAlone": 2.4879614767255216,
     "savedAfterMilder": 31,
     "changes": {
      "factsLeftOut": 181
@@ -508,9 +508,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 62,
-    "pctAlone": 4.98793242156074,
-    "savedAfterMilder": 61,
+    "savedAlone": 61,
+    "pctAlone": 4.895666131621187,
+    "savedAfterMilder": 62,
     "changes": {
      "factsLeftOut": 92
     },
@@ -522,9 +522,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 9,
-    "pctAlone": 0.7240547063555913,
-    "savedAfterMilder": 7,
+    "savedAlone": 7,
+    "pctAlone": 0.5617977528089888,
+    "savedAfterMilder": 8,
     "changes": {
      "factsLeftOut": 6
     },
@@ -536,8 +536,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 56,
-    "pctAlone": 4.505229283990346,
+    "savedAlone": 54,
+    "pctAlone": 4.333868378812198,
     "savedAfterMilder": 32,
     "changes": {
      "factsLeftOut": 661
@@ -550,9 +550,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 269,
-    "pctAlone": 21.64119066773934,
-    "savedAfterMilder": 267,
+    "savedAlone": 268,
+    "pctAlone": 21.508828250401287,
+    "savedAfterMilder": 268,
     "changes": {
      "factsLeftOut": 305
     },
@@ -564,9 +564,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 9,
-    "pctAlone": 0.7240547063555913,
-    "savedAfterMilder": 8,
+    "savedAlone": 8,
+    "pctAlone": 0.6420545746388443,
+    "savedAfterMilder": 9,
     "changes": {
      "factsLeftOut": 3
     },
@@ -578,20 +578,20 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 6,
-    "savedAlone": 63,
-    "pctAlone": 5.068382944489139,
-    "savedAfterMilder": 61,
+    "savedAlone": 62,
+    "pctAlone": 4.975922953451043,
+    "savedAfterMilder": 62,
     "changes": {
      "factsLeftOut": 140
     },
-    "lost": "the oldest 19 days (window starts 2025-12-20)"
+    "lost": "the oldest 19 days (timeline starts 2025-12-20)"
    }
   ]
  },
  {
   "persona": "copper-iud",
-  "cardBytes": 320,
-  "baselineBytes": 317,
+  "cardBytes": 321,
+  "baselineBytes": 318,
   "rows": [
    {
     "id": "times(bbt, 60)",
@@ -618,7 +618,7 @@
     "approval": "approved",
     "lossClass": 1,
     "savedAlone": 3,
-    "pctAlone": 0.9375,
+    "pctAlone": 0.9345794392523363,
     "savedAfterMilder": null,
     "changes": {
      "factsLeftOut": 0
@@ -631,8 +631,8 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 6,
-    "pctAlone": 1.875,
+    "savedAlone": 7,
+    "pctAlone": 2.1806853582554515,
     "savedAfterMilder": 6,
     "changes": {
      "values": 47,
@@ -649,13 +649,13 @@
     "approval": "rejected",
     "lossClass": 3,
     "savedAlone": 1,
-    "pctAlone": 0.3125,
+    "pctAlone": 0.3115264797507788,
     "savedAfterMilder": 1,
     "changes": {
-     "values": 1,
-     "changed": 1
+     "values": 2,
+     "changed": 2
     },
-    "lost": "day of month of procedures before the window, condition onsets and the birth date"
+    "lost": "day of month of procedure dates, condition onsets and the birth date"
    },
    {
     "id": "history(history, year)",
@@ -663,14 +663,14 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 1,
-    "pctAlone": 0.3125,
-    "savedAfterMilder": 1,
+    "savedAlone": 2,
+    "pctAlone": 0.6230529595015576,
+    "savedAfterMilder": 2,
     "changes": {
-     "values": 1,
-     "changed": 1
+     "values": 2,
+     "changed": 2
     },
-    "lost": "month and day of procedures before the window, condition onsets and the birth date"
+    "lost": "month and day of procedure dates, condition onsets and the birth date"
    },
    {
     "id": "bands(pain)",
@@ -679,7 +679,7 @@
     "approval": "rejected",
     "lossClass": 4,
     "savedAlone": 7,
-    "pctAlone": 2.1875,
+    "pctAlone": 2.1806853582554515,
     "savedAfterMilder": 7,
     "changes": {
      "values": 47,
@@ -710,7 +710,7 @@
     "approval": "rejected",
     "lossClass": 4,
     "savedAlone": 20,
-    "pctAlone": 6.25,
+    "pctAlone": 6.230529595015576,
     "savedAfterMilder": 20,
     "changes": {
      "values": 256,
@@ -736,7 +736,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 39,
-    "pctAlone": 12.1875,
+    "pctAlone": 12.149532710280374,
     "savedAfterMilder": 39,
     "changes": {
      "factsLeftOut": 164
@@ -750,7 +750,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 9,
-    "pctAlone": 2.8125,
+    "pctAlone": 2.803738317757009,
     "savedAfterMilder": 10,
     "changes": {
      "factsLeftOut": 9
@@ -764,7 +764,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 4,
-    "pctAlone": 1.25,
+    "pctAlone": 1.2461059190031152,
     "savedAfterMilder": 5,
     "changes": {
      "factsLeftOut": 3
@@ -778,7 +778,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 97,
-    "pctAlone": 30.312499999999996,
+    "pctAlone": 30.218068535825545,
     "savedAfterMilder": 97,
     "changes": {
      "factsLeftOut": 226
@@ -792,7 +792,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 3,
-    "pctAlone": 0.9375,
+    "pctAlone": 0.9345794392523363,
     "savedAfterMilder": 3,
     "changes": {
      "factsLeftOut": 2
@@ -806,7 +806,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 7,
-    "pctAlone": 2.1875,
+    "pctAlone": 2.1806853582554515,
     "savedAfterMilder": 7,
     "changes": {
      "factsLeftOut": 8
@@ -820,7 +820,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 34,
-    "pctAlone": 10.625,
+    "pctAlone": 10.59190031152648,
     "savedAfterMilder": 34,
     "changes": {
      "factsLeftOut": 47
@@ -834,8 +834,8 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 83,
-    "pctAlone": 25.937500000000004,
-    "savedAfterMilder": 83,
+    "pctAlone": 25.85669781931464,
+    "savedAfterMilder": 84,
     "changes": {
      "factsLeftOut": 348
     },
@@ -848,7 +848,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 50,
-    "pctAlone": 15.625,
+    "pctAlone": 15.57632398753894,
     "savedAfterMilder": 47,
     "changes": {
      "factsLeftOut": 47
@@ -862,8 +862,8 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 2,
-    "pctAlone": 0.625,
-    "savedAfterMilder": 2,
+    "pctAlone": 0.6230529595015576,
+    "savedAfterMilder": 3,
     "changes": {
      "factsLeftOut": 1
     },
@@ -876,7 +876,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 5,
-    "pctAlone": 1.5625,
+    "pctAlone": 1.557632398753894,
     "savedAfterMilder": 5,
     "changes": {
      "factsLeftOut": 2
@@ -890,19 +890,19 @@
     "approval": "approved",
     "lossClass": 6,
     "savedAlone": 29,
-    "pctAlone": 9.0625,
-    "savedAfterMilder": 29,
+    "pctAlone": 9.034267912772584,
+    "savedAfterMilder": 30,
     "changes": {
      "factsLeftOut": 59
     },
-    "lost": "the oldest 28 days (window starts 2026-01-05)"
+    "lost": "the oldest 28 days (timeline starts 2026-01-05)"
    }
   ]
  },
  {
   "persona": "pcos",
   "cardBytes": 284,
-  "baselineBytes": 284,
+  "baselineBytes": 285,
   "rows": [
    {
     "id": "grid(bbt, 5)",
@@ -910,8 +910,8 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 14,
-    "pctAlone": 4.929577464788732,
+    "savedAlone": 13,
+    "pctAlone": 4.577464788732395,
     "savedAfterMilder": 14,
     "changes": {
      "values": 46,
@@ -929,7 +929,7 @@
     "lossClass": 3,
     "savedAlone": 20,
     "pctAlone": 7.042253521126761,
-    "savedAfterMilder": 20,
+    "savedAfterMilder": 21,
     "changes": {
      "values": 46,
      "changed": 41,
@@ -939,6 +939,36 @@
     "lost": "BBT to 0.1 °F (was 0.01)"
    },
    {
+    "id": "history(history, month)",
+    "option": "history:history:month",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 0,
+    "pctAlone": 0,
+    "savedAfterMilder": 1,
+    "changes": {
+     "values": 2,
+     "changed": 1
+    },
+    "lost": "day of month of procedure dates, condition onsets and the birth date"
+   },
+   {
+    "id": "history(history, year)",
+    "option": "history:history:year",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 0,
+    "pctAlone": 0,
+    "savedAfterMilder": 1,
+    "changes": {
+     "values": 2,
+     "changed": 1
+    },
+    "lost": "month and day of procedure dates, condition onsets and the birth date"
+   },
+   {
     "id": "parent(sex, unspecified)",
     "option": "parent:sex:unspecified",
     "effect": "alters",
@@ -946,7 +976,7 @@
     "lossClass": 4,
     "savedAlone": 3,
     "pctAlone": 1.056338028169014,
-    "savedAfterMilder": 3,
+    "savedAfterMilder": 4,
     "changes": {
      "values": 28,
      "changed": 28,
@@ -967,7 +997,7 @@
     "lossClass": 4,
     "savedAlone": 3,
     "pctAlone": 1.056338028169014,
-    "savedAfterMilder": 3,
+    "savedAfterMilder": 4,
     "changes": {
      "values": 26,
      "changed": 10,
@@ -995,9 +1025,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 4,
-    "savedAlone": 9,
-    "pctAlone": 3.169014084507042,
-    "savedAfterMilder": 9,
+    "savedAlone": 7,
+    "pctAlone": 2.464788732394366,
+    "savedAfterMilder": 8,
     "changes": {
      "values": 84,
      "changed": 37,
@@ -1023,7 +1053,7 @@
     "lossClass": 5,
     "savedAlone": 34,
     "pctAlone": 11.971830985915492,
-    "savedAfterMilder": 34,
+    "savedAfterMilder": 35,
     "changes": {
      "factsLeftOut": 47
     },
@@ -1035,8 +1065,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 5,
-    "pctAlone": 1.7605633802816902,
+    "savedAlone": 4,
+    "pctAlone": 1.4084507042253522,
     "savedAfterMilder": 5,
     "changes": {
      "factsLeftOut": 10
@@ -1049,8 +1079,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 25,
-    "pctAlone": 8.80281690140845,
+    "savedAlone": 24,
+    "pctAlone": 8.450704225352112,
     "savedAfterMilder": 25,
     "changes": {
      "factsLeftOut": 28
@@ -1065,7 +1095,7 @@
     "lossClass": 5,
     "savedAlone": 38,
     "pctAlone": 13.380281690140844,
-    "savedAfterMilder": 38,
+    "savedAfterMilder": 39,
     "changes": {
      "factsLeftOut": 32
     },
@@ -1077,8 +1107,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 31,
-    "pctAlone": 10.915492957746478,
+    "savedAlone": 30,
+    "pctAlone": 10.56338028169014,
     "savedAfterMilder": 31,
     "changes": {
      "factsLeftOut": 41
@@ -1093,7 +1123,7 @@
     "lossClass": 5,
     "savedAlone": 33,
     "pctAlone": 11.619718309859154,
-    "savedAfterMilder": 33,
+    "savedAfterMilder": 34,
     "changes": {
      "factsLeftOut": 186
     },
@@ -1107,7 +1137,7 @@
     "lossClass": 5,
     "savedAlone": 21,
     "pctAlone": 7.394366197183098,
-    "savedAfterMilder": 21,
+    "savedAfterMilder": 22,
     "changes": {
      "factsLeftOut": 26
     },
@@ -1121,7 +1151,7 @@
     "lossClass": 5,
     "savedAlone": 9,
     "pctAlone": 3.169014084507042,
-    "savedAfterMilder": 9,
+    "savedAfterMilder": 10,
     "changes": {
      "factsLeftOut": 9
     },
@@ -1133,8 +1163,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 49,
-    "pctAlone": 17.253521126760564,
+    "savedAlone": 48,
+    "pctAlone": 16.901408450704224,
     "savedAfterMilder": 49,
     "changes": {
      "factsLeftOut": 121
@@ -1147,8 +1177,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 61,
-    "pctAlone": 21.47887323943662,
+    "savedAlone": 60,
+    "pctAlone": 21.12676056338028,
     "savedAfterMilder": 61,
     "changes": {
      "factsLeftOut": 46
@@ -1163,7 +1193,7 @@
     "lossClass": 5,
     "savedAlone": 3,
     "pctAlone": 1.056338028169014,
-    "savedAfterMilder": 3,
+    "savedAfterMilder": 4,
     "changes": {
      "factsLeftOut": 2
     },
@@ -1177,7 +1207,7 @@
     "lossClass": 5,
     "savedAlone": 2,
     "pctAlone": 0.7042253521126761,
-    "savedAfterMilder": 2,
+    "savedAfterMilder": 3,
     "changes": {
      "factsLeftOut": 1
     },
@@ -1191,32 +1221,32 @@
     "lossClass": 5,
     "savedAlone": 1,
     "pctAlone": 0.35211267605633806,
-    "savedAfterMilder": 1,
+    "savedAfterMilder": 2,
     "changes": {
      "factsLeftOut": 1
     },
     "lost": "the whole procedures series"
    },
    {
-    "id": "window(window, 54)",
-    "option": "window:window:54",
+    "id": "window(window, 53)",
+    "option": "window:window:53",
     "effect": "omits",
     "approval": "approved",
     "lossClass": 6,
-    "savedAlone": 30,
-    "pctAlone": 10.56338028169014,
+    "savedAlone": 29,
+    "pctAlone": 10.211267605633804,
     "savedAfterMilder": 30,
     "changes": {
      "factsLeftOut": 28
     },
-    "lost": "the oldest 54 days (window starts 2025-12-08)"
+    "lost": "the oldest 53 days (timeline starts 2025-12-08)"
    }
   ]
  },
  {
   "persona": "minimal",
-  "cardBytes": 35,
-  "baselineBytes": 35,
+  "cardBytes": 34,
+  "baselineBytes": 34,
   "rows": [
    {
     "id": "negatives(bleeding)",
@@ -1224,9 +1254,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 9,
-    "pctAlone": 25.71428571428571,
-    "savedAfterMilder": 9,
+    "savedAlone": 8,
+    "pctAlone": 23.52941176470588,
+    "savedAfterMilder": 8,
     "changes": {
      "factsLeftOut": 10
     },
@@ -1238,27 +1268,27 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 27,
-    "pctAlone": 77.14285714285715,
-    "savedAfterMilder": 27,
+    "savedAlone": 30,
+    "pctAlone": 88.23529411764706,
+    "savedAfterMilder": 30,
     "changes": {
      "factsLeftOut": 60
     },
     "lost": "the whole bleeding series"
    },
    {
-    "id": "window(window, 15)",
-    "option": "window:window:15",
+    "id": "window(window, 30)",
+    "option": "window:window:30",
     "effect": "omits",
     "approval": "approved",
     "lossClass": 6,
-    "savedAlone": 0,
-    "pctAlone": 0,
-    "savedAfterMilder": 0,
+    "savedAlone": 2,
+    "pctAlone": 5.88235294117647,
+    "savedAfterMilder": 2,
     "changes": {
-     "factsLeftOut": 0
+     "factsLeftOut": 6
     },
-    "lost": "the oldest 15 days (window starts 2026-01-16)"
+    "lost": "the oldest 30 days (timeline starts 2026-02-15)"
    }
   ]
  },
@@ -1290,9 +1320,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 80,
-    "pctAlone": 11.477761836441895,
-    "savedAfterMilder": 80,
+    "savedAlone": 81,
+    "pctAlone": 11.621233859397417,
+    "savedAfterMilder": 81,
     "changes": {
      "values": 333,
      "changed": 247,
@@ -1447,9 +1477,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 92,
-    "pctAlone": 13.199426111908178,
-    "savedAfterMilder": 92,
+    "savedAlone": 91,
+    "pctAlone": 13.055954088952653,
+    "savedAfterMilder": 91,
     "changes": {
      "factsLeftOut": 169
     },
@@ -1517,9 +1547,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 64,
-    "pctAlone": 9.182209469153516,
-    "savedAfterMilder": 64,
+    "savedAlone": 63,
+    "pctAlone": 9.038737446197992,
+    "savedAfterMilder": 63,
     "changes": {
      "factsLeftOut": 204
     },
@@ -1531,9 +1561,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 2,
-    "pctAlone": 0.2869440459110474,
-    "savedAfterMilder": 2,
+    "savedAlone": 1,
+    "pctAlone": 0.1434720229555237,
+    "savedAfterMilder": 1,
     "changes": {
      "factsLeftOut": 1
     },
@@ -1551,7 +1581,7 @@
     "changes": {
      "factsLeftOut": 46
     },
-    "lost": "the oldest 20 days (window starts 2025-12-10)"
+    "lost": "the oldest 20 days (timeline starts 2025-12-10)"
    }
   ]
  },
@@ -1645,9 +1675,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 4,
-    "savedAlone": 2,
-    "pctAlone": 0.8064516129032258,
-    "savedAfterMilder": 2,
+    "savedAlone": 1,
+    "pctAlone": 0.4032258064516129,
+    "savedAfterMilder": 1,
     "changes": {
      "values": 7,
      "changed": 6,
@@ -1707,9 +1737,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 80,
-    "pctAlone": 32.25806451612903,
-    "savedAfterMilder": 80,
+    "savedAlone": 79,
+    "pctAlone": 31.85483870967742,
+    "savedAfterMilder": 79,
     "changes": {
      "factsLeftOut": 137
     },
@@ -1811,14 +1841,14 @@
     "changes": {
      "factsLeftOut": 22
     },
-    "lost": "the oldest 18 days (window starts 2026-01-23)"
+    "lost": "the oldest 18 days (timeline starts 2026-01-23)"
    }
   ]
  },
  {
   "persona": "near-empty",
-  "cardBytes": 19,
-  "baselineBytes": 19,
+  "cardBytes": 17,
+  "baselineBytes": 17,
   "rows": [
    {
     "id": "flow(bleeding)",
@@ -1826,9 +1856,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 4,
-    "savedAlone": 1,
-    "pctAlone": 5.263157894736842,
-    "savedAfterMilder": 1,
+    "savedAlone": 0,
+    "pctAlone": 0,
+    "savedAfterMilder": 0,
     "changes": {
      "values": 3,
      "changed": 3,
@@ -1848,7 +1878,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 5,
-    "pctAlone": 26.31578947368421,
+    "pctAlone": 29.411764705882355,
     "savedAfterMilder": 5,
     "changes": {
      "factsLeftOut": 6
@@ -1861,9 +1891,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 6,
-    "pctAlone": 31.57894736842105,
-    "savedAfterMilder": 6,
+    "savedAlone": 8,
+    "pctAlone": 47.05882352941176,
+    "savedAfterMilder": 8,
     "changes": {
      "factsLeftOut": 2
     },
@@ -1875,13 +1905,13 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 6,
-    "savedAlone": 6,
-    "pctAlone": 31.57894736842105,
-    "savedAfterMilder": 6,
+    "savedAlone": 5,
+    "pctAlone": 29.411764705882355,
+    "savedAfterMilder": 5,
     "changes": {
      "factsLeftOut": 1
     },
-    "lost": "the oldest 258 days (window starts 2026-09-16)"
+    "lost": "the oldest 258 days (timeline starts 2026-09-16)"
    }
   ]
  },
@@ -1896,8 +1926,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 0,
-    "savedAlone": 11,
-    "pctAlone": 0.6790123456790124,
+    "savedAlone": 10,
+    "pctAlone": 0.6172839506172839,
     "savedAfterMilder": null,
     "changes": {
      "factsLeftOut": 0
@@ -1954,7 +1984,7 @@
     "lossClass": 5,
     "savedAlone": 17,
     "pctAlone": 1.0493827160493827,
-    "savedAfterMilder": 15,
+    "savedAfterMilder": 14,
     "changes": {
      "factsLeftOut": 0
     },
@@ -1966,8 +1996,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 2,
-    "savedAlone": 1,
-    "pctAlone": 0.06172839506172839,
+    "savedAlone": 0,
+    "pctAlone": 0,
     "savedAfterMilder": null,
     "changes": {
      "factsLeftOut": 152
@@ -1980,9 +2010,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 99,
-    "pctAlone": 6.111111111111111,
-    "savedAfterMilder": 99,
+    "savedAlone": 98,
+    "pctAlone": 6.049382716049383,
+    "savedAfterMilder": 98,
     "changes": {
      "values": 326,
      "changed": 252,
@@ -1997,9 +2027,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 140,
-    "pctAlone": 8.641975308641975,
-    "savedAfterMilder": 140,
+    "savedAlone": 139,
+    "pctAlone": 8.580246913580247,
+    "savedAfterMilder": 139,
     "changes": {
      "values": 326,
      "changed": 293,
@@ -2016,7 +2046,7 @@
     "lossClass": 3,
     "savedAlone": 101,
     "pctAlone": 6.234567901234568,
-    "savedAfterMilder": 102,
+    "savedAfterMilder": 101,
     "changes": {
      "values": 345,
      "changed": 272,
@@ -2050,7 +2080,7 @@
     "lossClass": 3,
     "savedAlone": 212,
     "pctAlone": 13.086419753086421,
-    "savedAfterMilder": 213,
+    "savedAfterMilder": 212,
     "changes": {
      "values": 345,
      "changed": 333,
@@ -2065,9 +2095,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 251,
-    "pctAlone": 15.493827160493828,
-    "savedAfterMilder": 251,
+    "savedAlone": 250,
+    "pctAlone": 15.432098765432098,
+    "savedAfterMilder": 250,
     "changes": {
      "values": 345,
      "changed": 342,
@@ -2089,7 +2119,7 @@
      "values": 1,
      "changed": 1
     },
-    "lost": "month and day of procedures before the window, condition onsets and the birth date"
+    "lost": "month and day of procedure dates, condition onsets and the birth date"
    },
    {
     "id": "parent(sex, unspecified)",
@@ -2099,7 +2129,7 @@
     "lossClass": 4,
     "savedAlone": 0,
     "pctAlone": 0,
-    "savedAfterMilder": 1,
+    "savedAfterMilder": 0,
     "changes": {
      "values": 35,
      "changed": 29,
@@ -2120,9 +2150,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 4,
-    "savedAlone": 12,
-    "pctAlone": 0.7407407407407408,
-    "savedAfterMilder": 12,
+    "savedAlone": 11,
+    "pctAlone": 0.6790123456790124,
+    "savedAfterMilder": 11,
     "changes": {
      "values": 209,
      "changed": 57,
@@ -2146,8 +2176,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 43,
-    "pctAlone": 2.6543209876543212,
+    "savedAlone": 42,
+    "pctAlone": 2.5925925925925926,
     "savedAfterMilder": 43,
     "changes": {
      "factsLeftOut": 304
@@ -2162,7 +2192,7 @@
     "lossClass": 5,
     "savedAlone": 349,
     "pctAlone": 21.54320987654321,
-    "savedAfterMilder": 350,
+    "savedAfterMilder": 349,
     "changes": {
      "factsLeftOut": 345
     },
@@ -2176,7 +2206,7 @@
     "lossClass": 5,
     "savedAlone": 46,
     "pctAlone": 2.8395061728395063,
-    "savedAfterMilder": 48,
+    "savedAfterMilder": 47,
     "changes": {
      "factsLeftOut": 35
     },
@@ -2202,9 +2232,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 33,
-    "pctAlone": 2.037037037037037,
-    "savedAfterMilder": 33,
+    "savedAlone": 32,
+    "pctAlone": 1.9753086419753085,
+    "savedAfterMilder": 32,
     "changes": {
      "factsLeftOut": 28
     },
@@ -2216,8 +2246,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 74,
-    "pctAlone": 4.567901234567901,
+    "savedAlone": 73,
+    "pctAlone": 4.506172839506172,
     "savedAfterMilder": 73,
     "changes": {
      "factsLeftOut": 418
@@ -2232,7 +2262,7 @@
     "lossClass": 5,
     "savedAlone": 299,
     "pctAlone": 18.45679012345679,
-    "savedAfterMilder": 300,
+    "savedAfterMilder": 299,
     "changes": {
      "factsLeftOut": 326
     },
@@ -2244,8 +2274,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 20,
-    "pctAlone": 1.2345679012345678,
+    "savedAlone": 19,
+    "pctAlone": 1.1728395061728396,
     "savedAfterMilder": 20,
     "changes": {
      "factsLeftOut": 18
@@ -2260,7 +2290,7 @@
     "lossClass": 5,
     "savedAlone": 28,
     "pctAlone": 1.728395061728395,
-    "savedAfterMilder": 29,
+    "savedAfterMilder": 28,
     "changes": {
      "factsLeftOut": 30
     },
@@ -2272,8 +2302,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 101,
-    "pctAlone": 6.234567901234568,
+    "savedAlone": 100,
+    "pctAlone": 6.172839506172839,
     "savedAfterMilder": 89,
     "changes": {
      "factsLeftOut": 102
@@ -2286,9 +2316,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 313,
-    "pctAlone": 19.320987654320987,
-    "savedAfterMilder": 289,
+    "savedAlone": 312,
+    "pctAlone": 19.25925925925926,
+    "savedAfterMilder": 288,
     "changes": {
      "factsLeftOut": 509
     },
@@ -2314,9 +2344,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 13,
-    "pctAlone": 0.8024691358024691,
-    "savedAfterMilder": 13,
+    "savedAlone": 12,
+    "pctAlone": 0.7407407407407408,
+    "savedAfterMilder": 12,
     "changes": {
      "factsLeftOut": 1
     },
@@ -2328,13 +2358,13 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 6,
-    "savedAlone": 83,
-    "pctAlone": 5.1234567901234565,
+    "savedAlone": 82,
+    "pctAlone": 5.061728395061729,
     "savedAfterMilder": 83,
     "changes": {
      "factsLeftOut": 142
     },
-    "lost": "the oldest 23 days (window starts 2026-02-24)"
+    "lost": "the oldest 23 days (timeline starts 2026-02-24)"
    }
   ]
  },
@@ -2405,8 +2435,8 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 105,
-    "pctAlone": 5.64516129032258,
+    "savedAlone": 104,
+    "pctAlone": 5.591397849462366,
     "savedAfterMilder": 105,
     "changes": {
      "values": 355,
@@ -2456,8 +2486,8 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 266,
-    "pctAlone": 14.301075268817204,
+    "savedAlone": 265,
+    "pctAlone": 14.24731182795699,
     "savedAfterMilder": 266,
     "changes": {
      "values": 355,
@@ -2475,7 +2505,7 @@
     "lossClass": 3,
     "savedAlone": 42,
     "pctAlone": 2.258064516129032,
-    "savedAfterMilder": 43,
+    "savedAfterMilder": 42,
     "changes": {
      "values": 341,
      "changed": 167,
@@ -2526,7 +2556,7 @@
     "lossClass": 3,
     "savedAlone": 141,
     "pctAlone": 7.580645161290322,
-    "savedAfterMilder": 142,
+    "savedAfterMilder": 141,
     "changes": {
      "values": 341,
      "changed": 329,
@@ -2543,7 +2573,7 @@
     "lossClass": 3,
     "savedAlone": 241,
     "pctAlone": 12.956989247311828,
-    "savedAfterMilder": 241,
+    "savedAfterMilder": 240,
     "changes": {
      "values": 341,
      "changed": 334,
@@ -2643,8 +2673,8 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 43,
-    "pctAlone": 2.311827956989247,
+    "savedAlone": 44,
+    "pctAlone": 2.3655913978494625,
     "savedAfterMilder": 43,
     "changes": {
      "values": 347,
@@ -2679,7 +2709,7 @@
     "lossClass": 4,
     "savedAlone": 13,
     "pctAlone": 0.6989247311827957,
-    "savedAfterMilder": 14,
+    "savedAfterMilder": 13,
     "changes": {
      "values": 54,
      "changed": 37,
@@ -2720,7 +2750,7 @@
     "lossClass": 5,
     "savedAlone": 359,
     "pctAlone": 19.301075268817204,
-    "savedAfterMilder": 360,
+    "savedAfterMilder": 359,
     "changes": {
      "factsLeftOut": 355
     },
@@ -2734,7 +2764,7 @@
     "lossClass": 5,
     "savedAlone": 109,
     "pctAlone": 5.860215053763441,
-    "savedAfterMilder": 110,
+    "savedAfterMilder": 109,
     "changes": {
      "factsLeftOut": 602
     },
@@ -2790,7 +2820,7 @@
     "lossClass": 5,
     "savedAlone": 617,
     "pctAlone": 33.17204301075269,
-    "savedAfterMilder": 617,
+    "savedAfterMilder": 616,
     "changes": {
      "factsLeftOut": 341
     },
@@ -2804,7 +2834,7 @@
     "lossClass": 5,
     "savedAlone": 275,
     "pctAlone": 14.78494623655914,
-    "savedAfterMilder": 268,
+    "savedAfterMilder": 267,
     "changes": {
      "factsLeftOut": 285
     },
@@ -2818,7 +2848,7 @@
     "lossClass": 5,
     "savedAlone": 153,
     "pctAlone": 8.225806451612904,
-    "savedAfterMilder": 157,
+    "savedAfterMilder": 158,
     "changes": {
      "factsLeftOut": 68
     },
@@ -2850,14 +2880,14 @@
     "changes": {
      "factsLeftOut": 221
     },
-    "lost": "the oldest 37 days (window starts 2026-02-16)"
+    "lost": "the oldest 37 days (timeline starts 2026-02-16)"
    }
   ]
  },
  {
   "persona": "calendar-only",
-  "cardBytes": 51,
-  "baselineBytes": 51,
+  "cardBytes": 55,
+  "baselineBytes": 55,
   "rows": [
    {
     "id": "flow(bleeding)",
@@ -2866,7 +2896,7 @@
     "approval": "rejected",
     "lossClass": 4,
     "savedAlone": 5,
-    "pctAlone": 9.803921568627452,
+    "pctAlone": 9.090909090909092,
     "savedAfterMilder": 5,
     "changes": {
      "values": 58,
@@ -2887,9 +2917,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 14,
-    "pctAlone": 27.450980392156865,
-    "savedAfterMilder": 14,
+    "savedAlone": 13,
+    "pctAlone": 23.636363636363637,
+    "savedAfterMilder": 13,
     "changes": {
      "factsLeftOut": 0
     },
@@ -2901,9 +2931,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 23,
-    "pctAlone": 45.09803921568628,
-    "savedAfterMilder": 23,
+    "savedAlone": 24,
+    "pctAlone": 43.63636363636363,
+    "savedAfterMilder": 24,
     "changes": {
      "factsLeftOut": 65
     },
@@ -2916,7 +2946,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 4,
-    "pctAlone": 7.8431372549019605,
+    "pctAlone": 7.2727272727272725,
     "savedAfterMilder": 4,
     "changes": {
      "factsLeftOut": 2
@@ -2930,19 +2960,19 @@
     "approval": "approved",
     "lossClass": 6,
     "savedAlone": 5,
-    "pctAlone": 9.803921568627452,
+    "pctAlone": 9.090909090909092,
     "savedAfterMilder": 5,
     "changes": {
      "factsLeftOut": 7
     },
-    "lost": "the oldest 30 days (window starts 2026-01-31)"
+    "lost": "the oldest 30 days (timeline starts 2026-01-31)"
    }
   ]
  },
  {
   "persona": "smart-cup-hmb",
-  "cardBytes": 332,
-  "baselineBytes": 332,
+  "cardBytes": 333,
+  "baselineBytes": 333,
   "rows": [
    {
     "id": "grid(volume, 5)",
@@ -2950,9 +2980,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 24,
-    "pctAlone": 7.228915662650602,
-    "savedAfterMilder": 24,
+    "savedAlone": 25,
+    "pctAlone": 7.5075075075075075,
+    "savedAfterMilder": 25,
     "changes": {
      "values": 78,
      "changed": 54,
@@ -2968,7 +2998,7 @@
     "approval": "rejected",
     "lossClass": 3,
     "savedAlone": 35,
-    "pctAlone": 10.542168674698797,
+    "pctAlone": 10.51051051051051,
     "savedAfterMilder": 35,
     "changes": {
      "values": 78,
@@ -2979,19 +3009,34 @@
     "lost": "measured volume to 10 mL (was 1)"
    },
    {
+    "id": "history(history, month)",
+    "option": "history:history:month",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 1,
+    "pctAlone": 0.3003003003003003,
+    "savedAfterMilder": 1,
+    "changes": {
+     "values": 3,
+     "changed": 1
+    },
+    "lost": "day of month of procedure dates, condition onsets and the birth date"
+   },
+   {
     "id": "history(history, year)",
     "option": "history:history:year",
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 1,
-    "pctAlone": 0.30120481927710846,
-    "savedAfterMilder": 1,
+    "savedAlone": 2,
+    "pctAlone": 0.6006006006006006,
+    "savedAfterMilder": 2,
     "changes": {
-     "values": 2,
-     "changed": 1
+     "values": 3,
+     "changed": 2
     },
-    "lost": "month and day of procedures before the window, condition onsets and the birth date"
+    "lost": "month and day of procedure dates, condition onsets and the birth date"
    },
    {
     "id": "bands(pain)",
@@ -2999,9 +3044,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 4,
-    "savedAlone": 7,
-    "pctAlone": 2.108433734939759,
-    "savedAfterMilder": 7,
+    "savedAlone": 8,
+    "pctAlone": 2.4024024024024024,
+    "savedAfterMilder": 8,
     "changes": {
      "values": 39,
      "changed": 22,
@@ -3035,7 +3080,7 @@
     "approval": "rejected",
     "lossClass": 4,
     "savedAlone": 15,
-    "pctAlone": 4.518072289156627,
+    "pctAlone": 4.504504504504505,
     "savedAfterMilder": 15,
     "changes": {
      "values": 200,
@@ -3061,7 +3106,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 38,
-    "pctAlone": 11.44578313253012,
+    "pctAlone": 11.411411411411411,
     "savedAfterMilder": 38,
     "changes": {
      "factsLeftOut": 109
@@ -3074,9 +3119,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 2,
-    "pctAlone": 0.6024096385542169,
-    "savedAfterMilder": 2,
+    "savedAlone": 3,
+    "pctAlone": 0.9009009009009009,
+    "savedAfterMilder": 3,
     "changes": {
      "factsLeftOut": 6
     },
@@ -3089,7 +3134,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 23,
-    "pctAlone": 6.927710843373494,
+    "pctAlone": 6.906906906906906,
     "savedAfterMilder": 23,
     "changes": {
      "factsLeftOut": 0
@@ -3103,7 +3148,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 46,
-    "pctAlone": 13.855421686746988,
+    "pctAlone": 13.813813813813812,
     "savedAfterMilder": 46,
     "changes": {
      "factsLeftOut": 87
@@ -3116,9 +3161,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 58,
-    "pctAlone": 17.46987951807229,
-    "savedAfterMilder": 58,
+    "savedAlone": 59,
+    "pctAlone": 17.71771771771772,
+    "savedAfterMilder": 59,
     "changes": {
      "factsLeftOut": 316
     },
@@ -3131,7 +3176,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 80,
-    "pctAlone": 24.096385542168676,
+    "pctAlone": 24.024024024024023,
     "savedAfterMilder": 80,
     "changes": {
      "factsLeftOut": 78
@@ -3145,7 +3190,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 29,
-    "pctAlone": 8.734939759036145,
+    "pctAlone": 8.708708708708707,
     "savedAfterMilder": 29,
     "changes": {
      "factsLeftOut": 39
@@ -3158,9 +3203,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 65,
-    "pctAlone": 19.57831325301205,
-    "savedAfterMilder": 65,
+    "savedAlone": 66,
+    "pctAlone": 19.81981981981982,
+    "savedAfterMilder": 66,
     "changes": {
      "factsLeftOut": 291
     },
@@ -3173,7 +3218,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 3,
-    "pctAlone": 0.9036144578313252,
+    "pctAlone": 0.9009009009009009,
     "savedAfterMilder": 3,
     "changes": {
      "factsLeftOut": 2
@@ -3186,9 +3231,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 4,
-    "pctAlone": 1.2048192771084338,
-    "savedAfterMilder": 4,
+    "savedAlone": 5,
+    "pctAlone": 1.5015015015015014,
+    "savedAfterMilder": 5,
     "changes": {
      "factsLeftOut": 2
     },
@@ -3200,9 +3245,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 2,
-    "pctAlone": 0.6024096385542169,
-    "savedAfterMilder": 2,
+    "savedAlone": 3,
+    "pctAlone": 0.9009009009009009,
+    "savedAfterMilder": 3,
     "changes": {
      "factsLeftOut": 1
     },
@@ -3215,12 +3260,12 @@
     "approval": "approved",
     "lossClass": 6,
     "savedAlone": 12,
-    "pctAlone": 3.614457831325301,
+    "pctAlone": 3.6036036036036037,
     "savedAfterMilder": 12,
     "changes": {
      "factsLeftOut": 25
     },
-    "lost": "the oldest 17 days (window starts 2026-02-01)"
+    "lost": "the oldest 17 days (timeline starts 2026-02-01)"
    }
   ]
  },
@@ -3303,9 +3348,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 212,
-    "pctAlone": 30.76923076923077,
-    "savedAfterMilder": 213,
+    "savedAlone": 211,
+    "pctAlone": 30.62409288824383,
+    "savedAfterMilder": 212,
     "changes": {
      "values": 340,
      "changed": 324,
@@ -3413,14 +3458,14 @@
     "changes": {
      "factsLeftOut": 30
     },
-    "lost": "the oldest 16 days (window starts 2026-03-17)"
+    "lost": "the oldest 16 days (timeline starts 2026-03-17)"
    }
   ]
  },
  {
   "persona": "post-ablation",
-  "cardBytes": 462,
-  "baselineBytes": 462,
+  "cardBytes": 463,
+  "baselineBytes": 463,
   "rows": [
    {
     "id": "grid(bbt, 5)",
@@ -3428,9 +3473,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 86,
-    "pctAlone": 18.614718614718615,
-    "savedAfterMilder": 86,
+    "savedAlone": 88,
+    "pctAlone": 19.00647948164147,
+    "savedAfterMilder": 88,
     "changes": {
      "values": 286,
      "changed": 237,
@@ -3445,9 +3490,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 124,
-    "pctAlone": 26.83982683982684,
-    "savedAfterMilder": 124,
+    "savedAlone": 125,
+    "pctAlone": 26.997840172786177,
+    "savedAfterMilder": 125,
     "changes": {
      "values": 286,
      "changed": 266,
@@ -3462,14 +3507,14 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 0,
-    "pctAlone": 0,
-    "savedAfterMilder": 0,
+    "savedAlone": 1,
+    "pctAlone": 0.21598272138228944,
+    "savedAfterMilder": 1,
     "changes": {
      "values": 3,
      "changed": 1
     },
-    "lost": "month and day of procedures before the window, condition onsets and the birth date"
+    "lost": "month and day of procedure dates, condition onsets and the birth date"
    },
    {
     "id": "points(mood, 5)",
@@ -3478,7 +3523,7 @@
     "approval": "rejected",
     "lossClass": 4,
     "savedAlone": 13,
-    "pctAlone": 2.813852813852814,
+    "pctAlone": 2.8077753779697625,
     "savedAfterMilder": 13,
     "changes": {
      "values": 142,
@@ -3508,9 +3553,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 4,
-    "savedAlone": 16,
-    "pctAlone": 3.463203463203463,
-    "savedAfterMilder": 16,
+    "savedAlone": 17,
+    "pctAlone": 3.6717062634989204,
+    "savedAfterMilder": 17,
     "changes": {
      "values": 142,
      "changed": 79,
@@ -3560,9 +3605,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 33,
-    "pctAlone": 7.142857142857142,
-    "savedAfterMilder": 33,
+    "savedAlone": 34,
+    "pctAlone": 7.343412526997841,
+    "savedAfterMilder": 34,
     "changes": {
      "factsLeftOut": 67
     },
@@ -3575,7 +3620,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 87,
-    "pctAlone": 18.83116883116883,
+    "pctAlone": 18.790496760259177,
     "savedAfterMilder": 87,
     "changes": {
      "factsLeftOut": 142
@@ -3589,7 +3634,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 57,
-    "pctAlone": 12.337662337662337,
+    "pctAlone": 12.311015118790497,
     "savedAfterMilder": 57,
     "changes": {
      "factsLeftOut": 107
@@ -3603,7 +3648,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 39,
-    "pctAlone": 8.441558441558442,
+    "pctAlone": 8.423326133909287,
     "savedAfterMilder": 39,
     "changes": {
      "factsLeftOut": 75
@@ -3616,9 +3661,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 261,
-    "pctAlone": 56.493506493506494,
-    "savedAfterMilder": 261,
+    "savedAlone": 262,
+    "pctAlone": 56.587473002159825,
+    "savedAfterMilder": 262,
     "changes": {
      "factsLeftOut": 286
     },
@@ -3631,7 +3676,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 4,
-    "pctAlone": 0.8658008658008658,
+    "pctAlone": 0.8639308855291578,
     "savedAfterMilder": 4,
     "changes": {
      "factsLeftOut": 2
@@ -3644,9 +3689,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 2,
-    "pctAlone": 0.4329004329004329,
-    "savedAfterMilder": 2,
+    "savedAlone": 3,
+    "pctAlone": 0.6479481641468683,
+    "savedAfterMilder": 3,
     "changes": {
      "factsLeftOut": 1
     },
@@ -3659,7 +3704,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 2,
-    "pctAlone": 0.4329004329004329,
+    "pctAlone": 0.4319654427645789,
     "savedAfterMilder": 2,
     "changes": {
      "factsLeftOut": 1
@@ -3672,13 +3717,13 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 6,
-    "savedAlone": 59,
-    "pctAlone": 12.770562770562771,
-    "savedAfterMilder": 59,
+    "savedAlone": 60,
+    "pctAlone": 12.958963282937367,
+    "savedAfterMilder": 60,
     "changes": {
      "factsLeftOut": 81
     },
-    "lost": "the oldest 46 days (window starts 2026-03-19)"
+    "lost": "the oldest 46 days (timeline starts 2026-03-19)"
    }
   ]
  },
@@ -3693,9 +3738,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 7,
-    "pctAlone": 0.9803921568627451,
-    "savedAfterMilder": 7,
+    "savedAlone": 6,
+    "pctAlone": 0.8403361344537815,
+    "savedAfterMilder": 6,
     "changes": {
      "values": 44,
      "changed": 19,
@@ -3710,9 +3755,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 14,
-    "pctAlone": 1.9607843137254901,
-    "savedAfterMilder": 14,
+    "savedAlone": 13,
+    "pctAlone": 1.8207282913165268,
+    "savedAfterMilder": 13,
     "changes": {
      "values": 44,
      "changed": 29,
@@ -3744,9 +3789,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 23,
-    "pctAlone": 3.221288515406162,
-    "savedAfterMilder": 23,
+    "savedAlone": 22,
+    "pctAlone": 3.081232492997199,
+    "savedAfterMilder": 22,
     "changes": {
      "values": 44,
      "changed": 40,
@@ -3795,9 +3840,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 59,
-    "pctAlone": 8.26330532212885,
-    "savedAfterMilder": 59,
+    "savedAlone": 58,
+    "pctAlone": 8.123249299719888,
+    "savedAfterMilder": 58,
     "changes": {
      "values": 198,
      "changed": 156,
@@ -3880,9 +3925,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 85,
-    "pctAlone": 11.904761904761903,
-    "savedAfterMilder": 85,
+    "savedAlone": 84,
+    "pctAlone": 11.76470588235294,
+    "savedAfterMilder": 84,
     "changes": {
      "values": 323,
      "changed": 273,
@@ -3904,7 +3949,7 @@
      "values": 1,
      "changed": 1
     },
-    "lost": "month and day of procedures before the window, condition onsets and the birth date"
+    "lost": "month and day of procedure dates, condition onsets and the birth date"
    },
    {
     "id": "bands(pain)",
@@ -4003,9 +4048,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 13,
-    "pctAlone": 1.8207282913165268,
-    "savedAfterMilder": 13,
+    "savedAlone": 14,
+    "pctAlone": 1.9607843137254901,
+    "savedAfterMilder": 14,
     "changes": {
      "factsLeftOut": 16
     },
@@ -4045,9 +4090,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 317,
-    "pctAlone": 44.397759103641455,
-    "savedAfterMilder": 317,
+    "savedAlone": 316,
+    "pctAlone": 44.25770308123249,
+    "savedAfterMilder": 316,
     "changes": {
      "factsLeftOut": 396
     },
@@ -4087,20 +4132,20 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 6,
-    "savedAlone": 31,
-    "pctAlone": 4.341736694677871,
-    "savedAfterMilder": 31,
+    "savedAlone": 30,
+    "pctAlone": 4.201680672268908,
+    "savedAfterMilder": 30,
     "changes": {
      "factsLeftOut": 53
     },
-    "lost": "the oldest 18 days (window starts 2026-02-07)"
+    "lost": "the oldest 18 days (timeline starts 2026-02-07)"
    }
   ]
  },
  {
   "persona": "timestamped",
-  "cardBytes": 1961,
-  "baselineBytes": 762,
+  "cardBytes": 1967,
+  "baselineBytes": 768,
   "rows": [
    {
     "id": "times(bleeding, 5)",
@@ -4109,7 +4154,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 17,
-    "pctAlone": 0.8669046404895462,
+    "pctAlone": 0.864260294865277,
     "savedAfterMilder": null,
     "changes": {
      "values": 72,
@@ -4127,7 +4172,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 28,
-    "pctAlone": 1.4278429372768995,
+    "pctAlone": 1.4234875444839856,
     "savedAfterMilder": null,
     "changes": {
      "values": 72,
@@ -4145,7 +4190,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 41,
-    "pctAlone": 2.0907700152983173,
+    "pctAlone": 2.084392475851551,
     "savedAfterMilder": null,
     "changes": {
      "values": 72,
@@ -4163,7 +4208,7 @@
     "approval": "approved",
     "lossClass": 1,
     "savedAlone": 96,
-    "pctAlone": 4.8954614992350844,
+    "pctAlone": 4.880528723945094,
     "savedAfterMilder": null,
     "changes": {
      "factsLeftOut": 0
@@ -4177,7 +4222,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": -3,
-    "pctAlone": -0.1529831718510964,
+    "pctAlone": -0.1525165226232842,
     "savedAfterMilder": null,
     "changes": {
      "values": 62,
@@ -4195,7 +4240,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 1,
-    "pctAlone": 0.05099439061703213,
+    "pctAlone": 0.05083884087442806,
     "savedAfterMilder": null,
     "changes": {
      "values": 62,
@@ -4213,7 +4258,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 15,
-    "pctAlone": 0.7649158592554819,
+    "pctAlone": 0.762582613116421,
     "savedAfterMilder": null,
     "changes": {
      "values": 62,
@@ -4231,7 +4276,7 @@
     "approval": "approved",
     "lossClass": 1,
     "savedAlone": 66,
-    "pctAlone": 3.3656297807241207,
+    "pctAlone": 3.355363497712252,
     "savedAfterMilder": null,
     "changes": {
      "factsLeftOut": 0
@@ -4245,7 +4290,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 27,
-    "pctAlone": 1.3768485466598674,
+    "pctAlone": 1.3726487036095576,
     "savedAfterMilder": null,
     "changes": {
      "values": 146,
@@ -4263,7 +4308,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 47,
-    "pctAlone": 2.39673635900051,
+    "pctAlone": 2.389425521098119,
     "savedAfterMilder": null,
     "changes": {
      "values": 146,
@@ -4281,7 +4326,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 78,
-    "pctAlone": 3.977562468128506,
+    "pctAlone": 3.9654295882053887,
     "savedAfterMilder": null,
     "changes": {
      "values": 146,
@@ -4299,7 +4344,7 @@
     "approval": "approved",
     "lossClass": 1,
     "savedAlone": 193,
-    "pctAlone": 9.8419173890872,
+    "pctAlone": 9.811896288764615,
     "savedAfterMilder": null,
     "changes": {
      "factsLeftOut": 0
@@ -4313,7 +4358,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 50,
-    "pctAlone": 2.5497195308516063,
+    "pctAlone": 2.541942043721403,
     "savedAfterMilder": null,
     "changes": {
      "values": 285,
@@ -4331,7 +4376,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 90,
-    "pctAlone": 4.589495155532891,
+    "pctAlone": 4.575495678698525,
     "savedAfterMilder": null,
     "changes": {
      "values": 285,
@@ -4349,7 +4394,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 136,
-    "pctAlone": 6.9352371239163695,
+    "pctAlone": 6.914082358922216,
     "savedAfterMilder": null,
     "changes": {
      "values": 285,
@@ -4367,7 +4412,7 @@
     "approval": "approved",
     "lossClass": 1,
     "savedAlone": 312,
-    "pctAlone": 15.910249872514024,
+    "pctAlone": 15.861718352821555,
     "savedAfterMilder": null,
     "changes": {
      "factsLeftOut": 0
@@ -4381,7 +4426,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 8,
-    "pctAlone": 0.407955124936257,
+    "pctAlone": 0.4067107269954245,
     "savedAfterMilder": null,
     "changes": {
      "values": 77,
@@ -4399,7 +4444,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 14,
-    "pctAlone": 0.7139214686384497,
+    "pctAlone": 0.7117437722419928,
     "savedAfterMilder": null,
     "changes": {
      "values": 77,
@@ -4417,7 +4462,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 28,
-    "pctAlone": 1.4278429372768995,
+    "pctAlone": 1.4234875444839856,
     "savedAfterMilder": null,
     "changes": {
      "values": 77,
@@ -4435,7 +4480,7 @@
     "approval": "approved",
     "lossClass": 1,
     "savedAlone": 88,
-    "pctAlone": 4.487506374298826,
+    "pctAlone": 4.47381799694967,
     "savedAfterMilder": null,
     "changes": {
      "factsLeftOut": 0
@@ -4449,7 +4494,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 2,
-    "pctAlone": 0.10198878123406425,
+    "pctAlone": 0.10167768174885612,
     "savedAfterMilder": null,
     "changes": {
      "values": 1,
@@ -4467,7 +4512,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 2,
-    "pctAlone": 0.10198878123406425,
+    "pctAlone": 0.10167768174885612,
     "savedAfterMilder": null,
     "changes": {
      "values": 1,
@@ -4485,7 +4530,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 2,
-    "pctAlone": 0.10198878123406425,
+    "pctAlone": 0.10167768174885612,
     "savedAfterMilder": null,
     "changes": {
      "values": 1,
@@ -4503,7 +4548,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 2,
-    "pctAlone": 0.10198878123406425,
+    "pctAlone": 0.10167768174885612,
     "savedAfterMilder": null,
     "changes": {
      "values": 1,
@@ -4521,7 +4566,7 @@
     "approval": "approved",
     "lossClass": 1,
     "savedAlone": 3,
-    "pctAlone": 0.1529831718510964,
+    "pctAlone": 0.1525165226232842,
     "savedAfterMilder": null,
     "changes": {
      "factsLeftOut": 0
@@ -4535,7 +4580,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 4,
-    "pctAlone": 0.2039775624681285,
+    "pctAlone": 0.20335536349771224,
     "savedAfterMilder": null,
     "changes": {
      "values": 61,
@@ -4553,7 +4598,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 6,
-    "pctAlone": 0.3059663437021928,
+    "pctAlone": 0.3050330452465684,
     "savedAfterMilder": null,
     "changes": {
      "values": 61,
@@ -4571,7 +4616,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 24,
-    "pctAlone": 1.2238653748087711,
+    "pctAlone": 1.2201321809862735,
     "savedAfterMilder": null,
     "changes": {
      "values": 61,
@@ -4589,7 +4634,7 @@
     "approval": "approved",
     "lossClass": 1,
     "savedAlone": 60,
-    "pctAlone": 3.0596634370219276,
+    "pctAlone": 3.050330452465684,
     "savedAfterMilder": null,
     "changes": {
      "factsLeftOut": 0
@@ -4603,7 +4648,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": -84,
-    "pctAlone": -4.283528811830699,
+    "pctAlone": -4.270462633451958,
     "savedAfterMilder": null,
     "changes": {
      "values": 299,
@@ -4621,7 +4666,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": -58,
-    "pctAlone": -2.9576746557878635,
+    "pctAlone": -2.9486527707168277,
     "savedAfterMilder": null,
     "changes": {
      "values": 299,
@@ -4639,7 +4684,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 1,
-    "pctAlone": 0.05099439061703213,
+    "pctAlone": 0.05083884087442806,
     "savedAfterMilder": null,
     "changes": {
      "values": 299,
@@ -4657,7 +4702,7 @@
     "approval": "approved",
     "lossClass": 1,
     "savedAlone": 154,
-    "pctAlone": 7.853136155022948,
+    "pctAlone": 7.829181494661921,
     "savedAfterMilder": null,
     "changes": {
      "factsLeftOut": 0
@@ -4671,7 +4716,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": -98,
-    "pctAlone": -4.997450280469148,
+    "pctAlone": -4.98220640569395,
     "savedAfterMilder": null,
     "changes": {
      "values": 175,
@@ -4689,7 +4734,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": -89,
-    "pctAlone": -4.5385007649158595,
+    "pctAlone": -4.524656837824097,
     "savedAfterMilder": null,
     "changes": {
      "values": 175,
@@ -4707,7 +4752,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": -52,
-    "pctAlone": -2.651708312085671,
+    "pctAlone": -2.6436197254702596,
     "savedAfterMilder": null,
     "changes": {
      "values": 175,
@@ -4725,7 +4770,7 @@
     "approval": "approved",
     "lossClass": 1,
     "savedAlone": 40,
-    "pctAlone": 2.039775624681285,
+    "pctAlone": 2.0335536349771224,
     "savedAfterMilder": null,
     "changes": {
      "factsLeftOut": 0
@@ -4739,7 +4784,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 6,
-    "pctAlone": 0.3059663437021928,
+    "pctAlone": 0.3050330452465684,
     "savedAfterMilder": null,
     "changes": {
      "values": 28,
@@ -4757,7 +4802,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 9,
-    "pctAlone": 0.4589495155532891,
+    "pctAlone": 0.45754956786985257,
     "savedAfterMilder": null,
     "changes": {
      "values": 28,
@@ -4775,7 +4820,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 15,
-    "pctAlone": 0.7649158592554819,
+    "pctAlone": 0.762582613116421,
     "savedAfterMilder": null,
     "changes": {
      "values": 28,
@@ -4793,7 +4838,7 @@
     "approval": "approved",
     "lossClass": 1,
     "savedAlone": 37,
-    "pctAlone": 1.8867924528301887,
+    "pctAlone": 1.8810371123538383,
     "savedAfterMilder": null,
     "changes": {
      "factsLeftOut": 0
@@ -4807,7 +4852,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 2,
-    "pctAlone": 0.10198878123406425,
+    "pctAlone": 0.10167768174885612,
     "savedAfterMilder": null,
     "changes": {
      "values": 3,
@@ -4825,7 +4870,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 2,
-    "pctAlone": 0.10198878123406425,
+    "pctAlone": 0.10167768174885612,
     "savedAfterMilder": null,
     "changes": {
      "values": 3,
@@ -4843,7 +4888,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 2,
-    "pctAlone": 0.10198878123406425,
+    "pctAlone": 0.10167768174885612,
     "savedAfterMilder": null,
     "changes": {
      "values": 3,
@@ -4861,7 +4906,7 @@
     "approval": "approved",
     "lossClass": 1,
     "savedAlone": 5,
-    "pctAlone": 0.25497195308516063,
+    "pctAlone": 0.2541942043721403,
     "savedAfterMilder": null,
     "changes": {
      "factsLeftOut": 0
@@ -4875,7 +4920,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 2,
-    "pctAlone": 0.10198878123406425,
+    "pctAlone": 0.10167768174885612,
     "savedAfterMilder": null,
     "changes": {
      "values": 1209,
@@ -4893,7 +4938,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 309,
-    "pctAlone": 15.757266700662928,
+    "pctAlone": 15.709201830198271,
     "savedAfterMilder": null,
     "changes": {
      "values": 1209,
@@ -4911,7 +4956,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 484,
-    "pctAlone": 24.68128505864355,
+    "pctAlone": 24.60599898322318,
     "savedAfterMilder": null,
     "changes": {
      "values": 1209,
@@ -4929,7 +4974,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": 690,
-    "pctAlone": 35.18612952575217,
+    "pctAlone": 35.078800203355364,
     "savedAfterMilder": null,
     "changes": {
      "values": 1209,
@@ -4947,7 +4992,7 @@
     "approval": "approved",
     "lossClass": 1,
     "savedAlone": 1199,
-    "pctAlone": 61.14227434982153,
+    "pctAlone": 60.955770208439255,
     "savedAfterMilder": null,
     "changes": {
      "factsLeftOut": 0
@@ -4961,7 +5006,7 @@
     "approval": "rejected",
     "lossClass": 3,
     "savedAlone": 88,
-    "pctAlone": 4.487506374298826,
+    "pctAlone": 4.47381799694967,
     "savedAfterMilder": 87,
     "changes": {
      "values": 285,
@@ -4978,7 +5023,7 @@
     "approval": "rejected",
     "lossClass": 3,
     "savedAlone": 122,
-    "pctAlone": 6.22131565527792,
+    "pctAlone": 6.202338586680224,
     "savedAfterMilder": 121,
     "changes": {
      "values": 285,
@@ -4989,19 +5034,34 @@
     "lost": "BBT to 0.1 °C (was 0.01)"
    },
    {
+    "id": "history(history, month)",
+    "option": "history:history:month",
+    "effect": "alters",
+    "approval": "rejected",
+    "lossClass": 3,
+    "savedAlone": 3,
+    "pctAlone": 0.1525165226232842,
+    "savedAfterMilder": 0,
+    "changes": {
+     "values": 2,
+     "changed": 1
+    },
+    "lost": "day of month of procedure dates, condition onsets and the birth date"
+   },
+   {
     "id": "history(history, year)",
     "option": "history:history:year",
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 1,
-    "pctAlone": 0.05099439061703213,
-    "savedAfterMilder": 0,
+    "savedAlone": 4,
+    "pctAlone": 0.20335536349771224,
+    "savedAfterMilder": 1,
     "changes": {
-     "values": 1,
-     "changed": 1
+     "values": 2,
+     "changed": 2
     },
-    "lost": "month and day of procedures before the window, condition onsets and the birth date"
+    "lost": "month and day of procedure dates, condition onsets and the birth date"
    },
    {
     "id": "points(mood, 5)",
@@ -5010,7 +5070,7 @@
     "approval": "rejected",
     "lossClass": 4,
     "savedAlone": 25,
-    "pctAlone": 1.2748597654258031,
+    "pctAlone": 1.2709710218607015,
     "savedAfterMilder": 24,
     "changes": {
      "values": 299,
@@ -5041,7 +5101,7 @@
     "approval": "rejected",
     "lossClass": 4,
     "savedAlone": 31,
-    "pctAlone": 1.580826109127996,
+    "pctAlone": 1.5760040671072701,
     "savedAfterMilder": 30,
     "changes": {
      "values": 299,
@@ -5070,7 +5130,7 @@
     "approval": "rejected",
     "lossClass": 4,
     "savedAlone": 17,
-    "pctAlone": 0.8669046404895462,
+    "pctAlone": 0.864260294865277,
     "savedAfterMilder": 17,
     "changes": {
      "values": 175,
@@ -5094,7 +5154,7 @@
     "approval": "rejected",
     "lossClass": 4,
     "savedAlone": 8,
-    "pctAlone": 0.407955124936257,
+    "pctAlone": 0.4067107269954245,
     "savedAfterMilder": 7,
     "changes": {
      "values": 61,
@@ -5115,7 +5175,7 @@
     "approval": "rejected",
     "lossClass": 4,
     "savedAlone": 13,
-    "pctAlone": 0.6629270780214177,
+    "pctAlone": 0.6609049313675649,
     "savedAfterMilder": 11,
     "changes": {
      "values": 62,
@@ -5148,7 +5208,7 @@
     "approval": "rejected",
     "lossClass": 4,
     "savedAlone": 19,
-    "pctAlone": 0.9688934217236104,
+    "pctAlone": 0.9659379766141332,
     "savedAfterMilder": 18,
     "changes": {
      "values": 72,
@@ -5171,7 +5231,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 4,
-    "pctAlone": 0.2039775624681285,
+    "pctAlone": 0.20335536349771224,
     "savedAfterMilder": 2,
     "changes": {
      "factsLeftOut": 2
@@ -5185,7 +5245,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 16,
-    "pctAlone": 0.815910249872514,
+    "pctAlone": 0.813421453990849,
     "savedAfterMilder": 7,
     "changes": {
      "factsLeftOut": 14
@@ -5199,7 +5259,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 14,
-    "pctAlone": 0.7139214686384497,
+    "pctAlone": 0.7117437722419928,
     "savedAfterMilder": 8,
     "changes": {
      "factsLeftOut": 14
@@ -5213,7 +5273,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 34,
-    "pctAlone": 1.7338092809790924,
+    "pctAlone": 1.728520589730554,
     "savedAfterMilder": 17,
     "changes": {
      "factsLeftOut": 24
@@ -5226,8 +5286,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 48,
-    "pctAlone": 2.4477307496175422,
+    "savedAlone": 47,
+    "pctAlone": 2.389425521098119,
     "savedAfterMilder": 18,
     "changes": {
      "factsLeftOut": 24
@@ -5241,7 +5301,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 33,
-    "pctAlone": 1.6828148903620603,
+    "pctAlone": 1.677681748856126,
     "savedAfterMilder": 18,
     "changes": {
      "factsLeftOut": 24
@@ -5255,7 +5315,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 9,
-    "pctAlone": 0.4589495155532891,
+    "pctAlone": 0.45754956786985257,
     "savedAfterMilder": 5,
     "changes": {
      "factsLeftOut": 4
@@ -5269,7 +5329,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 16,
-    "pctAlone": 0.815910249872514,
+    "pctAlone": 0.813421453990849,
     "savedAfterMilder": 3,
     "changes": {
      "factsLeftOut": 8
@@ -5283,7 +5343,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 21,
-    "pctAlone": 1.0708822029576748,
+    "pctAlone": 1.0676156583629894,
     "savedAfterMilder": 20,
     "changes": {
      "factsLeftOut": 0
@@ -5297,7 +5357,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 123,
-    "pctAlone": 6.272310045894952,
+    "pctAlone": 6.253177427554651,
     "savedAfterMilder": 81,
     "changes": {
      "factsLeftOut": 175
@@ -5311,7 +5371,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 262,
-    "pctAlone": 13.360530341662416,
+    "pctAlone": 13.319776309100154,
     "savedAfterMilder": 108,
     "changes": {
      "factsLeftOut": 299
@@ -5325,7 +5385,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 101,
-    "pctAlone": 5.150433452320245,
+    "pctAlone": 5.134722928317234,
     "savedAfterMilder": 39,
     "changes": {
      "factsLeftOut": 61
@@ -5339,7 +5399,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 287,
-    "pctAlone": 14.63539010708822,
+    "pctAlone": 14.590747330960854,
     "savedAfterMilder": 93,
     "changes": {
      "factsLeftOut": 146
@@ -5353,7 +5413,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 123,
-    "pctAlone": 6.272310045894952,
+    "pctAlone": 6.253177427554651,
     "savedAfterMilder": 35,
     "changes": {
      "factsLeftOut": 77
@@ -5367,7 +5427,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 54,
-    "pctAlone": 2.753697093319735,
+    "pctAlone": 2.745297407219115,
     "savedAfterMilder": 16,
     "changes": {
      "factsLeftOut": 28
@@ -5381,7 +5441,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 105,
-    "pctAlone": 5.354411014788373,
+    "pctAlone": 5.338078291814947,
     "savedAfterMilder": 39,
     "changes": {
      "factsLeftOut": 62
@@ -5395,7 +5455,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 5,
-    "pctAlone": 0.25497195308516063,
+    "pctAlone": 0.2541942043721403,
     "savedAfterMilder": 2,
     "changes": {
      "factsLeftOut": 1
@@ -5409,7 +5469,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 130,
-    "pctAlone": 6.629270780214176,
+    "pctAlone": 6.609049313675648,
     "savedAfterMilder": 33,
     "changes": {
      "factsLeftOut": 144
@@ -5423,7 +5483,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 574,
-    "pctAlone": 29.27078021417644,
+    "pctAlone": 29.181494661921707,
     "savedAfterMilder": 262,
     "changes": {
      "factsLeftOut": 285
@@ -5437,7 +5497,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 7,
-    "pctAlone": 0.35696073431922487,
+    "pctAlone": 0.3558718861209964,
     "savedAfterMilder": 3,
     "changes": {
      "factsLeftOut": 2
@@ -5450,9 +5510,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 5,
-    "pctAlone": 0.25497195308516063,
-    "savedAfterMilder": 3,
+    "savedAlone": 7,
+    "pctAlone": 0.3558718861209964,
+    "savedAfterMilder": 4,
     "changes": {
      "factsLeftOut": 2
     },
@@ -5465,7 +5525,7 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 2,
-    "pctAlone": 0.10198878123406425,
+    "pctAlone": 0.10167768174885612,
     "savedAfterMilder": 2,
     "changes": {
      "factsLeftOut": 1
@@ -5478,20 +5538,20 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 6,
-    "savedAlone": 119,
-    "pctAlone": 6.068332483426823,
-    "savedAfterMilder": 49,
+    "savedAlone": 118,
+    "pctAlone": 5.9989832231825115,
+    "savedAfterMilder": 50,
     "changes": {
      "factsLeftOut": 76
     },
-    "lost": "the oldest 24 days (window starts 2026-02-05)"
+    "lost": "the oldest 24 days (timeline starts 2026-02-05)"
    }
   ]
  },
  {
   "persona": "bp-twice-daily",
-  "cardBytes": 1814,
-  "baselineBytes": 1038,
+  "cardBytes": 1816,
+  "baselineBytes": 1037,
   "rows": [
    {
     "id": "times(medications, 5)",
@@ -5499,8 +5559,8 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 1,
-    "savedAlone": 56,
-    "pctAlone": 3.0871003307607494,
+    "savedAlone": 58,
+    "pctAlone": 3.1938325991189425,
     "savedAfterMilder": null,
     "changes": {
      "values": 335,
@@ -5517,8 +5577,8 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 1,
-    "savedAlone": 90,
-    "pctAlone": 4.961411245865491,
+    "savedAlone": 91,
+    "pctAlone": 5.011013215859031,
     "savedAfterMilder": null,
     "changes": {
      "values": 335,
@@ -5535,8 +5595,8 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 1,
-    "savedAlone": 124,
-    "pctAlone": 6.835722160970231,
+    "savedAlone": 125,
+    "pctAlone": 6.883259911894273,
     "savedAfterMilder": null,
     "changes": {
      "values": 335,
@@ -5553,8 +5613,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 1,
-    "savedAlone": 283,
-    "pctAlone": 15.600882028665932,
+    "savedAlone": 284,
+    "pctAlone": 15.638766519823788,
     "savedAfterMilder": null,
     "changes": {
      "factsLeftOut": 0
@@ -5567,8 +5627,8 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 1,
-    "savedAlone": -59,
-    "pctAlone": -3.252480705622933,
+    "savedAlone": -58,
+    "pctAlone": -3.1938325991189425,
     "savedAfterMilder": null,
     "changes": {
      "values": 547,
@@ -5585,8 +5645,8 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 1,
-    "savedAlone": -10,
-    "pctAlone": -0.5512679162072767,
+    "savedAlone": -8,
+    "pctAlone": -0.4405286343612335,
     "savedAfterMilder": null,
     "changes": {
      "values": 547,
@@ -5603,8 +5663,8 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 1,
-    "savedAlone": 101,
-    "pctAlone": 5.567805953693495,
+    "savedAlone": 103,
+    "pctAlone": 5.671806167400881,
     "savedAfterMilder": null,
     "changes": {
      "values": 547,
@@ -5621,8 +5681,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 1,
-    "savedAlone": 274,
-    "pctAlone": 15.104740904079383,
+    "savedAlone": 276,
+    "pctAlone": 15.198237885462554,
     "savedAfterMilder": null,
     "changes": {
      "factsLeftOut": 0
@@ -5635,8 +5695,8 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 1,
-    "savedAlone": -132,
-    "pctAlone": -7.2767364939360535,
+    "savedAlone": -130,
+    "pctAlone": -7.158590308370044,
     "savedAfterMilder": null,
     "changes": {
      "values": 306,
@@ -5653,8 +5713,8 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 1,
-    "savedAlone": -99,
-    "pctAlone": -5.4575523704520394,
+    "savedAlone": -97,
+    "pctAlone": -5.341409691629956,
     "savedAfterMilder": null,
     "changes": {
      "values": 306,
@@ -5671,8 +5731,8 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 1,
-    "savedAlone": 1,
-    "pctAlone": 0.05512679162072767,
+    "savedAlone": 3,
+    "pctAlone": 0.16519823788546256,
     "savedAfterMilder": null,
     "changes": {
      "values": 306,
@@ -5689,8 +5749,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 1,
-    "savedAlone": 59,
-    "pctAlone": 3.252480705622933,
+    "savedAlone": 60,
+    "pctAlone": 3.303964757709251,
     "savedAfterMilder": null,
     "changes": {
      "factsLeftOut": 0
@@ -5703,8 +5763,8 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 1,
-    "savedAlone": 238,
-    "pctAlone": 13.120176405733186,
+    "savedAlone": 239,
+    "pctAlone": 13.16079295154185,
     "savedAfterMilder": null,
     "changes": {
      "values": 1188,
@@ -5721,8 +5781,8 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 1,
-    "savedAlone": 367,
-    "pctAlone": 20.231532524807054,
+    "savedAlone": 369,
+    "pctAlone": 20.319383259911895,
     "savedAfterMilder": null,
     "changes": {
      "values": 1188,
@@ -5739,8 +5799,8 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 1,
-    "savedAlone": 500,
-    "pctAlone": 27.56339581036384,
+    "savedAlone": 502,
+    "pctAlone": 27.6431718061674,
     "savedAfterMilder": null,
     "changes": {
      "values": 1188,
@@ -5757,8 +5817,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 1,
-    "savedAlone": 776,
-    "pctAlone": 42.77839029768467,
+    "savedAlone": 779,
+    "pctAlone": 42.89647577092511,
     "savedAfterMilder": null,
     "changes": {
      "factsLeftOut": 0
@@ -5771,9 +5831,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 53,
-    "pctAlone": 2.9217199558985665,
-    "savedAfterMilder": 58,
+    "savedAlone": 54,
+    "pctAlone": 2.973568281938326,
+    "savedAfterMilder": 56,
     "changes": {
      "values": 547,
      "changed": 256,
@@ -5788,9 +5848,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 126,
-    "pctAlone": 6.945975744211687,
-    "savedAfterMilder": 131,
+    "savedAlone": 127,
+    "pctAlone": 6.993392070484582,
+    "savedAfterMilder": 130,
     "changes": {
      "values": 547,
      "changed": 425,
@@ -5805,9 +5865,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 70,
-    "pctAlone": 3.8588754134509373,
-    "savedAfterMilder": 71,
+    "savedAlone": 72,
+    "pctAlone": 3.9647577092511015,
+    "savedAfterMilder": 70,
     "changes": {
      "values": 547,
      "changed": 275,
@@ -5822,9 +5882,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 147,
-    "pctAlone": 8.103638368246969,
-    "savedAfterMilder": 150,
+    "savedAlone": 149,
+    "pctAlone": 8.204845814977974,
+    "savedAfterMilder": 148,
     "changes": {
      "values": 547,
      "changed": 450,
@@ -5839,9 +5899,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 190,
-    "pctAlone": 10.474090407938258,
-    "savedAfterMilder": 199,
+    "savedAlone": 192,
+    "pctAlone": 10.572687224669604,
+    "savedAfterMilder": 198,
     "changes": {
      "values": 547,
      "changed": 495,
@@ -5856,9 +5916,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 36,
-    "pctAlone": 1.9845644983461963,
-    "savedAfterMilder": 38,
+    "savedAlone": 38,
+    "pctAlone": 2.092511013215859,
+    "savedAfterMilder": 37,
     "changes": {
      "values": 306,
      "changed": 150,
@@ -5873,9 +5933,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 79,
-    "pctAlone": 4.355016538037487,
-    "savedAfterMilder": 81,
+    "savedAlone": 80,
+    "pctAlone": 4.405286343612335,
+    "savedAfterMilder": 79,
     "changes": {
      "values": 306,
      "changed": 242,
@@ -5890,14 +5950,14 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": -1,
-    "pctAlone": -0.05512679162072767,
-    "savedAfterMilder": 1,
+    "savedAlone": 1,
+    "pctAlone": 0.05506607929515419,
+    "savedAfterMilder": 0,
     "changes": {
      "values": 1,
      "changed": 1
     },
-    "lost": "month and day of procedures before the window, condition onsets and the birth date"
+    "lost": "month and day of procedure dates, condition onsets and the birth date"
    },
    {
     "id": "flow(bleeding)",
@@ -5905,9 +5965,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 4,
-    "savedAlone": 12,
-    "pctAlone": 0.6615214994487321,
-    "savedAfterMilder": 14,
+    "savedAlone": 14,
+    "pctAlone": 0.7709251101321586,
+    "savedAfterMilder": 13,
     "changes": {
      "values": 59,
      "changed": 59,
@@ -5928,9 +5988,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 547,
-    "pctAlone": 30.154355016538037,
-    "savedAfterMilder": 309,
+    "savedAlone": 548,
+    "pctAlone": 30.176211453744493,
+    "savedAfterMilder": 308,
     "changes": {
      "factsLeftOut": 482
     },
@@ -5942,9 +6002,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 168,
-    "pctAlone": 9.26130099228225,
-    "savedAfterMilder": 318,
+    "savedAlone": 170,
+    "pctAlone": 9.361233480176212,
+    "savedAfterMilder": 317,
     "changes": {
      "factsLeftOut": 482
     },
@@ -5956,9 +6016,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 23,
-    "pctAlone": 1.2679162072767365,
-    "savedAfterMilder": 25,
+    "savedAlone": 24,
+    "pctAlone": 1.3215859030837005,
+    "savedAfterMilder": 23,
     "changes": {
      "factsLeftOut": 0
     },
@@ -5970,9 +6030,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 8,
-    "pctAlone": 0.4410143329658214,
-    "savedAfterMilder": 10,
+    "savedAlone": 10,
+    "pctAlone": 0.5506607929515419,
+    "savedAfterMilder": 9,
     "changes": {
      "factsLeftOut": 14
     },
@@ -5984,9 +6044,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 324,
-    "pctAlone": 17.861080485115764,
-    "savedAfterMilder": 43,
+    "savedAlone": 326,
+    "pctAlone": 17.951541850220266,
+    "savedAfterMilder": 42,
     "changes": {
      "factsLeftOut": 335
     },
@@ -5998,9 +6058,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 29,
-    "pctAlone": 1.5986769570011026,
-    "savedAfterMilder": 31,
+    "savedAlone": 31,
+    "pctAlone": 1.7070484581497798,
+    "savedAfterMilder": 29,
     "changes": {
      "factsLeftOut": 118
     },
@@ -6012,9 +6072,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 1004,
-    "pctAlone": 55.34729878721058,
-    "savedAfterMilder": 730,
+    "savedAlone": 1005,
+    "pctAlone": 55.34140969162996,
+    "savedAfterMilder": 729,
     "changes": {
      "factsLeftOut": 1094
     },
@@ -6026,9 +6086,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 236,
-    "pctAlone": 13.009922822491731,
-    "savedAfterMilder": 177,
+    "savedAlone": 237,
+    "pctAlone": 13.05066079295154,
+    "savedAfterMilder": 176,
     "changes": {
      "factsLeftOut": 306
     },
@@ -6040,9 +6100,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 4,
-    "pctAlone": 0.2205071664829107,
-    "savedAfterMilder": 6,
+    "savedAlone": 6,
+    "pctAlone": 0.3303964757709251,
+    "savedAfterMilder": 5,
     "changes": {
      "factsLeftOut": 1
     },
@@ -6054,13 +6114,13 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 6,
-    "savedAlone": 117,
-    "pctAlone": 6.449834619625137,
-    "savedAfterMilder": 64,
+    "savedAlone": 118,
+    "pctAlone": 6.497797356828194,
+    "savedAfterMilder": 63,
     "changes": {
      "factsLeftOut": 128
     },
-    "lost": "the oldest 24 days (window starts 2026-02-26)"
+    "lost": "the oldest 24 days (timeline starts 2026-02-26)"
    }
   ]
  },
@@ -6157,9 +6217,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 157,
-    "pctAlone": 12.60032102728732,
-    "savedAfterMilder": 144,
+    "savedAlone": 96,
+    "pctAlone": 7.704654895666131,
+    "savedAfterMilder": 97,
     "changes": {
      "values": 324,
      "changed": 250,
@@ -6174,9 +6234,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 196,
-    "pctAlone": 15.730337078651685,
-    "savedAfterMilder": 183,
+    "savedAlone": 136,
+    "pctAlone": 10.914927768860354,
+    "savedAfterMilder": 137,
     "changes": {
      "values": 324,
      "changed": 290,
@@ -6226,7 +6286,7 @@
     "lossClass": 4,
     "savedAlone": 14,
     "pctAlone": 1.1235955056179776,
-    "savedAfterMilder": 15,
+    "savedAfterMilder": 14,
     "changes": {
      "values": 110,
      "changed": 83,
@@ -6250,9 +6310,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 24,
-    "pctAlone": 1.9261637239165328,
-    "savedAfterMilder": 24,
+    "savedAlone": 23,
+    "pctAlone": 1.8459069020866776,
+    "savedAfterMilder": 23,
     "changes": {
      "factsLeftOut": 27
     },
@@ -6322,7 +6382,7 @@
     "lossClass": 5,
     "savedAlone": 36,
     "pctAlone": 2.889245585874799,
-    "savedAfterMilder": 37,
+    "savedAfterMilder": 36,
     "changes": {
      "factsLeftOut": 83
     },
@@ -6364,7 +6424,7 @@
     "lossClass": 5,
     "savedAlone": 2,
     "pctAlone": 0.16051364365971107,
-    "savedAfterMilder": 3,
+    "savedAfterMilder": 2,
     "changes": {
      "factsLeftOut": 1
     },
@@ -6382,13 +6442,13 @@
     "changes": {
      "factsLeftOut": 28
     },
-    "lost": "the oldest 19 days (window starts 2026-01-20)"
+    "lost": "the oldest 19 days (timeline starts 2026-01-20)"
    }
   ]
  },
  {
   "persona": "bbt-exclusions-and-fever",
-  "cardBytes": 600,
+  "cardBytes": 599,
   "baselineBytes": 581,
   "rows": [
    {
@@ -6398,7 +6458,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": -1,
-    "pctAlone": -0.16666666666666669,
+    "pctAlone": -0.1669449081803005,
     "savedAfterMilder": null,
     "changes": {
      "values": 6,
@@ -6415,8 +6475,8 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 1,
-    "savedAlone": 2,
-    "pctAlone": 0.33333333333333337,
+    "savedAlone": 1,
+    "pctAlone": 0.1669449081803005,
     "savedAfterMilder": null,
     "changes": {
      "values": 6,
@@ -6433,8 +6493,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 1,
-    "savedAlone": 12,
-    "pctAlone": 2,
+    "savedAlone": 11,
+    "pctAlone": 1.8363939899833055,
     "savedAfterMilder": null,
     "changes": {
      "factsLeftOut": 0
@@ -6466,7 +6526,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": -1,
-    "pctAlone": -0.16666666666666669,
+    "pctAlone": -0.1669449081803005,
     "savedAfterMilder": null,
     "changes": {
      "values": 4,
@@ -6484,7 +6544,7 @@
     "approval": "approved",
     "lossClass": 1,
     "savedAlone": 2,
-    "pctAlone": 0.33333333333333337,
+    "pctAlone": 0.333889816360601,
     "savedAfterMilder": null,
     "changes": {
      "factsLeftOut": 0
@@ -6497,8 +6557,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 1,
-    "savedAlone": 5,
-    "pctAlone": 0.8333333333333334,
+    "savedAlone": 4,
+    "pctAlone": 0.667779632721202,
     "savedAfterMilder": null,
     "changes": {
      "factsLeftOut": 0
@@ -6512,7 +6572,7 @@
     "approval": "rejected",
     "lossClass": 1,
     "savedAlone": -1,
-    "pctAlone": -0.16666666666666669,
+    "pctAlone": -0.1669449081803005,
     "savedAfterMilder": null,
     "changes": {
      "values": 16,
@@ -6547,8 +6607,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 1,
-    "savedAlone": 19,
-    "pctAlone": 3.166666666666667,
+    "savedAlone": 18,
+    "pctAlone": 3.005008347245409,
     "savedAfterMilder": null,
     "changes": {
      "factsLeftOut": 0
@@ -6561,8 +6621,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 11,
-    "pctAlone": 1.8333333333333333,
+    "savedAlone": 10,
+    "pctAlone": 1.669449081803005,
     "savedAfterMilder": 10,
     "changes": {
      "factsLeftOut": 0
@@ -6575,9 +6635,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 171,
-    "pctAlone": 28.499999999999996,
-    "savedAfterMilder": 171,
+    "savedAlone": 100,
+    "pctAlone": 16.69449081803005,
+    "savedAfterMilder": 101,
     "changes": {
      "values": 330,
      "changed": 246,
@@ -6592,9 +6652,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 211,
-    "pctAlone": 35.16666666666667,
-    "savedAfterMilder": 211,
+    "savedAlone": 140,
+    "pctAlone": 23.372287145242073,
+    "savedAfterMilder": 141,
     "changes": {
      "values": 330,
      "changed": 278,
@@ -6610,7 +6670,7 @@
     "approval": "rejected",
     "lossClass": 3,
     "savedAlone": 1,
-    "pctAlone": 0.16666666666666669,
+    "pctAlone": 0.1669449081803005,
     "savedAfterMilder": 1,
     "changes": {
      "values": 6,
@@ -6626,9 +6686,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 3,
-    "savedAlone": 1,
-    "pctAlone": 0.16666666666666669,
-    "savedAfterMilder": 0,
+    "savedAlone": 0,
+    "pctAlone": 0,
+    "savedAfterMilder": 1,
     "changes": {
      "values": 6,
      "changed": 2,
@@ -6644,8 +6704,8 @@
     "approval": "rejected",
     "lossClass": 3,
     "savedAlone": 4,
-    "pctAlone": 0.6666666666666667,
-    "savedAfterMilder": 3,
+    "pctAlone": 0.667779632721202,
+    "savedAfterMilder": 4,
     "changes": {
      "values": 6,
      "changed": 4,
@@ -6661,8 +6721,8 @@
     "approval": "rejected",
     "lossClass": 3,
     "savedAlone": 4,
-    "pctAlone": 0.6666666666666667,
-    "savedAfterMilder": 4,
+    "pctAlone": 0.667779632721202,
+    "savedAfterMilder": 5,
     "changes": {
      "values": 6,
      "changed": 4,
@@ -6678,8 +6738,8 @@
     "approval": "rejected",
     "lossClass": 3,
     "savedAlone": 5,
-    "pctAlone": 0.8333333333333334,
-    "savedAfterMilder": 5,
+    "pctAlone": 0.8347245409015025,
+    "savedAfterMilder": 6,
     "changes": {
      "values": 6,
      "changed": 6,
@@ -6695,8 +6755,8 @@
     "approval": "rejected",
     "lossClass": 3,
     "savedAlone": 6,
-    "pctAlone": 1,
-    "savedAfterMilder": 6,
+    "pctAlone": 1.001669449081803,
+    "savedAfterMilder": 7,
     "changes": {
      "values": 6,
      "changed": 6,
@@ -6712,8 +6772,8 @@
     "approval": "rejected",
     "lossClass": 3,
     "savedAlone": 8,
-    "pctAlone": 1.3333333333333335,
-    "savedAfterMilder": 7,
+    "pctAlone": 1.335559265442404,
+    "savedAfterMilder": 8,
     "changes": {
      "values": 6,
      "changed": 6,
@@ -6728,9 +6788,9 @@
     "effect": "alters",
     "approval": "rejected",
     "lossClass": 4,
-    "savedAlone": 14,
-    "pctAlone": 2.3333333333333335,
-    "savedAfterMilder": 13,
+    "savedAlone": 13,
+    "pctAlone": 2.1702838063439067,
+    "savedAfterMilder": 14,
     "changes": {
      "values": 137,
      "changed": 61,
@@ -6754,8 +6814,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 38,
-    "pctAlone": 6.333333333333334,
+    "savedAlone": 36,
+    "pctAlone": 6.010016694490818,
     "savedAfterMilder": 37,
     "changes": {
      "factsLeftOut": 76
@@ -6769,8 +6829,8 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 7,
-    "pctAlone": 1.1666666666666667,
-    "savedAfterMilder": 4,
+    "pctAlone": 1.1686143572621035,
+    "savedAfterMilder": 5,
     "changes": {
      "factsLeftOut": 2
     },
@@ -6783,8 +6843,8 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 4,
-    "pctAlone": 0.6666666666666667,
-    "savedAfterMilder": 3,
+    "pctAlone": 0.667779632721202,
+    "savedAfterMilder": 4,
     "changes": {
      "factsLeftOut": 2
     },
@@ -6797,8 +6857,8 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 4,
-    "pctAlone": 0.6666666666666667,
-    "savedAfterMilder": 3,
+    "pctAlone": 0.667779632721202,
+    "savedAfterMilder": 4,
     "changes": {
      "factsLeftOut": 2
     },
@@ -6810,9 +6870,9 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 19,
-    "pctAlone": 3.166666666666667,
-    "savedAfterMilder": 18,
+    "savedAlone": 18,
+    "pctAlone": 3.005008347245409,
+    "savedAfterMilder": 19,
     "changes": {
      "factsLeftOut": 0
     },
@@ -6824,8 +6884,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 52,
-    "pctAlone": 8.666666666666668,
+    "savedAlone": 51,
+    "pctAlone": 8.514190317195327,
     "savedAfterMilder": 52,
     "changes": {
      "factsLeftOut": 98
@@ -6839,8 +6899,8 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 7,
-    "pctAlone": 1.1666666666666667,
-    "savedAfterMilder": 7,
+    "pctAlone": 1.1686143572621035,
+    "savedAfterMilder": 8,
     "changes": {
      "factsLeftOut": 8
     },
@@ -6852,8 +6912,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 35,
-    "pctAlone": 5.833333333333333,
+    "savedAlone": 34,
+    "pctAlone": 5.676126878130217,
     "savedAfterMilder": 35,
     "changes": {
      "factsLeftOut": 63
@@ -6866,8 +6926,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 13,
-    "pctAlone": 2.166666666666667,
+    "savedAlone": 12,
+    "pctAlone": 2.003338898163606,
     "savedAfterMilder": 11,
     "changes": {
      "factsLeftOut": 4
@@ -6880,8 +6940,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 74,
-    "pctAlone": 12.333333333333334,
+    "savedAlone": 73,
+    "pctAlone": 12.186978297161936,
     "savedAfterMilder": 74,
     "changes": {
      "factsLeftOut": 198
@@ -6894,8 +6954,8 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 5,
-    "savedAlone": 365,
-    "pctAlone": 60.83333333333333,
+    "savedAlone": 364,
+    "pctAlone": 60.76794657762938,
     "savedAfterMilder": 354,
     "changes": {
      "factsLeftOut": 330
@@ -6909,8 +6969,8 @@
     "approval": "approved",
     "lossClass": 5,
     "savedAlone": 28,
-    "pctAlone": 4.666666666666667,
-    "savedAfterMilder": 23,
+    "pctAlone": 4.674457429048414,
+    "savedAfterMilder": 24,
     "changes": {
      "factsLeftOut": 6
     },
@@ -6922,13 +6982,13 @@
     "effect": "omits",
     "approval": "approved",
     "lossClass": 6,
-    "savedAlone": 26,
-    "pctAlone": 4.333333333333334,
-    "savedAfterMilder": 25,
+    "savedAlone": 25,
+    "pctAlone": 4.173622704507513,
+    "savedAfterMilder": 26,
     "changes": {
      "factsLeftOut": 35
     },
-    "lost": "the oldest 22 days (window starts 2026-02-06)"
+    "lost": "the oldest 22 days (timeline starts 2026-02-06)"
    }
   ]
  }

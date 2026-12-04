@@ -6,7 +6,7 @@
  *
  *   #p=<persona>&day=<n>
  */
-import { addDays, dayEntries, perDaySeries, type CycleLog } from "../../codecs/cycle-log/model.ts";
+import { addDays, datedSpan, dayEntries, perDaySeries, tempDayEntries, type CycleLog } from "../../codecs/cycle-log/model.ts";
 import { CHECK_BYTES, pack, parse } from "../../src/card.ts";
 import { bytesToDigits, SCHEME, VIEWER } from "../../src/transport.ts";
 import { readingText, type ReadingPart } from "../../viewer/src/transform.ts";
@@ -30,6 +30,7 @@ const DEFAULT_PERSONA = "copper-iud";
 interface Card {
   persona: string;
   model: CycleLog;
+  span: { start: string; end: string; days: number } | null;
   modelJsonBytes: number;
   input: Uint8Array;
   card: Uint8Array;
@@ -65,7 +66,7 @@ async function makeCard(persona: string): Promise<Card> {
   if (tr.status !== 0) throw new Error(`The trace failed (${tr.statusName}): ${tr.text}`);
   const card = pack({ codec: { id: CODEC_ID }, input: enc.bytes });
   return {
-    persona, model, modelJsonBytes: utf8.encode(json).length, input: enc.bytes, card, digits: bytesToDigits(card), trace: parseTrace(tr.text),
+    persona, model, span: datedSpan(model), modelJsonBytes: utf8.encode(json).length, input: enc.bytes, card, digits: bytesToDigits(card), trace: parseTrace(tr.text),
     bundleBytes: utf8.encode(dec.text).length, bundleText: dec.text, entries: (JSON.parse(dec.text).entry as unknown[]).length, encodeMs: enc.ms, decodeMs: dec.ms,
     spans: cycleSpans(model), gloss: glossary(model),
   };
@@ -76,7 +77,7 @@ async function makeCard(persona: string): Promise<Card> {
 /* ------------------------------------------------------------------ */
 
 const hex2 = (b: number) => b.toString(16).padStart(2, "0");
-const dateOf = (d: number) => addDays(cur.model.start, d);
+const dateOf = (d: number) => (cur.span ? addDays(cur.span.start, d) : "");
 
 /** Trace text with names for known concepts: "SNOMED CT 431416001" becomes "… (Menstrual cramp)". */
 function gloss(what: string): string {
@@ -152,21 +153,24 @@ function secInput(): string {
   const LABEL = new Map<string, string>([...SERIES_LABELS.map(([k, l]) => [k as string, l] as [string, string]), ["symptoms", "Symptoms"], ["bbt", "Basal temperature"], ["skinTemp", "Skin temperature"], ["medications", "Medications"]]);
   for (const s of perDaySeries(m)) {
     if (!LABEL.has(s.name)) continue;
-    const es = s.slots.map((x) => dayEntries(x, s.set));
+    const isTemp = s.name === "bbt" || s.name === "skinTemp";
+    const es = Object.values(s.map).map((x) => (isTemp ? tempDayEntries(x) : dayEntries(x, s.set)));
     const days = es.filter((x) => x.length).length;
     if (!days) continue;
     const n = es.reduce((a, x) => a + x.length, 0), timed = es.reduce((a, x) => a + x.filter((e) => e.time != null).length, 0);
     counts.push(`${LABEL.get(s.name)}: ${n > days ? `${num.format(n)} entries on ${num.format(days)} days` : `${num.format(days)} days`}${timed ? `, ${timed === n ? "all" : num.format(timed)} with a time of day` : ""}`);
   }
-  if (m.intervals.length) counts.push(`${TERMS.intervals}: ${m.intervals.length} intervals`);
-  if (m.procedures.length) counts.push(`${TERMS.procedures}: ${m.procedures.length}`);
-  if (m.custom.length) counts.push(`Custom series: ${m.custom.length}`);
-  if (m.conditions.length) counts.push(`Reported conditions: ${m.conditions.length}`);
-  if (m.answers.length) counts.push(`Screening answers: ${m.answers.length}`);
+  if ((m.intervals ?? []).length) counts.push(`${TERMS.intervals}: ${m.intervals!.length} intervals`);
+  if ((m.procedures ?? []).length) counts.push(`${TERMS.procedures}: ${m.procedures!.length}`);
+  if ((m.custom ?? []).length) counts.push(`Custom series: ${m.custom!.length}`);
+  if ((m.conditions ?? []).length) counts.push(`Reported conditions: ${m.conditions!.length}`);
+  if ((m.answers ?? []).length) counts.push(`Screening answers: ${m.answers!.length}`);
   if (m.source) counts.push(`${TERMS.source}: ${m.source.name}`);
+  if (m.exportedAt) counts.push(`Exported at: ${m.exportedAt}`);
   if (m.patient) counts.push("Identity: name and/or birth date");
+  const spanDesc = cur.span ? `covering ${num.format(cur.span.days)} days from ${cur.span.start} to ${cur.span.end}` : "with no dated entries";
   return `<h2>4. What the codec input says</h2>
-<p>Developers never build the bytes by hand. They fill in a small input model, one value per day per series, and call the codec's encoder. For this record the model is ${num.format(cur.modelJsonBytes)} bytes of JSON covering ${num.format(m.days)} days from ${m.start}:</p>
+<p>Developers never build the bytes by hand. They fill in a small input model, one value per day per series, and call the codec's encoder. For this record the model is ${num.format(cur.modelJsonBytes)} bytes of JSON ${spanDesc}:</p>
 <ul class="dense">${counts.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>
 <p>The encoder turned it into ${num.format(cur.input.length)} bytes in ${cur.encodeMs.toFixed(1)} ms. The decoder turned those bytes back into a FHIR Bundle of ${num.format(cur.entries)} entries and ${num.format(cur.bundleBytes)} bytes of JSON in ${cur.decodeMs.toFixed(1)} ms, ${num.format(Math.round(cur.bundleBytes / cur.card.length))} times the size of the card.</p>
 ${fhirJsonActions("fhir-json", cur.entries, cur.bundleBytes)}
@@ -264,46 +268,47 @@ function secMoments(): string {
 
 function dayFacts(d: number): [string, string][] {
   const m = cur.model;
+  const date = dateOf(d);
   const out: [string, string][] = [];
   const name = (k: string) => cur.gloss.get(k) ?? cur.gloss.get(k.slice(k.indexOf("|") + 1)) ?? k;
   // a day of a series: its entries, each with its time of day as the card holds it (local time and offset)
   const entries = (slot: unknown, set: boolean, f: (v: any) => string) => dayEntries(slot, set).map((e) => `${f(e.value)}${e.time ? ` at ${e.time}` : ""}`).join("; ");
-  const temp = (t: { unit: string }) => (v: number) => `${(v / 100).toFixed(2)} ${t.unit === "Cel" ? "°C" : "°F"}`;
+  const tempEntries = (slot: unknown, unit: string) => tempDayEntries(slot).map((e) => `${e.value.toFixed(2)} ${unit === "Cel" ? "°C" : "°F"}${e.time ? ` at ${e.time}` : ""}${e.excluded ? ` (excluded${e.excludeReason ? `: ${name(e.excludeReason)}` : ""})` : ""}`).join("; ");
   for (const [k, label] of SERIES_LABELS) {
-    const v = entries((m[k] as unknown[])[d], false, (x) => (k === "sleep" ? `${x} min` : String(x)));
+    const v = entries((m[k] as Record<string, unknown> | null | undefined)?.[date], false, (x) => (k === "sleep" ? `${x} min` : String(x)));
     if (v) out.push([label, v]);
   }
-  const sym = entries(m.symptoms[d], true, name);
+  const sym = entries(m.symptoms?.[date], true, name);
   if (sym) out.push(["Symptoms", sym]);
-  if (m.bbt) { const v = entries(m.bbt.values[d], false, temp(m.bbt)); if (v) out.push(["Basal temperature", v]); }
-  if (m.skinTemp) { const v = entries(m.skinTemp.values[d], false, temp(m.skinTemp)); if (v) out.push([m.skinTemp.kind === "deviation" ? "Skin temperature, from baseline" : "Skin temperature", v]); }
-  for (const x of m.answers) if (x.day === d) out.push([`Answer: ${x.question}`, String(x.value)]);
-  const meds = entries(m.medications[d], true, (e) => `${name(e.code)} (${e.status})`);
+  if (m.bbt?.values) { const v = tempEntries(m.bbt.values[date], m.bbt.unit); if (v) out.push(["Basal temperature", v]); }
+  if (m.skinTemp?.values) { const v = tempEntries(m.skinTemp.values[date], m.skinTemp.unit); if (v) out.push([m.skinTemp.kind === "deviation" ? "Skin temperature, from baseline" : "Skin temperature", v]); }
+  for (const x of m.answers ?? []) if (x.date === date) out.push([`Answer: ${x.question}`, String(x.value)]);
+  const meds = entries(m.medications?.[date], true, (e) => `${name(e.code)}${e.dose ? ` ${e.dose.value} ${unitLabel(e.dose.unit)}`.trimEnd() : ""} (${e.status})`);
   if (meds) out.push(["Medications", meds]);
-  for (const iv of m.intervals) if (d >= iv.start && d <= iv.end) out.push([TERMS.intervals, `${"kind" in iv ? iv.kind : `${name(iv.code)}: ${name(iv.value)}`}, days ${iv.start}–${iv.end}`]);
-  for (const p of m.procedures) if (p.date === addDays(m.start, d)) out.push(["Procedure", "kind" in p ? p.kind : name(p.code)]);
-  for (const c of m.custom) {
+  for (const iv of m.intervals ?? []) if (date >= iv.start && date <= iv.end) out.push([TERMS.intervals, `${"kind" in iv ? iv.kind : `${name(iv.code)}: ${name(iv.value)}`}, ${iv.start}–${iv.end}`]);
+  for (const p of m.procedures ?? []) if (p.date === date) out.push(["Procedure", "kind" in p ? p.kind : name(p.code)]);
+  for (const c of m.custom ?? []) {
     const one = (v: unknown): string => {
-    let val: string;
-    if (c.shape === "components") {
-      // one reading, one entry per component (null: not recorded); blood pressure reads systolic/diastolic
-      const parts: ReadingPart[] = c.components.flatMap((k, j) => {
-        const x = (v as unknown[])[j];
-        if (x == null) return [];
-        const text = k.shape === "quantity" ? `${(x as number) / 10 ** (k.scale ?? 0)} ${unitLabel(k.unit)}`.trim() : Array.isArray(x) ? x.map(name).join(", ") : String(x);
-        return [{ key: k.code, label: name(k.code), text, num: k.shape === "quantity" ? (x as number) / 10 ** (k.scale ?? 0) : undefined, unit: k.unit }];
-      });
-      val = readingText(parts);
-    } else val = Array.isArray(v) ? v.map(name).join(", ") : c.shape === "quantity" ? `${(v as number) / 10 ** c.scale} ${unitLabel(c.unit)}`.trim() : String(v);
-    return val;
+      let val: string;
+      if (c.shape === "components") {
+        // one reading, one entry per component (null: not recorded); blood pressure reads systolic/diastolic
+        const parts: ReadingPart[] = c.components.flatMap((k, j) => {
+          const x = (v as unknown[])[j];
+          if (x == null) return [];
+          const text = k.shape === "quantity" ? `${x} ${unitLabel(k.unit)}`.trim() : Array.isArray(x) ? x.map(name).join(", ") : String(x);
+          return [{ key: k.code, label: name(k.code), text, num: k.shape === "quantity" ? (x as number) : undefined, unit: k.shape === "quantity" ? k.unit : undefined }];
+        });
+        val = readingText(parts);
+      } else val = Array.isArray(v) ? v.map(name).join(", ") : c.shape === "quantity" ? `${v} ${unitLabel(c.unit)}`.trim() : String(v);
+      return val;
     };
-    const val = entries(c.values[d], c.shape === "coded", (v) => (c.shape === "coded" ? name(v) : one(v)));
+    const val = entries(c.values?.[date], c.shape === "coded", (v) => (c.shape === "coded" ? name(v) : one(v)));
     if (val) out.push([`Custom: ${name(c.code)}`, val]);
   }
   // times of day of answers and procedures (a series' entries carry theirs above)
   const times: string[] = [];
-  for (const x of m.answers) if (x.day === d && x.time) times.push(`answer ${x.question} ${x.time}`);
-  for (const p of m.procedures) if (p.date === addDays(m.start, d) && p.time) times.push(`procedure ${"kind" in p ? p.kind : name(p.code)} ${p.time}`);
+  for (const x of m.answers ?? []) if (x.date === date && x.time) times.push(`answer ${x.question} ${x.time}`);
+  for (const p of m.procedures ?? []) if (p.date === date && p.time) times.push(`procedure ${"kind" in p ? p.kind : name(p.code)} ${p.time}`);
   if (times.length) out.push(["Times of day", times.join(", ")]);
   return out;
 }
@@ -325,14 +330,16 @@ ${runs.length ? `<p class="note">Also covered by ${runs.length} run${runs.length
  * whole card. The blocks this day draws on, from the trace.
  */
 function blocksFor(d: number): string {
+  const date = dateOf(d);
   const multi: string[] = [], timed: string[] = [];
   for (const s of perDaySeries(cur.model)) {
-    const es = dayEntries(s.slots[d], s.set);
+    const isTemp = s.name === "bbt" || s.name === "skinTemp";
+    const es = isTemp ? tempDayEntries(s.map[date]) : dayEntries(s.map[date], s.set);
     if (es.length > 1 && !(s.set && es.every((e) => e.time == null))) multi.push(s.name);
     if (es.some((e) => e.time != null)) timed.push(s.name);
   }
-  if (cur.model.answers.some((x) => x.day === d && x.time)) timed.push("answers");
-  if (cur.model.procedures.some((p) => p.date === addDays(cur.model.start, d) && p.time)) timed.push("procedures");
+  if ((cur.model.answers ?? []).some((x) => x.date === date && x.time)) timed.push("answers");
+  if ((cur.model.procedures ?? []).some((p) => p.date === date && p.time)) timed.push("procedures");
   if (!multi.length && !timed.length) return "";
   const block = (re: (n: string) => RegExp, names: string[]) => cur.trace.symbols.filter((x) => x.day < 0 && names.some((n) => re(n).test(x.what)));
   const esc2 = (n: string) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -349,7 +356,7 @@ function secDay(day: number): string {
   return `<h2 id="day-h">8. One day</h2>
 <p>A day's facts next to the symbols that carried them.</p>
 <div class="daynav"><button type="button" id="prev" aria-label="Previous day">◀ Previous</button>
-<label>Day <input id="daynum" type="number" min="0" max="${cur.model.days - 1}" value="${day}" inputmode="numeric"></label>
+<label>Day <input id="daynum" type="number" min="0" max="${Math.max(0, (cur.span?.days ?? 1) - 1)}" value="${day}" inputmode="numeric"></label>
 <button type="button" id="next" aria-label="Next day">Next ▶</button></div>
 <div id="dayview" aria-live="polite">${dayView(day)}</div>`;
 }
@@ -361,7 +368,7 @@ function secNumbers(): string {
     const total = facts.reduce((a, s) => a + s.cost, 0);
     return `<li>${esc(categoryName(cat))}: ${num.format(facts.length)} values, ${fmtBytes(total)} bytes, ${(total / 256 / facts.length).toFixed(1)} bits per value on average.</li>`;
   });
-  const custom = cur.model.custom.filter((c) => c.shape === "quantity" || (c.shape === "components" && c.components.some((k) => k.shape === "quantity"))).length;
+  const custom = (cur.model.custom ?? []).filter((c) => c.shape === "quantity" || (c.shape === "components" && c.components.some((k) => k.shape === "quantity"))).length;
   return `<h2>9. Daily numbers</h2>
 <p>Temperature, sleep and other daily measurements are where most of a heavy tracker's bytes go. Each value is coded as its difference from a prediction (yesterday's value, a running level, the level for this part of the cycle, or for this weekday, whichever has been closest lately), on the coarsest grid all the values share. The prediction removes the trend, but not the day-to-day noise: a thermometer that reads to 0.01 °C with noise of several hundredths needs a few bits for every reading, however good the model.</p>
 ${rows.length ? `<ul class="dense">${rows.join("")}</ul>` : `<p>This card has no basal temperature or sleep series${custom ? "; its custom quantity series are coded the same way, in the custom category" : ""}. The power-tracker ${TERMS.sample} has both.</p>`}`;
@@ -373,7 +380,7 @@ async function quickExample(): Promise<string> {
   if (quick != null) return quick;
   if (!PERSONA_LIST.some((p) => p.name === "calendar-only")) return (quick = "");
   const c = cur.persona === "calendar-only" ? cur : await makeCard("calendar-only");
-  const bleedDays = c.model.bleeding.filter((v) => dayEntries(v, false).length).length;
+  const bleedDays = Object.values(c.model.bleeding ?? {}).filter((v) => dayEntries(v, false).length).length;
   quick = `The smallest useful record: <a href="#p=calendar-only" data-persona="calendar-only">calendar-only</a>, ${num.format(bleedDays)} bleeding days from a calendar, is a card of ${num.format(c.card.length)} bytes.`;
   return quick;
 }
@@ -463,7 +470,8 @@ async function show(persona: string, day: number | null) {
   if (gen !== generation) return;
   cur = card;
   const firstOnset = cur.spans.find((c) => c.index >= 1)?.from ?? 0;
-  const d = day != null && day >= 0 && day < cur.model.days ? day : firstOnset;
+  const maxDays = cur.span?.days ?? 0;
+  const d = day != null && day >= 0 && day < maxDays ? day : firstOnset;
   (document.getElementById("persona") as HTMLSelectElement).value = persona;
   document.getElementById("ptitle")!.textContent = PERSONA_LIST.find((p) => p.name === persona)?.title ?? "";
   document.getElementById("body")!.innerHTML = [secQr(), secDigits(), secBytes(), secInput(), secBits(), secCycles(), secMoments(), secDay(d), secNumbers(), secDeclarations(), secAll(), secLimits()]
@@ -500,7 +508,7 @@ function setHash(day: number) {
 }
 
 function showDay(d: number, scroll = false) {
-  d = Math.max(0, Math.min(cur.model.days - 1, Math.round(d)));
+  d = Math.max(0, Math.min(Math.max(0, (cur.span?.days ?? 1) - 1), Math.round(d)));
   (document.getElementById("daynum") as HTMLInputElement).value = String(d);
   document.getElementById("dayview")!.innerHTML = dayView(d);
   setHash(d);

@@ -23,13 +23,13 @@ There are four mechanisms, all defined in `model.ts` and `vocab.ts`.
 |---|---|---|---|---|
 | `boolean` | `valueBoolean` | true / explicit false / not recorded | – | yes/no logs; *events* (true only) |
 | `coded` | `valueCodeableConcept`, one fact per concept | a set of 0–64 concepts | any concepts, optionally labelled | categorical and ordinal scales, multi-select tags, per-symptom severity |
-| `quantity` | `valueQuantity` {value, unit = code, UCUM system} | ≤ 1 number | value below 10^9 in magnitude, integer at its scale, scale 0–6, UCUM unit ≤ 64 chars | any measured or counted daily value |
+| `quantity` | `valueQuantity` {value, unit = code, UCUM system} | ≤ 1 number | natural decimal below 10^9 in magnitude with up to 6 decimal places, UCUM unit ≤ 64 chars | any measured or counted daily value |
 | `components` | `component` [{code, value[x]}], no value of its own | ≤ 1 reading: one value per component, each recorded or not | 1–16 components, each boolean, one concept or a quantity | readings of several parts: blood pressure (systolic, diastolic) |
 
    Every fact has the shape of the built-in facts: `status` final, `effectiveDateTime` at day precision (or with a time of day; several a day as entries), exactly one value (a reading: its components). The custom code becomes `Observation.code`, carrying its label as display if it has one.
 4. **Custom intervals and procedures.**
    - An interval is `{code, value, start, end}`, emitted as an Observation with `effectivePeriod`. Example: contraception LOINC 8659-5 = "Diaphragm or cervical cap", which is not a built-in kind.
-   - A procedure is `{code, date}`, emitted as a Procedure resource with any procedure concept as `code`, dated inside the window or (to any precision) before it. Any medication concept goes into a MedicationStatement; any condition concept into a Condition.
+   - A procedure is `{code, date, time?}`, emitted as a Procedure resource with any procedure concept as `code`, dated with a full calendar date `YYYY-MM-DD` (plus optional `time`) or a partial date `YYYY` / `YYYY-MM` for history. Any medication concept goes into a MedicationStatement; any condition concept into a Condition.
 
 **Built-ins are cheaper spellings of the same thing.** Pain, sleep and measured volume are quantity series. Symptoms, mucus, the tests, sex, mood and energy are coded series. The pill log is a boolean series. Each is rendered by the same three renderers as a custom series, so its facts are identical apart from `Observation.code`. A test checks this for pain, sleep, mood, mucus, symptoms and the pill log.
 
@@ -38,12 +38,11 @@ These built-ins are special and cannot be spelled as custom series:
 | built-in | why it is special |
 |---|---|
 | bleeding/flow | Two paired facts (a boolean bleeding fact and a flow fact) with consistency rules. |
-| BBT | It needs `category` vital-signs. |
-| wearable skin temperature | One series whose code says deviation or absolute; it could be spelled as a custom quantity, but its kind is part of the built-in. |
+| BBT | Uses proposed code `basal-body-temperature` (separate from LOINC 8310-5 clinical body temperature) and supports optional `reading-excluded` / `reading-exclusion-reason` components. |
+| wearable skin temperature | One series whose code says deviation or absolute, with optional `reading-excluded` / `reading-exclusion-reason` components. |
 | conditions, screening answers, the source Device | Not per-day series: a Condition resource, question-coded answers, one Device. |
-| medications, procedures | They are MedicationStatement and Procedure resources, not Observations. They are open to any concept, so they never need a custom series. |
-| tracking window | It carries the card's date span. |
-| the three built-in interval codes | Each is a `(code, value)` pair. |
+| medications, procedures | They are MedicationStatement (with optional dose) and Procedure resources, not Observations. They are open to any concept, so they never need a custom series. |
+| the three built-in interval codes | Each is a `(code, value)` pair over a `start`..`end` date range. |
 
 **Ordering rule.** A built-in's code is reserved: anything with that Observation code goes into the built-in. That is always possible, because each built-in coded series accepts any concept as an escape value. The exceptions are pain values outside 0–10 (LOINC 72514-3 is a 0–10 scale by definition) and a second value on the same day.
 
@@ -94,7 +93,7 @@ Source: Apple's HealthKit documentation (`developer.apple.com/documentation/heal
 | `moodChanges`, `sleepChanges` (present / notPresent) | B or C | Present → Mood swings / Insomnia (or an escape). notPresent → custom boolean. |
 | `appetiteChanges`: noChange / decreased / increased | C | Custom coded series with SNOMED values (increased appetite 72405004; decreased 64379006 or app codes). |
 | `sleepAnalysis` stages (inBed / awake / core / deep / REM) | B (total) / C | Total sleep → `sleep`. Per-stage minutes → custom quantity series (LOINC 93831-6 deep, 93829-0 REM, 93830-8 light). Stage *intervals* within the night: X. |
-| `HKStateOfMind`: valence −1…+1, 7-class valence, 38 labels, 18 associations, kind daily / momentary | B, C | Daily valence class → `mood`. Labels → custom coded set (persona h). Associations → custom coded set. Continuous valence → custom quantity (scale 2). Several momentary entries per day: X (§3). |
+| `HKStateOfMind`: valence −1…+1, 7-class valence, 38 labels, 18 associations, kind daily / momentary | B, C | Daily valence class → `mood`. Labels → custom coded set (persona h). Associations → custom coded set. Continuous valence → custom quantity (up to 2 decimal places). Several momentary entries per day: X (§3). |
 | Cycle-deviation types (irregular, infrequent, prolonged, persistent intermenstrual bleeding) | X (derived) | Apple computes these. A viewer recomputes from the facts. |
 
 ### 2.2 Clue (`measurements.json`)
@@ -114,7 +113,7 @@ Source: Clue help article 17320910724125, and the open-source converters forcegk
 | `birth_control_pill` (taken; 2017 also late / missed / double) | B, C | taken / missed → `pill`. late and double → custom coded series. |
 | `birth_control_ring` | B | `ring` interval. |
 | `tests`: ovulation_positive, … | B | |
-| `bbt` {celsius, excluded} | B; C for `excluded` | An excluded flag cannot be attached to a BBT reading. Either drop the reading or add a custom boolean "BBT excluded" series. |
+| `bbt` {celsius, excluded} | B | Built-in `bbt` supports `TempEntry` with `excluded: true` and optional `excludeReason` directly on each reading. |
 | `weight` {kilograms} | C | Custom quantity with LOINC 29463-7 in `kg` (a vital sign: written with the vital-signs category, conforms to R4 bodyweight). |
 | `sleep_duration` {minutes} | B | |
 | `sleep_quality` | C | |
@@ -153,7 +152,7 @@ Source: NC help article 360006693938, and the column list from github.com/Amnest
 | Had sex / Sex Type (YES / PROTECTED / UNPROTECTED / NO) | B | |
 | Cervical Mucus Consistency (DRY…EGGWHITE), Quantity | B, C | Quantity → custom coded. |
 | Libido LOW / MEDIUM / HIGH / NORMAL | E, C | |
-| Data Flag (PAIN_CRAMPS, SKIN_ACNE, MOOD_TIRED…, DEVIATION_REASON_*) | B, E, C | A deviation reason (sick, hungover) → custom coded series with app codes. |
+| Data Flag (PAIN_CRAMPS, SKIN_ACNE, MOOD_TIRED…, DEVIATION_REASON_*) | B, E, C | Temperature deviation reasons (`fever`, `alcohol`, `poor-sleep`, `late-wake`, `travel`, `stress`, `medication`, `other`, or any escape) attach directly via `TempEntry.excluded` + `excludeReason`. |
 | Covid Test | C | |
 | Skipped, Source | X / C | "Skipped" is app bookkeeping. Source (wearable or thermometer) per reading cannot be attached to a BBT value: X. |
 | Notes | X | Free text. |
@@ -177,7 +176,7 @@ Sources: the README inside Fitbit's export (copy at github.com/vic-goncalves/t1d
 
 | field | carried by |
 |---|---|
-| bleeding 0–3, temperature (value, time, exclude) | B (time per reading; exclude → C) |
+| bleeding 0–3, temperature (value, time, exclude) | B (time, `excluded`, and optional `excludeReason` per reading) |
 | mucus feeling × texture | C, or collapse to B |
 | cervix opening / firmness / position | C (persona h has cervix position) |
 | desire low / medium / high | E / C |
@@ -194,13 +193,13 @@ These are the only things a card cannot say. For each, the table gives what an e
 | **Streams of many values a day** (thousands of readings of one series on one day) | Nothing in the model limits entries per day (the 20,000-fact limit is the only bound), but every entry costs card bytes, so a dense stream does not fit a QR code. | Send the readings that matter, or an aggregate per day; the full stream: SMART Health Link. |
 | **Sub-daily streams** (per-minute skin temperature, heart rate, sleep stages as intervals) | They are timestamped series, not day facts. | Send nightly or daily aggregates: `skinTemp` for skin temperature, custom quantity series for the rest. |
 | **Predictions and derived values** (fertile window, predicted period, cycle-deviation flags, "cycle start" marks the app inferred) | They are not things the person observed; exported as facts they would read as observations. | Omit them. Viewers recompute. |
-| **Attributes attached to one fact** (BBT "excluded", per-reading device or source, a note on a reading) | A fact is one value. The model has no per-fact modifiers, and adding them would turn it into a second FHIR. | Drop them, or carry a parallel custom series (e.g. a boolean "BBT excluded" on the same days). |
+| **Attributes attached to one fact** (per-reading device or source, a note on a reading) | A fact is one value (except built-in `TempEntry` `excluded`/`excludeReason` and `MedEntry` `dose`). Adding arbitrary per-fact modifiers would turn the model into a second FHIR. | Drop them, or carry a parallel custom series. |
 | **Values outside a built-in's definition** (pain on a 0–5 or 0–100 scale under LOINC 72514-3, which is 0–10; flow levels beyond the five, e.g. Clue very_heavy) | The built-in codes have fixed definitions. | Use a custom series with a different code (e.g. a 0–5 pain score as a custom quantity, or "very heavy" as a custom coded series). Never rescale silently. |
 | **The order of an ordinal scale** | FHIR has no element for the order of codes in a value without a CodeSystem or an extension. The card carries the levels, not their ranking. | Choose codes and labels that state the rank ("3 of 5"), as persona h does. |
 | **More than 32 custom series, 64 concepts per day per set, 512 labels, 256 intervals, 512 procedures, 20,000 facts (a bound on work)**; and finally the QR | These are limits of the format. The QR itself holds at most about 2.9 KB at version 40-L. | Coarsen or drop low-value series. Persona (h) needs about 2 KB (QR 33-L) and (i) about 2.5 KB (QR 37-L, does not fit at M). |
 | **Codes in a system with `|` in its URI, or with control characters or non-FHIR whitespace** | Syntax. | Percent-encode the URI or fix the code. |
 | **Patient identifiers, address, contact and gender; more than one source device** | Only a name and a birth date are carried (optional), and one source application (Device). | The host supplies further identity. With several apps, name the exporting one. |
-| **Anything at a finer date resolution than a day, or outside the window** | Window semantics. | Choose a window that covers the data. |
+| **Dates outside 2000–2099 or spanning more than 10,000 days** | Date-span limit of the codec. | Trim older cycles or split across cards / use a SMART Health Link. |
 
 ## 4. The cost of leaving the built-ins
 

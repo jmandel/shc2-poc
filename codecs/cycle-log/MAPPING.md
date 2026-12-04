@@ -7,16 +7,16 @@ Model semantics are in `MODEL.md`. This file covers the wire shape, the codes an
 ## 1. Bundle shape
 
 ```
-Bundle  type=collection, no id/timestamp/identifier; meta only on a reduced card
+Bundle  type=collection, no id/identifier; optional timestamp (from exportedAt); meta only on a reduced card
  entry[0]  resource:0  Patient (always)
  entry[1]  resource:1  Device (only when the model has a source)
- next                  Observation tracking-window (always)
- then                  Conditions, procedures before the window,
-                       then one Observation, MedicationStatement or Procedure per dated fact, in the order of §3
+ then                  Conditions, then all Procedures (sorted by date, kind, code, time),
+                       then one Observation or MedicationStatement per dated fact, in the order of §3
 ```
 
+- **Export timestamp (`exportedAt`)** maps directly to FHIR `Bundle.timestamp` (`YYYY-MM-DDTHH:MM:SS±HH:MM`, seconds always written, never `Z`). When `exportedAt` is omitted, `Bundle.timestamp` is absent. There is no synthetic `tracking-window` Observation.
 - **A reduced card** (`reduced: true`) is tagged `"meta":{"tag":[{"system":"http://terminology.hl7.org/CodeSystem/v3-ObservationValue","code":"SUBSETTED","display":"subsetted"}]}` on the Bundle. SUBSETTED is the R4 v3-ObservationValue code for "some information has been removed from the source object when the view this object contains was constructed" (checked in hl7.fhir.r4.core 4.0.1 and on tx.fhir.org, display "subsetted"); FHIR names it for exactly this use on Bundle.meta.tag. An unreduced card has no `meta`. `fromBundle` accepts no other `meta`.
-- **The Patient is always `resource:0`.** Every fact (Observation, MedicationStatement, Procedure, Condition, including the window) has `"subject":{"reference":"resource:0"}`.
+- **The Patient is always `resource:0`.** Every fact (Observation, MedicationStatement, Procedure, Condition) has `"subject":{"reference":"resource:0"}`.
 - **The source application is one Device** at `resource:1`: `{"resourceType":"Device","deviceName":[{"name":…,"type":"user-friendly-name"}],"version":[{"value":…}]}` (version only if stated). Every Observation then carries `"device":{"reference":"resource:1"}`. MedicationStatement, Procedure and Condition have no element that can reference a Device, so they do not.
 - **Identity is optional and small.** The model's `patient` carries at most a family name, up to three given names and a birth date.
   - With identity, the Patient is `{"resourceType":"Patient","name":[{"family":…,"given":[…]}],"birthDate":…}`, with each part present only if the model has it, and **no `id`**.
@@ -28,21 +28,21 @@ Bundle  type=collection, no id/timestamp/identifier; meta only on a reduced card
   - The id `"0"` matches the `0` of `fullUrl` `resource:0`. `resource:N` is not a RESTful URL, so R4 imposes no fullUrl/id consistency rule, and none is assumed. References always use the fullUrl.
   - A host that knows the person may replace the whole Patient.
 - **No `id`, `meta`, `text`, `identifier`, `performer`, `issued` or `note`** anywhere, except the Patient's `id` and a reduced card's Bundle tag above.
-- `display` appears only on the codes of the built-in fact types and the BBT `category` (§4.1), and on labelled non-standard concepts.
+- `display` appears only on the codes of the built-in fact types and vital-signs `category` (§4.1), and on labelled non-standard concepts.
 
 ### Resources by model field
 
 | Model field | `code` | value | effective |
 |---|---|---|---|
-| window (`start`, `days`) | proposed `tracking-window` | none | `effectivePeriod` first..last day |
+| `exportedAt` | **Bundle.timestamp** (not a separate resource) | `YYYY-MM-DDTHH:MM:SS±HH:MM` (seconds always written) | – |
 | `conditions` | **Condition**: optional `clinicalStatus` (condition-clinical `active` / `resolved`), `code` = the condition, `subject`, optional `onsetDateTime` (the onset date as given), `asserter` = the Patient | – | – |
 | `bleeding` | proposed `menstrual-bleeding` + display | `valueBoolean` | `effectiveDateTime` date, or date and time (below) |
 | `bleeding` flow states, **in addition** | proposed `menstrual-flow` + display | `valueCodeableConcept` proposed `flow-*` | date (the bleeding fact's time) |
 | `volume` | proposed `menstrual-fluid-volume` | `valueQuantity` integer `mL` | date |
 | `pain` | LOINC 72514-3 + display | `valueQuantity` integer `{score}` | date |
 | `symptoms`, one fact per symptom | proposed `symptom` + display | `valueCodeableConcept` SNOMED CT (or proposed `hot-flash`) | date |
-| `bbt` | proposed `basal-body-temperature` + display (distinct from LOINC 8310-5 Body temperature, which stays a vital-sign custom series) | `valueQuantity` `Cel` or `[degF]` (hundredths / 100); optional `component`s `reading-excluded` (`valueBoolean: true`) and `reading-exclusion-reason` (`valueCodeableConcept`) | date |
-| `skinTemp` | proposed `skin-temperature-deviation` (kind deviation) or `nightly-skin-temperature` (kind absolute); no category | `valueQuantity` `Cel` or `[degF]`, hundredths / 100; optional `component`s `reading-excluded` and `reading-exclusion-reason` | date (the wake day) |
+| `bbt` | proposed `basal-body-temperature` + display (distinct from LOINC 8310-5 Body temperature, which stays a vital-sign custom series) | `valueQuantity` `Cel` or `[degF]` (natural decimal, up to 2 decimal places); optional `component`s `reading-excluded` (`valueBoolean: true`) and `reading-exclusion-reason` (`valueCodeableConcept`) | date |
+| `skinTemp` | proposed `skin-temperature-deviation` (kind deviation) or `nightly-skin-temperature` (kind absolute); no category | `valueQuantity` `Cel` or `[degF]` (natural decimal, up to 2 decimal places); optional `component`s `reading-excluded` and `reading-exclusion-reason` | date (the wake day) |
 | `mucus` | proposed `cervical-mucus` | proposed `mucus-*` | date |
 | `ovulationTest` | proposed `ovulation-test` | SNOMED CT Negative / Positive / Indeterminate, proposed `estrogen-surge` | date |
 | `progesteroneTest` | proposed `pdg-test` | SNOMED CT Negative / Positive / Indeterminate | date |
@@ -52,23 +52,23 @@ Bundle  type=collection, no id/timestamp/identifier; meta only on a reduced card
 | `energy` | proposed `energy-level` | proposed `energy-*` (4) | date |
 | `sleep` | LOINC 93832-4 | `valueQuantity` integer `min` | date (the wake day) |
 | `pill` | proposed `contraceptive-pill-taken` | `valueBoolean` (true = taken, false = explicitly missed) | date |
-| `medications`, one per (day, code) | **MedicationStatement**: `status` completed (taken) / not-taken; `medicationCodeableConcept` = the product; optional `dosage[0].doseAndRate[0].doseQuantity` (exact UCUM quantity when `dose` is recorded) | – | `effectiveDateTime` date |
-| `intervals` contraception | LOINC 8659-5 | LOINC answer from LL4578-2 | `effectivePeriod` first..last day |
+| `medications`, one per (date, code) | **MedicationStatement**: `status` completed (taken) / not-taken; `medicationCodeableConcept` = the product; optional `dosage[0].doseAndRate[0].doseQuantity` (natural decimal UCUM quantity, up to 6 decimal places, when `dose` is recorded) | – | `effectiveDateTime` date |
+| `intervals` contraception | LOINC 8659-5 | LOINC answer from LL4578-2 | `effectivePeriod` `start`..`end` |
 | `intervals` pregnant | LOINC 82810-3 | LOINC LA15173-0 | `effectivePeriod` |
 | `intervals` lactating | LOINC 63895-7 | LOINC LA29252-6 | `effectivePeriod` |
-| `procedures` | **Procedure**: `status` completed; `code` = SNOMED CT procedure (built-in kinds) or any procedure concept | – | `performedDateTime` = the model's `date` as given (full inside the window; YYYY, YYYY-MM or full before it), with the time of day when it has one |
+| `procedures` | **Procedure**: `status` completed; `code` = SNOMED CT procedure (built-in kinds) or any procedure concept | – | `performedDateTime` = the model's `date` (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`), plus `time` when `date` is full and `time` is recorded |
 | `answers` | the question's LOINC code (64700-8, 92656-8, 65930-0, 63889-0, 64701-6, 64702-4, 63888-2) | coded questions: `valueCodeableConcept` LOINC answer (LL1227-9, LL361-7, LL1228-7) or escape; numeric: `valueQuantity` integer with the question's UCUM unit (`/a`, `{#}/(3.mo)`, `a`) | date answered |
 | custom interval `{code, value}` | the given code | `valueCodeableConcept` the given value | `effectivePeriod` |
 | `custom` boolean series | the series code | `valueBoolean` | date |
 | `custom` coded series, one fact per concept | the series code | `valueCodeableConcept` | date |
-| `custom` quantity series | the series code | `valueQuantity` {value = integer × 10^-scale, unit = code = the UCUM unit} | date |
+| `custom` quantity series | the series code | `valueQuantity` {value = natural decimal (≤ 6 decimal places), unit = code = the UCUM unit} | date |
 | `custom` components series, one fact per reading | the series code | no value; `component` [{`code`: the component code, `valueBoolean` / `valueCodeableConcept` / `valueQuantity`}], one per recorded component, in the components' canonical order | date |
 
 **Addressing.** `toBundle` writes `resource:N` fullUrls and references, no `meta.profile`, and the identity-free Patient's id `"0"`. `fromBundle` accepts exactly the addressing and order the project's profiles allow: entries in any order, any distinct fullUrls (`urn:uuid`, RESTful, `resource:N`), any `Resource.id`, `subject` / `asserter` / `device` references in any form that resolves within the Bundle to the Patient or the Device (an exact fullUrl, or `Type/id` against the referring entry's RESTful fullUrl base; as in R4 and the HL7 validator, a `Type/id` from a `urn:uuid` or `resource:N` entry and a version-specific `_history` reference do not resolve and are refused), `meta.profile` naming the resource's own profile (`PROFILE_URL(profileNameOf(resource))`, and `cycle-log-bundle` on the Bundle), and the SUBSETTED tag with or without its display. An identity-free Patient carries some id. It refuses anything else, and on content it is the exact inverse of `toBundle`.
 
 **Intervals of one state** (the same kind, or the same code and value) that overlap or touch mean the same days in that state as their union; `normalize` merges them, so `toBundle` writes one interval and `fromBundle` accepts several.
 
-**Entries and times of day.** Every entry of a day (MODEL.md §8: several a day, each with an optional time) is its own fact, as above: one Observation, MedicationStatement or reading per entry; a bleeding entry is its bleeding fact and, for a flow state, its flow fact, both with the entry's time. A dated fact is precise to the day unless its entry has a time; then `effectiveDateTime` (or `performedDateTime`) is `YYYY-MM-DDTHH:MM:SS±HH:MM`: the local time with the offset as stored, seconds always written (`:00` when the time has none), never `Z`. Intervals, the window and conditions have no time. `fromBundle` turns every fact into an entry of its series and day (a flow fact joins the bleeding fact of the same day and time), drops `:00` seconds, and writes each day in its canonical spelling; repeats and disagreements are separate facts and stay separate entries, never merged (two identical Observations are two entries).
+**Entries and times of day.** Every entry of a date (MODEL.md §8: several a day, each with an optional time) is its own fact, as above: one Observation, MedicationStatement or reading per entry; a bleeding entry is its bleeding fact and, for a flow state, its flow fact, both with the entry's time. A dated fact is precise to the day unless its entry has a time; then `effectiveDateTime` (or `performedDateTime`) is `YYYY-MM-DDTHH:MM:SS±HH:MM`: the local time with the offset as stored, seconds always written (`:00` when the time has none), never `Z`. Intervals and conditions have no time. `fromBundle` turns every fact into an entry of its series and date (a flow fact joins the bleeding fact of the same date and time), drops `:00` seconds, and writes each date in its canonical spelling; repeats and disagreements are separate facts and stay separate entries, never merged (two identical Observations are two entries).
 
 ### Escapes, labels and custom series
 
@@ -90,8 +90,8 @@ Bundle  type=collection, no id/timestamp/identifier; meta only on a reduced card
   - It may not use a built-in series code. Anything with a built-in code is carried by the built-in, whose coded values accept any concept.
   - **Vital signs.** A series whose code is one of the LOINC codes for which the HL7 validator applies an R4 vital-signs profile (the R4 ValueSet observation-vitalsignresult plus the related codes the validator maps, `R4_VITAL_SIGN_CODES` in `vocab.ts`) is a vital sign: every fact carries `"category":[{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/observation-category","code":"vital-signs","display":"Vital Signs"}]}]`, as BBT does. Any other series has no category.
   - **Components.** A reading is one Observation with no value of its own and a `component` per recorded value. A component not recorded that day is absent from the list; a day with no recorded component has no Observation. `fromBundle` rebuilds the components from the codes and value types it finds; their order is the canonical concept order, because a Bundle carries none.
-- **Quantity scale.** A custom quantity's canonical scale is the smallest that keeps every value an integer, and the number is printed in shortest form. `fromBundle` recovers the scale from the largest number of decimals present.
-- **Equivalence.** Built-in pain and sleep (quantity), symptoms, mucus, tests, sex, mood and energy (coded), and the pill log (boolean) are produced by the same three renderers as custom series. For each, the facts are identical to the equivalent custom series apart from `Observation.code`. A test checks this for six of them. Bleeding/flow, BBT, the window, built-in intervals, and medications and procedures (MedicationStatement and Procedure resources) are special (EXPRESSIVENESS.md §1).
+- **Quantity values.** Custom quantity values are natural JSON decimals (up to 6 decimal places), printed in shortest form (`valueQuantity.value`). Internally, the codec chooses the smallest exact scale (0..6) that keeps every value an integer.
+- **Equivalence.** Built-in pain and sleep (quantity), symptoms, mucus, tests, sex, mood and energy (coded), and the pill log (boolean) are produced by the same three renderers as custom series. For each, the facts are identical to the equivalent custom series apart from `Observation.code`. A test checks this for six of them. Bleeding/flow, BBT, built-in intervals, and medications and procedures (MedicationStatement and Procedure resources) are special (EXPRESSIVENESS.md §1).
 
 Quantities always carry `value`, `unit`, `system` (`http://unitsofmeasure.org`) and `code`, with `unit` equal to `code`. R4's body-temperature profile requires `unit`, and the same rule everywhere means one rule to implement.
 
@@ -119,9 +119,9 @@ The sample `vitals-follow-up` (heart rate 8867-4 in `/min`, weight 29463-7 in `k
 
 ### Bleeding: the bleeding fact and the flow fact
 
-| Model state | Facts emitted on the day |
+| Model state | Facts emitted on the date |
 |---|---|
-| `null` | none |
+| *(omitted date)* | none |
 | `no-bleeding` | menstrual-bleeding `false` |
 | `flow-none` | menstrual-bleeding `false`, then menstrual-flow `flow-none` |
 | `bleeding` | menstrual-bleeding `true` |
@@ -145,7 +145,7 @@ These are all the combinations for one bleeding entry. A bleeding fact is writte
   - It is one boolean Observation per day, in the same pattern as menstrual bleeding: the proposed code `contraceptive-pill-taken` with `valueBoolean`. Absence means not recorded.
   - It does not name the pill. The contraception interval (LOINC 8659-5 = combined or progestin-only pill) covering the day does.
   - SNOMED CT 315604002 "Missed contraceptive pill (situation)" covers only the missed case, and nothing exists for "pill taken today". The CodeSystem definition records that `false` is equivalent to 315604002.
-- **Contraception, pregnancy and breastfeeding as Observations with `effectivePeriod`.** The period is the span inside the window during which the state held.
+- **Contraception, pregnancy and breastfeeding as Observations with `effectivePeriod`.** The period is the calendar date range (`start`..`end`) during which the state held.
   - LOINC 8659-5, 82810-3 and 63895-7 are point-in-time codes, so the validator adds an information-level note.
   - The alternative, one dated Observation per day, would multiply entries about 300-fold.
 - **BBT** uses the proposed code `basal-body-temperature` (separate from LOINC 8310-5 Body temperature, so fever readings recorded as vital signs never mix into fertility thermal-shift detection). Disturbed readings carry `reading-excluded` (`valueBoolean: true`) and an optional `reading-exclusion-reason` component (`fever`, `alcohol`, `poor-sleep`, `late-wake`, `travel`, `stress`, `medication`, `other`, or any escape concept).
@@ -168,18 +168,18 @@ These are all the combinations for one bleeding entry. A bleeding fact is writte
 - UTF-8 JSON with no insignificant whitespace and no trailing newline.
 - **Key order.** Every object's keys follow this single global order, which is FHIR's element order for every object type that occurs (Bundle and its meta, entry, Patient, HumanName, Device and its deviceName and version, Observation and its component, MedicationStatement, Procedure, Condition, CodeableConcept, Coding, Quantity, Period, Reference) merged without conflict. Any other key is an error.
   ```
-  resourceType id meta tag name type entry fullUrl resource deviceName version status clinicalStatus category coding
-  value unit system code display medicationCodeableConcept subject reference effectiveDateTime effectivePeriod
-  start end performedDateTime onsetDateTime valueBoolean valueCodeableConcept valueQuantity device component
-  asserter dosage doseAndRate doseQuantity family given birthDate
+  resourceType id meta tag name type timestamp entry fullUrl resource deviceName version status clinicalStatus
+  category coding value unit system code display medicationCodeableConcept subject reference effectiveDateTime
+  effectivePeriod start end dosage doseAndRate doseQuantity performedDateTime onsetDateTime valueBoolean
+  valueCodeableConcept valueQuantity device component asserter family given birthDate
   ```
 - **Numbers** use the ECMAScript shortest round-trip form (`JSON.stringify`).
   - Pain, sleep, volume and numeric answers are integers.
-  - Skin temperature, like BBT, is `hundredths / 100` in shortest form (−31 → `-0.31`).
-  - BBT is `hundredths / 100` with no trailing zeros: 3650 → `36.5`, 3700 → `37`, 9866 → `98.66`.
-  - A C codec writes the integer part, then `.` and one or two fraction digits with trailing zeros removed, and no `.` when the fraction is 0.
+  - BBT and skin temperature are natural decimals with up to 2 decimal places (`36.5`, `37`, `98.66`, `-0.31`), printed with no trailing zeros.
+  - Medication doses and custom quantities are natural decimals with up to 6 decimal places, printed with no trailing zeros.
+  - The Rust WASM codec formats all decimals with exact integer arithmetic (zero floats).
 - **Strings** use `JSON.stringify` escaping. Built-in strings are ASCII. Escape codes and labels may contain any Unicode except control characters and unpaired surrogates, so a codec must escape `"` as `\"` and `\` as `\\` and output everything else as UTF-8 unchanged.
-- **Dates** are `YYYY-MM-DD`, computed with proleptic Gregorian arithmetic from the window start. A time of day follows as `THH:MM:SS` (seconds always two digits, `00` when not recorded) and the offset exactly as stored (`+00:00`, never `Z`).
+- **Dates** are `YYYY-MM-DD`, directly from the model's calendar dates. A time of day follows as `THH:MM:SS` (seconds always two digits, `00` when not recorded) and the offset exactly as stored (`+00:00`, never `Z`). `Bundle.timestamp` uses the same instant format when `exportedAt` is present.
 
 ## 3. Entry order
 
@@ -187,36 +187,34 @@ The order is a pure function of the normalized model:
 
 1. `resource:0` is the Patient.
 2. `resource:1` is the Device, if the model has a source.
-3. The tracking-window Observation.
-4. Conditions, in canonical concept order (condition table index, then SNOMED CT ids ascending, then code-point order).
-5. Procedures dated before the window, sorted by date (as a string: `2019` < `2019-05` < `2019-05-03` < `2020`), then index in `PROCEDURE`, then code.
-6. Every other entry, sorted by **(day, rank, sub-rank)**. Day is the fact's day offset, or the first day for an interval. Within one series and day, the entries come in their canonical order (MODEL.md §8: without a time first, then by instant).
+3. Conditions, in canonical concept order (condition table index, then SNOMED CT ids ascending, then code-point order).
+4. Procedures (all procedures, unified), sorted by date (as a string: `2019` < `2019-05` < `2019-05-03` < `2020`), then index in `PROCEDURE`, then code, then time.
+5. Every other entry, sorted by **(date, rank, sub-rank)**. Date is the fact's calendar date, or `start` for an interval. Within one series and date, the entries come in their canonical order (MODEL.md §8: without a time first, then by instant).
 
-| rank | kind | sub-rank (within the same day and rank) |
+| rank | kind | sub-rank (within the same date and rank) |
 |---|---|---|
-| 1 | Procedure (inside the window) | position in the normalized procedure list (date, then `PROCEDURE` index, then code) |
-| 2 | interval | position in the normalized `intervals` list, sorted by (start, index in `INTERVAL_KIND`, end) |
-| 3 | screening answer | position in the normalized `answers` list (day, then index in `QUESTIONS`, then time) |
-| 4 | menstrual-bleeding, each followed by its menstrual-flow fact | the entry's position in the day |
-| 5 | (unused: flow facts follow their bleeding fact) | – |
-| 6 | volume | – |
-| 7 | pain | – |
-| 8 | symptom | the entry's position in the day: plain days in canonical concept order (below) with the symptom table |
-| 9 | BBT | – |
-| 10 | skin temperature | – |
-| 11 | cervical mucus | – |
-| 12 | ovulation test | – |
-| 13 | PdG test | – |
-| 14 | pregnancy test | – |
-| 15 | sexual intercourse | – |
-| 16 | mood | – |
-| 17 | energy | – |
-| 18 | sleep | – |
-| 19 | pill log | – |
-| 20 | MedicationStatement (taken or not-taken) | the entry's position in the day: plain days in canonical medication order (built-in table index, then SNOMED CT ids ascending numerically, then other keys in code-point order) |
-| 21 | custom series | 100 × (position of the series in the canonical custom list, which is sorted by code) + the entry's position in the day |
+| 1 | interval | position in the normalized `intervals` list, sorted by (start, index in `INTERVAL_KIND`, end) |
+| 2 | screening answer | position in the normalized `answers` list (date, then index in `QUESTIONS`, then time) |
+| 3 | menstrual-bleeding, each followed by its menstrual-flow fact | the entry's position on the date |
+| 4 | (unused: flow facts follow their bleeding fact) | – |
+| 5 | volume | – |
+| 6 | pain | – |
+| 7 | symptom | the entry's position on the date: plain dates in canonical concept order (below) with the symptom table |
+| 8 | BBT | – |
+| 9 | skin temperature | – |
+| 10 | cervical mucus | – |
+| 11 | ovulation test | – |
+| 12 | progesterone (PdG) test | – |
+| 13 | pregnancy test | – |
+| 14 | sexual intercourse | – |
+| 15 | mood | – |
+| 16 | energy | – |
+| 17 | sleep | – |
+| 18 | pill log | – |
+| 19 | MedicationStatement (taken or not-taken) | the entry's position on the date: plain dates in canonical medication order (built-in table index, then SNOMED CT ids ascending numerically, then other keys in code-point order) |
+| 20 | custom series | 100,000 × (position of the series in the canonical custom list, which is sorted by code) + the entry's position on the date |
 
-Concept order everywhere is: built-in table index (where a table exists), then SNOMED CT ids ascending numerically, then other concept keys in Unicode code-point order (equal to UTF-8 byte order). Custom intervals sort after built-in kinds that start the same day, by (code, value, end). Procedures sort by date string, then built-in kind index, then custom procedures by code, then time. Every per-day series not listed with a sub-rank above has, for its entries on one day, the entry's position in the day.
+Concept order everywhere is: built-in table index (where a table exists), then SNOMED CT ids ascending numerically, then other concept keys in Unicode code-point order (equal to UTF-8 byte order). Custom intervals sort after built-in kinds that start the same date, by (code, value, end). Procedures sort by date string, then built-in kind index, then custom procedures by code, then time. Every per-day series not listed with a sub-rank above has, for its entries on one date, the entry's position on that date.
 
 `fullUrl` is `resource:<position>`.
 
@@ -226,10 +224,9 @@ The design started from the HL7 Period Tracking implementation guide; reconcilin
 
 ### 4.1 Fixed displays
 
-- **`display` on the fixed `code` codings.** The built-in bleeding, flow and symptom facts (proposed codes `menstrual-bleeding` "Menstrual bleeding", `menstrual-flow` "Patient-reported menstrual flow category", `symptom` "Symptom"), pain (72514-3 "Pain severity - 0-10 verbal numeric rating [Score] - Reported"), BBT (8310-5 "Body temperature") and the BBT category ("Vital Signs") carry these six display strings exactly. Value codings carry no display.
-- **BBT `category` = vital-signs** is required by R4's vital-signs profile. R4 bodytemp also requires `subject`, which every fact has.
-- **Quantity `unit`** is required by R4's body-temperature profile.
-- `id`, `text` and `meta` are not required. Bundle `timestamp` and `identifier` are omitted.
+- **`display` on the fixed `code` codings.** The built-in bleeding, flow, symptom and BBT facts (proposed codes `menstrual-bleeding` "Menstrual bleeding", `menstrual-flow` "Patient-reported menstrual flow category", `symptom` "Symptom", `basal-body-temperature` "Basal body temperature"), pain (LOINC 72514-3 "Pain severity - 0-10 verbal numeric rating [Score] - Reported"), and the vital-signs `category` ("Vital Signs", emitted on R4 vital-sign custom series) carry these six display strings exactly. Value codings carry no display.
+- **Quantity `unit`** is required by R4's body-temperature profile and emitted consistently on all `Quantity` values.
+- `id`, `text`, `meta` (except `SUBSETTED` on reduced cards), and Bundle `identifier` are omitted. `Bundle.timestamp` is written when `exportedAt` is present.
 
 ### 4.2 Things deliberately not done
 
@@ -241,7 +238,7 @@ The design started from the HL7 Period Tracking implementation guide; reconcilin
 
 ### 5.1 Fact-type and flow codes (proposed)
 
-`menstrual-bleeding`, `menstrual-flow`, `symptom`, `flow-none`, `flow-spotting`, `flow-light`, `flow-moderate` and `flow-heavy` are concepts of this codec's CodeSystem (§5.3), with definitions there. Built-in symptoms 0–13 are the 14 SNOMED CT starter symptoms the design started from; pain (LOINC 72514-3), BBT (LOINC 8310-5, `observation-category#vital-signs`) and IUD insertion (SNOMED CT 65200003) are standard codes in the table below.
+`menstrual-bleeding`, `menstrual-flow`, `symptom`, `flow-none`, `flow-spotting`, `flow-light`, `flow-moderate`, `flow-heavy`, `basal-body-temperature`, `reading-excluded`, `reading-exclusion-reason` and the `exclude-*` reasons are concepts of this codec's CodeSystem (§5.3), with definitions there. Built-in symptoms 0–13 are the 14 SNOMED CT starter symptoms the design started from; pain (LOINC 72514-3), clinical body temperature / fever (LOINC 8310-5, `observation-category#vital-signs` in `custom[]`) and IUD insertion (SNOMED CT 65200003) are standard codes in the table below.
 
 ### 5.2 Standard codes, verified
 
@@ -437,7 +434,8 @@ The URL is the constant `CYCLE_LOG_CS` in `vocab.ts`. The CodeSystem is `experim
 | Code | Use | Why no standard code fits (searched on tx.fhir.org: `ValueSet/$expand?url=http://loinc.org/vs` and `…?url=http://snomed.info/sct?fhir_vs` with `filter=`) |
 |---|---|---|
 | `menstrual-bleeding`, `menstrual-flow`, `symptom`, `flow-none`, `flow-spotting`, `flow-light`, `flow-moderate`, `flow-heavy` | the bleeding fact (`valueBoolean`), the flow fact and its five values, and the code of a symptom fact (value: the symptom) | The design started from these fact types; they are defined here, with definitions, so the card depends on no other code system. Mapping them to LOINC or SNOMED CT is future work. |
-| `tracking-window` | Observation.code for the shared date range | No concept for "the date range spanned by this patient-generated export". LOINC 49033-4 "Menstrual history - Reported" is a history panel, not a tracking window. The window is needed so that a trailing run of empty days reads as "not recorded" and so the model round-trips. |
+| `basal-body-temperature` | waking basal body temperature (`bbt`) | Keeps waking BBT distinct from LOINC 8310-5 "Body temperature" (fever / clinical vital signs), which stays available as an R4 vital-sign custom series without polluting thermal-shift baselines. |
+| `reading-excluded`, `reading-exclusion-reason`, `exclude-fever`, `exclude-alcohol`, `exclude-poor-sleep`, `exclude-late-wake`, `exclude-travel`, `exclude-stress`, `exclude-medication`, `exclude-other` | optional disturbance/exclusion components on `bbt` and `skinTemp` | No standard LOINC or SNOMED CT observation component codes distinguish a disturbed fertility-tracking temperature reading excluded from thermal-shift interpretation and its coded reason. |
 | `cervical-mucus` + `mucus-dry/-sticky/-creamy/-watery/-egg-white` | self-observed mucus | LOINC 10570-0 "Consistency of Cervical mucus" and 79333-1 "Viscosity … Qualitative" are laboratory specimen properties. Their answer list LL2446-4 (viscous, mildly viscous, slightly viscous, watery, liquified) cannot say "dry" or "egg white". SNOMED CT has vaginal-discharge findings (289553007 creamy, 289549005 watery) but no fertility-awareness mucus categories. Those would be close but wrong. |
 | `ovulation-test` (+ value `estrogen-surge`) | home LH test | LOINC has only quantitative lutropin in urine (15079-7 [Units/volume], 111244-0 [Measurement]). "Lutropin [Presence] in Urine" does not exist. The negative, positive and indeterminate values are SNOMED CT. Only the HealthKit `estrogenSurge` result ("high fertility" on combined monitors) needed a proposed value. |
 | `pdg-test` | home PdG test | LOINC has only quantitative pregnanediol (2833-2, 110593-1, 15091-2), with no presence test for pregnanediol glucuronide. |

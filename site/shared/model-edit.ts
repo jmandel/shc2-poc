@@ -1,8 +1,12 @@
-// Pure model edits for the squeeze lab: take a time span from the end of the window, switch categories off,
-// round temperatures and sleep to an approved grid, round or drop times of day, and keep one entry a day. No DOM; tested in shared.test.ts. Every day is read with dayEntries() (plain or entries form alike) and the result always goes
+// Pure model edits for the squeeze lab: take a time span from the end of the dated span, switch categories off,
+// drop times of day, drop app labels, and keep one entry a day. No DOM; tested in shared.test.ts.
+// Every day is read with dayEntries()/tempDayEntries() (plain or entries form alike) and the result always goes
 // through the model's own normalize().
 
-import { addDays, dayDiff, dayEntries, normalize, PER_DAY_SERIES, perDaySeries, tempDayEntries, tempDaySlot, timeSecs, type CycleLog, type DayEntry, type TempEntry } from "../../codecs/cycle-log/model.ts";
+import {
+  addDays, datedSpan, dayDiff, dayEntries, normalize, PER_DAY_SERIES, perDaySeries, tempDayEntries, tempDaySlot, timeSecs,
+  type CycleLog, type DayEntry, type NormTempEntry,
+} from "../../codecs/cycle-log/model.ts";
 import { BLEEDING } from "../../codecs/cycle-log/vocab.ts";
 import { TERMS } from "./terms.ts";
 
@@ -36,20 +40,24 @@ const DAILY: Partial<Record<ToggleId, (keyof CycleLog)[]>> = {
   sex: ["sex"], mood: ["mood"], energy: ["energy"], sleep: ["sleep"], pill: ["pill"],
 };
 
+const anyInMap = (map: Record<string, unknown> | undefined | null, set = false) =>
+  Object.values(map ?? {}).some((v) => dayEntries(v, set).length > 0);
+const anyInTempMap = (map: Record<string, unknown> | undefined | null) =>
+  Object.values(map ?? {}).some((v) => tempDayEntries(v).length > 0);
+
 /** True when the model records anything in this category. */
 export function hasData(m: CycleLog, id: ToggleId): boolean {
   const daily = DAILY[id];
-  const any = (a: unknown[] | undefined | null, set = false) => (a ?? []).some((v) => dayEntries(v, set).length > 0);
-  if (daily) return daily.some((k) => any(m[k] as unknown[]));
+  if (daily) return daily.some((k) => anyInMap(m[k] as Record<string, unknown> | null | undefined));
   switch (id) {
-    case "symptoms": return any(m.symptoms, true);
-    case "medications": return any(m.medications, true);
-    case "bbt": return !!m.bbt && any(m.bbt.values);
-    case "skinTemp": return !!m.skinTemp && any(m.skinTemp.values);
-    case "context": return m.intervals.length > 0 || m.procedures.length > 0;
-    case "conditions": return m.conditions.length > 0;
-    case "answers": return m.answers.length > 0;
-    case "custom": return m.custom.length > 0;
+    case "symptoms": return anyInMap(m.symptoms, true);
+    case "medications": return anyInMap(m.medications, true);
+    case "bbt": return !!m.bbt && anyInTempMap(m.bbt.values);
+    case "skinTemp": return !!m.skinTemp && anyInTempMap(m.skinTemp.values);
+    case "context": return (m.intervals ?? []).length > 0 || (m.procedures ?? []).length > 0;
+    case "conditions": return (m.conditions ?? []).length > 0;
+    case "answers": return (m.answers ?? []).length > 0;
+    case "custom": return (m.custom ?? []).length > 0;
     case "source": return m.source != null;
     case "identity": return m.patient != null;
   }
@@ -57,14 +65,12 @@ export function hasData(m: CycleLog, id: ToggleId): boolean {
 }
 
 /** Removes every fact in a category. */
-function clear(m: CycleLog, id: ToggleId): void {
-  const nul = () => Array.from({ length: m.days }, () => null);
-  const sets = () => Array.from({ length: m.days }, () => []);
+export function clear(m: CycleLog, id: ToggleId): void {
   const daily = DAILY[id];
-  if (daily) { for (const k of daily) (m as any)[k] = nul(); return; }
+  if (daily) { for (const k of daily) (m as any)[k] = {}; return; }
   switch (id) {
-    case "symptoms": m.symptoms = sets(); break;
-    case "medications": m.medications = sets(); break;
+    case "symptoms": m.symptoms = {}; break;
+    case "medications": m.medications = {}; break;
     case "bbt": m.bbt = null; break;
     case "skinTemp": m.skinTemp = null; break;
     case "context": m.intervals = []; m.procedures = []; break;
@@ -89,70 +95,82 @@ function addMonths(date: string, months: number): string {
 export interface Span { key: string; label: string; days: number }
 
 /**
- * The spans offered for a model: N calendar months ending on the window's last day, then the whole
- * window. A span that would be as long as the window is folded into "whole window".
+ * The spans offered for a model: N calendar months ending on the last dated entry, then the whole
+ * span. A span that would be as long as the span is folded into "whole window".
  */
 export function spans(m: CycleLog): Span[] {
-  const end = addDays(m.start, m.days); // the day after the last day
+  const sp = datedSpan(m);
+  if (!sp) return [{ key: "all", label: "whole window (0 days)", days: 0 }];
+  const end = addDays(sp.end, 1); // the day after the last dated day
   const out: Span[] = [];
   for (const n of SPAN_MONTHS) {
     const days = dayDiff(addMonths(end, -n), end);
-    if (days >= m.days) break;
+    if (days >= sp.days) break;
     out.push({ key: `${n}m`, label: `${n >= 24 && n % 12 === 0 ? `${n / 12} years` : `${n} month${n > 1 ? "s" : ""}`} (${days} days)`, days });
   }
-  out.push({ key: "all", label: `whole window (${m.days} days)`, days: m.days });
+  out.push({ key: "all", label: `whole window (${sp.days} days)`, days: sp.days });
   return out;
 }
 
 /**
- * The last `days` days of the window. Intervals are clipped to the new
- * window; answers before it are dropped. Procedures keep their dates: one before the new window is
- * surgical history, which the model carries with its date.
+ * The last `days` days ending on the model's latest dated entry. Intervals are clipped to the cut
+ * start; answers before it are dropped. Procedures keep their dates (those before the cut start
+ * remain as surgical history).
  */
 export function lastDays(m: CycleLog, days: number): CycleLog {
   if (!Number.isInteger(days) || days < 1) throw new Error("a span is at least one day");
-  if (days >= m.days) return normalize(m);
-  const from = m.days - days, to = m.days;
-  const cut = <T>(a: T[]) => a.slice(from, to);
+  const sp = datedSpan(m);
+  if (!sp || days >= sp.days) return normalize(m);
+  const cutStart = addDays(sp.end, -(days - 1));
+  const cutMap = (map: Record<string, any> | null | undefined): Record<string, any> => {
+    const res: Record<string, any> = {};
+    for (const [date, slot] of Object.entries(map ?? {})) if (date >= cutStart) res[date] = slot;
+    return res;
+  };
   const out: CycleLog = {
     ...m,
-    start: addDays(m.start, from),
-    days,
-    bleeding: cut(m.bleeding), volume: cut(m.volume), pain: cut(m.pain), symptoms: cut(m.symptoms),
-    bbt: m.bbt ? { ...m.bbt, values: cut(m.bbt.values) } : null,
-    skinTemp: m.skinTemp ? { ...m.skinTemp, values: cut(m.skinTemp.values) } : null,
-    answers: m.answers.filter((x) => x.day >= from).map((x) => ({ ...x, day: x.day - from })),
-    mucus: cut(m.mucus), ovulationTest: cut(m.ovulationTest), progesteroneTest: cut(m.progesteroneTest), pregnancyTest: cut(m.pregnancyTest),
-    sex: cut(m.sex), mood: cut(m.mood), energy: cut(m.energy), sleep: cut(m.sleep), pill: cut(m.pill), medications: cut(m.medications),
-    intervals: m.intervals.filter((x) => x.end >= from).map((x) => ({ ...x, start: Math.max(x.start, from) - from, end: x.end - from })),
-    procedures: m.procedures.map((x) => ({ ...x })),
-    custom: m.custom.map((c) => ({ ...c, values: cut(c.values as unknown[]) }) as typeof c),
-    labels: { ...m.labels },
+    bleeding: cutMap(m.bleeding),
+    volume: cutMap(m.volume),
+    pain: cutMap(m.pain),
+    symptoms: cutMap(m.symptoms),
+    bbt: m.bbt ? { ...m.bbt, values: cutMap(m.bbt.values) } : null,
+    skinTemp: m.skinTemp ? { ...m.skinTemp, values: cutMap(m.skinTemp.values) } : null,
+    answers: (m.answers ?? []).filter((x) => x.date >= cutStart).map((x) => ({ ...x })),
+    mucus: cutMap(m.mucus),
+    ovulationTest: cutMap(m.ovulationTest),
+    progesteroneTest: cutMap(m.progesteroneTest),
+    pregnancyTest: cutMap(m.pregnancyTest),
+    sex: cutMap(m.sex),
+    mood: cutMap(m.mood),
+    energy: cutMap(m.energy),
+    sleep: cutMap(m.sleep),
+    pill: cutMap(m.pill),
+    medications: cutMap(m.medications),
+    intervals: (m.intervals ?? [])
+      .filter((x) => x.end >= cutStart)
+      .map((x) => ({ ...x, start: x.start < cutStart ? cutStart : x.start })),
+    procedures: (m.procedures ?? []).map((x) => ({ ...x })),
+    custom: (m.custom ?? []).map((c) => ({ ...c, values: cutMap(c.values) }) as typeof c),
+    labels: { ...(m.labels ?? {}) },
   };
   return normalize(pruneTimes(out));
 }
 
 /**
- * A procedure keeps its time only inside the window (one before the window is surgical history, which
- * has no time). Changes `m` and returns it. Times of per-day entries go with their entries.
+ * A procedure keeps its time only when its date is full precision (YYYY-MM-DD) and on or after the
+ * model's earliest dated entry (if any). Changes `m` and returns it.
  */
 export function pruneTimes(m: CycleLog): CycleLog {
-  const end = addDays(m.start, m.days - 1);
-  m.procedures = (m.procedures ?? []).map((p) => (p.time != null && !(p.date.length === 10 && p.date >= m.start && p.date <= end) ? (({ time: _t, ...rest }) => rest)(p) : p));
+  const sp = datedSpan(m);
+  m.procedures = (m.procedures ?? []).map((p) => {
+    if (p.time == null) return p;
+    const keep = p.date.length === 10 && (!sp || (p.date >= sp.start && p.date <= sp.end));
+    if (keep) return p;
+    const { time: _t, ...rest } = p;
+    return rest;
+  });
   return m;
 }
-
-
-/** The roundings the owner has approved (lift's approval table): temperatures to 0.05 or 0.1, sleep to 5 minutes. */
-export interface Resolution {
-  /** Sleep step in minutes; 1 keeps the values as recorded. */
-  sleepStep: 1 | 5;
-  /** Basal temperature grid in hundredths of a degree. */
-  bbtStep: 1 | 5 | 10;
-  /** Wearable skin temperature grid in hundredths of a degree. */
-  skinTempStep: 1 | 5 | 10;
-}
-export const FULL_RESOLUTION: Resolution = { sleepStep: 1, bbtStep: 1, skinTempStep: 1 };
 
 /* ---- per-day entries ---- */
 
@@ -168,25 +186,29 @@ function tidy(es: DayEntry[], reading = false): DayEntry[] {
   return reading ? es.filter((e) => Array.isArray(e.value) && e.value.some((v) => v != null)) : es;
 }
 
-/** Rewrites every per-day series day by day (built-ins and custom series); `f` gets and returns the day's entries. */
-function eachDay(m: CycleLog, f: (name: string, set: boolean, es: DayEntry[]) => DayEntry[]): void {
+/** Rewrites every per-day series date by date (built-ins and custom series); `f` gets and returns the day's entries. */
+export function eachDay(m: CycleLog, f: (name: string, set: boolean, es: DayEntry[]) => DayEntry[]): void {
   for (const s of perDaySeries(m)) {
     const isTemp = s.name === "bbt" || s.name === "skinTemp";
-    const slots = s.slots.map((slot) => {
+    const isReading = (m.custom ?? []).some((c) => c.code === s.name && c.shape === "components");
+    const nextMap: Record<string, any> = {};
+    for (const [date, slot] of Object.entries(s.map)) {
       if (isTemp) {
-        const es = tempDayEntries(slot as any);
-        if (!es.length) return slot;
-        const next = f(s.name, false, es as any) as unknown as TempEntry[];
-        return next.length ? tempDaySlot(next) : null;
+        const es = tempDayEntries(slot);
+        if (!es.length) continue;
+        const next = f(s.name, false, es as unknown as DayEntry[]) as unknown as NormTempEntry[];
+        const nextSlot = tempDaySlot(next);
+        if (nextSlot != null) nextMap[date] = nextSlot;
+      } else {
+        const es = dayEntries(slot, s.set);
+        if (!es.length) continue;
+        const next = tidy(f(s.name, s.set, es), isReading);
+        if (next.length) nextMap[date] = next.map((e) => (e.time == null ? { value: e.value } : { value: e.value, time: e.time }));
       }
-      const es = dayEntries(slot, s.set);
-      if (!es.length) return slot;
-      const next = tidy(f(s.name, s.set, es), m.custom.some((c) => c.code === s.name && c.shape === "components"));
-      return next.length ? next.map((e) => (e.time == null ? { value: e.value } : { value: e.value, time: e.time })) : s.set ? [] : null;
-    });
-    if (isTemp) { const x = (m as any)[s.name]; if (x) x.values = slots; }
-    else if ((PER_DAY_SERIES as readonly string[]).includes(s.name)) (m as any)[s.name] = slots;
-    else { const c = m.custom.find((x) => x.code === s.name); if (c) (c as any).values = slots; }
+    }
+    if (isTemp) { const x = (m as any)[s.name]; if (x) x.values = nextMap; }
+    else if ((PER_DAY_SERIES as readonly string[]).includes(s.name)) (m as any)[s.name] = nextMap;
+    else { const c = (m.custom ?? []).find((x) => x.code === s.name); if (c) (c as any).values = nextMap; }
   }
 }
 
@@ -195,9 +217,17 @@ export type TimesSetting = "keep" | "drop";
 export function applyTimes(model: CycleLog, setting: TimesSetting): CycleLog {
   if (setting === "keep") return model;
   const m = structuredClone(model);
-  eachDay(m, (_n, _s, es) => es.map((e) => { const { time: _t, ...rest } = e as any; return rest; }));
-  m.answers = m.answers.map((a) => { const { time: _t, ...rest } = a; return rest; }) as typeof m.answers;
-  m.procedures = m.procedures.map((p) => { const { time: _t, ...rest } = p; return rest; }) as typeof m.procedures;
+  eachDay(m, (_n, _s, es) => es.map((e) => ({ ...e, time: null })));
+  m.answers = (m.answers ?? []).map((a) => { const { time: _t, ...rest } = a; return rest; });
+  m.procedures = (m.procedures ?? []).map((p) => { const { time: _t, ...rest } = p; return rest; });
+  return normalize(m);
+}
+export const dropTimes = (model: CycleLog): CycleLog => applyTimes(model, "drop");
+
+/** Drops all app display labels (codes remain as recorded). */
+export function dropLabels(model: CycleLog): CycleLog {
+  const m = structuredClone(model);
+  m.labels = {};
   return normalize(m);
 }
 
@@ -221,16 +251,21 @@ export function oneEntryADay(model: CycleLog): CycleLog {
 /** Days with more than one entry of a series, over the whole model. */
 export function multiEntryDays(m: CycleLog): number {
   let n = 0;
-  for (const s of perDaySeries(m)) for (const slot of s.slots) {
-    const es = dayEntries(slot, s.set);
-    if (s.set ? new Set(es.map((e) => JSON.stringify(e.value))).size < es.length : es.length > 1) n++;
+  for (const s of perDaySeries(m)) {
+    const isTemp = s.name === "bbt" || s.name === "skinTemp";
+    for (const slot of Object.values(s.map)) {
+      const es = isTemp ? tempDayEntries(slot) : dayEntries(slot, s.set);
+      if (s.set ? new Set(es.map((e) => JSON.stringify(e.value))).size < es.length : es.length > 1) n++;
+    }
   }
   return n;
 }
 /** Whether any entry, answer or procedure carries a time of day. */
 export function hasTimes(m: CycleLog): boolean {
-  return perDaySeries(m).some((s) => s.slots.some((slot) => dayEntries(slot, s.set).some((e) => e.time != null)))
-    || m.answers.some((a) => a.time != null) || m.procedures.some((p) => p.time != null);
+  return perDaySeries(m).some((s) => {
+    const isTemp = s.name === "bbt" || s.name === "skinTemp";
+    return Object.values(s.map).some((slot) => (isTemp ? tempDayEntries(slot) : dayEntries(slot, s.set)).some((e) => e.time != null));
+  }) || (m.answers ?? []).some((a) => a.time != null) || (m.procedures ?? []).some((p) => p.time != null);
 }
 
 export interface LabSettings {
@@ -245,7 +280,8 @@ export interface LabSettings {
 export function editModel(m: CycleLog, s: LabSettings): CycleLog {
   let w = applyTimes(m, s.times ?? "keep");
   if (s.oneEntry) w = oneEntryADay(w);
-  const sliced = lastDays(w, s.spanDays);
+  const sp = datedSpan(w);
+  const sliced = sp && s.spanDays > 0 ? lastDays(w, s.spanDays) : normalize(w);
   const work = structuredClone(sliced);
   for (const id of s.off) clear(work, id);
   return normalize(pruneTimes(work));

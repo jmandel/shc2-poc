@@ -337,9 +337,9 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
         form = self.c.sym(fch, 0, if optional { 4 } else { 3 }, form)?;
         let kind = if optional { form } else { form + 1 };
         if kind == 0 { return Ok(PDATE_NONE); }
-        let dy_enc = if I::ENC { (ref_year - pdate_year(val) as i64).max(0) as u64 } else { 0 };
-        let dy = self.c.uint(&mut self.int_im, yctx, 12, dy_enc)? as i64;
-        let y = ref_year - dy;
+        let dy_enc = if I::ENC { ref_year - pdate_year(val) as i64 } else { 0 };
+        let dy = self.c.sint(&mut self.int_im, yctx, 12, dy_enc)?;
+        let y = ref_year.checked_sub(dy).ok_or(malformed("decoded year overflow"))?;
         if !(1900..=2150).contains(&y) { return Err(malformed("decoded year out of range")); }
         if kind == 1 { return Ok(pack_pdate(1, y as u32, 0, 0)); }
         let mo = self.c.uni(12, if I::ENC { pdate_month(val).saturating_sub(1) as u64 } else { 0 })? as u32 + 1;
@@ -579,29 +579,48 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
         // ---- 1. Header ----
         self.c.cat = 0;
         self.c.tr_begin(0, -1);
-        let start = self.c.uni(36525, self.m.start as u64)? as u32;
-        let days = self.c.uni(MAX_DAYS as u64, self.m.days.saturating_sub(1) as u64)? as usize + 1;
+        let has_dated = self.c.flag(self.m.has_dated)?;
+        let (start, days) = if has_dated {
+            let st = self.c.uni(36525, self.m.start as u64)? as u32;
+            let max_span = (MAX_DAYS as u64).min(36525u64.saturating_sub(st as u64));
+            let ds = self.c.uni(max_span, self.m.days.saturating_sub(1) as u64)? as usize + 1;
+            (st, ds)
+        } else {
+            (0u32, 0usize)
+        };
         let reduced = self.present(self.m.reduced)?;
+        let has_exp = self.present(self.m.has_exp)?;
+        let (exp_day, exp_tm) = if has_exp {
+            let ed = self.c.uni(36525, self.m.exp_day as u64)? as u32;
+            let em = self.c.uni(1440, if I::ENC { (tsecs(self.m.exp_tm) / 60) as u64 } else { 0 })? as u32;
+            let es_enc = if I::ENC { tsecs(self.m.exp_tm) % 60 } else { 0 };
+            let has_sec = self.c.flag(es_enc != 0)?;
+            let es = if has_sec { self.c.uni(59, es_enc.saturating_sub(1) as u64)? as u32 + 1 } else { 0 };
+            let eo = unpack_off(self.c.uni(119, if I::ENC { pack_off(toff(self.m.exp_tm)) } else { 0 })?);
+            (ed, tpack(em * 60 + es, eo))
+        } else {
+            (0u32, TNONE)
+        };
         if !I::ENC {
+            self.m.has_dated = has_dated;
             self.m.start = start;
             self.m.days = days as u16;
             self.m.reduced = reduced;
+            self.m.has_exp = has_exp;
+            self.m.exp_day = exp_day;
+            self.m.exp_tm = exp_tm;
         }
-        self.day_act = alloc(self.mem, days)?;
-        let (start_y, _, _) = civil_from_days(start as i64 + EPOCH2000);
-        let (end_y, _, _) = civil_from_days(start as i64 + days as i64 - 1 + EPOCH2000);
-        let win_start_pdate = {
-            let (y, mo, da) = civil_from_days(start as i64 + EPOCH2000);
-            pack_pdate(3, y as u32, mo, da)
-        };
+        self.day_act = if has_dated { alloc(self.mem, days)? } else { &mut [] };
+        let ref_year = if has_dated { civil_from_days(start as i64 + EPOCH2000).0 } else { 2026 };
+        let end_year = if has_dated { civil_from_days(start as i64 + days as i64 - 1 + EPOCH2000).0 } else { 2026 };
 
-        self.c.tr_end(self.mem, b"window and card flags", false)?;
+        self.c.tr_end(self.mem, b"card header and flags", false)?;
         let (any_time_enc, any_further_enc) = if I::ENC { self.scan_times_and_further() } else { (false, false) };
         self.c.cat = 24;
         self.c.tr_begin(24, -1);
         let has_times = self.present(any_time_enc)?;
         self.c.cat = 0;
-        let has_further = self.present(any_further_enc)?;
+        let has_further = if has_dated { self.present(any_further_enc)? } else { false };
         if !has_times && !has_further {
             self.c.tr_end(self.mem, b"no times of day and one entry per series per day on this card", false)?;
         } else {
@@ -637,7 +656,7 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
                 }
             }
             let mut bd_ch = Chain::new(self.mem, self.c.plain, 0, tree_nodes(4))?;
-            let bd = self.pdate(&mut bd_ch, 6, start_y, true, self.m.pat_bd)?;
+            let bd = self.pdate(&mut bd_ch, 6, ref_year, true, self.m.pat_bd)?;
             if !I::ENC { self.m.pat_bd = bd; }
         }
         self.c.tr_end(self.mem, if pat_on { b"patient identity" } else { b"patient: absent" }, false)?;
@@ -680,109 +699,69 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
                 let cur = if I::ENC { self.m.conds.get(i) } else { Cond::default() };
                 let code = self.concept(7, &cond_tab, cur.code)?;
                 let st = self.c.sym(&mut st_ch, 0, 3, cur.status as usize)? as u8;
-                let onset = self.pdate(&mut on_ch, 7, end_y, true, cur.onset)?;
+                let onset = self.pdate(&mut on_ch, 7, end_year, true, cur.onset)?;
                 if !I::ENC { self.m.conds.push(self.mem, Cond { code, status: st, onset })?; }
             }
         }
 
         // ---- 5. Intervals ----
-        self.c.cat = 4;
-        let n_iv = self.count(2, 9, self.m.ivs.n)?;
-        if n_iv > MAX_INTERVALS { return Err(malformed("too many intervals")); }
-        if n_iv > 0 {
-            let mut k_ch = Chain::new(self.mem, self.c.plain, 17, tree_nodes(16))?;
-            let mut end_ch = Chain::new(self.mem, self.c.plain, 0, 1)?;
-            let (mut prev_s, mut prev_k) = (0usize, 16usize);
-            for i in 0..n_iv {
-                let cur = if I::ENC { self.m.ivs.get(i) } else { Iv::default() };
-                let s = prev_s + self.c.uint(&mut self.int_im, 11, 14, (cur.start as usize).saturating_sub(prev_s) as u64)? as usize;
-                if s >= days { return Err(malformed("interval start >= days")); }
-                let k_enc = if cur.kind >= 0 { cur.kind as usize } else { 15 };
-                let k = self.c.sym(&mut k_ch, prev_k, 16, k_enc)?;
-                let (kind, code, val) = if k < 15 {
-                    (k as i8, 0, 0)
-                } else {
-                    let co = self.concept(5, &[], cur.code)?;
-                    let va = self.concept(5, &[], cur.val)?;
-                    (-1i8, co, va)
-                };
-                let ends_last = self.c.bit(&mut end_ch, 0, cur.end as usize == days - 1, 0)?;
-                let e = if ends_last { days - 1 } else { s + self.c.uint(&mut self.int_im, 12, 14, (cur.end as usize).saturating_sub(s) as u64)? as usize };
-                if e >= days || e < s { return Err(malformed("interval end out of bounds")); }
-                if !I::ENC { self.m.ivs.push(self.mem, Iv { kind, code, val, start: s as u16, end: e as u16 })?; }
-                prev_s = s; prev_k = k;
-            }
-        }
-
-        // ---- 6. Procedures ----
-        self.c.cat = 5;
-        let mut prior_idx = Av::<usize>::empty();
-        let mut in_idx = Av::<usize>::empty();
-        if I::ENC {
-            for i in 0..self.m.procs.n {
-                if cmp_pdate(self.m.procs.get(i).date, win_start_pdate) == core::cmp::Ordering::Less {
-                    prior_idx.push(self.mem, i)?;
-                } else {
-                    in_idx.push(self.mem, i)?;
+        if has_dated {
+            self.c.cat = 4;
+            let n_iv = self.count(2, 9, self.m.ivs.n)?;
+            if n_iv > MAX_INTERVALS { return Err(malformed("too many intervals")); }
+            if n_iv > 0 {
+                let mut k_ch = Chain::new(self.mem, self.c.plain, 17, tree_nodes(16))?;
+                let mut end_ch = Chain::new(self.mem, self.c.plain, 0, 1)?;
+                let (mut prev_s, mut prev_k) = (0usize, 16usize);
+                for i in 0..n_iv {
+                    let cur = if I::ENC { self.m.ivs.get(i) } else { Iv::default() };
+                    let s = prev_s + self.c.uint(&mut self.int_im, 11, 14, (cur.start as usize).saturating_sub(prev_s) as u64)? as usize;
+                    if s >= days { return Err(malformed("interval start >= days")); }
+                    let k_enc = if cur.kind >= 0 { cur.kind as usize } else { 15 };
+                    let k = self.c.sym(&mut k_ch, prev_k, 16, k_enc)?;
+                    let (kind, code, val) = if k < 15 {
+                        (k as i8, 0, 0)
+                    } else {
+                        let co = self.concept(5, &[], cur.code)?;
+                        let va = self.concept(5, &[], cur.val)?;
+                        (-1i8, co, va)
+                    };
+                    let ends_last = self.c.bit(&mut end_ch, 0, cur.end as usize == days - 1, 0)?;
+                    let e = if ends_last { days - 1 } else { s + self.c.uint(&mut self.int_im, 12, 14, (cur.end as usize).saturating_sub(s) as u64)? as usize };
+                    if e >= days || e < s { return Err(malformed("interval end out of bounds")); }
+                    if !I::ENC { self.m.ivs.push(self.mem, Iv { kind, code, val, start: s as u16, end: e as u16 })?; }
+                    prev_s = s; prev_k = k;
                 }
             }
         }
-        let n_prior = self.count(3, 10, prior_idx.n)?;
-        let n_in = self.count(4, 10, in_idx.n)?;
-        if n_prior + n_in > MAX_PROCS { return Err(malformed("too many procedures")); }
-        let mut in_proc_model_idx = Av::<usize>::empty();
-        if n_prior + n_in > 0 {
+
+        // ---- 6. Procedures (unified list) ----
+        self.c.cat = 5;
+        let n_proc = self.count(3, 10, self.m.procs.n)?;
+        if n_proc > MAX_PROCS { return Err(malformed("too many procedures")); }
+        let mut timed_proc_idx = Av::<usize>::empty();
+        if n_proc > 0 {
             let mut pd_ch = Chain::new(self.mem, self.c.plain, 0, tree_nodes(3))?;
             let mut pk_ch = Chain::new(self.mem, self.c.plain, 0, tree_nodes(14))?;
-            let mut sd_ch = Chain::new(self.mem, self.c.plain, 0, 1)?;
-            for i in 0..n_prior {
+            for i in 0..n_proc {
                 self.c.tr_begin(5, -1);
-                let cur = if I::ENC { self.m.procs.get(prior_idx.get(i)) } else { Proc { kind: -1, code: 0, date: 0, tm: TNONE } };
-                let date = self.pdate(&mut pd_ch, 13, start_y, false, cur.date)?;
+                let cur = if I::ENC { self.m.procs.get(i) } else { Proc { kind: -1, code: 0, date: 0, tm: TNONE } };
+                let date = self.pdate(&mut pd_ch, 13, ref_year, false, cur.date)?;
                 let k = self.c.sym(&mut pk_ch, 0, 14, if cur.kind >= 0 { cur.kind as usize } else { 13 })?;
                 let (kind, code) = if k < 13 { (k as i8, 0) } else { (-1i8, self.concept(6, &[], cur.code)?) };
-                if !I::ENC { self.m.procs.push(self.mem, Proc { kind, code, date, tm: TNONE })?; }
+                if I::ENC {
+                    if pdate_form(cur.date) == 3 { timed_proc_idx.push(self.mem, i)?; }
+                } else {
+                    let idx = self.m.procs.n;
+                    self.m.procs.push(self.mem, Proc { kind, code, date, tm: TNONE })?;
+                    if pdate_form(date) == 3 { timed_proc_idx.push(self.mem, idx)?; }
+                }
                 if self.c.tracer.is_some() {
                     let mut tb = Buf::new(self.mem, 64)?;
                     let mut db = [0u8; 10];
                     let dl = fmt_pdate(date, &mut db);
                     tb.s(self.mem, db.get(..dl).unwrap_or(&[]))?;
-                    tb.s(self.mem, b" (before the window) procedure: ")?;
-                    if kind >= 0 { tb.s(self.mem, at(&PROCEDURE_NAMES, kind as usize).as_bytes())?; }
-                    else { tb.s(self.mem, self.cs.code_bytes(code))?; }
-                    self.c.tr_end(self.mem, tb.as_slice(), false)?;
-                }
-            }
-            let mut prev_day = 0usize;
-            for i in 0..n_in {
-                let orig_i = if I::ENC { in_idx.get(i) } else { 0 };
-                let cur = if I::ENC { self.m.procs.get(orig_i) } else { Proc { kind: -1, code: 0, date: 0, tm: TNONE } };
-                let cur_day = if I::ENC { (days_from_civil(pdate_year(cur.date) as i64, pdate_month(cur.date), pdate_day(cur.date)) - EPOCH2000 - start as i64).max(0) as usize } else { 0 };
-                self.c.tr_begin(5, cur_day as i16);
-                let d = if i == 0 {
-                    self.c.uni(days as u64, cur_day as u64)? as usize
-                } else {
-                    let same = self.c.bit(&mut sd_ch, 0, cur_day == prev_day, 0)?;
-                    if same { prev_day } else {
-                        if prev_day + 1 >= days { return Err(malformed("proc day overflow")); }
-                        prev_day + 1 + self.c.uni((days - prev_day - 1) as u64, (cur_day.saturating_sub(prev_day + 1)) as u64)? as usize
-                    }
-                };
-                prev_day = d;
-                let (y, mo, da) = civil_from_days(start as i64 + d as i64 + EPOCH2000);
-                let date = pack_pdate(3, y as u32, mo, da);
-                let k = self.c.sym(&mut pk_ch, 0, 14, if cur.kind >= 0 { cur.kind as usize } else { 13 })?;
-                let (kind, code) = if k < 13 { (k as i8, 0) } else { (-1i8, self.concept(6, &[], cur.code)?) };
-                if I::ENC {
-                    in_proc_model_idx.push(self.mem, orig_i)?;
-                } else {
-                    in_proc_model_idx.push(self.mem, self.m.procs.n)?;
-                    self.m.procs.push(self.mem, Proc { kind, code, date, tm: TNONE })?;
-                }
-                if self.c.tracer.is_some() {
-                    if let Some(tr) = self.c.tracer.as_mut() { if tr.depth > 0 { tr.stack[(tr.depth - 1).min(7)].1 = d as i16; } }
-                    let mut tb = Buf::new(self.mem, 64)?;
-                    tb.s(self.mem, b"day ")?; tb.u(self.mem, d as u64)?; tb.s(self.mem, b" procedure: ")?;
+                    tb.s(self.mem, b" procedure: ")?;
                     if kind >= 0 { tb.s(self.mem, at(&PROCEDURE_NAMES, kind as usize).as_bytes())?; }
                     else { tb.s(self.mem, self.cs.code_bytes(code))?; }
                     self.c.tr_end(self.mem, tb.as_slice(), false)?;
@@ -790,121 +769,113 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
             }
         }
 
-        // ---- 7. Answers ----
-        self.c.cat = 6;
-        let n_ans = self.count(5, 15, self.m.ans.n)?;
-        if n_ans > MAX_FACTS { return Err(malformed("too many answers")); }
-        if n_ans > 0 {
-            let mut sd_ch = Chain::new(self.mem, self.c.plain, 0, 1)?;
-            let mut q_ch = Chain::new(self.mem, self.c.plain, 8, tree_nodes(7))?;
-            let mut a0 = Chain::new(self.mem, self.c.plain, 0, tree_nodes(9))?;
-            let mut a3 = Chain::new(self.mem, self.c.plain, 0, tree_nodes(3))?;
-            let mut a4 = Chain::new(self.mem, self.c.plain, 0, tree_nodes(5))?;
-            let (mut prev_d, mut prev_q) = (0usize, 0usize);
-            for i in 0..n_ans {
-                self.c.tr_begin(6, -1);
-                let cur = if I::ENC { self.m.ans.get(i) } else { Ans { q: 0, day: 0, is_esc: false, val: 0, tm: TNONE } };
-                let d = if i == 0 {
-                    self.c.uni(days as u64, cur.day as u64)? as usize
-                } else {
-                    let same = self.c.bit(&mut sd_ch, 0, cur.day as usize == prev_d, 0)?;
-                    if same { prev_d } else {
-                        if prev_d + 1 >= days { return Err(malformed("answer day overflow")); }
-                        prev_d + 1 + self.c.uni((days - prev_d - 1) as u64, (cur.day as usize).saturating_sub(prev_d + 1) as u64)? as usize
+        if has_dated {
+            // ---- 7. Answers ----
+            self.c.cat = 6;
+            let n_ans = self.count(5, 15, self.m.ans.n)?;
+            if n_ans > MAX_FACTS { return Err(malformed("too many answers")); }
+            if n_ans > 0 {
+                let mut sd_ch = Chain::new(self.mem, self.c.plain, 0, 1)?;
+                let mut q_ch = Chain::new(self.mem, self.c.plain, 8, tree_nodes(7))?;
+                let mut a0 = Chain::new(self.mem, self.c.plain, 0, tree_nodes(9))?;
+                let mut a3 = Chain::new(self.mem, self.c.plain, 0, tree_nodes(3))?;
+                let mut a4 = Chain::new(self.mem, self.c.plain, 0, tree_nodes(5))?;
+                let (mut prev_d, mut prev_q) = (0usize, 0usize);
+                for i in 0..n_ans {
+                    self.c.tr_begin(6, -1);
+                    let cur = if I::ENC { self.m.ans.get(i) } else { Ans { q: 0, day: 0, is_esc: false, val: 0, tm: TNONE } };
+                    let d = if i == 0 {
+                        self.c.uni(days as u64, cur.day as u64)? as usize
+                    } else {
+                        let same = self.c.bit(&mut sd_ch, 0, cur.day as usize == prev_d, 0)?;
+                        if same { prev_d } else {
+                            if prev_d + 1 >= days { return Err(malformed("answer day overflow")); }
+                            prev_d + 1 + self.c.uni((days - prev_d - 1) as u64, (cur.day as usize).saturating_sub(prev_d + 1) as u64)? as usize
+                        }
+                    };
+                    let q_ctx = if i > 0 && d == prev_d { prev_q + 1 } else { 0 };
+                    let q = self.c.sym(&mut q_ch, q_ctx, 7, cur.q as usize)?;
+                    let (is_esc, val) = if let Some((lo, hi, _)) = q_range(q) {
+                        (false, self.c.uni((hi - lo + 1) as u64, (cur.val - lo) as u64)? as i64 + lo)
+                    } else {
+                        let n_a = q_answers(q).len();
+                        let sym_enc = if I::ENC { if cur.is_esc { n_a } else { cur.val as usize } } else { 0 };
+                        let ach = match q { 0 => &mut a0, 3 => &mut a3, _ => &mut a4 };
+                        let sym = self.c.sym(ach, 0, n_a + 1, sym_enc)?;
+                        if sym < n_a { (false, sym as i64) } else { (true, self.concept(9, &[], cur.val as u32)? as i64) }
+                    };
+                    if !I::ENC { self.m.ans.push(self.mem, Ans { q: q as u8, day: d as u16, is_esc, val, tm: TNONE })?; }
+                    if self.c.tracer.is_some() {
+                        if let Some(tr) = self.c.tracer.as_mut() { if tr.depth > 0 { tr.stack[(tr.depth - 1).min(7)].1 = d as i16; } }
+                        let mut tb = Buf::new(self.mem, 64)?;
+                        tb.s(self.mem, b"day ")?; tb.u(self.mem, d as u64)?; tb.s(self.mem, b" answer: ")?;
+                        tb.s(self.mem, at(&QUESTION_NAMES, q).as_bytes())?;
+                        tb.s(self.mem, b" = ")?;
+                        if let Some((_, _, u)) = q_range(q) { tb.i(self.mem, val)?; tb.byte(self.mem, b' ')?; tb.s(self.mem, u.as_bytes())?; }
+                        else if !is_esc { tb.s(self.mem, at(q_answers(q), val as usize).0.as_bytes())?; }
+                        else { tb.s(self.mem, self.cs.code_bytes(val as u32))?; }
+                        self.c.tr_end(self.mem, tb.as_slice(), false)?;
                     }
-                };
-                let q_ctx = if i > 0 && d == prev_d { prev_q + 1 } else { 0 };
-                let q = self.c.sym(&mut q_ch, q_ctx, 7, cur.q as usize)?;
-                let (is_esc, val) = if let Some((lo, hi, _)) = q_range(q) {
-                    (false, self.c.uni((hi - lo + 1) as u64, (cur.val - lo) as u64)? as i64 + lo)
-                } else {
-                    let n_a = q_answers(q).len();
-                    let sym_enc = if I::ENC { if cur.is_esc { n_a } else { cur.val as usize } } else { 0 };
-                    let ach = match q { 0 => &mut a0, 3 => &mut a3, _ => &mut a4 };
-                    let sym = self.c.sym(ach, 0, n_a + 1, sym_enc)?;
-                    if sym < n_a { (false, sym as i64) } else { (true, self.concept(9, &[], cur.val as u32)? as i64) }
-                };
-                if !I::ENC { self.m.ans.push(self.mem, Ans { q: q as u8, day: d as u16, is_esc, val, tm: TNONE })?; }
-                if self.c.tracer.is_some() {
-                    if let Some(tr) = self.c.tracer.as_mut() { if tr.depth > 0 { tr.stack[(tr.depth - 1).min(7)].1 = d as i16; } }
-                    let mut tb = Buf::new(self.mem, 64)?;
-                    tb.s(self.mem, b"day ")?; tb.u(self.mem, d as u64)?; tb.s(self.mem, b" answer: ")?;
-                    tb.s(self.mem, at(&QUESTION_NAMES, q).as_bytes())?;
-                    tb.s(self.mem, b" = ")?;
-                    if let Some((_, _, u)) = q_range(q) { tb.i(self.mem, val)?; tb.byte(self.mem, b' ')?; tb.s(self.mem, u.as_bytes())?; }
-                    else if !is_esc { tb.s(self.mem, at(q_answers(q), val as usize).0.as_bytes())?; }
-                    else { tb.s(self.mem, self.cs.code_bytes(val as u32))?; }
-                    self.c.tr_end(self.mem, tb.as_slice(), false)?;
+                    prev_d = d; prev_q = q;
                 }
-                prev_d = d; prev_q = q;
             }
-        }
 
-        // ---- 8..17 Built-in per-day series ----
-        // Keep base-vs-further split indices per series for encoder & decoder
-        let bleed_act: &'static mut [u8] = alloc(self.mem, days)?;
-        self.walk_cat_builtin(0, 7, days, 7, false)?;
-        // Populate bleed_act for volume presence context
-        for i in 0..self.m.bleeding.n {
-            let it = self.m.bleeding.get(i);
-            let d = it.day as usize;
-            if at(bleed_act, d) == 0 {
-                put(bleed_act, d, if it.val == 0 || it.val == 1 { 1 } else { 2 });
+            // ---- 8..17 Built-in per-day series ----
+            let bleed_act: &'static mut [u8] = alloc(self.mem, days)?;
+            self.walk_cat_builtin(0, 7, days, 7, false)?;
+            for i in 0..self.m.bleeding.n {
+                let it = self.m.bleeding.get(i);
+                let d = it.day as usize;
+                if at(bleed_act, d) == 0 {
+                    put(bleed_act, d, if it.val == 0 || it.val == 1 { 1 } else { 2 });
+                }
             }
-        }
-        // Volume
-        self.walk_num_builtin(1, 8, days, 0, 500, Some(bleed_act))?;
-        // Pain
-        self.walk_cat_builtin(2, 9, days, 11, false)?;
-        // Symptoms
-        self.walk_set_builtin(3, 10, days, 0, false)?;
-        // BBT & SkinTemp
-        self.walk_temp_builtin(4, 11, days, false)?;
-        self.walk_temp_builtin(5, 12, days, true)?;
-        // 7 Coded built-ins
-        for s in 0..7 {
-            self.walk_cat_builtin(6 + s as u8, 13 + s, days, level_count(s) + 1, true)?;
-        }
-        // Sleep
-        self.walk_num_builtin(13, 20, days, 0, 1440, None)?;
-        // Pill
-        self.walk_cat_builtin(14, 21, days, 2, false)?;
-        // Medications
-        self.walk_set_builtin(15, 22, days, 1, true)?;
+            self.walk_num_builtin(1, 8, days, 0, 500, Some(bleed_act))?;
+            self.walk_cat_builtin(2, 9, days, 11, false)?;
+            self.walk_set_builtin(3, 10, days, 0, false)?;
+            self.walk_temp_builtin(4, 11, days, false)?;
+            self.walk_temp_builtin(5, 12, days, true)?;
+            for s in 0..7 {
+                self.walk_cat_builtin(6 + s as u8, 13 + s, days, level_count(s) + 1, true)?;
+            }
+            self.walk_num_builtin(13, 20, days, 0, 1440, None)?;
+            self.walk_cat_builtin(14, 21, days, 2, false)?;
+            self.walk_set_builtin(15, 22, days, 1, true)?;
 
-        // ---- 18. Custom Series ----
-        self.c.cat = 23;
-        let n_cust = self.count(6, 6, self.m.ncustom)?;
-        if n_cust > MAX_CUSTOM { return Err(malformed("too many custom series")); }
-        if !I::ENC { self.m.ncustom = n_cust; }
-        let mut sh_ch = Chain::new(self.mem, self.c.plain, 0, tree_nodes(4))?;
-        let mut csh_ch = Chain::new(self.mem, self.c.plain, 0, tree_nodes(3))?;
-        for ci in 0..n_cust {
+            // ---- 18. Custom Series ----
             self.c.cat = 23;
-            let code_enc = if I::ENC { self.m.cust(ci).code } else { 0 };
-            let code = self.concept(3, &[], code_enc)?;
-            let sh_enc = if I::ENC { self.m.cust(ci).shape as usize } else { 0 };
-            let sh = self.c.sym(&mut sh_ch, 0, 4, sh_enc)? as u8;
-            if !I::ENC {
-                self.m.cust_mut(ci).code = code;
-                self.m.cust_mut(ci).shape = sh;
+            let n_cust = self.count(6, 6, self.m.ncustom)?;
+            if n_cust > MAX_CUSTOM { return Err(malformed("too many custom series")); }
+            if !I::ENC { self.m.ncustom = n_cust; }
+            let mut sh_ch = Chain::new(self.mem, self.c.plain, 0, tree_nodes(4))?;
+            let mut csh_ch = Chain::new(self.mem, self.c.plain, 0, tree_nodes(3))?;
+            for ci in 0..n_cust {
+                self.c.cat = 23;
+                let code_enc = if I::ENC { self.m.cust(ci).code } else { 0 };
+                let code = self.concept(3, &[], code_enc)?;
+                let sh_enc = if I::ENC { self.m.cust(ci).shape as usize } else { 0 };
+                let sh = self.c.sym(&mut sh_ch, 0, 4, sh_enc)? as u8;
+                if !I::ENC {
+                    self.m.cust_mut(ci).code = code;
+                    self.m.cust_mut(ci).shape = sh;
+                }
+                match sh {
+                    0 => self.walk_custom_bool(ci, days)?,
+                    1 => self.walk_custom_coded(ci, days)?,
+                    2 => self.walk_custom_qty(ci, days)?,
+                    _ => self.walk_custom_comp(ci, days, &mut csh_ch)?,
+                }
             }
-            match sh {
-                0 => self.walk_custom_bool(ci, days)?,
-                1 => self.walk_custom_coded(ci, days)?,
-                2 => self.walk_custom_qty(ci, days)?,
-                _ => self.walk_custom_comp(ci, days, &mut csh_ch)?,
-            }
-        }
 
-        // ---- 20. Further Entries ----
-        if has_further {
-            self.walk_further(days)?;
+            // ---- 20. Further Entries ----
+            if has_further {
+                self.walk_further(days)?;
+            }
         }
 
         // ---- 21. Times of Day ----
         if has_times {
-            self.walk_times(days, &in_proc_model_idx)?;
+            self.walk_times(days, &timed_proc_idx)?;
         }
 
         Ok(())
@@ -1838,12 +1809,11 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
         (1..av.n).any(|i| av.get(i).day == av.get(i - 1).day)
     }
 
-    fn walk_times(&mut self, days: usize, in_proc_idx: &Av<usize>) -> R<()> {
+    fn walk_times(&mut self, days: usize, timed_proc_idx: &Av<usize>) -> R<()> {
         self.c.cat = 24;
-        let max_d = days.saturating_sub(1);
-        let day_refs = alloc::<M, u16>(self.mem, days * 4)?;
-        let day_nref = alloc::<M, u8>(self.mem, days)?;
-        let day_off = alloc::<M, i16>(self.mem, days)?;
+        let day_refs = if days > 0 { alloc::<M, u16>(self.mem, days * 4)? } else { &mut [] };
+        let day_nref = if days > 0 { alloc::<M, u8>(self.mem, days)? } else { &mut [] };
+        let day_off = if days > 0 { alloc::<M, i16>(self.mem, days)? } else { &mut [] };
         for x in day_off.iter_mut() { *x = -1; }
         let mut last_off: i32 = -1;
 
@@ -1859,16 +1829,16 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
         let mut near_im = IntModel::new(self.mem, self.c.plain, 2, 10)?;
         let mut off_same_ch = Chain::new(self.mem, self.c.plain, 0, 1)?;
 
-        // Build list of blocks: each active series, then answers (sid=254), then in-window procedures (sid=255)
+        // Build list of blocks: each active series, then answers (sid=254), then full-date procedures (sid=255)
         let n_blocks = self.nactive + 2;
         for bi in 0..n_blocks {
-            // Collect (day, model_index) in the exact base-then-further order of codec.ts!
-            let mut f_day = Av::<u16>::empty();
+            let mut f_rel = Av::<i32>::empty();
+            let mut f_key = Av::<i64>::empty();
             let mut f_idx = Av::<u32>::empty();
             let mut f_tm = Av::<u32>::empty();
             let bkind: u8 = if bi < self.nactive { at(&self.active, bi).id } else if bi == self.nactive { 254 } else { 255 };
-            self.collect_time_refs(bkind, days, in_proc_idx, &mut f_day, &mut f_idx, &mut f_tm)?;
-            let nf = f_day.n;
+            self.collect_time_refs(bkind, days, timed_proc_idx, &mut f_rel, &mut f_key, &mut f_idx, &mut f_tm)?;
+            let nf = f_rel.n;
             if nf == 0 { continue; }
 
             let any_timed_enc = I::ENC && (0..nf).any(|i| f_tm.get(i) != TNONE);
@@ -1880,17 +1850,17 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
             let any_sec = self.c.bit(&mut any_sec_ch, 0, any_sec_enc, 0)?;
 
             macro_rules! code_one_time {
-                ($d:expr, $rc:expr, $prev_min:expr, $habit:expr, $g:expr, $all_g:expr, $all_sec:expr, $pk:expr, $val_t:expr) => {{
-                    let d: usize = $d;
+                ($rd:expr, $rc:expr, $prev_min:expr, $habit:expr, $g:expr, $all_g:expr, $all_sec:expr, $pk:expr, $val_t:expr) => {{
+                    let rd: i32 = $rd;
                     let rc: usize = $rc;
                     let g: u32 = $g;
                     let pt_min = if I::ENC { (tsecs($val_t) / 60) as i32 } else { 0 };
                     let pt_sec = if I::ENC { tsecs($val_t) % 60 } else { 0 };
                     let pt_off = if I::ENC { toff($val_t) } else { 0 };
-                    let dd = d.min(max_d);
-                    let nr = at(day_nref, dd) as usize;
+                    let nr = if rd >= 0 && (rd as usize) < days { at(day_nref, rd as usize) as usize } else { 0 };
                     let mut ref_pos = None;
-                    if I::ENC {
+                    if I::ENC && nr > 0 {
+                        let dd = rd as usize;
                         for r in 0..nr { if at(day_refs, dd * 4 + r) as i32 == pt_min { ref_pos = Some(r); break; } }
                     }
                     let h_eff: Option<i32> = $habit.map(|h| {
@@ -1912,6 +1882,7 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
                     kind = self.c.sym(&mut kind_ch, $pk * 2 + rc, 4, kind)?;
                     let min: i32 = if kind == 0 {
                         if nr == 0 { return Err(malformed("time ref with no day refs")); }
+                        let dd = rd as usize;
                         let p = if nr > 1 { self.c.uni(nr as u64, ref_pos.unwrap_or(0) as u64)? as usize } else { 0 };
                         at(day_refs, dd * 4 + p) as i32
                     } else if kind == 1 {
@@ -1940,14 +1911,19 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
                         if hs { self.c.uni(59, pt_sec.saturating_sub(1) as u64)? as u32 + 1 } else { 0 }
                     } else { 0 };
                     let mut p_off = last_off;
-                    for k in (0..=dd).rev() { if at(day_off, k) >= 0 { p_off = at(day_off, k) as i32; break; } }
+                    if rd >= 0 && (rd as usize) < days {
+                        let dd = rd as usize;
+                        for k in (0..=dd).rev() { if at(day_off, k) >= 0 { p_off = at(day_off, k) as i32; break; } }
+                    }
                     let off_idx = if p_off >= 0 {
                         let same = self.c.bit(&mut off_same_ch, 0, pt_off as i32 == p_off, 0)?;
                         if same { p_off as u32 } else { unpack_off(self.c.uni(119, pack_off(pt_off))?) }
                     } else {
                         unpack_off(self.c.uni(119, pack_off(pt_off))?)
                     };
-                    put(day_off, dd, off_idx as i16);
+                    if rd >= 0 && (rd as usize) < days {
+                        put(day_off, rd as usize, off_idx as i16);
+                    }
                     last_off = off_idx as i32;
                     (tpack((min as u32) * 60 + sec, off_idx), min, kind)
                 }};
@@ -1955,13 +1931,16 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
 
             if shared {
                 self.c.tr_begin(24, -1);
-                let (t, min, _) = code_one_time!(f_day.get(0) as usize, 0, None::<i32>, None::<i32>, 1, true, any_sec, 4, first_t);
+                let (t, min, _) = code_one_time!(f_rel.get(0), 0, None::<i32>, None::<i32>, 1, true, any_sec, 4, first_t);
                 let oi = toff(t) as i16;
                 for i in 0..nf {
-                    let d = (f_day.get(i) as usize).min(max_d);
                     if !I::ENC { self.set_time_ref(bkind, f_idx.get(i) as usize, t); }
-                    put(day_off, d, oi);
-                    add_day_ref(day_refs, day_nref, d, min as u16);
+                    let rd = f_rel.get(i);
+                    if rd >= 0 && (rd as usize) < days {
+                        let d = rd as usize;
+                        put(day_off, d, oi);
+                        add_day_ref(day_refs, day_nref, d, min as u16);
+                    }
                 }
                 if self.c.tracer.is_some() {
                     let mut tb = Buf::new(self.mem, 96)?;
@@ -2006,17 +1985,18 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
             let mut pend = Av::<u16>::empty();
 
             for i in 0..nf {
-                let d = (f_day.get(i) as usize).min(max_d);
-                let rc = if i > 0 && (f_day.get(i - 1) as usize).min(max_d) == d { 1 } else { 0 };
+                let rd = f_rel.get(i);
+                let key = f_key.get(i);
+                let rc = if i > 0 && f_key.get(i - 1) == key { 1 } else { 0 };
                 if rc == 0 {
-                    if pend_day >= 0 {
-                        let pd = (pend_day as usize).min(max_d);
+                    if pend_day >= 0 && (pend_day as usize) < days {
+                        let pd = pend_day as usize;
                         for k in 0..pend.n { add_day_ref(day_refs, day_nref, pd, pend.get(k)); }
                     }
-                    pend_day = d as i32;
+                    pend_day = rd;
                     pend.n = 0;
                 }
-                self.c.tr_begin(24, d as i16);
+                self.c.tr_begin(24, if rd >= 0 { rd as i16 } else { -1 });
                 let et = if I::ENC { f_tm.get(i) } else { TNONE };
                 let h = self.c.bit(&mut fact_has_ch, ph, et != TNONE, 0)?;
                 ph = h as usize;
@@ -2024,7 +2004,7 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
                     self.c.tr_end(self.mem, b"", true)?;
                     continue;
                 }
-                let (t, min, nk) = code_one_time!(d, rc, prev_min[rc], habit[rc], g, all_g, all_sec, pk, et);
+                let (t, min, nk) = code_one_time!(rd, rc, prev_min[rc], habit[rc], g, all_g, all_sec, pk, et);
                 if !I::ENC { self.set_time_ref(bkind, f_idx.get(i) as usize, t); }
                 prev_min[rc] = Some(min);
                 habit[rc] = Some(match habit[rc] {
@@ -2032,38 +2012,63 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
                     Some(hb) => (hb + ((wrap_delta_1440(min, hb) + 2) >> 2) + 1440) % 1440,
                 });
                 pk = nk;
-                pend.push(self.mem, min as u16)?;
+                if rd >= 0 && (rd as usize) < days {
+                    pend.push(self.mem, min as u16)?;
+                }
                 if self.c.tracer.is_some() {
                     let mut tb = Buf::new(self.mem, 64)?;
                     let sname = if bkind == 254 { "answers" } else if bkind == 255 { "procedures" } else { cat_name(at(&self.active, bi.min(self.nactive.saturating_sub(1))).cat as usize) };
                     tb.s(self.mem, sname.as_bytes())?;
-                    tb.s(self.mem, b" times of day: day ")?;
-                    tb.u(self.mem, d as u64)?;
+                    tb.s(self.mem, b" times of day")?;
+                    if rd >= 0 {
+                        tb.s(self.mem, b": day ")?;
+                        tb.u(self.mem, rd as u64)?;
+                    }
                     self.c.tr_end(self.mem, tb.as_slice(), false)?;
                 }
             }
-            if pend_day >= 0 {
-                let pd = (pend_day as usize).min(max_d);
+            if pend_day >= 0 && (pend_day as usize) < days {
+                let pd = pend_day as usize;
                 for k in 0..pend.n { add_day_ref(day_refs, day_nref, pd, pend.get(k)); }
             }
         }
         Ok(())
     }
 
-    fn collect_time_refs(&mut self, bkind: u8, days: usize, in_proc_idx: &Av<usize>, f_day: &mut Av<u16>, f_idx: &mut Av<u32>, f_tm: &mut Av<u32>) -> R<()> {
+    fn collect_time_refs(
+        &mut self,
+        bkind: u8,
+        days: usize,
+        timed_proc_idx: &Av<usize>,
+        f_rel: &mut Av<i32>,
+        f_key: &mut Av<i64>,
+        f_idx: &mut Av<u32>,
+        f_tm: &mut Av<u32>,
+    ) -> R<()> {
         if bkind == 254 {
             for i in 0..self.m.ans.n {
                 let a = self.m.ans.get(i);
-                f_day.push(self.mem, a.day)?; f_idx.push(self.mem, i as u32)?; f_tm.push(self.mem, a.tm)?;
+                f_rel.push(self.mem, a.day as i32)?;
+                f_key.push(self.mem, a.day as i64)?;
+                f_idx.push(self.mem, i as u32)?;
+                f_tm.push(self.mem, a.tm)?;
             }
             return Ok(());
         }
         if bkind == 255 {
-            for i in 0..in_proc_idx.n {
-                let mi = in_proc_idx.get(i);
+            for i in 0..timed_proc_idx.n {
+                let mi = timed_proc_idx.get(i);
                 let pr = self.m.procs.get(mi);
-                let d = (days_from_civil(pdate_year(pr.date) as i64, pdate_month(pr.date), pdate_day(pr.date)) - EPOCH2000 - self.m.start as i64).max(0) as u16;
-                f_day.push(self.mem, d)?; f_idx.push(self.mem, mi as u32)?; f_tm.push(self.mem, pr.tm)?;
+                let abs_d = days_from_civil(pdate_year(pr.date) as i64, pdate_month(pr.date), pdate_day(pr.date)) - EPOCH2000;
+                let rel_d = if self.m.has_dated && abs_d >= self.m.start as i64 && abs_d < self.m.start as i64 + days as i64 {
+                    (abs_d - self.m.start as i64) as i32
+                } else {
+                    -1
+                };
+                f_rel.push(self.mem, rel_d)?;
+                f_key.push(self.mem, abs_d)?;
+                f_idx.push(self.mem, mi as u32)?;
+                f_tm.push(self.mem, pr.tm)?;
             }
             return Ok(());
         }
@@ -2087,8 +2092,8 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
                 let cs = &*self.cs;
                 if bkind == 3 { sort_by(self.mem, base.as_mut_slice(), |a, b| cs.cmp_with_table(a.0, b.0, &cs.sym_tab))?; }
                 else { sort_by(self.mem, base.as_mut_slice(), |a, b| cs.cmp_any(a.0, b.0))?; }
-                for k in 0..base.n { let mi = base.get(k).1; f_day.push(self.mem, d as u16)?; f_idx.push(self.mem, mi)?; f_tm.push(self.mem, av.get(mi as usize).tm)?; }
-                for k in 0..fur.n { let mi = fur.get(k); f_day.push(self.mem, d as u16)?; f_idx.push(self.mem, mi)?; f_tm.push(self.mem, av.get(mi as usize).tm)?; }
+                for k in 0..base.n { let mi = base.get(k).1; f_rel.push(self.mem, d as i32)?; f_key.push(self.mem, d as i64)?; f_idx.push(self.mem, mi)?; f_tm.push(self.mem, av.get(mi as usize).tm)?; }
+                for k in 0..fur.n { let mi = fur.get(k); f_rel.push(self.mem, d as i32)?; f_key.push(self.mem, d as i64)?; f_idx.push(self.mem, mi)?; f_tm.push(self.mem, av.get(mi as usize).tm)?; }
             } else if is_med {
                 let mut base = Av::<(u32, u32)>::empty();
                 let mut fur = Av::<u32>::empty();
@@ -2101,25 +2106,25 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
                 }
                 let cs = &*self.cs;
                 sort_by(self.mem, base.as_mut_slice(), |a, b| cs.cmp_with_table(a.0, b.0, &cs.med_tab))?;
-                for k in 0..base.n { let mi = base.get(k).1; f_day.push(self.mem, d as u16)?; f_idx.push(self.mem, mi)?; f_tm.push(self.mem, self.m.meds.get(mi as usize).tm)?; }
-                for k in 0..fur.n { let mi = fur.get(k); f_day.push(self.mem, d as u16)?; f_idx.push(self.mem, mi)?; f_tm.push(self.mem, self.m.meds.get(mi as usize).tm)?; }
+                for k in 0..base.n { let mi = base.get(k).1; f_rel.push(self.mem, d as i32)?; f_key.push(self.mem, d as i64)?; f_idx.push(self.mem, mi)?; f_tm.push(self.mem, self.m.meds.get(mi as usize).tm)?; }
+                for k in 0..fur.n { let mi = fur.get(k); f_rel.push(self.mem, d as i32)?; f_key.push(self.mem, d as i64)?; f_idx.push(self.mem, mi)?; f_tm.push(self.mem, self.m.meds.get(mi as usize).tm)?; }
             } else if is_temp {
                 let av = if bkind == 4 { &self.m.bbt } else { &self.m.skin };
                 for i in 0..av.n {
                     let it = av.get(i);
-                    if it.day as usize == d { f_day.push(self.mem, d as u16)?; f_idx.push(self.mem, i as u32)?; f_tm.push(self.mem, it.tm)?; }
+                    if it.day as usize == d { f_rel.push(self.mem, d as i32)?; f_key.push(self.mem, d as i64)?; f_idx.push(self.mem, i as u32)?; f_tm.push(self.mem, it.tm)?; }
                 }
             } else if is_comp {
                 let av = &self.m.cust(bkind.saturating_sub(16) as usize).readings;
                 for i in 0..av.n {
                     let it = av.get(i);
-                    if it.day as usize == d { f_day.push(self.mem, d as u16)?; f_idx.push(self.mem, i as u32)?; f_tm.push(self.mem, it.tm)?; }
+                    if it.day as usize == d { f_rel.push(self.mem, d as i32)?; f_key.push(self.mem, d as i64)?; f_idx.push(self.mem, i as u32)?; f_tm.push(self.mem, it.tm)?; }
                 }
             } else {
                 let av = model_scalar_av(self.m, bkind);
                 for i in 0..av.n {
                     let it = av.get(i);
-                    if it.day as usize == d { f_day.push(self.mem, d as u16)?; f_idx.push(self.mem, i as u32)?; f_tm.push(self.mem, it.tm)?; }
+                    if it.day as usize == d { f_rel.push(self.mem, d as i32)?; f_key.push(self.mem, d as i64)?; f_idx.push(self.mem, i as u32)?; f_tm.push(self.mem, it.tm)?; }
                 }
             }
         }

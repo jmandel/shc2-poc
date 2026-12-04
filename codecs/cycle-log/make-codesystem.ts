@@ -10,7 +10,6 @@ const concepts = [
   C("flow-moderate", "Moderate flow", "Moderate menstrual flow."),
   C("flow-heavy", "Heavy flow", "Heavy menstrual flow, as the person rated it."),
   C("symptom", "Symptom", "A symptom the person recorded on a day. The value is the symptom as a coded concept (SNOMED CT clinical findings for the built-in symptoms, or any other concept the source used). Presence only: a symptom not recorded is not recorded, never absent."),
-  C("tracking-window", "Shared tracking window", "The first and last calendar day (Observation.effectivePeriod) of the date range whose tracking facts this Bundle carries. Within the window, a day or category with no fact means not recorded, never an implied negative. The Observation has no value."),
   C("cervical-mucus", "Cervical mucus quality (self-observed)", "The person's own observation of cervical mucus (vulvar sensation and appearance) on a day, as charted in fertility-awareness and cycle-tracking apps. Values are the mucus-* codes of this system, or any other coded concept the source used."),
   C("mucus-dry", "Dry", "No cervical mucus seen or felt (Apple HealthKit cervicalMucusQuality dry)."),
   C("mucus-sticky", "Sticky", "Sticky, tacky or pasty mucus that breaks easily."),

@@ -1,4 +1,4 @@
-//! Strict, non-recursive JSON parser + validator for CycleLogV2 input models.
+//! Strict, non-recursive JSON parser + validator for date-keyed CycleLog input models.
 //! Zero unsafe, zero floats, zero panics.
 
 use crate::model::*;
@@ -65,6 +65,61 @@ impl<'a> J<'a> {
             if mag > i64::MAX as u64 { return Err(malformed("integer overflow")); }
             Ok(mag as i64)
         }
+    }
+    /// Pure-integer decimal parser: `-?(0|[1-9][0-9]*)(\.[0-9]{1,max_dec})?`.
+    /// Rejects `-0`, `-0.0...`, leading zeros, scientific notation, trailing dot, or > max_dec fraction digits.
+    /// Returns canonical `(mantissa, scale)` with trailing fractional zeros stripped.
+    fn decimal(&mut self, max_dec: u8) -> R<(i64, u8)> {
+        self.ws();
+        let neg = if self.s.get(self.p) == Some(&b'-') { self.p += 1; true } else { false };
+        let int_start = self.p;
+        if self.s.get(self.p) == Some(&b'0') {
+            self.p += 1;
+            if self.s.get(self.p).map(|b| b.is_ascii_digit()).unwrap_or(false) {
+                return Err(malformed("leading zero in number"));
+            }
+        } else {
+            while self.s.get(self.p).map(|b| b.is_ascii_digit()).unwrap_or(false) {
+                self.p += 1;
+            }
+        }
+        let int_end = self.p;
+        if int_end == int_start { return Err(malformed("expected number")); }
+        let (frac_start, frac_end) = if self.s.get(self.p) == Some(&b'.') {
+            self.p += 1;
+            let fs = self.p;
+            while self.s.get(self.p).map(|b| b.is_ascii_digit()).unwrap_or(false) {
+                self.p += 1;
+            }
+            let fe = self.p;
+            if fe == fs { return Err(malformed("trailing decimal point")); }
+            if fe - fs > max_dec as usize { return Err(malformed("too many decimal places")); }
+            (fs, fe)
+        } else {
+            (int_end, int_end)
+        };
+        if matches!(self.s.get(self.p), Some(b'e' | b'E' | b'.')) {
+            return Err(malformed("scientific notation is not allowed"));
+        }
+        let mut trim_end = frac_end;
+        while trim_end > frac_start && at(self.s, trim_end - 1) == b'0' {
+            trim_end -= 1;
+        }
+        let scale = (trim_end - frac_start) as u8;
+        let mut mag = 0u64;
+        for &b in self.s.get(int_start..int_end).unwrap_or(&[]) {
+            mag = mag.checked_mul(10).and_then(|x| x.checked_add((b - b'0') as u64)).ok_or(malformed("number overflow"))?;
+        }
+        for &b in self.s.get(frac_start..trim_end).unwrap_or(&[]) {
+            mag = mag.checked_mul(10).and_then(|x| x.checked_add((b - b'0') as u64)).ok_or(malformed("number overflow"))?;
+        }
+        if neg && mag == 0 {
+            return Err(malformed("-0 is not allowed"));
+        }
+        if mag > i64::MAX as u64 {
+            return Err(malformed("number overflow"));
+        }
+        Ok((if neg { -(mag as i64) } else { mag as i64 }, scale))
     }
     fn hex4(&mut self) -> R<u16> {
         let mut v = 0u16;
@@ -137,6 +192,24 @@ impl<'a> J<'a> {
     }
 }
 
+fn parse_temp_hundredths(j: &mut J, lo: i64, hi: i64) -> R<i64> {
+    let (v, sc) = j.decimal(2)?;
+    let h = v.checked_mul(pow10(2 - sc)).ok_or(malformed("temp overflow"))?;
+    if h < lo || h > hi {
+        return Err(malformed("temp out of range"));
+    }
+    Ok(h)
+}
+
+fn parse_qty_e6(j: &mut J) -> R<i64> {
+    let (v, sc) = j.decimal(6)?;
+    let lim = qty_max_for_scale(sc);
+    if v.unsigned_abs() > lim as u64 {
+        return Err(malformed("quantity out of bounds"));
+    }
+    v.checked_mul(pow10(6 - sc)).ok_or(malformed("quantity overflow"))
+}
+
 pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
     let mut j = J::new(input);
     let mut cs = Concepts::new(mem)?;
@@ -144,9 +217,6 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
     let mut kb = Buf::new(mem, 256)?;
     let mut vb = Buf::new(mem, 256)?;
 
-    let mut has_start = false;
-    let mut has_days = false;
-    let mut max_arr_len = 0usize;
     let mut pending_labels: Av<(u32, Sref)> = Av::empty();
 
     j.expect(b'{')?;
@@ -155,18 +225,14 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
             j.str_into(mem, &mut kb)?;
             j.expect(b':')?;
             match kb.as_slice() {
-                b"start" => {
-                    j.str_into(mem, &mut vb)?;
-                    let (y, mo, da) = parse_iso_date(vb.as_slice()).ok_or(malformed("invalid start date"))?;
-                    if !(2000..=2099).contains(&y) { return Err(malformed("start year out of range 2000..2099")); }
-                    m.start = (days_from_civil(y, mo, da) - EPOCH2000) as u32;
-                    has_start = true;
-                }
-                b"days" => {
-                    let d = j.int()?;
-                    if !(1..=MAX_DAYS as i64).contains(&d) { return Err(malformed("days out of range 1..10000")); }
-                    m.days = d as u16;
-                    has_days = true;
+                b"exportedAt" => {
+                    if !j.null() {
+                        j.str_into(mem, &mut vb)?;
+                        let (d, t) = parse_instant(vb.as_slice()).ok_or(malformed("invalid exportedAt instant"))?;
+                        m.has_exp = true;
+                        m.exp_day = d;
+                        m.exp_tm = t;
+                    }
                 }
                 b"reduced" => {
                     if !j.null() { m.reduced = j.bool()?; }
@@ -291,8 +357,16 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
                                         }
                                         b"code" => { j.str_into(mem, &mut vb)?; iv.code = cs.intern_key(mem, vb.as_slice())?; gc = true; }
                                         b"value" => { j.str_into(mem, &mut vb)?; iv.val = cs.intern_key(mem, vb.as_slice())?; gv = true; }
-                                        b"start" => { let v = j.int()?; if v < 0 || v >= MAX_DAYS as i64 { return Err(malformed("interval start")); } iv.start = v as u16; gs = true; }
-                                        b"end" => { let v = j.int()?; if v < 0 || v >= MAX_DAYS as i64 { return Err(malformed("interval end")); } iv.end = v as u16; ge = true; }
+                                        b"start" => {
+                                            j.str_into(mem, &mut vb)?;
+                                            iv.start = parse_cal_date(vb.as_slice()).ok_or(malformed("invalid interval start date"))? as u16;
+                                            gs = true;
+                                        }
+                                        b"end" => {
+                                            j.str_into(mem, &mut vb)?;
+                                            iv.end = parse_cal_date(vb.as_slice()).ok_or(malformed("invalid interval end date"))? as u16;
+                                            ge = true;
+                                        }
                                         _ => return Err(malformed("unknown interval field")),
                                     }
                                     if !j.eat(b',') { j.expect(b'}')?; break; }
@@ -302,7 +376,9 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
                             if gk && (gc || gv) { return Err(malformed("interval cannot have both kind and code/value")); }
                             if !gk {
                                 if !(gc && gv) { return Err(malformed("interval needs kind or code+value")); }
-                                if is_r4_vital_sign(cs.sys_bytes(iv.code), cs.code_bytes(iv.code)) { return Err(malformed("vital sign in interval")); }
+                                if is_interval_reserved_code(cs.sys_bytes(iv.code), cs.code_bytes(iv.code)) {
+                                    return Err(malformed("intervals: reserved or vital-sign code"));
+                                }
                                 // Fold built-in interval pairs
                                 if cs.sys_bytes(iv.code) == SYS_LOINC.as_bytes() && cs.sys_bytes(iv.val) == SYS_LOINC.as_bytes() {
                                     for (ki, &(ic, ivv)) in INTERVAL_PAIRS.iter().enumerate() {
@@ -352,6 +428,9 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
                                 }
                             }
                             if !gd || (!gk && !gc) || (gk && gc) { return Err(malformed("incomplete or mixed procedure")); }
+                            if pr.tm != TNONE && pdate_form(pr.date) < 3 {
+                                return Err(malformed("procedures.time requires full YYYY-MM-DD date"));
+                            }
                             if !gk && cs.list.get(pr.code as usize).is_sct {
                                 for (ki, &pc) in PROCEDURE_CODES.iter().enumerate() {
                                     if cs.code_bytes(pr.code) == pc.as_bytes() { pr.kind = ki as i8; break; }
@@ -381,7 +460,11 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
                                             an.q = find_str(&QUESTION_NAMES, vb.as_slice()).ok_or(malformed("invalid question"))? as u8;
                                             gq = true;
                                         }
-                                        b"day" => { let v = j.int()?; if v < 0 || v >= MAX_DAYS as i64 { return Err(malformed("answer day")); } an.day = v as u16; gd = true; }
+                                        b"date" => {
+                                            j.str_into(mem, &mut vb)?;
+                                            an.day = parse_cal_date(vb.as_slice()).ok_or(malformed("invalid answer date"))? as u16;
+                                            gd = true;
+                                        }
                                         b"time" => if !j.null() {
                                             j.str_into(mem, &mut vb)?;
                                             an.tm = parse_tod(vb.as_slice()).ok_or(malformed("invalid answer time"))?;
@@ -418,25 +501,25 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
                         }
                     }
                 },
-                b"bleeding" => if !j.null() { max_arr_len = max_arr_len.max(parse_scalar_arr(mem, &mut j, &mut m.bleeding, &mut vb, |mem, j, vb| { j.str_into(mem, vb)?; Ok(find_str(&BLEEDING_NAMES, vb.as_slice()).ok_or(malformed("bad bleeding"))? as i64) })?); },
-                b"volume" => if !j.null() { max_arr_len = max_arr_len.max(parse_scalar_arr(mem, &mut j, &mut m.volume, &mut vb, |_, j, _| { let v = j.int()?; if !(0..=500).contains(&v) { return Err(malformed("volume 0..500")); } Ok(v) })?); },
-                b"pain" => if !j.null() { max_arr_len = max_arr_len.max(parse_scalar_arr(mem, &mut j, &mut m.pain, &mut vb, |_, j, _| { let v = j.int()?; if !(0..=10).contains(&v) { return Err(malformed("pain 0..10")); } Ok(v) })?); },
-                b"sleep" => if !j.null() { max_arr_len = max_arr_len.max(parse_scalar_arr(mem, &mut j, &mut m.sleep, &mut vb, |_, j, _| { let v = j.int()?; if !(0..=1440).contains(&v) { return Err(malformed("sleep 0..1440")); } Ok(v) })?); },
-                b"pill" => if !j.null() { max_arr_len = max_arr_len.max(parse_scalar_arr(mem, &mut j, &mut m.pill, &mut vb, |mem, j, vb| { j.str_into(mem, vb)?; Ok(find_str(&PILL_NAMES, vb.as_slice()).ok_or(malformed("bad pill"))? as i64) })?); },
+                b"bleeding" => if !j.null() { parse_scalar_map(mem, &mut j, &mut m.bleeding, &mut vb, |mem, j, vb| { j.str_into(mem, vb)?; Ok(find_str(&BLEEDING_NAMES, vb.as_slice()).ok_or(malformed("bad bleeding"))? as i64) })?; },
+                b"volume" => if !j.null() { parse_scalar_map(mem, &mut j, &mut m.volume, &mut vb, |_, j, _| { let v = j.int()?; if !(0..=500).contains(&v) { return Err(malformed("volume 0..500")); } Ok(v) })?; },
+                b"pain" => if !j.null() { parse_scalar_map(mem, &mut j, &mut m.pain, &mut vb, |_, j, _| { let v = j.int()?; if !(0..=10).contains(&v) { return Err(malformed("pain 0..10")); } Ok(v) })?; },
+                b"sleep" => if !j.null() { parse_scalar_map(mem, &mut j, &mut m.sleep, &mut vb, |_, j, _| { let v = j.int()?; if !(0..=1440).contains(&v) { return Err(malformed("sleep 0..1440")); } Ok(v) })?; },
+                b"pill" => if !j.null() { parse_scalar_map(mem, &mut j, &mut m.pill, &mut vb, |mem, j, vb| { j.str_into(mem, vb)?; Ok(find_str(&PILL_NAMES, vb.as_slice()).ok_or(malformed("bad pill"))? as i64) })?; },
                 b"mucus" | b"ovulationTest" | b"progesteroneTest" | b"pregnancyTest" | b"sex" | b"mood" | b"energy" => {
                     let sidx = match kb.as_slice() {
                         b"mucus" => 0, b"ovulationTest" => 1, b"progesteroneTest" => 2, b"pregnancyTest" => 3,
                         b"sex" => 4, b"mood" => 5, _ => 6,
                     };
                     if !j.null() {
-                        max_arr_len = max_arr_len.max(parse_coded_arr(mem, &mut j, &mut cs, &mut m.coded[sidx], sidx, &mut vb)?);
+                        parse_coded_map(mem, &mut j, &mut cs, &mut m.coded[sidx], sidx, &mut vb)?;
                     }
                 }
-                b"bbt" => if !j.null() { max_arr_len = max_arr_len.max(parse_temp_obj(mem, &mut j, &mut cs, 0, &mut m.bbt_on, &mut m.bbt_degf, &mut false, &mut m.bbt, &mut kb, &mut vb)?); },
-                b"skinTemp" => if !j.null() { max_arr_len = max_arr_len.max(parse_temp_obj(mem, &mut j, &mut cs, 1, &mut m.skin_on, &mut m.skin_degf, &mut m.skin_abs, &mut m.skin, &mut kb, &mut vb)?); },
-                b"symptoms" => if !j.null() { max_arr_len = max_arr_len.max(parse_set_arr(mem, &mut j, &mut cs, &mut m.symptoms, &mut kb, &mut vb)?); },
-                b"medications" => if !j.null() { max_arr_len = max_arr_len.max(parse_med_arr(mem, &mut j, &mut cs, &mut m.meds, &mut kb, &mut vb)?); },
-                b"custom" => if !j.null() { max_arr_len = max_arr_len.max(parse_custom_arr(mem, &mut j, &mut cs, &mut m, &mut kb, &mut vb)?); },
+                b"bbt" => if !j.null() { parse_temp_obj(mem, &mut j, &mut cs, 0, &mut m.bbt_on, &mut m.bbt_degf, &mut false, &mut m.bbt, &mut kb, &mut vb)?; },
+                b"skinTemp" => if !j.null() { parse_temp_obj(mem, &mut j, &mut cs, 1, &mut m.skin_on, &mut m.skin_degf, &mut m.skin_abs, &mut m.skin, &mut kb, &mut vb)?; },
+                b"symptoms" => if !j.null() { parse_set_map(mem, &mut j, &mut cs, &mut m.symptoms, &mut kb, &mut vb)?; },
+                b"medications" => if !j.null() { parse_med_map(mem, &mut j, &mut cs, &mut m.meds, &mut kb, &mut vb)?; },
+                b"custom" => if !j.null() { parse_custom_arr(mem, &mut j, &mut cs, &mut m, &mut kb, &mut vb)?; },
                 b"labels" => if !j.null() {
                     j.expect(b'{')?;
                     if !j.eat(b'}') {
@@ -467,10 +550,29 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
     }
     j.ws();
     if j.p != j.s.len() { return Err(malformed("trailing garbage after JSON")); }
-    if !(has_start && has_days) { return Err(malformed("missing start or days")); }
-    if max_arr_len > m.days as usize { return Err(malformed("series longer than days")); }
 
-    // Apply labels for concepts that appear in the model (unused labels are warnings in validate(), dropped)
+    // Validate custom definitions even if a custom series has empty values
+    m.validate_custom_defs(&cs)?;
+
+    // Compute internal dated span from all daily series, intervals, and answers
+    if let Some((min_d, max_d)) = m.dated_min_max() {
+        let span = (max_d as usize) - (min_d as usize) + 1;
+        if span > MAX_DAYS {
+            return Err(malformed("dated facts span exceeds 10000 days"));
+        }
+        m.has_dated = true;
+        m.start = min_d as u32;
+        m.days = span as u16;
+        m.shift_dated_days(min_d);
+    } else {
+        m.has_dated = false;
+        m.start = 0;
+        m.days = 0;
+    }
+
+    m.normalize(mem, &mut cs)?;
+
+    // Apply labels for concepts that appear in the normalized model (unused labels are warnings in validate(), dropped)
     for i in 0..pending_labels.n {
         let (cid, sr) = pending_labels.get(i);
         if !concept_used_in_model(&m, cid) {
@@ -481,92 +583,6 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
         cs.list.set(cid as usize, c);
     }
 
-    // Validate dates against window [m.start, m.start + m.days - 1]
-    let d2000 = days_from_civil(2000, 1, 1);
-    let win_start = d2000 + m.start as i64;
-    let win_end = win_start + (m.days as i64) - 1;
-    let pdate_first = |p: u32| -> i64 {
-        let f = pdate_form(p);
-        let y = pdate_year(p) as i64;
-        let mo = if f >= 2 { pdate_month(p) } else { 1 };
-        let da = if f == 3 { pdate_day(p) } else { 1 };
-        days_from_civil(y, mo, da)
-    };
-    let pdate_last = |p: u32| -> i64 {
-        let f = pdate_form(p);
-        let y = pdate_year(p) as i64;
-        let mo = if f >= 2 { pdate_month(p) } else { 12 };
-        let da = if f == 3 { pdate_day(p) } else { days_in_month(y, mo) };
-        days_from_civil(y, mo, da)
-    };
-    if m.pat_bd != PDATE_NONE && pdate_first(m.pat_bd) > win_start {
-        return Err(malformed("patient.birthDate: after start"));
-    }
-    for i in 0..m.conds.n {
-        let onset = m.conds.get(i).onset;
-        if onset != PDATE_NONE && pdate_first(onset) > win_end {
-            return Err(malformed("conditions: onset after window"));
-        }
-    }
-    for i in 0..m.procs.n {
-        let pr = m.procs.get(i);
-        let f = pdate_form(pr.date);
-        if pdate_first(pr.date) > win_end {
-            return Err(malformed("procedures: date after window"));
-        }
-        if f < 3 && pdate_last(pr.date) >= win_start {
-            return Err(malformed("procedures: partial date overlaps window"));
-        }
-        if pr.tm != TNONE && (f < 3 || pdate_first(pr.date) < win_start) {
-            return Err(malformed("procedures: time before window"));
-        }
-    }
-    // Check component codes across all custom series have consistent shape and unit
-    for ci in 0..m.ncustom.min(MAX_CUSTOM) {
-        let ca = m.cust(ci);
-        if ca.shape != 3 { continue; }
-        for ja in 0..ca.ncomp.min(MAX_COMP) {
-            let da = at(&ca.comps, ja);
-            for cj in ci..m.ncustom.min(MAX_CUSTOM) {
-                let cb = m.cust(cj);
-                if cb.shape != 3 { continue; }
-                let jb_start = if ci == cj { ja + 1 } else { 0 };
-                for jb in jb_start..cb.ncomp.min(MAX_COMP) {
-                    let db = at(&cb.comps, jb);
-                    if da.code == db.code {
-                        if ci == cj { return Err(malformed("custom: duplicate component code")); }
-                        if da.shape != db.shape { return Err(malformed("custom: component code has two shapes")); }
-                        if da.shape == 2 && cs.st.get(da.unit) != cs.st.get(db.unit) {
-                            return Err(malformed("custom: component code has two units"));
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // Validate day bounds against m.days
-    let check_day = |d: u16| -> R<()> { if d >= m.days { Err(malformed("day >= days")) } else { Ok(()) } };
-    for i in 0..m.ivs.n { check_day(m.ivs.get(i).start)?; check_day(m.ivs.get(i).end)?; }
-    for i in 0..m.ans.n { check_day(m.ans.get(i).day)?; }
-    for i in 0..m.bleeding.n { check_day(m.bleeding.get(i).day)?; }
-    for i in 0..m.volume.n { check_day(m.volume.get(i).day)?; }
-    for i in 0..m.pain.n { check_day(m.pain.get(i).day)?; }
-    for i in 0..m.symptoms.n { check_day(m.symptoms.get(i).day)?; }
-    for i in 0..m.bbt.n { check_day(m.bbt.get(i).day)?; }
-    for i in 0..m.skin.n { check_day(m.skin.get(i).day)?; }
-    for k in 0..7 { for i in 0..m.coded[k].n { check_day(m.coded[k].get(i).day)?; } }
-    for i in 0..m.sleep.n { check_day(m.sleep.get(i).day)?; }
-    for i in 0..m.pill.n { check_day(m.pill.get(i).day)?; }
-    for i in 0..m.meds.n { check_day(m.meds.get(i).day)?; }
-    for ci in 0..m.ncustom.min(MAX_CUSTOM) {
-        let c = m.cust(ci);
-        for i in 0..c.scalar.n { check_day(c.scalar.get(i).day)?; }
-        for i in 0..c.set.n { check_day(c.set.get(i).day)?; }
-        for i in 0..c.readings.n { check_day(c.readings.get(i).day)?; }
-    }
-
-    m.normalize(mem, &mut cs)?;
     Ok((m, cs))
 }
 
@@ -603,52 +619,55 @@ fn concept_used_in_model(m: &Model, cid: u32) -> bool {
     false
 }
 
-fn parse_scalar_arr<M: Mem>(
+fn parse_scalar_map<M: Mem>(
     mem: &mut M,
     j: &mut J,
     out: &mut Av<ScalarItem>,
     vb: &mut Buf,
     mut parse_val: impl FnMut(&mut M, &mut J, &mut Buf) -> R<i64>,
-) -> R<usize> {
-    j.expect(b'[')?;
-    if j.eat(b']') { return Ok(0); }
-    let mut day = 0usize;
+) -> R<()> {
+    j.expect(b'{')?;
+    if j.eat(b'}') { return Ok(()); }
+    let mut dk = Buf::new(mem, 32)?;
     let mut kb = Buf::new(mem, 32)?;
+    let mut count = 0usize;
     loop {
-        if day >= MAX_DAYS { return Err(malformed("series longer than 10000 days")); }
-        if !j.null() {
-            if j.eat(b'[') {
-                if j.eat(b']') { return Err(malformed("empty entries array")); }
-                loop {
-                    j.expect(b'{')?;
-                    let mut val = 0i64;
-                    let mut gv = false;
-                    let mut tm = TNONE;
-                    if !j.eat(b'}') {
-                        loop {
-                            j.str_into(mem, &mut kb)?;
-                            j.expect(b':')?;
-                            match kb.as_slice() {
-                                b"value" => { val = parse_val(mem, j, vb)?; gv = true; }
-                                b"time" => if !j.null() { j.str_into(mem, vb)?; tm = parse_tod(vb.as_slice()).ok_or(malformed("invalid time"))?; },
-                                _ => return Err(malformed("unknown entry field")),
-                            }
-                            if !j.eat(b',') { j.expect(b'}')?; break; }
+        count += 1;
+        if count > MAX_DAYS { return Err(malformed("date map has > 10000 dates")); }
+        j.str_into(mem, &mut dk)?;
+        let day = parse_cal_date(dk.as_slice()).ok_or(malformed("invalid calendar date key"))? as u16;
+        j.expect(b':')?;
+        if j.null() { return Err(malformed("null is not allowed in date map")); }
+        if j.eat(b'[') {
+            if j.eat(b']') { return Err(malformed("empty entries array")); }
+            loop {
+                j.expect(b'{')?;
+                let mut val = 0i64;
+                let mut gv = false;
+                let mut tm = TNONE;
+                if !j.eat(b'}') {
+                    loop {
+                        j.str_into(mem, &mut kb)?;
+                        j.expect(b':')?;
+                        match kb.as_slice() {
+                            b"value" => { val = parse_val(mem, j, vb)?; gv = true; }
+                            b"time" => if !j.null() { j.str_into(mem, vb)?; tm = parse_tod(vb.as_slice()).ok_or(malformed("invalid time"))?; },
+                            _ => return Err(malformed("unknown entry field")),
                         }
+                        if !j.eat(b',') { j.expect(b'}')?; break; }
                     }
-                    if !gv { return Err(malformed("entry missing value")); }
-                    out.push(mem, ScalarItem { day: day as u16, val, tm })?;
-                    if !j.eat(b',') { j.expect(b']')?; break; }
                 }
-            } else {
-                let val = parse_val(mem, j, vb)?;
-                out.push(mem, ScalarItem { day: day as u16, val, tm: TNONE })?;
+                if !gv { return Err(malformed("entry missing value")); }
+                out.push(mem, ScalarItem { day, val, tm })?;
+                if !j.eat(b',') { j.expect(b']')?; break; }
             }
+        } else {
+            let val = parse_val(mem, j, vb)?;
+            out.push(mem, ScalarItem { day, val, tm: TNONE })?;
         }
-        day += 1;
-        if !j.eat(b',') { j.expect(b']')?; break; }
+        if !j.eat(b',') { j.expect(b'}')?; break; }
     }
-    Ok(day)
+    Ok(())
 }
 
 fn parse_coded_val<M: Mem>(mem: &mut M, cs: &mut Concepts, sidx: usize, s: &[u8]) -> R<i64> {
@@ -666,8 +685,8 @@ fn parse_coded_val<M: Mem>(mem: &mut M, cs: &mut Concepts, sidx: usize, s: &[u8]
     Ok(-(cid as i64) - 1)
 }
 
-fn parse_coded_arr<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, out: &mut Av<ScalarItem>, sidx: usize, vb: &mut Buf) -> R<usize> {
-    parse_scalar_arr(mem, j, out, vb, |mem, j, vb| {
+fn parse_coded_map<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, out: &mut Av<ScalarItem>, sidx: usize, vb: &mut Buf) -> R<()> {
+    parse_scalar_map(mem, j, out, vb, |mem, j, vb| {
         j.str_into(mem, vb)?;
         parse_coded_val(mem, cs, sidx, vb.as_slice())
     })
@@ -684,7 +703,7 @@ fn parse_temp_obj<M: Mem>(
     out: &mut Av<TempItem>,
     kb: &mut Buf,
     vb: &mut Buf,
-) -> R<usize> {
+) -> R<()> {
     j.expect(b'{')?;
     let mut got_unit = false;
     let mut got_kind = is_skin == 0;
@@ -719,117 +738,122 @@ fn parse_temp_obj<M: Mem>(
         }
     }
     if !(got_unit && got_kind) { return Err(malformed("temp missing unit or kind")); }
-    let Some(vs) = raw_vals_start else { return Ok(0); };
+    let Some(vs) = raw_vals_start else { return Ok(()); };
     let kind_id = if is_skin == 0 { 0 } else if *abs_flag { 2 } else { 1 };
     let (lo, hi) = temp_bounds(kind_id, *degf);
     let mut sub = J::new(j.s.get(vs..raw_vals_end).unwrap_or(&[]));
-    sub.expect(b'[')?;
-    let mut day = 0usize;
-    if !sub.eat(b']') {
+    sub.expect(b'{')?;
+    if !sub.eat(b'}') {
+        let mut dk = Buf::new(mem, 32)?;
         let mut fk = Buf::new(mem, 32)?;
+        let mut count = 0usize;
         loop {
-            if day >= MAX_DAYS { return Err(malformed("temp array > 10000")); }
-            if !sub.null() {
-                if sub.eat(b'[') {
-                    if sub.eat(b']') { return Err(malformed("empty temp entries")); }
-                    loop {
-                        sub.expect(b'{')?;
-                        let mut it = TempItem { day: day as u16, val: 0, tm: TNONE, excluded: 0, reason: -1 };
-                        let mut gv = false;
-                        if !sub.eat(b'}') {
-                            loop {
-                                sub.str_into(mem, &mut fk)?;
-                                sub.expect(b':')?;
-                                match fk.as_slice() {
-                                    b"value" => { let v = sub.int()?; if v < lo || v > hi { return Err(malformed("temp out of range")); } it.val = v; gv = true; }
-                                    b"time" => if !sub.null() { sub.str_into(mem, vb)?; it.tm = parse_tod(vb.as_slice()).ok_or(malformed("invalid temp time"))?; },
-                                    b"excluded" => if !sub.null() { it.excluded = if sub.bool()? { 1 } else { 0 }; },
-                                    b"excludeReason" => if !sub.null() {
-                                        sub.str_into(mem, vb)?;
-                                        if let Some(ri) = find_str(&EXCLUDE_REASON_NAMES, vb.as_slice()) {
-                                            it.reason = ri as i32;
-                                        } else {
-                                            let cid = cs.intern_key(mem, vb.as_slice())?;
-                                            let mut found = -1i32;
-                                            for (ri, &(es, ec)) in EXCLUDE_REASON_CODES.iter().enumerate() {
-                                                if cs.sys_bytes(cid) == es.as_bytes() && cs.code_bytes(cid) == ec.as_bytes() { found = ri as i32; break; }
-                                            }
-                                            it.reason = if found >= 0 { found } else { 8 + cid as i32 };
+            count += 1;
+            if count > MAX_DAYS { return Err(malformed("temp map has > 10000 dates")); }
+            sub.str_into(mem, &mut dk)?;
+            let day = parse_cal_date(dk.as_slice()).ok_or(malformed("invalid temp calendar date key"))? as u16;
+            sub.expect(b':')?;
+            if sub.null() { return Err(malformed("null is not allowed in temp date map")); }
+            if sub.eat(b'[') {
+                if sub.eat(b']') { return Err(malformed("empty temp entries")); }
+                loop {
+                    sub.expect(b'{')?;
+                    let mut it = TempItem { day, val: 0, tm: TNONE, excluded: 0, reason: -1 };
+                    let mut gv = false;
+                    if !sub.eat(b'}') {
+                        loop {
+                            sub.str_into(mem, &mut fk)?;
+                            sub.expect(b':')?;
+                            match fk.as_slice() {
+                                b"value" => { it.val = parse_temp_hundredths(&mut sub, lo, hi)?; gv = true; }
+                                b"time" => if !sub.null() { sub.str_into(mem, vb)?; it.tm = parse_tod(vb.as_slice()).ok_or(malformed("invalid temp time"))?; },
+                                b"excluded" => if !sub.null() { it.excluded = if sub.bool()? { 1 } else { 0 }; },
+                                b"excludeReason" => if !sub.null() {
+                                    sub.str_into(mem, vb)?;
+                                    if let Some(ri) = find_str(&EXCLUDE_REASON_NAMES, vb.as_slice()) {
+                                        it.reason = ri as i32;
+                                    } else {
+                                        let cid = cs.intern_key(mem, vb.as_slice())?;
+                                        let mut found = -1i32;
+                                        for (ri, &(es, ec)) in EXCLUDE_REASON_CODES.iter().enumerate() {
+                                            if cs.sys_bytes(cid) == es.as_bytes() && cs.code_bytes(cid) == ec.as_bytes() { found = ri as i32; break; }
                                         }
-                                    },
-                                    _ => return Err(malformed("unknown TempEntry field")),
-                                }
-                                if !sub.eat(b',') { sub.expect(b'}')?; break; }
+                                        it.reason = if found >= 0 { found } else { 8 + cid as i32 };
+                                    }
+                                },
+                                _ => return Err(malformed("unknown TempEntry field")),
                             }
+                            if !sub.eat(b',') { sub.expect(b'}')?; break; }
                         }
-                        if !gv { return Err(malformed("TempEntry missing value")); }
-                        if it.reason >= 0 && it.excluded == 0 { return Err(malformed("excludeReason requires excluded=true")); }
-                        out.push(mem, it)?;
-                        if !sub.eat(b',') { sub.expect(b']')?; break; }
                     }
-                } else {
-                    let v = sub.int()?;
-                    if v < lo || v > hi { return Err(malformed("temp out of range")); }
-                    out.push(mem, TempItem { day: day as u16, val: v, tm: TNONE, excluded: 0, reason: -1 })?;
+                    if !gv { return Err(malformed("TempEntry missing value")); }
+                    if it.reason >= 0 && it.excluded == 0 { return Err(malformed("excludeReason requires excluded=true")); }
+                    out.push(mem, it)?;
+                    if !sub.eat(b',') { sub.expect(b']')?; break; }
                 }
+            } else {
+                let v = parse_temp_hundredths(&mut sub, lo, hi)?;
+                out.push(mem, TempItem { day, val: v, tm: TNONE, excluded: 0, reason: -1 })?;
             }
-            day += 1;
-            if !sub.eat(b',') { sub.expect(b']')?; break; }
+            if !sub.eat(b',') { sub.expect(b'}')?; break; }
         }
     }
     if out.n > 0 { *on = true; }
-    Ok(day)
+    Ok(())
 }
 
-fn parse_set_arr<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, out: &mut Av<SetItem>, kb: &mut Buf, vb: &mut Buf) -> R<usize> {
-    j.expect(b'[')?;
-    if j.eat(b']') { return Ok(0); }
-    let mut day = 0usize;
+fn parse_set_map<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, out: &mut Av<SetItem>, kb: &mut Buf, vb: &mut Buf) -> R<()> {
+    j.expect(b'{')?;
+    if j.eat(b'}') { return Ok(()); }
+    let mut dk = Buf::new(mem, 32)?;
+    let mut count = 0usize;
     loop {
-        if day >= MAX_DAYS { return Err(malformed("set series > 10000 days")); }
-        if !j.null() {
-            j.expect(b'[')?;
-            if !j.eat(b']') {
-                let mut day_mode: i8 = -1;
-                loop {
-                    let is_obj = j.peek() == Some(b'{');
-                    let cur_mode = if is_obj { 1i8 } else { 0i8 };
-                    if day_mode >= 0 && day_mode != cur_mode {
-                        return Err(malformed("symptoms/custom: day mixes plain values and entries"));
-                    }
-                    day_mode = cur_mode;
-                    if is_obj {
-                        j.expect(b'{')?;
-                        let mut cid = 0u32;
-                        let mut gv = false;
-                        let mut tm = TNONE;
-                        if !j.eat(b'}') {
-                            loop {
-                                j.str_into(mem, kb)?;
-                                j.expect(b':')?;
-                                match kb.as_slice() {
-                                    b"value" => { j.str_into(mem, vb)?; cid = cs.intern_key(mem, vb.as_slice())?; gv = true; }
-                                    b"time" => if !j.null() { j.str_into(mem, vb)?; tm = parse_tod(vb.as_slice()).ok_or(malformed("invalid time"))?; },
-                                    _ => return Err(malformed("unknown set entry field")),
-                                }
-                                if !j.eat(b',') { j.expect(b'}')?; break; }
-                            }
-                        }
-                        if !gv { return Err(malformed("set entry missing value")); }
-                        out.push(mem, SetItem { day: day as u16, concept: cid, tm })?;
-                    } else {
-                        j.str_into(mem, vb)?;
-                        let cid = cs.intern_key(mem, vb.as_slice())?;
-                        out.push(mem, SetItem { day: day as u16, concept: cid, tm: TNONE })?;
-                    }
-                    if !j.eat(b',') { j.expect(b']')?; break; }
+        count += 1;
+        if count > MAX_DAYS { return Err(malformed("set map has > 10000 dates")); }
+        j.str_into(mem, &mut dk)?;
+        let day = parse_cal_date(dk.as_slice()).ok_or(malformed("invalid set calendar date key"))? as u16;
+        j.expect(b':')?;
+        if j.null() { return Err(malformed("null is not allowed in set date map")); }
+        j.expect(b'[')?;
+        if !j.eat(b']') {
+            let mut day_mode: i8 = -1;
+            loop {
+                let is_obj = j.peek() == Some(b'{');
+                let cur_mode = if is_obj { 1i8 } else { 0i8 };
+                if day_mode >= 0 && day_mode != cur_mode {
+                    return Err(malformed("symptoms/custom: day mixes plain values and entries"));
                 }
+                day_mode = cur_mode;
+                if is_obj {
+                    j.expect(b'{')?;
+                    let mut cid = 0u32;
+                    let mut gv = false;
+                    let mut tm = TNONE;
+                    if !j.eat(b'}') {
+                        loop {
+                            j.str_into(mem, kb)?;
+                            j.expect(b':')?;
+                            match kb.as_slice() {
+                                b"value" => { j.str_into(mem, vb)?; cid = cs.intern_key(mem, vb.as_slice())?; gv = true; }
+                                b"time" => if !j.null() { j.str_into(mem, vb)?; tm = parse_tod(vb.as_slice()).ok_or(malformed("invalid time"))?; },
+                                _ => return Err(malformed("unknown set entry field")),
+                            }
+                            if !j.eat(b',') { j.expect(b'}')?; break; }
+                        }
+                    }
+                    if !gv { return Err(malformed("set entry missing value")); }
+                    out.push(mem, SetItem { day, concept: cid, tm })?;
+                } else {
+                    j.str_into(mem, vb)?;
+                    let cid = cs.intern_key(mem, vb.as_slice())?;
+                    out.push(mem, SetItem { day, concept: cid, tm: TNONE })?;
+                }
+                if !j.eat(b',') { j.expect(b']')?; break; }
             }
         }
-        day += 1;
-        if !j.eat(b',') { j.expect(b']')?; break; }
+        if !j.eat(b',') { j.expect(b'}')?; break; }
     }
-    Ok(day)
+    Ok(())
 }
 
 fn parse_med_obj<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, kb: &mut Buf, vb: &mut Buf, day: u16, tm: u32) -> R<MedItem> {
@@ -849,14 +873,18 @@ fn parse_med_obj<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, kb: &mut Buf
                 }
                 b"dose" => if !j.null() {
                     j.expect(b'{')?;
-                    let (mut dv, mut ds, mut du) = (false, false, false);
+                    let (mut dv, mut du) = (false, false);
                     if !j.eat(b'}') {
                         loop {
                             j.str_into(mem, kb)?;
                             j.expect(b':')?;
                             match kb.as_slice() {
-                                b"value" => { it.dose_val = j.int()?; dv = true; }
-                                b"scale" => { let sc = j.int()?; if !(0..=6).contains(&sc) { return Err(malformed("dose scale 0..6")); } it.dose_scale = sc as u8; ds = true; }
+                                b"value" => {
+                                    let (val, sc) = j.decimal(6)?;
+                                    it.dose_val = val;
+                                    it.dose_scale = sc;
+                                    dv = true;
+                                }
                                 b"unit" => {
                                     j.str_into(mem, vb)?;
                                     if !is_valid_unit(vb.as_slice()) { return Err(malformed("invalid dose unit")); }
@@ -868,7 +896,7 @@ fn parse_med_obj<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, kb: &mut Buf
                             if !j.eat(b',') { j.expect(b'}')?; break; }
                         }
                     }
-                    if !(dv && ds && du) || it.dose_val <= 0 || it.dose_val > qty_max_for_scale(it.dose_scale) {
+                    if !(dv && du) || it.dose_val <= 0 || it.dose_val > qty_max_for_scale(it.dose_scale) {
                         return Err(malformed("invalid medication dose"));
                     }
                     it.has_dose = 1;
@@ -882,77 +910,79 @@ fn parse_med_obj<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, kb: &mut Buf
     Ok(it)
 }
 
-fn parse_med_arr<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, out: &mut Av<MedItem>, kb: &mut Buf, vb: &mut Buf) -> R<usize> {
-    j.expect(b'[')?;
-    if j.eat(b']') { return Ok(0); }
-    let mut day = 0usize;
+fn parse_med_map<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, out: &mut Av<MedItem>, kb: &mut Buf, vb: &mut Buf) -> R<()> {
+    j.expect(b'{')?;
+    if j.eat(b'}') { return Ok(()); }
+    let mut dk = Buf::new(mem, 32)?;
+    let mut count = 0usize;
     loop {
-        if day >= MAX_DAYS { return Err(malformed("medications > 10000 days")); }
-        if !j.null() {
-            j.expect(b'[')?;
-            if !j.eat(b']') {
-                let mut day_mode: i8 = -1;
-                loop {
-                    // Could be {code, status, dose?} OR {value: {code, status, dose?}, time?}
-                    j.ws();
-                    let save = j.p;
-                    j.expect(b'{')?;
-                    let mut is_wrapped = false;
-                    if j.peek() == Some(b'"') {
-                        j.str_into(mem, kb)?;
-                        if kb.as_slice() == b"value" || kb.as_slice() == b"time" { is_wrapped = true; }
-                    }
-                    j.p = save;
-                    let cur_mode = if is_wrapped { 1i8 } else { 0i8 };
-                    if day_mode >= 0 && day_mode != cur_mode {
-                        return Err(malformed("medications: day mixes plain values and entries"));
-                    }
-                    day_mode = cur_mode;
-                    if is_wrapped {
-                        j.expect(b'{')?;
-                        let mut tm = TNONE;
-                        let mut val_s = 0usize;
-                        let mut val_e = 0usize;
-                        let mut gv = false;
-                        if !j.eat(b'}') {
-                            loop {
-                                j.str_into(mem, kb)?;
-                                j.expect(b':')?;
-                                match kb.as_slice() {
-                                    b"value" => { j.ws(); val_s = j.p; skip_json_val(j)?; val_e = j.p; gv = true; }
-                                    b"time" => if !j.null() { j.str_into(mem, vb)?; tm = parse_tod(vb.as_slice()).ok_or(malformed("invalid med time"))?; },
-                                    _ => return Err(malformed("unknown med entry field")),
-                                }
-                                if !j.eat(b',') { j.expect(b'}')?; break; }
-                            }
-                        }
-                        if !gv { return Err(malformed("med entry missing value")); }
-                        let mut sub = J::new(j.s.get(val_s..val_e).unwrap_or(&[]));
-                        let it = parse_med_obj(mem, &mut sub, cs, kb, vb, day as u16, tm)?;
-                        out.push(mem, it)?;
-                    } else {
-                        let it = parse_med_obj(mem, j, cs, kb, vb, day as u16, TNONE)?;
-                        out.push(mem, it)?;
-                    }
-                    if !j.eat(b',') { j.expect(b']')?; break; }
+        count += 1;
+        if count > MAX_DAYS { return Err(malformed("medications map has > 10000 dates")); }
+        j.str_into(mem, &mut dk)?;
+        let day = parse_cal_date(dk.as_slice()).ok_or(malformed("invalid med calendar date key"))? as u16;
+        j.expect(b':')?;
+        if j.null() { return Err(malformed("null is not allowed in medications date map")); }
+        j.expect(b'[')?;
+        if !j.eat(b']') {
+            let mut day_mode: i8 = -1;
+            loop {
+                // Could be {code, status, dose?} OR {value: {code, status, dose?}, time?}
+                j.ws();
+                let save = j.p;
+                j.expect(b'{')?;
+                let mut is_wrapped = false;
+                if j.peek() == Some(b'"') {
+                    j.str_into(mem, kb)?;
+                    if kb.as_slice() == b"value" || kb.as_slice() == b"time" { is_wrapped = true; }
                 }
+                j.p = save;
+                let cur_mode = if is_wrapped { 1i8 } else { 0i8 };
+                if day_mode >= 0 && day_mode != cur_mode {
+                    return Err(malformed("medications: day mixes plain values and entries"));
+                }
+                day_mode = cur_mode;
+                if is_wrapped {
+                    j.expect(b'{')?;
+                    let mut tm = TNONE;
+                    let mut val_s = 0usize;
+                    let mut val_e = 0usize;
+                    let mut gv = false;
+                    if !j.eat(b'}') {
+                        loop {
+                            j.str_into(mem, kb)?;
+                            j.expect(b':')?;
+                            match kb.as_slice() {
+                                b"value" => { j.ws(); val_s = j.p; skip_json_val(j)?; val_e = j.p; gv = true; }
+                                b"time" => if !j.null() { j.str_into(mem, vb)?; tm = parse_tod(vb.as_slice()).ok_or(malformed("invalid med time"))?; },
+                                _ => return Err(malformed("unknown med entry field")),
+                            }
+                            if !j.eat(b',') { j.expect(b'}')?; break; }
+                        }
+                    }
+                    if !gv { return Err(malformed("med entry missing value")); }
+                    let mut sub = J::new(j.s.get(val_s..val_e).unwrap_or(&[]));
+                    let it = parse_med_obj(mem, &mut sub, cs, kb, vb, day, tm)?;
+                    out.push(mem, it)?;
+                } else {
+                    let it = parse_med_obj(mem, j, cs, kb, vb, day, TNONE)?;
+                    out.push(mem, it)?;
+                }
+                if !j.eat(b',') { j.expect(b']')?; break; }
             }
         }
-        day += 1;
-        if !j.eat(b',') { j.expect(b']')?; break; }
+        if !j.eat(b',') { j.expect(b'}')?; break; }
     }
-    Ok(day)
+    Ok(())
 }
 
-fn parse_custom_arr<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, m: &mut Model, kb: &mut Buf, vb: &mut Buf) -> R<usize> {
+fn parse_custom_arr<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, m: &mut Model, kb: &mut Buf, vb: &mut Buf) -> R<()> {
     j.expect(b'[')?;
-    if j.eat(b']') { return Ok(0); }
-    let mut max_len = 0usize;
+    if j.eat(b']') { return Ok(()); }
     loop {
         if m.ncustom >= MAX_CUSTOM { return Err(malformed("too many custom series")); }
         j.expect(b'{')?;
         let mut ser = CustomSer::empty();
-        let (mut gc, mut gs, mut gu, mut gsc, mut gcomp) = (false, false, false, false, false);
+        let (mut gc, mut gs, mut gu, mut gcomp) = (false, false, false, false);
         let mut val_span: Option<(usize, usize)> = None;
         if !j.eat(b'}') {
             loop {
@@ -971,7 +1001,6 @@ fn parse_custom_arr<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, m: &mut M
                         ser.unit = cs.st.add(mem, vb.as_slice())?;
                         gu = true;
                     }
-                    b"scale" => { let v = j.int()?; if !(0..=6).contains(&v) { return Err(malformed("scale 0..6")); } ser.scale = v as u8; gsc = true; }
                     b"components" => {
                         gcomp = true;
                         j.expect(b'[')?;
@@ -980,7 +1009,7 @@ fn parse_custom_arr<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, m: &mut M
                                 if ser.ncomp >= MAX_COMP { return Err(malformed("too many components")); }
                                 j.expect(b'{')?;
                                 let mut cd = CompDef::default();
-                                let (mut kc, mut ks, mut ku, mut ksc) = (false, false, false, false);
+                                let (mut kc, mut ks, mut ku) = (false, false, false);
                                 if !j.eat(b'}') {
                                     loop {
                                         j.str_into(mem, kb)?;
@@ -993,14 +1022,14 @@ fn parse_custom_arr<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, m: &mut M
                                                 ks = true;
                                             }
                                             b"unit" => { j.str_into(mem, vb)?; if !is_valid_unit(vb.as_slice()) { return Err(malformed("bad comp unit")); } cd.unit = cs.st.add(mem, vb.as_slice())?; ku = true; }
-                                            b"scale" => { let v = j.int()?; if !(0..=6).contains(&v) { return Err(malformed("comp scale 0..6")); } cd.scale = v as u8; ksc = true; }
                                             _ => return Err(malformed("custom.components: unknown field")),
                                         }
                                         if !j.eat(b',') { j.expect(b'}')?; break; }
                                     }
                                 }
-                                if !(kc && ks) || (cd.shape == 2 && !(ku && ksc)) { return Err(malformed("custom.components: incomplete component")); }
-                                if cd.shape != 2 && (ku || ksc) { return Err(malformed("custom.components: unit/scale only on quantity component")); }
+                                if !(kc && ks) || (cd.shape == 2 && !ku) { return Err(malformed("custom.components: incomplete component")); }
+                                if cd.shape != 2 && ku { return Err(malformed("custom.components: unit only on quantity component")); }
+                                if cd.shape == 2 { cd.scale = 6; }
                                 put(&mut ser.comps, ser.ncomp, cd);
                                 ser.ncomp += 1;
                                 if !j.eat(b',') { j.expect(b']')?; break; }
@@ -1019,26 +1048,19 @@ fn parse_custom_arr<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, m: &mut M
             }
         }
         if !(gc && gs) { return Err(malformed("custom: series missing code or shape")); }
-        if ser.shape == 2 && !(gu && gsc) { return Err(malformed("custom: quantity series missing unit or scale")); }
-        if ser.shape != 2 && (gu || gsc) { return Err(malformed("custom: unit/scale only on quantity series")); }
+        if ser.shape == 2 && !gu { return Err(malformed("custom: quantity series missing unit")); }
+        if ser.shape != 2 && gu { return Err(malformed("custom: unit only on quantity series")); }
         if ser.shape == 3 && ser.ncomp == 0 { return Err(malformed("custom: components series needs >=1 component")); }
         if ser.shape != 3 && gcomp { return Err(malformed("custom: components only on components series")); }
+        if ser.shape == 2 { ser.scale = 6; }
         if let Some((vs, ve)) = val_span {
             let mut sub = J::new(j.s.get(vs..ve).unwrap_or(&[]));
-            let n = match ser.shape {
-                0 => parse_scalar_arr(mem, &mut sub, &mut ser.scalar, vb, |_, j, _| Ok(if j.bool()? { 1 } else { 0 }))?,
-                1 => parse_set_arr(mem, &mut sub, cs, &mut ser.set, kb, vb)?,
-                2 => {
-                    let lim = qty_max_for_scale(ser.scale);
-                    parse_scalar_arr(mem, &mut sub, &mut ser.scalar, vb, |_, j, _| {
-                        let v = j.int()?;
-                        if v.unsigned_abs() > lim as u64 { return Err(malformed("quantity out of bounds")); }
-                        Ok(v)
-                    })?
-                }
-                _ => parse_comp_values(mem, &mut sub, cs, &mut ser, kb, vb)?,
+            match ser.shape {
+                0 => parse_scalar_map(mem, &mut sub, &mut ser.scalar, vb, |_, j, _| Ok(if j.bool()? { 1 } else { 0 }))?,
+                1 => parse_set_map(mem, &mut sub, cs, &mut ser.set, kb, vb)?,
+                2 => parse_scalar_map(mem, &mut sub, &mut ser.scalar, vb, |_, j, _| parse_qty_e6(j))?,
+                _ => parse_comp_map(mem, &mut sub, cs, &mut ser, kb, vb)?,
             };
-            max_len = max_len.max(n);
         }
         let idx = m.ncustom;
         if idx >= MAX_CUSTOM { return Err(malformed("too many custom series")); }
@@ -1046,7 +1068,7 @@ fn parse_custom_arr<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, m: &mut M
         m.ncustom += 1;
         if !j.eat(b',') { j.expect(b']')?; break; }
     }
-    Ok(max_len)
+    Ok(())
 }
 
 fn parse_reading_arr<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, ser: &mut CustomSer, vb: &mut Buf, day: u16, tm: u32) -> R<()> {
@@ -1063,12 +1085,7 @@ fn parse_reading_arr<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, ser: &mu
             let v = match comp.shape {
                 0 => if j.bool()? { 1 } else { 0 },
                 1 => { j.str_into(mem, vb)?; cs.intern_key(mem, vb.as_slice())? as i64 }
-                _ => {
-                    let v = j.int()?;
-                    let lim = qty_max_for_scale(comp.scale);
-                    if v.unsigned_abs() > lim as u64 { return Err(malformed("component qty out of bounds")); }
-                    v
-                }
+                _ => parse_qty_e6(j)?,
             };
             ser.comp_vals.push(mem, v)?;
         }
@@ -1079,75 +1096,73 @@ fn parse_reading_arr<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, ser: &mu
     Ok(())
 }
 
-fn parse_comp_values<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, ser: &mut CustomSer, kb: &mut Buf, vb: &mut Buf) -> R<usize> {
-    j.expect(b'[')?;
-    if j.eat(b']') { return Ok(0); }
-    let mut day = 0usize;
+fn parse_comp_map<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, ser: &mut CustomSer, kb: &mut Buf, vb: &mut Buf) -> R<()> {
+    j.expect(b'{')?;
+    if j.eat(b'}') { return Ok(()); }
+    let mut dk = Buf::new(mem, 32)?;
+    let mut count = 0usize;
     loop {
-        if day >= MAX_DAYS { return Err(malformed("components > 10000 days")); }
-        if !j.null() {
-            j.expect(b'[')?;
-            if j.peek() == Some(b'{') {
-                // Entry objects [{value: [...], time?}, ...]
-                loop {
-                    j.expect(b'{')?;
-                    let mut tm = TNONE;
-                    let mut vs = 0usize;
-                    let mut ve = 0usize;
-                    let mut gv = false;
-                    if !j.eat(b'}') {
-                        loop {
-                            j.str_into(mem, kb)?;
-                            j.expect(b':')?;
-                            match kb.as_slice() {
-                                b"value" => { j.ws(); vs = j.p; skip_json_val(j)?; ve = j.p; gv = true; }
-                                b"time" => if !j.null() { j.str_into(mem, vb)?; tm = parse_tod(vb.as_slice()).ok_or(malformed("invalid reading time"))?; },
-                                _ => return Err(malformed("unknown reading entry field")),
-                            }
-                            if !j.eat(b',') { j.expect(b'}')?; break; }
+        count += 1;
+        if count > MAX_DAYS { return Err(malformed("components map has > 10000 dates")); }
+        j.str_into(mem, &mut dk)?;
+        let day = parse_cal_date(dk.as_slice()).ok_or(malformed("invalid components calendar date key"))? as u16;
+        j.expect(b':')?;
+        if j.null() { return Err(malformed("null is not allowed in components date map")); }
+        j.expect(b'[')?;
+        if j.peek() == Some(b'{') {
+            // Entry objects [{value: [...], time?}, ...]
+            loop {
+                j.expect(b'{')?;
+                let mut tm = TNONE;
+                let mut vs = 0usize;
+                let mut ve = 0usize;
+                let mut gv = false;
+                if !j.eat(b'}') {
+                    loop {
+                        j.str_into(mem, kb)?;
+                        j.expect(b':')?;
+                        match kb.as_slice() {
+                            b"value" => { j.ws(); vs = j.p; skip_json_val(j)?; ve = j.p; gv = true; }
+                            b"time" => if !j.null() { j.str_into(mem, vb)?; tm = parse_tod(vb.as_slice()).ok_or(malformed("invalid reading time"))?; },
+                            _ => return Err(malformed("unknown reading entry field")),
                         }
-                    }
-                    if !gv { return Err(malformed("reading entry missing value")); }
-                    let mut sub = J::new(j.s.get(vs..ve).unwrap_or(&[]));
-                    parse_reading_arr(mem, &mut sub, cs, ser, vb, day as u16, tm)?;
-                    if !j.eat(b',') { j.expect(b']')?; break; }
-                }
-            } else {
-                // Single reading array (we already ate '[')
-                let off = ser.comp_vals.n as u32;
-                let mut any = false;
-                for k in 0..ser.ncomp.min(MAX_COMP) {
-                    if k > 0 { j.expect(b',')?; }
-                    if j.null() {
-                        ser.comp_vals.push(mem, QNONE)?;
-                    } else {
-                        any = true;
-                        let comp = at(&ser.comps, k);
-                        let v = match comp.shape {
-                            0 => if j.bool()? { 1 } else { 0 },
-                            1 => { j.str_into(mem, vb)?; cs.intern_key(mem, vb.as_slice())? as i64 }
-                            _ => {
-                                let v = j.int()?;
-                                let lim = qty_max_for_scale(comp.scale);
-                                if v.unsigned_abs() > lim as u64 { return Err(malformed("component qty out of bounds")); }
-                                v
-                            }
-                        };
-                        ser.comp_vals.push(mem, v)?;
+                        if !j.eat(b',') { j.expect(b'}')?; break; }
                     }
                 }
-                j.expect(b']')?;
-                if any {
-                    ser.readings.push(mem, CompReading { day: day as u16, tm: TNONE, vals_off: off })?;
+                if !gv { return Err(malformed("reading entry missing value")); }
+                let mut sub = J::new(j.s.get(vs..ve).unwrap_or(&[]));
+                parse_reading_arr(mem, &mut sub, cs, ser, vb, day, tm)?;
+                if !j.eat(b',') { j.expect(b']')?; break; }
+            }
+        } else {
+            // Single reading array (we already ate '[')
+            let off = ser.comp_vals.n as u32;
+            let mut any = false;
+            for k in 0..ser.ncomp.min(MAX_COMP) {
+                if k > 0 { j.expect(b',')?; }
+                if j.null() {
+                    ser.comp_vals.push(mem, QNONE)?;
                 } else {
-                    ser.comp_vals.n = off as usize;
+                    any = true;
+                    let comp = at(&ser.comps, k);
+                    let v = match comp.shape {
+                        0 => if j.bool()? { 1 } else { 0 },
+                        1 => { j.str_into(mem, vb)?; cs.intern_key(mem, vb.as_slice())? as i64 }
+                        _ => parse_qty_e6(j)?,
+                    };
+                    ser.comp_vals.push(mem, v)?;
                 }
             }
+            j.expect(b']')?;
+            if any {
+                ser.readings.push(mem, CompReading { day, tm: TNONE, vals_off: off })?;
+            } else {
+                ser.comp_vals.n = off as usize;
+            }
         }
-        day += 1;
-        if !j.eat(b',') { j.expect(b']')?; break; }
+        if !j.eat(b',') { j.expect(b'}')?; break; }
     }
-    Ok(day)
+    Ok(())
 }
 
 /// Non-recursive JSON skipper (explicit stack <= 128).

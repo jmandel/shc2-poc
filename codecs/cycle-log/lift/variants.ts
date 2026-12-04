@@ -9,7 +9,7 @@
  *   blocked   refused until `allow` is given; then the same model
  * All inputs are synthetic; app code systems use the reserved .invalid TLD.
  */
-import { OBS, SYS, conceptKey, dayEntries, normalize, perDaySeries, type CycleLog } from "../model.ts";
+import { OBS, SYS, conceptKey, dayEntries, normalize, perDaySeries, tempDayEntries, type CycleLog } from "../model.ts";
 import { rng } from "../sample.ts";
 import type { AllowGroup } from "./lift.ts";
 import { PROFILE_URL, fromBundle, profileNameOf } from "../to-bundle.ts";
@@ -36,14 +36,29 @@ const dateOnly = (r: Json) => typeof r.effectiveDateTime === "string" && r.effec
 /** The model with time `t` on every entry of the given series (built-in names or custom codes), and on every answer. */
 function withTimes(m: CycleLog, keys: (k: string) => boolean, t: string, answers = true): CycleLog {
   const out: any = structuredClone(normalize(m));
-  const timed = (slots: any[]) => slots.map((x) => { const es = dayEntries(x, false); return es.length ? es.map((e) => ({ value: e.value, time: t })) : x; });
-  const timedSet = (slots: any[]) => slots.map((x) => { const es = dayEntries(x, true); return es.length ? es.map((e) => ({ value: e.value, time: t })) : x; });
+  const timedMap = (map: Record<string, any> | null | undefined, set: boolean) => {
+    if (!map) return map;
+    const res: Record<string, any> = {};
+    for (const [d, x] of Object.entries(map)) {
+      const es = dayEntries(x, set);
+      if (es.length) res[d] = es.map((e) => ({ value: e.value, time: t }));
+    }
+    return res;
+  };
+  const timedTemp = (map: Record<string, any> | null | undefined) => {
+    if (!map) return map;
+    const res: Record<string, any> = {};
+    for (const [d, x] of Object.entries(map)) {
+      const es = tempDayEntries(x);
+      if (es.length) res[d] = es.map((e) => ({ value: e.value, time: t, ...(e.excluded ? { excluded: true, ...(e.excludeReason ? { excludeReason: e.excludeReason } : {}) } : {}) }));
+    }
+    return res;
+  };
   for (const sr of perDaySeries(out)) {
     if (!keys(sr.name)) continue;
-    const f = sr.set ? timedSet : timed;
-    if (sr.name === "bbt" || sr.name === "skinTemp") { if (out[sr.name]) out[sr.name].values = f(out[sr.name].values); }
-    else if (out[sr.name] !== undefined && !sr.name.includes("|") && !/^\d+$/.test(sr.name)) out[sr.name] = f(out[sr.name]);
-    else { const c = out.custom.find((x: any) => x.code === sr.name); c.values = f(c.values); }
+    if (sr.name === "bbt" || sr.name === "skinTemp") { if (out[sr.name]) out[sr.name].values = timedTemp(out[sr.name].values); }
+    else if (out[sr.name] !== undefined && !sr.name.includes("|") && !/^\d+$/.test(sr.name)) out[sr.name] = timedMap(out[sr.name], sr.set);
+    else { const c = out.custom.find((x: any) => x.code === sr.name); c.values = timedMap(c.values, sr.set); }
   }
   if (answers) out.answers = out.answers.map((a: any) => ({ ...a, time: t }));
   return normalize(out);
@@ -100,13 +115,21 @@ export const VARIANTS: Variant[] = [
     e.resource.meta = { profile: [PROFILE_URL(profileNameOf(e.resource) === "bbt" ? "pain" : "bbt")] };
     return x;
   } },
-  { name: "meta bookkeeping, generated narrative, Bundle id and timestamp", expect: "changed", reasons: ["element-dropped", "bundle-element"], make: (b) => {
+  { name: "meta bookkeeping, generated narrative, Bundle id and identifier", expect: "changed", reasons: ["element-dropped", "bundle-element"], make: (b) => {
     const x = clone(b);
     x.entry.forEach((e: Json, i: number) => {
       e.resource.meta = { versionId: "3", lastUpdated: "2026-01-01T00:00:00Z" };
       if (i % 3 === 0) e.resource.text = { status: "generated", div: '<div xmlns="http://www.w3.org/1999/xhtml">generated</div>' };
     });
-    x.id = "export-1"; x.timestamp = "2026-01-02T00:00:00Z";
+    x.id = "export-1"; x.identifier = { system: "https://app.invalid/export", value: "1" };
+    return x;
+  } },
+  { name: "Bundle.timestamp with zero fractional seconds or Z", expect: "spelling", reasons: ["time-spelling"], make: (b) => {
+    if (typeof b.timestamp !== "string") return null;
+    const x = clone(b);
+    x.timestamp = x.timestamp.endsWith("+00:00")
+      ? x.timestamp.replace(/\+00:00$/, ".000Z")
+      : x.timestamp.replace(/(T\d{2}:\d{2}:\d{2})([+-]\d{2}:\d{2})$/, "$1.000$2");
     return x;
   } },
   { name: "Patient contained in every fact", expect: "spelling", make: (b) => {
@@ -222,7 +245,7 @@ export const VARIANTS: Variant[] = [
     x.entry.push({ fullUrl: "urn:uuid:prac-1", resource: { resourceType: "Practitioner", name: [{ family: "Clinician" }] } });
     x.entry.push({ fullUrl: "urn:uuid:enc-1", resource: { resourceType: "Encounter", status: "finished", class: { system: "http://terminology.hl7.org/CodeSystem/v3-ActCode", code: "AMB" } } });
     x.entry.push({ fullUrl: "urn:uuid:org-1", resource: { resourceType: "Organization", name: "Clinic" } });
-    for (const r of facts(x).slice(0, 3)) if (r.resourceType === "Observation") r.performer = [{ reference: "urn:uuid:prac-1" }];
+    for (const r of facts(x).filter((r: Json) => r.resourceType === "Observation").slice(0, 3)) r.performer = [{ reference: "urn:uuid:prac-1" }];
     return x;
   } },
   { name: "flow facts without the bleeding fact", expect: "spelling", reasons: ["layer0-added"], make: (b) => {

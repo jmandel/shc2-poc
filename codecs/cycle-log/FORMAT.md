@@ -24,17 +24,20 @@ The card is the output of one binary range coder (section 2). There is no header
 ### 1.2 The model that is coded
 
 The coded model is always `normalize(m)` of `model.ts`, re-implemented in `check.rs`:
+- daily series are date-keyed sparse maps (`"YYYY-MM-DD": value`), and intervals/answers carry calendar dates (`YYYY-MM-DD`). Internally the codec derives a date span (`start`, `days` in `1..10,000`) from the earliest to latest recorded date across all daily series, intervals and answers (a card with no dated facts at all has `has_span = 0` and omits the span); there is no `start`/`days`/`DayIndex` field in JSON and no `tracking-window` Observation in FHIR;
+- optional `exportedAt` (`IsoInstant`, mapped to FHIR `Bundle.timestamp`), with `:00` seconds omitted in canonical form;
+- natural decimals in JSON: `bbt` and `skinTemp` values (up to 2 decimal places) are parsed directly into exact integer hundredths; `MedDose` values and custom quantities (up to 6 decimal places) are parsed directly into exact integers at their smallest exact internal scale (`0..6`), with zero floating-point arithmetic in the WASM codec;
 - sets in canonical concept order;
 - escape values that equal a built-in level written as the level;
 - built-in interval and procedure pairs written as kinds;
-- intervals of one state that overlap or touch merged into one, then sorted by (start, kind, code, value, end), and procedures by (date, kind, code, time), where a date of any precision sorts as its text;
+- intervals of one state that overlap or touch merged into one, then sorted by (start, kind, code, value, end), and unified procedures by (date, kind, code, time), where a date of any precision (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`) sorts as its text and optional `time` is allowed on full `YYYY-MM-DD` dates;
 - conditions in canonical concept order with the built-in condition table first;
-- answers whose value equals one of the question's answer codes written as the answer name, sorted by (day, question, time);
-- empty custom series dropped, custom series sorted by code, each quantity series at its smallest exact scale;
-- in a components series: components recorded on no day dropped, the rest sorted by code (canonical concept order), each quantity component at its smallest exact scale; a reading with no recorded component is no reading;
+- answers whose value equals one of the question's answer codes written as the answer name, sorted by (date, question, time);
+- empty custom series dropped, custom series sorted by code;
+- in a components series: components recorded on no date dropped, the rest sorted by code (canonical concept order); a reading with no recorded component is no reading;
 - `reduced` false when not true;
-- an empty patient is null, and `bbt` and `skinTemp` are null when they have no readings.
-- entries: each day's entries of a series in canonical order (without a time first, then by instant, then by local time, then by value); the day's first entry is the series' value for that day, the others are its further entries (for a set series: each item's first occurrence is in the day's set, the repeats are further entries);
+- an empty patient is null, and `bbt` and `skinTemp` are null when they have no readings;
+- entries: each date's entries of a series in canonical order (without a time first, then by instant, then by local time, then by value); the date's first entry is the series' value for that date, the others are its further entries (for a set series: each item's first occurrence is in the date's set, the repeats are further entries);
 - times of day: a time with `:00` seconds written without them; answer and procedure times moved with their entries.
 
 Concepts are interned (`concepts.rs`). The built-in concepts are interned first, always in the order given by `vocab::all_builtins()`, so their ids are the same on both sides:
@@ -221,20 +224,20 @@ The integer coders use one shared `IntCm` with a context per use (constants `IC_
 ## 4. The walk (`walk.rs`)
 
 The sections come in this order:
-1. header (the window, then the reduced flag, then the flag for times and further entries)
+1. header (derived date span if any dated facts exist, optional `exportedAt` instant, `reduced` flag, and flags for times of day and further entries)
 2. patient
 3. source
 4. conditions
 5. intervals
-6. procedures
+6. procedures (unified list, full or partial `HistoryDate`)
 7. answers
-8. bleeding and cycles
+8. bleeding and flow
 9. measured volume
 10. pain
 11. symptoms
 12. BBT
 13. skin temperature
-14. mucus, ovulation test, PdG test, pregnancy test, sex, mood, energy
+14. mucus, ovulation test, progesterone (PdG) test, pregnancy test, sex, mood, energy
 15. sleep
 16. pill log
 17. medications
@@ -243,20 +246,23 @@ The sections come in this order:
 20. times of day (section 4.11)
 
 **Presence.** Every optional part starts with a **present** decision: one chain with only a root, shared by all of them, so a card that leaves most parts empty learns to code "absent" cheaply. These are:
-- the reduced flag (right after the window: the context's first decision, so it costs 1 bit either way), the flag for times and further entries (sections 4.11, 4.12), and the patient and source flags;
-- the count of conditions, intervals, procedures before and inside the window, answers and custom series: `count(n)` codes present = [n > 0], then `uint(n − 1)` in the count's own context;
+- the derived-span flag (`has_span`), the `exportedAt` flag, the `reduced` flag, the flags for times and further entries (sections 4.11, 4.12), and the patient and source flags;
+- the count of conditions, intervals, procedures, answers and custom series: `count(n)` codes present = [n > 0], then `uint(n − 1)` in the count's own context;
 - the **used** flag of each per-day built-in series: if 0, the series is entirely unrecorded and nothing else of it is coded. The BBT and skin-temperature flags precede their headers. Custom series have no used flag, because they are never empty.
 
-**Dated events.** The procedures inside the window and the answers are lists sorted by day. Each event's day is `event_day`:
-- after the first event of the list, a modelled flag "same day as the previous event" (chain: root only, one per list);
-- otherwise `uni(days − lo, day − lo)`, where lo is 0 for the first event and the previous event's day + 1 after it.
+**Dated events.** Answers (and full-date procedures within the derived span) are coded relative to the derived date span using `event_day`:
+- after the first event of the list, a modelled flag "same date as the previous event" (chain: root only, one per list);
+- otherwise `uni(days − lo, day − lo)`, where lo is 0 for the first event and the previous event's offset + 1 after it.
 
 ### 4.1 Header
 
-- `uni(36525, start − 2000-01-01)` (days)
-- `uni(10000, days − 1)`
-- the reduced flag: one present decision (1 = the sender coarsened or left out data, `reduced: true`).
-- the flag for times and further entries: one present decision (1 = some fact on the card has a time of day, or some day of some series has more than one entry). If 1, a flag (chain: root, node 0) "times of day", and if that is 1 a flag (node 1) "further entries"; if it is 0 there are further entries.
+- `has_span`: a present decision (1 = the card has at least one dated fact in a daily series, interval or answer). When 1, the internal date span derived from the earliest to latest dated fact is coded as:
+  - `uni(36525, start − 2000-01-01)` (days)
+  - `uni(10000, days − 1)`
+  (When `has_span` is 0, no date span is coded and all per-day series, intervals and answers are empty. No `tracking-window` Observation is emitted in either case.)
+- `has_exported_at`: a present decision; when 1, the `exportedAt` `IsoInstant` (calendar date `2000-01-01..2099-12-31`, minute of day, optional non-zero seconds, and quarter-hour UTC offset) is coded and emitted as FHIR `Bundle.timestamp`.
+- the reduced flag: one present decision (1 = the sender left out data to fit a size, `reduced: true`).
+- the flags for times of day and further entries: present decisions indicating whether any fact on the card carries a time of day or any date of any series has more than one entry.
 
 ### 4.1b Patient
 
@@ -264,26 +270,26 @@ The sections come in this order:
 2. A flag: family name present; if 1, the name follows as text.
 3. `uni(4, number of given names)`, then each given name as text.
 4. `uni(4, birth date form)`: 0 none, 1 YYYY, 2 YYYY-MM, 3 YYYY-MM-DD. Then:
-   - form ≥ 1: `uni(startYear − 1900 + 1, year − 1900)`;
+   - form ≥ 1: year in `1900..2150`;
    - form ≥ 2: `uni(12, month − 1)`;
    - form 3: `uni(31, day − 1)`.
 
-Names are text (section 4.3) in the label family, each front-coded against the previous name, with at most 256 bytes. Validation (section 5) rejects impossible dates and dates after the window start.
+Names are text (section 4.3) in the label family, each front-coded against the previous name, with at most 256 bytes. Validation (section 5) rejects impossible Gregorian dates.
 
 ### 4.1c Source and conditions
 
 **Source.** Present (above). If present: the name as text (label family, not front-coded, ≤ 256 bytes); a flag "has a version"; if set, the version as text (label family, not front-coded, ≤ 128 bytes).
 
-**Dates of some precision** (`pdate`, used by conditions and by procedures before the window):
+**Dates of some precision** (`pdate`, used for patient birth dates, condition onsets and procedure dates):
 - the form: for an optional date 4 symbols (none, YYYY, YYYY-MM, YYYY-MM-DD), otherwise 3 (YYYY, YYYY-MM, YYYY-MM-DD); a chain with only a root, one per list;
-- `uint(refYear − year, ctx, 14)`, where refYear is the window's last year for condition onsets and its first year for procedures;
+- year in `1900..2150` coded relative to the reference year;
 - form ≥ YYYY-MM: `uni(12, month − 1)`; form YYYY-MM-DD: `uni(31, day − 1)`.
-Validation (section 5) rejects years before 1900, impossible dates, onsets after the window, and procedure dates that do not lie before it.
+Validation (section 5) rejects years outside `1900..2150` and impossible Gregorian dates.
 
 **Conditions.** `count(n, IC_COND_COUNT, 16)`. Then for each condition in canonical order:
 1. a concept reference (slot kind: condition) with the 15 built-in conditions as its table;
 2. the status: 3 symbols (not stated, active, resolved), chain root only;
-3. the onset: an optional `pdate` with refYear = the window's last year (`IC_COND_YEAR`).
+3. the onset: an optional `pdate` (`IC_COND_YEAR`).
 
 ### 4.2 Concept references
 
@@ -340,15 +346,15 @@ At the maximum length the end is implicit. The decoder checks the result later: 
 ### 4.4 Intervals, procedures and answers
 
 **Intervals.** `count(n, IC_IV_COUNT, 9)` (≤ 256). Then, for each interval in canonical order:
-- `uint(start − previous start, IC_IV_START, 10)`;
+- `uint(startOffset − previous startOffset, IC_IV_START, 10)` (offset from the derived span start);
 - the kind: 16 symbols (15 kinds, 15 = custom), chain (root, previous kind);
 - for a custom interval, two concept references (slot kind: interval);
-- a modelled flag "ends on the last day of the window"; if not, `uint(end − start, IC_IV_LEN, 10)`.
+- a modelled flag "ends on the last date of the span"; if not, `uint(endOffset − startOffset, IC_IV_LEN, 10)`.
 
-**Procedures.** `count(a, IC_PR_PRIOR, 10)`, the procedures dated before the window, then `count(b, IC_PR_COUNT, 10)`, those inside it (a + b ≤ 512). Then, for each in canonical order (the ones before the window sort first):
-- before the window: a `pdate` with refYear = the window's first year (`IC_PR_YEAR`);
-- inside the window: `event_day`;
+**Procedures.** Unified list `count(n, IC_PR_COUNT, 10)` (≤ 512). Each procedure in canonical order `(date, kind, code, time)` carries:
+- its `HistoryDate` (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`) via `pdate`;
 - the kind: 14 symbols (13 kinds, 13 = custom), chain root only; a custom kind is followed by a concept reference (slot kind: procedure).
+(Procedures with a full `YYYY-MM-DD` date may carry a `time`, coded in section 4.11.)
 
 **Answers.** `count(n, IC_ANS_COUNT, 15)` (≤ 20,000; a question may be answered more than once a day, at different times). Then, for each in canonical order:
 - `event_day`;
@@ -364,7 +370,7 @@ At the maximum length the end is implicit. The decoder checks the result later: 
 - An onset is a bleed day with no bleed day in the `gap` = 7 days before it.
 - The onsets are coded first:
   1. A flag "any onset" (chain: root, context 0). If set, `uint(first onset, IC_ONSET0, 10)` follows.
-  2. Then, repeatedly: a flag "another onset", with context 1 if there is no prediction yet, 2 if the predicted next onset falls inside the window, 3 if outside.
+  2. Then, repeatedly: a flag "another onset", with context 1 if there is no prediction yet, 2 if the predicted next onset falls inside the derived span, 3 if outside.
   3. If set, the cycle length L:
      - for the first length, `uint(L − gap − 1, IC_LEN0, 10)`;
      - after that, `sint(L − P, IC_RESID0 + min(lengths so far, 3), 12)`.
@@ -471,8 +477,8 @@ A day holds any number of items (the 20,000-fact limit bounds them). The decoder
 `count(n, IC_CUSTOM_COUNT, 6)` (≤ 32). Then, for each series in canonical order:
 1. the code (concept reference, slot kind: custom code);
 2. the shape: 4 symbols (boolean, coded, quantity, components), chain root only;
-3. for quantity: the unit as text (code family, front-coded against the previous unit, ≤ 64 bytes), then `uni(7, scale)`;
-4. for components: `uni(16, count − 1)`, then for each component in canonical order its code (concept reference, slot kind: component code), its shape (3 symbols: boolean, coded, quantity; chain root only, shared by the card's components series) and, for a quantity, its unit and scale as in 3;
+3. for quantity: the unit as text (code family, front-coded against the previous unit, ≤ 64 bytes), then `uni(7, scale)` where `scale ∈ 0..6` is the smallest internal scale derived from the natural JSON decimal values (no `scale` field appears in JSON);
+4. for components: `uni(16, count − 1)`, then for each component in canonical order its code (concept reference, slot kind: component code), its shape (3 symbols: boolean, coded, quantity; chain root only, shared by the card's components series) and, for a quantity, its unit and derived internal scale as in 3;
 5. the values: section 4.7 (boolean), 4.9 (coded), 4.8 (quantity) or below (components), without a used flag.
 
 **Readings with components.** For every day:
@@ -488,7 +494,7 @@ The chains are per series. A component's value is not predicted from its sibling
 
 ### 4.11 Times of day
 
-Only when the card has times of day (section 4.1). The blocks come in a fixed order: the built-in per-day series (bleeding, volume, pain, symptoms, BBT, skin temperature, mucus, ovulation test, PdG test, pregnancy test, sex, mood, energy, sleep, pill, medications), then the custom series in canonical order, then the screening answers, then the procedures inside the window. A block exists only for a series with at least one fact. Its facts, already known to the decoder, come day by day: the day's first entry (a set series: its items, in canonical concept order, an order the decoder knows before it sorts the set), then the day's further entries (section 4.12) in order; answers and procedures in canonical order. Each entry has its own time.
+Only when the card has times of day (section 4.1). The blocks come in a fixed order: the built-in per-day series (bleeding, volume, pain, symptoms, BBT, skin temperature, mucus, ovulation test, progesterone (PdG) test, pregnancy test, sex, mood, energy, sleep, pill, medications), then the custom series in canonical order, then the screening answers, then the procedures with full `YYYY-MM-DD` dates. A block exists only for a series with at least one fact. Its facts, already known to the decoder, come date by date: the date's first entry (a set series: its items, in canonical concept order, an order the decoder knows before it sorts the set), then the date's further entries (section 4.12) in order; answers and full-date procedures in canonical order. Each entry has its own time.
 
 Per block:
 1. **has**: a flag, chain root only: does any fact of the series have a time? If 0, the block ends.
@@ -654,20 +660,18 @@ The constants are structural; none were fitted to particular samples. Their sens
 
 ## 7. Worked example
 
-A five-day window from 2026-03-01: bleeding moderate, heavy, light, (not recorded), no-bleeding; pain 4 and a menstrual cramp on day 0. Model JSON, card bytes and the trace (`cy_trace`), as produced by the build in this directory:
+A five-day date span starting 2026-03-01 (`2026-03-01`..`2026-03-05`): bleeding moderate, heavy, light, (omitted), no-bleeding; pain 4 and a menstrual cramp on 2026-03-01. Illustrative trace (`cy_trace`):
 
 ```
-747 byte model JSON → 10 byte card: 217c50599813c1871d8f
-decodes to 3815 bytes; equal: true
   1.00 bits  coding mode: modelled
- 23.80 bits  window: 2026-03-01, 5 days
+ 23.80 bits  derived span: 2026-03-01, 5 days
   1.00 bits  card not marked as reduced
   0.42 bits  no times of day and one entry per series per day on this card
   0.27 bits  no patient identity
   0.20 bits  no source application
   0.15 bits  number of reported conditions: 0
   0.11 bits  number of intervals: 0
-  0.18 bits  number of procedures: 0 before the window, 0 in it
+  0.18 bits  number of procedures: 0
   0.07 bits  number of screening answers: 0
   2.00 bits  first period starts on day 0
   2.00 bits  no further period onset in the window

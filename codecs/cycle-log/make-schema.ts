@@ -17,7 +17,7 @@
  */
 import {
   BLEEDING, BUILTIN_CONCEPTS, BUILTIN_CONDITIONS, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, CONDITION_STATUS,
-  ENERGY, EXCLUDE_REASON, INTERVAL_CODE, INTERVAL_KIND, LIMITS, MAX_DAYS, MAX_FACTS, MAX_START, MED_STATUS, MIN_START, MOOD, MUCUS, OBS, OVULATION_TEST,
+  ENERGY, EXCLUDE_REASON, INTERVAL_CODE, INTERVAL_KIND, LIMITS, MAX_DATE, MAX_DAYS, MAX_FACTS, MED_STATUS, MIN_DATE, MOOD, MUCUS, OBS, OVULATION_TEST,
   PILL_LOG, PROCEDURE, PROCEDURE_CODE, QUESTIONS, QUESTION_NAMES, R4_VITAL_SIGN_CODES, RESERVED_SERIES_CODES, SEX, SKIN_TEMP_KIND,
   SKIN_TEMP_RANGE, BBT_RANGE, SLEEP_MAX_MIN, SOURCE_NAME_MAX, SOURCE_VERSION_MAX, SYS, TEST_RESULT, VOLUME_MAX_ML, WELL_KNOWN_SYSTEMS,
   answerKey, answerNames, conceptKey, isCodedQuestion, normalize, type CycleLog,
@@ -85,7 +85,6 @@ const fail = (msg: string): never => { throw new Error(`make-schema: model.d.ts 
 
 type S = Record<string, any>;
 const ref = (name: string): S => ({ $ref: `#/$defs/${name}` });
-const NULL_DAY: S = { type: "null", description: "Not recorded on this day." };
 const firstSentence = (t: string) => { const m = /^(.+?\.)(\s|$)/.exec(t); return (m ? m[1] : t).replace(/\.$/, ""); };
 const annotate = (doc: Doc): S => {
   const ex = tag(doc, "example").map((e) => JSON.parse(e));
@@ -159,20 +158,18 @@ const longForms = (keys: Iterable<string>) => [...keys].flatMap((k) => (/^\d+$/.
 
 /** What validate() checks that a JSON Schema cannot express. Each is one sentence a developer can act on. */
 export const CROSS_FIELD_RULES: { id: string; rule: string }[] = [
-  { id: "series-length", rule: "Every per-day array (the built-in series, `bbt.values`, `skinTemp.values` and each custom series' `values`) has at most `days` entries; a shorter array leaves the remaining days not recorded." },
-  { id: "day-in-window", rule: "Every day offset (`intervals` and `answers`) is less than `days`, and every range has `start` ≤ `end`." },
-  { id: "calendar-date", rule: "`start`, and every full date in `patient.birthDate`, condition `onset` and procedure `date`, is a real calendar date (no 2026-02-30; 29 February only in leap years)." },
-  { id: "not-after-window", rule: "`patient.birthDate` is not after `start`; condition onsets and procedure dates do not begin after the window's last day (`start` + `days` − 1)." },
-  { id: "partial-date-before-window", rule: "A procedure dated by year or month alone must end before `start`; a procedure inside the window has a full date. Only a procedure inside the window has a `time`." },
+  { id: "date-span", rule: `Across all daily series, intervals and answers, recorded dates span at most ${MAX_DAYS.toLocaleString("en-US")} days from earliest to latest, and every interval has \`start\` ≤ \`end\`.` },
+  { id: "calendar-date", rule: "Every full calendar date (date-map keys, interval bounds, answer dates, `exportedAt` date part, and full dates in `patient.birthDate`, condition `onset` and procedure `date`) is a real Gregorian date (no 2026-02-30; 29 February only in leap years)." },
+  { id: "procedure-time", rule: "A procedure's `time` is allowed only when its `date` is a full calendar date YYYY-MM-DD (not a year or month)." },
+  { id: "decimal-precision", rule: `Temperature readings (\`bbt\`, \`skinTemp\`) have at most 2 decimal places; medication doses and custom quantities have at most ${LIMITS.quantityMaxScale} decimal places.` },
   { id: "snomed-check-digit", rule: "A SNOMED CT id, bare or as `http://snomed.info/sct|<id>`, passes the Verhoeff check digit and is a concept id (partition 00 or 10), not a description or relationship id." },
   { id: "no-unpaired-surrogates", rule: "Codes, labels and names contain no unpaired UTF-16 surrogate (possible only through a `\\ud800`-style escape in JSON text)." },
   { id: "unique-custom-code", rule: "Each custom series has a different code." },
-  { id: "quantity-magnitude", rule: `A custom quantity, quantity component, or medication dose is below ${LIMITS.quantityLimit.toLocaleString("en-US")} in magnitude as a decimal: |v| < ${LIMITS.quantityLimit.toLocaleString("en-US")} × 10^scale (and medication doses are strictly positive).` },
   { id: "entries", rule: "A reading with components written as an entry records at least one component; a temperature entry's `excludeReason` is allowed only when `excluded` is true (identical entries, and entries that disagree, are all valid: each is its own fact)." },
-  { id: "component-reading", rule: "A components series has at least one component, its components have different codes, and each day's reading has exactly one entry per component, of that component's shape (null: not recorded). A component code has one shape, and as a quantity one unit, on the whole card." },
+  { id: "component-reading", rule: "A components series has at least one component, its components have different codes, and each reading has exactly one entry per component, of that component's shape (null: not recorded). A component code has one shape, and as a quantity one unit, on the whole card." },
   { id: "vital-sign-profile", rule: "A custom series whose code has its own R4 vital-signs profile has that profile's shape: 8310-5 in Cel or [degF], 8867-4 and 9279-1 in /min, 2708-6 in %, 8302-2 and 9843-4 in cm or [in_i], 29463-7 in kg, g or [lb_av], 39156-5 in kg/m2 (quantity series), and 85354-9 a components series whose 8480-6 and 8462-4 components are quantities in mm[Hg]; in any R4 vital-sign series a quantity component's unit is one of %, cm, [in_i], kg, g, [lb_av], Cel, [degF], mm[Hg], /min, kg/m2, m2." },
   { id: "fact-limit", rule: `The model has at most ${MAX_FACTS.toLocaleString("en-US")} facts in all (a bound on encoder and decoder work, far above real use).` },
-  { id: "number-spelling", rule: "In JSON text every number is a plain integer `-?(0|[1-9][0-9]*)`: never `2.0`, `1e3` or `-0`, which JSON Schema treats as integers but `validateJson` rejects." },
+  { id: "number-spelling", rule: "In JSON text, integer fields (`pain`, `volume`, `sleep`, numeric `answers`) are spelled `-?(0|[1-9][0-9]*)`; decimal fields are spelled `-?(0|[1-9][0-9]*)(\\.[0-9]{1,N})?` (N = 2 for temperatures, N = 6 for doses and custom quantities); never `-0`, `-0.0` or scientific notation." },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -194,27 +191,30 @@ export function buildSchema(typesSrc?: string): S {
         pattern: `^(?=[^|]{1,${LIMITS.systemMaxChars}}\\|)[A-Za-z][A-Za-z0-9+.-]*:[\\x21-\\x7b\\x7d\\x7e]+\\|(?=.{1,${LIMITS.codeMaxChars}}$)${codeChar}+(?: ${codeChar}+)*$` },
     ],
   };
-  if (MAX_DAYS !== 10000) fail("MAX_DAYS changed; update DayIndex @maximum");
-  defs.DayIndex = { ...annotate(decl("DayIndex").doc), type: "integer", minimum: 0, maximum: MAX_DAYS - 1 };
-  checkLimitTags("DayIndex", decl("DayIndex").doc, defs.DayIndex, defs);
+  if (MIN_DATE !== "2000-01-01" || MAX_DATE !== "2099-12-31") fail("MIN_DATE/MAX_DATE changed; update CalendarDate pattern");
+  defs.CalendarDate = { ...annotate(decl("CalendarDate").doc), type: "string", pattern: "^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$" };
   const dateTail = "(-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01]))?)?";
-  defs.HistoryDate = { ...annotate(decl("HistoryDate").doc), type: "string", pattern: `^(19[0-9]{2}|[2-9][0-9]{3})${dateTail}$` };
+  defs.HistoryDate = { ...annotate(decl("HistoryDate").doc), type: "string", pattern: `^(19[0-9]{2}|20[0-9]{2}|21[0-4][0-9]|2150)${dateTail}$` };
   const text = (max: number): S => ({ type: "string", minLength: 1, maxLength: max, pattern: "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]*[^\\s\\x00-\\x1f\\x7f])?$" });
   defs.TimeOfDay = { ...annotate(decl("TimeOfDay").doc), type: "string", pattern: "^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?(?!-00:00$)[+-](0[0-9]|1[0-4]):(00|15|30|45)$" };
+  defs.IsoInstant = { ...annotate(decl("IsoInstant").doc), type: "string", pattern: "^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?(?!-00:00$)[+-](0[0-9]|1[0-4]):(00|15|30|45)$" };
   const ed = decl("Entry");
   const fieldDoc = (n: string) => annotate(ed.fields!.find((f) => f.name === n)!.doc);
-  /** A day in the entries form: one {value, time?} per entry. */
+  /** A date in the entries form: one {value, time?} per entry. */
   const entries = (item: S): S => ({
-    type: "array", description: "The day's entries (see Entry).",
+    type: "array", description: "The date's entries (see Entry).",
     items: { title: "Entry", description: ed.doc.text, type: "object", required: ["value"], additionalProperties: false,
       properties: { value: { ...fieldDoc("value"), ...item }, time: { ...fieldDoc("time"), anyOf: [ref("TimeOfDay"), { type: "null" }] } } },
   });
-  /** A per-day array of a single-valued series: each day the value, its entries, or null. */
-  const perDay = (item: S): S => ({ type: "array", maxItems: MAX_DAYS, items: { anyOf: [item, NULL_DAY, entries(item)] } });
-  /** A per-day array of a set series: each day the set, one entry per item occurrence, or null. */
-  const perDaySet = (item: S): S => ({ type: "array", maxItems: MAX_DAYS, items: { anyOf: [{ type: "array", items: item }, NULL_DAY, entries(item)] } });
+  /** A date-keyed sparse map of a single-valued series: omitted date means not recorded. */
+  const dateMap = (item: S): S => ({ type: "object", maxProperties: MAX_DAYS, propertyNames: ref("CalendarDate"), additionalProperties: { anyOf: [item, entries(item)] } });
+  /** A date-keyed sparse map of a set series: each date is an array of items or entries. */
+  const dateSetMap = (item: S): S => ({ type: "object", maxProperties: MAX_DAYS, propertyNames: ref("CalendarDate"), additionalProperties: { anyOf: [{ type: "array", items: item }, entries(item)] } });
   const int = (min: number, max: number): S => ({ type: "integer", minimum: min, maximum: max });
-  const coded = (alias: string): S => perDay({ anyOf: [ref(alias), ref("ConceptKey")] });
+  const numRange = (min: number, max: number): S => ({ type: "number", minimum: min, maximum: max });
+  const coded = (alias: string): S => dateMap({ anyOf: [ref(alias), ref("ConceptKey")] });
+  const MAX_QTY = 999_999_999.999999;
+  const MIN_POS_QTY = 0.000001;
 
   // --- enumerations (members and meanings from model.d.ts, order from vocab.ts)
   defs.Bleeding = enumDef("Bleeding", BLEEDING);
@@ -277,62 +277,59 @@ export function buildSchema(typesSrc?: string): S {
   }, defs);
   const units = Object.keys(BBT_RANGE) as (keyof typeof BBT_RANGE)[];
   defs.TempEntry = obj("TempEntry", {
-    value: { type: "integer" },
+    value: { type: "number" },
     time: ref("TimeOfDay"),
     excluded: { type: "boolean" },
     excludeReason: { anyOf: [ref("ExcludeReason"), ref("ConceptKey")] },
   }, defs);
   const tempEntries = (item: S): S => ({
-    type: "array", description: "The day's temperature entries (see TempEntry).",
+    type: "array", description: "The date's temperature entries (see TempEntry).",
     items: { allOf: [ref("TempEntry"), { properties: { value: item } }] },
   });
-  const perDayTemp = (item: S): S => ({ type: "array", maxItems: MAX_DAYS, items: { anyOf: [item, NULL_DAY, tempEntries(item)] } });
+  const dateTempMap = (item: S): S => ({ type: "object", maxProperties: MAX_DAYS, propertyNames: ref("CalendarDate"), additionalProperties: { anyOf: [item, tempEntries(item)] } });
   defs.Bbt = obj("Bbt", {
     unit: ref("TemperatureUnit"),
-    values: perDayTemp({ type: "integer" }),
+    values: dateTempMap({ type: "number" }),
   }, defs, {
-    oneOf: units.map((u) => ({ title: `readings in ${u}`, properties: { unit: { const: u }, values: { items: { anyOf: [int(...BBT_RANGE[u]), { type: "null" }, tempEntries(int(...BBT_RANGE[u]))] } } } })),
+    oneOf: units.map((u) => ({ title: `readings in ${u}`, properties: { unit: { const: u }, values: { additionalProperties: { anyOf: [numRange(...BBT_RANGE[u]), tempEntries(numRange(...BBT_RANGE[u]))] } } } })),
   });
-  defs.SkinTemp = obj("SkinTemp", { kind: ref("SkinTempKind"), unit: ref("TemperatureUnit"), values: perDayTemp({ type: "integer" }) }, defs, {
-    oneOf: SKIN_TEMP_KIND.flatMap((k) => units.map((u) => ({ title: `${k} in ${u}`, properties: { kind: { const: k }, unit: { const: u }, values: { items: { anyOf: [int(...SKIN_TEMP_RANGE[k][u]), { type: "null" }, tempEntries(int(...SKIN_TEMP_RANGE[k][u]))] } } } }))),
+  defs.SkinTemp = obj("SkinTemp", { kind: ref("SkinTempKind"), unit: ref("TemperatureUnit"), values: dateTempMap({ type: "number" }) }, defs, {
+    oneOf: SKIN_TEMP_KIND.flatMap((k) => units.map((u) => ({ title: `${k} in ${u}`, properties: { kind: { const: k }, unit: { const: u }, values: { additionalProperties: { anyOf: [numRange(...SKIN_TEMP_RANGE[k][u]), tempEntries(numRange(...SKIN_TEMP_RANGE[k][u]))] } } } }))),
   });
   defs.MedDose = obj("MedDose", {
-    value: int(1, LIMITS.quantityMaxAbs),
-    scale: int(0, LIMITS.quantityMaxScale),
+    value: numRange(MIN_POS_QTY, MAX_QTY),
     unit: { type: "string", minLength: 1, maxLength: LIMITS.unitMaxChars, pattern: "^[\\x21-\\x7e]+$" },
   }, defs);
   defs.MedEntry = obj("MedEntry", { code: { anyOf: [ref("BuiltinMedication"), ref("ConceptKey")] }, status: ref("MedStatus"), dose: ref("MedDose") }, defs);
-  defs.BuiltinInterval = obj("BuiltinInterval", { kind: ref("IntervalKind"), start: ref("DayIndex"), end: ref("DayIndex") }, defs);
+  defs.BuiltinInterval = obj("BuiltinInterval", { kind: ref("IntervalKind"), start: ref("CalendarDate"), end: ref("CalendarDate") }, defs);
   defs.CodedInterval = obj("CodedInterval", {
-    code: { allOf: [ref("ConceptKey"), { not: ref("IntervalReservedCode") }, { not: ref("R4VitalSignCode") }] }, value: ref("ConceptKey"), start: ref("DayIndex"), end: ref("DayIndex"),
+    code: { allOf: [ref("ConceptKey"), { not: ref("IntervalReservedCode") }, { not: ref("R4VitalSignCode") }] }, value: ref("ConceptKey"), start: ref("CalendarDate"), end: ref("CalendarDate"),
   }, defs);
   defs.BuiltinProcedure = obj("BuiltinProcedure", { kind: ref("ProcedureKind"), date: ref("HistoryDate"), time: ref("TimeOfDay") }, defs);
   defs.CodedProcedure = obj("CodedProcedure", { code: ref("ConceptKey"), date: ref("HistoryDate"), time: ref("TimeOfDay") }, defs);
-  defs.Answer = obj("Answer", { question: ref("Question"), day: ref("DayIndex"), value: { type: ["string", "integer"] }, time: ref("TimeOfDay") }, defs, {
+  defs.Answer = obj("Answer", { question: ref("Question"), date: ref("CalendarDate"), value: { type: ["string", "integer"] }, time: ref("TimeOfDay") }, defs, {
     oneOf: QUESTION_NAMES.map((q) => {
       const range = (QUESTIONS[q] as any).range as [number, number] | undefined;
       return { title: q, properties: { question: { const: q }, value: isCodedQuestion(q) ? { anyOf: [ref(answerAlias[q]), ref("ConceptKey")] } : int(range![0], range![1]) } };
     }),
   });
-  defs.CustomBooleanSeries = obj("CustomBooleanSeries", { code: customCode, shape: { const: "boolean" }, values: perDay({ type: "boolean" }) }, defs);
-  defs.CustomCodedSeries = obj("CustomCodedSeries", { code: customCode, shape: { const: "coded" }, values: perDaySet(ref("ConceptKey")) }, defs);
+  defs.CustomBooleanSeries = obj("CustomBooleanSeries", { code: customCode, shape: { const: "boolean" }, values: dateMap({ type: "boolean" }) }, defs);
+  defs.CustomCodedSeries = obj("CustomCodedSeries", { code: customCode, shape: { const: "coded" }, values: dateSetMap(ref("ConceptKey")) }, defs);
   defs.CustomQuantitySeries = obj("CustomQuantitySeries", {
     code: customCode, shape: { const: "quantity" },
     unit: { type: "string", minLength: 1, maxLength: LIMITS.unitMaxChars, pattern: "^[\\x21-\\x7e]+$" },
-    scale: int(0, LIMITS.quantityMaxScale),
-    values: perDay(int(-LIMITS.quantityMaxAbs, LIMITS.quantityMaxAbs)),
+    values: dateMap(numRange(-MAX_QTY, MAX_QTY)),
   }, defs);
   defs.CustomBooleanComponent = obj("CustomBooleanComponent", { code: ref("ConceptKey"), shape: { const: "boolean" } }, defs);
   defs.CustomCodedComponent = obj("CustomCodedComponent", { code: ref("ConceptKey"), shape: { const: "coded" } }, defs);
   defs.CustomQuantityComponent = obj("CustomQuantityComponent", {
     code: ref("ConceptKey"), shape: { const: "quantity" },
     unit: { type: "string", minLength: 1, maxLength: LIMITS.unitMaxChars, pattern: "^[\\x21-\\x7e]+$" },
-    scale: int(0, LIMITS.quantityMaxScale),
   }, defs);
   defs.CustomComponentsSeries = obj("CustomComponentsSeries", {
     code: customCode, shape: { const: "components" },
     components: { type: "array", maxItems: LIMITS.maxComponents, items: { oneOf: [ref("CustomBooleanComponent"), ref("CustomCodedComponent"), ref("CustomQuantityComponent")] } },
-    values: perDay({ type: "array", maxItems: LIMITS.maxComponents, items: { anyOf: [{ type: "boolean" }, ref("ConceptKey"), int(-LIMITS.quantityMaxAbs, LIMITS.quantityMaxAbs), { type: "null" }] } }),
+    values: dateMap({ type: "array", maxItems: LIMITS.maxComponents, items: { anyOf: [{ type: "boolean" }, ref("ConceptKey"), numRange(-MAX_QTY, MAX_QTY), { type: "null" }] } }),
   }, defs);
 
   // --- labels: keys outside the well-known systems and not built-in
@@ -344,18 +341,16 @@ export function buildSchema(typesSrc?: string): S {
   };
 
   // --- the model
-  if (!/^\d{4}-01-01$/.test(MIN_START) || !/^\d{4}-12-31$/.test(MAX_START) || MIN_START.slice(0, 2) !== "20" || MAX_START.slice(0, 4) !== "2099" || MIN_START.slice(0, 4) !== "2000") fail("MIN_START/MAX_START changed; update the start pattern");
   const root = obj("CycleLog", {
     patient: ref("PatientInfo"),
     source: ref("Source"),
+    exportedAt: ref("IsoInstant"),
     reduced: { type: "boolean" },
-    start: { type: "string", pattern: `^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$` },
-    days: int(1, MAX_DAYS),
     conditions: { type: "array", items: ref("ConditionEntry") },
-    bleeding: perDay(ref("Bleeding")),
-    volume: perDay(int(0, VOLUME_MAX_ML)),
-    pain: perDay(int(0, 10)),
-    symptoms: perDaySet({ anyOf: [ref("BuiltinSymptom"), ref("ConceptKey")] }),
+    bleeding: dateMap(ref("Bleeding")),
+    volume: dateMap(int(0, VOLUME_MAX_ML)),
+    pain: dateMap(int(0, 10)),
+    symptoms: dateSetMap({ anyOf: [ref("BuiltinSymptom"), ref("ConceptKey")] }),
     bbt: ref("Bbt"),
     skinTemp: ref("SkinTemp"),
     mucus: coded("Mucus"),
@@ -365,9 +360,9 @@ export function buildSchema(typesSrc?: string): S {
     sex: coded("Sex"),
     mood: coded("Mood"),
     energy: coded("Energy"),
-    sleep: perDay(int(0, SLEEP_MAX_MIN)),
-    pill: perDay(ref("PillLog")),
-    medications: perDaySet(ref("MedEntry")),
+    sleep: dateMap(int(0, SLEEP_MAX_MIN)),
+    pill: dateMap(ref("PillLog")),
+    medications: dateSetMap(ref("MedEntry")),
     intervals: { type: "array", maxItems: LIMITS.maxIntervals, items: { oneOf: [ref("BuiltinInterval"), ref("CodedInterval")] } },
     procedures: { type: "array", maxItems: LIMITS.maxProcedures, items: { oneOf: [ref("BuiltinProcedure"), ref("CodedProcedure")] } },
     answers: { type: "array", items: ref("Answer") },
@@ -376,10 +371,10 @@ export function buildSchema(typesSrc?: string): S {
   }, defs);
 
   const description = [
-    `The input of the cycle-log codec: one tracking window of consumer menstrual-cycle tracking, as JSON. Derived from the TypeScript types in model.d.ts (${TYPES_URL}), which are the normative definition; where this schema and the types or validate() in model.ts differ, the types and validate() win.`,
+    `The input of the cycle-log codec: date-keyed consumer menstrual-cycle tracking, as JSON. Derived from the TypeScript types in model.d.ts (${TYPES_URL}), which are the normative definition; where this schema and the types or validate() in model.ts differ, the types and validate() win.`,
     "This schema is necessary, not sufficient. A model that validate() accepts always satisfies it, but these cross-field rules are checked only by validate() / validateJson() and the codec's encoder:",
     ...CROSS_FIELD_RULES.map((r) => `- ${r.id}: ${r.rule}`),
-    "Order inside arrays of statements and per-day sets is free, and non-canonical spellings (http://snomed.info/sct|<id>, a concept equal to a built-in value) are accepted: the encoder normalizes.",
+    "Order inside arrays of statements, sets and date maps is free, and non-canonical spellings (http://snomed.info/sct|<id>, a concept equal to a built-in value) are accepted: the encoder normalizes.",
     "Patterns are ECMA-262 regular expressions with Unicode (u flag) semantics.",
   ].join("\n");
   return {
@@ -414,8 +409,12 @@ function typeStr(s: S, defs: S): string {
     if (t === "null") return "null";
     if (t === "array") return `array${s.maxItems != null ? ` (≤ ${s.maxItems})` : ""} of ${inner(s.items ?? {})}`;
     if (t === "integer") return s.minimum != null ? `integer ${s.minimum}..${s.maximum}` : "integer";
+    if (t === "number") return s.minimum != null ? `number ${s.minimum}..${s.maximum}` : "number";
     if (t === "string") return s.maxLength ? `string (1–${s.maxLength} chars)` : s.pattern ? "string (pattern)" : "string";
-    if (t === "object") return s.propertyNames ? `object {concept: string (1–${s.additionalProperties.maxLength} chars)}${s.maxProperties ? `, ≤ ${s.maxProperties} keys` : ""}` : "object";
+    if (t === "object") {
+      if (s.propertyNames) return `object {${typeStr(s.propertyNames, defs)}: ${typeStr(s.additionalProperties, defs)}}${s.maxProperties ? `, ≤ ${s.maxProperties} keys` : ""}`;
+      return "object";
+    }
     return t ?? "any";
   }));
 }
@@ -429,7 +428,8 @@ export function referenceMd(schema: S): string {
     for (const [k, p] of Object.entries<S>(o.properties)) out.push(`| \`${prefix}${k}\` | ${o.required.includes(k) ? "yes" : ""} | ${typeStr(stripAnn(p), defs)} | ${cell(p.description ?? "")} |`);
   };
   out.push("### Shared shapes", "", "| name | type | meaning |", "|---|---|---|");
-  for (const n of ["ConceptKey", "DayIndex", "HistoryDate"]) out.push(`| \`${n}\` | ${n === "ConceptKey" ? "string (SNOMED CT id or system\\|code)" : typeStr(stripAnn(defs[n]), defs)} | ${cell(defs[n].description)} |`);
+  for (const n of ["ConceptKey", "CalendarDate", "HistoryDate", "TimeOfDay", "IsoInstant"])
+    out.push(`| \`${n}\` | ${n === "ConceptKey" ? "string (SNOMED CT id or system\\|code)" : typeStr(stripAnn(defs[n]), defs)} | ${cell(defs[n].description)} |`);
   out.push("", "### The model object", "", cell(schema.properties ? decl("CycleLog").doc.text : ""), "");
   table(schema, "");
   const objects = Object.keys(defs).filter((n) => defs[n].type === "object" && defs[n].properties);
@@ -437,7 +437,7 @@ export function referenceMd(schema: S): string {
     out.push("", `### ${n}`, "", cell(defs[n].description), "");
     table(defs[n], "");
     for (const part of [...(defs[n].allOf ?? []), ...(defs[n].oneOf ? [{ description: "Exactly one of:", oneOf: defs[n].oneOf }] : [])])
-      if (part.oneOf) out.push("", `${part.description ?? "Exactly one of:"} ${part.oneOf.map((b: S) => `${b.title}${b.properties?.values?.items?.anyOf?.[0]?.minimum != null ? ` (${b.properties.values.items.anyOf[0].minimum}..${b.properties.values.items.anyOf[0].maximum})` : ""}${b.properties?.value ? ` → ${typeStr(b.properties.value, defs)}` : ""}`).join("; ")}.`);
+      if (part.oneOf) out.push("", `${part.description ?? "Exactly one of:"} ${part.oneOf.map((b: S) => `${b.title}${b.properties?.values?.additionalProperties?.anyOf?.[0]?.minimum != null ? ` (${b.properties.values.additionalProperties.anyOf[0].minimum}..${b.properties.values.additionalProperties.anyOf[0].maximum})` : ""}${b.properties?.value ? ` → ${typeStr(b.properties.value, defs)}` : ""}`).join("; ")}.`);
       else if (part.description) out.push("", part.description);
   }
   return out.join("\n");

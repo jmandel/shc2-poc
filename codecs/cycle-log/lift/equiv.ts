@@ -32,9 +32,8 @@ export const SPELLING = [
   { id: "S5", reason: "value-as-quantity", text: "valueInteger for a valueQuantity with unit 1." },
   { id: "S6", reason: "contained-patient", text: "A Patient contained in a fact versus an entry of its own." },
   { id: "S7", reason: "subject-added / patient-added", text: "A fact without a subject when the Bundle has one Patient; no Patient at all versus the identity-free Patient." },
-  { id: "S8", reason: "category-added / fixed-display-added", text: "The vital-signs category absent on BBT or a vital-sign code; a fixed display absent." },
+  { id: "S8", reason: "category-added / fixed-display-added", text: "The vital-signs category absent on a vital-sign code; a fixed display absent." },
   { id: "S10", reason: "wrapped", text: "A single resource versus a collection Bundle holding only it." },
-  { id: "S11", reason: "window-from-facts", text: "No tracking-window Observation versus one whose period is the span of the dated facts." },
   { id: "S12", reason: "state-merged", text: "A state over days (contraception, pregnancy, lactation, or a coded Period) as daily facts or as Periods that overlap or touch, versus their union." },
   { id: "S13", reason: "label-added", text: "A concept's label on some of its codings versus on all of them." },
   { id: "S14", reason: "medication-inlined / medication-resource", text: "medicationReference to a Medication that has only a code, versus that code." },
@@ -43,8 +42,6 @@ export const SPELLING = [
 ] as const;
 
 const INTERVAL_CODES = new Set([OBS.contraception, OBS.pregnancy, OBS.lactation].map((c) => conceptKey(c.system, c.code)));
-const WINDOW = conceptKey(OBS.window.system, OBS.window.code);
-const BODY_TEMP = conceptKey(OBS.bbt.system, OBS.bbt.code);
 const BLEEDING = conceptKey(OBS.bleeding.system, OBS.bleeding.code);
 const FLOW = conceptKey(OBS.flow.system, OBS.flow.code);
 const VITAL = conceptKey(VITAL_SIGNS.system, VITAL_SIGNS.code);
@@ -168,7 +165,7 @@ export function canonicalBundle(input: Json): { bundle: string; entries: string[
     if (c.resourceType !== "Observation") continue;
     const k = codeKey(c);
     if (k && FIXED.has(k) && c.code.coding[0].display == null) c.code.coding[0].display = FIXED.get(k);
-    if (k && (k === BODY_TEMP || R4_VITAL_SIGN_CODES.has(k))) {
+    if (k && R4_VITAL_SIGN_CODES.has(k)) {
       if (!c.category) c.category = [{ coding: [{ key: VITAL, display: VITAL_SIGNS.display }] }];
       else if (c.category.length === 1 && c.category[0].coding?.length === 1 && c.category[0].coding[0].key === VITAL && c.category[0].coding[0].display == null) c.category[0].coding[0].display = VITAL_SIGNS.display;
     }
@@ -218,7 +215,7 @@ export function canonicalBundle(input: Json): { bundle: string; entries: string[
   for (const c of cs) {
     for (const [p, d] of [["effectivePeriod", "effectiveDateTime"], ["performedPeriod", "performedDateTime"]] as const) {
       const per = c[p];
-      if (per && dateOnly(per.start) && per.start === per.end && Object.keys(per).length === 2 && !(c.resourceType === "Observation" && (INTERVAL_CODES.has(codeKey(c)) || codeKey(c) === WINDOW || (c.valueCodeableConcept && !RESERVED_SERIES_CODES.has(codeKey(c)))))) { c[d] = per.start; delete c[p]; }
+      if (per && dateOnly(per.start) && per.start === per.end && Object.keys(per).length === 2 && !(c.resourceType === "Observation" && (INTERVAL_CODES.has(codeKey(c)) || (c.valueCodeableConcept && !RESERVED_SERIES_CODES.has(codeKey(c)))))) { c[d] = per.start; delete c[p]; }
     }
   }
   // S12: states over days
@@ -226,7 +223,7 @@ export function canonicalBundle(input: Json): { bundle: string; entries: string[
     c.effectivePeriod = { start: c.effectiveDateTime, end: c.effectiveDateTime }; delete c.effectiveDateTime;
   }
   const isState = (c: Json) => c.resourceType === "Observation" && c.effectivePeriod && dateOnly(c.effectivePeriod.start) && dateOnly(c.effectivePeriod.end)
-    && codeKey(c) !== WINDOW && c.valueCodeableConcept;
+    && c.valueCodeableConcept;
   const groups = new Map<string, Json[]>();
   for (const c of cs.filter(isState)) { const { effectivePeriod, ...rest } = c; const k = stable(rest); groups.set(k, [...(groups.get(k) ?? []), c]); }
   const merged: Json[] = [];
@@ -237,22 +234,11 @@ export function canonicalBundle(input: Json): { bundle: string; entries: string[
     for (const x of out) merged.push({ ...g[0], effectivePeriod: { start: x.s, end: x.e } });
   }
   cs = [...cs.filter((c) => !isState(c)), ...merged];
-  // S11: a window equal to the span of the dated facts
-  const dates: string[] = [];
-  for (const c of cs) {
-    if (!isFact(c) || codeKey(c) === WINDOW || c.resourceType === "Condition" || c.resourceType === "Procedure") continue;
-    const d = c.effectiveDateTime ?? c.effectiveInstant;
-    if (typeof d === "string") dates.push(d.slice(0, 10));
-    if (c.effectivePeriod?.start) dates.push(String(c.effectivePeriod.start).slice(0, 10));
-    if (c.effectivePeriod?.end) dates.push(String(c.effectivePeriod.end).slice(0, 10));
-  }
-  dates.sort();
-  cs = cs.filter((c) => !(c.resourceType === "Observation" && codeKey(c) === WINDOW && dates.length && c.effectivePeriod?.start === dates[0] && c.effectivePeriod?.end === dates[dates.length - 1]
-    && Object.keys(c).every((k) => ["resourceType", "status", "code", "subject", "effectivePeriod", "device"].includes(k))));
   // C1: a multiset of facts (two identical facts are two); the Patient, Device and Medications once each
   const entries = [...new Set(cs.filter((c) => !isFact(c)).map(stable)), ...cs.filter(isFact).map(stable)].sort();
   const b: Json = Object.fromEntries(Object.entries(bundle).filter(([k]) => k !== "entry"));
   if (b.meta) { const m = canonMeta(b.meta, "bundle"); if (m) b.meta = m; else delete b.meta; }
+  if (typeof b.timestamp === "string") b.timestamp = b.timestamp.replace(/Z$/, "+00:00").replace(/(T\d{2}:\d{2}:\d{2})\.0+(?=[+-]|$)/, "$1"); // S1
   return { bundle: JSON.stringify(sortKeys(b)), entries };
 }
 

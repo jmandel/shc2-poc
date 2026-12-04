@@ -172,7 +172,6 @@ export const EXCLUDE_REASON = ["fever", "alcohol", "poor-sleep", "late-wake", "t
 const k = (system: string, code: string): ConceptKey => conceptKey(system, code);
 /** Observation.code of every built-in. A code with a `display` carries it on Observation.code (and nowhere else). */
 export const OBS = {
-  window: { system: SYS.proposed, code: "tracking-window" },
   bleeding: { system: SYS.proposed, code: "menstrual-bleeding", display: "Menstrual bleeding" },
   flow: { system: SYS.proposed, code: "menstrual-flow", display: "Patient-reported menstrual flow category" },
   pain: { system: SYS.loinc, code: "72514-3", display: "Pain severity - 0-10 verbal numeric rating [Score] - Reported" },

@@ -1,7 +1,6 @@
 {
  "bundle": "https://joshuamandel.com/shc2-poc/StructureDefinition/cycle-log-bundle",
  "byCode": {
-  "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|tracking-window": "https://joshuamandel.com/shc2-poc/StructureDefinition/cycle-log-window",
   "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|menstrual-bleeding": "https://joshuamandel.com/shc2-poc/StructureDefinition/cycle-log-bleeding",
   "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|menstrual-flow": "https://joshuamandel.com/shc2-poc/StructureDefinition/cycle-log-flow",
   "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|menstrual-fluid-volume": "https://joshuamandel.com/shc2-poc/StructureDefinition/cycle-log-volume",

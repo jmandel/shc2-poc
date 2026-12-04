@@ -60,7 +60,7 @@ export const RESTATED = {
   volumeUnit: "mL",
   patientIdWithoutIdentity: "0",
   fullUrlPattern: "resource:N",
-  /** Every Observation carries the device reference when the card names a source (the window too). */
+  /** Every Observation carries the device reference when the card names a source. */
   deviceOnEveryObservation: true,
 };
 
@@ -175,11 +175,6 @@ add({
   invariants: ["cy-name-text"],
 });
 
-{
-  const w = observation({ code: obsCode(OBS.window), effective: "Period" });
-  add({ name: "window", title: "Tracking window", type: "Observation", model: "start, days", description: "The window the card covers: its first and last day.", rules: w.rules, invariants: [...w.invariants, "cy-window"] });
-}
-
 // built-in per-day series, by the renderer to-bundle.ts uses for each
 const tempExcludeComp: Rules = {
   "Observation.component": { min: 0, max: "2" },
@@ -268,7 +263,7 @@ add({
 });
 add({
   name: "procedure", title: "Procedure", type: "Procedure", model: "procedures",
-  description: "A completed procedure, dated to the day (and time, when known) inside the window, or as precisely as known before it.",
+  description: "A completed procedure, dated to the year, month, day, or day and time (1900-2150).",
   rules: {
     "Procedure.status": fix(RESTATED.procedureStatus),
     ...cc("Procedure.code", { label: true, binding: vs("procedures") }),
@@ -292,10 +287,10 @@ add({
 });
 
 /** Entry slices: how many of each profile a Bundle may hold. */
-const SLICE_COUNTS: Record<string, [number, string]> = { [`${PREFIX}patient`]: [1, "1"], [`${PREFIX}device`]: [0, "1"], [`${PREFIX}window`]: [1, "1"] };
+const SLICE_COUNTS: Record<string, [number, string]> = { [`${PREFIX}patient`]: [1, "1"], [`${PREFIX}device`]: [0, "1"] };
 add({
   name: "bundle", title: "cycle-log Bundle", type: "Bundle", model: "the whole card",
-  description: "What a cycle-log codec emits: a collection Bundle of exactly these profiles, tagged SUBSETTED when the card was reduced.",
+  description: "What a cycle-log codec emits: a collection Bundle of exactly these profiles, with an optional export timestamp and tagged SUBSETTED when the card was reduced.",
   rules: {
     "Bundle.id": { min: 0, max: "1" },
     "Bundle.meta": { min: 0, max: "1" },
@@ -305,11 +300,12 @@ add({
     "Bundle.meta.tag.display": { min: 0, max: "1", fixed: SUBSETTED.display },
     "Bundle.meta.profile": { min: 0, max: "1", fixed: SD_URL(`${PREFIX}bundle`) },
     "Bundle.type": fix(RESTATED.bundleType),
-    "Bundle.entry": { min: 2, max: "*", slices: SHAPES.map((s) => ({ name: s.name.slice(PREFIX.length), min: SLICE_COUNTS[s.name]?.[0] ?? 0, max: SLICE_COUNTS[s.name]?.[1] ?? "*", profile: SD_URL(s.name) })) },
+    "Bundle.timestamp": { min: 0, max: "1" },
+    "Bundle.entry": { min: 1, max: "*", slices: SHAPES.map((s) => ({ name: s.name.slice(PREFIX.length), min: SLICE_COUNTS[s.name]?.[0] ?? 0, max: SLICE_COUNTS[s.name]?.[1] ?? "*", profile: SD_URL(s.name) })) },
     "Bundle.entry.fullUrl": { ...one },
     "Bundle.entry.resource": { ...one },
   },
-  invariants: ["cy-b-fullurl", "cy-b-references", "cy-b-in-window", "cy-b-bleeding-flow", "cy-b-flow-count", "cy-b-interval-merge", "cy-b-components", "cy-b-bbt", "cy-b-skin", "cy-b-custom-shape", "cy-b-labels", "cy-b-limits"],
+  invariants: ["cy-instant", "cy-b-fullurl", "cy-b-references", "cy-b-span", "cy-b-bleeding-flow", "cy-b-flow-count", "cy-b-interval-merge", "cy-b-components", "cy-b-bbt", "cy-b-skin", "cy-b-custom-shape", "cy-b-labels", "cy-b-limits"],
 });
 
 /**

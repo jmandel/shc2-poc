@@ -12,7 +12,7 @@
 import { mkdirSync } from "node:fs";
 import { MODULE, TOOLS, encodeModel, load, traceCard } from "../codec-host.ts";
 import { MOOD_MAP } from "../coarsen.ts";
-import { MOOD, addDays, countFacts, dayEntries, normalize, perDaySeries, type CycleLog } from "../model.ts";
+import { MOOD, addDays, countFacts, datedSpan, dayEntries, normalize, perDaySeries, toHundredths, type CycleLog } from "../model.ts";
 import { SAMPLES } from "../sample.ts";
 import { CARD_OVERHEAD, apply, capacity, cardBytesWith, greedy, moduleEncoder, versionFor, type Measured } from "./plan.ts";
 import { APPROVED_STEPS, PARENTS, allowed, applyStep, approvalOf, candidates, effectOf, optionKey, roundTime, sameGrid, type RankedStep, type Step } from "./steps.ts";
@@ -76,7 +76,7 @@ function entryCounts(m: CycleLog): Map<string, { n: number; timed: number }> {
   const out = new Map<string, { n: number; timed: number }>();
   for (const sr of perDaySeries(m)) {
     let n = 0, timed = 0;
-    for (const slot of sr.slots) for (const e of dayEntries(slot, sr.set)) { n++; if (e.time != null) timed++; }
+    for (const slot of Object.values(sr.map)) for (const e of dayEntries(slot, sr.set)) { n++; if (e.time != null) timed++; }
     if (n) out.set(sr.name, { n, timed });
   }
   return out;
@@ -94,7 +94,7 @@ const space: any[] = RENDER ? await saved("space") : personas.map((p) => {
     const per = c ? (part.startsWith("times: ") ? c.timed : c.n) : 0;
     return { part, bits: b, bytes: b / 8, entries: per, bitsPerEntry: per ? b / per : null };
   }).filter((r) => r.bits >= 4).sort((a, b) => b.bits - a.bits);
-  return { persona: p.name, days: p.model.days, cardBytes: bytes, qr: qr(bytes), facts: countFacts(p.model), rows };
+  return { persona: p.name, days: datedSpan(p.model)?.days ?? 0, cardBytes: bytes, qr: qr(bytes), facts: countFacts(p.model), rows };
 });
 
 /* ---------------- 2. space versus resolution ---------------- */
@@ -161,7 +161,7 @@ if (!RENDER) {
       const tb = r.label.startsWith("omit") ? 0 : traceBits(after).get(part) ?? 0;
       rows.push({ resolution: r.label, option: r.steps.map(optionKey).join(" + "), bitsPerValue: n ? tb / n : null, seriesBytes: tb / 8, cardBytes: bytesOf(flagged(after)) });
     }
-    const days = m.days;
+    const days = datedSpan(m)?.days ?? 1;
     resolution.push({ measure, unit: meas.unit, persona, values: n, days, perDay: n / days, rows: rows.map((r) => ({ ...r, bytesPerYear: r.bitsPerValue == null ? null : (r.bitsPerValue * n * 365) / days / 8 })) });
   }
 }
@@ -184,15 +184,15 @@ function changes(m: CycleLog, s: RankedStep): any {
   const diffs: number[] = [];
   const nums = (vals: number[], g: number, k = 1) => { for (const v of vals) diffs.push(Math.abs(Math.floor(v / g + 0.5) * g - v) / k); };
   const series = (name: string) => perDaySeries(m).find((x) => x.name === name)!;
-  const values = (name: string) => series(name).slots.flatMap((d) => dayEntries(d, series(name).set).map((e) => e.value));
+  const values = (name: string) => Object.values(series(name).map).flatMap((d) => dayEntries(d, series(name).set).map((e) => e.value));
   if (s.kind === "grid") {
     const g = Number(s.param);
-    if (s.scope === "bbt" || s.scope === "skinTemp") nums(values(s.scope), g, 100);
+    if (s.scope === "bbt" || s.scope === "skinTemp") nums(values(s.scope).map((v: number) => toHundredths(v)!), g, 100);
     else if (s.scope === "sleep" || s.scope === "volume") nums(values(s.scope), g);
     else {
       const c: any = m.custom!.find((x) => `custom:${x.code}` === s.scope);
-      if (s.component) { const j = c.components.findIndex((k: any) => k.code === s.component); const sc = c.components[j].scale; nums(values(c.code).map((r: any) => r[j]).filter((v: any) => v != null), g * 10 ** sc, 10 ** sc); }
-      else nums(values(c.code), g * 10 ** c.scale, 10 ** c.scale);
+      if (s.component) { const j = c.components.findIndex((k: any) => k.code === s.component); nums(values(c.code).map((r: any) => r[j]).filter((v: any) => v != null), g, 1); }
+      else nums(values(c.code), g, 1);
     }
     const changed = diffs.filter((d) => d > 1e-9).length;
     return { values: diffs.length, changed, maxAbs: near(Math.max(0, ...diffs)), meanAbs: near(diffs.reduce((a, b) => a + b, 0) / Math.max(1, diffs.length)) };
@@ -202,7 +202,7 @@ function changes(m: CycleLog, s: RankedStep): any {
     const min = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3, 5) + (t.length === 14 ? +t.slice(6, 8) / 60 : 0);
     const ts: string[] = [];
     const scopes = s.scope === "all" ? null : [s.scope];
-    for (const sr of perDaySeries(m)) { const sc = (m.custom ?? []).some((c) => c.code === sr.name) ? `custom:${sr.name}` : sr.name; if (!scopes || scopes.includes(sc)) for (const d of sr.slots) for (const e of dayEntries(d, sr.set)) if (e.time) ts.push(e.time); }
+    for (const sr of perDaySeries(m)) { const sc = (m.custom ?? []).some((c) => c.code === sr.name) ? `custom:${sr.name}` : sr.name; if (!scopes || scopes.includes(sc)) for (const d of Object.values(sr.map)) for (const e of dayEntries(d, sr.set)) if (e.time) ts.push(e.time); }
     if (!scopes || s.scope === "events") for (const a of [...(m.answers ?? []), ...(m.procedures ?? [])] as any[]) if (a.time) ts.push(a.time);
     for (const t of ts) diffs.push(Math.abs(min(roundTime(t, g)) - min(t)));
     return { values: ts.length, changed: diffs.filter((d) => d > 1e-9).length, maxAbs: near(Math.max(0, ...diffs)), meanAbs: near(diffs.reduce((a, b) => a + b, 0) / Math.max(1, diffs.length)), unit: "min" };
@@ -220,7 +220,7 @@ function changes(m: CycleLog, s: RankedStep): any {
   if (s.kind === "parent") { const p = PARENTS.find((x) => x.scope === s.scope && x.to === s.param)!; return collapse(s.scope === "sex" ? values("sex") : values("symptoms"), (v) => (p.from.includes(v) ? p.to : v)); }
   if (s.kind === "history") {
     const len = s.param === "year" ? 4 : 7;
-    const ds = [...(m.procedures ?? []).filter((p) => p.date < m.start).map((p) => p.date), ...(m.conditions ?? []).map((c) => c.onset).filter(Boolean) as string[], ...(m.patient?.birthDate ? [m.patient.birthDate] : [])];
+    const ds = [...(m.procedures ?? []).map((p) => p.date), ...(m.conditions ?? []).map((c) => c.onset).filter(Boolean) as string[], ...(m.patient?.birthDate ? [m.patient.birthDate] : [])];
     return { values: ds.length, changed: ds.filter((d) => d.length > len).length };
   }
   const after = applyStep(m, s, exp);

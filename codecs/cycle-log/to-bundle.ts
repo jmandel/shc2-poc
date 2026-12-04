@@ -15,11 +15,11 @@
  */
 import {
   BLEEDING, CODED_SERIES, FLOW_VALUE, INTERVAL_CODE, LEVELS, LEVEL_NAMES, OBS, PROCEDURE, PROCEDURE_CODE, SYS,
-  VITAL_SIGNS, BUILTIN_CONCEPTS, R4_VITAL_SIGN_CODES, addDays, conceptKey, dayDiff, emptyModel, errors, normalize, parseConcept,
+  VITAL_SIGNS, BUILTIN_CONCEPTS, R4_VITAL_SIGN_CODES, canonInstant, conceptKey, emptyModel, errors, instantProblem, normalize, parseConcept, toFhirInstant,
   QUESTIONS, QUESTION_NAMES, isCodedQuestion, answerKey, answerNames,
   EXCLUDE_REASON, EXCLUDED_COMP, EXCLUDE_REASON_COMP, EXCLUDE_REASON_KEY, EXCLUDE_REASON_BY_KEY,
   dayEntries, tempDayEntries, type DayEntry, type ComponentValue, type NormTempEntry,
-  type Bbt, type Bleeding, type Code, type ConceptKey, type CustomSeries, type CycleLog, type Interval, type MedDose, type Procedure, type Question, type SkinTemp,
+  type Bbt, type Bleeding, type Code, type ConceptKey, type CycleLog, type Interval, type MedDose, type Procedure, type Question, type SkinTemp,
 } from "./model.ts";
 
 type Json = any;
@@ -59,13 +59,17 @@ export function patientResource(p: CycleLog["patient"]): Json {
 
 const key = (c: Code) => conceptKey(c.system, c.code);
 /**
- * Entry order: Patient; Device (if any); window; conditions;
- * procedures dated before the window; then dated entries by (day, rank, sub-rank).
+ * Entry order:
+ *   1. Patient (resource:0)
+ *   2. Device (resource:1, if source)
+ *   3. Conditions (canonical concept order)
+ *   4. Procedures (all procedures, sorted by date, kind, code, time)
+ *   5. Dated observations / medications / intervals / answers, sorted by (date, rank, sub-rank).
  */
 export const RANK = {
-  procedure: 1, interval: 2, answer: 3, bleeding: 4, flow: 5, volume: 6, pain: 7, symptom: 8, bbt: 9, skinTemp: 10,
-  mucus: 11, ovulationTest: 12, progesteroneTest: 13, pregnancyTest: 14, sex: 15, mood: 16, energy: 17, sleep: 18, pill: 19,
-  medication: 20, custom: 21,
+  interval: 1, answer: 2, bleeding: 3, flow: 4, volume: 5, pain: 6, symptom: 7, bbt: 8, skinTemp: 9,
+  mucus: 10, ovulationTest: 11, progesteroneTest: 12, pregnancyTest: 13, sex: 14, mood: 15, energy: 16, sleep: 17, pill: 18,
+  medication: 19, custom: 20,
 } as const;
 const skinTempCode = (t: SkinTemp) => (t.kind === "deviation" ? OBS.skinTempDeviation : OBS.skinTempAbsolute);
 
@@ -77,11 +81,10 @@ export function toBundle(model: CycleLog): Json {
   const errs = errors(model);
   if (errs.length) throw new Error(`invalid model: ${errs.slice(0, 5).map((e) => `${e.path}: ${e.message}`).join("; ")}`);
   const m = normalize(model);
-  const date = (d: number) => addDays(m.start, d);
   /** A Coding for a concept key; the fixed displays of built-in Observation codes, labels for escapes. */
   const coding = (k: ConceptKey, fixedDisplay?: string) => {
     const { system, code } = parseConcept(k);
-    const display = fixedDisplay ?? m.labels[k];
+    const display = fixedDisplay ?? m.labels![k];
     return display ? { system, code, display } : { system, code };
   };
   const cc = (k: ConceptKey, fixedDisplay?: string) => ({ coding: [coding(k, fixedDisplay)] });
@@ -91,117 +94,142 @@ export function toBundle(model: CycleLog): Json {
   const device = m.source ? { device: { ...DEVICE_REF } } : {};
   const obs = (code: Json, effective: Json, value: Json, extra: Json = {}) =>
     ({ resourceType: "Observation", status: "final", ...(extra.category ? { category: extra.category } : {}), code, subject: subject(), ...effective, ...value, ...structuredClone(device), ...(extra.component ? { component: extra.component } : {}) });
-  /** effectiveDateTime of an entry on day d: the date, with the entry's time of day when it has one. */
-  const onDay = (d: number, e: DayEntry) => ({ effectiveDateTime: stamp(date(d), e.time) });
+  /** effectiveDateTime of an entry on `date`: the date, with the entry's time of day when it has one. */
+  const onDate = (date: string, e: DayEntry) => ({ effectiveDateTime: stamp(date, e.time) });
   const qty = (value: number, unit: string) => ({ valueQuantity: { value, unit, system: SYS.ucum, code: unit } });
   // the three shape renderers
   const booleanFact = (code: Json, eff: Json, v: boolean) => obs(code, eff, { valueBoolean: v });
   const codedFact = (code: Json, eff: Json, v: ConceptKey) => obs(code, eff, { valueCodeableConcept: cc(v) });
-  const quantityFact = (code: Json, eff: Json, v: number, unit: string, scale: number) => obs(code, eff, qty(v / 10 ** scale, unit));
+  const quantityFact = (code: Json, eff: Json, v: number, unit: string) => obs(code, eff, qty(v, unit));
 
-  const items: { day: number; rank: number; sub: number; res: Json }[] = [];
-  const push = (day: number, rank: number, sub: number, res: Json) => items.push({ day, rank, sub, res });
+  const items: { date: string; rank: number; sub: number; res: Json }[] = [];
+  const push = (date: string, rank: number, sub: number, res: Json) => items.push({ date, rank, sub, res });
 
-  const procedure = (p: Procedure) =>
-    ({ resourceType: "Procedure", status: "completed", code: cc("kind" in p ? PROCEDURE_CODE[p.kind] : p.code), subject: subject(), performedDateTime: stamp(p.date, p.time) });
-  const prior: Json[] = [];
-  m.procedures.forEach((p, i) => {
-    if (p.date < m.start) prior.push(procedure(p));
-    else push(dayDiff(m.start, p.date), RANK.procedure, i, procedure(p));
-  });
-  m.answers.forEach((a, i) => {
+  const procedures = (m.procedures ?? []).map((p: Procedure) =>
+    ({ resourceType: "Procedure", status: "completed", code: cc("kind" in p ? PROCEDURE_CODE[p.kind] : p.code), subject: subject(), performedDateTime: stamp(p.date, p.time) }));
+
+  (m.answers ?? []).forEach((a, i) => {
     const q = QUESTIONS[a.question];
     const value = isCodedQuestion(a.question)
       ? { valueCodeableConcept: cc(typeof a.value === "string" && answerNames(a.question).includes(a.value) ? answerKey(a.question, a.value)! : String(a.value)) }
       : qty(a.value as number, (q as any).unit);
-    push(a.day, RANK.answer, i, obs(cc(q.code), { effectiveDateTime: stamp(date(a.day), a.time) }, value));
+    push(a.date, RANK.answer, i, obs(cc(q.code), { effectiveDateTime: stamp(a.date, a.time) }, value));
   });
-  m.intervals.forEach((iv, i) => {
+  (m.intervals ?? []).forEach((iv, i) => {
     const { code, value } = "kind" in iv ? INTERVAL_CODE[iv.kind] : iv;
-    push(iv.start, RANK.interval, i, obs(cc(code), { effectivePeriod: { start: date(iv.start), end: date(iv.end) } }, { valueCodeableConcept: cc(value) }));
+    push(iv.start, RANK.interval, i, obs(cc(code), { effectivePeriod: { start: iv.start, end: iv.end } }, { valueCodeableConcept: cc(value) }));
   });
-  // every entry of every per-day series, in canonical order within its day (sub-rank: position in the day)
+
   const E = (slot: unknown, set = false) => dayEntries(slot, set);
-  for (let d = 0; d < m.days; d++) {
-    E(m.bleeding[d]).forEach((e, j) => {
+  const tempComp = (e: NormTempEntry) => {
+    if (!e.excluded) return {};
+    const comp: Json[] = [{ code: ccOf(EXCLUDED_COMP), valueBoolean: true }];
+    if (e.excludeReason) {
+      const rk = (EXCLUDE_REASON as readonly string[]).includes(e.excludeReason)
+        ? EXCLUDE_REASON_KEY[e.excludeReason as (typeof EXCLUDE_REASON)[number]]
+        : e.excludeReason;
+      comp.push({ code: ccOf(EXCLUDE_REASON_COMP), valueCodeableConcept: cc(rk) });
+    }
+    return { component: comp };
+  };
+
+  for (const [date, slot] of Object.entries(m.bleeding ?? {})) {
+    E(slot).forEach((e, j) => {
       const b = e.value as Bleeding;
-      push(d, RANK.bleeding, 2 * j, booleanFact(ccOf(OBS.bleeding), onDay(d, e), b !== "no-bleeding" && b !== "flow-none"));
-      if (FLOW_VALUE[b]) push(d, RANK.bleeding, 2 * j + 1, codedFact(ccOf(OBS.flow), onDay(d, e), FLOW_VALUE[b]));
+      push(date, RANK.bleeding, 2 * j, booleanFact(ccOf(OBS.bleeding), onDate(date, e), b !== "no-bleeding" && b !== "flow-none"));
+      if (FLOW_VALUE[b]) push(date, RANK.bleeding, 2 * j + 1, codedFact(ccOf(OBS.flow), onDate(date, e), FLOW_VALUE[b]));
     });
-    E(m.volume[d]).forEach((e, j) => push(d, RANK.volume, j, quantityFact(ccOf(OBS.volume), onDay(d, e), e.value, "mL", 0)));
-    E(m.pain[d]).forEach((e, j) => push(d, RANK.pain, j, quantityFact(ccOf(OBS.pain), onDay(d, e), e.value, "{score}", 0)));
-    E(m.symptoms[d], true).forEach((e, j) => push(d, RANK.symptom, j, codedFact(ccOf(OBS.symptom), onDay(d, e), e.value)));
-    const tempComp = (e: NormTempEntry) => {
-      if (!e.excluded) return {};
-      const comp: Json[] = [{ code: ccOf(EXCLUDED_COMP), valueBoolean: true }];
-      if (e.excludeReason) {
-        const rk = (EXCLUDE_REASON as readonly string[]).includes(e.excludeReason)
-          ? EXCLUDE_REASON_KEY[e.excludeReason as (typeof EXCLUDE_REASON)[number]]
-          : e.excludeReason;
-        comp.push({ code: ccOf(EXCLUDE_REASON_COMP), valueCodeableConcept: cc(rk) });
-      }
-      return { component: comp };
-    };
-    if (m.bbt) {
-      const unit = m.bbt.unit;
-      tempDayEntries(m.bbt.values?.[d]).forEach((e, j) =>
-        push(d, RANK.bbt, j, obs(ccOf(OBS.bbt), { effectiveDateTime: stamp(date(d), e.time) }, qty(e.value / 100, unit), tempComp(e))));
+  }
+  for (const [date, slot] of Object.entries(m.volume ?? {})) {
+    E(slot).forEach((e, j) => push(date, RANK.volume, j, quantityFact(ccOf(OBS.volume), onDate(date, e), e.value, "mL")));
+  }
+  for (const [date, slot] of Object.entries(m.pain ?? {})) {
+    E(slot).forEach((e, j) => push(date, RANK.pain, j, quantityFact(ccOf(OBS.pain), onDate(date, e), e.value, "{score}")));
+  }
+  for (const [date, slot] of Object.entries(m.symptoms ?? {})) {
+    E(slot, true).forEach((e, j) => push(date, RANK.symptom, j, codedFact(ccOf(OBS.symptom), onDate(date, e), e.value)));
+  }
+  if (m.bbt?.values) {
+    const unit = m.bbt.unit;
+    for (const [date, slot] of Object.entries(m.bbt.values)) {
+      tempDayEntries(slot).forEach((e, j) =>
+        push(date, RANK.bbt, j, obs(ccOf(OBS.bbt), { effectiveDateTime: stamp(date, e.time) }, qty(e.value, unit), tempComp(e))));
     }
-    if (m.skinTemp) {
-      const t = m.skinTemp;
-      tempDayEntries(t.values?.[d]).forEach((e, j) =>
-        push(d, RANK.skinTemp, j, obs(ccOf(skinTempCode(t)), { effectiveDateTime: stamp(date(d), e.time) }, qty(e.value / 100, t.unit), tempComp(e))));
+  }
+  if (m.skinTemp?.values) {
+    const t = m.skinTemp;
+    for (const [date, slot] of Object.entries(t.values)) {
+      tempDayEntries(slot).forEach((e, j) =>
+        push(date, RANK.skinTemp, j, obs(ccOf(skinTempCode(t)), { effectiveDateTime: stamp(date, e.time) }, qty(e.value, t.unit), tempComp(e))));
     }
-    for (const s of CODED_SERIES) E(m[s][d]).forEach((e, j) => {
-      const li = (LEVEL_NAMES[s] as readonly string[]).indexOf(e.value);
-      push(d, RANK[s], j, codedFact(ccOf(OBS[s]), onDay(d, e), li >= 0 ? LEVELS[s][li] : e.value));
-    });
-    E(m.sleep[d]).forEach((e, j) => push(d, RANK.sleep, j, quantityFact(ccOf(OBS.sleep), onDay(d, e), e.value, "min", 0)));
-    E(m.pill[d]).forEach((e, j) => push(d, RANK.pill, j, booleanFact(ccOf(OBS.pill), onDay(d, e), e.value === "taken")));
-    E(m.medications[d], true).forEach((e, j) => {
+  }
+  for (const s of CODED_SERIES) {
+    for (const [date, slot] of Object.entries((m as any)[s] ?? {})) {
+      E(slot).forEach((e, j) => {
+        const li = (LEVEL_NAMES[s] as readonly string[]).indexOf(e.value);
+        push(date, RANK[s], j, codedFact(ccOf(OBS[s]), onDate(date, e), li >= 0 ? LEVELS[s][li] : e.value));
+      });
+    }
+  }
+  for (const [date, slot] of Object.entries(m.sleep ?? {})) {
+    E(slot).forEach((e, j) => push(date, RANK.sleep, j, quantityFact(ccOf(OBS.sleep), onDate(date, e), e.value, "min")));
+  }
+  for (const [date, slot] of Object.entries(m.pill ?? {})) {
+    E(slot).forEach((e, j) => push(date, RANK.pill, j, booleanFact(ccOf(OBS.pill), onDate(date, e), e.value === "taken")));
+  }
+  for (const [date, slot] of Object.entries(m.medications ?? {})) {
+    E(slot, true).forEach((e, j) => {
       const dose = e.value.dose as MedDose | null | undefined;
       const dosage = dose
-        ? { dosage: [{ doseAndRate: [{ doseQuantity: { value: Number((dose.value / 10 ** dose.scale).toFixed(dose.scale)), unit: dose.unit, system: SYS.ucum, code: dose.unit } }] }] }
+        ? { dosage: [{ doseAndRate: [{ doseQuantity: { value: dose.value, unit: dose.unit, system: SYS.ucum, code: dose.unit } }] }] }
         : {};
-      push(d, RANK.medication, j, {
+      push(date, RANK.medication, j, {
         resourceType: "MedicationStatement", status: e.value.status === "taken" ? "completed" : "not-taken",
-        medicationCodeableConcept: cc(e.value.code), subject: subject(), ...onDay(d, e), ...dosage,
+        medicationCodeableConcept: cc(e.value.code), subject: subject(), ...onDate(date, e), ...dosage,
       });
     });
-    m.custom.forEach((c, i) => {
-      const code = cc(c.code);
-      // a vital-sign code: the R4 vital-signs category (MAPPING.md §1)
-      const ex = R4_VITAL_SIGN_CODES.has(c.code) ? { category: [ccOf(VITAL_SIGNS)] } : {};
-      E(c.values[d], c.shape === "coded").forEach((e, j) => {
-        const sub = i * 100 + j;
-        if (c.shape === "boolean") push(d, RANK.custom, sub, obs(code, onDay(d, e), { valueBoolean: e.value }, ex));
-        else if (c.shape === "coded") push(d, RANK.custom, sub, obs(code, onDay(d, e), { valueCodeableConcept: cc(e.value) }, ex));
-        else if (c.shape === "quantity") push(d, RANK.custom, sub, obs(code, onDay(d, e), qty(e.value / 10 ** c.scale, c.unit), ex));
+  }
+  (m.custom ?? []).forEach((c, i) => {
+    const code = cc(c.code);
+    // a vital-sign code: the R4 vital-signs category (MAPPING.md §1)
+    const ex = R4_VITAL_SIGN_CODES.has(c.code) ? { category: [ccOf(VITAL_SIGNS)] } : {};
+    for (const [date, slot] of Object.entries(c.values ?? {})) {
+      E(slot, c.shape === "coded").forEach((e, j) => {
+        const sub = i * 100000 + j;
+        if (c.shape === "boolean") push(date, RANK.custom, sub, obs(code, onDate(date, e), { valueBoolean: e.value }, ex));
+        else if (c.shape === "coded") push(date, RANK.custom, sub, obs(code, onDate(date, e), { valueCodeableConcept: cc(e.value) }, ex));
+        else if (c.shape === "quantity") push(date, RANK.custom, sub, obs(code, onDate(date, e), qty(e.value, c.unit), ex));
         else {
           const r = e.value as ComponentValue[];
           const component = c.components.flatMap((k, jj) => {
             const v = r[jj];
             if (v == null) return [];
-            const value = k.shape === "boolean" ? { valueBoolean: v } : k.shape === "coded" ? { valueCodeableConcept: cc(v as string) } : qty((v as number) / 10 ** k.scale, k.unit);
+            const value = k.shape === "boolean" ? { valueBoolean: v } : k.shape === "coded" ? { valueCodeableConcept: cc(v as string) } : qty(v as number, k.unit);
             return [{ code: cc(k.code), ...value }];
           });
-          push(d, RANK.custom, sub, obs(code, onDay(d, e), {}, { ...ex, component }));
+          push(date, RANK.custom, sub, obs(code, onDate(date, e), {}, { ...ex, component }));
         }
       });
-    });
-  }
-  items.sort((a, b) => a.day - b.day || a.rank - b.rank || a.sub - b.sub);
-  const conditions = m.conditions.map((c) => ({
+    }
+  });
+
+  items.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || a.rank - b.rank || a.sub - b.sub);
+  const conditions = (m.conditions ?? []).map((c) => ({
     resourceType: "Condition",
     ...(c.status ? { clinicalStatus: { coding: [{ system: SYS.conditionClinical, code: c.status }] } } : {}),
     code: cc(c.code), subject: subject(), ...(c.onset ? { onsetDateTime: c.onset } : {}), asserter: subject(),
   }));
   const resources = [
     patientResource(m.patient), ...(m.source ? [deviceResource(m.source)] : []),
-    obs(ccOf(OBS.window), { effectivePeriod: { start: m.start, end: date(m.days - 1) } }, {}),
-    ...conditions, ...prior, ...items.map((x) => x.res),
+    ...conditions, ...procedures, ...items.map((x) => x.res),
   ];
-  const bundle = { resourceType: "Bundle", ...(m.reduced ? { meta: { tag: [{ ...SUBSETTED }] } } : {}), type: "collection", entry: resources.map((resource, i) => ({ fullUrl: `resource:${i}`, resource })) };
+  const bundle = {
+    resourceType: "Bundle",
+    ...(m.reduced ? { meta: { tag: [{ ...SUBSETTED }] } } : {}),
+    type: "collection",
+    ...(m.exportedAt ? { timestamp: toFhirInstant(m.exportedAt) } : {}),
+    entry: resources.map((resource, i) => ({ fullUrl: `resource:${i}`, resource })),
+  };
   return bundle;
 }
 
@@ -217,7 +245,7 @@ export function toBundle(model: CycleLog): Json {
  * without conflict.
  */
 export const KEY_ORDER = [
-  "resourceType", "id", "meta", "tag", "name", "type", "entry", "fullUrl", "resource", "deviceName", "version",
+  "resourceType", "id", "meta", "tag", "name", "type", "timestamp", "entry", "fullUrl", "resource", "deviceName", "version",
   "status", "clinicalStatus", "category", "coding", "value", "unit", "system", "code", "display",
   "medicationCodeableConcept", "subject", "reference",
   "effectiveDateTime", "effectivePeriod", "start", "end", "dosage", "doseAndRate", "doseQuantity", "performedDateTime", "onsetDateTime",
@@ -306,7 +334,7 @@ function resolveRef(entries: Json[], from: Json, ref: unknown): Json | null {
  */
 export function fromBundle(bundle: Json): CycleLog {
   if (bundle?.resourceType !== "Bundle" || bundle.type !== "collection") throw new Error("not a collection Bundle");
-  for (const k of Object.keys(bundle)) if (!["resourceType", "id", "meta", "type", "entry"].includes(k)) throw new Error(`Bundle.${k} is not carried`);
+  for (const k of Object.keys(bundle)) if (!["resourceType", "id", "meta", "type", "timestamp", "entry"].includes(k)) throw new Error(`Bundle.${k} is not carried`);
   let subsetted = false;
   if (bundle.meta !== undefined) {
     const { profile, tag, ...rest } = bundle.meta ?? {};
@@ -317,6 +345,14 @@ export function fromBundle(bundle: Json): CycleLog {
       if (tag.length !== 1 || JSON.stringify(t) !== JSON.stringify({ system: SUBSETTED.system, code: SUBSETTED.code }) || (display !== undefined && display !== SUBSETTED.display)) throw new Error("Bundle.meta.tag other than SUBSETTED");
       subsetted = true;
     }
+  }
+  let exportedAt: string | null = null;
+  if (bundle.timestamp !== undefined) {
+    if (typeof bundle.timestamp !== "string" || !/T/.test(bundle.timestamp)) throw new Error("Bundle.timestamp must be a full FHIR instant with seconds and offset");
+    unstamp(bundle.timestamp); // requires HH:MM:SS±HH:MM
+    const ip = instantProblem(bundle.timestamp);
+    if (ip) throw new Error(`Bundle.timestamp invalid: ${ip}`);
+    exportedAt = canonInstant(bundle.timestamp);
   }
   const rawEntries: Json[] = Array.isArray(bundle.entry) ? bundle.entry : [];
   const urls = new Set<string>();
@@ -359,7 +395,6 @@ export function fromBundle(bundle: Json): CycleLog {
     }
     return k;
   };
-  const isCode = (r: Json, c: Code) => cKey(r.code, true) === key(c);
   const pat = res.find((r) => r.resourceType === "Patient");
   for (const k of Object.keys(pat)) if (!["resourceType", "name", "birthDate"].includes(k)) throw new Error(`Patient.${k} is not carried`);
   const dev = res.find((r) => r.resourceType === "Device") ?? null;
@@ -368,26 +403,24 @@ export function fromBundle(bundle: Json): CycleLog {
     if (dev.deviceName?.length !== 1 || dev.deviceName[0].type !== "user-friendly-name" || typeof dev.deviceName[0].name !== "string") throw new Error("Device needs one user-friendly deviceName");
     if (dev.version != null && (dev.version.length !== 1 || typeof dev.version[0].value !== "string")) throw new Error("Device.version must be one value");
   }
-  const win = res.find((r) => r?.resourceType === "Observation" && isCode(r, OBS.window));
-  if (!win) throw new Error("no tracking-window Observation");
-  const start: string = win.effectivePeriod.start;
-  const days = dayDiff(start, win.effectivePeriod.end) + 1;
-  const m = emptyModel(start, days);
+  const m = emptyModel();
   if (dev) m.source = { name: dev.deviceName[0].name, ...(dev.version ? { version: dev.version[0].value } : {}) };
+  m.exportedAt = exportedAt;
   const questionOfCode = new Map<string, Question>(QUESTION_NAMES.map((q) => [QUESTIONS[q].code, q]));
-  // every fact becomes one entry of its series' day (the time from its dateTime); normalize() picks each day's spelling
-  const entries = new Map<string, DayEntry[][]>();
-  const entry = (series: string, d: number, value: unknown, dt: unknown) =>
-    { let a = entries.get(series); if (!a) entries.set(series, (a = Array.from({ length: days }, () => []))); a[d].push({ value, time: unstamp(String(dt))[1] }); };
-  const dayOf = (s: string) => {
-    const d = dayDiff(start, String(s).slice(0, 10));
-    if (!(d >= 0 && d < days)) throw new Error(`date ${s} outside the window`);
-    return d;
+  // every fact becomes one entry on its series' date (the time from its dateTime); normalize() picks each date's spelling
+  const entries = new Map<string, Map<string, DayEntry[]>>();
+  const entry = (series: string, date: string, value: unknown, time: string | null) => {
+    let byDate = entries.get(series);
+    if (!byDate) entries.set(series, (byDate = new Map()));
+    let list = byDate.get(date);
+    if (!list) byDate.set(date, (list = []));
+    list.push({ value, time });
   };
-  const bleedSeen: { d: number; time: string | null; b: boolean }[] = [], flowSeen: { d: number; time: string | null; f: string }[] = [];
+  const bleedSeen: { date: string; time: string | null; b: boolean }[] = [];
+  const flowSeen: { date: string; time: string | null; f: string }[] = [];
   let bbt: Bbt | null = null;
-  /** custom series: shape, unit, and its facts in Bundle order (a reading: component code → value) */
-  const custom = new Map<ConceptKey, { shape: string; unit?: string; facts: { d: number; dt: unknown; v: any }[]; comps?: Map<ConceptKey, { shape: string; unit?: string; vals: any[] }> }>();
+  /** custom series: shape, unit, and its facts in Bundle order */
+  const custom = new Map<ConceptKey, { shape: string; unit?: string; facts: { date: string; time: string | null; v: any }[]; comps?: Map<ConceptKey, { shape: string; unit?: string; vals: any[] }> }>();
   const builtinOf = new Map<ConceptKey, string>(Object.entries(OBS).map(([n, c]) => [key(c), n]));
   const procByCode = new Map<ConceptKey, (typeof PROCEDURE)[number]>(PROCEDURE.map((k) => [PROCEDURE_CODE[k], k]));
   const ivByPair = new Map(Object.entries(INTERVAL_CODE).map(([k, v]) => [`${v.code} ${v.value}`, k]));
@@ -397,23 +430,22 @@ export function fromBundle(bundle: Json): CycleLog {
     m.patient = { ...(pat.name?.[0]?.family ? { family: pat.name[0].family } : {}), ...(pat.name?.[0]?.given ? { given: pat.name[0].given } : {}), ...(pat.birthDate ? { birthDate: pat.birthDate } : {}) };
   }
   for (const r of res) {
-    if (r === win || r === pat || r === dev) continue;
+    if (r === pat || r === dev) continue;
     if (JSON.stringify(r?.subject) !== JSON.stringify(SUBJECT)) throw new Error(`${r?.resourceType} without subject resource:0`);
     if (r?.resourceType === "Observation" && JSON.stringify(r.device) !== JSON.stringify(dev ? DEVICE_REF : undefined)) throw new Error("Observation.device must reference the Device exactly when the card has one");
     if (r?.resourceType === "Condition") {
       if (JSON.stringify(r.asserter) !== JSON.stringify(SUBJECT)) throw new Error("Condition.asserter must be the Patient");
       const status = r.clinicalStatus ? r.clinicalStatus.coding?.[0]?.code : undefined;
       if (r.clinicalStatus && (r.clinicalStatus.coding?.length !== 1 || r.clinicalStatus.coding[0].system !== SYS.conditionClinical || !["active", "resolved"].includes(status))) throw new Error("unsupported Condition.clinicalStatus");
-      m.conditions.push({ code: cKey(r.code), ...(status ? { status } : {}), ...(r.onsetDateTime ? { onset: r.onsetDateTime } : {}) });
+      m.conditions!.push({ code: cKey(r.code), ...(status ? { status } : {}), ...(r.onsetDateTime ? { onset: r.onsetDateTime } : {}) });
       continue;
     }
     if (r?.resourceType === "Procedure") {
       if (r.status !== "completed") throw new Error("Procedure status must be completed");
       const v = cKey(r.code); const kind = procByCode.get(v);
       const [pd, pt] = /T/.test(String(r.performedDateTime)) ? unstamp(String(r.performedDateTime)) : [String(r.performedDateTime), null];
-      if (pd >= start) dayOf(pd); // inside the window: must be a day in it
       const t = pt != null ? { time: pt } : {};
-      m.procedures.push(kind ? { kind, date: pd, ...t } as Procedure : { code: v, date: pd, ...t });
+      m.procedures!.push(kind ? { kind, date: pd, ...t } as Procedure : { code: v, date: pd, ...t });
       continue;
     }
     if (r?.resourceType === "MedicationStatement") {
@@ -426,12 +458,11 @@ export function fromBundle(bundle: Json): CycleLog {
         if (!Array.isArray(dr) || dr.length !== 1 || !dr[0]?.doseQuantity) throw new Error("MedicationStatement.dosage.doseAndRate must carry 1 doseQuantity");
         const dq = dr[0].doseQuantity;
         if (dq.system !== SYS.ucum || dq.unit !== dq.code || typeof dq.value !== "number") throw new Error("malformed doseQuantity");
-        const s = String(dq.value);
-        if (/e/i.test(s)) throw new Error("doseQuantity in exponent form");
-        const scale = (s.split(".")[1] ?? "").length;
-        dose = { value: Math.round(dq.value * 10 ** scale), scale, unit: dq.code };
+        if (/e/i.test(String(dq.value))) throw new Error("doseQuantity in exponent form");
+        dose = { value: dq.value, unit: dq.code };
       }
-      entry("medications", dayOf(r.effectiveDateTime), { code: cKey(r.medicationCodeableConcept), status, ...(dose ? { dose } : {}) }, r.effectiveDateTime);
+      const [md, mt] = unstamp(String(r.effectiveDateTime));
+      entry("medications", md, { code: cKey(r.medicationCodeableConcept), status, ...(dose ? { dose } : {}) }, mt);
       continue;
     }
     if (r?.resourceType !== "Observation" || r.status !== "final") throw new Error(`unexpected ${r?.resourceType}`);
@@ -445,30 +476,27 @@ export function fromBundle(bundle: Json): CycleLog {
     if (r.effectivePeriod) {
       const value = cKey(r.valueCodeableConcept);
       const kind = ivByPair.get(`${code} ${value}`);
-      const iv: Interval = kind ? { kind: kind as any, start: dayOf(r.effectivePeriod.start), end: dayOf(r.effectivePeriod.end) }
-        : { code, value, start: dayOf(r.effectivePeriod.start), end: dayOf(r.effectivePeriod.end) };
-      m.intervals.push(iv);
+      const iv: Interval = kind ? { kind: kind as any, start: String(r.effectivePeriod.start), end: String(r.effectivePeriod.end) }
+        : { code, value, start: String(r.effectivePeriod.start), end: String(r.effectivePeriod.end) };
+      m.intervals!.push(iv);
       continue;
     }
-    const d = dayOf(r.effectiveDateTime);
-    const once = (series: string, v: any) => entry(series, d, v, r.effectiveDateTime);
+    const [date, time] = unstamp(String(r.effectiveDateTime));
+    const once = (series: string, v: any) => entry(series, date, v, time);
     const valueKey = () => cKey(r.valueCodeableConcept);
     const question = questionOfCode.get(code);
     if (question) {
       if (isCodedQuestion(question)) {
         const v = valueKey();
-        const t = unstamp(String(r.effectiveDateTime))[1];
-        m.answers.push({ question, day: d, value: answerNames(question).find((a) => answerKey(question, a) === v) ?? v, ...(t != null ? { time: t } : {}) });
+        m.answers!.push({ question, date, value: answerNames(question).find((a) => answerKey(question, a) === v) ?? v, ...(time != null ? { time } : {}) });
       } else {
         if (r.valueQuantity?.code !== (QUESTIONS[question] as any).unit || r.valueQuantity.unit !== r.valueQuantity.code) throw new Error(`answer to ${question} with unit ${r.valueQuantity?.code}`);
-        const t = unstamp(String(r.effectiveDateTime))[1];
-        m.answers.push({ question, day: d, value: r.valueQuantity.value, ...(t != null ? { time: t } : {}) });
+        m.answers!.push({ question, date, value: r.valueQuantity.value, ...(time != null ? { time } : {}) });
       }
       continue;
     }
-    const time = unstamp(String(r.effectiveDateTime))[1];
-    if (name === "bleeding") { if (typeof r.valueBoolean !== "boolean") throw new Error("bleeding without valueBoolean"); bleedSeen.push({ d, time, b: r.valueBoolean }); }
-    else if (name === "flow") { const v = valueKey(); const f = Object.keys(FLOW_VALUE).find((x) => FLOW_VALUE[x] === v); if (!f) throw new Error(`unknown flow ${v}`); flowSeen.push({ d, time, f }); }
+    if (name === "bleeding") { if (typeof r.valueBoolean !== "boolean") throw new Error("bleeding without valueBoolean"); bleedSeen.push({ date, time, b: r.valueBoolean }); }
+    else if (name === "flow") { const v = valueKey(); const f = Object.keys(FLOW_VALUE).find((x) => FLOW_VALUE[x] === v); if (!f) throw new Error(`unknown flow ${v}`); flowSeen.push({ date, time, f }); }
     else if (name === "pain") once("pain", r.valueQuantity.value);
     else if (name === "symptom") once("symptoms", valueKey());
     else if (name === "sleep") once("sleep", r.valueQuantity.value);
@@ -489,20 +517,21 @@ export function fromBundle(bundle: Json): CycleLog {
         }
         if (!excluded) throw new Error("temp exclusion component without reading-excluded=true");
       }
-      const val = Math.round(r.valueQuantity.value * 100);
+      const val = r.valueQuantity.value;
       const tObj: any = { value: val, ...(excluded ? { excluded: true, ...(excludeReason ? { excludeReason } : {}) } : {}) };
       if (name === "bbt") {
-        if (!bbt) bbt = { unit, values: Array(days).fill(null) };
+        if (!bbt) bbt = { unit, values: {} };
         else if (bbt.unit !== unit) throw new Error("BBT readings disagree on unit");
         once("bbt", tObj);
       } else {
         const kind = name === "skinTempDeviation" ? "deviation" : "absolute";
-        if (!m.skinTemp) m.skinTemp = { kind, unit, values: Array(days).fill(null) };
+        if (!m.skinTemp) m.skinTemp = { kind, unit, values: {} };
         else if (m.skinTemp.kind !== kind || m.skinTemp.unit !== unit) throw new Error("skin temperature readings disagree on kind or unit");
         once("skinTemp", tObj);
       }
     }
-    else if (name === "pill") { if (typeof r.valueBoolean !== "boolean") throw new Error("pill log without valueBoolean"); once("pill", r.valueBoolean ? "taken" : "missed"); } else if (name && (CODED_SERIES as string[]).includes(name)) {
+    else if (name === "pill") { if (typeof r.valueBoolean !== "boolean") throw new Error("pill log without valueBoolean"); once("pill", r.valueBoolean ? "taken" : "missed"); }
+    else if (name && (CODED_SERIES as string[]).includes(name)) {
       const v = valueKey();
       const s = name as (typeof CODED_SERIES)[number];
       const li = (LEVELS[s] as readonly string[]).indexOf(v);
@@ -519,7 +548,7 @@ export function fromBundle(bundle: Json): CycleLog {
         if (!c) { c = { shape: "components", facts: [], comps: new Map() }; custom.set(code, c); }
         if (c.shape !== "components") throw new Error(`custom series ${code} mixes value types`);
         const fi = c.facts.length, seenK = new Set<string>();
-        c.facts.push({ d, dt: r.effectiveDateTime, v: null });
+        c.facts.push({ date, time, v: null });
         for (const x of r.component) {
           const kc = cKey(x.code), sh = valueShape(x);
           if (!sh) throw new Error(`component ${kc} of ${code} without a supported value`);
@@ -537,54 +566,56 @@ export function fromBundle(bundle: Json): CycleLog {
       if (!c) { c = { shape, unit: r.valueQuantity?.code, facts: [] }; custom.set(code, c); }
       if (c.shape !== shape || (shape === "quantity" && (c.unit !== r.valueQuantity.code || r.valueQuantity.unit !== r.valueQuantity.code || r.valueQuantity.system !== SYS.ucum)))
         throw new Error(`custom series ${code} mixes value types or units`);
-      c.facts.push({ d, dt: r.effectiveDateTime, v: shape === "boolean" ? r.valueBoolean : shape === "coded" ? valueKey() : r.valueQuantity.value });
+      c.facts.push({ date, time, v: shape === "boolean" ? r.valueBoolean : shape === "coded" ? valueKey() : r.valueQuantity.value });
     }
   }
 
-  // bleeding: at each day and time the facts determine the multiset of states. Each flow-none
+  // bleeding: at each date and time the facts determine the multiset of states. Each flow-none
   // fact pairs with a false bleeding fact and each flow level with a true one (which ones does not
   // matter: the facts carry nothing else); the unpaired false facts are no-bleeding, the unpaired
   // true ones "bleeding" (amount not given).
-  const at = new Map<string, { d: number; time: string | null; f: number; t: number; none: number; levels: string[] }>();
-  const slot = (d: number, time: string | null) => { const k = `${d}@${time}`; let x = at.get(k); if (!x) at.set(k, (x = { d, time, f: 0, t: 0, none: 0, levels: [] })); return x; };
-  for (const x of bleedSeen) { const g = slot(x.d, x.time); if (x.b) g.t++; else g.f++; }
-  for (const x of flowSeen) { const g = slot(x.d, x.time); if (x.f === "flow-none") g.none++; else g.levels.push(x.f); }
+  const at = new Map<string, { date: string; time: string | null; f: number; t: number; none: number; levels: string[] }>();
+  const slot = (date: string, time: string | null) => { const k = `${date}@${time}`; let x = at.get(k); if (!x) at.set(k, (x = { date, time, f: 0, t: 0, none: 0, levels: [] })); return x; };
+  for (const x of bleedSeen) { const g = slot(x.date, x.time); if (x.b) g.t++; else g.f++; }
+  for (const x of flowSeen) { const g = slot(x.date, x.time); if (x.f === "flow-none") g.none++; else g.levels.push(x.f); }
   for (const g of at.values()) {
-    if (g.none > g.f) throw new Error(`a flow-none fact without a false bleeding fact on day ${g.d}`);
-    if (g.levels.length > g.t) throw new Error(`a flow fact without a true bleeding fact on day ${g.d}`);
-    const dt = `${addDays(start, g.d)}${g.time ? stamp("", g.time) : ""}`;
+    if (g.none > g.f) throw new Error(`a flow-none fact without a false bleeding fact on ${g.date}`);
+    if (g.levels.length > g.t) throw new Error(`a flow fact without a true bleeding fact on ${g.date}`);
     const states: Bleeding[] = [...Array(g.none).fill("flow-none"), ...Array(g.f - g.none).fill("no-bleeding"), ...(g.levels as Bleeding[]), ...Array(g.t - g.levels.length).fill("bleeding")];
-    for (const st of states) { if (!BLEEDING.includes(st)) throw new Error(`bad bleeding state ${st}`); entry("bleeding", g.d, st, dt); }
+    for (const st of states) { if (!BLEEDING.includes(st)) throw new Error(`bad bleeding state ${st}`); entry("bleeding", g.date, st, g.time); }
   }
-  const slots = (name: string) => (entries.get(name) ?? Array.from({ length: days }, () => [])).map((es) => (es.length ? es.map((e) => ({ value: e.value, ...(e.time ? { time: e.time } : {}) })) : null));
-  for (const k of ["bleeding", "volume", "pain", "sleep", "pill", ...CODED_SERIES]) (m as any)[k] = slots(k);
-  m.symptoms = slots("symptoms").map((x) => x ?? []) as any;
-  m.medications = slots("medications").map((x) => x ?? []) as any;
-  const tempSlots = (name: string) =>
-    (entries.get(name) ?? Array.from({ length: days }, () => [])).map((es) =>
-      es.length ? es.map((e) => ({ ...e.value, ...(e.time ? { time: e.time } : {}) })) : null);
-  if (bbt) { bbt.values = tempSlots("bbt") as any; m.bbt = bbt; }
-  if (m.skinTemp) m.skinTemp.values = tempSlots("skinTemp") as any;
-  const decimals = (x: number) => { const s = String(x); if (/e/i.test(s)) throw new Error(`quantity ${s} in exponent form`); return (s.split(".")[1] ?? "").length; };
-  const daysOf = (facts: { d: number; dt: unknown }[], value: (i: number) => any) => {
-    const out: any[] = Array.from({ length: days }, () => null);
-    facts.forEach((f, i) => { const t = unstamp(String(f.dt))[1]; (out[f.d] ??= []).push({ value: value(i), ...(t ? { time: t } : {}) }); });
+  const mapOf = (name: string): Record<string, any> => {
+    const out: Record<string, any> = {};
+    for (const [date, es] of entries.get(name) ?? []) {
+      if (es.length) out[date] = es.map((e) => ({ value: e.value, ...(e.time ? { time: e.time } : {}) }));
+    }
+    return out;
+  };
+  for (const k of ["bleeding", "volume", "pain", "sleep", "pill", "symptoms", "medications", ...CODED_SERIES]) (m as any)[k] = mapOf(k);
+  const tempMapOf = (name: string): Record<string, any> => {
+    const out: Record<string, any> = {};
+    for (const [date, es] of entries.get(name) ?? []) {
+      if (es.length) out[date] = es.map((e) => ({ ...e.value, ...(e.time ? { time: e.time } : {}) }));
+    }
+    return out;
+  };
+  if (bbt) { bbt.values = tempMapOf("bbt"); m.bbt = bbt; }
+  if (m.skinTemp) m.skinTemp.values = tempMapOf("skinTemp");
+  const customMapOf = (facts: { date: string; time: string | null }[], value: (i: number) => any) => {
+    const out: Record<string, any[]> = {};
+    facts.forEach((f, i) => { (out[f.date] ??= []).push({ value: value(i), ...(f.time ? { time: f.time } : {}) }); });
     return out;
   };
   for (const [code, c] of custom) {
     if (c.shape === "components") {
       const ks = [...c.comps!.entries()];
-      const components = ks.map(([kc, k]) => (k.shape === "quantity" ? { code: kc, shape: "quantity" as const, unit: k.unit!, scale: Math.max(0, ...k.vals.filter((v) => v != null).map(decimals)) } : { code: kc, shape: k.shape as "boolean" | "coded" }));
-      const values = daysOf(c.facts, (i) => components.map((k, j) => {
-        const v = ks[j][1].vals[i];
-        return v == null ? null : k.shape === "quantity" ? Math.round(v * 10 ** k.scale) : v;
-      }));
-      m.custom.push({ code, shape: "components", components, values });
-    } else if (c.shape === "boolean") m.custom.push({ code, shape: "boolean", values: daysOf(c.facts, (i) => c.facts[i].v) });
-    else if (c.shape === "coded") m.custom.push({ code, shape: "coded", values: daysOf(c.facts, (i) => c.facts[i].v).map((x) => x ?? []) });
+      const components = ks.map(([kc, k]) => (k.shape === "quantity" ? { code: kc, shape: "quantity" as const, unit: k.unit! } : { code: kc, shape: k.shape as "boolean" | "coded" }));
+      const values = customMapOf(c.facts, (i) => components.map((_, j) => ks[j][1].vals[i] ?? null));
+      m.custom!.push({ code, shape: "components", components, values });
+    } else if (c.shape === "boolean") m.custom!.push({ code, shape: "boolean", values: customMapOf(c.facts, (i) => c.facts[i].v) });
+    else if (c.shape === "coded") m.custom!.push({ code, shape: "coded", values: customMapOf(c.facts, (i) => c.facts[i].v) });
     else {
-      const scale = Math.max(0, ...c.facts.map((f) => decimals(f.v)));
-      m.custom.push({ code, shape: "quantity", unit: c.unit!, scale, values: daysOf(c.facts, (i) => Math.round(c.facts[i].v * 10 ** scale)) });
+      m.custom!.push({ code, shape: "quantity", unit: c.unit!, values: customMapOf(c.facts, (i) => c.facts[i].v) });
     }
   }
   m.labels = labels;

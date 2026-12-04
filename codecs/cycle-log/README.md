@@ -1,6 +1,6 @@
 # cycle-log
 
-Menstrual-cycle and health tracking (1 to 10,000 days, bounded naturally by QR capacity) in one dense QR code.
+Date-keyed menstrual-cycle and health tracking (spanning up to 10,000 days, bounded naturally by QR capacity) in one dense QR code.
 - The model, its FHIR mapping, the samples and the entropy targets are described in `MODEL.md`, `MAPPING.md` and `EXPRESSIVENESS.md`.
 - The codec is a Rust crate compiled to WebAssembly. Its wire format is in `FORMAT.md`; the measurements are below.
 

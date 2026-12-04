@@ -29,7 +29,6 @@ export const systemName = (s: string | undefined) => (s ? SYSTEM_NAMES[s] ?? s :
 /* ---------- Observation.code of each recognised category ---------- */
 
 export const OBS = {
-  window: prop("tracking-window"),
   bleeding: prop("menstrual-bleeding"),
   flow: prop("menstrual-flow"),
   symptom: prop("symptom"),

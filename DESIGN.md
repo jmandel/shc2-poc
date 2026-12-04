@@ -69,26 +69,26 @@ Built-in tables and scales make expected content cheap; they are not the limit o
 
 ## The cycle-log codec
 
-Codec 1 (`cycle-log`) carries a menstrual-cycle and health tracking window of 1 to 10,000 days (~27 years), bounded naturally by QR capacity:
+Codec 1 (`cycle-log`) carries date-keyed menstrual-cycle and health tracking spanning up to 10,000 days (~27 years), bounded naturally by QR capacity. Every daily series is a sparse map keyed by calendar date (`YYYY-MM-DD`) with natural JSON decimals (no `start`/`days`/`DayIndex`, no `scale` field, and no synthetic `tracking-window` Observation):
 
 - bleeding and flow, with "explicitly none" kept distinct from "not recorded";
-- pain score, symptoms, basal body temperature;
-- cervical mucus, ovulation, progesterone and pregnancy tests;
+- pain score, symptoms, basal body temperature (with optional disturbance/exclusion flags and reasons);
+- cervical mucus, ovulation, progesterone (PdG) and pregnancy tests;
 - sexual activity, mood, energy, sleep;
-- pill log, medications taken or missed;
-- contraception, pregnancy and lactation intervals; IUD, implant and emergency-contraception events;
-- measured menstrual fluid volume, and skin temperature from a wearable (absolute or as a deviation from baseline);
-- reported conditions, and procedures from before the tracking window with dates as precise as the person knows them;
-- answers to seven screening questions, kept apart from anything computed from the log;
-- the person's statements about how completely a series was logged, so a reader can tell "no bleeding" from "nothing written down";
+- pill log, medications taken or missed (with optional exact doses);
+- contraception, pregnancy and breastfeeding intervals; IUD, implant and emergency-contraception procedures;
+- measured menstrual fluid volume, and skin temperature from a wearable (absolute or as a deviation from baseline, with optional exclusion flags);
+- reported conditions, and unified procedures with dates as precise as the person knows them (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD` with optional time of day);
+- answers to seven screening questions, dated on the calendar date answered and kept apart from anything computed from the log;
+- optional export timestamp (`exportedAt`, mapped to FHIR `Bundle.timestamp`);
 - the app or device the data came from;
-- custom series declared by the card, including readings with components and vital signs (heart rate, weight, blood pressure);
-- a flag saying the card was reduced to fit a size;
+- custom series declared by the card, including readings with components and vital signs (heart rate, weight, blood pressure, fever);
+- a flag saying the card was reduced to fit a size (`Bundle.meta.tag` `SUBSETTED`);
 - an optional name and birth date.
 
-The input model is defined by TypeScript types (`codecs/cycle-log/model.d.ts`); a JSON Schema is derived from them. Both are published on the site with example models.
+The input model is defined by TypeScript types (`codecs/cycle-log/model.d.ts`); a JSON Schema is derived from them. Both are published on the site with example models. Every field on `CycleLog` is optional (`{}` is valid).
 
-It is written in Rust with no dependencies. An adaptive range coder predicts each value from its position in the cycle, the previous day, and the same day of the previous cycle, and learns the person's pattern as it goes. Encoder and decoder ship in one module. A decoder accepts a card only if encoding its result again reproduces the same bytes.
+It is written in Rust with no dependencies, zero floats, and link-time zero-panic. An adaptive range coder with 2-level KT probability chains, dominant grids, circular midnight-safe time coding, and LZ77 UTF-8 text compression learns the person's pattern as it goes. Encoder and decoder ship in one module. A decoder accepts a card only if encoding its result again reproduces the same bytes.
 
 Every card emits a Patient as the first entry, and every fact refers to it. Without a name or birth date, the Patient is the smallest valid one.
 

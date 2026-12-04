@@ -1,6 +1,6 @@
 /**
  * model.ts — the domain model for a "cycle-log" card: what one dense QR code
- * can say about up to 10,000 days of consumer cycle tracking.
+ * can say about consumer cycle tracking spanning up to 10,000 days.
  *
  * This file (with vocab.ts) is the single source of truth for the card's
  * information content. toBundle (to-bundle.ts) is a pure function of the
@@ -10,15 +10,21 @@
  * expected content cheap; they are never the limit of what can be said.
  *   - Every coded value accepts any concept key (vocab.ts) as an escape.
  *   - Anything without a built-in slot goes into a custom series with one of
- *     three shapes (boolean, coded set, quantity), or a custom interval or
- *     procedure.
+ *     four shapes (boolean, coded set, quantity, components), or a custom
+ *     interval or procedure.
  *   - Concepts outside the built-in vocabularies may carry a display label.
  * What remains unrepresentable is listed in EXPRESSIVENESS.md.
  *
  * Conventions
- * - Days are integer offsets 0..days-1 from `start` (a calendar date, no time).
- * - Every per-day series has `days` entries. `null` (or `[]`) means NOT
- *   RECORDED. Absence never means "no": explicit negatives are values.
+ * - Per-day series are sparse maps keyed by calendar date YYYY-MM-DD
+ *   (2000-01-01..2099-12-31). Across all daily series, intervals and answers,
+ *   the span from earliest to latest date is at most 10,000 days.
+ * - Omitted date keys (or `[]` in set maps) mean NOT RECORDED. `null` is not
+ *   allowed inside a date map. Absence never means "no": explicit negatives
+ *   are values.
+ * - Temperatures, medication doses, and custom quantities use natural decimal
+ *   numbers (at most 2 decimal places for temperatures, 6 for doses and custom
+ *   quantities).
  */
 import {
   BLEEDING, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, CODED_SERIES, ENERGY, FLOW_VALUE, INTERVAL_CODE, INTERVAL_KIND, LEVELS, LEVEL_NAMES, LIMITS,
@@ -38,17 +44,22 @@ export * from "./vocab.ts";
 
 /** Up to 10,000 days (~27 years): enough for multi-year menstrual tracking in one card. */
 export const MAX_DAYS = LIMITS.maxDays;
-export const MIN_START = "2000-01-01";
-export const MAX_START = "2099-12-31";
+export const MIN_DATE = "2000-01-01";
+export const MAX_DATE = "2099-12-31";
+/** Compatibility aliases for MIN_DATE / MAX_DATE. */
+export const MIN_START = MIN_DATE;
+export const MAX_START = MAX_DATE;
+export const MIN_HISTORY_YEAR = "1900";
+export const MAX_HISTORY_YEAR = "2150";
 /** Bounds the work of any encoder or decoder. Far above real use: the heaviest sample has under 3,000 facts. */
 export const MAX_FACTS = 20000;
 export const SLEEP_MAX_MIN = 1440;
-/** BBT bounds in hundredths: a generous physiological range for a waking reading. */
-export const BBT_RANGE: Record<Bbt["unit"], [number, number]> = { Cel: [3400, 4200], "[degF]": [9300, 10760] };
-/** Wearable nightly temperature bounds in hundredths, by kind and unit. */
+/** BBT bounds in natural degrees (at most 2 decimal places): a generous physiological range for a waking reading. */
+export const BBT_RANGE: Record<Bbt["unit"], [number, number]> = { Cel: [34, 42], "[degF]": [93, 107.6] };
+/** Wearable nightly temperature bounds in natural degrees (at most 2 decimal places), by kind and unit. */
 export const SKIN_TEMP_RANGE: Record<SkinTempKind, Record<SkinTemp["unit"], [number, number]>> = {
-  deviation: { Cel: [-500, 500], "[degF]": [-900, 900] },
-  absolute: { Cel: [2500, 4000], "[degF]": [7700, 10400] },
+  deviation: { Cel: [-5, 5], "[degF]": [-9, 9] },
+  absolute: { Cel: [25, 40], "[degF]": [77, 104] },
 };
 /** Collected menstrual fluid per day, whole mL. */
 export const VOLUME_MAX_ML = 500;
@@ -61,20 +72,70 @@ export const SOURCE_VERSION_MAX = 32;
 
 // The model's types are defined once, in model.d.ts (the normative, published definition).
 import type {
-  Answer, Bbt, BuiltinInterval, BuiltinProcedure, CodedInterval, CodedProcedure, ConditionEntry, CustomBooleanSeries, CustomCodedSeries,
-  CustomQuantitySeries, CustomSeries, CycleLog, ExcludeReason, Interval, IntervalKind, MedDose, MedEntry, PatientInfo, Procedure, ProcedureKind, Question, SkinTemp, SkinTempKind, Source,
+  Answer, Bbt, BuiltinInterval, BuiltinProcedure, CalendarDate, CodedInterval, CodedProcedure, ConditionEntry, CustomBooleanSeries, CustomCodedSeries,
+  CustomQuantitySeries, CustomSeries, CycleLog, DateMap, DateSetMap, ExcludeReason, Interval, IntervalKind, IsoInstant, MedDose, MedEntry, PatientInfo,
+  Procedure, ProcedureKind, Question, SkinTemp, SkinTempKind, Source,
   CustomComponentsSeries, CustomComponent, ComponentValue, Entry, TempDay, TempEntry,
 } from "./model.d.ts";
 export type {
-  Answer, Bbt, Bleeding, BuiltinCondition, BuiltinInterval, BuiltinMedication, BuiltinProcedure, BuiltinSymptom, Coded, CodedInterval, CodedProcedure,
+  Answer, Bbt, Bleeding, BuiltinCondition, BuiltinInterval, BuiltinMedication, BuiltinProcedure, BuiltinSymptom, CalendarDate, Coded, CodedInterval, CodedProcedure,
   ConceptKey, ConditionEntry, ConditionStatus, CustomBooleanSeries, CustomCodedSeries, CustomQuantitySeries,
-  CustomSeries, CycleLog, DayIndex, Energy, ExcludeReason, HistoryDate, Interval, IntervalKind, MedDose, MedEntry, MedStatus, Mood, Mucus, OvulationTest, PatientInfo,
-  PeriodsStopped, PillLog, Procedure, ProcedureKind, Question, Sex, SkinTemp, SkinTempKind, Source, TemperatureUnit, TestResult, UsualCycleLength, YesNo,
-  CustomComponentsSeries, CustomComponent, CustomBooleanComponent, CustomCodedComponent, CustomQuantityComponent, ComponentValue, Day, DaySet, Entry, TempDay, TempEntry,
+  CustomSeries, CycleLog, DateMap, DateSetMap, Energy, ExcludeReason, HistoryDate, Interval, IntervalKind, IsoInstant, MedDose, MedEntry, MedStatus, Mood, Mucus,
+  OvulationTest, PatientInfo, PeriodsStopped, PillLog, Procedure, ProcedureKind, Question, Sex, SkinTemp, SkinTempKind, Source, TemperatureUnit, TestResult,
+  TimeOfDay, UsualCycleLength, YesNo, CustomComponentsSeries, CustomComponent, CustomBooleanComponent, CustomCodedComponent, CustomQuantityComponent,
+  ComponentValue, Day, DaySet, Entry, TempDay, TempEntry,
 } from "./model.d.ts";
 
 /* ------------------------------------------------------------------ */
-/* Dates                                                               */
+/* Exact decimals                                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Parse a finite JS number into exact decimal parts `{ int, scale }` where
+ * `n === int / 10^scale` with minimal `scale` (`0 <= scale <= maxDec`), or
+ * `null` if `n` is non-finite, needs scientific notation, exceeds `maxDec`
+ * decimal places, or exceeds safe integer precision.
+ */
+export function decimalParts(n: number, maxDec: number): { int: number; scale: number } | null {
+  if (typeof n !== "number" || !Number.isFinite(n)) return null;
+  if (Object.is(n, -0)) return { int: 0, scale: 0 };
+  const s = String(n);
+  if (s.includes("e") || s.includes("E")) return null;
+  const dot = s.indexOf(".");
+  if (dot < 0) {
+    const int = Number(s);
+    return Number.isSafeInteger(int) ? { int, scale: 0 } : null;
+  }
+  let frac = s.slice(dot + 1);
+  while (frac.endsWith("0")) frac = frac.slice(0, -1);
+  if (frac.length > maxDec) return null;
+  const scale = frac.length;
+  const neg = s.startsWith("-");
+  const whole = neg ? s.slice(1, dot) : s.slice(0, dot);
+  const int = (neg ? -1 : 1) * Number(whole + frac);
+  return Number.isSafeInteger(int) ? { int, scale } : null;
+}
+
+/** Exact integer hundredths for a number with at most 2 decimal places, or null. */
+export function toHundredths(n: number): number | null {
+  const p = decimalParts(n, 2);
+  return p ? p.int * 10 ** (2 - p.scale) : null;
+}
+
+/** Exact natural decimal degrees from integer hundredths (e.g. 3652 → 36.52, -31 → -0.31). */
+export function fromHundredths(h: number): number {
+  const v = Number((h / 100).toFixed(2));
+  return v === 0 ? 0 : v;
+}
+
+/** Exact natural decimal number from integer mantissa and decimal places (e.g. (325, 1) → 32.5). */
+export function fromDecimalParts(int: number, scale: number): number {
+  const v = Number((int / 10 ** scale).toFixed(scale));
+  return v === 0 ? 0 : v;
+}
+
+/* ------------------------------------------------------------------ */
+/* Dates, times, and instants                                          */
 /* ------------------------------------------------------------------ */
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -87,9 +148,17 @@ export function isDate(s: string): boolean {
   const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
   return d <= [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
 }
+/** A valid CalendarDate: real Gregorian YYYY-MM-DD in 2000-01-01..2099-12-31. */
+export function isCalendarDate(s: unknown): s is CalendarDate {
+  return typeof s === "string" && isDate(s) && s >= MIN_DATE && s <= MAX_DATE;
+}
 /** A FHIR date of any precision: YYYY, YYYY-MM or YYYY-MM-DD. */
 export function isPartialDate(s: unknown): s is string {
   return typeof s === "string" && (/^\d{4}$/.test(s) || (/^\d{4}-\d{2}$/.test(s) && isDate(s + "-01")) || isDate(s));
+}
+/** A HistoryDate: YYYY, YYYY-MM or YYYY-MM-DD with year in 1900..2150. */
+export function isHistoryDate(s: unknown): s is string {
+  return isPartialDate(s) && s.slice(0, 4) >= MIN_HISTORY_YEAR && s.slice(0, 4) <= MAX_HISTORY_YEAR;
 }
 /** The last calendar day a partial date covers. */
 export function lastDayOf(s: string): string {
@@ -108,6 +177,34 @@ export function addDays(date: string, n: number): string {
 export function dayDiff(a: string, b: string): number {
   return Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86400000);
 }
+
+const TIME_OF_DAY_RE = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?[+-](0\d|1[0-4]):(00|15|30|45)$/;
+/** Why `v` is not a `TimeOfDay`, or null. */
+export function timeProblem(v: unknown): string | null {
+  return typeof v === "string" && TIME_OF_DAY_RE.test(v) && !v.endsWith("-00:00") ? null
+    : `${JSON.stringify(v)} is not a time of day HH:MM or HH:MM:SS with a UTC offset ±HH:MM (hours ≤ 14, minutes 00/15/30/45, not -00:00)`;
+}
+/** Canonical spelling of a valid time: seconds only when not 00. */
+export const canonTime = (v: string) => (v.length === 14 && v.slice(5, 8) === ":00" ? v.slice(0, 5) + v.slice(8) : v);
+
+/** Why `v` is not an `IsoInstant`, or null. */
+export function instantProblem(v: unknown): string | null {
+  if (typeof v !== "string") return `${JSON.stringify(v)} is not an ISO instant YYYY-MM-DDTHH:MM[:SS]±HH:MM`;
+  if (v.length < 12 || v[10] !== "T") return `${JSON.stringify(v)} is not an ISO instant YYYY-MM-DDTHH:MM[:SS]±HH:MM`;
+  const d = v.slice(0, 10), t = v.slice(11);
+  if (!isDate(d)) return `${JSON.stringify(v)}: ${d} is not a calendar date YYYY-MM-DD`;
+  if (d < MIN_DATE || d > MAX_DATE) return `${JSON.stringify(v)}: ${d} is outside ${MIN_DATE}..${MAX_DATE}`;
+  const tp = timeProblem(t);
+  if (tp) return `${JSON.stringify(v)}: ${tp}`;
+  return null;
+}
+/** Canonical spelling of a valid IsoInstant: drops ":00" seconds. */
+export const canonInstant = (v: string): IsoInstant => `${v.slice(0, 10)}T${canonTime(v.slice(11))}`;
+/** FHIR instant spelling of a valid IsoInstant: always includes seconds. */
+export const toFhirInstant = (v: string): string => {
+  const d = v.slice(0, 10), t = v.slice(11);
+  return `${d}T${t.length === 11 ? t.slice(0, 5) + ":00" : t.slice(0, 8)}${t.slice(-6)}`;
+};
 
 /* ------------------------------------------------------------------ */
 /* Built-in concept bookkeeping                                        */
@@ -144,26 +241,27 @@ const canonKey = (key: string) => (typeof key === "string" && key.startsWith("ht
 export function mentionedEscapes(m: CycleLog): Set<ConceptKey> {
   const out = new Set<ConceptKey>();
   const add = (k: ConceptKey) => { if (!BUILTIN_CONCEPTS.has(k)) out.add(k); };
-  const vals = (slots: unknown[] | null | undefined, set: boolean) => (slots ?? []).flatMap((x) => dayEntries(x, set).map((e) => e.value));
-  vals(m.symptoms, true).forEach(add);
-  vals(m.medications, true).forEach((e) => add(e.code));
+  const mapVals = (map: Record<string, unknown> | null | undefined, set: boolean) =>
+    Object.values(isObj(map) ? map : {}).flatMap((x) => dayEntries(x, set).map((e) => e.value));
+  mapVals(m.symptoms, true).forEach(add);
+  mapVals(m.medications, true).forEach((e) => add(e.code));
   for (const s of [m.bbt?.values, m.skinTemp?.values]) {
-    for (const slot of s ?? []) {
+    for (const slot of Object.values(isObj(s) ? s : {})) {
       for (const e of tempDayEntries(slot)) {
         if (e.excluded && e.excludeReason && !(EXCLUDE_REASON as readonly string[]).includes(e.excludeReason)) add(canonKey(e.excludeReason));
       }
     }
   }
-  for (const s of CODED_SERIES) for (const v of vals(m[s], false)) if (v != null && !isLevelName(s, v)) add(v);
-  for (const iv of m.intervals) if ("code" in iv) { add(iv.code); add(iv.value); }
-  for (const p of m.procedures) if ("code" in p) add(p.code);
-  for (const c of m.conditions) add(c.code);
-  for (const a of m.answers) if (typeof a.value === "string" && !answerNames(a.question).includes(a.value)) add(a.value);
-  for (const c of m.custom) {
+  for (const s of CODED_SERIES) for (const v of mapVals(m[s], false)) if (v != null && !isLevelName(s, v)) add(v);
+  for (const iv of m.intervals ?? []) if ("code" in iv) { add(iv.code); add(iv.value); }
+  for (const p of m.procedures ?? []) if ("code" in p) add(p.code);
+  for (const c of m.conditions ?? []) add(c.code);
+  for (const a of m.answers ?? []) if (typeof a.value === "string" && !answerNames(a.question).includes(a.value)) add(a.value);
+  for (const c of m.custom ?? []) {
     add(c.code);
-    if (c.shape === "coded") vals(c.values, true).forEach(add);
+    if (c.shape === "coded") mapVals(c.values, true).forEach(add);
     if (c.shape === "components") {
-      const readings = vals(c.values, false) as ComponentValue[][];
+      const readings = mapVals(c.values, false) as ComponentValue[][];
       c.components.forEach((k, j) => { add(k.code); if (k.shape === "coded") for (const r of readings) if (r?.[j] != null) add(r[j] as string); });
     }
   }
@@ -179,7 +277,7 @@ export interface DayEntry<T = any> { value: T; time: string | null }
 const hasValueField = (x: unknown) => isObj(x) && "value" in x;
 /** Whether a day is written in the entries form: an array of {value, time?} objects. */
 export const isEntryDay = (slot: unknown): boolean => Array.isArray(slot) && slot.length > 0 && slot.some(hasValueField);
-/** The entries of one day, in either spelling, values as written (null slot: none). */
+/** The entries of one day, in either spelling, values as written (null/undefined slot: none). */
 export function dayEntries(slot: unknown, set: boolean): DayEntry[] {
   if (slot == null) return [];
   if (isEntryDay(slot)) return (slot as any[]).map((e) => ({ value: e?.value, time: e?.time ?? null }));
@@ -200,7 +298,7 @@ export function tempDayEntries(slot: unknown): NormTempEntry[] {
   }
   return [{ value: slot as number, time: null, excluded: false, excludeReason: null }];
 }
-export function tempDaySlot(es: NormTempEntry[]): TempDay {
+export function tempDaySlot(es: NormTempEntry[]): TempDay | null {
   if (!es.length) return null;
   if (es.length === 1 && es[0].time == null && !es[0].excluded) return es[0].value;
   return es.map((e) => {
@@ -218,19 +316,11 @@ function canonExcludeReason(r: string): string {
   const k = canonKey(r);
   return EXCLUDE_REASON_BY_KEY.get(k) ?? k;
 }
-function reduceMedDose(d: MedDose): MedDose {
-  let { value, scale, unit } = d;
-  while (scale > 0 && value % 10 === 0) { value /= 10; scale--; }
-  return { value, scale, unit };
-}
 function cmpDose(a: MedDose | null | undefined, b: MedDose | null | undefined): number {
   if ((a == null) !== (b == null)) return a == null ? -1 : 1;
   if (!a || !b) return 0;
   if (a.unit !== b.unit) return a.unit < b.unit ? -1 : 1;
-  const da = BigInt(a.value) * 10n ** BigInt(6 - a.scale);
-  const db = BigInt(b.value) * 10n ** BigInt(6 - b.scale);
-  if (da !== db) return da < db ? -1 : 1;
-  return a.scale - b.scale;
+  return a.value - b.value;
 }
 /** Seconds since midnight of a valid time of day. */
 export const timeSecs = (t: string) => +t.slice(0, 2) * 3600 + +t.slice(3, 5) * 60 + (t.length === 14 ? +t.slice(6, 8) : 0);
@@ -253,10 +343,10 @@ export function compareEntries<T>(cmp: (a: T, b: T) => number) {
 /**
  * One day in canonical spelling, from its canonical entries in canonical order: the
  * plain form (the value; for a set series the items) when no entry has a time and a
- * single-valued series has one entry; otherwise the entries.
+ * single-valued series has one entry; otherwise the entries. Returns null when empty.
  */
 export function daySlot(es: DayEntry[], set: boolean): any {
-  if (!es.length) return set ? [] : null;
+  if (!es.length) return null;
   // plain: no time, and one entry (a set: no item listed twice); a repeat is written as entries
   const repeats = set && new Set(es.map((e) => JSON.stringify(e.value))).size < es.length;
   if (es.every((e) => e.time == null) && (set ? !repeats : es.length === 1)) return set ? es.map((e) => e.value) : es[0].value;
@@ -265,15 +355,46 @@ export function daySlot(es: DayEntry[], set: boolean): any {
 /** Built-in per-day series in canonical order (the codec's order for entries and times). */
 export const PER_DAY_SERIES = ["bleeding", "volume", "pain", "symptoms", "bbt", "skinTemp", "mucus", "ovulationTest", "progesteroneTest", "pregnancyTest",
   "sex", "mood", "energy", "sleep", "pill", "medications"] as const;
-/** Every per-day series of a model: name (a custom series: its code), whether it is a set series, and its days. */
-export function perDaySeries(m: CycleLog): { name: string; set: boolean; slots: unknown[] }[] {
-  const out: { name: string; set: boolean; slots: unknown[] }[] = [];
+/** Every per-day series of a model: name (a custom series: its code), whether it is a set series, and its date map. */
+export function perDaySeries(m: CycleLog): { name: string; set: boolean; map: Record<string, unknown> }[] {
+  const out: { name: string; set: boolean; map: Record<string, unknown> }[] = [];
   for (const k of PER_DAY_SERIES) {
-    const raw = k === "bbt" || k === "skinTemp" ? (m as any)[k]?.values : (m as any)[k];
-    out.push({ name: k, set: k === "symptoms" || k === "medications", slots: Array.isArray(raw) ? raw : [] });
+    const raw = k === "bbt" || k === "skinTemp" ? (m as any)?.[k]?.values : (m as any)?.[k];
+    out.push({ name: k, set: k === "symptoms" || k === "medications", map: isObj(raw) ? raw : {} });
   }
-  for (const c of m.custom ?? []) out.push({ name: c.code, set: c.shape === "coded", slots: Array.isArray(c.values) ? c.values : [] });
+  for (const c of Array.isArray(m?.custom) ? m.custom : []) {
+    if (isObj(c)) out.push({ name: String(c.code ?? ""), set: c.shape === "coded", map: isObj(c.values) ? c.values : {} });
+  }
   return out;
+}
+/**
+ * Span across all recorded dated facts on the daily timeline (daily series,
+ * intervals, and answers), or null if there are none.
+ */
+export function datedSpan(m: CycleLog): { start: string; end: string; days: number } | null {
+  let min: string | null = null;
+  let max: string | null = null;
+  const seen = (d: unknown) => {
+    if (typeof d !== "string" || !isDate(d)) return;
+    if (min === null || d < min) min = d;
+    if (max === null || d > max) max = d;
+  };
+  for (const sr of perDaySeries(m)) {
+    for (const [date, slot] of Object.entries(sr.map)) {
+      if (slot == null) continue;
+      const es = sr.name === "bbt" || sr.name === "skinTemp" ? tempDayEntries(slot) : dayEntries(slot, sr.set);
+      const hasAny = es.some((e) => !(Array.isArray(e.value) && !sr.set && e.value.every((v: unknown) => v == null)));
+      if (hasAny) seen(date);
+    }
+  }
+  for (const iv of Array.isArray(m?.intervals) ? m.intervals : []) {
+    if (isObj(iv)) { seen(iv.start); seen(iv.end); }
+  }
+  for (const a of Array.isArray(m?.answers) ? m.answers : []) {
+    if (isObj(a)) seen(a.date);
+  }
+  if (min === null || max === null) return null;
+  return { start: min, end: max, days: dayDiff(min, max) + 1 };
 }
 /** Lexicographic order of component readings: per component, not recorded first, then false < true, numbers, concepts. */
 export const compareReading = (a: ComponentValue[], b: ComponentValue[]): number => {
@@ -307,65 +428,84 @@ function compareAnswer(a: Answer, b: Answer): number {
 }
 
 /* ------------------------------------------------------------------ */
-/* Construction and normalization/* ------------------------------------------------------------------ */
 /* Construction and normalization                                      */
 /* ------------------------------------------------------------------ */
 
-export function emptyModel(start: string, days: number): CycleLog {
-  const nul = () => Array.from({ length: days }, () => null);
-  const sets = () => Array.from({ length: days }, () => []);
+export function emptyModel(): CycleLog {
   return {
-    patient: null, source: null, reduced: false, start, days, conditions: [],
-    bleeding: nul(), volume: nul(), pain: nul(), symptoms: sets(), bbt: null, skinTemp: null,
-    mucus: nul(), ovulationTest: nul(), progesteroneTest: nul(), pregnancyTest: nul(), sex: nul(), mood: nul(), energy: nul(),
-    sleep: nul(), pill: nul(), medications: sets(), intervals: [], procedures: [], answers: [], custom: [], labels: {},
+    patient: null, source: null, exportedAt: null, reduced: false, conditions: [],
+    bleeding: {}, volume: {}, pain: {}, symptoms: {}, bbt: null, skinTemp: null,
+    mucus: {}, ovulationTest: {}, progesteroneTest: {}, pregnancyTest: {}, sex: {}, mood: {}, energy: {},
+    sleep: {}, pill: {}, medications: {}, intervals: [], procedures: [], answers: [], custom: [], labels: {},
   };
 }
 
 /**
- * A components series in canonical form: codes and coded values canonical, each
- * quantity component at its smallest exact scale, components never recorded dropped,
- * the rest in canonical concept order, readings with no value null; null when empty.
+ * A components series in canonical form: codes and coded values canonical,
+ * components never recorded dropped, the rest in canonical concept order,
+ * readings with no value dropped; null when empty.
  */
-function normalizeComponents(code: ConceptKey, c: CustomComponentsSeries, n: number): CustomSeries | null {
-  const days = Array.from({ length: n }, (_, d) => dayEntries(c.values?.[d], false)
-    .map((e) => ({ value: (e.value as ComponentValue[]).map((v, j) => (v == null ? null : c.components[j]?.shape === "coded" ? canonKey(v as string) : v === 0 ? 0 : v)), time: e.time == null ? null : canonTime(e.time) })));
-  const all = days.flat();
+function normalizeComponents(code: ConceptKey, c: CustomComponentsSeries): CustomSeries | null {
+  const raw = isObj(c.values) ? c.values : {};
+  const dates = Object.keys(raw).sort();
+  const byDate: [string, DayEntry<ComponentValue[]>[]][] = dates.map((d) => [
+    d,
+    dayEntries(raw[d], false).map((e) => ({
+      value: (e.value as ComponentValue[]).map((v, j) => (v == null ? null : c.components[j]?.shape === "coded" ? canonKey(v as string) : v === 0 ? 0 : v)),
+      time: e.time == null ? null : canonTime(e.time),
+    })),
+  ]);
+  const all = byDate.flatMap(([, es]) => es);
   const cols = c.components.map((k, j) => {
-    if (k.shape !== "quantity") return { def: { code: canonKey(k.code), shape: k.shape } as CustomComponent, j, div: 1 };
-    let scale = k.scale, div = 1;
-    while (scale > 0 && all.every((e) => e.value[j] == null || (e.value[j] as number) % (div * 10) === 0)) { div *= 10; scale--; }
-    return { def: { code: canonKey(k.code), shape: "quantity", unit: k.unit, scale } as CustomComponent, j, div };
+    const def: CustomComponent = k.shape === "quantity"
+      ? { code: canonKey(k.code), shape: "quantity", unit: k.unit }
+      : { code: canonKey(k.code), shape: k.shape };
+    return { def, j };
   }).filter((x) => all.some((e) => e.value[x.j] != null)).sort((a, b) => compareAnyConcept(a.def.code, b.def.code));
   if (!cols.length) return null;
   const cmp = compareEntries(compareReading);
-  const values = days.map((es) => daySlot(es.map((e) => ({ value: cols.map((x) => (e.value[x.j] == null ? null : x.def.shape === "quantity" ? (e.value[x.j] as number) / x.div : e.value[x.j])), time: e.time }))
-    .filter((e) => e.value.some((v) => v != null)).sort(cmp), false));
+  const values: DateMap<ComponentValue[]> = {};
+  for (const [d, es] of byDate) {
+    const normEs = es
+      .map((e) => ({ value: cols.map((x) => e.value[x.j] ?? null), time: e.time }))
+      .filter((e) => e.value.some((v) => v != null))
+      .sort(cmp);
+    const slot = daySlot(normEs, false);
+    if (slot != null) values[d] = slot;
+  }
+  if (!Object.keys(values).length) return null;
   return { code, shape: "components", components: cols.map((x) => x.def), values };
 }
 
 /**
- * Canonical form. Assumes validate() reports no errors. Fills series to `days`;
- * writes escape values that equal a built-in level as the level name, built-in
- * interval/procedure concepts as their kind, SNOMED CT keys bare; sorts sets
- * (built-in table order, then SNOMED ids numerically, then code-point order),
- * intervals (start, kind, code, value, end), procedures (day, kind, code),
- * custom series (by code); drops empty custom series and unused labels; reduces
- * each quantity series to its smallest exact scale; bbt is null when empty.
+ * Canonical form. Assumes validate() reports no errors. Sorts date keys
+ * ascending and drops empty dates; writes escape values that equal a built-in
+ * level as the level name, built-in interval/procedure concepts as their kind,
+ * SNOMED CT keys bare; sorts sets (built-in table order, then SNOMED ids
+ * numerically, then code-point order), intervals (start, kind, code, value,
+ * end), procedures (date, kind, code, time), answers (date, question, time,
+ * value), custom series (by code); drops empty custom series and unused labels;
+ * bbt / skinTemp are null when empty.
  */
 export function normalize(m: CycleLog): CycleLog {
-  const n = m.days;
   const noNegZero = (v: any) => (v === 0 ? 0 : v); // -0 → 0
-  /** The days of a series: entries canonical and in canonical order. */
-  const days = <T>(a: unknown, set: boolean, cmp: (x: T, y: T) => number, f: (v: T) => T = (v) => v): DayEntry<T>[][] =>
-    Array.from({ length: n }, (_, i) => dayEntries(Array.isArray(a) ? a[i] : null, set)
-      .map((e) => ({ value: noNegZero(f(e.value)), time: e.time == null ? null : canonTime(e.time) })).sort(compareEntries(cmp)));
-  const slots = (es: DayEntry[][], set: boolean) => es.map((x) => daySlot(x, set));
+  const normMap = <T>(a: unknown, set: boolean, cmp: (x: T, y: T) => number, f: (v: T) => T = (v) => v): Record<string, any> => {
+    const out: Record<string, any> = {};
+    if (!isObj(a)) return out;
+    for (const date of Object.keys(a).sort()) {
+      const es = dayEntries(a[date], set)
+        .map((e) => ({ value: noNegZero(f(e.value)), time: e.time == null ? null : canonTime(e.time) }))
+        .sort(compareEntries(cmp));
+      const slot = daySlot(es, set);
+      if (slot != null) out[date] = slot;
+    }
+    return out;
+  };
   const num = (x: number, y: number) => x - y;
-  const series = (a: unknown, cmp: (x: any, y: any) => number = num, f?: (v: any) => any) => slots(days(a, false, cmp, f), false);
-  const sets = (a: unknown, cmp: (x: any, y: any) => number, f?: (v: any) => any) => slots(days(a, true, cmp, f), true);
+  const series = (a: unknown, cmp: (x: any, y: any) => number = num, f?: (v: any) => any) => normMap(a, false, cmp, f);
+  const sets = (a: unknown, cmp: (x: any, y: any) => number, f?: (v: any) => any) => normMap(a, true, cmp, f);
   const idx = (t: readonly string[]) => (x: string, y: string) => t.indexOf(x) - t.indexOf(y);
-  const out = emptyModel(m.start, n);
+  const out = emptyModel();
   const p = m.patient;
   if (p && (p.family || p.given?.length || p.birthDate)) {
     out.patient = {
@@ -374,8 +514,9 @@ export function normalize(m: CycleLog): CycleLog {
       ...(p.birthDate ? { birthDate: p.birthDate } : {}),
     };
   }
-  out.reduced = m.reduced === true;
   if (m.source) out.source = { name: m.source.name, ...(m.source.version != null ? { version: m.source.version } : {}) };
+  out.exportedAt = m.exportedAt != null ? canonInstant(m.exportedAt) : null;
+  out.reduced = m.reduced === true;
   out.conditions = (m.conditions ?? []).map((c): ConditionEntry => ({ code: canonKey(c.code), ...(c.status != null ? { status: c.status } : {}), ...(c.onset != null ? { onset: c.onset } : {}) }))
     // the same condition stated twice: by status (unstated first), then onset (unstated first, then as text)
     .sort((a, b) => compareCondition(a.code, b.code) || (a.status == null ? -1 : CONDITION_STATUS.indexOf(a.status) + 0) - (b.status == null ? -1 : CONDITION_STATUS.indexOf(b.status))
@@ -384,7 +525,7 @@ export function normalize(m: CycleLog): CycleLog {
   out.volume = series(m.volume);
   out.pain = series(m.pain);
   out.symptoms = sets(m.symptoms, compareSymptom, canonKey);
-  const normTemp = (vals: unknown): TempDay[] => {
+  const normTemp = (vals: unknown): Record<CalendarDate, TempDay> => {
     const cmpT = (a: NormTempEntry, b: NormTempEntry): number => {
       if ((a.time == null) !== (b.time == null)) return a.time == null ? -1 : 1;
       if (a.time != null && b.time != null) {
@@ -402,8 +543,10 @@ export function normalize(m: CycleLog): CycleLog {
       }
       return 0;
     };
-    return Array.from({ length: n }, (_, i) => {
-      const es = tempDayEntries(Array.isArray(vals) ? vals[i] : null)
+    const res: Record<CalendarDate, TempDay> = {};
+    if (!isObj(vals)) return res;
+    for (const date of Object.keys(vals).sort()) {
+      const es = tempDayEntries(vals[date])
         .map((e): NormTempEntry => ({
           value: noNegZero(e.value),
           time: e.time == null ? null : canonTime(e.time),
@@ -411,32 +554,41 @@ export function normalize(m: CycleLog): CycleLog {
           excludeReason: e.excluded === true && e.excludeReason != null ? canonExcludeReason(e.excludeReason) : null,
         }))
         .sort(cmpT);
-      return tempDaySlot(es);
-    });
+      const slot = tempDaySlot(es);
+      if (slot != null) res[date] = slot;
+    }
+    return res;
   };
-  if (m.bbt && m.bbt.values?.some((v) => v != null)) out.bbt = { unit: m.bbt.unit, values: normTemp(m.bbt.values) };
-  if (m.skinTemp && m.skinTemp.values?.some((v) => v != null)) out.skinTemp = { kind: m.skinTemp.kind, unit: m.skinTemp.unit, values: normTemp(m.skinTemp.values) };
+  if (m.bbt) {
+    const vals = normTemp(m.bbt.values);
+    if (Object.keys(vals).length) out.bbt = { unit: m.bbt.unit, values: vals };
+  }
+  if (m.skinTemp) {
+    const vals = normTemp(m.skinTemp.values);
+    if (Object.keys(vals).length) out.skinTemp = { kind: m.skinTemp.kind, unit: m.skinTemp.unit, values: vals };
+  }
   for (const s of CODED_SERIES) (out as any)[s] = series((m as any)[s], codedCmp(s), (v: string) => levelOf(s, canonKey(v)));
   out.sleep = series(m.sleep);
   out.pill = series(m.pill, idx(PILL_LOG));
   out.medications = sets(
     m.medications,
     (a: MedEntry, b: MedEntry) => compareMedication(a.code, b.code) || MED_STATUS_ORDER(a.status) - MED_STATUS_ORDER(b.status) || cmpDose(a.dose, b.dose),
-    (e: MedEntry) => ({ code: canonKey(e.code), status: e.status, ...(e.dose != null ? { dose: reduceMedDose(e.dose) } : {}) }),
+    (e: MedEntry) => ({ code: canonKey(e.code), status: e.status, ...(e.dose != null ? { dose: { value: noNegZero(e.dose.value), unit: e.dose.unit } } : {}) }),
   );
 
   const kIdx = (x: Interval) => ("kind" in x ? INTERVAL_KIND.indexOf(x.kind) : INTERVAL_KIND.length);
+  const strCmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
   out.intervals = (m.intervals ?? []).map((x): Interval => {
     if ("kind" in x) return { kind: x.kind, start: x.start, end: x.end };
     const code = canonKey(x.code), value = canonKey(x.value), kind = intervalKindOf(code, value);
     return kind ? { kind, start: x.start, end: x.end } : { code, value, start: x.start, end: x.end };
-  }).sort((a, b) => a.start - b.start || kIdx(a) - kIdx(b)
-    || ("code" in a && "code" in b ? compareAnyConcept(a.code, b.code) || compareAnyConcept(a.value, b.value) : 0) || a.end - b.end);
+  }).sort((a, b) => strCmp(a.start, b.start) || kIdx(a) - kIdx(b)
+    || ("code" in a && "code" in b ? compareAnyConcept(a.code, b.code) || compareAnyConcept(a.value, b.value) : 0) || strCmp(a.end, b.end));
   // intervals of one state that overlap or touch are one interval (the same days in that state)
   const ivSame = (a: Interval, b: Interval) => ("kind" in a ? "kind" in b && a.kind === b.kind : "code" in b && a.code === b.code && a.value === b.value);
   out.intervals = out.intervals.reduce((acc: Interval[], x) => {
-    const prev = acc.find((y) => ivSame(y, x) && x.start <= y.end + 1);
-    if (prev) prev.end = Math.max(prev.end, x.end); else acc.push({ ...x });
+    const prev = acc.find((y) => ivSame(y, x) && x.start <= addDays(y.end, 1));
+    if (prev) { if (x.end > prev.end) prev.end = x.end; } else acc.push({ ...x });
     return acc;
   }, []);
   const pIdx = (x: Procedure) => ("kind" in x ? PROCEDURE.indexOf(x.kind) : PROCEDURE.length);
@@ -445,22 +597,19 @@ export function normalize(m: CycleLog): CycleLog {
     if ("kind" in x) return { kind: x.kind, date: x.date, ...t };
     const code = canonKey(x.code), kind = procedureKindOf(code);
     return kind ? { kind, date: x.date, ...t } : { code, date: x.date, ...t };
-  }).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || pIdx(a) - pIdx(b) || ("code" in a && "code" in b ? compareAnyConcept(a.code, b.code) : 0)
+  }).sort((a, b) => strCmp(a.date, b.date) || pIdx(a) - pIdx(b) || ("code" in a && "code" in b ? compareAnyConcept(a.code, b.code) : 0)
     || compareEntries<null>(() => 0)({ value: null, time: a.time ?? null }, { value: null, time: b.time ?? null }));
-  out.answers = (m.answers ?? []).map((a): Answer => ({ question: a.question, day: a.day, value: noNegZero(answerOf(a.question, a.value)), ...(a.time != null ? { time: canonTime(a.time) } : {}) }))
-    .sort((a, b) => a.day - b.day || QUESTION_NAMES.indexOf(a.question) - QUESTION_NAMES.indexOf(b.question)
+  out.answers = (m.answers ?? []).map((a): Answer => ({ question: a.question, date: a.date, value: noNegZero(answerOf(a.question, a.value)), ...(a.time != null ? { time: canonTime(a.time) } : {}) }))
+    .sort((a, b) => strCmp(a.date, b.date) || QUESTION_NAMES.indexOf(a.question) - QUESTION_NAMES.indexOf(b.question)
       || compareAnswer(a, b));
 
   out.custom = (m.custom ?? []).map((c): CustomSeries | null => {
     const code = canonKey(c.code);
-    if (c.shape === "boolean") { const v = series(c.values, (x: boolean, y: boolean) => Number(x) - Number(y)); return v.some((x) => x != null) ? { code, shape: "boolean", values: v } : null; }
-    if (c.shape === "coded") { const v = sets(c.values, compareAnyConcept, canonKey); return v.some((x) => x.length) ? { code, shape: "coded", values: v } : null; }
-    if (c.shape === "components") return normalizeComponents(code, c, n);
-    const es = days<number>(c.values, false, num);
-    let scale = c.scale, div = 1;
-    if (!es.some((x) => x.length)) return null;
-    while (scale > 0 && es.flat().every((e) => e.value % (div * 10) === 0)) { div *= 10; scale--; }
-    return { code, shape: "quantity", unit: c.unit, scale, values: slots(es.map((x) => x.map((e) => ({ value: noNegZero(e.value / div), time: e.time }))), false) };
+    if (c.shape === "boolean") { const v = series(c.values, (x: boolean, y: boolean) => Number(x) - Number(y)); return Object.keys(v).length ? { code, shape: "boolean", values: v } : null; }
+    if (c.shape === "coded") { const v = sets(c.values, compareAnyConcept, canonKey); return Object.keys(v).length ? { code, shape: "coded", values: v } : null; }
+    if (c.shape === "components") return normalizeComponents(code, c);
+    const v = series(c.values, num);
+    return Object.keys(v).length ? { code, shape: "quantity", unit: c.unit, values: v } : null;
   }).filter((c): c is CustomSeries => c != null).sort((a, b) => compareAnyConcept(a.code, b.code));
 
   const used = mentionedEscapes(out);
@@ -476,23 +625,15 @@ export function normalize(m: CycleLog): CycleLog {
 /* Validation                                                          */
 /* ------------------------------------------------------------------ */
 
-export interface Problem { level: "error" | "warning"; path: string; message: string; day?: number; date?: string }
+export interface Problem { level: "error" | "warning"; path: string; message: string; date?: string }
 
 /** Integers as the model allows them: safe integers (|v| < 2^53). -0 is reported separately. */
 const isInt = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v);
-const TIME_OF_DAY_RE = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?[+-](0\d|1[0-4]):(00|15|30|45)$/;
-/** Why `v` is not a `TimeOfDay`, or null. */
-export function timeProblem(v: unknown): string | null {
-  return typeof v === "string" && TIME_OF_DAY_RE.test(v) && !v.endsWith("-00:00") ? null
-    : `${JSON.stringify(v)} is not a time of day HH:MM or HH:MM:SS with a UTC offset ±HH:MM (hours ≤ 14, minutes 00/15/30/45, not -00:00)`;
-}
-/** Canonical spelling of a valid time: seconds only when not 00. */
-export const canonTime = (v: string) => (v.length === 14 && v.slice(5, 8) === ":00" ? v.slice(0, 5) + v.slice(8) : v);
 const UNIT_RE = /^[\x21-\x7e]+$/;
 
 /**
  * Every problem that makes the model unrepresentable (errors) or non-conformant
- * (warnings), with the field path, and for per-day data the day and date.
+ * (warnings), with the field path, and for dated data the calendar date.
  */
 export function validate(m: CycleLog): Problem[] {
   try {
@@ -504,17 +645,19 @@ export function validate(m: CycleLog): Problem[] {
 }
 
 /** Fields each object may carry. Anything else is reported, never dropped silently. */
-export const MODEL_FIELDS = ["patient", "source", "reduced", "start", "days", "conditions", "bleeding", "volume", "pain", "symptoms", "bbt", "skinTemp",
-  "mucus", "ovulationTest", "progesteroneTest", "pregnancyTest", "sex", "mood", "energy", "sleep", "pill", "medications", "intervals", "procedures",
-  "answers", "custom", "labels"] as const;
+export const MODEL_FIELDS = [
+  "patient", "source", "exportedAt", "reduced", "conditions",
+  "bleeding", "volume", "pain", "symptoms", "bbt", "skinTemp",
+  "mucus", "ovulationTest", "progesteroneTest", "pregnancyTest",
+  "sex", "mood", "energy", "sleep", "pill", "medications",
+  "intervals", "procedures", "answers", "custom", "labels",
+] as const;
 const isObj = (v: unknown): v is Record<string, any> => v !== null && typeof v === "object" && !Array.isArray(v);
 
 function validateUnsafe(m: CycleLog): Problem[] {
   const out: Problem[] = [];
-  let startOk = true;
-  const dateOf = (d: number) => (startOk ? addDays(m.start, d) : undefined);
-  const err = (path: string, message: string, day?: number) =>
-    out.push({ level: "error", path, message: day == null ? message : `${message} (day ${day}, ${dateOf(day) ?? "?"})`, ...(day == null ? {} : { day, date: dateOf(day) }) });
+  const err = (path: string, message: string, date?: string) =>
+    out.push({ level: "error", path, message: date == null ? message : `${message} (${date})`, ...(date == null ? {} : { date }) });
   const warn = (path: string, message: string) => out.push({ level: "warning", path, message });
   const fields = (o: Record<string, unknown>, path: string, allowed: readonly string[]) => {
     for (const k of Object.keys(o)) if (!allowed.includes(k)) err(path ? `${path}.${k}` : k, `unknown field "${k}" (allowed: ${allowed.join(", ")})`);
@@ -531,10 +674,17 @@ function validateUnsafe(m: CycleLog): Problem[] {
   };
   walk(m, "", 0);
 
-  if (typeof m?.start !== "string" || !isDate(m.start)) { err("start", `"${m?.start}" is not a calendar date YYYY-MM-DD`); startOk = false; }
-  else if (m.start < MIN_START || m.start > MAX_START) { err("start", `${m.start} is outside ${MIN_START}..${MAX_START}`); startOk = false; }
-  if (!isInt(m?.days) || m.days < 1 || m.days > MAX_DAYS) { err("days", `${m?.days} is not an integer in 1..${MAX_DAYS}`); return out; }
-  const n = m.days;
+  const historyDateOk = (v: unknown, what: string): string | null => {
+    if (!isPartialDate(v)) return `${JSON.stringify(v)} is not a FHIR date (YYYY, YYYY-MM or YYYY-MM-DD)`;
+    const y = v.slice(0, 4);
+    if (y < MIN_HISTORY_YEAR || y > MAX_HISTORY_YEAR) return `${what} ${v} is outside ${MIN_HISTORY_YEAR}..${MAX_HISTORY_YEAR}`;
+    return null;
+  };
+  const calDateOk = (v: unknown): string | null => {
+    if (typeof v !== "string" || !isDate(v)) return `${JSON.stringify(v)} is not a calendar date YYYY-MM-DD`;
+    if (v < MIN_DATE || v > MAX_DATE) return `${v} is outside ${MIN_DATE}..${MAX_DATE}`;
+    return null;
+  };
 
   if (m.patient != null) {
     const p = m.patient as any;
@@ -555,14 +705,12 @@ function validateUnsafe(m: CycleLog): Problem[] {
         }
       }
       if (p.birthDate != null) {
-        const ok = typeof p.birthDate === "string" && (/^\d{4}$/.test(p.birthDate) || (/^\d{4}-\d{2}$/.test(p.birthDate) && isDate(p.birthDate + "-01")) || isDate(p.birthDate));
-        if (!ok) err("patient.birthDate", `${JSON.stringify(p.birthDate)} is not a FHIR date (YYYY, YYYY-MM or YYYY-MM-DD)`);
-        else if (p.birthDate < "1900" || (startOk && p.birthDate > m.start)) err("patient.birthDate", `${p.birthDate} is not between 1900 and the window start`);
+        const bd = historyDateOk(p.birthDate, "birthDate");
+        if (bd) err("patient.birthDate", bd);
       }
     }
   }
 
-  if (m.reduced != null && typeof m.reduced !== "boolean") err("reduced", `${JSON.stringify(m.reduced)} is not true, false or null`);
   if (m.source != null) {
     if (!isObj(m.source)) err("source", "must be an object {name, version?} or null");
     else {
@@ -576,38 +724,52 @@ function validateUnsafe(m: CycleLog): Problem[] {
       if (m.source.version != null) t(m.source.version, "source.version", SOURCE_VERSION_MAX);
     }
   }
-  const windowEnd = startOk ? addDays(m.start, n - 1) : "9999-12-31";
-  const partialDateOk = (v: unknown, what: string): string | null => {
-    if (!isPartialDate(v)) return `${JSON.stringify(v)} is not a FHIR date (YYYY, YYYY-MM or YYYY-MM-DD)`;
-    if (v < "1900") return `${what} ${v} is before 1900`;
-    if (firstDayOf(v) > windowEnd) return `${what} ${v} is after the window`;
-    return null;
-  };
 
-  const arr = (name: string, a: unknown, perDay = true): any[] | null => {
+  if (m.exportedAt != null) {
+    const ip = instantProblem(m.exportedAt);
+    if (ip) err("exportedAt", ip);
+  }
+  if (m.reduced != null && typeof m.reduced !== "boolean") err("reduced", `${JSON.stringify(m.reduced)} is not true, false or null`);
+
+  const arr = (name: string, a: unknown): any[] | null => {
     if (a == null) return null;
     if (!Array.isArray(a)) { err(name, "must be an array"); return null; }
-    if (perDay && a.length > n) err(name, `has ${a.length} entries for a ${n}-day window`);
     return a;
   };
-  /** One day in the entries form: each entry {value, time?}. Entries are what was recorded: repeats and disagreements included. */
-  const checkEntries = (dp: string, d: number, slot: any[], ok: (v: any) => string | null) => {
+  const checkDateMap = (name: string, a: unknown): [string, unknown][] | null => {
+    if (a == null) return null;
+    if (!isObj(a)) { err(name, "must be a date-keyed object"); return null; }
+    const entries = Object.entries(a);
+    if (entries.length > MAX_DAYS) err(name, `has ${entries.length} dates (limit ${MAX_DAYS})`);
+    const valid: [string, unknown][] = [];
+    for (const [date, v] of entries) {
+      if (v === undefined) continue;
+      const dp = `${name}[${JSON.stringify(date)}]`;
+      const cp = calDateOk(date);
+      if (cp) { err(dp, cp); continue; }
+      if (v === null) { err(dp, "null is not allowed in a date map; omit unrecorded dates", date); continue; }
+      valid.push([date, v]);
+    }
+    return valid;
+  };
+  /** One date in the entries form: each entry {value, time?}. Entries are what was recorded: repeats and disagreements included. */
+  const checkEntries = (dp: string, date: string, slot: any[], ok: (v: any) => string | null) => {
     slot.forEach((e, j) => {
       const ep = `${dp}[${j}]`;
-      if (!hasValueField(e)) return err(ep, "must be an entry {value, time?}: a day is written either as plain values or as entries, never both", d);
+      if (!hasValueField(e)) return err(ep, "must be an entry {value, time?}: a date is written either as plain values or as entries, never both", date);
       fields(e, ep, ["value", "time"]);
-      if (e.time != null) { const tp = timeProblem(e.time); if (tp) err(`${ep}.time`, tp, d); }
-      if (e.value == null) return err(`${ep}.value`, "is required: an entry without a value is no entry", d);
+      if (e.time != null) { const tp = timeProblem(e.time); if (tp) err(`${ep}.time`, tp, date); }
+      if (e.value == null) return err(`${ep}.value`, "is required: an entry without a value is no entry", date);
       const p = ok(e.value);
-      if (p) return err(`${ep}.value`, p, d);
+      if (p) return err(`${ep}.value`, p, date);
     });
   };
   const checkSeries = (name: string, a: unknown, ok: (v: any) => string | null) =>
-    arr(name, a)?.forEach((v, i) => {
-      if (v == null) return;
-      if (isEntryDay(v)) return checkEntries(`${name}[${i}]`, i, v, ok);
+    checkDateMap(name, a)?.forEach(([date, v]) => {
+      const dp = `${name}[${JSON.stringify(date)}]`;
+      if (isEntryDay(v)) return checkEntries(dp, date, v as any[], ok);
       const p = ok(v);
-      if (p) err(`${name}[${i}]`, p, i);
+      if (p) err(dp, p, date);
     });
   const enumOk = (vals: readonly string[]) => (v: any) => (vals.includes(v) ? null : `${JSON.stringify(v)} is not one of ${vals.join(", ")}`);
   const codedOk = (series: CodedSeries) => (v: any) => {
@@ -624,15 +786,15 @@ function validateUnsafe(m: CycleLog): Problem[] {
   checkSeries("sleep", m.sleep, (v) => (isInt(v) && v >= 0 && v <= SLEEP_MAX_MIN ? null : `${JSON.stringify(v)} is not an integer number of minutes 0..${SLEEP_MAX_MIN}`));
   checkSeries("pill", m.pill, enumOk(PILL_LOG));
 
-  // a set day written plain may list an item more than once: each listing is an entry
+  // a set date written plain may list an item more than once: each listing is an entry
   const checkSets = (name: string, a: unknown, check: (v: any) => string | null) =>
-    arr(name, a)?.forEach((day, i) => {
-      if (day == null) return;
-      if (isEntryDay(day)) return checkEntries(`${name}[${i}]`, i, day, check);
-      if (!Array.isArray(day)) return err(`${name}[${i}]`, "must be an array", i);
+    checkDateMap(name, a)?.forEach(([date, day]) => {
+      const dp = `${name}[${JSON.stringify(date)}]`;
+      if (isEntryDay(day)) return checkEntries(dp, date, day as any[], check);
+      if (!Array.isArray(day)) return err(dp, "must be an array", date);
       day.forEach((v: any, j: number) => {
         const p = check(v);
-        if (p) err(`${name}[${i}][${j}]`, p, i);
+        if (p) err(`${dp}[${j}]`, p, date);
       });
     });
   const conceptOk = (v: any) => { const p = conceptProblem(canonKey(v)); return p ? `${JSON.stringify(v)}: ${p}` : null; };
@@ -645,43 +807,47 @@ function validateUnsafe(m: CycleLog): Problem[] {
     const cp = conceptOk(v.code);
     if (cp) return cp;
     if (v.dose != null) {
-      if (!isObj(v.dose)) return "dose must be {value, scale, unit}";
-      const dbad = Object.keys(v.dose).filter((k) => k !== "value" && k !== "scale" && k !== "unit");
+      if (!isObj(v.dose)) return "dose must be {value, unit}";
+      const dbad = Object.keys(v.dose).filter((k) => k !== "value" && k !== "unit");
       if (dbad.length) return `dose has unknown field(s) ${dbad.join(", ")}`;
-      if (!isInt(v.dose.scale) || v.dose.scale < 0 || v.dose.scale > LIMITS.quantityMaxScale) return `dose.scale must be 0..${LIMITS.quantityMaxScale}`;
-      const maxV = Math.min(LIMITS.quantityLimit - 1, Math.floor(LIMITS.quantityMaxAbs / 10 ** (LIMITS.quantityMaxScale - v.dose.scale)));
-      if (!isInt(v.dose.value) || v.dose.value <= 0 || v.dose.value > maxV) return `dose.value must be a positive integer <= ${maxV}`;
+      const dp = typeof v.dose.value === "number" ? decimalParts(v.dose.value, LIMITS.quantityMaxScale) : null;
+      if (!dp || !(v.dose.value > 0) || !(v.dose.value < LIMITS.quantityLimit))
+        return `dose.value must be a positive decimal below ${LIMITS.quantityLimit.toLocaleString("en-US")} with at most ${LIMITS.quantityMaxScale} decimal places`;
       if (typeof v.dose.unit !== "string" || !v.dose.unit || v.dose.unit.length > LIMITS.unitMaxChars || !UNIT_RE.test(v.dose.unit)) return "dose.unit must be a valid UCUM unit code";
     }
     return null;
   });
 
   const checkTempSeries = (name: string, a: unknown, r: [number, number]) =>
-    arr(name, a)?.forEach((v, i) => {
-      if (v == null) return;
-      const valOk = (x: any) => (isInt(x) && x >= r[0] && x <= r[1] ? null : `${JSON.stringify(x)} is not an integer number of hundredths in ${r[0]}..${r[1]}`);
+    checkDateMap(name, a)?.forEach(([date, v]) => {
+      const dp = `${name}[${JSON.stringify(date)}]`;
+      const loH = Math.round(r[0] * 100), hiH = Math.round(r[1] * 100);
+      const valOk = (x: any) => {
+        const h = typeof x === "number" ? toHundredths(x) : null;
+        return h != null && h >= loH && h <= hiH ? null : `${JSON.stringify(x)} is not a number in ${r[0]}..${r[1]} with at most 2 decimal places`;
+      };
       if (isEntryDay(v)) {
         (v as any[]).forEach((e, j) => {
-          const ep = `${name}[${i}][${j}]`;
-          if (!hasValueField(e)) return err(ep, "must be {value, time?, excluded?, excludeReason?}", i);
+          const ep = `${dp}[${j}]`;
+          if (!hasValueField(e)) return err(ep, "must be {value, time?, excluded?, excludeReason?}", date);
           fields(e, ep, ["value", "time", "excluded", "excludeReason"]);
-          if (e.time != null) { const tp = timeProblem(e.time); if (tp) err(`${ep}.time`, tp, i); }
+          if (e.time != null) { const tp = timeProblem(e.time); if (tp) err(`${ep}.time`, tp, date); }
           const vp = valOk(e.value);
-          if (vp) err(`${ep}.value`, vp, i);
-          if (e.excluded != null && typeof e.excluded !== "boolean") err(`${ep}.excluded`, "must be boolean or null", i);
+          if (vp) err(`${ep}.value`, vp, date);
+          if (e.excluded != null && typeof e.excluded !== "boolean") err(`${ep}.excluded`, "must be boolean or null", date);
           if (e.excludeReason != null) {
-            if (e.excluded !== true) err(`${ep}.excludeReason`, "excludeReason requires excluded: true", i);
-            else if (typeof e.excludeReason !== "string") err(`${ep}.excludeReason`, "must be a reason name or concept key", i);
+            if (e.excluded !== true) err(`${ep}.excludeReason`, "excludeReason requires excluded: true", date);
+            else if (typeof e.excludeReason !== "string") err(`${ep}.excludeReason`, "must be a reason name or concept key", date);
             else if (!(EXCLUDE_REASON as readonly string[]).includes(e.excludeReason)) {
               const cp = conceptProblem(canonKey(e.excludeReason));
-              if (cp) err(`${ep}.excludeReason`, cp, i);
+              if (cp) err(`${ep}.excludeReason`, cp, date);
             }
           }
         });
         return;
       }
       const p = valOk(v);
-      if (p) err(`${name}[${i}]`, p, i);
+      if (p) err(dp, p, date);
     });
 
   if (m.bbt != null && !isObj(m.bbt)) err("bbt", "must be an object {unit, values} or null");
@@ -689,7 +855,7 @@ function validateUnsafe(m: CycleLog): Problem[] {
     const b = m.bbt;
     fields(b, "bbt", ["unit", "values"]);
     if (b.unit !== "Cel" && b.unit !== "[degF]") err("bbt.unit", `${JSON.stringify(b.unit)} is not Cel or [degF] (another temperature series can be a custom quantity series)`);
-    const r = BBT_RANGE[b.unit] ?? [0, 0];
+    const r = BBT_RANGE[b.unit] ?? [0, -1];
     checkTempSeries("bbt.values", b.values, r);
   }
 
@@ -704,7 +870,7 @@ function validateUnsafe(m: CycleLog): Problem[] {
   }
 
   // conditions
-  const conditions = arr("conditions", m.conditions, false) ?? [];
+  const conditions = arr("conditions", m.conditions) ?? [];
   conditions.forEach((c: any, i: number) => {
     const p = `conditions[${i}]`;
     if (!isObj(c)) return err(p, "must be {code, status?, onset?}");
@@ -712,18 +878,19 @@ function validateUnsafe(m: CycleLog): Problem[] {
     const pc = conceptOk(c.code);
     if (pc) err(`${p}.code`, pc);
     if (c.status != null && !CONDITION_STATUS.includes(c.status)) err(`${p}.status`, `${JSON.stringify(c.status)} is not ${CONDITION_STATUS.join(" or ")} (omit when not stated)`);
-    if (c.onset != null) { const pd = partialDateOk(c.onset, "onset"); if (pd) err(`${p}.onset`, pd); }
+    if (c.onset != null) { const pd = historyDateOk(c.onset, "onset"); if (pd) err(`${p}.onset`, pd); }
   });
 
   // screening answers
-  const answers = arr("answers", m.answers, false) ?? [];
+  const answers = arr("answers", m.answers) ?? [];
   answers.forEach((a: any, i: number) => {
     const p = `answers[${i}]`;
-    if (!isObj(a)) return err(p, "must be {question, day, value}");
-    fields(a, p, ["question", "day", "value", "time"]);
+    if (!isObj(a)) return err(p, "must be {question, date, value}");
+    fields(a, p, ["question", "date", "value", "time"]);
     if (a.time != null) { const tp = timeProblem(a.time); if (tp) err(`${p}.time`, tp); }
+    const dp = calDateOk(a.date);
+    if (dp) err(`${p}.date`, dp);
     if (!QUESTION_NAMES.includes(a.question)) return err(`${p}.question`, `${JSON.stringify(a.question)} is not one of ${QUESTION_NAMES.join(", ")}`);
-    if (!isInt(a.day) || a.day < 0 || a.day >= n) err(`${p}.day`, `${JSON.stringify(a.day)} is not an integer 0..${n - 1}`);
     const q = a.question as Question;
     if (isCodedQuestion(q)) {
       if (typeof a.value !== "string" || (!answerNames(q).includes(a.value) && conceptProblem(canonKey(a.value))))
@@ -735,7 +902,7 @@ function validateUnsafe(m: CycleLog): Problem[] {
   });
 
   // intervals and procedures
-  const intervals = arr("intervals", m.intervals, false) ?? [];
+  const intervals = arr("intervals", m.intervals) ?? [];
   if (intervals.length > LIMITS.maxIntervals) err("intervals", `has ${intervals.length} intervals (limit ${LIMITS.maxIntervals})`);
   intervals.forEach((x: any, i: number) => {
     const p = `intervals[${i}]`;
@@ -751,38 +918,44 @@ function validateUnsafe(m: CycleLog): Problem[] {
         err(`${p}.code`, `${c} is a built-in per-day series code and cannot be an interval code`);
       if (R4_VITAL_SIGN_CODES.has(c)) err(`${p}.code`, `${c} is an R4 vital-sign code, which requires a subject and category this card does not emit`);
     } else err(p, "must be {kind, start, end} or {code, value, start, end}");
-    if (!isInt(x?.start) || !isInt(x?.end) || x.start < 0 || x.end >= n || x.start > x.end) err(p, `start ${x?.start} / end ${x?.end} must be integers with 0 ≤ start ≤ end ≤ ${n - 1}`);
+    const sp = calDateOk(x.start), ep = calDateOk(x.end);
+    if (sp) err(`${p}.start`, sp);
+    if (ep) err(`${p}.end`, ep);
+    if (!sp && !ep && x.start > x.end) err(p, `start ${x.start} is after end ${x.end}`);
   });
   // intervals of one state may overlap: normalize merges them
-  const procedures = arr("procedures", m.procedures, false) ?? [];
+  const procedures = arr("procedures", m.procedures) ?? [];
   if (procedures.length > LIMITS.maxProcedures) err("procedures", `has ${procedures.length} procedures (limit ${LIMITS.maxProcedures})`);
   procedures.forEach((x: any, i: number) => {
     const p = `procedures[${i}]`;
     if (!isObj(x)) return err(p, "must be {kind, date} or {code, date}");
     if ("kind" in x && "code" in x) err(p, "has both kind and code; use one form");
     fields(x, p, "kind" in x ? ["kind", "date", "time"] : ["code", "date", "time"]);
-    if (x.time != null) {
-      const tp = timeProblem(x.time);
-      if (tp) err(`${p}.time`, tp);
-      else if (startOk && !(typeof x.date === "string" && x.date.length === 10 && x.date >= m.start)) err(`${p}.time`, "a time of day only on a procedure dated inside the window");
-    }
     if ("kind" in x) { if (!PROCEDURE.includes(x.kind)) err(p, `kind ${JSON.stringify(x.kind)} is not one of ${PROCEDURE.join(", ")} (use {code} for others)`); }
     else if ("code" in x) { const pc = conceptProblem(canonKey(x.code)); if (pc) err(`${p}.code`, pc); }
     else err(p, "must be {kind, date} or {code, date}");
-    const pd = partialDateOk(x.date, "date");
+    const pd = historyDateOk(x.date, "date");
     if (pd) err(`${p}.date`, pd);
-    else if (startOk && x.date.length < 10 && lastDayOf(x.date) >= m.start)
-      err(`${p}.date`, `${x.date} overlaps the window; a procedure inside the window needs a full date YYYY-MM-DD (a partial date is only for history before ${m.start})`);
+    if (x.time != null) {
+      const tp = timeProblem(x.time);
+      if (tp) err(`${p}.time`, tp);
+      else if (typeof x.date !== "string" || x.date.length !== 10) err(`${p}.time`, "a time of day is allowed only when date is a full YYYY-MM-DD");
+    }
   });
 
   // custom series
-  const custom = arr("custom", m.custom, false) ?? [];
+  const custom = arr("custom", m.custom) ?? [];
   if (custom.length > LIMITS.maxCustomSeries) err("custom", `has ${custom.length} custom series (limit ${LIMITS.maxCustomSeries})`);
   const seenC = new Set<string>();
+  const qtyOk = (v: any) => {
+    const dp = typeof v === "number" ? decimalParts(v, LIMITS.quantityMaxScale) : null;
+    return dp && Math.abs(v) < LIMITS.quantityLimit ? null
+      : `${JSON.stringify(v)} is not a decimal number with |v| < ${LIMITS.quantityLimit.toLocaleString("en-US")} and at most ${LIMITS.quantityMaxScale} decimal places`;
+  };
   custom.forEach((c: any, i: number) => {
     const p = `custom[${i}]`;
-    if (!isObj(c)) return err(p, "must be {code, shape, values} (plus unit and scale for quantity, components for components)");
-    fields(c, p, c.shape === "quantity" ? ["code", "shape", "unit", "scale", "values"] : c.shape === "components" ? ["code", "shape", "components", "values"] : ["code", "shape", "values"]);
+    if (!isObj(c)) return err(p, "must be {code, shape, values} (plus unit for quantity, components for components)");
+    fields(c, p, c.shape === "quantity" ? ["code", "shape", "unit", "values"] : c.shape === "components" ? ["code", "shape", "components", "values"] : ["code", "shape", "values"]);
     const code = canonKey(c?.code);
     const pc = conceptProblem(code);
     if (pc) err(`${p}.code`, pc);
@@ -791,24 +964,20 @@ function validateUnsafe(m: CycleLog): Problem[] {
     seenC.add(code);
     const unitOk = (u: unknown) => typeof u === "string" && UNIT_RE.test(u) && u.length <= LIMITS.unitMaxChars;
     const unitMsg = (u: unknown) => `${JSON.stringify(u)} is not a UCUM code (printable ASCII without spaces, ≤ ${LIMITS.unitMaxChars} characters)`;
-    const scaleOk = (v: unknown) => isInt(v) && v >= 0 && v <= LIMITS.quantityMaxScale;
-    /** A quantity at a scale: the value v / 10^scale is below LIMITS.quantityLimit in magnitude. */
-    const qtyOk = (scale: unknown) => { const sc = scaleOk(scale) ? (scale as number) : 0; const max = LIMITS.quantityLimit * 10 ** sc; return (v: any) => (isInt(v) && Math.abs(v) < max ? null : `${JSON.stringify(v)} is not an integer with |v / 10^${sc}| < ${LIMITS.quantityLimit.toLocaleString("en-US")}`); };
-    if (c?.shape === "boolean") checkSeries(`${p}.values`, c.values, (v) => (typeof v === "boolean" ? null : `${JSON.stringify(v)} is not true, false or null`));
+    if (c?.shape === "boolean") checkSeries(`${p}.values`, c.values, (v) => (typeof v === "boolean" ? null : `${JSON.stringify(v)} is not true or false`));
     else if (c?.shape === "coded") checkSets(`${p}.values`, c.values, conceptOk);
     else if (c?.shape === "quantity") {
       if (!unitOk(c.unit)) err(`${p}.unit`, unitMsg(c.unit));
-      if (!scaleOk(c.scale)) err(`${p}.scale`, `${JSON.stringify(c.scale)} is not an integer 0..${LIMITS.quantityMaxScale}`);
-      checkSeries(`${p}.values`, c.values, qtyOk(c.scale));
+      checkSeries(`${p}.values`, c.values, qtyOk);
     } else if (c?.shape === "components") {
       const comps = Array.isArray(c.components) ? c.components : null;
-      if (!comps || comps.length < 1 || comps.length > LIMITS.maxComponents) err(`${p}.components`, `must be an array of 1..${LIMITS.maxComponents} components {code, shape} (plus unit and scale for quantity)`);
+      if (!comps || comps.length < 1 || comps.length > LIMITS.maxComponents) err(`${p}.components`, `must be an array of 1..${LIMITS.maxComponents} components {code, shape} (plus unit for quantity)`);
       const seenK = new Set<string>();
       const checks: ((v: any) => string | null)[] = [];
       (comps ?? []).forEach((k: any, j: number) => {
         const q = `${p}.components[${j}]`;
-        if (!isObj(k)) { checks.push(() => null); return err(q, "must be {code, shape} (plus unit and scale for quantity)"); }
-        fields(k, q, k.shape === "quantity" ? ["code", "shape", "unit", "scale"] : ["code", "shape"]);
+        if (!isObj(k)) { checks.push(() => null); return err(q, "must be {code, shape} (plus unit for quantity)"); }
+        fields(k, q, k.shape === "quantity" ? ["code", "shape", "unit"] : ["code", "shape"]);
         const kc = canonKey(k.code), kp = conceptProblem(kc);
         if (kp) err(`${q}.code`, kp);
         else if (seenK.has(kc)) err(`${q}.code`, `another component of this series already uses ${kc}`);
@@ -819,8 +988,7 @@ function validateUnsafe(m: CycleLog): Problem[] {
           if (!unitOk(k.unit)) err(`${q}.unit`, unitMsg(k.unit));
           else if (R4_VITAL_SIGN_CODES.has(code) && !UCUM_VITALS_COMMON.includes(k.unit))
             err(`${q}.unit`, `${JSON.stringify(k.unit)}: a vital sign's quantity components use one of ${UCUM_VITALS_COMMON.join(", ")} (the R4 vital-signs profile binds them)`);
-          if (!scaleOk(k.scale)) err(`${q}.scale`, `${JSON.stringify(k.scale)} is not an integer 0..${LIMITS.quantityMaxScale}`);
-          checks.push(qtyOk(k.scale));
+          checks.push(qtyOk);
         } else { checks.push(() => null); err(`${q}.shape`, `${JSON.stringify(k.shape)} is not boolean, coded or quantity`); }
       });
       const readingOk = (r: any): string | null => {
@@ -828,11 +996,11 @@ function validateUnsafe(m: CycleLog): Problem[] {
         for (let j = 0; j < r.length; j++) if (r[j] != null) { const pr = checks[j]?.(r[j]); if (pr) return `component ${j}: ${pr}`; }
         return r.some((v: any) => v != null) ? null : "records no component";
       };
-      arr(`${p}.values`, c.values)?.forEach((r: any, d: number) => {
-        if (r == null) return;
-        if (isEntryDay(r)) return checkEntries(`${p}.values[${d}]`, d, r, readingOk);
-        if (!Array.isArray(r) || (comps && r.length !== comps.length)) return err(`${p}.values[${d}]`, `must be an array with one entry per component (${comps?.length ?? "?"}) or null`, d);
-        r.forEach((v: any, j: number) => { if (v != null) { const pr = checks[j]?.(v); if (pr) err(`${p}.values[${d}][${j}]`, pr, d); } });
+      checkDateMap(`${p}.values`, c.values)?.forEach(([date, r]) => {
+        const dp = `${p}.values[${JSON.stringify(date)}]`;
+        if (isEntryDay(r)) return checkEntries(dp, date, r as any[], readingOk);
+        if (!Array.isArray(r) || (comps && r.length !== comps.length)) return err(dp, `must be an array with one entry per component (${comps?.length ?? "?"})`, date);
+        r.forEach((v: any, j: number) => { if (v != null) { const pr = checks[j]?.(v); if (pr) err(`${dp}[${j}]`, pr, date); } });
       });
     } else err(`${p}.shape`, `${JSON.stringify(c?.shape)} is not boolean, coded, quantity or components`);
     // a code with its own R4 vital-signs profile: the profile's unit or components
@@ -878,6 +1046,10 @@ function validateUnsafe(m: CycleLog): Problem[] {
     }
   }
 
+  // span across all daily series, intervals, and answers
+  const span = datedSpan(m);
+  if (span && span.days > MAX_DAYS) err("", `dated facts span ${span.days} days (${span.start}..${span.end}, limit ${MAX_DAYS})`);
+
   if (out.every((p) => p.level !== "error")) {
     const facts = countFacts(m);
     if (facts > MAX_FACTS) err("", `the model has ${facts} facts (limit ${MAX_FACTS})`);
@@ -890,23 +1062,58 @@ function validateUnsafe(m: CycleLog): Problem[] {
 
 export const errors = (m: CycleLog) => validate(m).filter((p) => p.level === "error");
 
+const INT_TOP_KEYS = new Set(["pain", "volume", "sleep", "answers"]);
+const TEMP_TOP_KEYS = new Set(["bbt", "skinTemp"]);
+
 /**
- * Validate model JSON *text*. Adds what a parsed value cannot show: every number
- * must be spelled as a plain integer (-?(0|[1-9][0-9]*), and not "-0"). "2.0",
- * "1e3", "1e-400" and "-0" are rejected here even though JSON.parse turns them
- * into integers (or 0). Then parses and runs validate().
+ * Validate model JSON *text*. Adds what a parsed value cannot show:
+ * - Integer-only fields (`pain`, `volume`, `sleep`, numeric `answers`): plain
+ *   integers `-?(0|[1-9][0-9]*)`, never `2.0`, `1e1` or `-0`.
+ * - Decimal fields (`bbt`, `skinTemp` up to 2 decimals; `medications`, `custom`
+ *   up to 6 decimals): plain decimals `-?(0|[1-9][0-9]*)(\.[0-9]{1,N})?`, never
+ *   scientific notation or `-0` / `-0.0`.
+ * Then parses and runs validate().
  */
 export function validateJson(text: string): Problem[] {
   const out: Problem[] = [];
-  let inString = false;
+  let depth = 0;
+  let topKey = "";
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
-    if (inString) { if (ch === "\\") i++; else if (ch === '"') inString = false; continue; }
-    if (ch === '"') { inString = true; continue; }
+    if (ch === '"') {
+      const start = i;
+      i++;
+      while (i < text.length && text[i] !== '"') {
+        if (text[i] === "\\") i++;
+        i++;
+      }
+      if (depth === 1) {
+        let j = i + 1;
+        while (j < text.length && (text[j] === " " || text[j] === "\t" || text[j] === "\r" || text[j] === "\n")) j++;
+        if (text[j] === ":") {
+          try { topKey = JSON.parse(text.slice(start, i + 1)); } catch { topKey = ""; }
+        }
+      }
+      continue;
+    }
+    if (ch === "{" || ch === "[") { depth++; continue; }
+    if (ch === "}" || ch === "]") { depth--; if (depth <= 1) topKey = ""; continue; }
     if (ch === "-" || (ch >= "0" && ch <= "9")) {
       const tok = /^-?\d+(\.\d+)?([eE][+-]?\d+)?/.exec(text.slice(i))?.[0] ?? ch;
-      if (!/^-?(0|[1-9]\d*)$/.test(tok) || tok === "-0")
-        out.push({ level: "error", path: `@${i}`, message: `number "${tok}" at character ${i} is not a plain integer; the model JSON allows only -?(0|[1-9][0-9]*) and not -0` });
+      if (/^-0(\.0+)?([eE][+-]?\d+)?$/.test(tok)) {
+        out.push({ level: "error", path: `@${i}`, message: `number "${tok}" at character ${i}: -0 is not allowed; write 0` });
+      } else if (/[eE]/.test(tok)) {
+        out.push({ level: "error", path: `@${i}`, message: `number "${tok}" at character ${i}: scientific notation is not allowed` });
+      } else if (INT_TOP_KEYS.has(topKey)) {
+        if (!/^-?(0|[1-9]\d*)$/.test(tok))
+          out.push({ level: "error", path: `@${i}`, message: `number "${tok}" at character ${i} in "${topKey}" must be a plain integer -?(0|[1-9][0-9]*)` });
+      } else if (TEMP_TOP_KEYS.has(topKey)) {
+        if (!/^-?(0|[1-9]\d*)(\.\d{1,2})?$/.test(tok))
+          out.push({ level: "error", path: `@${i}`, message: `number "${tok}" at character ${i} in "${topKey}" must be a plain decimal with at most 2 decimal places` });
+      } else {
+        if (!/^-?(0|[1-9]\d*)(\.\d{1,6})?$/.test(tok))
+          out.push({ level: "error", path: `@${i}`, message: `number "${tok}" at character ${i} must be a plain decimal with at most 6 decimal places` });
+      }
       i += tok.length - 1;
     }
   }
@@ -916,13 +1123,13 @@ export function validateJson(text: string): Problem[] {
 }
 
 /**
- * Number of facts: the Bundle's entries other than the Patient, the Device (when there
- * is a source) and the window, except that a reading with components counts one fact
- * per recorded component (it is one entry).
+ * Number of facts: the Bundle's entries other than the Patient and the Device
+ * (when there is a source), except that a reading with components counts one
+ * fact per recorded component (it is one entry).
  */
 export function countFacts(m: CycleLog): number {
   let c = 0;
-  for (const sr of perDaySeries(m)) for (const slot of sr.slots) for (const e of dayEntries(slot, sr.set)) {
+  for (const sr of perDaySeries(m)) for (const slot of Object.values(sr.map)) for (const e of dayEntries(slot, sr.set)) {
     if (sr.name === "bleeding") c += e.value === "no-bleeding" || e.value === "bleeding" ? 1 : 2;
     else if (Array.isArray(e.value) && !sr.set) c += e.value.filter((v: unknown) => v != null).length; // a reading: one fact per recorded component
     else c++;

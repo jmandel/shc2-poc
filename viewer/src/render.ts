@@ -6,7 +6,7 @@ import { TERMS } from "../../site/shared/terms.ts";
 import { addDays, fmtDate, fmtRange, fmtShort, median, MONTHS } from "./dates.ts";
 import { fmtPartial, PARAMS, pauseWord, risesAcross, type Analysis, type Cycle, type Episode } from "./derive.ts";
 import { CRITERIA, SOURCES } from "./figo.ts";
-import { type DayRec, type Interval, type OtherSeries, type ViewModel } from "./transform.ts";
+import { recordEndDate, type DayRec, type Interval, type OtherSeries, type ViewModel } from "./transform.ts";
 import { numericParts, partStats, partsText, readingsText } from "./vitals.ts";
 import { BP_SYSTOLIC, ENERGY_NAMES, MOOD_NAMES, MUCUS_ORDER, TEST_NAMES, unitLabel } from "./vocab.ts";
 
@@ -204,11 +204,12 @@ function snapshotBlock(vm: ViewModel, a: Analysis, ctx: RenderCtx): string {
   const counted = a.cycles.filter((c) => c.length != null && c.used);
   const lens = counted.map((c) => c.length!);
   const medLen = lens.length ? Math.round(median(lens)) : null;
+  const bleedDays = a.episodes.reduce((s, e) => s + e.bleedDays, 0);
   const cycleTile = a.episodes.length > 0
     ? `<div class="kpi">
   <span class="kpi-label">${a.allWithdrawal ? "Withdrawal bleeds" : "Periods"}</span>
   <strong class="kpi-val">${numFmt.format(a.episodes.length)}</strong>
-  <span class="kpi-sub">${medLen != null ? `median ${medLen}d · range ${Math.min(...lens)}–${Math.max(...lens)}d` : `${plural(a.bleedDays, "bleeding day")}`}</span>
+  <span class="kpi-sub">${medLen != null ? `median ${medLen}d · range ${Math.min(...lens)}–${Math.max(...lens)}d` : `${plural(bleedDays, "bleeding day")}`}</span>
 </div>`
     : `<div class="kpi">
   <span class="kpi-label">Data categories</span>
@@ -265,7 +266,7 @@ function header(vm: ViewModel, a: Analysis, sourceLabel: string, ctx: RenderCtx)
     const parts: string[] = [];
     parts.push(p.name ? `<b>${esc(p.name)}</b>` : "Name not given");
     if (p.birthDate) {
-      const age = ageOn(p.birthDate, w.end);
+      const age = w.end ? ageOn(p.birthDate, w.end) : null;
       parts.push(`born ${esc(fmtBirth(p.birthDate))}${age != null ? ` (age ${age} at the end of the record)` : ""}`);
     } else parts.push("birth date not given");
     who = `${parts.join(", ")}. ${asGiven}; confirm identity before importing.`;
@@ -276,11 +277,13 @@ function header(vm: ViewModel, a: Analysis, sourceLabel: string, ctx: RenderCtx)
       ? `<details class="meta pasted-spelling" id="pasted-line"><summary>Read from a pasted Bundle with ${plural(p2.spelling, "difference")} in how it is written; nothing was lost. Shown as the codec writes the record back.</summary>${p2.spellingHtml ?? ""}</details>`
       : `<p class="meta" id="pasted-line">Read from a pasted Bundle: all ${plural(p2.resources, "resource")} carried as written. Shown as the codec writes the record back.</p>`
     : `<p class="meta" id="pasted-line">This record came from a pasted Bundle that holds more than a card can: of its ${plural(p2.resources, "resource")}, ${p2.carried} carried as written, ${p2.changed} written differently (nothing lost) and ${p2.excluded} not carried in full. Shown as the codec writes the reduced record back. <a href="../fit/#from=pasted" data-fit-open>Open the same Bundle in the fit page</a> to see each difference.</p>`;
+  const spanText = w.days > 0 ? `${fmtRange(w.start, w.end)} (${numFmt.format(w.days)} ${w.days === 1 ? "day" : "days"})` : "No dated entries";
+  const exportedText = vm.exportedAt ? ` · exported ${fmtDate(vm.exportedAt.slice(0, 10))}` : "";
   return `<header class="top">
 <h1 tabindex="-1">Menstrual cycle record</h1>
 <p class="who">${who}</p>
 ${vm.reduced ? `<p class="reduced-note" id="reduced-note"><b>This record was reduced to fit:</b> some series, entries, times of day or labels may have been omitted; everything present is verbatim as recorded.</p>` : ""}
-${pasted}<p class="meta">${esc(fmtRange(w.start, w.end))} (${numFmt.format(w.days)} days${w.declared ? "" : ", from the first and last entry"}) · patient-reported</p>
+${pasted}<p class="meta">${esc(spanText)}${esc(exportedText)} · patient-reported</p>
 <p class="meta">Source: ${esc(sourceLabel)}${vm.source ? `. Source app: ${esc(vm.source.name)}${vm.source.version ? ` ${esc(vm.source.version)}` : ""}` : ""}</p>
 ${snapshotBlock(vm, a, ctx)}
 </header>`;
@@ -304,8 +307,9 @@ ${logNotes}</section>`;
  *  pregnancy, breastfeeding, contraception in effect, the latest procedure and the latest pregnancy test. */
 export function endContext(vm: ViewModel, a: Analysis): string {
   const end = vm.window.end;
+  const endRef = recordEndDate(vm);
   const rows: [string, string][] = [];
-  const atEnd = (g: Interval["group"]) => vm.intervals.filter((iv) => iv.group === g && iv.start <= end && iv.end >= end);
+  const atEnd = (g: Interval["group"]) => (endRef ? vm.intervals.filter((iv) => iv.group === g && iv.start <= endRef && iv.end >= endRef) : []);
   const since = (iv: Interval) => `${iv.label}, from ${fmtDate(iv.start)} to the end of the record`;
   const preg = atEnd("pregnancy"), lact = atEnd("lactation"), contra = atEnd("contraception");
   if (preg.length) rows.push(["Pregnancy", preg.map(since).join("; ")]);
@@ -319,7 +323,7 @@ export function endContext(vm: ViewModel, a: Analysis): string {
   if (tests.length) { const t = tests.at(-1)!; rows.push(["Latest pregnancy test", `${TEST_NAMES[t.pregTest!].toLowerCase()}, ${fmtDate(t.date)}`]); }
   if (!rows.length) return "";
   const note = a.endPause ? `<p class="note">${esc(pauseWord(a.endPause))} is recorded to the end of the record, so the time since the last ${a.allWithdrawal ? "bleed" : "period"} is not a cycle length; the cycle findings below cover the cycles before it.</p>` : "";
-  return `<h3>Context at the end of the record (${esc(fmtDate(end))})</h3><dl class="facts context end-context">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${note}`;
+  return `<h3>Context at the end of the record${end ? ` (${esc(fmtDate(end))})` : ""}</h3><dl class="facts context end-context">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${note}`;
 }
 
 /** What the person reports: shown as stated, before anything computed. */
@@ -392,7 +396,7 @@ function dayCell(vm: ViewModel, i: number, extra = ""): string {
 }
 
 function overviewSection(vm: ViewModel, a: Analysis, charts: Chart[]): string {
-  const { days } = vm;
+  if (!vm.days.length) return "";
   charts.push({ id: "overview", draw: (w, fs) => overviewSvg(vm, a, w, fs) });
   // Month calendar: one row per calendar month, 31 day columns.
   const rows: string[] = [];

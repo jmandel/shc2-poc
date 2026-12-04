@@ -127,9 +127,9 @@ describe.skipIf(!R4_DEFINITIONS)("closed profiles", () => {
     });
 
     test("the facts restated from to-bundle.ts agree with toBundle's output", () => {
-      const m: CycleLog = emptyModel("2025-01-01", 3);
-      m.source = { name: "App" }; m.bleeding[0] = "light"; m.pain[0] = 3; m.sleep[0] = 420; m.volume[0] = 20;
-      m.medications[0] = [{ code: "38268001", status: "taken" }, { code: "90332006", status: "not-taken" }];
+      const m: CycleLog = emptyModel();
+      m.source = { name: "App" }; m.bleeding!["2025-01-01"] = "light"; m.pain!["2025-01-01"] = 3; m.sleep!["2025-01-01"] = 420; m.volume!["2025-01-01"] = 20;
+      m.medications!["2025-01-01"] = [{ code: "38268001", status: "taken" }, { code: "90332006", status: "not-taken" }];
       m.procedures = [{ kind: "iud-insertion", date: "2025-01-02" }];
       const b = toBundle(m);
       const rs = b.entry.map((e: Json) => e.resource);
@@ -144,7 +144,7 @@ describe.skipIf(!R4_DEFINITIONS)("closed profiles", () => {
       expect(obs(OBS.volume).valueQuantity.code).toBe(RESTATED.volumeUnit);
       expect(rs.filter((r: Json) => r.resourceType === "Observation").every((r: Json) => r.device)).toBe(RESTATED.deviceOnEveryObservation);
       expect(b.entry.every((e: Json, i: number) => e.fullUrl === RESTATED.fullUrlPattern.replace("N", String(i)))).toBe(true);
-      expect(toBundle(emptyModel("2025-01-01", 1)).entry[0].resource.id).toBe(RESTATED.patientIdWithoutIdentity);
+      expect(toBundle(emptyModel()).entry[0].resource.id).toBe(RESTATED.patientIdWithoutIdentity);
     });
 
     test("PROFILES.md maps every rule the model's schema cannot express (CROSS_FIELD_RULES), and lists every residual rule", async () => {
@@ -199,9 +199,9 @@ describe.skipIf(!R4_DEFINITIONS)("closed profiles", () => {
     }, T);
 
     test("a breastfeeding interval: toBundle → conforms to cycle-log-breastfeeding-interval → with meta.profile claimed, still conforms and fromBundle gives the model back", () => {
-      const m = emptyModel("2025-03-01", 10);
-      m.bleeding[0] = "light";
-      m.intervals = [{ kind: "lactating", start: 0, end: 9 }];
+      const m = emptyModel();
+      m.bleeding!["2025-03-01"] = "light";
+      m.intervals = [{ kind: "lactating", start: "2025-03-01", end: "2025-03-10" }];
       const b = emit(m);
       p.trace = { hits: new Map(), matched: new Map() };
       expect(checkBundle(b, p)).toEqual([]);

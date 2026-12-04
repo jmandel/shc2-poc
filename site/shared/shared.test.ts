@@ -1,6 +1,6 @@
 // bun test site/shared — the non-DOM logic behind the lab and the explainer.
 import { describe, expect, test } from "bun:test";
-import { addDays, dayEntries, normalize, perDaySeries, validate, type CycleLog } from "../../codecs/cycle-log/model.ts";
+import { addDays, datedSpan, dayEntries, normalize, validate, type CycleLog } from "../../codecs/cycle-log/model.ts";
 import { repeatsModel } from "./repeats-record.ts";
 import { SAMPLES } from "../../codecs/cycle-log/sample.ts";
 import { stringify, toBundle } from "../../codecs/cycle-log/to-bundle.ts";
@@ -25,33 +25,42 @@ describe("time span", () => {
     expect(s.map((x) => x.key)).toEqual(["1m", "3m", "6m", "9m", "all"]);
     expect(s[0]!.days).toBe(30); // 2026-11-08 .. 2026-12-07
     expect(s.at(-1)!.days).toBe(365);
-    const pcos = spans(sample("pcos")); // 400 days: 12 months is shorter than the window
+    const pcos = spans(sample("pcos")); // 399 days: 12 months is shorter than the span
     expect(pcos.map((x) => x.key)).toContain("12m");
-    expect(pcos.at(-1)).toEqual({ key: "all", label: "whole window (400 days)", days: 400 });
+    expect(pcos.at(-1)).toEqual({ key: "all", label: "whole window (399 days)", days: 399 });
   });
 
   test("lastDays keeps the end of every series, clips intervals, and keeps procedures as dated history", () => {
     const m = sample("copper-iud");
+    const sp = datedSpan(m)!;
+    const cutStart = addDays(sp.end, -90);
+    const sliceMap = (map: Record<string, any> | null | undefined) =>
+      Object.fromEntries(Object.entries(map ?? {}).filter(([d]) => d >= cutStart));
     const cut = lastDays(m, 91);
     valid(cut);
-    expect(cut.days).toBe(91);
-    expect(addDays(cut.start, 90)).toBe(addDays(m.start, 364));
-    expect(cut.bleeding).toEqual(m.bleeding.slice(-91));
-    expect(cut.symptoms).toEqual(m.symptoms.slice(-91));
-    expect(cut.bbt?.values ?? null).toEqual(m.bbt && m.bbt.values.slice(-91).some((v) => v != null) ? m.bbt.values.slice(-91) : null);
-    // copper IUD interval days 100–364 becomes 0–90; the condom interval is gone; the insertion keeps its date, now before the window.
-    expect(cut.intervals).toEqual([{ kind: "copper-iud", start: 0, end: 90 }]);
+    const cutSpan = datedSpan(cut)!;
+    expect(cutSpan.days).toBe(91);
+    expect(cutSpan.start).toBe(cutStart);
+    expect(cutSpan.end).toBe(sp.end);
+    expect(cut.bleeding).toEqual(sliceMap(m.bleeding));
+    expect(cut.symptoms).toEqual(sliceMap(m.symptoms));
+    const expectedBbt = sliceMap(m.bbt?.values);
+    expect(cut.bbt?.values ?? null).toEqual(Object.keys(expectedBbt).length ? expectedBbt : null);
+    // copper IUD interval clipped to cutStart..end; the condom interval is gone; the insertion keeps its date, now before the span.
+    expect(cut.intervals).toEqual([{ kind: "copper-iud", start: cutStart, end: sp.end }]);
     expect(cut.procedures).toEqual(m.procedures);
-    expect(cut.procedures[0]!.date < cut.start).toBe(true);
+    expect(cut.procedures![0]!.date < cutStart).toBe(true);
     expect(cut.patient).toEqual(m.patient);
   });
 
-  test("answers are shifted or dropped with the window, and volume is sliced", () => {
+  test("answers are dropped before the cut start, and volume is sliced", () => {
     const m = sample("calendar-only");
-    const cut = lastDays(m, 120); // 2026-09-03 .. 2026-12-31
+    const cut = lastDays(m, 120);
     valid(cut);
-    expect(cut.answers).toEqual([]); // answered on day 0, before the new window
-    expect(lastDays(sample("smart-cup-hmb"), 91).volume).toEqual(sample("smart-cup-hmb").volume.slice(-91));
+    expect(cut.answers).toEqual([]); // answered on 2026-01-01, before the cut start
+    const hmb = sample("smart-cup-hmb");
+    const hmbCutStart = addDays(datedSpan(hmb)!.end, -90);
+    expect(lastDays(hmb, 91).volume).toEqual(Object.fromEntries(Object.entries(hmb.volume ?? {}).filter(([d]) => d >= hmbCutStart)));
   });
 
   test("every persona and span is a valid model the codec accepts, and decodes to its Bundle", async () => {
@@ -68,9 +77,10 @@ describe("time span", () => {
 describe("categories", () => {
   test("switching a category off removes exactly its facts", () => {
     const m = sample("power-tracker");
+    const days = datedSpan(m)!.days;
     for (const t of TOGGLES) {
       if (!hasData(m, t.id)) continue;
-      const off = editModel(m, { spanDays: m.days, off: [t.id] });
+      const off = editModel(m, { spanDays: days, off: [t.id] });
       valid(off);
       expect(hasData(off, t.id)).toBe(false);
       for (const other of TOGGLES) if (other.id !== t.id) expect(hasData(off, other.id)).toBe(hasData(m, other.id));
@@ -80,9 +90,10 @@ describe("categories", () => {
   test("the new categories switch off cleanly", () => {
     for (const name of ["smart-cup-hmb", "wearable", "calendar-only", "post-ablation", "pcos"]) {
       const m = sample(name);
+      const days = datedSpan(m)!.days;
       for (const t of TOGGLES) {
         if (!hasData(m, t.id)) continue;
-        const off = editModel(m, { spanDays: m.days, off: [t.id] });
+        const off = editModel(m, { spanDays: days, off: [t.id] });
         valid(off);
         expect(hasData(off, t.id)).toBe(false);
         for (const other of TOGGLES) if (other.id !== t.id) expect(hasData(off, other.id)).toBe(hasData(m, other.id));
@@ -92,11 +103,11 @@ describe("categories", () => {
 
   test("own-vocabulary: custom off removes the custom series; identity off removes the patient", () => {
     const m = sample("own-vocabulary");
-    const e = editModel(m, { spanDays: m.days, off: ["custom", "identity"] as ToggleId[] });
+    const e = editModel(m, { spanDays: datedSpan(m)!.days, off: ["custom", "identity"] as ToggleId[] });
     expect(e.custom).toEqual([]);
     expect(e.patient).toBeNull();
     // labels only for concepts still mentioned
-    expect(Object.keys(e.labels).length).toBeLessThan(Object.keys(m.labels).length);
+    expect(Object.keys(e.labels ?? {}).length).toBeLessThan(Object.keys(m.labels ?? {}).length);
   });
 });
 
@@ -106,8 +117,8 @@ describe("strictly omission-only edits: recorded values are never altered", () =
     const e = applyTimes(m, "drop");
     expect(hasTimes(e)).toBe(false);
     expect(validate(e).filter((p) => p.level === "error")).toEqual([]);
-    const exclBefore = m.bbt!.values!.filter((x) => Array.isArray(x) && x.some((y) => y.excluded)).length;
-    const exclAfter = e.bbt!.values!.filter((x) => Array.isArray(x) && x.some((y) => y.excluded)).length;
+    const exclBefore = Object.values(m.bbt!.values!).filter((x) => Array.isArray(x) && x.some((y) => y.excluded)).length;
+    const exclAfter = Object.values(e.bbt!.values!).filter((x) => Array.isArray(x) && x.some((y) => y.excluded)).length;
     expect(exclAfter).toBe(exclBefore);
   });
 });
@@ -250,12 +261,13 @@ describe("times of day and several entries a day in the lab's edits", () => {
   for (const name of ["timestamped", "bp-twice-daily"]) {
     test(`${name}: every span, category off, times setting and one entry a day gives a model the codec accepts`, () => {
       const m = named(name);
+      const days = datedSpan(m)!.days;
       expect(hasTimes(m)).toBe(true);
       expect(multiEntryDays(m)).toBeGreaterThan(0);
       for (const sp of spans(m)) expect(errorsOf(editModel(m, { spanDays: sp.days, off: [] }))).toEqual([]);
-      for (const t of TOGGLES) expect(errorsOf(editModel(m, { spanDays: m.days, off: [t.id] }))).toEqual([]);
+      for (const t of TOGGLES) expect(errorsOf(editModel(m, { spanDays: days, off: [t.id] }))).toEqual([]);
       for (const times of timesSettings) for (const oneEntry of [false, true]) {
-        const e = editModel(m, { spanDays: m.days, off: [], times, oneEntry });
+        const e = editModel(m, { spanDays: days, off: [], times, oneEntry });
         expect(errorsOf(e), `${times} ${oneEntry}`).toEqual([]);
         if (times === "drop") expect(hasTimes(e)).toBe(false);
         if (oneEntry) expect(multiEntryDays(e)).toBe(0);
@@ -265,27 +277,29 @@ describe("times of day and several entries a day in the lab's edits", () => {
   }
   test("dropping times keeps every entry: twice-daily blood pressure stays two readings a day, untimed; repeats and disagreements stay", () => {
     const m = named("bp-twice-daily");
-    const bp = (x: CycleLog) => x.custom.find((c) => c.code === "http://loinc.org|85354-9")!.values;
-    const count = (x: CycleLog) => bp(x).reduce((n: number, slot) => n + dayEntries(slot, false).length, 0);
+    const bp = (x: CycleLog) => x.custom!.find((c) => c.code === "http://loinc.org|85354-9")!.values ?? {};
+    const count = (x: CycleLog) => Object.values(bp(x)).reduce((n: number, slot) => n + dayEntries(slot, false).length, 0);
     const dropped = applyTimes(m, "drop");
     expect(count(dropped)).toBe(count(m));
     expect(errorsOf(dropped)).toEqual([]);
     const r = normalize(repeatsModel());
+    const rDays = datedSpan(r)!.days;
     for (const times of timesSettings) {
-      const e = editModel(r, { spanDays: r.days, off: [], times });
+      const e = editModel(r, { spanDays: rDays, off: [], times });
       expect(errorsOf(e)).toEqual([]);
-      expect(e.bleeding.reduce((n: number, slot) => n + dayEntries(slot, false).length, 0)).toBe(r.bleeding.reduce((n: number, slot) => n + dayEntries(slot, false).length, 0));
-      expect(e.answers.length).toBe(r.answers.length);
+      expect(Object.values(e.bleeding ?? {}).reduce((n: number, slot) => n + dayEntries(slot, false).length, 0)).toBe(Object.values(r.bleeding ?? {}).reduce((n: number, slot) => n + dayEntries(slot, false).length, 0));
+      expect((e.answers ?? []).length).toBe((r.answers ?? []).length);
     }
   });
 
   test("one entry a day: bleeding keeps the heaviest, a single-valued series the latest, and a day ends in the plain form", () => {
     const m = named("timestamped");
     const e = oneEntryADay(m);
-    const d = m.bleeding.findIndex((x) => Array.isArray(x) && x.length > 1);
-    expect(d).toBeGreaterThanOrEqual(0);
-    const heaviest = (m.bleeding[d] as any[]).map((x) => x.value).sort((a, b) => ["no-bleeding", "flow-none", "bleeding", "spotting", "light", "moderate", "heavy"].indexOf(b) - ["no-bleeding", "flow-none", "bleeding", "spotting", "light", "moderate", "heavy"].indexOf(a))[0];
-    const got = e.bleeding[d] as any;
+    const found = Object.entries(m.bleeding ?? {}).find(([, x]) => Array.isArray(x) && x.length > 1);
+    expect(found).toBeDefined();
+    const [d, slot] = found!;
+    const heaviest = (slot as any[]).map((x) => x.value).sort((a, b) => ["no-bleeding", "flow-none", "bleeding", "spotting", "light", "moderate", "heavy"].indexOf(b) - ["no-bleeding", "flow-none", "bleeding", "spotting", "light", "moderate", "heavy"].indexOf(a))[0];
+    const got = (e.bleeding ?? {})[d] as any;
     expect(Array.isArray(got) ? got[0].value : got).toBe(heaviest);
   });
 });

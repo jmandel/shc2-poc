@@ -25,7 +25,7 @@
  *    screening answers set beside what the log shows.
  */
 import { addDays, dayDiff, fmtDate, fmtRange, fmtShort, median } from "./dates.ts";
-import { type DayRec, type Interval, type ProcedureFact, type ViewModel } from "./transform.ts";
+import { recordEndDate, type DayRec, type Interval, type ProcedureFact, type ViewModel } from "./transform.ts";
 import { BLEEDING_ENDS_AFTER, MENOPAUSAL_CONDITIONS, MUCUS_ORDER, SURGICAL_MENOPAUSE_AFTER } from "./vocab.ts";
 import { CRITERIA, figoPattern, pcosIrregular, type Finding } from "./figo.ts";
 import { readingsText, vitalMedianText } from "./vitals.ts";
@@ -360,10 +360,11 @@ export function analyse(vm: ViewModel): Analysis {
   present.answers = vm.answers.length;
   present.conditions = vm.conditions.length;
 
-  const age = vm.patient.birthDate ? ageAt(vm.patient.birthDate, vm.window.end) : null;
+  const endRef = recordEndDate(vm);
+  const age = vm.patient.birthDate && vm.window.end ? ageAt(vm.patient.birthDate, vm.window.end) : null;
   // pregnancy or breastfeeding over the end of the window, begun after the last period started
   const lastStart = periods.at(-1)?.start ?? vm.window.start;
-  const endPause = vm.intervals.filter((iv) => (iv.group === "pregnancy" || iv.group === "lactation") && iv.end >= vm.window.end && iv.start >= lastStart).at(-1) ?? null;
+  const endPause = endRef ? vm.intervals.filter((iv) => (iv.group === "pregnancy" || iv.group === "lactation") && iv.end >= endRef && iv.start >= lastStart).at(-1) ?? null : null;
   const a: Analysis = {
     episodes, periods, spotting, cycles, cycleStats, periodStats, allWithdrawal, stretches, phase, present, statements: [], tracking, notTracked,
     noBleedingExpected, surgicalMenopause, age, endPause,

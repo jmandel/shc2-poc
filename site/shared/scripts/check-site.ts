@@ -40,7 +40,7 @@ import { join, posix } from "node:path";
 import { launch } from "./cdp.ts";
 import { serveSite, PREFIX } from "./serve.ts";
 import { SAMPLES } from "../../../codecs/cycle-log/sample.ts";
-import { normalize } from "../../../codecs/cycle-log/model.ts";
+import { datedSpan, normalize } from "../../../codecs/cycle-log/model.ts";
 import { decodeCard, encodeModel, load } from "../../../codecs/cycle-log/codec-host.ts";
 import { pack } from "../../../src/card.ts";
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toLinkText } from "../../../src/transport.ts";
@@ -334,7 +334,9 @@ await jsonActions("explainer, copper-iud", `${base}explain/#p=copper-iud`, "docu
   await p.ev("document.getElementById('open').click()");
   await p.waitFor("location.pathname.endsWith('/view/') && !!document.querySelector('#summary')", 30000).catch(() => {});
   const t = await p.ev<string>("document.querySelector('#summary')?.innerText ?? ''");
-  check("import: the viewer opens the imported calendar record", /Jan 1, 2026/.test(t) && /Dec 31, 2026/.test(t), t.slice(0, 160));
+  const span = datedSpan(model)!;
+  const fmtSpan = (iso: string) => new Date(iso + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  check("import: the viewer opens the imported calendar record", t.includes(fmtSpan(span.start)) && t.includes(fmtSpan(span.end)), t.slice(0, 160));
 }
 
 /* ---------------- 8. the link form ---------------- */
@@ -584,7 +586,7 @@ await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: phoneShar
     check("share: Copy QR image puts a PNG on the clipboard", /image\/png/.test(t) && /Copied the QR image/.test(await statusText()), t);
   }
   const dl = await p.ev<string>(`(() => { let got = ''; const orig = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { got = this.download + ' ' + this.href.slice(0, 5); }; document.querySelector('#copy-link [data-save]').click(); HTMLAnchorElement.prototype.click = orig; return got; })()`);
-  check("share: Save QR image downloads the picture named for the record's window (cycle-record-<start>_<end>-qr.png)", /^cycle-record-\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}-qr\.png blob:$/.test(dl), dl);
+  check("share: Save QR image downloads the picture named for the record's date span (cycle-record-<start>_<end>-qr.png)", /^cycle-record-\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}-qr\.png blob:$/.test(dl), dl);
 
   // layout of the block with all options shown, at each size, in the viewer and the import result
   await useStub("files");
@@ -829,7 +831,7 @@ await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: phoneShar
   await p.waitFor("document.body.dataset.settled && document.getElementById('result-bytes') && /copper-iud/.test(document.getElementById('source-line').textContent)", 60000).catch(() => {});
   await Bun.sleep(1500); // time for any late message from the old plan
   const after = await p.ev<{ bar: string; window: string; src: string }>("({ bar: document.getElementById('busy')?.textContent ?? '', window: document.getElementById('summary-line')?.textContent.slice(0, 18) ?? '', src: document.getElementById('source-line')?.textContent.slice(0, 40) ?? '' })");
-  const copperStart = SAMPLES.find((x) => x.name === "copper-iud")!.model.start;
+  const copperStart = datedSpan(SAMPLES.find((x) => x.name === "copper-iud")!.model)!.start;
   check("fit, CPU slowed 6 times: switching from power-tracker to copper-iud mid-plan shows copper-iud's card and no stale bar", after.bar === "" && after.window.includes(copperStart) && /copper-iud/.test(after.src), JSON.stringify(after));
   await p.send("Emulation.setCPUThrottlingRate", { rate: 1 });
 }

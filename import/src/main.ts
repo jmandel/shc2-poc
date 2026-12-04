@@ -9,7 +9,7 @@
  */
 import { importIcs, type ImportReport } from "../../codecs/cycle-log/import-ics.ts";
 import { CALENDAR_YEAR_ICS } from "../../codecs/cycle-log/calendar-sample.ts";
-import { addDays, dayDiff, dayEntries, MAX_DAYS, type CycleLog } from "../../codecs/cycle-log/model.ts";
+import { addDays, datedSpan, dayDiff, dayEntries, MAX_DAYS, type CycleLog } from "../../codecs/cycle-log/model.ts";
 import { pack } from "../../src/card.ts";
 import { bytesToDigits, SCHEME, toLinkText } from "../../src/transport.ts";
 import { bindShare, shareHtml } from "../../site/shared/share.ts";
@@ -63,7 +63,7 @@ function reportHtml(r: ImportReport, m: CycleLog): string {
     ? `<h3>Skipped, with the reason</h3><div class="tablewrap"><table class="skipped"><thead><tr><th>Event title</th><th>Why it was not used</th></tr></thead><tbody>${r.skipped.map((s) => `<tr><td>${esc(s.summary || "(no title)")}</td><td>${esc(s.reason)}</td></tr>`).join("")}</tbody></table></div>` : "";
   const merged = r.merged.length ? `<p class="note">On ${r.merged.length} day${r.merged.length > 1 ? "s" : ""} several events disagreed; the most specific was kept (${esc(r.merged.slice(0, 3).map((x) => `${x.date}: ${x.kept}`).join(", "))}${r.merged.length > 3 ? ", …" : ""}).</p>` : "";
   const states = new Map<string, number>();
-  for (const slot of m.bleeding) for (const e of dayEntries(slot, false)) states.set(e.value, (states.get(e.value) ?? 0) + 1);
+  for (const slot of Object.values(m.bleeding ?? {})) for (const e of dayEntries(slot, false)) states.set(e.value, (states.get(e.value) ?? 0) + 1);
   return `<h2>2. What was found</h2>
 <ul class="dense">
 <li>${plural(r.events, "event")} in ${esc(fileLabel)}.</li>
@@ -76,10 +76,11 @@ ${skipped}${ignored}${merged}
 }
 
 function settingsHtml(m: CycleLog): string {
-  const end = addDays(m.start, m.days - 1);
+  const sp = win ? { start: win.start, end: addDays(win.start, win.days - 1), days: win.days } : datedSpan(m);
+  if (!sp) return "";
   return `<h2>3. The window</h2>
-<div class="window-row"><label>First day <input type="date" id="start" value="${m.start}"></label><label>Last day <input type="date" id="end" value="${end}"></label></div>
-<p class="note">${num.format(m.days)} days. A record covers at most ${num.format(MAX_DAYS)} days.</p>
+<div class="window-row"><label>First day <input type="date" id="start" value="${sp.start}"></label><label>Last day <input type="date" id="end" value="${sp.end}"></label></div>
+<p class="note">${num.format(sp.days)} days. A record covers at most ${num.format(MAX_DAYS)} days.</p>
 <p class="actions"><button type="button" class="primary" id="make">Make the record and its card</button></p>`;
 }
 
@@ -104,7 +105,8 @@ function run() {
     return;
   }
   const { model, report } = current;
-  win = { start: model.start, days: model.days };
+  const sp = datedSpan(model);
+  if (!winChosen) win = sp ? { start: sp.start, days: sp.days } : null;
   document.getElementById("report")!.innerHTML = reportHtml(report, model);
   document.getElementById("settings")!.innerHTML = report.bleedingDays || report.matchedEvents ? settingsHtml(model)
     : `<p class="notice">${report.events ? "No event title matched the rule, so there is no record to make yet. If a title above is about your periods, tick it." : "The calendar has no events, so there is no record to make."}</p>`;
@@ -133,8 +135,10 @@ ${qr ? `<div class="qr" role="img" aria-label="QR code for the imported record, 
 ${shareHtml("copy-link", toLinkText(card, root + "#"), `${root}#${SCHEME}`.length + digits.length)}</div>`;
   // the shared picture's caption: the record's dates and how to open it (an imported record has no name);
   // its file name: the record's window in ISO dates (bindShare's fifth argument)
-  const end = addDays(model.start, model.days - 1);
-  await bindShare(out, "copy-link", qr, [`Cycle record, ${fmtRange(model.start, end)}`, "Open with a phone camera"], `cycle-record-${model.start}_${end}-qr.png`);
+  const sp = datedSpan(model);
+  const cap = sp ? `Cycle record, ${fmtRange(sp.start, sp.end)}` : "Cycle record";
+  const file = sp ? `cycle-record-${sp.start}_${sp.end}-qr.png` : "cycle-record-qr.png";
+  await bindShare(out, "copy-link", qr, [cap, "Open with a phone camera"], file);
   document.body.dataset.ready = String(Number(document.body.dataset.ready ?? 0) + 1);
 }
 

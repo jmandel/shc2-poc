@@ -51,7 +51,7 @@
    },
    {
     "key": "cy-birthdate",
-    "text": "The birth date is not before 1900."
+    "text": "The birth date year is in 1900..2150."
    }
   ],
   "closed": "Every other element, every extension and modifierExtension, and every other type of a choice element is not allowed (max 0)."
@@ -101,95 +101,6 @@
    {
     "key": "cy-name-text",
     "text": "Names and the source app's name and version have no leading or trailing whitespace and no control characters (lengths are maxLength)."
-   }
-  ],
-  "closed": "Every other element, every extension and modifierExtension, and every other type of a choice element is not allowed (max 0)."
- },
- {
-  "name": "cycle-log-window",
-  "title": "Tracking window",
-  "url": "https://joshuamandel.com/shc2-poc/StructureDefinition/cycle-log-window",
-  "resourceType": "Observation",
-  "model": "start, days",
-  "description": "The window the card covers: its first and last day.",
-  "elements": [
-   {
-    "path": "status",
-    "text": "required; always \"final\""
-   },
-   {
-    "path": "code",
-    "text": "required"
-   },
-   {
-    "path": "code.coding",
-    "text": "required"
-   },
-   {
-    "path": "code.coding.system",
-    "text": "required; always \"https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log\""
-   },
-   {
-    "path": "code.coding.code",
-    "text": "required; always \"tracking-window\""
-   },
-   {
-    "path": "subject",
-    "text": "required"
-   },
-   {
-    "path": "subject.reference",
-    "text": "required; in any form that resolves within the Bundle (cy-b-references)"
-   },
-   {
-    "path": "effective[x]",
-    "text": "required; as Period"
-   },
-   {
-    "path": "effective[x].start",
-    "text": "required"
-   },
-   {
-    "path": "effective[x].end",
-    "text": "required"
-   },
-   {
-    "path": "device",
-    "text": "optional"
-   },
-   {
-    "path": "device.reference",
-    "text": "required; in any form that resolves within the Bundle (cy-b-references)"
-   },
-   {
-    "path": "id",
-    "text": "optional; any id (addressing; carries no meaning)"
-   },
-   {
-    "path": "meta",
-    "text": "optional"
-   },
-   {
-    "path": "meta.profile",
-    "text": "required; always \"https://joshuamandel.com/shc2-poc/StructureDefinition/cycle-log-window\""
-   }
-  ],
-  "invariants": [
-   {
-    "key": "cy-coding",
-    "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
-   },
-   {
-    "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
-   },
-   {
-    "key": "cy-day",
-    "text": "Every date of a fact is a calendar day YYYY-MM-DD, without a time (the model is per day)."
-   },
-   {
-    "key": "cy-window",
-    "text": "The window starts between 2000-01-01 and 2099-12-31, and spans 1 to 10000 days."
    }
   ],
   "closed": "Every other element, every extension and modifierExtension, and every other type of a choice element is not allowed (max 0)."
@@ -835,7 +746,7 @@
    },
    {
     "key": "cy-hundredths",
-    "text": "A temperature has at most two decimals (the model holds hundredths of a degree)."
+    "text": "A temperature has at most two decimals."
    },
    {
     "key": "cy-bbt-range",
@@ -1000,7 +911,7 @@
    },
    {
     "key": "cy-hundredths",
-    "text": "A temperature has at most two decimals (the model holds hundredths of a degree)."
+    "text": "A temperature has at most two decimals."
    },
    {
     "key": "cy-skin-deviation-range",
@@ -1165,7 +1076,7 @@
    },
    {
     "key": "cy-hundredths",
-    "text": "A temperature has at most two decimals (the model holds hundredths of a degree)."
+    "text": "A temperature has at most two decimals."
    },
    {
     "key": "cy-skin-absolute-range",
@@ -2838,7 +2749,7 @@
    },
    {
     "key": "cy-day",
-    "text": "Every date of a fact is a calendar day YYYY-MM-DD, without a time (the model is per day)."
+    "text": "Every date of a Period is a calendar day YYYY-MM-DD, without a time."
    }
   ],
   "closed": "Every other element, every extension and modifierExtension, and every other type of a choice element is not allowed (max 0)."
@@ -2943,7 +2854,7 @@
    },
    {
     "key": "cy-day",
-    "text": "Every date of a fact is a calendar day YYYY-MM-DD, without a time (the model is per day)."
+    "text": "Every date of a Period is a calendar day YYYY-MM-DD, without a time."
    }
   ],
   "closed": "Every other element, every extension and modifierExtension, and every other type of a choice element is not allowed (max 0)."
@@ -3048,7 +2959,7 @@
    },
    {
     "key": "cy-day",
-    "text": "Every date of a fact is a calendar day YYYY-MM-DD, without a time (the model is per day)."
+    "text": "Every date of a Period is a calendar day YYYY-MM-DD, without a time."
    }
   ],
   "closed": "Every other element, every extension and modifierExtension, and every other type of a choice element is not allowed (max 0)."
@@ -3157,7 +3068,7 @@
    },
    {
     "key": "cy-day",
-    "text": "Every date of a fact is a calendar day YYYY-MM-DD, without a time (the model is per day)."
+    "text": "Every date of a Period is a calendar day YYYY-MM-DD, without a time."
    },
    {
     "key": "cy-not-reserved",
@@ -3873,7 +3784,7 @@
   "url": "https://joshuamandel.com/shc2-poc/StructureDefinition/cycle-log-procedure",
   "resourceType": "Procedure",
   "model": "procedures",
-  "description": "A completed procedure, dated to the day (and time, when known) inside the window, or as precisely as known before it.",
+  "description": "A completed procedure, dated to the year, month, day, or day and time (1900-2150).",
   "elements": [
    {
     "path": "status",
@@ -3935,7 +3846,7 @@
    },
    {
     "key": "cy-partial-date",
-    "text": "A procedure date is a date of any precision (YYYY, YYYY-MM or YYYY-MM-DD), or a day with a time of day and offset (never -00:00); a condition onset is a date of any precision without a time. Neither is before 1900."
+    "text": "A procedure date is a date of any precision (YYYY, YYYY-MM or YYYY-MM-DD), or a full day with a time of day and offset (never -00:00); a condition onset is a date of any precision without a time. Years are in 1900..2150."
    }
   ],
   "closed": "Every other element, every extension and modifierExtension, and every other type of a choice element is not allowed (max 0)."
@@ -4028,7 +3939,7 @@
    },
    {
     "key": "cy-partial-date",
-    "text": "A procedure date is a date of any precision (YYYY, YYYY-MM or YYYY-MM-DD), or a day with a time of day and offset (never -00:00); a condition onset is a date of any precision without a time. Neither is before 1900."
+    "text": "A procedure date is a date of any precision (YYYY, YYYY-MM or YYYY-MM-DD), or a full day with a time of day and offset (never -00:00); a condition onset is a date of any precision without a time. Years are in 1900..2150."
    }
   ],
   "closed": "Every other element, every extension and modifierExtension, and every other type of a choice element is not allowed (max 0)."
@@ -4039,7 +3950,7 @@
   "url": "https://joshuamandel.com/shc2-poc/StructureDefinition/cycle-log-bundle",
   "resourceType": "Bundle",
   "model": "the whole card",
-  "description": "What a cycle-log codec emits: a collection Bundle of exactly these profiles, tagged SUBSETTED when the card was reduced.",
+  "description": "What a cycle-log codec emits: a collection Bundle of exactly these profiles, with an optional export timestamp and tagged SUBSETTED when the card was reduced.",
   "elements": [
    {
     "path": "id",
@@ -4074,8 +3985,12 @@
     "text": "required; always \"collection\""
    },
    {
+    "path": "timestamp",
+    "text": "optional"
+   },
+   {
     "path": "entry",
-    "text": "at least 2; one entry per resource, each conforming to exactly one of: Patient (exactly one), Source app (at most one), Tracking window (exactly one), Menstrual bleeding (any number), Menstrual flow (any number), Measured menstrual fluid volume (any number), Pain score (any number), Symptom (any number), Basal body temperature (any number), Skin temperature deviation (any number), Nightly skin temperature (any number), mucus (any number), ovulationTest (any number), progesteroneTest (any number), pregnancyTest (any number), sex (any number), mood (any number), energy (any number), Sleep duration (any number), Contraceptive pill log (any number), Answer: usual-cycle-length (any number), Answer: periods-per-year (any number), Answer: missed-periods-3-months (any number), Answer: period-in-last-year (any number), Answer: periods-stopped (any number), Answer: age-periods-stopped (any number), Answer: age-at-menarche (any number), Contraception interval (any number), Pregnancy interval (any number), Breastfeeding interval (any number), Custom interval (any number), Custom boolean series (any number), Custom coded series (any number), Custom quantity series (any number), Custom reading with components (any number), Medication taken or not taken (any number), Procedure (any number), Reported condition (any number)"
+    "text": "at least 1; one entry per resource, each conforming to exactly one of: Patient (exactly one), Source app (at most one), Menstrual bleeding (any number), Menstrual flow (any number), Measured menstrual fluid volume (any number), Pain score (any number), Symptom (any number), Basal body temperature (any number), Skin temperature deviation (any number), Nightly skin temperature (any number), mucus (any number), ovulationTest (any number), progesteroneTest (any number), pregnancyTest (any number), sex (any number), mood (any number), energy (any number), Sleep duration (any number), Contraceptive pill log (any number), Answer: usual-cycle-length (any number), Answer: periods-per-year (any number), Answer: missed-periods-3-months (any number), Answer: period-in-last-year (any number), Answer: periods-stopped (any number), Answer: age-periods-stopped (any number), Answer: age-at-menarche (any number), Contraception interval (any number), Pregnancy interval (any number), Breastfeeding interval (any number), Custom interval (any number), Custom boolean series (any number), Custom coded series (any number), Custom quantity series (any number), Custom reading with components (any number), Medication taken or not taken (any number), Procedure (any number), Reported condition (any number)"
    },
    {
     "path": "entry.fullUrl",
@@ -4088,6 +4003,10 @@
   ],
   "invariants": [
    {
+    "key": "cy-instant",
+    "text": "An optional export timestamp is a full instant YYYY-MM-DDTHH:MM:SS±HH:MM with date in 2000-01-01..2099-12-31, quarter-hour UTC offset (hours at most 14), never Z and never -00:00."
+   },
+   {
     "key": "cy-b-fullurl",
     "text": "No two entries have the same fullUrl (any absolute URI; the decoder writes resource:N)."
    },
@@ -4096,12 +4015,12 @@
     "text": "Every subject and asserter resolves, within the Bundle, to the Patient, and every Observation.device to the source app's Device (by fullUrl, or as a relative Type/id against the referring entry's RESTful fullUrl base; not version-specific); every Observation names the Device exactly when the Bundle has one."
    },
    {
-    "key": "cy-b-in-window",
-    "text": "Every dated fact lies in the tracking window: per-day facts and medication statements on one of its days, intervals within it; a procedure dated before the window by year or month ends before it, a procedure with a time of day is in the window, and no procedure, condition onset or birth date comes after it (a birth date not after its first day)."
+    "key": "cy-b-span",
+    "text": "Every daily Observation, MedicationStatement, interval and screening answer lies in 2000-01-01..2099-12-31, every interval has start <= end, and all such dates span at most 10000 days from earliest to latest."
    },
    {
     "key": "cy-b-bleeding-flow",
-    "text": "Every flow fact has a bleeding fact of the same day and time: false with flow-none, true with any other flow. (That there are at least as many such bleeding facts as flow facts is a count per day and time: residual.)"
+    "text": "Every flow fact has a bleeding fact of the same day and time: false with flow-none, true with any other flow."
    },
    {
     "key": "cy-b-flow-count",

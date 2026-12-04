@@ -1,7 +1,7 @@
 // Byte accounting from the codec's own trace (cy_trace in cycle-log-tools.wasm). No DOM; tested in
 // trace.test.ts. Costs in the trace are in 1/256 bit.
 
-import { BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, dayEntries, type CycleLog } from "../../codecs/cycle-log/model.ts";
+import { BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, datedSpan, dayDiff, dayEntries, type CycleLog } from "../../codecs/cycle-log/model.ts";
 import { CHECK_BYTES } from "../../src/card.ts";
 import { TERMS } from "./terms.ts";
 import { knownLabels } from "../../viewer/src/vocab.ts";
@@ -121,16 +121,20 @@ const BLEED = new Set(["bleeding", "light", "moderate", "heavy"]);
 /** The codec's episode gap (FORMAT.md 4.5): bleeding within 7 days belongs to the same episode. */
 export const EPISODE_GAP = 7;
 
-/** Period onsets as the codec defines them: a bleed day with no bleed day in the 7 days before. */
+/** Period onsets as the codec defines them: a bleed day with no bleed day in the 7 days before (0-based offsets from datedSpan(m).start). */
 export function onsets(m: CycleLog): number[] {
+  const sp = datedSpan(m);
+  if (!sp) return [];
   const out: number[] = [];
   let lastBleed = -Infinity;
-  m.bleeding.forEach((slot, d) => {
+  for (const date of Object.keys(m.bleeding ?? {}).sort()) {
+    const slot = m.bleeding![date];
     if (dayEntries(slot, false).some((e) => BLEED.has(e.value))) {
+      const d = dayDiff(sp.start, date);
       if (d - lastBleed > EPISODE_GAP) out.push(d);
       lastBleed = d;
     }
-  });
+  }
   return out;
 }
 
@@ -138,13 +142,15 @@ export interface CycleSpan { index: number; label: string; from: number; to: num
 
 /** Day ranges: before the first onset (if any days), then one span per onset to the day before the next. */
 export function cycleSpans(m: CycleLog): CycleSpan[] {
+  const sp = datedSpan(m);
+  if (!sp) return [];
   const on = onsets(m);
   const out: CycleSpan[] = [];
-  if (on.length === 0) return [{ index: 0, label: "whole window (no period onset)", from: 0, to: m.days - 1, complete: false }];
+  if (on.length === 0) return [{ index: 0, label: "whole window (no period onset)", from: 0, to: sp.days - 1, complete: false }];
   if (on[0]! > 0) out.push({ index: 0, label: "before the first period", from: 0, to: on[0]! - 1, complete: false });
   on.forEach((d, i) => {
     const next = on[i + 1];
-    out.push({ index: i + 1, label: `cycle ${i + 1}`, from: d, to: next != null ? next - 1 : m.days - 1, complete: next != null });
+    out.push({ index: i + 1, label: `cycle ${i + 1}`, from: d, to: next != null ? next - 1 : sp.days - 1, complete: next != null });
   });
   return out;
 }
@@ -187,7 +193,7 @@ export function glossary(m: CycleLog): Map<string, string> {
   for (const e of [...BUILTIN_SYMPTOMS, ...BUILTIN_MEDICATIONS]) g.set(e.id, e.label);
   // the viewer's verified labels (vital signs, escapes the samples use), by bare code as the trace spells them
   for (const [k, label] of knownLabels()) { const code = k.slice(k.indexOf("|") + 1); if (!g.has(code)) g.set(code, label); }
-  for (const [k, v] of Object.entries(m.labels)) g.set(k, v);
+  for (const [k, v] of Object.entries(m.labels ?? {})) g.set(k, v);
   return g;
 }
 

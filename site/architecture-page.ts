@@ -213,23 +213,23 @@ export function architecturePage(opts: { wasmBytes: number }): { body: string } 
     <text x="382" y="76" font-size="11.5" font-weight="700" fill="#1e3a8a">Job: Canonical Truth of What a Card Can Say</text>
 
     <rect x="380" y="90" width="300" height="104" rx="8" fill="#ffffff" stroke="#bfdbfe" stroke-width="1.4"/>
-    <text x="392" y="110" font-size="11.5" font-weight="700" fill="#1d4ed8">Two-Way Absence Semantics</text>
-    <text x="392" y="128" font-size="10.5" fill="#334155">&bull; null / absent = "Not recorded" (never "no")</text>
+    <text x="392" y="110" font-size="11.5" font-weight="700" fill="#1d4ed8">Date-Keyed Maps &amp; Absence</text>
+    <text x="392" y="128" font-size="10.5" fill="#334155">&bull; Omitted date / [] / absent = "Not recorded" (never "no")</text>
     <text x="392" y="146" font-size="10.5" fill="#334155">&bull; Explicit negative = "no-bleeding", pain 0, "not-taken"</text>
     <text x="392" y="166" font-size="10" fill="#475569">Repeats &amp; same-day disagreements kept verbatim;</text>
-    <text x="392" y="180" font-size="10" fill="#475569">no inferred negatives are written to the card.</text>
+    <text x="392" y="180" font-size="10" fill="#475569">all fields optional ({} valid); no tracking-window.</text>
 
     <rect x="380" y="206" width="300" height="122" rx="8" fill="#ffffff" stroke="#bfdbfe" stroke-width="1.4"/>
-    <text x="392" y="226" font-size="11.5" font-weight="700" fill="#1d4ed8">Built-ins (Cheap) + Escapes (Unbounded)</text>
-    <text x="392" y="244" font-size="10.5" fill="#334155">&bull; Window (1..10,000d), Patient (opt), Source Device</text>
-    <text x="392" y="260" font-size="10.5" fill="#334155">&bull; Bleeding/flow, volume, pain, 35 symptoms, sleep</text>
-    <text x="392" y="276" font-size="10.5" fill="#334155">&bull; BBT &amp; skinTemp (w/ excluded + excludeReason)</text>
-    <text x="392" y="292" font-size="10.5" fill="#334155">&bull; Medications (w/ optional dose + UCUM unit)</text>
+    <text x="392" y="226" font-size="11.5" font-weight="700" fill="#1d4ed8">Natural Decimals, Built-ins &amp; Escapes</text>
+    <text x="392" y="244" font-size="10.5" fill="#334155">&bull; YYYY-MM-DD maps (&le;10,000d span), opt exportedAt</text>
+    <text x="392" y="260" font-size="10.5" fill="#334155">&bull; Natural decimals (36.52 &deg;C, 12.5 mg); 0 floats in WASM</text>
+    <text x="392" y="276" font-size="10.5" fill="#334155">&bull; Bleeding, volume, pain, symptoms, BBT/skinTemp, sleep</text>
+    <text x="392" y="292" font-size="10.5" fill="#334155">&bull; Unified procedures, meds w/ dose, opt Patient/Source</text>
     <text x="392" y="308" font-size="10.5" fill="#334155">&bull; Up to 32 custom series (bool/coded/qty/comp)</text>
 
     <rect x="380" y="340" width="300" height="102" rx="8" fill="#ffffff" stroke="#bfdbfe" stroke-width="1.4"/>
     <text x="392" y="360" font-size="11.5" font-weight="700" fill="#1d4ed8">Canonical Normalization</text>
-    <text x="392" y="378" font-size="10.5" fill="#334155">&bull; Canonical concept order &amp; smallest exact scale</text>
+    <text x="392" y="378" font-size="10.5" fill="#334155">&bull; Canonical concept &amp; date order; exact decimal parsing</text>
     <text x="392" y="394" font-size="10.5" fill="#334155">&bull; Touching/overlapping identical intervals merged</text>
     <text x="392" y="410" font-size="10.5" fill="#334155">&bull; Entries sorted: untimed first, then UTC instant</text>
     <text x="392" y="426" font-size="10" fill="#475569">Guarantees: same clinical facts &rArr; identical bytes.</text>
@@ -252,7 +252,7 @@ export function architecturePage(opts: { wasmBytes: number }): { body: string } 
     <rect x="746" y="207" width="276" height="24" rx="5" fill="#fef3c7" stroke="#fcd34d"/>
     <text x="756" y="223" font-size="10.5" fill="#92400e"><tspan font-weight="700">Class 5:</tspan> Thin days / negatives / omit series</text>
     <rect x="746" y="236" width="276" height="24" rx="5" fill="#fff1f2" stroke="#fda4af"/>
-    <text x="756" y="252" font-size="10.5" fill="#9f1239"><tspan font-weight="700">Class 6:</tspan> Trim oldest cycles from window</text>
+    <text x="756" y="252" font-size="10.5" fill="#9f1239"><tspan font-weight="700">Class 6:</tspan> Trim oldest cycles from record</text>
 
     <rect x="734" y="282" width="300" height="160" rx="8" fill="#ffffff" stroke="#fde68a" stroke-width="1.4"/>
     <text x="746" y="302" font-size="11.5" font-weight="700" fill="#b45309">Clinical Safety Guardrails</text>

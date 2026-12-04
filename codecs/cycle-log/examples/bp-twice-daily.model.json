@@ -4,9 +4,8 @@
     "name": "BP & Cycle (synthetic)",
     "version": "2.1"
   },
+  "exportedAt": null,
   "reduced": false,
-  "start": "2026-02-02",
-  "days": 365,
   "conditions": [
     {
       "code": "59621000",
@@ -14,23 +13,98 @@
       "onset": "2025-11"
     }
   ],
-  "bleeding": ["light", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "moderate", "heavy", "moderate", "light", "spotting", "spotting", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "moderate", "heavy", "moderate", "light", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "moderate", "heavy", "moderate", "light", "light", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "moderate", "heavy", "moderate", "light", "light", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "moderate", "heavy", "light", "spotting", "spotting", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "moderate", "heavy", "moderate", "spotting", "light", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "moderate", "heavy", "moderate", "light", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "moderate", "heavy", "heavy", "light", "moderate", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "light", "heavy", "moderate", "moderate", "light", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "moderate", "heavy", "moderate", "light", "light", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "moderate", "heavy", "heavy", "spotting", "light", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "moderate", "heavy", "moderate", "light", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
-  "volume": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
-  "pain": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
-  "symptoms": [[], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], ["431416001"], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], []],
+  "bleeding": {
+    "2026-02-02": "light",
+    "2026-02-26": "moderate",
+    "2026-02-27": "heavy",
+    "2026-02-28": "moderate",
+    "2026-03-01": "light",
+    "2026-03-02": "spotting",
+    "2026-03-03": "spotting",
+    "2026-03-30": "moderate",
+    "2026-03-31": "heavy",
+    "2026-04-01": "moderate",
+    "2026-04-02": "light",
+    "2026-04-26": "moderate",
+    "2026-04-27": "heavy",
+    "2026-04-28": "moderate",
+    "2026-04-29": "light",
+    "2026-04-30": "light",
+    "2026-05-25": "moderate",
+    "2026-05-26": "heavy",
+    "2026-05-27": "moderate",
+    "2026-05-28": "light",
+    "2026-05-29": "light",
+    "2026-06-23": "moderate",
+    "2026-06-24": "heavy",
+    "2026-06-25": "light",
+    "2026-06-26": "spotting",
+    "2026-06-27": "spotting",
+    "2026-07-21": "moderate",
+    "2026-07-22": "heavy",
+    "2026-07-23": "moderate",
+    "2026-07-24": "spotting",
+    "2026-07-25": "light",
+    "2026-08-19": "moderate",
+    "2026-08-20": "heavy",
+    "2026-08-21": "moderate",
+    "2026-08-22": "light",
+    "2026-09-14": "moderate",
+    "2026-09-15": "heavy",
+    "2026-09-16": "heavy",
+    "2026-09-17": "light",
+    "2026-09-18": "moderate",
+    "2026-10-16": "light",
+    "2026-10-17": "heavy",
+    "2026-10-18": "moderate",
+    "2026-10-19": "moderate",
+    "2026-10-20": "light",
+    "2026-11-09": "moderate",
+    "2026-11-10": "heavy",
+    "2026-11-11": "moderate",
+    "2026-11-12": "light",
+    "2026-11-13": "light",
+    "2026-12-10": "moderate",
+    "2026-12-11": "heavy",
+    "2026-12-12": "heavy",
+    "2026-12-13": "spotting",
+    "2026-12-14": "light",
+    "2027-01-08": "moderate",
+    "2027-01-09": "heavy",
+    "2027-01-10": "moderate",
+    "2027-01-11": "light"
+  },
+  "volume": {},
+  "pain": {},
+  "symptoms": {
+    "2026-02-26": ["431416001"],
+    "2026-03-31": ["431416001"],
+    "2026-04-26": ["431416001"],
+    "2026-05-25": ["431416001"],
+    "2026-05-26": ["431416001"],
+    "2026-06-23": ["431416001"],
+    "2026-07-21": ["431416001"],
+    "2026-07-22": ["431416001"],
+    "2026-08-19": ["431416001"],
+    "2026-08-20": ["431416001"],
+    "2026-09-15": ["431416001"],
+    "2026-11-10": ["431416001"],
+    "2026-12-10": ["431416001"],
+    "2027-01-08": ["431416001"]
+  },
   "bbt": null,
   "skinTemp": null,
-  "mucus": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
-  "ovulationTest": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
-  "progesteroneTest": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
-  "pregnancyTest": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
-  "sex": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
-  "mood": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
-  "energy": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
-  "sleep": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
-  "pill": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
-  "medications": [
-    [
+  "mucus": {},
+  "ovulationTest": {},
+  "progesteroneTest": {},
+  "pregnancyTest": {},
+  "sex": {},
+  "mood": {},
+  "energy": {},
+  "sleep": {},
+  "pill": {},
+  "medications": {
+    "2026-02-02": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -39,7 +113,7 @@
         "time": "06:59-08:00"
       }
     ],
-    [
+    "2026-02-03": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -48,7 +122,7 @@
         "time": "07:32-08:00"
       }
     ],
-    [
+    "2026-02-04": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -57,7 +131,7 @@
         "time": "07:03-08:00"
       }
     ],
-    [
+    "2026-02-05": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -66,7 +140,7 @@
         "time": "07:01-08:00"
       }
     ],
-    [
+    "2026-02-06": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -75,7 +149,7 @@
         "time": "07:17-08:00"
       }
     ],
-    [
+    "2026-02-07": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -84,7 +158,7 @@
         "time": "07:09-08:00"
       }
     ],
-    [
+    "2026-02-08": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -93,7 +167,7 @@
         "time": "06:55-08:00"
       }
     ],
-    [
+    "2026-02-09": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -102,7 +176,7 @@
         "time": "07:14-08:00"
       }
     ],
-    [
+    "2026-02-10": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -111,7 +185,7 @@
         "time": "07:21-08:00"
       }
     ],
-    [
+    "2026-02-11": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -120,7 +194,7 @@
         "time": "07:23-08:00"
       }
     ],
-    [
+    "2026-02-12": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -129,7 +203,7 @@
         "time": "07:09-08:00"
       }
     ],
-    [
+    "2026-02-13": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -138,7 +212,7 @@
         "time": "07:16-08:00"
       }
     ],
-    [
+    "2026-02-14": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -147,7 +221,7 @@
         "time": "07:21-08:00"
       }
     ],
-    [
+    "2026-02-15": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -156,7 +230,7 @@
         "time": "07:13-08:00"
       }
     ],
-    [
+    "2026-02-16": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -165,7 +239,7 @@
         "time": "07:18-08:00"
       }
     ],
-    [
+    "2026-02-17": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -174,7 +248,7 @@
         "time": "07:18-08:00"
       }
     ],
-    [
+    "2026-02-18": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -183,7 +257,7 @@
         "time": "07:26-08:00"
       }
     ],
-    [
+    "2026-02-19": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -192,8 +266,7 @@
         "time": "07:39-08:00"
       }
     ],
-    [],
-    [
+    "2026-02-21": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -202,7 +275,7 @@
         "time": "07:23-08:00"
       }
     ],
-    [
+    "2026-02-22": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -211,7 +284,7 @@
         "time": "07:33-08:00"
       }
     ],
-    [
+    "2026-02-23": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -220,7 +293,7 @@
         "time": "07:53-08:00"
       }
     ],
-    [
+    "2026-02-24": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -229,7 +302,7 @@
         "time": "07:06-08:00"
       }
     ],
-    [
+    "2026-02-25": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -238,7 +311,7 @@
         "time": "07:09-08:00"
       }
     ],
-    [
+    "2026-02-26": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -247,7 +320,7 @@
         "time": "07:47-08:00"
       }
     ],
-    [
+    "2026-02-27": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -256,7 +329,7 @@
         "time": "07:38-08:00"
       }
     ],
-    [
+    "2026-02-28": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -265,7 +338,7 @@
         "time": "07:46-08:00"
       }
     ],
-    [
+    "2026-03-01": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -274,7 +347,7 @@
         "time": "07:34-08:00"
       }
     ],
-    [
+    "2026-03-02": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -283,7 +356,7 @@
         "time": "07:37-08:00"
       }
     ],
-    [
+    "2026-03-03": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -292,7 +365,7 @@
         "time": "07:33-08:00"
       }
     ],
-    [
+    "2026-03-04": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -301,7 +374,7 @@
         "time": "07:31-08:00"
       }
     ],
-    [
+    "2026-03-05": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -310,7 +383,7 @@
         "time": "07:39-08:00"
       }
     ],
-    [
+    "2026-03-06": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -319,7 +392,7 @@
         "time": "07:20-08:00"
       }
     ],
-    [
+    "2026-03-07": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -328,7 +401,7 @@
         "time": "07:10-08:00"
       }
     ],
-    [
+    "2026-03-08": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -337,7 +410,7 @@
         "time": "07:10-07:00"
       }
     ],
-    [
+    "2026-03-09": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -346,7 +419,7 @@
         "time": "06:58-07:00"
       }
     ],
-    [
+    "2026-03-10": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -355,7 +428,7 @@
         "time": "07:21-07:00"
       }
     ],
-    [
+    "2026-03-11": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -364,7 +437,7 @@
         "time": "07:16-07:00"
       }
     ],
-    [
+    "2026-03-12": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -373,7 +446,7 @@
         "time": "07:09-07:00"
       }
     ],
-    [
+    "2026-03-13": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -382,7 +455,7 @@
         "time": "07:36-07:00"
       }
     ],
-    [
+    "2026-03-14": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -391,7 +464,7 @@
         "time": "07:13-07:00"
       }
     ],
-    [
+    "2026-03-15": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -400,7 +473,7 @@
         "time": "07:23-07:00"
       }
     ],
-    [
+    "2026-03-16": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -409,7 +482,7 @@
         "time": "07:31-07:00"
       }
     ],
-    [
+    "2026-03-17": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -418,7 +491,7 @@
         "time": "07:16-07:00"
       }
     ],
-    [
+    "2026-03-18": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -427,7 +500,7 @@
         "time": "07:34-07:00"
       }
     ],
-    [
+    "2026-03-19": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -436,7 +509,7 @@
         "time": "07:09-07:00"
       }
     ],
-    [
+    "2026-03-20": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -445,7 +518,7 @@
         "time": "08:12-07:00"
       }
     ],
-    [
+    "2026-03-21": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -454,7 +527,7 @@
         "time": "07:32-07:00"
       }
     ],
-    [
+    "2026-03-22": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -463,7 +536,7 @@
         "time": "07:24-07:00"
       }
     ],
-    [
+    "2026-03-23": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -472,7 +545,7 @@
         "time": "07:37-07:00"
       }
     ],
-    [
+    "2026-03-24": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -481,7 +554,7 @@
         "time": "07:29-07:00"
       }
     ],
-    [
+    "2026-03-25": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -490,7 +563,7 @@
         "time": "07:24-07:00"
       }
     ],
-    [
+    "2026-03-26": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -499,7 +572,7 @@
         "time": "07:17-07:00"
       }
     ],
-    [
+    "2026-03-27": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -508,8 +581,7 @@
         "time": "07:27-07:00"
       }
     ],
-    [],
-    [
+    "2026-03-29": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -518,7 +590,7 @@
         "time": "07:32-07:00"
       }
     ],
-    [
+    "2026-03-30": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -527,7 +599,7 @@
         "time": "07:23-07:00"
       }
     ],
-    [
+    "2026-03-31": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -536,7 +608,7 @@
         "time": "07:15-07:00"
       }
     ],
-    [
+    "2026-04-01": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -545,7 +617,7 @@
         "time": "07:16-07:00"
       }
     ],
-    [
+    "2026-04-02": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -554,7 +626,7 @@
         "time": "07:17-07:00"
       }
     ],
-    [
+    "2026-04-03": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -563,7 +635,7 @@
         "time": "07:12-07:00"
       }
     ],
-    [
+    "2026-04-04": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -572,7 +644,7 @@
         "time": "07:24-07:00"
       }
     ],
-    [
+    "2026-04-05": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -581,7 +653,7 @@
         "time": "07:37-07:00"
       }
     ],
-    [
+    "2026-04-06": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -590,7 +662,7 @@
         "time": "07:12-07:00"
       }
     ],
-    [
+    "2026-04-07": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -599,7 +671,7 @@
         "time": "07:23-07:00"
       }
     ],
-    [
+    "2026-04-08": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -608,7 +680,7 @@
         "time": "07:14-07:00"
       }
     ],
-    [
+    "2026-04-09": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -617,7 +689,7 @@
         "time": "07:23-07:00"
       }
     ],
-    [
+    "2026-04-10": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -626,8 +698,7 @@
         "time": "07:24-07:00"
       }
     ],
-    [],
-    [
+    "2026-04-12": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -636,7 +707,7 @@
         "time": "07:23-07:00"
       }
     ],
-    [
+    "2026-04-13": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -645,7 +716,7 @@
         "time": "07:35-07:00"
       }
     ],
-    [
+    "2026-04-14": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -654,7 +725,7 @@
         "time": "07:09-07:00"
       }
     ],
-    [
+    "2026-04-15": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -663,7 +734,7 @@
         "time": "07:28-07:00"
       }
     ],
-    [
+    "2026-04-16": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -672,7 +743,7 @@
         "time": "07:28-07:00"
       }
     ],
-    [
+    "2026-04-17": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -681,9 +752,7 @@
         "time": "07:48-07:00"
       }
     ],
-    [],
-    [],
-    [
+    "2026-04-20": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -692,7 +761,7 @@
         "time": "07:14-07:00"
       }
     ],
-    [
+    "2026-04-21": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -701,7 +770,7 @@
         "time": "07:07-07:00"
       }
     ],
-    [
+    "2026-04-22": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -710,8 +779,7 @@
         "time": "07:31-07:00"
       }
     ],
-    [],
-    [
+    "2026-04-24": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -720,8 +788,7 @@
         "time": "07:26-07:00"
       }
     ],
-    [],
-    [
+    "2026-04-26": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -730,7 +797,7 @@
         "time": "07:05-07:00"
       }
     ],
-    [
+    "2026-04-27": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -739,7 +806,7 @@
         "time": "07:26-07:00"
       }
     ],
-    [
+    "2026-04-28": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -748,7 +815,7 @@
         "time": "07:25-07:00"
       }
     ],
-    [
+    "2026-04-29": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -757,7 +824,7 @@
         "time": "07:15-07:00"
       }
     ],
-    [
+    "2026-04-30": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -766,7 +833,7 @@
         "time": "07:27-07:00"
       }
     ],
-    [
+    "2026-05-01": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -775,7 +842,7 @@
         "time": "07:34-07:00"
       }
     ],
-    [
+    "2026-05-02": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -784,7 +851,7 @@
         "time": "07:10-07:00"
       }
     ],
-    [
+    "2026-05-03": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -793,7 +860,7 @@
         "time": "07:30-07:00"
       }
     ],
-    [
+    "2026-05-04": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -802,7 +869,7 @@
         "time": "07:35-07:00"
       }
     ],
-    [
+    "2026-05-05": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -811,7 +878,7 @@
         "time": "06:50-07:00"
       }
     ],
-    [
+    "2026-05-06": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -820,7 +887,7 @@
         "time": "07:40-07:00"
       }
     ],
-    [
+    "2026-05-07": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -829,7 +896,7 @@
         "time": "07:16-07:00"
       }
     ],
-    [
+    "2026-05-08": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -838,7 +905,7 @@
         "time": "07:26-07:00"
       }
     ],
-    [
+    "2026-05-09": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -847,8 +914,7 @@
         "time": "07:07-07:00"
       }
     ],
-    [],
-    [
+    "2026-05-11": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -857,7 +923,7 @@
         "time": "07:27-07:00"
       }
     ],
-    [
+    "2026-05-12": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -866,7 +932,7 @@
         "time": "07:09-07:00"
       }
     ],
-    [
+    "2026-05-13": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -875,7 +941,7 @@
         "time": "07:15-07:00"
       }
     ],
-    [
+    "2026-05-14": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -884,7 +950,7 @@
         "time": "07:00-07:00"
       }
     ],
-    [
+    "2026-05-15": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -893,7 +959,7 @@
         "time": "07:21-07:00"
       }
     ],
-    [
+    "2026-05-16": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -902,7 +968,7 @@
         "time": "07:23-07:00"
       }
     ],
-    [
+    "2026-05-17": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -911,7 +977,7 @@
         "time": "07:28-07:00"
       }
     ],
-    [
+    "2026-05-18": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -920,7 +986,7 @@
         "time": "07:12-07:00"
       }
     ],
-    [
+    "2026-05-19": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -929,7 +995,7 @@
         "time": "07:29-07:00"
       }
     ],
-    [
+    "2026-05-20": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -938,7 +1004,7 @@
         "time": "07:30-07:00"
       }
     ],
-    [
+    "2026-05-21": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -947,7 +1013,7 @@
         "time": "07:26-07:00"
       }
     ],
-    [
+    "2026-05-22": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -956,7 +1022,7 @@
         "time": "07:20-07:00"
       }
     ],
-    [
+    "2026-05-23": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -965,7 +1031,7 @@
         "time": "07:27-07:00"
       }
     ],
-    [
+    "2026-05-24": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -974,7 +1040,7 @@
         "time": "07:35-07:00"
       }
     ],
-    [
+    "2026-05-25": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -983,8 +1049,7 @@
         "time": "07:14-07:00"
       }
     ],
-    [],
-    [
+    "2026-05-27": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -993,7 +1058,7 @@
         "time": "06:52-07:00"
       }
     ],
-    [
+    "2026-05-28": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1002,7 +1067,7 @@
         "time": "07:27-07:00"
       }
     ],
-    [
+    "2026-05-29": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1011,7 +1076,7 @@
         "time": "07:52-07:00"
       }
     ],
-    [
+    "2026-05-30": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1020,7 +1085,7 @@
         "time": "07:35-07:00"
       }
     ],
-    [
+    "2026-05-31": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1029,7 +1094,7 @@
         "time": "07:16-07:00"
       }
     ],
-    [
+    "2026-06-01": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1038,8 +1103,7 @@
         "time": "07:34-07:00"
       }
     ],
-    [],
-    [
+    "2026-06-03": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1048,7 +1112,7 @@
         "time": "07:14-07:00"
       }
     ],
-    [
+    "2026-06-04": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1057,9 +1121,7 @@
         "time": "07:03-07:00"
       }
     ],
-    [],
-    [],
-    [
+    "2026-06-07": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1068,7 +1130,7 @@
         "time": "07:28-07:00"
       }
     ],
-    [
+    "2026-06-08": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1077,7 +1139,7 @@
         "time": "07:48-07:00"
       }
     ],
-    [
+    "2026-06-09": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1086,7 +1148,7 @@
         "time": "07:32-07:00"
       }
     ],
-    [
+    "2026-06-10": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1095,7 +1157,7 @@
         "time": "07:38-07:00"
       }
     ],
-    [
+    "2026-06-11": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1104,7 +1166,7 @@
         "time": "07:13-07:00"
       }
     ],
-    [
+    "2026-06-12": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1113,7 +1175,7 @@
         "time": "07:42-07:00"
       }
     ],
-    [
+    "2026-06-13": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1122,7 +1184,7 @@
         "time": "07:22-07:00"
       }
     ],
-    [
+    "2026-06-14": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1131,7 +1193,7 @@
         "time": "07:20-07:00"
       }
     ],
-    [
+    "2026-06-15": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1140,7 +1202,7 @@
         "time": "07:45-07:00"
       }
     ],
-    [
+    "2026-06-16": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1149,7 +1211,7 @@
         "time": "07:07-07:00"
       }
     ],
-    [
+    "2026-06-17": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1158,7 +1220,7 @@
         "time": "07:24-07:00"
       }
     ],
-    [
+    "2026-06-18": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1167,7 +1229,7 @@
         "time": "07:25-07:00"
       }
     ],
-    [
+    "2026-06-19": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1176,7 +1238,7 @@
         "time": "07:22-07:00"
       }
     ],
-    [
+    "2026-06-20": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1185,7 +1247,7 @@
         "time": "07:11-07:00"
       }
     ],
-    [
+    "2026-06-21": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1194,8 +1256,7 @@
         "time": "07:31-07:00"
       }
     ],
-    [],
-    [
+    "2026-06-23": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1204,7 +1265,7 @@
         "time": "07:35-07:00"
       }
     ],
-    [
+    "2026-06-24": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1213,7 +1274,7 @@
         "time": "07:07-07:00"
       }
     ],
-    [
+    "2026-06-25": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1222,7 +1283,7 @@
         "time": "07:34-07:00"
       }
     ],
-    [
+    "2026-06-26": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1231,7 +1292,7 @@
         "time": "07:28-07:00"
       }
     ],
-    [
+    "2026-06-27": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1240,7 +1301,7 @@
         "time": "07:46-07:00"
       }
     ],
-    [
+    "2026-06-28": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1249,7 +1310,7 @@
         "time": "06:57-07:00"
       }
     ],
-    [
+    "2026-06-29": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1258,7 +1319,7 @@
         "time": "07:02-07:00"
       }
     ],
-    [
+    "2026-06-30": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1267,7 +1328,7 @@
         "time": "07:59-07:00"
       }
     ],
-    [
+    "2026-07-01": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1276,7 +1337,7 @@
         "time": "07:26-07:00"
       }
     ],
-    [
+    "2026-07-02": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1285,7 +1346,7 @@
         "time": "07:20-07:00"
       }
     ],
-    [
+    "2026-07-03": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1294,7 +1355,7 @@
         "time": "07:35-07:00"
       }
     ],
-    [
+    "2026-07-04": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1303,7 +1364,7 @@
         "time": "07:36-07:00"
       }
     ],
-    [
+    "2026-07-05": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1312,7 +1373,7 @@
         "time": "08:02-07:00"
       }
     ],
-    [
+    "2026-07-06": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1321,7 +1382,7 @@
         "time": "07:13-07:00"
       }
     ],
-    [
+    "2026-07-07": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1330,7 +1391,7 @@
         "time": "07:47-07:00"
       }
     ],
-    [
+    "2026-07-08": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1339,7 +1400,7 @@
         "time": "07:46-07:00"
       }
     ],
-    [
+    "2026-07-09": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1348,7 +1409,7 @@
         "time": "07:02-07:00"
       }
     ],
-    [
+    "2026-07-10": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1357,7 +1418,7 @@
         "time": "07:31-07:00"
       }
     ],
-    [
+    "2026-07-11": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1366,7 +1427,7 @@
         "time": "07:19-07:00"
       }
     ],
-    [
+    "2026-07-12": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1375,7 +1436,7 @@
         "time": "07:19-07:00"
       }
     ],
-    [
+    "2026-07-13": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1384,7 +1445,7 @@
         "time": "07:30-07:00"
       }
     ],
-    [
+    "2026-07-14": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1393,7 +1454,7 @@
         "time": "07:46-07:00"
       }
     ],
-    [
+    "2026-07-15": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1402,7 +1463,7 @@
         "time": "07:23-07:00"
       }
     ],
-    [
+    "2026-07-16": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1411,7 +1472,7 @@
         "time": "07:34-07:00"
       }
     ],
-    [
+    "2026-07-17": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1420,7 +1481,7 @@
         "time": "07:37-07:00"
       }
     ],
-    [
+    "2026-07-18": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1429,7 +1490,7 @@
         "time": "07:42-07:00"
       }
     ],
-    [
+    "2026-07-19": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1438,7 +1499,7 @@
         "time": "07:25-07:00"
       }
     ],
-    [
+    "2026-07-20": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1447,7 +1508,7 @@
         "time": "07:00-07:00"
       }
     ],
-    [
+    "2026-07-21": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1456,7 +1517,7 @@
         "time": "07:18-07:00"
       }
     ],
-    [
+    "2026-07-22": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1465,7 +1526,7 @@
         "time": "07:43-07:00"
       }
     ],
-    [
+    "2026-07-23": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1474,8 +1535,7 @@
         "time": "07:52-07:00"
       }
     ],
-    [],
-    [
+    "2026-07-25": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1484,7 +1544,7 @@
         "time": "07:11-07:00"
       }
     ],
-    [
+    "2026-07-26": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1493,7 +1553,7 @@
         "time": "07:21-07:00"
       }
     ],
-    [
+    "2026-07-27": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1502,7 +1562,7 @@
         "time": "07:36-07:00"
       }
     ],
-    [
+    "2026-07-28": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1511,7 +1571,7 @@
         "time": "07:07-07:00"
       }
     ],
-    [
+    "2026-07-29": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1520,7 +1580,7 @@
         "time": "07:01-07:00"
       }
     ],
-    [
+    "2026-07-30": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1529,8 +1589,7 @@
         "time": "07:17-07:00"
       }
     ],
-    [],
-    [
+    "2026-08-01": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1539,7 +1598,7 @@
         "time": "07:28-07:00"
       }
     ],
-    [
+    "2026-08-02": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1548,7 +1607,7 @@
         "time": "07:51-07:00"
       }
     ],
-    [
+    "2026-08-03": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1557,7 +1616,7 @@
         "time": "07:38-07:00"
       }
     ],
-    [
+    "2026-08-04": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1566,8 +1625,7 @@
         "time": "07:19-07:00"
       }
     ],
-    [],
-    [
+    "2026-08-06": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1576,7 +1634,7 @@
         "time": "07:13-07:00"
       }
     ],
-    [
+    "2026-08-07": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1585,7 +1643,7 @@
         "time": "07:13-07:00"
       }
     ],
-    [
+    "2026-08-08": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1594,8 +1652,7 @@
         "time": "07:31-07:00"
       }
     ],
-    [],
-    [
+    "2026-08-10": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1604,7 +1661,7 @@
         "time": "07:34-07:00"
       }
     ],
-    [
+    "2026-08-11": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1613,7 +1670,7 @@
         "time": "07:18-07:00"
       }
     ],
-    [
+    "2026-08-12": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1622,7 +1679,7 @@
         "time": "07:26-07:00"
       }
     ],
-    [
+    "2026-08-13": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1631,7 +1688,7 @@
         "time": "07:56-07:00"
       }
     ],
-    [
+    "2026-08-14": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1640,7 +1697,7 @@
         "time": "07:46-07:00"
       }
     ],
-    [
+    "2026-08-15": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1649,7 +1706,7 @@
         "time": "07:15-07:00"
       }
     ],
-    [
+    "2026-08-16": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1658,7 +1715,7 @@
         "time": "07:21-07:00"
       }
     ],
-    [
+    "2026-08-17": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1667,7 +1724,7 @@
         "time": "06:57-07:00"
       }
     ],
-    [
+    "2026-08-18": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1676,7 +1733,7 @@
         "time": "07:50-07:00"
       }
     ],
-    [
+    "2026-08-19": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1685,7 +1742,7 @@
         "time": "07:18-07:00"
       }
     ],
-    [
+    "2026-08-20": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1694,7 +1751,7 @@
         "time": "07:39-07:00"
       }
     ],
-    [
+    "2026-08-21": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1703,7 +1760,7 @@
         "time": "07:20-07:00"
       }
     ],
-    [
+    "2026-08-22": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1712,7 +1769,7 @@
         "time": "07:19-07:00"
       }
     ],
-    [
+    "2026-08-23": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1721,7 +1778,7 @@
         "time": "07:05-07:00"
       }
     ],
-    [
+    "2026-08-24": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1730,8 +1787,7 @@
         "time": "07:28-07:00"
       }
     ],
-    [],
-    [
+    "2026-08-26": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1740,7 +1796,7 @@
         "time": "07:09-07:00"
       }
     ],
-    [
+    "2026-08-27": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1749,7 +1805,7 @@
         "time": "07:21-07:00"
       }
     ],
-    [
+    "2026-08-28": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1758,8 +1814,7 @@
         "time": "07:24-07:00"
       }
     ],
-    [],
-    [
+    "2026-08-30": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1768,7 +1823,7 @@
         "time": "07:15-07:00"
       }
     ],
-    [
+    "2026-08-31": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1777,7 +1832,7 @@
         "time": "07:10-07:00"
       }
     ],
-    [
+    "2026-09-01": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1786,7 +1841,7 @@
         "time": "07:27-07:00"
       }
     ],
-    [
+    "2026-09-02": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1795,7 +1850,7 @@
         "time": "07:27-07:00"
       }
     ],
-    [
+    "2026-09-03": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1804,7 +1859,7 @@
         "time": "07:21-07:00"
       }
     ],
-    [
+    "2026-09-04": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1813,7 +1868,7 @@
         "time": "07:23-07:00"
       }
     ],
-    [
+    "2026-09-05": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1822,7 +1877,7 @@
         "time": "07:24-07:00"
       }
     ],
-    [
+    "2026-09-06": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1831,7 +1886,7 @@
         "time": "07:29-07:00"
       }
     ],
-    [
+    "2026-09-07": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1840,8 +1895,7 @@
         "time": "07:20-07:00"
       }
     ],
-    [],
-    [
+    "2026-09-09": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1850,7 +1904,7 @@
         "time": "07:20-07:00"
       }
     ],
-    [
+    "2026-09-10": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1859,7 +1913,7 @@
         "time": "07:48-07:00"
       }
     ],
-    [
+    "2026-09-11": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1868,7 +1922,7 @@
         "time": "07:26-07:00"
       }
     ],
-    [
+    "2026-09-12": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1877,7 +1931,7 @@
         "time": "07:15-07:00"
       }
     ],
-    [
+    "2026-09-13": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1886,7 +1940,7 @@
         "time": "07:35-07:00"
       }
     ],
-    [
+    "2026-09-14": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1895,7 +1949,7 @@
         "time": "07:28-07:00"
       }
     ],
-    [
+    "2026-09-15": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1904,7 +1958,7 @@
         "time": "07:26-07:00"
       }
     ],
-    [
+    "2026-09-16": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1913,7 +1967,7 @@
         "time": "07:33-07:00"
       }
     ],
-    [
+    "2026-09-17": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1922,7 +1976,7 @@
         "time": "07:18-07:00"
       }
     ],
-    [
+    "2026-09-18": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1931,7 +1985,7 @@
         "time": "07:45-07:00"
       }
     ],
-    [
+    "2026-09-19": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1940,7 +1994,7 @@
         "time": "07:10-07:00"
       }
     ],
-    [
+    "2026-09-20": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1949,7 +2003,7 @@
         "time": "07:40-07:00"
       }
     ],
-    [
+    "2026-09-21": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1958,7 +2012,7 @@
         "time": "07:40-07:00"
       }
     ],
-    [
+    "2026-09-22": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1967,7 +2021,7 @@
         "time": "07:04-07:00"
       }
     ],
-    [
+    "2026-09-23": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1976,7 +2030,7 @@
         "time": "06:59-07:00"
       }
     ],
-    [
+    "2026-09-24": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1985,7 +2039,7 @@
         "time": "07:58-07:00"
       }
     ],
-    [
+    "2026-09-25": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -1994,7 +2048,7 @@
         "time": "07:34-07:00"
       }
     ],
-    [
+    "2026-09-26": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2003,7 +2057,7 @@
         "time": "07:37-07:00"
       }
     ],
-    [
+    "2026-09-27": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2012,7 +2066,7 @@
         "time": "07:21-07:00"
       }
     ],
-    [
+    "2026-09-28": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2021,7 +2075,7 @@
         "time": "07:43-07:00"
       }
     ],
-    [
+    "2026-09-29": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2030,7 +2084,7 @@
         "time": "07:15-07:00"
       }
     ],
-    [
+    "2026-09-30": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2039,7 +2093,7 @@
         "time": "06:49-07:00"
       }
     ],
-    [
+    "2026-10-01": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2048,7 +2102,7 @@
         "time": "07:45-07:00"
       }
     ],
-    [
+    "2026-10-02": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2057,7 +2111,7 @@
         "time": "06:39-07:00"
       }
     ],
-    [
+    "2026-10-03": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2066,7 +2120,7 @@
         "time": "07:49-07:00"
       }
     ],
-    [
+    "2026-10-04": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2075,7 +2129,7 @@
         "time": "07:36-07:00"
       }
     ],
-    [
+    "2026-10-05": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2084,7 +2138,7 @@
         "time": "07:02-07:00"
       }
     ],
-    [
+    "2026-10-06": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2093,7 +2147,7 @@
         "time": "07:15-07:00"
       }
     ],
-    [
+    "2026-10-07": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2102,8 +2156,7 @@
         "time": "07:35-07:00"
       }
     ],
-    [],
-    [
+    "2026-10-09": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2112,7 +2165,7 @@
         "time": "07:36-07:00"
       }
     ],
-    [
+    "2026-10-10": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2121,7 +2174,7 @@
         "time": "07:04-07:00"
       }
     ],
-    [
+    "2026-10-11": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2130,7 +2183,7 @@
         "time": "07:08-07:00"
       }
     ],
-    [
+    "2026-10-12": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2139,7 +2192,7 @@
         "time": "06:55-07:00"
       }
     ],
-    [
+    "2026-10-13": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2148,7 +2201,7 @@
         "time": "07:05-07:00"
       }
     ],
-    [
+    "2026-10-14": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2157,7 +2210,7 @@
         "time": "07:03-07:00"
       }
     ],
-    [
+    "2026-10-15": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2166,8 +2219,7 @@
         "time": "07:07-07:00"
       }
     ],
-    [],
-    [
+    "2026-10-17": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2176,7 +2228,7 @@
         "time": "07:32-07:00"
       }
     ],
-    [
+    "2026-10-18": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2185,7 +2237,7 @@
         "time": "07:18-07:00"
       }
     ],
-    [
+    "2026-10-19": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2194,7 +2246,7 @@
         "time": "07:35-07:00"
       }
     ],
-    [
+    "2026-10-20": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2203,7 +2255,7 @@
         "time": "07:46-07:00"
       }
     ],
-    [
+    "2026-10-21": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2212,8 +2264,7 @@
         "time": "07:39-07:00"
       }
     ],
-    [],
-    [
+    "2026-10-23": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2222,7 +2273,7 @@
         "time": "07:11-07:00"
       }
     ],
-    [
+    "2026-10-24": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2231,7 +2282,7 @@
         "time": "07:45-07:00"
       }
     ],
-    [
+    "2026-10-25": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2240,7 +2291,7 @@
         "time": "06:44-07:00"
       }
     ],
-    [
+    "2026-10-26": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2249,7 +2300,7 @@
         "time": "07:14-07:00"
       }
     ],
-    [
+    "2026-10-27": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2258,7 +2309,7 @@
         "time": "07:35-07:00"
       }
     ],
-    [
+    "2026-10-28": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2267,7 +2318,7 @@
         "time": "07:27-07:00"
       }
     ],
-    [
+    "2026-10-29": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2276,7 +2327,7 @@
         "time": "07:33-07:00"
       }
     ],
-    [
+    "2026-10-30": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2285,7 +2336,7 @@
         "time": "07:30-07:00"
       }
     ],
-    [
+    "2026-10-31": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2294,7 +2345,7 @@
         "time": "07:17-07:00"
       }
     ],
-    [
+    "2026-11-01": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2303,7 +2354,7 @@
         "time": "07:38-08:00"
       }
     ],
-    [
+    "2026-11-02": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2312,7 +2363,7 @@
         "time": "07:37-08:00"
       }
     ],
-    [
+    "2026-11-03": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2321,7 +2372,7 @@
         "time": "07:45-08:00"
       }
     ],
-    [
+    "2026-11-04": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2330,7 +2381,7 @@
         "time": "07:22-08:00"
       }
     ],
-    [
+    "2026-11-05": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2339,7 +2390,7 @@
         "time": "07:41-08:00"
       }
     ],
-    [
+    "2026-11-06": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2348,7 +2399,7 @@
         "time": "07:25-08:00"
       }
     ],
-    [
+    "2026-11-07": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2357,7 +2408,7 @@
         "time": "07:15-08:00"
       }
     ],
-    [
+    "2026-11-08": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2366,8 +2417,7 @@
         "time": "07:24-08:00"
       }
     ],
-    [],
-    [
+    "2026-11-10": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2376,7 +2426,7 @@
         "time": "07:20-08:00"
       }
     ],
-    [
+    "2026-11-11": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2385,7 +2435,7 @@
         "time": "07:27-08:00"
       }
     ],
-    [
+    "2026-11-12": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2394,8 +2444,7 @@
         "time": "07:22-08:00"
       }
     ],
-    [],
-    [
+    "2026-11-14": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2404,7 +2453,7 @@
         "time": "07:06-08:00"
       }
     ],
-    [
+    "2026-11-15": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2413,7 +2462,7 @@
         "time": "07:26-08:00"
       }
     ],
-    [
+    "2026-11-16": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2422,7 +2471,7 @@
         "time": "07:32-08:00"
       }
     ],
-    [
+    "2026-11-17": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2431,7 +2480,7 @@
         "time": "07:30-08:00"
       }
     ],
-    [
+    "2026-11-18": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2440,7 +2489,7 @@
         "time": "07:10-08:00"
       }
     ],
-    [
+    "2026-11-19": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2449,7 +2498,7 @@
         "time": "07:28-08:00"
       }
     ],
-    [
+    "2026-11-20": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2458,7 +2507,7 @@
         "time": "07:16-08:00"
       }
     ],
-    [
+    "2026-11-21": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2467,7 +2516,7 @@
         "time": "07:18-08:00"
       }
     ],
-    [
+    "2026-11-22": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2476,7 +2525,7 @@
         "time": "07:18-08:00"
       }
     ],
-    [
+    "2026-11-23": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2485,7 +2534,7 @@
         "time": "06:59-08:00"
       }
     ],
-    [
+    "2026-11-24": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2494,7 +2543,7 @@
         "time": "07:20-08:00"
       }
     ],
-    [
+    "2026-11-25": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2503,7 +2552,7 @@
         "time": "07:41-08:00"
       }
     ],
-    [
+    "2026-11-26": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2512,7 +2561,7 @@
         "time": "07:31-08:00"
       }
     ],
-    [
+    "2026-11-27": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2521,7 +2570,7 @@
         "time": "07:08-08:00"
       }
     ],
-    [
+    "2026-11-28": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2530,7 +2579,7 @@
         "time": "08:18-08:00"
       }
     ],
-    [
+    "2026-11-29": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2539,7 +2588,7 @@
         "time": "07:08-08:00"
       }
     ],
-    [
+    "2026-11-30": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2548,7 +2597,7 @@
         "time": "07:18-08:00"
       }
     ],
-    [
+    "2026-12-01": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2557,7 +2606,7 @@
         "time": "07:09-08:00"
       }
     ],
-    [
+    "2026-12-02": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2566,7 +2615,7 @@
         "time": "07:17-08:00"
       }
     ],
-    [
+    "2026-12-03": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2575,7 +2624,7 @@
         "time": "07:12-08:00"
       }
     ],
-    [
+    "2026-12-04": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2584,8 +2633,7 @@
         "time": "07:36-08:00"
       }
     ],
-    [],
-    [
+    "2026-12-06": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2594,7 +2642,7 @@
         "time": "07:40-08:00"
       }
     ],
-    [
+    "2026-12-07": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2603,7 +2651,7 @@
         "time": "07:21-08:00"
       }
     ],
-    [
+    "2026-12-08": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2612,8 +2660,7 @@
         "time": "07:10-08:00"
       }
     ],
-    [],
-    [
+    "2026-12-10": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2622,7 +2669,7 @@
         "time": "07:30-08:00"
       }
     ],
-    [
+    "2026-12-11": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2631,7 +2678,7 @@
         "time": "07:39-08:00"
       }
     ],
-    [
+    "2026-12-12": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2640,7 +2687,7 @@
         "time": "07:33-08:00"
       }
     ],
-    [
+    "2026-12-13": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2649,7 +2696,7 @@
         "time": "07:45-08:00"
       }
     ],
-    [
+    "2026-12-14": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2658,8 +2705,7 @@
         "time": "07:26-08:00"
       }
     ],
-    [],
-    [
+    "2026-12-16": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2668,7 +2714,7 @@
         "time": "07:14-08:00"
       }
     ],
-    [
+    "2026-12-17": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2677,7 +2723,7 @@
         "time": "06:55-08:00"
       }
     ],
-    [
+    "2026-12-18": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2686,7 +2732,7 @@
         "time": "07:13-08:00"
       }
     ],
-    [
+    "2026-12-19": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2695,7 +2741,7 @@
         "time": "07:21-08:00"
       }
     ],
-    [
+    "2026-12-20": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2704,7 +2750,7 @@
         "time": "07:00-08:00"
       }
     ],
-    [
+    "2026-12-21": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2713,7 +2759,7 @@
         "time": "07:24-08:00"
       }
     ],
-    [
+    "2026-12-22": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2722,7 +2768,7 @@
         "time": "07:10-08:00"
       }
     ],
-    [
+    "2026-12-23": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2731,7 +2777,7 @@
         "time": "07:43-08:00"
       }
     ],
-    [
+    "2026-12-24": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2740,7 +2786,7 @@
         "time": "07:14-08:00"
       }
     ],
-    [
+    "2026-12-25": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2749,7 +2795,7 @@
         "time": "07:37-08:00"
       }
     ],
-    [
+    "2026-12-26": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2758,7 +2804,7 @@
         "time": "07:21-08:00"
       }
     ],
-    [
+    "2026-12-27": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2767,8 +2813,7 @@
         "time": "06:56-08:00"
       }
     ],
-    [],
-    [
+    "2026-12-29": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2777,7 +2822,7 @@
         "time": "07:35-08:00"
       }
     ],
-    [
+    "2026-12-30": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2786,7 +2831,7 @@
         "time": "07:09-08:00"
       }
     ],
-    [
+    "2026-12-31": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2795,7 +2840,7 @@
         "time": "07:06-08:00"
       }
     ],
-    [
+    "2027-01-01": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2804,7 +2849,7 @@
         "time": "07:52-08:00"
       }
     ],
-    [
+    "2027-01-02": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2813,7 +2858,7 @@
         "time": "07:17-08:00"
       }
     ],
-    [
+    "2027-01-03": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2822,7 +2867,7 @@
         "time": "07:41-08:00"
       }
     ],
-    [
+    "2027-01-04": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2831,7 +2876,7 @@
         "time": "07:15-08:00"
       }
     ],
-    [
+    "2027-01-05": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2840,7 +2885,7 @@
         "time": "07:05-08:00"
       }
     ],
-    [
+    "2027-01-06": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2849,7 +2894,7 @@
         "time": "07:29-08:00"
       }
     ],
-    [
+    "2027-01-07": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2858,7 +2903,7 @@
         "time": "07:29-08:00"
       }
     ],
-    [
+    "2027-01-08": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2867,7 +2912,7 @@
         "time": "07:06-08:00"
       }
     ],
-    [
+    "2027-01-09": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2876,7 +2921,7 @@
         "time": "07:20-08:00"
       }
     ],
-    [
+    "2027-01-10": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2885,7 +2930,7 @@
         "time": "07:31-08:00"
       }
     ],
-    [
+    "2027-01-11": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2894,7 +2939,7 @@
         "time": "07:28-08:00"
       }
     ],
-    [
+    "2027-01-12": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2903,7 +2948,7 @@
         "time": "07:45-08:00"
       }
     ],
-    [
+    "2027-01-13": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2912,7 +2957,7 @@
         "time": "07:52-08:00"
       }
     ],
-    [
+    "2027-01-14": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2921,7 +2966,7 @@
         "time": "07:17-08:00"
       }
     ],
-    [
+    "2027-01-15": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2930,7 +2975,7 @@
         "time": "07:40-08:00"
       }
     ],
-    [
+    "2027-01-16": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2939,7 +2984,7 @@
         "time": "07:48-08:00"
       }
     ],
-    [
+    "2027-01-17": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2948,7 +2993,7 @@
         "time": "07:07-08:00"
       }
     ],
-    [
+    "2027-01-18": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2957,7 +3002,7 @@
         "time": "07:28-08:00"
       }
     ],
-    [
+    "2027-01-19": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2966,7 +3011,7 @@
         "time": "07:18-08:00"
       }
     ],
-    [
+    "2027-01-20": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2975,7 +3020,7 @@
         "time": "07:13-08:00"
       }
     ],
-    [
+    "2027-01-21": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2984,7 +3029,7 @@
         "time": "07:49-08:00"
       }
     ],
-    [
+    "2027-01-22": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -2993,8 +3038,7 @@
         "time": "07:28-08:00"
       }
     ],
-    [],
-    [
+    "2027-01-24": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -3003,7 +3047,7 @@
         "time": "07:28-08:00"
       }
     ],
-    [
+    "2027-01-25": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -3012,7 +3056,7 @@
         "time": "07:26-08:00"
       }
     ],
-    [
+    "2027-01-26": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -3021,7 +3065,7 @@
         "time": "07:22-08:00"
       }
     ],
-    [
+    "2027-01-27": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -3030,7 +3074,7 @@
         "time": "07:09-08:00"
       }
     ],
-    [
+    "2027-01-28": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -3039,7 +3083,7 @@
         "time": "07:07-08:00"
       }
     ],
-    [
+    "2027-01-29": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -3048,7 +3092,7 @@
         "time": "07:29-08:00"
       }
     ],
-    [
+    "2027-01-30": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -3057,7 +3101,7 @@
         "time": "07:32-08:00"
       }
     ],
-    [
+    "2027-01-31": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -3066,7 +3110,7 @@
         "time": "07:35-08:00"
       }
     ],
-    [
+    "2027-02-01": [
       {
         "value": {
           "code": "http://www.nlm.nih.gov/research/umls/rxnorm|314076",
@@ -3075,7 +3119,7 @@
         "time": "07:17-08:00"
       }
     ]
-  ],
+  },
   "intervals": [],
   "procedures": [],
   "answers": [],
@@ -3087,18 +3131,16 @@
         {
           "code": "http://loinc.org|8462-4",
           "shape": "quantity",
-          "unit": "mm[Hg]",
-          "scale": 0
+          "unit": "mm[Hg]"
         },
         {
           "code": "http://loinc.org|8480-6",
           "shape": "quantity",
-          "unit": "mm[Hg]",
-          "scale": 0
+          "unit": "mm[Hg]"
         }
       ],
-      "values": [
-        [
+      "values": {
+        "2026-02-02": [
           {
             "value": [89, 136],
             "time": "07:03-08:00"
@@ -3108,7 +3150,7 @@
             "time": "21:23-08:00"
           }
         ],
-        [
+        "2026-02-03": [
           {
             "value": [87, 138],
             "time": "06:58-08:00"
@@ -3118,8 +3160,7 @@
             "time": "21:03-08:00"
           }
         ],
-        null,
-        [
+        "2026-02-05": [
           {
             "value": [92, 151],
             "time": "07:34-08:00"
@@ -3129,7 +3170,7 @@
             "time": "21:31-08:00"
           }
         ],
-        [
+        "2026-02-06": [
           {
             "value": [98, 153],
             "time": "07:34-08:00"
@@ -3139,7 +3180,7 @@
             "time": "21:49-08:00"
           }
         ],
-        [
+        "2026-02-07": [
           {
             "value": [99, 154],
             "time": "06:55-08:00"
@@ -3149,7 +3190,7 @@
             "time": "21:18-08:00"
           }
         ],
-        [
+        "2026-02-08": [
           {
             "value": [92, 148],
             "time": "07:32-08:00"
@@ -3159,13 +3200,13 @@
             "time": "21:06-08:00"
           }
         ],
-        [
+        "2026-02-09": [
           {
             "value": [94, 150],
             "time": "07:01-08:00"
           }
         ],
-        [
+        "2026-02-10": [
           {
             "value": [94, 150],
             "time": "07:02-08:00"
@@ -3175,7 +3216,7 @@
             "time": "21:14-08:00"
           }
         ],
-        [
+        "2026-02-11": [
           {
             "value": [93, 143],
             "time": "07:15-08:00"
@@ -3185,7 +3226,7 @@
             "time": "21:26-08:00"
           }
         ],
-        [
+        "2026-02-12": [
           {
             "value": [99, 152],
             "time": "07:06-08:00"
@@ -3195,7 +3236,7 @@
             "time": "21:37-08:00"
           }
         ],
-        [
+        "2026-02-13": [
           {
             "value": [102, 156],
             "time": "07:22-08:00"
@@ -3205,7 +3246,7 @@
             "time": "21:16-08:00"
           }
         ],
-        [
+        "2026-02-14": [
           {
             "value": [88, 134],
             "time": "07:29-08:00"
@@ -3215,7 +3256,7 @@
             "time": "21:20-08:00"
           }
         ],
-        [
+        "2026-02-15": [
           {
             "value": [100, 151],
             "time": "07:01-08:00"
@@ -3225,8 +3266,7 @@
             "time": "22:01-08:00"
           }
         ],
-        null,
-        [
+        "2026-02-17": [
           {
             "value": [94, 143],
             "time": "06:50-08:00"
@@ -3236,7 +3276,7 @@
             "time": "21:44-08:00"
           }
         ],
-        [
+        "2026-02-18": [
           {
             "value": [93, 140],
             "time": "07:13-08:00"
@@ -3246,7 +3286,7 @@
             "time": "20:55-08:00"
           }
         ],
-        [
+        "2026-02-19": [
           {
             "value": [92, 136],
             "time": "06:57-08:00"
@@ -3256,7 +3296,7 @@
             "time": "21:48-08:00"
           }
         ],
-        [
+        "2026-02-20": [
           {
             "value": [90, 141],
             "time": "07:12-08:00"
@@ -3266,7 +3306,7 @@
             "time": "21:17-08:00"
           }
         ],
-        [
+        "2026-02-21": [
           {
             "value": [92, 143],
             "time": "06:58-08:00"
@@ -3276,8 +3316,7 @@
             "time": "20:48-08:00"
           }
         ],
-        null,
-        [
+        "2026-02-23": [
           {
             "value": [95, 140],
             "time": "07:03-08:00"
@@ -3287,7 +3326,7 @@
             "time": "20:43-08:00"
           }
         ],
-        [
+        "2026-02-24": [
           {
             "value": [95, 151],
             "time": "07:14-08:00"
@@ -3297,7 +3336,7 @@
             "time": "22:02-08:00"
           }
         ],
-        [
+        "2026-02-25": [
           {
             "value": [92, 154],
             "time": "07:24-08:00"
@@ -3307,7 +3346,7 @@
             "time": "21:15-08:00"
           }
         ],
-        [
+        "2026-02-26": [
           {
             "value": [87, 142],
             "time": "07:37-08:00"
@@ -3317,7 +3356,7 @@
             "time": "20:58-08:00"
           }
         ],
-        [
+        "2026-02-27": [
           {
             "value": [84, 132],
             "time": "07:24-08:00"
@@ -3327,7 +3366,7 @@
             "time": "21:04-08:00"
           }
         ],
-        [
+        "2026-02-28": [
           {
             "value": [86, 136],
             "time": "07:05-08:00"
@@ -3337,7 +3376,7 @@
             "time": "21:42-08:00"
           }
         ],
-        [
+        "2026-03-01": [
           {
             "value": [92, 146],
             "time": "06:51-08:00"
@@ -3347,10 +3386,7 @@
             "time": "21:32-08:00"
           }
         ],
-        null,
-        null,
-        null,
-        [
+        "2026-03-05": [
           {
             "value": [100, 145],
             "time": "07:14-08:00"
@@ -3360,7 +3396,7 @@
             "time": "21:35-08:00"
           }
         ],
-        [
+        "2026-03-06": [
           {
             "value": [95, 150],
             "time": "07:23-08:00"
@@ -3370,9 +3406,7 @@
             "time": "21:25-08:00"
           }
         ],
-        null,
-        null,
-        [
+        "2026-03-09": [
           {
             "value": [85, 141],
             "time": "07:04-07:00"
@@ -3382,13 +3416,13 @@
             "time": "21:36-07:00"
           }
         ],
-        [
+        "2026-03-10": [
           {
             "value": [95, 141],
             "time": "07:22-07:00"
           }
         ],
-        [
+        "2026-03-11": [
           {
             "value": [90, 139],
             "time": "07:13-07:00"
@@ -3398,7 +3432,7 @@
             "time": "21:32-07:00"
           }
         ],
-        [
+        "2026-03-12": [
           {
             "value": [89, 147],
             "time": "06:58-07:00"
@@ -3408,7 +3442,7 @@
             "time": "21:08-07:00"
           }
         ],
-        [
+        "2026-03-13": [
           {
             "value": [93, 151],
             "time": "07:17-07:00"
@@ -3418,7 +3452,7 @@
             "time": "21:28-07:00"
           }
         ],
-        [
+        "2026-03-14": [
           {
             "value": [90, 139],
             "time": "07:11-07:00"
@@ -3428,8 +3462,7 @@
             "time": "21:22-07:00"
           }
         ],
-        null,
-        [
+        "2026-03-16": [
           {
             "value": [86, 130],
             "time": "07:01-07:00"
@@ -3439,8 +3472,7 @@
             "time": "21:21-07:00"
           }
         ],
-        null,
-        [
+        "2026-03-18": [
           {
             "value": [91, 143],
             "time": "07:25-07:00"
@@ -3450,13 +3482,13 @@
             "time": "21:43-07:00"
           }
         ],
-        [
+        "2026-03-19": [
           {
             "value": [89, 132],
             "time": "07:32-07:00"
           }
         ],
-        [
+        "2026-03-20": [
           {
             "value": [90, 147],
             "time": "07:20-07:00"
@@ -3466,7 +3498,7 @@
             "time": "21:33-07:00"
           }
         ],
-        [
+        "2026-03-21": [
           {
             "value": [97, 150],
             "time": "06:57-07:00"
@@ -3476,7 +3508,7 @@
             "time": "21:22-07:00"
           }
         ],
-        [
+        "2026-03-22": [
           {
             "value": [82, 137],
             "time": "07:24-07:00"
@@ -3486,7 +3518,7 @@
             "time": "21:01-07:00"
           }
         ],
-        [
+        "2026-03-23": [
           {
             "value": [83, 134],
             "time": "07:02-07:00"
@@ -3496,8 +3528,7 @@
             "time": "21:09-07:00"
           }
         ],
-        null,
-        [
+        "2026-03-25": [
           {
             "value": [87, 142],
             "time": "07:08-07:00"
@@ -3507,19 +3538,19 @@
             "time": "21:26-07:00"
           }
         ],
-        [
+        "2026-03-26": [
           {
             "value": [86, 132],
             "time": "06:59-07:00"
           }
         ],
-        [
+        "2026-03-27": [
           {
             "value": [84, 132],
             "time": "07:06-07:00"
           }
         ],
-        [
+        "2026-03-28": [
           {
             "value": [95, 147],
             "time": "07:14-07:00"
@@ -3529,8 +3560,7 @@
             "time": "21:30-07:00"
           }
         ],
-        null,
-        [
+        "2026-03-30": [
           {
             "value": [92, 143],
             "time": "07:17-07:00"
@@ -3540,7 +3570,7 @@
             "time": "20:53-07:00"
           }
         ],
-        [
+        "2026-03-31": [
           {
             "value": [86, 131],
             "time": "07:15-07:00"
@@ -3550,7 +3580,7 @@
             "time": "21:26-07:00"
           }
         ],
-        [
+        "2026-04-01": [
           {
             "value": [91, 139],
             "time": "07:07-07:00"
@@ -3560,8 +3590,7 @@
             "time": "21:44-07:00"
           }
         ],
-        null,
-        [
+        "2026-04-03": [
           {
             "value": [84, 139],
             "time": "07:21-07:00"
@@ -3571,7 +3600,7 @@
             "time": "21:20-07:00"
           }
         ],
-        [
+        "2026-04-04": [
           {
             "value": [80, 136],
             "time": "07:00-07:00"
@@ -3581,7 +3610,7 @@
             "time": "21:55-07:00"
           }
         ],
-        [
+        "2026-04-05": [
           {
             "value": [91, 138],
             "time": "06:48-07:00"
@@ -3591,7 +3620,7 @@
             "time": "22:28-07:00"
           }
         ],
-        [
+        "2026-04-06": [
           {
             "value": [95, 142],
             "time": "07:20-07:00"
@@ -3601,7 +3630,7 @@
             "time": "21:53-07:00"
           }
         ],
-        [
+        "2026-04-07": [
           {
             "value": [94, 140],
             "time": "07:19-07:00"
@@ -3611,7 +3640,7 @@
             "time": "22:07-07:00"
           }
         ],
-        [
+        "2026-04-08": [
           {
             "value": [91, 146],
             "time": "07:03-07:00"
@@ -3621,7 +3650,7 @@
             "time": "21:25-07:00"
           }
         ],
-        [
+        "2026-04-09": [
           {
             "value": [97, 146],
             "time": "07:25-07:00"
@@ -3631,7 +3660,7 @@
             "time": "20:43-07:00"
           }
         ],
-        [
+        "2026-04-10": [
           {
             "value": [88, 136],
             "time": "07:25-07:00"
@@ -3641,7 +3670,7 @@
             "time": "21:37-07:00"
           }
         ],
-        [
+        "2026-04-11": [
           {
             "value": [92, 145],
             "time": "07:20-07:00"
@@ -3651,13 +3680,13 @@
             "time": "21:51-07:00"
           }
         ],
-        [
+        "2026-04-12": [
           {
             "value": [87, 140],
             "time": "06:46-07:00"
           }
         ],
-        [
+        "2026-04-13": [
           {
             "value": [90, 135],
             "time": "07:10-07:00"
@@ -3667,7 +3696,7 @@
             "time": "21:50-07:00"
           }
         ],
-        [
+        "2026-04-14": [
           {
             "value": [84, 139],
             "time": "07:04-07:00"
@@ -3677,20 +3706,19 @@
             "time": "20:52-07:00"
           }
         ],
-        [
+        "2026-04-15": [
           {
             "value": [86, 134],
             "time": "07:12-07:00"
           }
         ],
-        null,
-        [
+        "2026-04-17": [
           {
             "value": [94, 142],
             "time": "07:05-07:00"
           }
         ],
-        [
+        "2026-04-18": [
           {
             "value": [94, 141],
             "time": "06:51-07:00"
@@ -3700,13 +3728,13 @@
             "time": "21:57-07:00"
           }
         ],
-        [
+        "2026-04-19": [
           {
             "value": [91, 130],
             "time": "07:26-07:00"
           }
         ],
-        [
+        "2026-04-20": [
           {
             "value": [90, 144],
             "time": "07:23-07:00"
@@ -3716,7 +3744,7 @@
             "time": "21:02-07:00"
           }
         ],
-        [
+        "2026-04-21": [
           {
             "value": [87, 131],
             "time": "06:54-07:00"
@@ -3726,8 +3754,7 @@
             "time": "22:26-07:00"
           }
         ],
-        null,
-        [
+        "2026-04-23": [
           {
             "value": [90, 144],
             "time": "07:05-07:00"
@@ -3737,7 +3764,7 @@
             "time": "21:37-07:00"
           }
         ],
-        [
+        "2026-04-24": [
           {
             "value": [91, 138],
             "time": "07:07-07:00"
@@ -3747,7 +3774,7 @@
             "time": "21:20-07:00"
           }
         ],
-        [
+        "2026-04-25": [
           {
             "value": [99, 147],
             "time": "07:20-07:00"
@@ -3757,7 +3784,7 @@
             "time": "21:44-07:00"
           }
         ],
-        [
+        "2026-04-26": [
           {
             "value": [105, 163],
             "time": "07:10-07:00"
@@ -3767,7 +3794,7 @@
             "time": "21:15-07:00"
           }
         ],
-        [
+        "2026-04-27": [
           {
             "value": [94, 134],
             "time": "07:10-07:00"
@@ -3777,7 +3804,7 @@
             "time": "21:21-07:00"
           }
         ],
-        [
+        "2026-04-28": [
           {
             "value": [85, 152],
             "time": "07:06-07:00"
@@ -3787,13 +3814,13 @@
             "time": "21:38-07:00"
           }
         ],
-        [
+        "2026-04-29": [
           {
             "value": [81, 129],
             "time": "07:36-07:00"
           }
         ],
-        [
+        "2026-04-30": [
           {
             "value": [96, 152],
             "time": "07:28-07:00"
@@ -3803,14 +3830,13 @@
             "time": "21:50-07:00"
           }
         ],
-        [
+        "2026-05-01": [
           {
             "value": [92, 144],
             "time": "07:05-07:00"
           }
         ],
-        null,
-        [
+        "2026-05-03": [
           {
             "value": [82, 130],
             "time": "07:20-07:00"
@@ -3820,7 +3846,7 @@
             "time": "21:35-07:00"
           }
         ],
-        [
+        "2026-05-04": [
           {
             "value": [96, 142],
             "time": "07:20-07:00"
@@ -3830,7 +3856,7 @@
             "time": "21:23-07:00"
           }
         ],
-        [
+        "2026-05-05": [
           {
             "value": [89, 136],
             "time": "06:54-07:00"
@@ -3840,13 +3866,13 @@
             "time": "21:47-07:00"
           }
         ],
-        [
+        "2026-05-06": [
           {
             "value": [90, 154],
             "time": "06:52-07:00"
           }
         ],
-        [
+        "2026-05-07": [
           {
             "value": [91, 144],
             "time": "07:06-07:00"
@@ -3856,7 +3882,7 @@
             "time": "22:15-07:00"
           }
         ],
-        [
+        "2026-05-08": [
           {
             "value": [92, 146],
             "time": "07:10-07:00"
@@ -3866,13 +3892,13 @@
             "time": "21:21-07:00"
           }
         ],
-        [
+        "2026-05-09": [
           {
             "value": [81, 138],
             "time": "07:16-07:00"
           }
         ],
-        [
+        "2026-05-10": [
           {
             "value": [84, 138],
             "time": "06:56-07:00"
@@ -3882,7 +3908,7 @@
             "time": "21:09-07:00"
           }
         ],
-        [
+        "2026-05-11": [
           {
             "value": [85, 146],
             "time": "07:11-07:00"
@@ -3892,7 +3918,7 @@
             "time": "21:29-07:00"
           }
         ],
-        [
+        "2026-05-12": [
           {
             "value": [87, 138],
             "time": "07:12-07:00"
@@ -3902,7 +3928,7 @@
             "time": "21:01-07:00"
           }
         ],
-        [
+        "2026-05-13": [
           {
             "value": [98, 139],
             "time": "06:50-07:00"
@@ -3912,7 +3938,7 @@
             "time": "20:36-07:00"
           }
         ],
-        [
+        "2026-05-14": [
           {
             "value": [82, 132],
             "time": "07:01-07:00"
@@ -3922,9 +3948,7 @@
             "time": "21:28-07:00"
           }
         ],
-        null,
-        null,
-        [
+        "2026-05-17": [
           {
             "value": [90, 130],
             "time": "07:23-07:00"
@@ -3934,8 +3958,7 @@
             "time": "21:28-07:00"
           }
         ],
-        null,
-        [
+        "2026-05-19": [
           {
             "value": [95, 152],
             "time": "06:48-07:00"
@@ -3945,7 +3968,7 @@
             "time": "20:59-07:00"
           }
         ],
-        [
+        "2026-05-20": [
           {
             "value": [82, 142],
             "time": "06:45-07:00"
@@ -3955,7 +3978,7 @@
             "time": "21:20-07:00"
           }
         ],
-        [
+        "2026-05-21": [
           {
             "value": [83, 138],
             "time": "06:56-07:00"
@@ -3965,19 +3988,19 @@
             "time": "20:51-07:00"
           }
         ],
-        [
+        "2026-05-22": [
           {
             "value": [96, 149],
             "time": "07:24-07:00"
           }
         ],
-        [
+        "2026-05-23": [
           {
             "value": [95, 146],
             "time": "07:07-07:00"
           }
         ],
-        [
+        "2026-05-24": [
           {
             "value": [90, 136],
             "time": "07:20-07:00"
@@ -3987,7 +4010,7 @@
             "time": "20:48-07:00"
           }
         ],
-        [
+        "2026-05-25": [
           {
             "value": [88, 142],
             "time": "06:53-07:00"
@@ -3997,9 +4020,7 @@
             "time": "21:32-07:00"
           }
         ],
-        null,
-        null,
-        [
+        "2026-05-28": [
           {
             "value": [85, 137],
             "time": "07:25-07:00"
@@ -4009,13 +4030,13 @@
             "time": "21:46-07:00"
           }
         ],
-        [
+        "2026-05-29": [
           {
             "value": [86, 138],
             "time": "07:05-07:00"
           }
         ],
-        [
+        "2026-05-30": [
           {
             "value": [87, 129],
             "time": "07:17-07:00"
@@ -4025,7 +4046,7 @@
             "time": "21:38-07:00"
           }
         ],
-        [
+        "2026-05-31": [
           {
             "value": [92, 139],
             "time": "07:14-07:00"
@@ -4035,13 +4056,13 @@
             "time": "22:03-07:00"
           }
         ],
-        [
+        "2026-06-01": [
           {
             "value": [86, 141],
             "time": "06:56-07:00"
           }
         ],
-        [
+        "2026-06-02": [
           {
             "value": [83, 142],
             "time": "07:05-07:00"
@@ -4051,7 +4072,7 @@
             "time": "21:32-07:00"
           }
         ],
-        [
+        "2026-06-03": [
           {
             "value": [85, 134],
             "time": "07:30-07:00"
@@ -4061,15 +4082,13 @@
             "time": "21:57-07:00"
           }
         ],
-        [
+        "2026-06-04": [
           {
             "value": [93, 151],
             "time": "07:07-07:00"
           }
         ],
-        null,
-        null,
-        [
+        "2026-06-07": [
           {
             "value": [91, 158],
             "time": "07:10-07:00"
@@ -4079,7 +4098,7 @@
             "time": "21:47-07:00"
           }
         ],
-        [
+        "2026-06-08": [
           {
             "value": [90, 148],
             "time": "07:10-07:00"
@@ -4089,13 +4108,13 @@
             "time": "21:13-07:00"
           }
         ],
-        [
+        "2026-06-09": [
           {
             "value": [91, 142],
             "time": "07:00-07:00"
           }
         ],
-        [
+        "2026-06-10": [
           {
             "value": [90, 146],
             "time": "07:17-07:00"
@@ -4105,7 +4124,7 @@
             "time": "21:28-07:00"
           }
         ],
-        [
+        "2026-06-11": [
           {
             "value": [85, 140],
             "time": "07:07-07:00"
@@ -4115,7 +4134,7 @@
             "time": "21:15-07:00"
           }
         ],
-        [
+        "2026-06-12": [
           {
             "value": [89, 144],
             "time": "07:08-07:00"
@@ -4125,8 +4144,7 @@
             "time": "21:07-07:00"
           }
         ],
-        null,
-        [
+        "2026-06-14": [
           {
             "value": [91, 150],
             "time": "07:25-07:00"
@@ -4136,7 +4154,7 @@
             "time": "21:08-07:00"
           }
         ],
-        [
+        "2026-06-15": [
           {
             "value": [91, 148],
             "time": "06:59-07:00"
@@ -4146,7 +4164,7 @@
             "time": "21:15-07:00"
           }
         ],
-        [
+        "2026-06-16": [
           {
             "value": [94, 145],
             "time": "07:16-07:00"
@@ -4156,7 +4174,7 @@
             "time": "20:49-07:00"
           }
         ],
-        [
+        "2026-06-17": [
           {
             "value": [85, 148],
             "time": "07:28-07:00"
@@ -4166,26 +4184,25 @@
             "time": "21:28-07:00"
           }
         ],
-        [
+        "2026-06-18": [
           {
             "value": [86, 141],
             "time": "07:01-07:00"
           }
         ],
-        null,
-        [
+        "2026-06-20": [
           {
             "value": [84, 127],
             "time": "07:20-07:00"
           }
         ],
-        [
+        "2026-06-21": [
           {
             "value": [89, 135],
             "time": "07:23-07:00"
           }
         ],
-        [
+        "2026-06-22": [
           {
             "value": [88, 141],
             "time": "07:01-07:00"
@@ -4195,13 +4212,13 @@
             "time": "21:40-07:00"
           }
         ],
-        [
+        "2026-06-23": [
           {
             "value": [100, 153],
             "time": "07:23-07:00"
           }
         ],
-        [
+        "2026-06-24": [
           {
             "value": [87, 136],
             "time": "06:52-07:00"
@@ -4211,7 +4228,7 @@
             "time": "21:47-07:00"
           }
         ],
-        [
+        "2026-06-25": [
           {
             "value": [91, 146],
             "time": "07:13-07:00"
@@ -4221,7 +4238,7 @@
             "time": "21:17-07:00"
           }
         ],
-        [
+        "2026-06-26": [
           {
             "value": [92, 138],
             "time": "07:16-07:00"
@@ -4231,7 +4248,7 @@
             "time": "21:04-07:00"
           }
         ],
-        [
+        "2026-06-27": [
           {
             "value": [88, 134],
             "time": "07:08-07:00"
@@ -4241,13 +4258,13 @@
             "time": "21:53-07:00"
           }
         ],
-        [
+        "2026-06-28": [
           {
             "value": [89, 141],
             "time": "07:15-07:00"
           }
         ],
-        [
+        "2026-06-29": [
           {
             "value": [85, 128],
             "time": "07:26-07:00"
@@ -4257,7 +4274,7 @@
             "time": "21:42-07:00"
           }
         ],
-        [
+        "2026-06-30": [
           {
             "value": [93, 147],
             "time": "07:08-07:00"
@@ -4267,7 +4284,7 @@
             "time": "22:18-07:00"
           }
         ],
-        [
+        "2026-07-01": [
           {
             "value": [86, 136],
             "time": "07:24-07:00"
@@ -4277,9 +4294,7 @@
             "time": "21:37-07:00"
           }
         ],
-        null,
-        null,
-        [
+        "2026-07-04": [
           {
             "value": [97, 135],
             "time": "07:23-07:00"
@@ -4289,7 +4304,7 @@
             "time": "22:02-07:00"
           }
         ],
-        [
+        "2026-07-05": [
           {
             "value": [88, 132],
             "time": "07:07-07:00"
@@ -4299,7 +4314,7 @@
             "time": "21:46-07:00"
           }
         ],
-        [
+        "2026-07-06": [
           {
             "value": [95, 145],
             "time": "07:10-07:00"
@@ -4309,7 +4324,7 @@
             "time": "21:17-07:00"
           }
         ],
-        [
+        "2026-07-07": [
           {
             "value": [89, 142],
             "time": "07:25-07:00"
@@ -4319,7 +4334,7 @@
             "time": "21:13-07:00"
           }
         ],
-        [
+        "2026-07-08": [
           {
             "value": [90, 138],
             "time": "07:07-07:00"
@@ -4329,7 +4344,7 @@
             "time": "21:41-07:00"
           }
         ],
-        [
+        "2026-07-09": [
           {
             "value": [89, 143],
             "time": "07:15-07:00"
@@ -4339,14 +4354,13 @@
             "time": "21:01-07:00"
           }
         ],
-        null,
-        [
+        "2026-07-11": [
           {
             "value": [95, 141],
             "time": "07:23-07:00"
           }
         ],
-        [
+        "2026-07-12": [
           {
             "value": [82, 130],
             "time": "07:12-07:00"
@@ -4356,7 +4370,7 @@
             "time": "21:12-07:00"
           }
         ],
-        [
+        "2026-07-13": [
           {
             "value": [89, 144],
             "time": "06:58-07:00"
@@ -4366,8 +4380,7 @@
             "time": "21:34-07:00"
           }
         ],
-        null,
-        [
+        "2026-07-15": [
           {
             "value": [87, 140],
             "time": "06:58-07:00"
@@ -4377,7 +4390,7 @@
             "time": "21:43-07:00"
           }
         ],
-        [
+        "2026-07-16": [
           {
             "value": [94, 145],
             "time": "07:06-07:00"
@@ -4387,7 +4400,7 @@
             "time": "21:35-07:00"
           }
         ],
-        [
+        "2026-07-17": [
           {
             "value": [92, 145],
             "time": "07:24-07:00"
@@ -4397,7 +4410,7 @@
             "time": "21:27-07:00"
           }
         ],
-        [
+        "2026-07-18": [
           {
             "value": [86, 131],
             "time": "06:53-07:00"
@@ -4407,7 +4420,7 @@
             "time": "21:14-07:00"
           }
         ],
-        [
+        "2026-07-19": [
           {
             "value": [84, 137],
             "time": "07:19-07:00"
@@ -4417,7 +4430,7 @@
             "time": "20:53-07:00"
           }
         ],
-        [
+        "2026-07-20": [
           {
             "value": [94, 146],
             "time": "07:02-07:00"
@@ -4427,7 +4440,7 @@
             "time": "21:20-07:00"
           }
         ],
-        [
+        "2026-07-21": [
           {
             "value": [95, 149],
             "time": "07:15-07:00"
@@ -4437,7 +4450,7 @@
             "time": "22:21-07:00"
           }
         ],
-        [
+        "2026-07-22": [
           {
             "value": [89, 147],
             "time": "07:11-07:00"
@@ -4447,13 +4460,13 @@
             "time": "21:12-07:00"
           }
         ],
-        [
+        "2026-07-23": [
           {
             "value": [92, 135],
             "time": "07:19-07:00"
           }
         ],
-        [
+        "2026-07-24": [
           {
             "value": [86, 129],
             "time": "07:02-07:00"
@@ -4463,20 +4476,19 @@
             "time": "21:32-07:00"
           }
         ],
-        [
+        "2026-07-25": [
           {
             "value": [93, 149],
             "time": "07:17-07:00"
           }
         ],
-        [
+        "2026-07-26": [
           {
             "value": [89, 144],
             "time": "07:10-07:00"
           }
         ],
-        null,
-        [
+        "2026-07-28": [
           {
             "value": [88, 155],
             "time": "07:12-07:00"
@@ -4486,7 +4498,7 @@
             "time": "22:22-07:00"
           }
         ],
-        [
+        "2026-07-29": [
           {
             "value": [92, 137],
             "time": "07:24-07:00"
@@ -4496,7 +4508,7 @@
             "time": "21:46-07:00"
           }
         ],
-        [
+        "2026-07-30": [
           {
             "value": [81, 128],
             "time": "07:29-07:00"
@@ -4506,13 +4518,13 @@
             "time": "21:28-07:00"
           }
         ],
-        [
+        "2026-07-31": [
           {
             "value": [82, 122],
             "time": "06:53-07:00"
           }
         ],
-        [
+        "2026-08-01": [
           {
             "value": [88, 130],
             "time": "07:06-07:00"
@@ -4522,13 +4534,13 @@
             "time": "20:38-07:00"
           }
         ],
-        [
+        "2026-08-02": [
           {
             "value": [86, 132],
             "time": "07:17-07:00"
           }
         ],
-        [
+        "2026-08-03": [
           {
             "value": [96, 135],
             "time": "07:07-07:00"
@@ -4538,7 +4550,7 @@
             "time": "21:27-07:00"
           }
         ],
-        [
+        "2026-08-04": [
           {
             "value": [84, 131],
             "time": "07:08-07:00"
@@ -4548,13 +4560,13 @@
             "time": "21:13-07:00"
           }
         ],
-        [
+        "2026-08-05": [
           {
             "value": [85, 140],
             "time": "06:58-07:00"
           }
         ],
-        [
+        "2026-08-06": [
           {
             "value": [89, 139],
             "time": "07:09-07:00"
@@ -4564,13 +4576,13 @@
             "time": "21:20-07:00"
           }
         ],
-        [
+        "2026-08-07": [
           {
             "value": [83, 123],
             "time": "07:10-07:00"
           }
         ],
-        [
+        "2026-08-08": [
           {
             "value": [88, 139],
             "time": "06:47-07:00"
@@ -4580,7 +4592,7 @@
             "time": "22:06-07:00"
           }
         ],
-        [
+        "2026-08-09": [
           {
             "value": [86, 130],
             "time": "06:57-07:00"
@@ -4590,7 +4602,7 @@
             "time": "21:41-07:00"
           }
         ],
-        [
+        "2026-08-10": [
           {
             "value": [94, 146],
             "time": "07:32-07:00"
@@ -4600,7 +4612,7 @@
             "time": "21:31-07:00"
           }
         ],
-        [
+        "2026-08-11": [
           {
             "value": [97, 153],
             "time": "07:10-07:00"
@@ -4610,13 +4622,13 @@
             "time": "21:38-07:00"
           }
         ],
-        [
+        "2026-08-12": [
           {
             "value": [89, 129],
             "time": "07:12-07:00"
           }
         ],
-        [
+        "2026-08-13": [
           {
             "value": [83, 119],
             "time": "07:20-07:00"
@@ -4626,7 +4638,7 @@
             "time": "21:46-07:00"
           }
         ],
-        [
+        "2026-08-14": [
           {
             "value": [90, 136],
             "time": "07:11-07:00"
@@ -4636,8 +4648,7 @@
             "time": "21:45-07:00"
           }
         ],
-        null,
-        [
+        "2026-08-16": [
           {
             "value": [91, 141],
             "time": "07:12-07:00"
@@ -4647,7 +4658,7 @@
             "time": "21:32-07:00"
           }
         ],
-        [
+        "2026-08-17": [
           {
             "value": [90, 130],
             "time": "06:52-07:00"
@@ -4657,8 +4668,7 @@
             "time": "21:00-07:00"
           }
         ],
-        null,
-        [
+        "2026-08-19": [
           {
             "value": [85, 141],
             "time": "07:23-07:00"
@@ -4668,8 +4678,7 @@
             "time": "21:52-07:00"
           }
         ],
-        null,
-        [
+        "2026-08-21": [
           {
             "value": [93, 144],
             "time": "06:58-07:00"
@@ -4679,15 +4688,13 @@
             "time": "20:54-07:00"
           }
         ],
-        [
+        "2026-08-22": [
           {
             "value": [95, 136],
             "time": "06:45-07:00"
           }
         ],
-        null,
-        null,
-        [
+        "2026-08-25": [
           {
             "value": [89, 136],
             "time": "07:01-07:00"
@@ -4697,7 +4704,7 @@
             "time": "21:38-07:00"
           }
         ],
-        [
+        "2026-08-26": [
           {
             "value": [89, 140],
             "time": "07:04-07:00"
@@ -4707,7 +4714,7 @@
             "time": "21:12-07:00"
           }
         ],
-        [
+        "2026-08-27": [
           {
             "value": [92, 135],
             "time": "07:01-07:00"
@@ -4717,7 +4724,7 @@
             "time": "20:46-07:00"
           }
         ],
-        [
+        "2026-08-28": [
           {
             "value": [79, 132],
             "time": "07:31-07:00"
@@ -4727,8 +4734,7 @@
             "time": "21:52-07:00"
           }
         ],
-        null,
-        [
+        "2026-08-30": [
           {
             "value": [89, 134],
             "time": "07:02-07:00"
@@ -4738,13 +4744,13 @@
             "time": "20:54-07:00"
           }
         ],
-        [
+        "2026-08-31": [
           {
             "value": [90, 138],
             "time": "06:51-07:00"
           }
         ],
-        [
+        "2026-09-01": [
           {
             "value": [88, 134],
             "time": "07:10-07:00"
@@ -4754,7 +4760,7 @@
             "time": "20:58-07:00"
           }
         ],
-        [
+        "2026-09-02": [
           {
             "value": [80, 140],
             "time": "07:23-07:00"
@@ -4764,7 +4770,7 @@
             "time": "21:36-07:00"
           }
         ],
-        [
+        "2026-09-03": [
           {
             "value": [81, 131],
             "time": "07:05-07:00"
@@ -4774,7 +4780,7 @@
             "time": "21:48-07:00"
           }
         ],
-        [
+        "2026-09-04": [
           {
             "value": [90, 133],
             "time": "07:12-07:00"
@@ -4784,7 +4790,7 @@
             "time": "20:58-07:00"
           }
         ],
-        [
+        "2026-09-05": [
           {
             "value": [95, 152],
             "time": "07:12-07:00"
@@ -4794,7 +4800,7 @@
             "time": "20:47-07:00"
           }
         ],
-        [
+        "2026-09-06": [
           {
             "value": [85, 138],
             "time": "06:48-07:00"
@@ -4804,13 +4810,13 @@
             "time": "21:32-07:00"
           }
         ],
-        [
+        "2026-09-07": [
           {
             "value": [85, 129],
             "time": "07:34-07:00"
           }
         ],
-        [
+        "2026-09-08": [
           {
             "value": [84, 136],
             "time": "06:59-07:00"
@@ -4820,7 +4826,7 @@
             "time": "21:55-07:00"
           }
         ],
-        [
+        "2026-09-09": [
           {
             "value": [80, 134],
             "time": "07:09-07:00"
@@ -4830,7 +4836,7 @@
             "time": "21:31-07:00"
           }
         ],
-        [
+        "2026-09-10": [
           {
             "value": [91, 137],
             "time": "06:40-07:00"
@@ -4840,13 +4846,13 @@
             "time": "21:31-07:00"
           }
         ],
-        [
+        "2026-09-11": [
           {
             "value": [83, 122],
             "time": "07:11-07:00"
           }
         ],
-        [
+        "2026-09-12": [
           {
             "value": [92, 140],
             "time": "06:50-07:00"
@@ -4856,7 +4862,7 @@
             "time": "21:52-07:00"
           }
         ],
-        [
+        "2026-09-13": [
           {
             "value": [81, 140],
             "time": "07:11-07:00"
@@ -4866,7 +4872,7 @@
             "time": "21:42-07:00"
           }
         ],
-        [
+        "2026-09-14": [
           {
             "value": [75, 127],
             "time": "07:34-07:00"
@@ -4876,7 +4882,7 @@
             "time": "21:53-07:00"
           }
         ],
-        [
+        "2026-09-15": [
           {
             "value": [88, 138],
             "time": "07:21-07:00"
@@ -4886,7 +4892,7 @@
             "time": "21:47-07:00"
           }
         ],
-        [
+        "2026-09-16": [
           {
             "value": [92, 149],
             "time": "07:27-07:00"
@@ -4896,13 +4902,13 @@
             "time": "21:51-07:00"
           }
         ],
-        [
+        "2026-09-17": [
           {
             "value": [94, 139],
             "time": "07:16-07:00"
           }
         ],
-        [
+        "2026-09-18": [
           {
             "value": [95, 139],
             "time": "07:15-07:00"
@@ -4912,8 +4918,7 @@
             "time": "21:33-07:00"
           }
         ],
-        null,
-        [
+        "2026-09-20": [
           {
             "value": [86, 140],
             "time": "07:25-07:00"
@@ -4923,7 +4928,7 @@
             "time": "21:16-07:00"
           }
         ],
-        [
+        "2026-09-21": [
           {
             "value": [85, 138],
             "time": "07:17-07:00"
@@ -4933,15 +4938,13 @@
             "time": "21:09-07:00"
           }
         ],
-        null,
-        null,
-        [
+        "2026-09-24": [
           {
             "value": [78, 126],
             "time": "06:54-07:00"
           }
         ],
-        [
+        "2026-09-25": [
           {
             "value": [78, 130],
             "time": "07:02-07:00"
@@ -4951,7 +4954,7 @@
             "time": "21:44-07:00"
           }
         ],
-        [
+        "2026-09-26": [
           {
             "value": [88, 134],
             "time": "07:02-07:00"
@@ -4961,7 +4964,7 @@
             "time": "21:27-07:00"
           }
         ],
-        [
+        "2026-09-27": [
           {
             "value": [86, 149],
             "time": "06:52-07:00"
@@ -4971,7 +4974,7 @@
             "time": "21:01-07:00"
           }
         ],
-        [
+        "2026-09-28": [
           {
             "value": [84, 134],
             "time": "06:56-07:00"
@@ -4981,14 +4984,13 @@
             "time": "22:10-07:00"
           }
         ],
-        null,
-        [
+        "2026-09-30": [
           {
             "value": [89, 145],
             "time": "07:15-07:00"
           }
         ],
-        [
+        "2026-10-01": [
           {
             "value": [86, 139],
             "time": "07:03-07:00"
@@ -4998,8 +5000,7 @@
             "time": "21:41-07:00"
           }
         ],
-        null,
-        [
+        "2026-10-03": [
           {
             "value": [84, 137],
             "time": "07:15-07:00"
@@ -5009,7 +5010,7 @@
             "time": "21:51-07:00"
           }
         ],
-        [
+        "2026-10-04": [
           {
             "value": [86, 131],
             "time": "07:24-07:00"
@@ -5019,7 +5020,7 @@
             "time": "22:07-07:00"
           }
         ],
-        [
+        "2026-10-05": [
           {
             "value": [84, 131],
             "time": "07:29-07:00"
@@ -5029,7 +5030,7 @@
             "time": "21:09-07:00"
           }
         ],
-        [
+        "2026-10-06": [
           {
             "value": [86, 127],
             "time": "07:11-07:00"
@@ -5039,7 +5040,7 @@
             "time": "21:43-07:00"
           }
         ],
-        [
+        "2026-10-07": [
           {
             "value": [83, 126],
             "time": "07:16-07:00"
@@ -5049,14 +5050,13 @@
             "time": "21:29-07:00"
           }
         ],
-        null,
-        [
+        "2026-10-09": [
           {
             "value": [90, 152],
             "time": "07:11-07:00"
           }
         ],
-        [
+        "2026-10-10": [
           {
             "value": [84, 130],
             "time": "07:18-07:00"
@@ -5066,7 +5066,7 @@
             "time": "21:09-07:00"
           }
         ],
-        [
+        "2026-10-11": [
           {
             "value": [84, 132],
             "time": "07:05-07:00"
@@ -5076,7 +5076,7 @@
             "time": "21:35-07:00"
           }
         ],
-        [
+        "2026-10-12": [
           {
             "value": [86, 139],
             "time": "07:20-07:00"
@@ -5086,7 +5086,7 @@
             "time": "21:25-07:00"
           }
         ],
-        [
+        "2026-10-13": [
           {
             "value": [88, 133],
             "time": "06:49-07:00"
@@ -5096,7 +5096,7 @@
             "time": "21:23-07:00"
           }
         ],
-        [
+        "2026-10-14": [
           {
             "value": [80, 130],
             "time": "07:11-07:00"
@@ -5106,13 +5106,13 @@
             "time": "22:03-07:00"
           }
         ],
-        [
+        "2026-10-15": [
           {
             "value": [94, 142],
             "time": "07:12-07:00"
           }
         ],
-        [
+        "2026-10-16": [
           {
             "value": [89, 137],
             "time": "07:20-07:00"
@@ -5122,7 +5122,7 @@
             "time": "21:32-07:00"
           }
         ],
-        [
+        "2026-10-17": [
           {
             "value": [82, 137],
             "time": "06:58-07:00"
@@ -5132,7 +5132,7 @@
             "time": "22:34-07:00"
           }
         ],
-        [
+        "2026-10-18": [
           {
             "value": [90, 133],
             "time": "06:54-07:00"
@@ -5142,7 +5142,7 @@
             "time": "20:28-07:00"
           }
         ],
-        [
+        "2026-10-19": [
           {
             "value": [93, 140],
             "time": "07:37-07:00"
@@ -5152,13 +5152,13 @@
             "time": "21:25-07:00"
           }
         ],
-        [
+        "2026-10-20": [
           {
             "value": [82, 130],
             "time": "07:15-07:00"
           }
         ],
-        [
+        "2026-10-21": [
           {
             "value": [81, 129],
             "time": "07:10-07:00"
@@ -5168,7 +5168,7 @@
             "time": "21:19-07:00"
           }
         ],
-        [
+        "2026-10-22": [
           {
             "value": [88, 141],
             "time": "07:27-07:00"
@@ -5178,7 +5178,7 @@
             "time": "21:54-07:00"
           }
         ],
-        [
+        "2026-10-23": [
           {
             "value": [92, 141],
             "time": "07:17-07:00"
@@ -5188,8 +5188,7 @@
             "time": "21:30-07:00"
           }
         ],
-        null,
-        [
+        "2026-10-25": [
           {
             "value": [92, 127],
             "time": "07:08-07:00"
@@ -5199,13 +5198,13 @@
             "time": "20:56-07:00"
           }
         ],
-        [
+        "2026-10-26": [
           {
             "value": [78, 132],
             "time": "07:17-07:00"
           }
         ],
-        [
+        "2026-10-27": [
           {
             "value": [93, 146],
             "time": "07:10-07:00"
@@ -5215,7 +5214,7 @@
             "time": "22:14-07:00"
           }
         ],
-        [
+        "2026-10-28": [
           {
             "value": [82, 133],
             "time": "07:22-07:00"
@@ -5225,7 +5224,7 @@
             "time": "22:12-07:00"
           }
         ],
-        [
+        "2026-10-29": [
           {
             "value": [81, 140],
             "time": "07:23-07:00"
@@ -5235,14 +5234,13 @@
             "time": "21:46-07:00"
           }
         ],
-        null,
-        [
+        "2026-10-31": [
           {
             "value": [86, 127],
             "time": "07:09-07:00"
           }
         ],
-        [
+        "2026-11-01": [
           {
             "value": [86, 131],
             "time": "07:13-08:00"
@@ -5252,7 +5250,7 @@
             "time": "21:28-08:00"
           }
         ],
-        [
+        "2026-11-02": [
           {
             "value": [85, 131],
             "time": "07:02-08:00"
@@ -5262,7 +5260,7 @@
             "time": "20:54-08:00"
           }
         ],
-        [
+        "2026-11-03": [
           {
             "value": [85, 135],
             "time": "07:20-08:00"
@@ -5272,7 +5270,7 @@
             "time": "21:40-08:00"
           }
         ],
-        [
+        "2026-11-04": [
           {
             "value": [91, 138],
             "time": "07:21-08:00"
@@ -5282,13 +5280,13 @@
             "time": "21:05-08:00"
           }
         ],
-        [
+        "2026-11-05": [
           {
             "value": [90, 138],
             "time": "07:03-08:00"
           }
         ],
-        [
+        "2026-11-06": [
           {
             "value": [87, 133],
             "time": "07:36-08:00"
@@ -5298,7 +5296,7 @@
             "time": "21:38-08:00"
           }
         ],
-        [
+        "2026-11-07": [
           {
             "value": [83, 145],
             "time": "07:00-08:00"
@@ -5308,13 +5306,13 @@
             "time": "21:58-08:00"
           }
         ],
-        [
+        "2026-11-08": [
           {
             "value": [93, 137],
             "time": "07:29-08:00"
           }
         ],
-        [
+        "2026-11-09": [
           {
             "value": [86, 137],
             "time": "06:54-08:00"
@@ -5324,20 +5322,19 @@
             "time": "21:35-08:00"
           }
         ],
-        null,
-        [
+        "2026-11-11": [
           {
             "value": [79, 132],
             "time": "07:09-08:00"
           }
         ],
-        [
+        "2026-11-12": [
           {
             "value": [89, 140],
             "time": "07:01-08:00"
           }
         ],
-        [
+        "2026-11-13": [
           {
             "value": [84, 136],
             "time": "07:28-08:00"
@@ -5347,13 +5344,13 @@
             "time": "20:39-08:00"
           }
         ],
-        [
+        "2026-11-14": [
           {
             "value": [84, 124],
             "time": "07:04-08:00"
           }
         ],
-        [
+        "2026-11-15": [
           {
             "value": [78, 128],
             "time": "07:03-08:00"
@@ -5363,7 +5360,7 @@
             "time": "21:49-08:00"
           }
         ],
-        [
+        "2026-11-16": [
           {
             "value": [84, 133],
             "time": "06:45-08:00"
@@ -5373,13 +5370,13 @@
             "time": "22:18-08:00"
           }
         ],
-        [
+        "2026-11-17": [
           {
             "value": [78, 118],
             "time": "07:04-08:00"
           }
         ],
-        [
+        "2026-11-18": [
           {
             "value": [95, 151],
             "time": "06:51-08:00"
@@ -5389,7 +5386,7 @@
             "time": "21:23-08:00"
           }
         ],
-        [
+        "2026-11-19": [
           {
             "value": [88, 138],
             "time": "06:55-08:00"
@@ -5399,14 +5396,13 @@
             "time": "21:27-08:00"
           }
         ],
-        null,
-        [
+        "2026-11-21": [
           {
             "value": [83, 132],
             "time": "06:46-08:00"
           }
         ],
-        [
+        "2026-11-22": [
           {
             "value": [93, 152],
             "time": "07:07-08:00"
@@ -5416,7 +5412,7 @@
             "time": "21:45-08:00"
           }
         ],
-        [
+        "2026-11-23": [
           {
             "value": [82, 121],
             "time": "07:14-08:00"
@@ -5426,7 +5422,7 @@
             "time": "21:29-08:00"
           }
         ],
-        [
+        "2026-11-24": [
           {
             "value": [79, 132],
             "time": "07:11-08:00"
@@ -5436,8 +5432,7 @@
             "time": "21:13-08:00"
           }
         ],
-        null,
-        [
+        "2026-11-26": [
           {
             "value": [90, 132],
             "time": "07:06-08:00"
@@ -5447,13 +5442,13 @@
             "time": "21:39-08:00"
           }
         ],
-        [
+        "2026-11-27": [
           {
             "value": [79, 129],
             "time": "07:30-08:00"
           }
         ],
-        [
+        "2026-11-28": [
           {
             "value": [89, 132],
             "time": "07:03-08:00"
@@ -5463,8 +5458,7 @@
             "time": "22:08-08:00"
           }
         ],
-        null,
-        [
+        "2026-11-30": [
           {
             "value": [78, 131],
             "time": "07:15-08:00"
@@ -5474,7 +5468,7 @@
             "time": "21:49-08:00"
           }
         ],
-        [
+        "2026-12-01": [
           {
             "value": [80, 124],
             "time": "07:11-08:00"
@@ -5484,8 +5478,7 @@
             "time": "21:10-08:00"
           }
         ],
-        null,
-        [
+        "2026-12-03": [
           {
             "value": [89, 131],
             "time": "07:08-08:00"
@@ -5495,14 +5488,13 @@
             "time": "22:12-08:00"
           }
         ],
-        [
+        "2026-12-04": [
           {
             "value": [85, 145],
             "time": "07:04-08:00"
           }
         ],
-        null,
-        [
+        "2026-12-06": [
           {
             "value": [91, 145],
             "time": "07:26-08:00"
@@ -5512,7 +5504,7 @@
             "time": "21:45-08:00"
           }
         ],
-        [
+        "2026-12-07": [
           {
             "value": [83, 128],
             "time": "07:26-08:00"
@@ -5522,7 +5514,7 @@
             "time": "21:42-08:00"
           }
         ],
-        [
+        "2026-12-08": [
           {
             "value": [86, 136],
             "time": "07:20-08:00"
@@ -5532,8 +5524,7 @@
             "time": "21:55-08:00"
           }
         ],
-        null,
-        [
+        "2026-12-10": [
           {
             "value": [85, 135],
             "time": "07:12-08:00"
@@ -5543,7 +5534,7 @@
             "time": "21:59-08:00"
           }
         ],
-        [
+        "2026-12-11": [
           {
             "value": [77, 128],
             "time": "07:11-08:00"
@@ -5553,7 +5544,7 @@
             "time": "22:08-08:00"
           }
         ],
-        [
+        "2026-12-12": [
           {
             "value": [83, 130],
             "time": "07:25-08:00"
@@ -5563,19 +5554,19 @@
             "time": "21:24-08:00"
           }
         ],
-        [
+        "2026-12-13": [
           {
             "value": [80, 119],
             "time": "07:07-08:00"
           }
         ],
-        [
+        "2026-12-14": [
           {
             "value": [77, 130],
             "time": "06:49-08:00"
           }
         ],
-        [
+        "2026-12-15": [
           {
             "value": [83, 131],
             "time": "07:24-08:00"
@@ -5585,13 +5576,13 @@
             "time": "21:21-08:00"
           }
         ],
-        [
+        "2026-12-16": [
           {
             "value": [87, 132],
             "time": "07:14-08:00"
           }
         ],
-        [
+        "2026-12-17": [
           {
             "value": [80, 144],
             "time": "07:37-08:00"
@@ -5601,7 +5592,7 @@
             "time": "21:12-08:00"
           }
         ],
-        [
+        "2026-12-18": [
           {
             "value": [86, 137],
             "time": "07:05-08:00"
@@ -5611,14 +5602,13 @@
             "time": "21:01-08:00"
           }
         ],
-        [
+        "2026-12-19": [
           {
             "value": [83, 135],
             "time": "07:25-08:00"
           }
         ],
-        null,
-        [
+        "2026-12-21": [
           {
             "value": [76, 126],
             "time": "07:18-08:00"
@@ -5628,7 +5618,7 @@
             "time": "21:25-08:00"
           }
         ],
-        [
+        "2026-12-22": [
           {
             "value": [88, 133],
             "time": "07:23-08:00"
@@ -5638,7 +5628,7 @@
             "time": "21:30-08:00"
           }
         ],
-        [
+        "2026-12-23": [
           {
             "value": [85, 142],
             "time": "07:03-08:00"
@@ -5648,8 +5638,7 @@
             "time": "21:20-08:00"
           }
         ],
-        null,
-        [
+        "2026-12-25": [
           {
             "value": [74, 119],
             "time": "07:04-08:00"
@@ -5659,7 +5648,7 @@
             "time": "21:43-08:00"
           }
         ],
-        [
+        "2026-12-26": [
           {
             "value": [78, 127],
             "time": "07:12-08:00"
@@ -5669,7 +5658,7 @@
             "time": "22:12-08:00"
           }
         ],
-        [
+        "2026-12-27": [
           {
             "value": [95, 147],
             "time": "07:27-08:00"
@@ -5679,7 +5668,7 @@
             "time": "21:31-08:00"
           }
         ],
-        [
+        "2026-12-28": [
           {
             "value": [83, 130],
             "time": "06:58-08:00"
@@ -5689,7 +5678,7 @@
             "time": "21:53-08:00"
           }
         ],
-        [
+        "2026-12-29": [
           {
             "value": [80, 126],
             "time": "06:57-08:00"
@@ -5699,7 +5688,7 @@
             "time": "21:20-08:00"
           }
         ],
-        [
+        "2026-12-30": [
           {
             "value": [83, 129],
             "time": "07:10-08:00"
@@ -5709,7 +5698,7 @@
             "time": "21:36-08:00"
           }
         ],
-        [
+        "2026-12-31": [
           {
             "value": [89, 146],
             "time": "07:22-08:00"
@@ -5719,7 +5708,7 @@
             "time": "21:31-08:00"
           }
         ],
-        [
+        "2027-01-01": [
           {
             "value": [84, 137],
             "time": "06:55-08:00"
@@ -5729,16 +5718,13 @@
             "time": "21:56-08:00"
           }
         ],
-        null,
-        [
+        "2027-01-03": [
           {
             "value": [93, 141],
             "time": "07:17-08:00"
           }
         ],
-        null,
-        null,
-        [
+        "2027-01-06": [
           {
             "value": [87, 137],
             "time": "07:00-08:00"
@@ -5748,7 +5734,7 @@
             "time": "21:09-08:00"
           }
         ],
-        [
+        "2027-01-07": [
           {
             "value": [79, 125],
             "time": "06:52-08:00"
@@ -5758,7 +5744,7 @@
             "time": "21:45-08:00"
           }
         ],
-        [
+        "2027-01-08": [
           {
             "value": [82, 125],
             "time": "07:10-08:00"
@@ -5768,19 +5754,19 @@
             "time": "22:21-08:00"
           }
         ],
-        [
+        "2027-01-09": [
           {
             "value": [79, 133],
             "time": "07:43-08:00"
           }
         ],
-        [
+        "2027-01-10": [
           {
             "value": [83, 125],
             "time": "07:02-08:00"
           }
         ],
-        [
+        "2027-01-11": [
           {
             "value": [80, 121],
             "time": "06:59-08:00"
@@ -5790,7 +5776,7 @@
             "time": "21:33-08:00"
           }
         ],
-        [
+        "2027-01-12": [
           {
             "value": [79, 122],
             "time": "06:55-08:00"
@@ -5800,7 +5786,7 @@
             "time": "21:26-08:00"
           }
         ],
-        [
+        "2027-01-13": [
           {
             "value": [89, 137],
             "time": "06:48-08:00"
@@ -5810,7 +5796,7 @@
             "time": "21:04-08:00"
           }
         ],
-        [
+        "2027-01-14": [
           {
             "value": [84, 135],
             "time": "07:15-08:00"
@@ -5820,7 +5806,7 @@
             "time": "21:26-08:00"
           }
         ],
-        [
+        "2027-01-15": [
           {
             "value": [81, 127],
             "time": "07:23-08:00"
@@ -5830,20 +5816,19 @@
             "time": "21:38-08:00"
           }
         ],
-        [
+        "2027-01-16": [
           {
             "value": [85, 127],
             "time": "06:57-08:00"
           }
         ],
-        [
+        "2027-01-17": [
           {
             "value": [85, 133],
             "time": "07:19-08:00"
           }
         ],
-        null,
-        [
+        "2027-01-19": [
           {
             "value": [88, 148],
             "time": "07:33-08:00"
@@ -5853,8 +5838,7 @@
             "time": "20:44-08:00"
           }
         ],
-        null,
-        [
+        "2027-01-21": [
           {
             "value": [75, 124],
             "time": "07:03-08:00"
@@ -5864,14 +5848,13 @@
             "time": "21:43-08:00"
           }
         ],
-        [
+        "2027-01-22": [
           {
             "value": [84, 143],
             "time": "07:01-08:00"
           }
         ],
-        null,
-        [
+        "2027-01-24": [
           {
             "value": [86, 126],
             "time": "06:59-08:00"
@@ -5881,7 +5864,7 @@
             "time": "21:15-08:00"
           }
         ],
-        [
+        "2027-01-25": [
           {
             "value": [85, 133],
             "time": "07:23-08:00"
@@ -5891,13 +5874,13 @@
             "time": "21:54-08:00"
           }
         ],
-        [
+        "2027-01-26": [
           {
             "value": [88, 125],
             "time": "07:05-08:00"
           }
         ],
-        [
+        "2027-01-27": [
           {
             "value": [84, 134],
             "time": "06:59-08:00"
@@ -5907,7 +5890,7 @@
             "time": "21:27-08:00"
           }
         ],
-        [
+        "2027-01-28": [
           {
             "value": [84, 129],
             "time": "07:30-08:00"
@@ -5917,7 +5900,7 @@
             "time": "21:53-08:00"
           }
         ],
-        [
+        "2027-01-29": [
           {
             "value": [84, 123],
             "time": "07:06-08:00"
@@ -5927,7 +5910,7 @@
             "time": "21:25-08:00"
           }
         ],
-        [
+        "2027-01-30": [
           {
             "value": [87, 134],
             "time": "06:57-08:00"
@@ -5937,7 +5920,7 @@
             "time": "20:53-08:00"
           }
         ],
-        [
+        "2027-01-31": [
           {
             "value": [83, 126],
             "time": "07:26-08:00"
@@ -5947,7 +5930,7 @@
             "time": "21:05-08:00"
           }
         ],
-        [
+        "2027-02-01": [
           {
             "value": [87, 132],
             "time": "06:44-08:00"
@@ -5957,1910 +5940,1850 @@
             "time": "21:53-08:00"
           }
         ]
-      ]
+      }
     },
     {
       "code": "http://loinc.org|8867-4",
       "shape": "quantity",
       "unit": "/min",
-      "scale": 0,
-      "values": [
-        [
+      "values": {
+        "2026-02-02": [
           {
             "value": 72,
             "time": "07:03-08:00"
           }
         ],
-        [
+        "2026-02-03": [
           {
             "value": 75,
             "time": "06:58-08:00"
           }
         ],
-        null,
-        [
+        "2026-02-05": [
           {
             "value": 76,
             "time": "07:34-08:00"
           }
         ],
-        [
+        "2026-02-06": [
           {
             "value": 76,
             "time": "07:34-08:00"
           }
         ],
-        [
+        "2026-02-07": [
           {
             "value": 76,
             "time": "06:55-08:00"
           }
         ],
-        [
+        "2026-02-08": [
           {
             "value": 75,
             "time": "07:32-08:00"
           }
         ],
-        [
+        "2026-02-09": [
           {
             "value": 73,
             "time": "07:01-08:00"
           }
         ],
-        [
+        "2026-02-10": [
           {
             "value": 72,
             "time": "07:02-08:00"
           }
         ],
-        [
+        "2026-02-11": [
           {
             "value": 79,
             "time": "07:15-08:00"
           }
         ],
-        [
+        "2026-02-12": [
           {
             "value": 74,
             "time": "07:06-08:00"
           }
         ],
-        [
+        "2026-02-13": [
           {
             "value": 71,
             "time": "07:22-08:00"
           }
         ],
-        [
+        "2026-02-14": [
           {
             "value": 77,
             "time": "07:29-08:00"
           }
         ],
-        [
+        "2026-02-15": [
           {
             "value": 73,
             "time": "07:01-08:00"
           }
         ],
-        null,
-        [
+        "2026-02-17": [
           {
             "value": 78,
             "time": "06:50-08:00"
           }
         ],
-        [
+        "2026-02-18": [
           {
             "value": 71,
             "time": "07:13-08:00"
           }
         ],
-        [
+        "2026-02-19": [
           {
             "value": 74,
             "time": "06:57-08:00"
           }
         ],
-        [
+        "2026-02-20": [
           {
             "value": 70,
             "time": "07:12-08:00"
           }
         ],
-        [
+        "2026-02-21": [
           {
             "value": 73,
             "time": "06:58-08:00"
           }
         ],
-        null,
-        [
+        "2026-02-23": [
           {
             "value": 79,
             "time": "07:03-08:00"
           }
         ],
-        [
+        "2026-02-24": [
           {
             "value": 81,
             "time": "07:14-08:00"
           }
         ],
-        [
+        "2026-02-25": [
           {
             "value": 74,
             "time": "07:24-08:00"
           }
         ],
-        [
+        "2026-02-26": [
           {
             "value": 74,
             "time": "07:37-08:00"
           }
         ],
-        [
+        "2026-02-27": [
           {
             "value": 73,
             "time": "07:24-08:00"
           }
         ],
-        [
+        "2026-02-28": [
           {
             "value": 72,
             "time": "07:05-08:00"
           }
         ],
-        [
+        "2026-03-01": [
           {
             "value": 77,
             "time": "06:51-08:00"
           }
         ],
-        null,
-        null,
-        null,
-        [
+        "2026-03-05": [
           {
             "value": 77,
             "time": "07:14-08:00"
           }
         ],
-        [
+        "2026-03-06": [
           {
             "value": 73,
             "time": "07:23-08:00"
           }
         ],
-        null,
-        null,
-        [
+        "2026-03-09": [
           {
             "value": 72,
             "time": "07:04-07:00"
           }
         ],
-        [
+        "2026-03-10": [
           {
             "value": 78,
             "time": "07:22-07:00"
           }
         ],
-        [
+        "2026-03-11": [
           {
             "value": 75,
             "time": "07:13-07:00"
           }
         ],
-        [
+        "2026-03-12": [
           {
             "value": 70,
             "time": "06:58-07:00"
           }
         ],
-        [
+        "2026-03-13": [
           {
             "value": 75,
             "time": "07:17-07:00"
           }
         ],
-        [
+        "2026-03-14": [
           {
             "value": 70,
             "time": "07:11-07:00"
           }
         ],
-        null,
-        [
+        "2026-03-16": [
           {
             "value": 75,
             "time": "07:01-07:00"
           }
         ],
-        null,
-        [
+        "2026-03-18": [
           {
             "value": 78,
             "time": "07:25-07:00"
           }
         ],
-        [
+        "2026-03-19": [
           {
             "value": 76,
             "time": "07:32-07:00"
           }
         ],
-        [
+        "2026-03-20": [
           {
             "value": 77,
             "time": "07:20-07:00"
           }
         ],
-        [
+        "2026-03-21": [
           {
             "value": 70,
             "time": "06:57-07:00"
           }
         ],
-        [
+        "2026-03-22": [
           {
             "value": 72,
             "time": "07:24-07:00"
           }
         ],
-        [
+        "2026-03-23": [
           {
             "value": 78,
             "time": "07:02-07:00"
           }
         ],
-        null,
-        [
+        "2026-03-25": [
           {
             "value": 74,
             "time": "07:08-07:00"
           }
         ],
-        [
+        "2026-03-26": [
           {
             "value": 71,
             "time": "06:59-07:00"
           }
         ],
-        [
+        "2026-03-27": [
           {
             "value": 80,
             "time": "07:06-07:00"
           }
         ],
-        [
+        "2026-03-28": [
           {
             "value": 72,
             "time": "07:14-07:00"
           }
         ],
-        null,
-        [
+        "2026-03-30": [
           {
             "value": 76,
             "time": "07:17-07:00"
           }
         ],
-        [
+        "2026-03-31": [
           {
             "value": 80,
             "time": "07:15-07:00"
           }
         ],
-        [
+        "2026-04-01": [
           {
             "value": 76,
             "time": "07:07-07:00"
           }
         ],
-        null,
-        [
+        "2026-04-03": [
           {
             "value": 71,
             "time": "07:21-07:00"
           }
         ],
-        [
+        "2026-04-04": [
           {
             "value": 72,
             "time": "07:00-07:00"
           }
         ],
-        [
+        "2026-04-05": [
           {
             "value": 72,
             "time": "06:48-07:00"
           }
         ],
-        [
+        "2026-04-06": [
           {
             "value": 72,
             "time": "07:20-07:00"
           }
         ],
-        [
+        "2026-04-07": [
           {
             "value": 71,
             "time": "07:19-07:00"
           }
         ],
-        [
+        "2026-04-08": [
           {
             "value": 66,
             "time": "07:03-07:00"
           }
         ],
-        [
+        "2026-04-09": [
           {
             "value": 77,
             "time": "07:25-07:00"
           }
         ],
-        [
+        "2026-04-10": [
           {
             "value": 68,
             "time": "07:25-07:00"
           }
         ],
-        [
+        "2026-04-11": [
           {
             "value": 78,
             "time": "07:20-07:00"
           }
         ],
-        [
+        "2026-04-12": [
           {
             "value": 69,
             "time": "06:46-07:00"
           }
         ],
-        [
+        "2026-04-13": [
           {
             "value": 68,
             "time": "07:10-07:00"
           }
         ],
-        [
+        "2026-04-14": [
           {
             "value": 70,
             "time": "07:04-07:00"
           }
         ],
-        [
+        "2026-04-15": [
           {
             "value": 75,
             "time": "07:12-07:00"
           }
         ],
-        null,
-        [
+        "2026-04-17": [
           {
             "value": 74,
             "time": "07:05-07:00"
           }
         ],
-        [
+        "2026-04-18": [
           {
             "value": 77,
             "time": "06:51-07:00"
           }
         ],
-        [
+        "2026-04-19": [
           {
             "value": 74,
             "time": "07:26-07:00"
           }
         ],
-        [
+        "2026-04-20": [
           {
             "value": 74,
             "time": "07:23-07:00"
           }
         ],
-        [
+        "2026-04-21": [
           {
             "value": 76,
             "time": "06:54-07:00"
           }
         ],
-        null,
-        [
+        "2026-04-23": [
           {
             "value": 74,
             "time": "07:05-07:00"
           }
         ],
-        [
+        "2026-04-24": [
           {
             "value": 68,
             "time": "07:07-07:00"
           }
         ],
-        [
+        "2026-04-25": [
           {
             "value": 66,
             "time": "07:20-07:00"
           }
         ],
-        [
+        "2026-04-26": [
           {
             "value": 72,
             "time": "07:10-07:00"
           }
         ],
-        [
+        "2026-04-27": [
           {
             "value": 77,
             "time": "07:10-07:00"
           }
         ],
-        [
+        "2026-04-28": [
           {
             "value": 73,
             "time": "07:06-07:00"
           }
         ],
-        [
+        "2026-04-29": [
           {
             "value": 74,
             "time": "07:36-07:00"
           }
         ],
-        [
+        "2026-04-30": [
           {
             "value": 74,
             "time": "07:28-07:00"
           }
         ],
-        [
+        "2026-05-01": [
           {
             "value": 69,
             "time": "07:05-07:00"
           }
         ],
-        null,
-        [
+        "2026-05-03": [
           {
             "value": 69,
             "time": "07:20-07:00"
           }
         ],
-        [
+        "2026-05-04": [
           {
             "value": 70,
             "time": "07:20-07:00"
           }
         ],
-        [
+        "2026-05-05": [
           {
             "value": 72,
             "time": "06:54-07:00"
           }
         ],
-        [
+        "2026-05-06": [
           {
             "value": 72,
             "time": "06:52-07:00"
           }
         ],
-        [
+        "2026-05-07": [
           {
             "value": 72,
             "time": "07:06-07:00"
           }
         ],
-        [
+        "2026-05-08": [
           {
             "value": 74,
             "time": "07:10-07:00"
           }
         ],
-        [
+        "2026-05-09": [
           {
             "value": 71,
             "time": "07:16-07:00"
           }
         ],
-        [
+        "2026-05-10": [
           {
             "value": 72,
             "time": "06:56-07:00"
           }
         ],
-        [
+        "2026-05-11": [
           {
             "value": 74,
             "time": "07:11-07:00"
           }
         ],
-        [
+        "2026-05-12": [
           {
             "value": 79,
             "time": "07:12-07:00"
           }
         ],
-        [
+        "2026-05-13": [
           {
             "value": 72,
             "time": "06:50-07:00"
           }
         ],
-        [
+        "2026-05-14": [
           {
             "value": 80,
             "time": "07:01-07:00"
           }
         ],
-        null,
-        null,
-        [
+        "2026-05-17": [
           {
             "value": 80,
             "time": "07:23-07:00"
           }
         ],
-        null,
-        [
+        "2026-05-19": [
           {
             "value": 73,
             "time": "06:48-07:00"
           }
         ],
-        [
+        "2026-05-20": [
           {
             "value": 74,
             "time": "06:45-07:00"
           }
         ],
-        [
+        "2026-05-21": [
           {
             "value": 77,
             "time": "06:56-07:00"
           }
         ],
-        [
+        "2026-05-22": [
           {
             "value": 78,
             "time": "07:24-07:00"
           }
         ],
-        [
+        "2026-05-23": [
           {
             "value": 72,
             "time": "07:07-07:00"
           }
         ],
-        [
+        "2026-05-24": [
           {
             "value": 75,
             "time": "07:20-07:00"
           }
         ],
-        [
+        "2026-05-25": [
           {
             "value": 73,
             "time": "06:53-07:00"
           }
         ],
-        null,
-        null,
-        [
+        "2026-05-28": [
           {
             "value": 72,
             "time": "07:25-07:00"
           }
         ],
-        [
+        "2026-05-29": [
           {
             "value": 72,
             "time": "07:05-07:00"
           }
         ],
-        [
+        "2026-05-30": [
           {
             "value": 70,
             "time": "07:17-07:00"
           }
         ],
-        [
+        "2026-05-31": [
           {
             "value": 68,
             "time": "07:14-07:00"
           }
         ],
-        [
+        "2026-06-01": [
           {
             "value": 73,
             "time": "06:56-07:00"
           }
         ],
-        [
+        "2026-06-02": [
           {
             "value": 68,
             "time": "07:05-07:00"
           }
         ],
-        [
+        "2026-06-03": [
           {
             "value": 75,
             "time": "07:30-07:00"
           }
         ],
-        [
+        "2026-06-04": [
           {
             "value": 70,
             "time": "07:07-07:00"
           }
         ],
-        null,
-        null,
-        [
+        "2026-06-07": [
           {
             "value": 70,
             "time": "07:10-07:00"
           }
         ],
-        [
+        "2026-06-08": [
           {
             "value": 78,
             "time": "07:10-07:00"
           }
         ],
-        [
+        "2026-06-09": [
           {
             "value": 74,
             "time": "07:00-07:00"
           }
         ],
-        [
+        "2026-06-10": [
           {
             "value": 76,
             "time": "07:17-07:00"
           }
         ],
-        [
+        "2026-06-11": [
           {
             "value": 78,
             "time": "07:07-07:00"
           }
         ],
-        [
+        "2026-06-12": [
           {
             "value": 73,
             "time": "07:08-07:00"
           }
         ],
-        null,
-        [
+        "2026-06-14": [
           {
             "value": 71,
             "time": "07:25-07:00"
           }
         ],
-        [
+        "2026-06-15": [
           {
             "value": 71,
             "time": "06:59-07:00"
           }
         ],
-        [
+        "2026-06-16": [
           {
             "value": 73,
             "time": "07:16-07:00"
           }
         ],
-        [
+        "2026-06-17": [
           {
             "value": 73,
             "time": "07:28-07:00"
           }
         ],
-        [
+        "2026-06-18": [
           {
             "value": 75,
             "time": "07:01-07:00"
           }
         ],
-        null,
-        [
+        "2026-06-20": [
           {
             "value": 76,
             "time": "07:20-07:00"
           }
         ],
-        [
+        "2026-06-21": [
           {
             "value": 75,
             "time": "07:23-07:00"
           }
         ],
-        [
+        "2026-06-22": [
           {
             "value": 79,
             "time": "07:01-07:00"
           }
         ],
-        [
+        "2026-06-23": [
           {
             "value": 75,
             "time": "07:23-07:00"
           }
         ],
-        [
+        "2026-06-24": [
           {
             "value": 74,
             "time": "06:52-07:00"
           }
         ],
-        [
+        "2026-06-25": [
           {
             "value": 74,
             "time": "07:13-07:00"
           }
         ],
-        [
+        "2026-06-26": [
           {
             "value": 70,
             "time": "07:16-07:00"
           }
         ],
-        [
+        "2026-06-27": [
           {
             "value": 75,
             "time": "07:08-07:00"
           }
         ],
-        [
+        "2026-06-28": [
           {
             "value": 69,
             "time": "07:15-07:00"
           }
         ],
-        [
+        "2026-06-29": [
           {
             "value": 70,
             "time": "07:26-07:00"
           }
         ],
-        [
+        "2026-06-30": [
           {
             "value": 73,
             "time": "07:08-07:00"
           }
         ],
-        [
+        "2026-07-01": [
           {
             "value": 79,
             "time": "07:24-07:00"
           }
         ],
-        null,
-        null,
-        [
+        "2026-07-04": [
           {
             "value": 72,
             "time": "07:23-07:00"
           }
         ],
-        [
+        "2026-07-05": [
           {
             "value": 63,
             "time": "07:07-07:00"
           }
         ],
-        [
+        "2026-07-06": [
           {
             "value": 69,
             "time": "07:10-07:00"
           }
         ],
-        [
+        "2026-07-07": [
           {
             "value": 73,
             "time": "07:25-07:00"
           }
         ],
-        [
+        "2026-07-08": [
           {
             "value": 69,
             "time": "07:07-07:00"
           }
         ],
-        [
+        "2026-07-09": [
           {
             "value": 73,
             "time": "07:15-07:00"
           }
         ],
-        null,
-        [
+        "2026-07-11": [
           {
             "value": 74,
             "time": "07:23-07:00"
           }
         ],
-        [
+        "2026-07-12": [
           {
             "value": 73,
             "time": "07:12-07:00"
           }
         ],
-        [
+        "2026-07-13": [
           {
             "value": 69,
             "time": "06:58-07:00"
           }
         ],
-        null,
-        [
+        "2026-07-15": [
           {
             "value": 73,
             "time": "06:58-07:00"
           }
         ],
-        [
+        "2026-07-16": [
           {
             "value": 70,
             "time": "07:06-07:00"
           }
         ],
-        [
+        "2026-07-17": [
           {
             "value": 71,
             "time": "07:24-07:00"
           }
         ],
-        [
+        "2026-07-18": [
           {
             "value": 71,
             "time": "06:53-07:00"
           }
         ],
-        [
+        "2026-07-19": [
           {
             "value": 69,
             "time": "07:19-07:00"
           }
         ],
-        [
+        "2026-07-20": [
           {
             "value": 68,
             "time": "07:02-07:00"
           }
         ],
-        [
+        "2026-07-21": [
           {
             "value": 69,
             "time": "07:15-07:00"
           }
         ],
-        [
+        "2026-07-22": [
           {
             "value": 70,
             "time": "07:11-07:00"
           }
         ],
-        [
+        "2026-07-23": [
           {
             "value": 67,
             "time": "07:19-07:00"
           }
         ],
-        [
+        "2026-07-24": [
           {
             "value": 75,
             "time": "07:02-07:00"
           }
         ],
-        [
+        "2026-07-25": [
           {
             "value": 70,
             "time": "07:17-07:00"
           }
         ],
-        [
+        "2026-07-26": [
           {
             "value": 73,
             "time": "07:10-07:00"
           }
         ],
-        null,
-        [
+        "2026-07-28": [
           {
             "value": 73,
             "time": "07:12-07:00"
           }
         ],
-        [
+        "2026-07-29": [
           {
             "value": 67,
             "time": "07:24-07:00"
           }
         ],
-        [
+        "2026-07-30": [
           {
             "value": 71,
             "time": "07:29-07:00"
           }
         ],
-        [
+        "2026-07-31": [
           {
             "value": 70,
             "time": "06:53-07:00"
           }
         ],
-        [
+        "2026-08-01": [
           {
             "value": 67,
             "time": "07:06-07:00"
           }
         ],
-        [
+        "2026-08-02": [
           {
             "value": 74,
             "time": "07:17-07:00"
           }
         ],
-        [
+        "2026-08-03": [
           {
             "value": 75,
             "time": "07:07-07:00"
           }
         ],
-        [
+        "2026-08-04": [
           {
             "value": 71,
             "time": "07:08-07:00"
           }
         ],
-        [
+        "2026-08-05": [
           {
             "value": 66,
             "time": "06:58-07:00"
           }
         ],
-        [
+        "2026-08-06": [
           {
             "value": 69,
             "time": "07:09-07:00"
           }
         ],
-        [
+        "2026-08-07": [
           {
             "value": 72,
             "time": "07:10-07:00"
           }
         ],
-        [
+        "2026-08-08": [
           {
             "value": 73,
             "time": "06:47-07:00"
           }
         ],
-        [
+        "2026-08-09": [
           {
             "value": 74,
             "time": "06:57-07:00"
           }
         ],
-        [
+        "2026-08-10": [
           {
             "value": 80,
             "time": "07:32-07:00"
           }
         ],
-        [
+        "2026-08-11": [
           {
             "value": 77,
             "time": "07:10-07:00"
           }
         ],
-        [
+        "2026-08-12": [
           {
             "value": 67,
             "time": "07:12-07:00"
           }
         ],
-        [
+        "2026-08-13": [
           {
             "value": 70,
             "time": "07:20-07:00"
           }
         ],
-        [
+        "2026-08-14": [
           {
             "value": 70,
             "time": "07:11-07:00"
           }
         ],
-        null,
-        [
+        "2026-08-16": [
           {
             "value": 74,
             "time": "07:12-07:00"
           }
         ],
-        [
+        "2026-08-17": [
           {
             "value": 75,
             "time": "06:52-07:00"
           }
         ],
-        null,
-        [
+        "2026-08-19": [
           {
             "value": 68,
             "time": "07:23-07:00"
           }
         ],
-        null,
-        [
+        "2026-08-21": [
           {
             "value": 73,
             "time": "06:58-07:00"
           }
         ],
-        [
+        "2026-08-22": [
           {
             "value": 73,
             "time": "06:45-07:00"
           }
         ],
-        null,
-        null,
-        [
+        "2026-08-25": [
           {
             "value": 68,
             "time": "07:01-07:00"
           }
         ],
-        [
+        "2026-08-26": [
           {
             "value": 64,
             "time": "07:04-07:00"
           }
         ],
-        [
+        "2026-08-27": [
           {
             "value": 75,
             "time": "07:01-07:00"
           }
         ],
-        [
+        "2026-08-28": [
           {
             "value": 71,
             "time": "07:31-07:00"
           }
         ],
-        null,
-        [
+        "2026-08-30": [
           {
             "value": 69,
             "time": "07:02-07:00"
           }
         ],
-        [
+        "2026-08-31": [
           {
             "value": 67,
             "time": "06:51-07:00"
           }
         ],
-        [
+        "2026-09-01": [
           {
             "value": 68,
             "time": "07:10-07:00"
           }
         ],
-        [
+        "2026-09-02": [
           {
             "value": 71,
             "time": "07:23-07:00"
           }
         ],
-        [
+        "2026-09-03": [
           {
             "value": 73,
             "time": "07:05-07:00"
           }
         ],
-        [
+        "2026-09-04": [
           {
             "value": 72,
             "time": "07:12-07:00"
           }
         ],
-        [
+        "2026-09-05": [
           {
             "value": 72,
             "time": "07:12-07:00"
           }
         ],
-        [
+        "2026-09-06": [
           {
             "value": 71,
             "time": "06:48-07:00"
           }
         ],
-        [
+        "2026-09-07": [
           {
             "value": 70,
             "time": "07:34-07:00"
           }
         ],
-        [
+        "2026-09-08": [
           {
             "value": 72,
             "time": "06:59-07:00"
           }
         ],
-        [
+        "2026-09-09": [
           {
             "value": 74,
             "time": "07:09-07:00"
           }
         ],
-        [
+        "2026-09-10": [
           {
             "value": 71,
             "time": "06:40-07:00"
           }
         ],
-        [
+        "2026-09-11": [
           {
             "value": 70,
             "time": "07:11-07:00"
           }
         ],
-        [
+        "2026-09-12": [
           {
             "value": 72,
             "time": "06:50-07:00"
           }
         ],
-        [
+        "2026-09-13": [
           {
             "value": 78,
             "time": "07:11-07:00"
           }
         ],
-        [
+        "2026-09-14": [
           {
             "value": 74,
             "time": "07:34-07:00"
           }
         ],
-        [
+        "2026-09-15": [
           {
             "value": 72,
             "time": "07:21-07:00"
           }
         ],
-        [
+        "2026-09-16": [
           {
             "value": 70,
             "time": "07:27-07:00"
           }
         ],
-        [
+        "2026-09-17": [
           {
             "value": 67,
             "time": "07:16-07:00"
           }
         ],
-        [
+        "2026-09-18": [
           {
             "value": 70,
             "time": "07:15-07:00"
           }
         ],
-        null,
-        [
+        "2026-09-20": [
           {
             "value": 72,
             "time": "07:25-07:00"
           }
         ],
-        [
+        "2026-09-21": [
           {
             "value": 69,
             "time": "07:17-07:00"
           }
         ],
-        null,
-        null,
-        [
+        "2026-09-24": [
           {
             "value": 69,
             "time": "06:54-07:00"
           }
         ],
-        [
+        "2026-09-25": [
           {
             "value": 71,
             "time": "07:02-07:00"
           }
         ],
-        [
+        "2026-09-26": [
           {
             "value": 70,
             "time": "07:02-07:00"
           }
         ],
-        [
+        "2026-09-27": [
           {
             "value": 69,
             "time": "06:52-07:00"
           }
         ],
-        [
+        "2026-09-28": [
           {
             "value": 72,
             "time": "06:56-07:00"
           }
         ],
-        null,
-        [
+        "2026-09-30": [
           {
             "value": 75,
             "time": "07:15-07:00"
           }
         ],
-        [
+        "2026-10-01": [
           {
             "value": 62,
             "time": "07:03-07:00"
           }
         ],
-        null,
-        [
+        "2026-10-03": [
           {
             "value": 69,
             "time": "07:15-07:00"
           }
         ],
-        [
+        "2026-10-04": [
           {
             "value": 72,
             "time": "07:24-07:00"
           }
         ],
-        [
+        "2026-10-05": [
           {
             "value": 76,
             "time": "07:29-07:00"
           }
         ],
-        [
+        "2026-10-06": [
           {
             "value": 70,
             "time": "07:11-07:00"
           }
         ],
-        [
+        "2026-10-07": [
           {
             "value": 77,
             "time": "07:16-07:00"
           }
         ],
-        null,
-        [
+        "2026-10-09": [
           {
             "value": 73,
             "time": "07:11-07:00"
           }
         ],
-        [
+        "2026-10-10": [
           {
             "value": 71,
             "time": "07:18-07:00"
           }
         ],
-        [
+        "2026-10-11": [
           {
             "value": 71,
             "time": "07:05-07:00"
           }
         ],
-        [
+        "2026-10-12": [
           {
             "value": 75,
             "time": "07:20-07:00"
           }
         ],
-        [
+        "2026-10-13": [
           {
             "value": 73,
             "time": "06:49-07:00"
           }
         ],
-        [
+        "2026-10-14": [
           {
             "value": 78,
             "time": "07:11-07:00"
           }
         ],
-        [
+        "2026-10-15": [
           {
             "value": 70,
             "time": "07:12-07:00"
           }
         ],
-        [
+        "2026-10-16": [
           {
             "value": 67,
             "time": "07:20-07:00"
           }
         ],
-        [
+        "2026-10-17": [
           {
             "value": 70,
             "time": "06:58-07:00"
           }
         ],
-        [
+        "2026-10-18": [
           {
             "value": 72,
             "time": "06:54-07:00"
           }
         ],
-        [
+        "2026-10-19": [
           {
             "value": 67,
             "time": "07:37-07:00"
           }
         ],
-        [
+        "2026-10-20": [
           {
             "value": 71,
             "time": "07:15-07:00"
           }
         ],
-        [
+        "2026-10-21": [
           {
             "value": 74,
             "time": "07:10-07:00"
           }
         ],
-        [
+        "2026-10-22": [
           {
             "value": 71,
             "time": "07:27-07:00"
           }
         ],
-        [
+        "2026-10-23": [
           {
             "value": 71,
             "time": "07:17-07:00"
           }
         ],
-        null,
-        [
+        "2026-10-25": [
           {
             "value": 71,
             "time": "07:08-07:00"
           }
         ],
-        [
+        "2026-10-26": [
           {
             "value": 66,
             "time": "07:17-07:00"
           }
         ],
-        [
+        "2026-10-27": [
           {
             "value": 69,
             "time": "07:10-07:00"
           }
         ],
-        [
+        "2026-10-28": [
           {
             "value": 70,
             "time": "07:22-07:00"
           }
         ],
-        [
+        "2026-10-29": [
           {
             "value": 75,
             "time": "07:23-07:00"
           }
         ],
-        null,
-        [
+        "2026-10-31": [
           {
             "value": 74,
             "time": "07:09-07:00"
           }
         ],
-        [
+        "2026-11-01": [
           {
             "value": 70,
             "time": "07:13-08:00"
           }
         ],
-        [
+        "2026-11-02": [
           {
             "value": 73,
             "time": "07:02-08:00"
           }
         ],
-        [
+        "2026-11-03": [
           {
             "value": 67,
             "time": "07:20-08:00"
           }
         ],
-        [
+        "2026-11-04": [
           {
             "value": 75,
             "time": "07:21-08:00"
           }
         ],
-        [
+        "2026-11-05": [
           {
             "value": 70,
             "time": "07:03-08:00"
           }
         ],
-        [
+        "2026-11-06": [
           {
             "value": 70,
             "time": "07:36-08:00"
           }
         ],
-        [
+        "2026-11-07": [
           {
             "value": 71,
             "time": "07:00-08:00"
           }
         ],
-        [
+        "2026-11-08": [
           {
             "value": 70,
             "time": "07:29-08:00"
           }
         ],
-        [
+        "2026-11-09": [
           {
             "value": 70,
             "time": "06:54-08:00"
           }
         ],
-        null,
-        [
+        "2026-11-11": [
           {
             "value": 64,
             "time": "07:09-08:00"
           }
         ],
-        [
+        "2026-11-12": [
           {
             "value": 70,
             "time": "07:01-08:00"
           }
         ],
-        [
+        "2026-11-13": [
           {
             "value": 71,
             "time": "07:28-08:00"
           }
         ],
-        [
+        "2026-11-14": [
           {
             "value": 72,
             "time": "07:04-08:00"
           }
         ],
-        [
+        "2026-11-15": [
           {
             "value": 70,
             "time": "07:03-08:00"
           }
         ],
-        [
+        "2026-11-16": [
           {
             "value": 72,
             "time": "06:45-08:00"
           }
         ],
-        [
+        "2026-11-17": [
           {
             "value": 68,
             "time": "07:04-08:00"
           }
         ],
-        [
+        "2026-11-18": [
           {
             "value": 69,
             "time": "06:51-08:00"
           }
         ],
-        [
+        "2026-11-19": [
           {
             "value": 67,
             "time": "06:55-08:00"
           }
         ],
-        null,
-        [
+        "2026-11-21": [
           {
             "value": 79,
             "time": "06:46-08:00"
           }
         ],
-        [
+        "2026-11-22": [
           {
             "value": 72,
             "time": "07:07-08:00"
           }
         ],
-        [
+        "2026-11-23": [
           {
             "value": 73,
             "time": "07:14-08:00"
           }
         ],
-        [
+        "2026-11-24": [
           {
             "value": 70,
             "time": "07:11-08:00"
           }
         ],
-        null,
-        [
+        "2026-11-26": [
           {
             "value": 71,
             "time": "07:06-08:00"
           }
         ],
-        [
+        "2026-11-27": [
           {
             "value": 72,
             "time": "07:30-08:00"
           }
         ],
-        [
+        "2026-11-28": [
           {
             "value": 77,
             "time": "07:03-08:00"
           }
         ],
-        null,
-        [
+        "2026-11-30": [
           {
             "value": 74,
             "time": "07:15-08:00"
           }
         ],
-        [
+        "2026-12-01": [
           {
             "value": 74,
             "time": "07:11-08:00"
           }
         ],
-        null,
-        [
+        "2026-12-03": [
           {
             "value": 70,
             "time": "07:08-08:00"
           }
         ],
-        [
+        "2026-12-04": [
           {
             "value": 69,
             "time": "07:04-08:00"
           }
         ],
-        null,
-        [
+        "2026-12-06": [
           {
             "value": 75,
             "time": "07:26-08:00"
           }
         ],
-        [
+        "2026-12-07": [
           {
             "value": 69,
             "time": "07:26-08:00"
           }
         ],
-        [
+        "2026-12-08": [
           {
             "value": 71,
             "time": "07:20-08:00"
           }
         ],
-        null,
-        [
+        "2026-12-10": [
           {
             "value": 67,
             "time": "07:12-08:00"
           }
         ],
-        [
+        "2026-12-11": [
           {
             "value": 71,
             "time": "07:11-08:00"
           }
         ],
-        [
+        "2026-12-12": [
           {
             "value": 65,
             "time": "07:25-08:00"
           }
         ],
-        [
+        "2026-12-13": [
           {
             "value": 69,
             "time": "07:07-08:00"
           }
         ],
-        [
+        "2026-12-14": [
           {
             "value": 69,
             "time": "06:49-08:00"
           }
         ],
-        [
+        "2026-12-15": [
           {
             "value": 76,
             "time": "07:24-08:00"
           }
         ],
-        [
+        "2026-12-16": [
           {
             "value": 65,
             "time": "07:14-08:00"
           }
         ],
-        [
+        "2026-12-17": [
           {
             "value": 68,
             "time": "07:37-08:00"
           }
         ],
-        [
+        "2026-12-18": [
           {
             "value": 71,
             "time": "07:05-08:00"
           }
         ],
-        [
+        "2026-12-19": [
           {
             "value": 74,
             "time": "07:25-08:00"
           }
         ],
-        null,
-        [
+        "2026-12-21": [
           {
             "value": 68,
             "time": "07:18-08:00"
           }
         ],
-        [
+        "2026-12-22": [
           {
             "value": 71,
             "time": "07:23-08:00"
           }
         ],
-        [
+        "2026-12-23": [
           {
             "value": 73,
             "time": "07:03-08:00"
           }
         ],
-        null,
-        [
+        "2026-12-25": [
           {
             "value": 71,
             "time": "07:04-08:00"
           }
         ],
-        [
+        "2026-12-26": [
           {
             "value": 69,
             "time": "07:12-08:00"
           }
         ],
-        [
+        "2026-12-27": [
           {
             "value": 71,
             "time": "07:27-08:00"
           }
         ],
-        [
+        "2026-12-28": [
           {
             "value": 74,
             "time": "06:58-08:00"
           }
         ],
-        [
+        "2026-12-29": [
           {
             "value": 76,
             "time": "06:57-08:00"
           }
         ],
-        [
+        "2026-12-30": [
           {
             "value": 67,
             "time": "07:10-08:00"
           }
         ],
-        [
+        "2026-12-31": [
           {
             "value": 71,
             "time": "07:22-08:00"
           }
         ],
-        [
+        "2027-01-01": [
           {
             "value": 78,
             "time": "06:55-08:00"
           }
         ],
-        null,
-        [
+        "2027-01-03": [
           {
             "value": 71,
             "time": "07:17-08:00"
           }
         ],
-        null,
-        null,
-        [
+        "2027-01-06": [
           {
             "value": 73,
             "time": "07:00-08:00"
           }
         ],
-        [
+        "2027-01-07": [
           {
             "value": 71,
             "time": "06:52-08:00"
           }
         ],
-        [
+        "2027-01-08": [
           {
             "value": 72,
             "time": "07:10-08:00"
           }
         ],
-        [
+        "2027-01-09": [
           {
             "value": 71,
             "time": "07:43-08:00"
           }
         ],
-        [
+        "2027-01-10": [
           {
             "value": 68,
             "time": "07:02-08:00"
           }
         ],
-        [
+        "2027-01-11": [
           {
             "value": 71,
             "time": "06:59-08:00"
           }
         ],
-        [
+        "2027-01-12": [
           {
             "value": 66,
             "time": "06:55-08:00"
           }
         ],
-        [
+        "2027-01-13": [
           {
             "value": 73,
             "time": "06:48-08:00"
           }
         ],
-        [
+        "2027-01-14": [
           {
             "value": 68,
             "time": "07:15-08:00"
           }
         ],
-        [
+        "2027-01-15": [
           {
             "value": 72,
             "time": "07:23-08:00"
           }
         ],
-        [
+        "2027-01-16": [
           {
             "value": 71,
             "time": "06:57-08:00"
           }
         ],
-        [
+        "2027-01-17": [
           {
             "value": 78,
             "time": "07:19-08:00"
           }
         ],
-        null,
-        [
+        "2027-01-19": [
           {
             "value": 74,
             "time": "07:33-08:00"
           }
         ],
-        null,
-        [
+        "2027-01-21": [
           {
             "value": 70,
             "time": "07:03-08:00"
           }
         ],
-        [
+        "2027-01-22": [
           {
             "value": 64,
             "time": "07:01-08:00"
           }
         ],
-        null,
-        [
+        "2027-01-24": [
           {
             "value": 69,
             "time": "06:59-08:00"
           }
         ],
-        [
+        "2027-01-25": [
           {
             "value": 76,
             "time": "07:23-08:00"
           }
         ],
-        [
+        "2027-01-26": [
           {
             "value": 71,
             "time": "07:05-08:00"
           }
         ],
-        [
+        "2027-01-27": [
           {
             "value": 73,
             "time": "06:59-08:00"
           }
         ],
-        [
+        "2027-01-28": [
           {
             "value": 68,
             "time": "07:30-08:00"
           }
         ],
-        [
+        "2027-01-29": [
           {
             "value": 73,
             "time": "07:06-08:00"
           }
         ],
-        [
+        "2027-01-30": [
           {
             "value": 71,
             "time": "06:57-08:00"
           }
         ],
-        [
+        "2027-01-31": [
           {
             "value": 69,
             "time": "07:26-08:00"
           }
         ],
-        [
+        "2027-02-01": [
           {
             "value": 72,
             "time": "06:44-08:00"
           }
         ]
-      ]
+      }
     }
   ],
   "labels": {}

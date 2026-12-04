@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { SAMPLES } from "../../codecs/cycle-log/sample.ts";
 import { DEVICE_REF, KEY_ORDER, stringify, SUBJECT, toBundle } from "../../codecs/cycle-log/to-bundle.ts";
-import { addDays as addModelDays, dayEntries, normalize, PER_DAY_SERIES, perDaySeries, validate } from "../../codecs/cycle-log/model.ts";
+import { addDays as addModelDays, datedSpan, dayEntries, normalize, PER_DAY_SERIES, perDaySeries, validate } from "../../codecs/cycle-log/model.ts";
 import { CODEC_KEYS, DEVICE_REF as DEVICE_REF_C, SUBJECT as SUBJECT_C } from "../src/contract.ts";
 import { stampOf, transformBundle } from "../src/transform.ts";
 import { dayBody, rowsFor } from "../src/daypanel.ts";
@@ -31,9 +31,9 @@ const cc = (system: string, code: string, display?: string) => ({ coding: [displ
 const obs = (code: any, date: string, value: object) => ({ resourceType: "Observation", status: "final", code, effectiveDateTime: date, ...value });
 const bleed = (date: string, v: boolean) => obs(cc(CYC, "menstrual-bleeding"), date, { valueBoolean: v });
 const flow = (date: string, f: string) => obs(cc(CYC, "menstrual-flow"), date, { valueCodeableConcept: cc(CYC, `flow-${f}`) });
-const window = (start: string, end: string) => ({ resourceType: "Observation", status: "final", code: cc(PROP, "tracking-window"), effectivePeriod: { start, end } });
 // a Patient first, as the codec writes it (contract.ts refuses anything else)
 const bundle = (...resources: any[]) => ({ resourceType: "Bundle", type: "collection", entry: [{ resourceType: "Patient", id: "0" }, ...resources].map((resource, i) => ({ fullUrl: `resource:${i}`, resource })) });
+const bundleAt = (timestamp: string, ...resources: any[]) => ({ ...bundle(...resources), timestamp });
 
 describe("sample Bundles", () => {
   test("all eighteen samples are present", () => {
@@ -76,10 +76,35 @@ describe("sample Bundles", () => {
       expect(vm.otherEntries).toEqual([]);
       expect(vm.otherSeries).toEqual([]);
       expect(vm.issues).toEqual([]);
-      expect(vm.window.declared).toBe(true);
+      expect(vm.window.declared).toBe(vm.exportedAt != null);
       for (const [, l] of vm.labels) expect(l.label).not.toMatch(/^Unrecognised code/);
     });
   }
+
+  test("exportedAt (Bundle.timestamp) is read, extends the display span, and renders in header meta", () => {
+    const { vm, a } = view(sample("power-tracker"));
+    expect(vm.exportedAt).toBe("2026-12-01T08:15:00-05:00");
+    expect(vm.window).toEqual({ start: "2025-12-01", end: "2026-12-01", days: 366, declared: true });
+    const html = renderRecord(vm, a, "test").html;
+    expect(html).toContain("exported Dec 1, 2026");
+
+    const { vm: vmMin, a: aMin } = view(sample("minimal"));
+    expect(vmMin.exportedAt).toBeNull();
+    expect(vmMin.window.declared).toBe(false);
+    expect(renderRecord(vmMin, aMin, "test").html).not.toContain("exported ");
+  });
+
+  test("a Bundle with zero dated entries renders cleanly without throwing", () => {
+    for (const m of [{}, { conditions: [{ code: "237055002", status: "active" as const }] }]) {
+      const b = JSON.parse(stringify(toBundle(m)));
+      const { vm, a } = view(b);
+      expect(vm.window).toEqual({ start: "", end: "", days: 0, declared: false });
+      expect(vm.days).toEqual([]);
+      const { html } = renderRecord(vm, a, "test");
+      expect(html).toContain("No dated entries");
+      expect(html).not.toMatch(/NaN|undefined/);
+    }
+  });
 
   test("own-vocabulary: custom series and the one out-of-list value are kept, labelled from the Bundle", () => {
     const { vm } = view(sample("own-vocabulary"));
@@ -138,13 +163,13 @@ describe("cycle detection", () => {
   // Cycle lengths as MODEL.md §6.2 lists them "from the data"; ? = first period touches the window
   // start (not counted), ! = flagged as possibly hiding an unlogged period (not counted).
   const expected: Record<string, string[]> = {
-    "power-tracker": ["33", "31", "30", "28", "27", "28", "28", "27", "29", "27", "open58"],
+    "power-tracker": ["33", "31", "30", "28", "27", "28", "28", "27", "29", "27", "open59"],
     "copper-iud": ["28?", "30", "28", "28", "28", "28", "27", "30", "30", "27", "30", "29", "open22"],
     pcos: ["51", "53", "34", "59", "88", "open61"],
-    minimal: ["30", "32", "34", "60!", "34", "31", "35", "32", "29", "26", "open7"],
+    minimal: ["30?", "32", "34", "60!", "34", "31", "35", "32", "29", "26", "open5"],
     perimenopause: ["20?", "24", "42", "21", "57", "22", "66", "30", "47", "open36"],
     "combined-pill": ["30", "25", "30", "27", "29", "28", "27", "28", "28", "28", "27", "29", "open10"],
-    "near-empty": ["open107"],
+    "near-empty": ["open43"],
     "own-vocabulary": ["27", "32", "32", "32", "34", "28", "33", "26", "34", "33", "28", "open3"],
     "wellness-diary": ["27", "28", "29", "28", "25", "33", "61!", "28", "29", "29", "29", "open9"],
     "calendar-only": ["28", "29", "29", "29", "29", "94!", "29", "29", "29", "29", "open9"],
@@ -181,7 +206,7 @@ describe("the minimal persona's unlogged period", () => {
     expect(c.suspect).toBe(true);
     expect(c.suspectWhy).toBe("gap");
     expect(c.used).toBe(false);
-    expect(a.cycleStats).toEqual({ n: 9, median: 32, min: 26, max: 35 });
+    expect(a.cycleStats).toEqual({ n: 8, median: 32, min: 26, max: 35 });
     const st = a.statements.find((s) => s.text.includes("60 days"))!;
     expect(st.caution).toBe(true);
     expect(st.text).toMatch(/no entries of any kind .* may have gone unlogged\. Not counted in the range\./);
@@ -197,8 +222,8 @@ describe("the minimal persona's unlogged period", () => {
 });
 
 describe("explicit negative versus not recorded", () => {
-  const b = bundle(
-    window("2026-01-01", "2026-01-10"),
+  const b = bundleAt(
+    "2026-01-10T12:00:00+00:00",
     bleed("2026-01-01", false), // explicit no bleeding
     // Jan 2: nothing
     bleed("2026-01-03", false), flow("2026-01-03", "none"), // explicit no flow
@@ -233,7 +258,7 @@ describe("explicit negative versus not recorded", () => {
     expect(a.tracking.find((t) => t.label === "Bleeding (yes/no)")!.note).toBe("1 bleeding, 2 explicit no bleeding");
   });
   test("a long stretch with no entries is reported as unknown, not as no bleeding", () => {
-    const b2 = bundle(window("2026-01-01", "2026-06-30"), bleed("2026-01-01", true), flow("2026-01-01", "moderate"), bleed("2026-01-02", true), flow("2026-01-02", "light"));
+    const b2 = bundleAt("2026-06-30T12:00:00+00:00", bleed("2026-01-01", true), flow("2026-01-01", "moderate"), bleed("2026-01-02", true), flow("2026-01-02", "light"));
     const st = view(b2).a.statements.find((s) => s.text.startsWith("No bleeding recorded for"))!;
     expect(st.text).toContain("No daily entries at all in that span; it is unknown whether there was bleeding.");
     expect(st.caution).toBe(true);
@@ -242,7 +267,6 @@ describe("explicit negative versus not recorded", () => {
 
 describe("unknown codes are shown as unknown, not dropped", () => {
   const b = bundle(
-    window("2026-01-01", "2026-01-31"),
     obs(cc(CYC, "symptom"), "2026-01-02", { valueCodeableConcept: cc(SCT, "999999001") }), // unknown, no display
     obs(cc(CYC, "symptom"), "2026-01-03", { valueCodeableConcept: cc(SCT, "999999002", "Jaw pain") }), // unknown, with display
     obs(cc(PROP, "cervical-mucus"), "2026-01-04", { valueCodeableConcept: cc(PROP, "mucus-spinnbarkeit") }), // outside the scale
@@ -440,7 +464,7 @@ describe("screening answers beside the log", () => {
     const LA = (c: string) => cc(LOINC, c);
     const days: any[] = [];
     for (let m = 0; m < 12; m++) for (let k = 0; k < 4; k++) days.push(bleed(`2026-${String(m + 1).padStart(2, "0")}-${String(3 + k).padStart(2, "0")}`, true));
-    const b = bundle(window("2026-01-01", "2026-12-31"), ...days,
+    const b = bundleAt("2026-12-31T12:00:00+00:00", ...days,
       obs(LA("92656-8"), "2026-01-01", { valueQuantity: { value: 5, unit: "/a", system: "http://unitsofmeasure.org", code: "/a" } }));
     const { vm, a } = view(b);
     expect(vm.answers).toEqual([{ question: "periods-per-year", code: "92656-8", label: "Number of menstrual periods per year", date: "2026-01-01", answer: "5", text: "5 a year", num: 5 }]);
@@ -485,7 +509,7 @@ describe("vital signs and readings with components", () => {
     expect(a.statements.some((s) => /^Vital signs: blood pressure on \d+ days \(median \d+\/\d+ mmHg\); heart rate on \d+ days \(median \d+ per minute\); body weight on \d+ days \(median [\d.]+ kg\)/.test(s.text))).toBe(true);
   });
   test("any reading with components is read generically, in the order given, when it is not blood pressure", () => {
-    const b = bundle(window("2026-01-01", "2026-01-10"), {
+    const b = bundleAt("2026-01-10T12:00:00+00:00", bleed("2026-01-01", false), {
       resourceType: "Observation", status: "final", code: cc("https://example.org/app", "grip", "Grip strength"), effectiveDateTime: "2026-01-02",
       component: [
         { code: cc("https://example.org/app", "left", "Left hand"), valueQuantity: { value: 31, unit: "kg", system: "http://unitsofmeasure.org", code: "kg" } },
@@ -545,22 +569,23 @@ describe("one, two and five entries a day, for every kind of series", () => {
   /** A model with, on three days in a row, 1, 2 and 5 timed entries of every per-day series it carries (the value it has elsewhere). */
   const withEntries = (name: string) => {
     const m: any = normalize(SAMPLES.find((x) => x.name === name)!.model);
-    const base = Math.floor(m.days / 2);
+    const sp = datedSpan(m)!;
+    const baseDate = addModelDays(sp.start, Math.floor(sp.days / 2));
     for (const s of perDaySeries(m)) {
-      const v = s.slots.map((x) => dayEntries(x, s.set)).find((es) => es.length)?.[0]?.value;
+      const v = Object.values(s.map).map((x) => dayEntries(x, s.set)).find((es) => es.length)?.[0]?.value;
       if (v === undefined) continue;
       [1, 2, 5].forEach((k, j) => {
+        const d = addModelDays(baseDate, j);
         const slot = Array.from({ length: k }, (_, n) => ({ value: v, time: `${String(6 + 3 * n).padStart(2, "0")}:${String(5 * n).padStart(2, "0")}-05:00` }));
         const target = s.name === "bbt" || s.name === "skinTemp" ? m[s.name].values : (PER_DAY_SERIES as readonly string[]).includes(s.name) ? m[s.name] : m.custom.find((c: any) => c.code === s.name).values;
-        while (target.length <= base + j) target.push(s.set ? [] : null);
-        target[base + j] = slot;
+        target[d] = slot;
       });
     }
-    return { m: normalize(m), base };
+    return { m: normalize(m), baseDate };
   };
   for (const name of ["power-tracker", "vitals-follow-up", "own-vocabulary", "wellness-diary"]) {
     test(`${name}: transform, summary, every chart and the day panel handle 1, 2 and 5 entries`, () => {
-      const { m, base } = withEntries(name);
+      const { m, baseDate } = withEntries(name);
       expect(validate(m).filter((p) => p.level === "error").map((p) => `${p.path} ${p.message}`)).toEqual([]);
       const b = JSON.parse(stringify(toBundle(m)));
       const { vm, a } = view(b);
@@ -569,7 +594,7 @@ describe("one, two and five entries a day, for every kind of series", () => {
       for (const c of charts) for (const w of [320, 1200]) expect(c.draw(w, 16), `${c.id} at ${w}`).not.toMatch(/NaN|undefined|="null"/);
       const rows = rowsFor(vm, a);
       [1, 2, 5].forEach((k, j) => {
-        const i = vm.index(addModelDays(m.start, base + j));
+        const i = vm.index(addModelDays(baseDate, j));
         const d = vm.days[i];
         for (const [key, es] of Object.entries(d.entries)) if (key !== "bleeding") expect(es.length, `${key} on day ${j}`).toBe(k);
         const panel = dayBody(vm, a, rows, i);

@@ -2,11 +2,13 @@
 // case the model carries as recorded (MODEL.md §8, "Repeats are separate facts, never merged"). It goes
 // through the codec (model → card → Bundle) in the tests, never as hand-written FHIR. No DOM.
 
-import type { CycleLog } from "../../codecs/cycle-log/model.ts";
+import { addDays, emptyModel, type CycleLog } from "../../codecs/cycle-log/model.ts";
 
 const T = (hm: string) => `${hm}-05:00`;
+export const REPEAT_START = "2026-03-01";
+const D = (n: number) => addDays(REPEAT_START, n);
 
-/** Day numbers of the cases, for the tests to find them. */
+/** Day offsets from REPEAT_START of the cases, for the tests to find them. */
 export const REPEAT_DAYS = {
   /** bleeding: "no-bleeding" without a time beside "spotting" at 08:00 (the entries disagree) */
   untimedDisagrees: 3,
@@ -23,40 +25,53 @@ export const REPEAT_DAYS = {
 };
 
 export function repeatsModel(): CycleLog {
-  const days = 30;
-  const per = <T>() => Array.from({ length: days }, () => null as T | null);
-  const sets = () => Array.from({ length: days }, () => [] as unknown[]);
-  const bleeding = per<unknown>();
-  bleeding[2] = "light";
-  bleeding[3] = [{ value: "no-bleeding" }, { value: "spotting", time: T("08:00") }];
-  bleeding[4] = [{ value: "light", time: T("09:00") }, { value: "heavy", time: T("09:00") }];
-  bleeding[5] = [{ value: "moderate" }, { value: "moderate" }];
-  bleeding[6] = "light";
-  bleeding[29] = "spotting";
-  const pain = per<unknown>();
-  pain[4] = [{ value: 5 }, { value: 5 }];
-  pain[5] = [{ value: 3, time: T("07:30") }, { value: 7, time: T("07:30") }];
-  const symptoms = sets();
-  symptoms[4] = [{ value: "43548008" }, { value: "43548008" }];
-  const bbt = per<unknown>();
-  bbt[9] = 3640;
-  bbt[10] = [{ value: 3645 }, { value: 3645 }];
-  bbt[11] = [{ value: 3640 }, { value: 3655 }];
-  bbt[12] = 3660;
-  const medications = sets();
-  medications[4] = [{ value: { code: "38268001", status: "taken" }, time: T("08:00") }, { value: { code: "38268001", status: "not-taken" }, time: T("08:00") }];
-  medications[5] = [{ value: { code: "38268001", status: "taken" } }, { value: { code: "38268001", status: "taken" } }];
-  medications[6] = [{ code: "38268001", status: "taken" }];
-  const bp = per<unknown>();
-  bp[4] = [{ value: [79, 121] }, { value: [84, 128] }];
-  bp[5] = [{ value: [80, 125], time: T("07:00") }, { value: [82, 131], time: T("07:00") }];
-  bp[7] = [80, 120];
-  const m = {
-    start: "2026-03-01", days, reduced: false,
-    conditions: [{ code: "237055002", status: "active" }, { code: "237055002", status: "resolved" }],
-    bleeding, pain, symptoms, bbt: { unit: "Cel", values: bbt }, medications,
-    answers: [{ question: "usual-cycle-length", day: 1, value: "26-32" }, { question: "usual-cycle-length", day: 1, value: "33-35" }],
-    custom: [{ code: "http://loinc.org|85354-9", shape: "components", components: [{ code: "http://loinc.org|8462-4", shape: "quantity", unit: "mm[Hg]", scale: 0 }, { code: "http://loinc.org|8480-6", shape: "quantity", unit: "mm[Hg]", scale: 0 }], values: bp }],
+  const m = emptyModel();
+  m.conditions = [{ code: "237055002", status: "active" }, { code: "237055002", status: "resolved" }];
+  m.bleeding = {
+    [D(2)]: "light",
+    [D(3)]: [{ value: "no-bleeding" }, { value: "spotting", time: T("08:00") }],
+    [D(4)]: [{ value: "light", time: T("09:00") }, { value: "heavy", time: T("09:00") }],
+    [D(5)]: [{ value: "moderate" }, { value: "moderate" }],
+    [D(6)]: "light",
+    [D(29)]: "spotting",
   };
-  return m as unknown as CycleLog;
+  m.pain = {
+    [D(4)]: [{ value: 5 }, { value: 5 }],
+    [D(5)]: [{ value: 3, time: T("07:30") }, { value: 7, time: T("07:30") }],
+  };
+  m.symptoms = {
+    [D(4)]: [{ value: "43548008" }, { value: "43548008" }],
+  };
+  m.bbt = {
+    unit: "Cel",
+    values: {
+      [D(9)]: 36.4,
+      [D(10)]: [{ value: 36.45 }, { value: 36.45 }],
+      [D(11)]: [{ value: 36.4 }, { value: 36.55 }],
+      [D(12)]: 36.6,
+    },
+  };
+  m.medications = {
+    [D(4)]: [{ value: { code: "38268001", status: "taken" }, time: T("08:00") }, { value: { code: "38268001", status: "not-taken" }, time: T("08:00") }],
+    [D(5)]: [{ value: { code: "38268001", status: "taken" } }, { value: { code: "38268001", status: "taken" } }],
+    [D(6)]: [{ code: "38268001", status: "taken" }],
+  };
+  m.answers = [
+    { question: "usual-cycle-length", date: D(1), value: "26-32" },
+    { question: "usual-cycle-length", date: D(1), value: "33-35" },
+  ];
+  m.custom = [{
+    code: "http://loinc.org|85354-9",
+    shape: "components",
+    components: [
+      { code: "http://loinc.org|8462-4", shape: "quantity", unit: "mm[Hg]" },
+      { code: "http://loinc.org|8480-6", shape: "quantity", unit: "mm[Hg]" },
+    ],
+    values: {
+      [D(4)]: [{ value: [79, 121] }, { value: [84, 128] }],
+      [D(5)]: [{ value: [80, 125], time: T("07:00") }, { value: [82, 131], time: T("07:00") }],
+      [D(7)]: [80, 120],
+    },
+  }];
+  return m;
 }

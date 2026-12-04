@@ -70,7 +70,7 @@ describe("published model definition", () => {
     const md = readFileSync(`${dir}/examples/minimal-teaching.model.md`, "utf8");
     expect(validateJson(text)).toEqual([]);
     expect(compile(buildSchema())(JSON.parse(text))).toEqual([]);
-    expect(Object.keys(JSON.parse(text))).toEqual(["start", "days", "bleeding"]);
+    expect(Object.keys(JSON.parse(text))).toEqual(["bleeding"]);
     for (const line of new Set(text.split("\n").map((l) => l.trim()).filter(Boolean))) expect(md).toContain("`" + line + "`");
   });
 });

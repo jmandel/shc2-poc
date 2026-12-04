@@ -2,7 +2,7 @@
  * agreement.ts — the two-way test of "conformant means it fits".
  *
  * Carriers: for every profile, the smallest decoder-emitted Bundle that holds an
- * instance of it (from the 14 personas and random models). Each mutation (mutate.ts)
+ * instance of it (from the personas and random models). Each mutation (mutate.ts)
  * is applied to that instance; the checker must reject the Bundle, and the lifter must
  * report a loss or refuse. A rejected Bundle that the lifter carries exactly, or with
  * a change it calls lossless, is a disagreement; so is a conforming Bundle the lifter
@@ -73,7 +73,6 @@ export async function runMutations(filter?: (profile: string) => boolean): Promi
   return { outcomes, skipped };
 }
 
-/** Agreement: conformant ⇔ lifted exactly. */
 /**
  * The one predicate (shared with lift/lift.test.ts): a Bundle conforms exactly when it lifts exactly with
  * no note. Anything the lifter reports, a spelling change as much as a loss or a refusal, is non-conformant.
@@ -102,7 +101,6 @@ type Mut = { name: string; needs: (b: Json) => boolean; apply: (b: Json) => void
 const facts = (b: Json) => b.entry.map((e: Json) => e.resource);
 const isCode = (r: Json, c: { system: string; code: string }) => r?.code?.coding?.[0]?.system === c.system && r.code.coding[0].code === c.code;
 const first = (b: Json, c: { system: string; code: string }) => facts(b).find((r: Json) => isCode(r, c));
-const win = (b: Json) => first(b, OBS.window).effectivePeriod;
 const custom = (b: Json, pred: (r: Json) => boolean) => facts(b).find((r: Json) => r.resourceType === "Observation" && r.effectiveDateTime && pred(r) && !Object.values(OBS).some((c) => isCode(r, c)) && !/loinc/.test(r.code.coding[0].system));
 const sctSymptom = (b: Json) => facts(b).find((r: Json) => isCode(r, OBS.symptom) && r.valueCodeableConcept.coding[0].system === SYS.sct);
 /** A fact whose labelled code (outside the well-known systems) appears on another fact too. */
@@ -117,12 +115,14 @@ export const RULE_MUTATIONS: Mut[] = [
   { name: "an exact duplicate fact (E13)", needs: (b) => !!first(b, OBS.bleeding), apply: (b) => push(b, structuredClone(first(b, OBS.bleeding))) },
   { name: "a flow fact without its bleeding fact", needs: (b) => !!first(b, OBS.flow), apply: (b) => { const f = first(b, OBS.flow); b.entry = b.entry.filter((e: Json) => !(isCode(e.resource, OBS.bleeding) && e.resource.effectiveDateTime === f.effectiveDateTime)); } },
   { name: "flow-none beside bleeding true", needs: (b) => !!first(b, OBS.bleeding), apply: (b) => { const r = first(b, OBS.bleeding); const f = { ...structuredClone(r), code: { coding: [{ ...OBS.flow }] }, valueBoolean: undefined, valueCodeableConcept: { coding: [{ system: OBS.flow.system, code: "flow-none" }] } }; delete f.valueBoolean; r.valueBoolean = true; b.entry = b.entry.filter((e: Json) => !(isCode(e.resource, OBS.flow) && e.resource.effectiveDateTime === r.effectiveDateTime)); push(b, f); } },
-  { name: "a fact the day after the window", needs: (b) => !!first(b, OBS.bleeding), apply: (b) => { const r = structuredClone(first(b, OBS.bleeding)); r.effectiveDateTime = addDays(win(b).end, 1); push(b, r); } },
+  { name: "a fact before 2000-01-01", needs: (b) => !!first(b, OBS.bleeding), apply: (b) => { const r = structuredClone(first(b, OBS.bleeding)); r.effectiveDateTime = "1999-12-31"; push(b, r); } },
+  { name: "facts spanning more than 10,000 days", needs: (b) => !!first(b, OBS.bleeding), apply: (b) => { const r = structuredClone(first(b, OBS.bleeding)); const d = r.effectiveDateTime.slice(0, 10); r.effectiveDateTime = d < "2050-01-01" ? "2099-12-31" : "2000-01-01"; push(b, r); } },
   { name: "a time of day on a day's bleeding and flow facts", needs: (b) => !!untimedBleeding(b), apply: (b) => { const r = untimedBleeding(b); const d = r.effectiveDateTime; for (const x of facts(b)) if ((isCode(x, OBS.flow) || isCode(x, OBS.bleeding)) && x.effectiveDateTime === d) x.effectiveDateTime = `${d}T08:30:00+02:00`; } },
   { name: "a day's bleeding fact timed, its flow fact not", needs: (b) => !!first(b, OBS.flow), apply: (b) => { const f = first(b, OBS.flow); const r = facts(b).find((x: Json) => isCode(x, OBS.bleeding) && x.effectiveDateTime === f.effectiveDateTime); r.effectiveDateTime = `${f.effectiveDateTime.slice(0, 10)}T09:15:00+01:00`; } },
   { name: "a time without seconds", needs: (b) => !!untimedBleeding(b), apply: (b) => timeBleeding(b, "T08:30+02:00"), means: (b) => respell(b, "T08:30+02:00", "T08:30:00+02:00") },
   { name: "a time in Z (E9)", needs: (b) => !!untimedBleeding(b), apply: (b) => timeBleeding(b, "T08:30:00Z"), means: (b) => respell(b, "T08:30:00Z", "T08:30:00+00:00") },
-  { name: "a time on a procedure dated before the window", needs: (b) => facts(b).some((r: Json) => r.resourceType === "Procedure" && r.performedDateTime < win(b).start), apply: (b) => { const r = facts(b).find((r: Json) => r.resourceType === "Procedure" && r.performedDateTime < win(b).start); r.performedDateTime = addDays(win(b).start, -3) + "T10:00:00+00:00"; } },
+  { name: "a Bundle.timestamp in Z", needs: () => true, apply: (b) => { b.timestamp = "2026-12-04T14:30:00Z"; } },
+  { name: "a Bundle.timestamp without seconds", needs: () => true, apply: (b) => { b.timestamp = "2026-12-04T14:30-06:00"; } },
   { name: "pain 11", needs: (b) => !!first(b, OBS.pain), apply: (b) => { first(b, OBS.pain).valueQuantity.value = 11; } },
   { name: "pain 3.5", needs: (b) => !!first(b, OBS.pain), apply: (b) => { first(b, OBS.pain).valueQuantity.value = 3.5; } },
   { name: "BBT with three decimals", needs: (b) => !!first(b, OBS.bbt), apply: (b) => { const q = first(b, OBS.bbt).valueQuantity; q.value = Math.round(q.value * 100) / 100 + 0.001; } },
@@ -135,7 +135,7 @@ export const RULE_MUTATIONS: Mut[] = [
   { name: "two different labels for one app concept", needs: (b) => !!labelled(b), apply: (b) => { labelled(b).code.coding[0].display += " (other)"; } },
   { name: "the vital-signs category removed (E10)", needs: (b) => facts(b).some((r: Json) => r.category && !isCode(r, OBS.bbt)), apply: (b) => { delete facts(b).find((r: Json) => r.category && !isCode(r, OBS.bbt)).category; } },
   { name: "a vital-signs category on a non-vital custom fact", needs: (b) => !!custom(b, (r) => !r.category), apply: (b) => { custom(b, (r) => !r.category).category = [{ coding: [{ system: "http://terminology.hl7.org/CodeSystem/observation-category", code: "vital-signs", display: "Vital Signs" }] }]; } },
-  { name: "Observation.device left out with a source Device", needs: (b) => facts(b).some((r: Json) => r.device), apply: (b) => { delete facts(b).find((r: Json) => r.device && !isCode(r, OBS.window)).device; } },
+  { name: "Observation.device left out with a source Device", needs: (b) => facts(b).some((r: Json) => r.device), apply: (b) => { delete facts(b).find((r: Json) => r.device).device; } },
   { name: "urn:uuid fullUrls and references (E2)", needs: () => true, apply: (b) => { const m = new Map<string, string>(); b.entry.forEach((e: Json, i: number) => { const u = `urn:uuid:00000000-0000-4000-8000-${String(i).padStart(12, "0")}`; m.set(e.fullUrl, u); e.fullUrl = u; }); const fix = (v: Json) => { if (Array.isArray(v)) v.forEach(fix); else if (v && typeof v === "object") { if (typeof v.reference === "string") v.reference = m.get(v.reference) ?? v.reference; Object.values(v).forEach(fix); } }; fix(b.entry); } },
   { name: "urn:uuid fullUrls with relative Type/id references (do not resolve in R4)", needs: () => true, apply: (b) => { const m = new Map<string, string>(); b.entry.forEach((e: Json, i: number) => { e.resource.id = `r${i}`; m.set(e.fullUrl, `${e.resource.resourceType}/r${i}`); e.fullUrl = `urn:uuid:00000000-0000-4000-8000-${String(i).padStart(12, "0")}`; }); const fix = (v: Json) => { if (Array.isArray(v)) v.forEach(fix); else if (v && typeof v === "object") { if (typeof v.reference === "string") v.reference = m.get(v.reference) ?? v.reference; Object.values(v).forEach(fix); } }; fix(b.entry); } },
   { name: "RESTful fullUrls with version-specific relative references", needs: () => true, apply: (b) => { const m = new Map<string, string>(); b.entry.forEach((e: Json, i: number) => { e.resource.id = `x${i}`; m.set(e.fullUrl, `${e.resource.resourceType}/x${i}/_history/1`); e.fullUrl = `https://fhir.app.invalid/r4/${e.resource.resourceType}/x${i}`; }); const fix = (v: Json) => { if (Array.isArray(v)) v.forEach(fix); else if (v && typeof v === "object") { if (typeof v.reference === "string") v.reference = m.get(v.reference) ?? v.reference; Object.values(v).forEach(fix); } }; fix(b.entry); } },
@@ -145,9 +145,6 @@ export const RULE_MUTATIONS: Mut[] = [
   { name: "a SUBSETTED tag added", needs: (b) => !b.meta, apply: (b) => { b.meta = { tag: [{ system: "http://terminology.hl7.org/CodeSystem/v3-ObservationValue", code: "SUBSETTED", display: "subsetted" }] }; } },
   { name: "two flow-none facts with one false bleeding fact at one day and time", needs: (b) => facts(b).some((r: Json) => isCode(r, OBS.flow) && r.valueCodeableConcept.coding[0].code === "flow-none"), apply: (b) => push(b, structuredClone(facts(b).find((r: Json) => isCode(r, OBS.flow) && r.valueCodeableConcept.coding[0].code === "flow-none"))) },
   { name: "an interval split into two touching Periods of the same state", needs: (b) => facts(b).some((r: Json) => r.effectivePeriod && r.valueCodeableConcept && r.effectivePeriod.start < r.effectivePeriod.end), apply: (b) => { const r = facts(b).find((r: Json) => r.effectivePeriod && r.valueCodeableConcept && r.effectivePeriod.start < r.effectivePeriod.end); const c = structuredClone(r); c.effectivePeriod.start = addDays(r.effectivePeriod.start, 1); r.effectivePeriod.end = r.effectivePeriod.start; push(b, c); } },
-  { name: "a second window Observation", needs: () => true, apply: (b) => push(b, structuredClone(first(b, OBS.window))) },
-  { name: "the window removed (E11 when it equals the span of the facts)", needs: () => true, apply: (b) => { b.entry = b.entry.filter((e: Json) => !isCode(e.resource, OBS.window)); } },
-  { name: "a procedure dated by month overlapping the window", needs: (b) => facts(b).some((r: Json) => r.resourceType === "Procedure"), apply: (b) => { facts(b).find((r: Json) => r.resourceType === "Procedure").performedDateTime = win(b).start.slice(0, 7); } },
   { name: "a medication twice on one day", needs: (b) => facts(b).some((r: Json) => r.resourceType === "MedicationStatement"), apply: (b) => { const r = structuredClone(facts(b).find((r: Json) => r.resourceType === "MedicationStatement")); r.status = r.status === "completed" ? "not-taken" : "completed"; push(b, r); } },
   { name: "a condition onset with a time", needs: (b) => facts(b).some((r: Json) => r.onsetDateTime), apply: (b) => { const r = facts(b).find((r: Json) => r.onsetDateTime); r.onsetDateTime = (r.onsetDateTime.length === 10 ? r.onsetDateTime : "2020-01-01") + "T10:00:00Z"; } },
   { name: "a contraception interval as one-day Period plus daily facts (E12)", needs: (b) => !!first(b, OBS.contraception), apply: (b) => { const r = first(b, OBS.contraception); const d = { ...structuredClone(r), effectiveDateTime: r.effectivePeriod.start }; delete d.effectivePeriod; push(b, d); } },

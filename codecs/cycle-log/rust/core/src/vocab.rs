@@ -49,8 +49,7 @@ pub const QUESTION_NAMES: [&str; 7] = [
     "periods-stopped", "age-periods-stopped", "age-at-menarche",
 ];
 
-pub const OBS_CODES: [(&str, &str, Option<&str>); 21] = [
-    (CS_V2, "tracking-window", None),
+pub const OBS_CODES: [(&str, &str, Option<&str>); 20] = [
     (CS_V2, "menstrual-bleeding", Some("Menstrual bleeding")),
     (CS_V2, "menstrual-flow", Some("Patient-reported menstrual flow category")),
     (SYS_LOINC, "72514-3", Some("Pain severity - 0-10 verbal numeric rating [Score] - Reported")),

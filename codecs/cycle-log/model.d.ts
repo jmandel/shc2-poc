@@ -2,41 +2,45 @@
  * cycle-log model: the input of the cycle-log codec.
  *
  * This file is the NORMATIVE definition of the model JSON that an app exports and
- * the codec encodes into one QR code: a tracking window of up to 10,000 days of
- * consumer menstrual-cycle tracking. It contains only types and their
- * documentation. `model.schema.json` (JSON Schema 2020-12) is derived from it;
- * where the two differ, this file and `validate()` in `model.ts` win.
+ * the codec encodes into one QR code: consumer menstrual-cycle tracking spanning
+ * up to 10,000 days. It contains only types and their documentation.
+ * `model.schema.json` (JSON Schema 2020-12) is derived from it; where the two
+ * differ, this file and `validate()` in `model.ts` win.
  * Published at https://joshuamandel.com/shc2-poc/codecs/cycle-log/model.d.ts
  *
  * Conventions
- * - A day is an integer offset 0..days-1 from `start`. Entry i of every per-day
- *   array is day i; an array may be shorter than `days` (the remaining days are
- *   not recorded) but never longer.
- * - NOT RECORDED is `null`, `[]`, or an absent field. Absence never means "no".
+ * - Per-day series are sparse objects keyed by calendar date `YYYY-MM-DD`
+ *   (2000-01-01 to 2099-12-31). Across all daily series, intervals and answers,
+ *   the earliest to latest recorded date spans at most 10,000 days.
+ * - NOT RECORDED is an omitted date key, an empty set `[]`, or an absent / `null`
+ *   top-level field. Absence never means "no". `null` is not allowed as a value
+ *   inside a date map.
  * - An EXPLICIT NEGATIVE is always its own value ("no-bleeding", pain 0,
  *   sex "none", a medication "not-taken", a boolean `false`, ...).
  * - A concept (`ConceptKey`) is a coding from any code system. Every coded slot
  *   accepts any concept as an escape, so the built-in values below are
  *   shortcuts (cheap to encode), never the limit of what can be said.
- * - Every number is an integer, written in JSON as -?(0|[1-9][0-9]*) (no "2.0",
- *   "1e3" or "-0"). Fractions are integers at a stated scale (hundredths, mL, ...).
- * - Order inside arrays of statements and sets is free; the codec sorts.
- * - A day of a per-day series is normally one value (or, for a set series, a set
- *   of items). A day with several entries, or entries with times of day, is
+ * - Integer fields (`pain`, `volume`, `sleep`, numeric `answers`) are integers,
+ *   written in JSON as -?(0|[1-9][0-9]*). Decimal fields (`bbt` and `skinTemp`
+ *   to 2 decimal places; medication doses and custom quantities to 6 decimal
+ *   places) are natural decimals -?(0|[1-9][0-9]*)(\.[0-9]+)? (no scientific
+ *   notation, no "-0").
+ * - Order inside arrays of statements, sets and date maps is free; the codec sorts.
+ * - A date of a per-day series is normally one value (or, for a set series, a set
+ *   of items). A date with several entries, or entries with times of day, is
  *   written as an array of `Entry` objects ({value, time?}) instead; see `Day`.
  * - Objects carry only the fields listed here; any other field is an error.
  *
- * Tags: `@minimum` / `@maximum` bound an integer (for a per-day array: each
+ * Tags: `@minimum` / `@maximum` bound a number (for a per-day map: each
  * entry); `@maxLength` bounds a string in Unicode code points; `@maxItems`
- * bounds an array (for a per-day set: the entries of one day); `@code` is the
- * concept a built-in value stands for.
+ * bounds an array; `@code` is the concept a built-in value stands for.
  */
 
 /* ======================================================================== */
 /* The model                                                                 */
 /* ======================================================================== */
 
-/** One card: a tracking window and everything logged in it. */
+/** One card: consumer cycle tracking keyed by calendar date. An empty object `{}` is valid. */
 export interface CycleLog {
   /**
    * Who the card is about, kept deliberately small. Not recorded: null or absent;
@@ -46,6 +50,11 @@ export interface CycleLog {
   /** The source app: its name and version. Not recorded: null or absent. */
   source?: Source | null;
   /**
+   * When the card was exported, as an ISO instant with UTC offset (mapped to
+   * FHIR `Bundle.timestamp`). Not recorded: null or absent.
+   */
+  exportedAt?: IsoInstant | null;
+  /**
    * The sender deliberately left out data to fit a size: a series, time of day, or
    * label that is absent may have been tracked; recorded values are never altered.
    * It says nothing about what was left out. Not reduced: false, null or absent
@@ -53,56 +62,40 @@ export interface CycleLog {
    */
   reduced?: boolean | null;
   /**
-   * First day of the tracking window, a calendar date YYYY-MM-DD from 2000-01-01
-   * to 2099-12-31. Required. Day 0 is this date.
-   */
-  start: string;
-  /**
-   * Length of the tracking window in days. Required. Every per-day array has at most
-   * this many entries, and days with nothing logged inside the window are "not
-   * recorded", never "nothing happened".
-   * @minimum 1
-   * @maximum 10000
-   */
-  days: number;
-  /**
    * Conditions the person reports having (background context such as PCOS or
    * fibroids). Not recorded: [] or absent. Explicit negative: status "resolved".
    * A condition stated more than once (even differently) is carried as stated.
    */
   conditions?: ConditionEntry[] | null;
   /**
-   * Menstrual bleeding per day. Not recorded: null. Explicit negative:
+   * Menstrual bleeding by date. Omitted date: not recorded. Explicit negative:
    * "no-bleeding" (or "flow-none").
-   * @maxItems 10000
    */
-  bleeding?: Day<Bleeding>[] | null;
+  bleeding?: DateMap<Bleeding> | null;
   /**
-   * Collected menstrual fluid per day, whole mL (a smart or graduated cup). Fluid,
+   * Collected menstrual fluid by date, whole mL (a smart or graduated cup). Fluid,
    * not blood: the blood fraction varies widely between people, so a fluid volume
-   * does not establish a blood loss. Independent of `bleeding`: neither implies the other. Not recorded:
-   * null. Explicit negative: 0.
+   * does not establish a blood loss. Independent of `bleeding`: neither implies
+   * the other. Omitted date: not recorded. Explicit negative: 0.
    * @minimum 0
    * @maximum 500
-   * @maxItems 10000
    */
-  volume?: Day<number>[] | null;
+  volume?: DateMap<number> | null;
   /**
-   * Pain on a 0-10 numeric rating scale per day (LOINC 72514-3). Not recorded: null.
-   * Explicit negative: 0 ("no pain"). Another scale goes in a custom series.
+   * Pain on a 0-10 numeric rating scale by date (LOINC 72514-3). Omitted date:
+   * not recorded. Explicit negative: 0 ("no pain"). Another scale goes in a custom
+   * series.
    * @minimum 0
    * @maximum 10
-   * @maxItems 10000
    */
-  pain?: Day<number>[] | null;
+  pain?: DateMap<number> | null;
   /**
-   * The symptoms present on each day, as a set of concepts (presence only; for
+   * The symptoms present on each date, as a set of concepts (presence only; for
    * severity use a custom coded series). Built-ins: `BuiltinSymptom`; any other
-   * concept is an escape. Not recorded: [] or null. There is no explicit
+   * concept is an escape. Omitted date (or []): not recorded. There is no explicit
    * "symptom absent".
-   * @maxItems 10000
    */
-  symptoms?: DaySet<ConceptKey>[] | null;
+  symptoms?: DateSetMap<ConceptKey> | null;
   /** Basal body temperature (waking readings). Not recorded: null or absent. */
   bbt?: Bbt | null;
   /**
@@ -110,60 +103,60 @@ export interface CycleLog {
    * Never pooled with BBT. Not recorded: null or absent.
    */
   skinTemp?: SkinTemp | null;
-  /** Cervical mucus per day. Not recorded: null. "dry" is a value. @maxItems 10000 */
-  mucus?: Day<Mucus | ConceptKey>[] | null;
-  /** LH (ovulation) test result per day. Not recorded: null. Explicit negative: "negative". @maxItems 10000 */
-  ovulationTest?: Day<OvulationTest | ConceptKey>[] | null;
-  /** Progesterone (PdG) urine test result per day. Not recorded: null. Explicit negative: "negative". @maxItems 10000 */
-  progesteroneTest?: Day<TestResult | ConceptKey>[] | null;
-  /** Pregnancy test result per day. Not recorded: null. Explicit negative: "negative". @maxItems 10000 */
-  pregnancyTest?: Day<TestResult | ConceptKey>[] | null;
-  /** Sexual intercourse per day. Not recorded: null. Explicit negative: "none". @maxItems 10000 */
-  sex?: Day<Sex | ConceptKey>[] | null;
-  /** Mood per day on a 7-point valence scale. Not recorded: null. Other mood scales or multi-select moods go in a custom series. @maxItems 10000 */
-  mood?: Day<Mood | ConceptKey>[] | null;
-  /** Energy per day on a 4-point scale. Not recorded: null. @maxItems 10000 */
-  energy?: Day<Energy | ConceptKey>[] | null;
+  /** Cervical mucus by date. Omitted date: not recorded. "dry" is a value. */
+  mucus?: DateMap<Mucus | ConceptKey> | null;
+  /** LH (ovulation) test result by date. Omitted date: not recorded. Explicit negative: "negative". */
+  ovulationTest?: DateMap<OvulationTest | ConceptKey> | null;
+  /** Progesterone (PdG) urine test result by date. Omitted date: not recorded. Explicit negative: "negative". */
+  progesteroneTest?: DateMap<TestResult | ConceptKey> | null;
+  /** Pregnancy test result by date. Omitted date: not recorded. Explicit negative: "negative". */
+  pregnancyTest?: DateMap<TestResult | ConceptKey> | null;
+  /** Sexual intercourse by date. Omitted date: not recorded. Explicit negative: "none". */
+  sex?: DateMap<Sex | ConceptKey> | null;
+  /** Mood by date on a 7-point valence scale. Omitted date: not recorded. Other mood scales or multi-select moods go in a custom series. */
+  mood?: DateMap<Mood | ConceptKey> | null;
+  /** Energy by date on a 4-point scale. Omitted date: not recorded. */
+  energy?: DateMap<Energy | ConceptKey> | null;
   /**
-   * Minutes of sleep ending on this day (attributed to the wake day). Not recorded:
-   * null. 0 is a value (no sleep).
+   * Minutes of sleep ending on each date (attributed to the wake day). Omitted
+   * date: not recorded. 0 is a value (no sleep).
    * @minimum 0
    * @maximum 1440
-   * @maxItems 10000
    */
-  sleep?: Day<number>[] | null;
+  sleep?: DateMap<number> | null;
   /**
-   * Contraceptive pill log per day. Which pill is named by the contraception
-   * interval covering the day. Not recorded: null. Explicit negative: "missed".
-   * @maxItems 10000
+   * Contraceptive pill log by date. Which pill is named by the contraception
+   * interval covering the date. Omitted date: not recorded. Explicit negative:
+   * "missed".
    */
-  pill?: Day<PillLog>[] | null;
+  pill?: DateMap<PillLog> | null;
   /**
-   * Medications per day (a dose taken twice is two entries with their times). Built-ins:
-   * `BuiltinMedication`; any other product (RxNorm, SNOMED CT, ...) is an escape.
-   * Not recorded: [] or null. Explicit negative: status "not-taken" (a missed dose).
-   * @maxItems 10000
+   * Medications by date (a dose taken twice is two entries with their times).
+   * Built-ins: `BuiltinMedication`; any other product (RxNorm, SNOMED CT, ...) is
+   * an escape. Omitted date (or []): not recorded. Explicit negative: status
+   * "not-taken" (a missed dose).
    */
-  medications?: DaySet<MedEntry>[] | null;
+  medications?: DateSetMap<MedEntry> | null;
   /**
-   * States that last over a range of days: contraception, pregnancy, breastfeeding,
-   * or any other coded state. Not recorded: [] or absent. Explicit negative for
-   * contraception: kind "none". Intervals of one state that overlap or touch are one
-   * interval: normalize merges them.
+   * States that last over a range of calendar dates: contraception, pregnancy,
+   * breastfeeding, or any other coded state. Not recorded: [] or absent. Explicit
+   * negative for contraception: kind "none". Intervals of one state that overlap
+   * or touch are one interval: normalize merges them.
    * @maxItems 256
    */
   intervals?: Interval[] | null;
   /**
-   * Procedures: inside the window (a full date) and surgical history before it (a
-   * year, month or full date). Not recorded: [] or absent. A procedure listed twice
-   * is two procedures.
+   * Procedures: full date YYYY-MM-DD (with optional time) or partial date YYYY or
+   * YYYY-MM for history. Not recorded: [] or absent. A procedure listed twice is
+   * two procedures.
    * @maxItems 512
    */
   procedures?: Procedure[] | null;
   /**
-   * Screening questions the person answered, each on the day they answered it.
-   * What they said, never a value computed from the log. Not recorded: [] or absent.
-   * A question answered more than once (even differently, at one time) is carried as answered.
+   * Screening questions the person answered, each on the calendar date they
+   * answered it. What they said, never a value computed from the log. Not
+   * recorded: [] or absent. A question answered more than once (even differently,
+   * at one time) is carried as answered.
    */
   answers?: Answer[] | null;
   /**
@@ -200,16 +193,16 @@ export interface CycleLog {
 export type ConceptKey = string;
 
 /**
- * A day offset inside the window: 0 is `start`, and the value must be less than `days`.
- * @minimum 0
- * @maximum 9999
+ * A calendar date YYYY-MM-DD from 2000-01-01 to 2099-12-31 (real Gregorian date).
+ * Used as the key of every per-day series, for interval bounds and for screening
+ * answer dates.
+ * @example "2026-01-05"
  */
-export type DayIndex = number;
+export type CalendarDate = string;
 
 /**
  * A FHIR date of year, month or day precision: YYYY, YYYY-MM or YYYY-MM-DD, from
- * 1900. Used for history before the window (birth date, condition onset, earlier
- * surgery).
+ * 1900 to 2150. Used for patient birth date, condition onset and procedure dates.
  * @example "2019"
  * @example "2023-05"
  * @example "2021-11-30"
@@ -226,12 +219,22 @@ export type HistoryDate = string;
 export type TimeOfDay = string;
 
 /**
+ * An ISO-8601 instant with calendar date (2000-01-01 to 2099-12-31), time of day,
+ * optional non-zero seconds and quarter-hour UTC offset: "YYYY-MM-DDTHH:MM±HH:MM"
+ * or "YYYY-MM-DDTHH:MM:SS±HH:MM". Never "Z" and never "-00:00". Canonical form
+ * omits ":00" seconds; FHIR `Bundle.timestamp` writes seconds.
+ * @example "2026-12-04T14:30-06:00"
+ * @example "2026-12-04T14:30:15+00:00"
+ */
+export type IsoInstant = string;
+
+/**
  * One entry of a per-day series: a value, with the time of day when the source app
- * recorded one. Used only when a day cannot be written in the plain form: when an
- * entry has a time, when a single-valued series has more than one entry that day, or
- * when an item of a set repeats. In a set series each entry holds one item. Entries
- * are what was recorded: identical entries and entries that disagree are all carried,
- * each its own fact, never merged.
+ * recorded one. Used only when a date cannot be written in the plain form: when an
+ * entry has a time, when a single-valued series has more than one entry that date,
+ * or when an item of a set repeats. In a set series each entry holds one item.
+ * Entries are what was recorded: identical entries and entries that disagree are
+ * all carried, each its own fact, never merged.
  */
 export interface Entry<T> {
   /** The value: what the plain form would hold (for a set series, one item). */
@@ -241,17 +244,23 @@ export interface Entry<T> {
 }
 
 /**
- * One day of a single-valued series: the value itself when the day has one entry
- * without a time (the plain form), otherwise the day's entries (see `Entry`), in
+ * One date of a single-valued series: the value itself when the date has one entry
+ * without a time (the plain form), otherwise the date's entries (see `Entry`), in
  * canonical order: entries without a time first, then by instant.
  */
-export type Day<T> = T | Entry<T>[] | null;
+export type Day<T> = T | Entry<T>[];
 
 /**
- * One day of a set series: the set of items when no item has a time and none
+ * One date of a set series: the set of items when no item has a time and none
  * repeats (the plain form), otherwise one entry per item occurrence (see `Entry`).
  */
-export type DaySet<T> = T[] | Entry<T>[] | null;
+export type DaySet<T> = T[] | Entry<T>[];
+
+/** A sparse map from calendar date YYYY-MM-DD to a recorded single-valued day (omitted dates are not recorded). */
+export type DateMap<T> = Record<CalendarDate, Day<T>>;
+
+/** A sparse map from calendar date YYYY-MM-DD to a recorded set day (omitted dates or [] are not recorded). */
+export type DateSetMap<T> = Record<CalendarDate, DaySet<T>>;
 
 /** A built-in value name or, as an escape, any concept. */
 export type Coded<T extends string> = T | ConceptKey;
@@ -270,8 +279,8 @@ export interface PatientInfo {
    */
   given?: string[] | null;
   /**
-   * Birth date, from 1900 to the window start. A year alone is enough to give age
-   * without identity. Not recorded: absent or null.
+   * Birth date, from 1900 to 2150. A year alone is enough to give age without
+   * identity. Not recorded: absent or null.
    */
   birthDate?: HistoryDate | null;
 }
@@ -297,7 +306,7 @@ export interface ConditionEntry {
   code: ConceptKey;
   /** What the person says about it now. Not stated: absent or null. */
   status?: ConditionStatus | null;
-  /** When it started, as precisely as the person says, not after the window. Not stated: absent or null. */
+  /** When it started, as precisely as the person says (1900-2150). Not stated: absent or null. */
   onset?: HistoryDate | null;
 }
 
@@ -322,7 +331,7 @@ export type ExcludeReason =
 
 /** One temperature reading with optional time and optional disturbance/exclusion flag. */
 export interface TempEntry {
-  /** Hundredths of a degree in the series unit (3652 = 36.52 °C). */
+  /** Temperature in natural degrees of the series unit, at most 2 decimal places (e.g. 36.52). */
   value: number;
   /** The time of day of this reading. Not recorded: null or absent. */
   time?: TimeOfDay | null;
@@ -332,19 +341,18 @@ export interface TempEntry {
   excludeReason?: ExcludeReason | ConceptKey | null;
 }
 
-/** One day of a temperature series: plain integer hundredths, or TempEntry[] when timed, excluded, or repeated. */
-export type TempDay = number | TempEntry[] | null;
+/** One date of a temperature series: plain natural degrees, or TempEntry[] when timed, excluded, or repeated. */
+export type TempDay = number | TempEntry[];
 
-/** Basal body temperature readings (0.01 °C / 0.01 °F, distinct from LOINC 8310-5 general body temperature). */
+/** Basal body temperature readings (0.01 °C / 0.01 °F precision, distinct from LOINC 8310-5 general body temperature). */
 export interface Bbt {
   /** Unit of every reading. */
   unit: TemperatureUnit;
   /**
-   * Per day, hundredths of a degree in `unit` (3652 = 36.52 °C). Cel 3400-4200,
-   * [degF] 9300-10760. Not recorded: null.
-   * @maxItems 10000
+   * Readings by calendar date, in natural degrees of `unit` (at most 2 decimal
+   * places, e.g. 36.52). Cel 34-42, [degF] 93-107.6. Omitted dates: not recorded.
    */
-  values?: TempDay[] | null;
+  values?: Record<CalendarDate, TempDay> | null;
 }
 
 /** Wearable nightly temperature from one device. */
@@ -354,28 +362,22 @@ export interface SkinTemp {
   /** Unit of every value. For a deviation, a temperature difference in this unit. */
   unit: TemperatureUnit;
   /**
-   * Per wake day, signed hundredths of a degree in `unit` (-31 = 0.31 below
-   * baseline). Deviation: Cel -500..500, [degF] -900..900. Absolute: Cel
-   * 2500..4000, [degF] 7700..10400. Not recorded: null.
-   * @maxItems 10000
+   * Readings by wake date, in natural degrees of `unit` (at most 2 decimal places,
+   * e.g. -0.31). Deviation: Cel -5..5, [degF] -9..9. Absolute: Cel 25..40,
+   * [degF] 77..104. Omitted dates: not recorded.
    */
-  values?: TempDay[] | null;
+  values?: Record<CalendarDate, TempDay> | null;
 }
 
-/** Exact positive decimal medication dose (value * 10^-scale in UCUM unit). */
+/** Exact positive decimal medication dose in a UCUM unit. */
 export interface MedDose {
   /**
-   * Strictly positive integer mantissa; value / 10^scale is below 1,000,000,000.
-   * @minimum 1
-   * @maximum 999999999999999
+   * Strictly positive decimal dose below 1,000,000,000, with at most 6 decimal
+   * places (e.g. 400, 12.5).
+   * @minimum 0.000001
+   * @maximum 999999999.999999
    */
   value: number;
-  /**
-   * Decimal places: dose = value / 10^scale (canonical: smallest exact).
-   * @minimum 0
-   * @maximum 6
-   */
-  scale: number;
   /**
    * UCUM unit code (printable ASCII, no spaces, e.g. "mg", "ug", "mL", "[iU]").
    * @maxLength 64
@@ -384,7 +386,7 @@ export interface MedDose {
   unit: string;
 }
 
-/** One medication on one day. */
+/** One medication on one date. */
 export interface MedEntry {
   /** The product. Built-ins: `BuiltinMedication`; any other concept is an escape. */
   code: ConceptKey;
@@ -394,20 +396,20 @@ export interface MedEntry {
   dose?: MedDose | null;
 }
 
-/** A state over a range of days. */
+/** A state over a range of calendar dates. */
 export type Interval = BuiltinInterval | CodedInterval;
 
-/** A built-in state over a range of days. */
+/** A built-in state over a range of calendar dates. */
 export interface BuiltinInterval {
   /** Which state. */
   kind: IntervalKind;
-  /** First day. */
-  start: DayIndex;
-  /** Last day (inclusive), not before `start`. */
-  end: DayIndex;
+  /** First calendar date. */
+  start: CalendarDate;
+  /** Last calendar date (inclusive), not before `start`. */
+  end: CalendarDate;
 }
 
-/** Any other state: an observation code and a coded value, over a range of days. */
+/** Any other state: an observation code and a coded value, over a range of calendar dates. */
 export interface CodedInterval {
   /**
    * What is observed (an Observation code), e.g. LOINC 8659-5 "Birth control
@@ -416,10 +418,10 @@ export interface CodedInterval {
   code: ConceptKey;
   /** The state, e.g. "http://loinc.org|LA27913-5" (diaphragm or cervical cap). */
   value: ConceptKey;
-  /** First day. */
-  start: DayIndex;
-  /** Last day (inclusive), not before `start`. */
-  end: DayIndex;
+  /** First calendar date. */
+  start: CalendarDate;
+  /** Last calendar date (inclusive), not before `start`. */
+  end: CalendarDate;
 }
 
 /** A procedure on a date. */
@@ -429,12 +431,9 @@ export type Procedure = BuiltinProcedure | CodedProcedure;
 export interface BuiltinProcedure {
   /** Which procedure. */
   kind: ProcedureKind;
-  /**
-   * When: inside the window a full date YYYY-MM-DD; before the window YYYY, YYYY-MM
-   * or YYYY-MM-DD (surgical history). Never after the window.
-   */
+  /** When: YYYY, YYYY-MM or YYYY-MM-DD (1900-2150). */
   date: HistoryDate;
-  /** The time of day, only for a procedure dated inside the window. Not recorded: null or absent. */
+  /** The time of day, allowed only when `date` is a full YYYY-MM-DD. Not recorded: null or absent. */
   time?: TimeOfDay | null;
 }
 
@@ -442,21 +441,18 @@ export interface BuiltinProcedure {
 export interface CodedProcedure {
   /** The procedure concept. */
   code: ConceptKey;
-  /**
-   * When: inside the window a full date YYYY-MM-DD; before the window YYYY, YYYY-MM
-   * or YYYY-MM-DD (surgical history). Never after the window.
-   */
+  /** When: YYYY, YYYY-MM or YYYY-MM-DD (1900-2150). */
   date: HistoryDate;
-  /** The time of day, only for a procedure dated inside the window. Not recorded: null or absent. */
+  /** The time of day, allowed only when `date` is a full YYYY-MM-DD. Not recorded: null or absent. */
   time?: TimeOfDay | null;
 }
 
-/** A screening question answered on a day. */
+/** A screening question answered on a calendar date. */
 export interface Answer {
   /** Which question. */
   question: Question;
-  /** The day the person answered. */
-  day: DayIndex;
+  /** The calendar date the person answered. */
+  date: CalendarDate;
   /**
    * The answer: for a coded question its answer name (or any concept as an
    * escape), for a numeric question an integer in the question's range. See `Question`.
@@ -469,7 +465,7 @@ export interface Answer {
 /** A per-day series without a built-in slot. */
 export type CustomSeries = CustomBooleanSeries | CustomCodedSeries | CustomQuantitySeries | CustomComponentsSeries;
 
-/** Yes / no per day (also events: only `true`). */
+/** Yes / no by date (also events: only `true`). */
 export interface CustomBooleanSeries {
   /**
    * The Observation code. Not a built-in series code. An R4 vital-sign code makes
@@ -479,11 +475,11 @@ export interface CustomBooleanSeries {
   code: ConceptKey;
   /** The value shape. */
   shape: "boolean";
-  /** Per day: true, false (explicit negative) or null (not recorded). @maxItems 10000 */
-  values?: Day<boolean>[] | null;
+  /** By calendar date: true or false (explicit negative). Omitted dates: not recorded. */
+  values?: DateMap<boolean> | null;
 }
 
-/** A set of concepts per day: categorical, ordinal or multi-select alike. */
+/** A set of concepts by date: categorical, ordinal or multi-select alike. */
 export interface CustomCodedSeries {
   /**
    * The Observation code. Not a built-in series code. An R4 vital-sign code makes
@@ -494,14 +490,14 @@ export interface CustomCodedSeries {
   /** The value shape. */
   shape: "coded";
   /**
-   * Per day, the concepts that apply (each one fact). Not recorded: [] or null.
-   * Level order is not carried, so labels should state the rank ("3 of 5").
-   * @maxItems 10000
+   * By calendar date, the concepts that apply (each one fact). Omitted dates (or
+   * []): not recorded. Level order is not carried, so labels should state the rank
+   * ("3 of 5").
    */
-  values?: DaySet<ConceptKey>[] | null;
+  values?: DateSetMap<ConceptKey> | null;
 }
 
-/** A number per day: integer v means v × 10^-scale `unit`. */
+/** A natural decimal quantity by date in a UCUM unit (at most 6 decimal places). */
 export interface CustomQuantitySeries {
   /**
    * The Observation code. Not a built-in series code. An R4 vital-sign code makes
@@ -519,23 +515,16 @@ export interface CustomQuantitySeries {
    */
   unit: string;
   /**
-   * Decimal places: value = v / 10^scale.
-   * @minimum 0
-   * @maximum 6
+   * By calendar date, a natural decimal number below 1,000,000,000 in magnitude
+   * with at most 6 decimal places. Omitted dates: not recorded. 0 is a value.
+   * @minimum -999999999.999999
+   * @maximum 999999999.999999
    */
-  scale: number;
-  /**
-   * Per day, the integer v; the value v / 10^scale is below 1,000,000,000 in magnitude.
-   * Not recorded: null. 0 is a value.
-   * @minimum -999999999999999
-   * @maximum 999999999999999
-   * @maxItems 10000
-   */
-  values?: Day<number>[] | null;
+  values?: DateMap<number> | null;
 }
 
 /**
- * A reading of several components per day, written as one Observation with a
+ * A reading of several components by date, written as one Observation with a
  * `component` per recorded value and no value of its own (blood pressure:
  * 85354-9 with 8480-6 and 8462-4 in mm[Hg]). Nothing here is specific to blood
  * pressure: any code may have components.
@@ -552,17 +541,17 @@ export interface CustomComponentsSeries {
   /**
    * The components, each with its own code and value shape. Codes differ. The
    * canonical order is the concepts' canonical order (the Bundle carries no
-   * order); a component with no value on any day is dropped.
+   * order); a component with no value on any date is dropped.
    * @maxItems 16
    */
   components: CustomComponent[];
   /**
-   * Per day, the reading: one entry per component, in the order of `components`,
-   * each the component's value or null (that component not recorded). Not
-   * recorded: null. A reading whose every entry is null is the same as null.
-   * @maxItems 10000
+   * By calendar date, the reading: one entry per component, in the order of
+   * `components`, each the component's value or null (that component not
+   * recorded). Omitted dates: not recorded. A plain reading whose every entry is
+   * null is dropped.
    */
-  values?: Day<ComponentValue[]>[] | null;
+  values?: DateMap<ComponentValue[]> | null;
 }
 
 /** One component of a `CustomComponentsSeries`: the value shapes of a custom series, one value per reading. */
@@ -584,7 +573,7 @@ export interface CustomCodedComponent {
   shape: "coded";
 }
 
-/** A number component: integer v means v × 10^-scale `unit` (valueQuantity). */
+/** A decimal quantity component in a UCUM unit (valueQuantity, at most 6 decimal places). */
 export interface CustomQuantityComponent {
   /** The component code. */
   code: ConceptKey;
@@ -597,17 +586,12 @@ export interface CustomQuantityComponent {
    * @example "mm[Hg]"
    */
   unit: string;
-  /**
-   * Decimal places: value = v / 10^scale.
-   * @minimum 0
-   * @maximum 6
-   */
-  scale: number;
 }
 
 /**
- * One component's value in a reading: a boolean, a concept key or an integer
- * (v × 10^-scale), by the component's shape; null when not recorded.
+ * One component's value in a reading: a boolean, a concept key or a natural
+ * decimal number (at most 6 decimal places), by the component's shape; null when
+ * not recorded.
  */
 export type ComponentValue = boolean | ConceptKey | number | null;
 

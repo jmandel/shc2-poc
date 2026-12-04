@@ -334,6 +334,36 @@ pub fn parse_iso_date(s: &[u8]) -> Option<(i64, u32, u32)> {
     Some((y, m, d))
 }
 
+/// Real Gregorian calendar date YYYY-MM-DD in 2000-01-01..2099-12-31, returned as days since 2000-01-01 (0..=36524).
+pub fn parse_cal_date(s: &[u8]) -> Option<u32> {
+    let (y, m, d) = parse_iso_date(s)?;
+    if !(2000..=2099).contains(&y) {
+        return None;
+    }
+    Some((days_from_civil(y, m, d) - EPOCH2000) as u32)
+}
+
+/// ISO instant YYYY-MM-DDTHH:MM[:SS]±HH:MM in 2000-01-01..2099-12-31 with quarter-hour UTC offset (never Z, never -00:00).
+pub fn parse_instant(s: &[u8]) -> Option<(u32, u32)> {
+    if s.len() < 22 || at(s, 10) != b'T' {
+        return None;
+    }
+    let day = parse_cal_date(s.get(0..10)?)?;
+    let tm = parse_tod(s.get(11..)?)?;
+    Some((day, tm))
+}
+
+/// FHIR instant spelling YYYY-MM-DDTHH:MM:SS±HH:MM (always with seconds).
+pub fn fmt_instant_fhir(day: u32, tm: u32, out: &mut [u8; 25]) {
+    let mut db = [0u8; 10];
+    let mut tb = [0u8; 14];
+    fmt_date(day, &mut db);
+    fmt_tod_fhir(tm, &mut tb);
+    for i in 0..10 { put(out, i, at(&db, i)); }
+    put(out, 10, b'T');
+    for i in 0..14 { put(out, 11 + i, at(&tb, i)); }
+}
+
 /// Partial date (YYYY, YYYY-MM, YYYY-MM-DD) packed into u32:
 /// form (0=none, 1=Y, 2=YM, 3=YMD) << 28 | year << 12 | month << 6 | day.
 pub const PDATE_NONE: u32 = 0;

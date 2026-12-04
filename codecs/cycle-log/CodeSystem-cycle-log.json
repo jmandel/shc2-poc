@@ -12,7 +12,7 @@
   "description": "The concepts of the cycle-log dense-card codec (SMART Health Cards dense QR experiment) that no standard terminology covers exactly (checked on tx.fhir.org, LOINC 2.83, SNOMED CT International 20260701): the bleeding and flow facts, the symptom fact, and the other series, values and statements the card defines. Each is a candidate for submission to LOINC or SNOMED CT. The design started from the HL7 Period Tracking guide; reconciling these concepts with its code system is future work. Not for production use.",
   "caseSensitive": true,
   "content": "complete",
-  "count": 48,
+  "count": 47,
   "concept": [
     {
       "code": "menstrual-bleeding",
@@ -53,11 +53,6 @@
       "code": "symptom",
       "display": "Symptom",
       "definition": "A symptom the person recorded on a day. The value is the symptom as a coded concept (SNOMED CT clinical findings for the built-in symptoms, or any other concept the source used). Presence only: a symptom not recorded is not recorded, never absent."
-    },
-    {
-      "code": "tracking-window",
-      "display": "Shared tracking window",
-      "definition": "The first and last calendar day (Observation.effectivePeriod) of the date range whose tracking facts this Bundle carries. Within the window, a day or category with no fact means not recorded, never an implied negative. The Observation has no value."
     },
     {
       "code": "cervical-mucus",

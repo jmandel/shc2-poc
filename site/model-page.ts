@@ -83,7 +83,7 @@ function typeOf(n: Node | undefined): string {
     if (n[k]) {
       const alts = (n[k] as Node[]).filter((x) => x.type !== "null");
       if (alts.length && alts.every((x) => x.const !== undefined)) return `${alts.length} defined values`;
-      // Detect per-day Entry wrapper: one branch is plain T, the other is array of {value: T, time?}
+      // Detect Entry wrapper: one branch is plain T, the other is array of {value: T, time?}
       const entryArr = alts.find((x) => x.type === "array" && x.items?.properties?.value);
       const plain = alts.find((x) => x !== entryArr);
       if (entryArr && plain) return `${typeOf(plain)} <span class="m-sub">(or timed entries)</span>`;
@@ -95,27 +95,6 @@ function typeOf(n: Node | undefined): string {
   let t = nonNull.join(" or ") || "any";
   if (nonNull.includes("array")) {
     const it = n.items as Node | undefined;
-    // Per-day array (has maxItems MAX_DAYS or nullable day slots)
-    const dayAlts = (it?.anyOf ?? it?.oneOf) as Node[] | undefined;
-    const nullableDay = dayAlts?.some((x) => x.type === "null");
-    if (nullableDay && dayAlts) {
-      const nonNullAlts = dayAlts.filter((x) => x.type !== "null");
-      const entryArr = nonNullAlts.find((x) => x.type === "array" && x.items?.properties?.value);
-      const plain = nonNullAlts.find((x) => x !== entryArr);
-      // Component reading: array of nullable component values (plain reading or [{value: reading, time?}])
-      if (nonNullAlts.some((x) => x.type === "array" && x.items?.anyOf?.some((y: Node) => y.type === "null"))) {
-        return `Per-day reading <span class="m-sub">(one value or null per component)</span>`;
-      }
-      if (entryArr && plain) return `Per-day ${typeOf(plain)}`;
-      // DaySet: array of items or entry objects
-      if (nonNullAlts.length === 1 && nonNullAlts[0]?.type === "array") {
-        const setItem = nonNullAlts[0].items;
-        const setAlts = (setItem?.anyOf ?? setItem?.oneOf) as Node[] | undefined;
-        const setPlain = setAlts?.find((x) => !x.properties?.value);
-        return `Per-day list of ${typeOf(setPlain ?? setItem)}`;
-      }
-      return `Per-day ${nonNullAlts.map(typeOf).join(" or ")}`;
-    }
     if (it?.$ref) return `Array of ${defLink(defName(it.$ref))}`;
     if (it?.anyOf || it?.oneOf) {
       const alts = ((it.anyOf ?? it.oneOf) as Node[]).filter((x) => x.type !== "null");
@@ -124,20 +103,63 @@ function typeOf(n: Node | undefined): string {
     return `Array of ${typeOf(it)}`;
   }
   if (nonNull.includes("object") && n.additionalProperties && typeof n.additionalProperties === "object") {
+    // Date-keyed sparse map (DateMap<T>, DateSetMap<T>, Bbt/SkinTemp values, CustomComponentsSeries values)
+    if (n.propertyNames?.$ref === "#/$defs/CalendarDate") {
+      const key = `<a href="#def-CalendarDate">YYYY-MM-DD</a>`;
+      const ap = n.additionalProperties as Node;
+      const alts = ((ap.anyOf ?? ap.oneOf) as Node[] | undefined)?.filter((x) => x.type !== "null");
+      if (alts) {
+        // Component reading map: plain branch is an array of nullable ComponentValues
+        if (alts.some((x) => x.type === "array" && x.items?.anyOf?.some((y: Node) => y.type === "null"))) {
+          return `Date map: ${key} &rarr; component reading <span class="m-sub">(one value or null per component, or timed entries)</span>`;
+        }
+        // Temperature map: plain number or TempEntry[]
+        const tempArr = alts.find((x) => x.type === "array" && x.items?.allOf?.some((y: Node) => y.$ref === "#/$defs/TempEntry"));
+        if (tempArr) {
+          return `Date map: ${key} &rarr; number <span class="m-sub">(or ${defLink("TempEntry")}[])</span>`;
+        }
+        const entryArr = alts.find((x) => x.type === "array" && x.items?.properties?.value);
+        const plain = alts.find((x) => x !== entryArr);
+        if (entryArr && plain) {
+          // DateSetMap<T>: plain branch is an array of items
+          if (plain.type === "array") {
+            const it = plain.items as Node | undefined;
+            let inner: string;
+            if (it?.$ref) inner = defLink(defName(it.$ref));
+            else if (it?.anyOf || it?.oneOf) {
+              const itAlts = ((it.anyOf ?? it.oneOf) as Node[]).filter((x) => x.type !== "null");
+              inner = itAlts.length > 1 ? `(${itAlts.map(typeOf).join(" | ")})` : typeOf(itAlts[0]);
+            } else inner = typeOf(it);
+            return `Date map: ${key} &rarr; ${inner}[] <span class="m-sub">(or timed entries)</span>`;
+          }
+          // DateMap<T>: plain branch is a single value
+          return `Date map: ${key} &rarr; ${typeOf(plain)} <span class="m-sub">(or timed entries)</span>`;
+        }
+        return `Date map: ${key} &rarr; ${alts.map(typeOf).join(" or ")}`;
+      }
+      return `Date map: ${key} &rarr; ${typeOf(ap)}`;
+    }
     return `Map: ${defLink("ConceptKey")} &rarr; ${typeOf(n.additionalProperties)}`;
   }
   return t;
 }
 
+function fmtRange(min: number | undefined, max: number | undefined): string {
+  if (min === -999999999.999999 && max === 999999999.999999) return "|v| < 10⁹ (≤ 6 decimals)";
+  if (min === 0.000001 && max === 999999999.999999) return "0 < v < 10⁹ (≤ 6 decimals)";
+  return `${min ?? "…"}–${max ?? "…"}`;
+}
+
 function boundsOf(n: Node): string {
   const b: string[] = [];
-  if (n.minimum !== undefined || n.maximum !== undefined) b.push(`${n.minimum ?? "…"}–${n.maximum ?? "…"}`);
+  if (n.minimum !== undefined || n.maximum !== undefined) b.push(fmtRange(n.minimum, n.maximum));
   if (n.maxLength !== undefined) b.push(`≤ ${n.maxLength} chars`);
   if (n.maxItems !== undefined && n.maxItems !== MAX_DAYS) b.push(`≤ ${n.maxItems} items`);
-  // Look inside per-day nullable item for numeric bounds (e.g. pain 0-10, volume 0-500, sleep 0-1440)
-  const dayAlts = (n.items?.anyOf ?? n.items?.oneOf) as Node[] | undefined;
-  const numAlt = dayAlts?.find((x) => x.type === "integer" && (x.minimum !== undefined || x.maximum !== undefined));
-  if (numAlt) b.push(`${numAlt.minimum ?? "…"}–${numAlt.maximum ?? "…"} per day`);
+  if (n.maxProperties !== undefined && n.maxProperties !== MAX_DAYS) b.push(`≤ ${n.maxProperties} keys`);
+  // Look inside date-keyed sparse map value branches for numeric bounds (e.g. pain 0-10, volume 0-500, sleep 0-1440)
+  const mapAlts = (n.additionalProperties?.anyOf ?? n.additionalProperties?.oneOf) as Node[] | undefined;
+  const numAlt = mapAlts?.find((x) => (x.type === "integer" || x.type === "number") && (x.minimum !== undefined || x.maximum !== undefined));
+  if (numAlt) b.push(`${fmtRange(numAlt.minimum, numAlt.maximum)} per date`);
   return b.join(" · ");
 }
 
@@ -393,11 +415,11 @@ function inventoryDiagram(): string {
 
   <!-- 1. Card frame & metadata -->
   <rect x="8" y="8" width="1024" height="100" rx="11" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
-  <text x="22" y="29" font-size="11.5" font-weight="700" fill="#334155" letter-spacing="0.04em">1. CARD FRAME &amp; METADATA (TOP-LEVEL)</text>
+  <text x="22" y="29" font-size="11.5" font-weight="700" fill="#334155" letter-spacing="0.04em">1. CARD FRAME &amp; METADATA (ALL OPTIONAL &mdash; {} IS VALID; NO start / days / tracking-window)</text>
 
   <rect x="20" y="39" width="244" height="58" rx="7" fill="#ffffff" stroke="#cbd5e1"/>
-  <text x="32" y="57" font-size="11.5" font-weight="700" fill="#0f172a">Window &amp; reduced flag</text>
-  <text x="32" y="73" font-size="10.5" fill="#475569">start (YYYY-MM-DD) &bull; days (1..10,000)</text>
+  <text x="32" y="57" font-size="11.5" font-weight="700" fill="#0f172a">exportedAt &amp; reduced</text>
+  <text x="32" y="73" font-size="10.5" fill="#475569">exportedAt (ISO instant &rarr; Bundle.timestamp)</text>
   <text x="32" y="88" font-size="10.5" fill="#475569">reduced: true &rarr; Bundle SUBSETTED tag</text>
 
   <rect x="274" y="39" width="242" height="58" rx="7" fill="#ffffff" stroke="#cbd5e1"/>
@@ -422,26 +444,26 @@ function inventoryDiagram(): string {
   <rect x="20" y="152" width="332" height="46" rx="6" fill="#ffffff" stroke="#99f6e4"/>
   <text x="30" y="171" font-size="11" font-weight="700" fill="#115e59">conditions[]</text>
   <text x="108" y="171" font-size="10.5" fill="#334155">15 built-ins + escapes</text>
-  <text x="30" y="188" font-size="10" fill="#475569">code, optional status (active/resolved), onset date</text>
+  <text x="30" y="188" font-size="10" fill="#475569">code, optional status (active/resolved), onset HistoryDate</text>
 
   <rect x="20" y="206" width="332" height="46" rx="6" fill="#ffffff" stroke="#99f6e4"/>
   <text x="30" y="225" font-size="11" font-weight="700" fill="#115e59">intervals[]</text>
-  <text x="108" y="225" font-size="10.5" fill="#334155">multi-day states (start..end)</text>
+  <text x="108" y="225" font-size="10.5" fill="#334155">YYYY-MM-DD start..end</text>
   <text x="30" y="242" font-size="10" fill="#475569">contraception, pregnant, breastfeeding, or {code, value}</text>
 
   <rect x="20" y="260" width="332" height="46" rx="6" fill="#ffffff" stroke="#99f6e4"/>
   <text x="30" y="279" font-size="11" font-weight="700" fill="#115e59">procedures[]</text>
   <text x="108" y="279" font-size="10.5" fill="#334155">13 built-ins + escapes</text>
-  <text x="30" y="296" font-size="10" fill="#475569">partial date before window; full date + optional time inside</text>
+  <text x="30" y="296" font-size="10" fill="#475569">unified HistoryDate (YYYY / YYYY-MM / YYYY-MM-DD) + opt time</text>
 
   <rect x="20" y="314" width="332" height="46" rx="6" fill="#ffffff" stroke="#99f6e4"/>
   <text x="30" y="333" font-size="11" font-weight="700" fill="#115e59">answers[]</text>
   <text x="108" y="333" font-size="10.5" fill="#334155">7 LOINC screening questions</text>
-  <text x="30" y="350" font-size="10" fill="#475569">menarche, usual cycle length, missed periods, + optional time</text>
+  <text x="30" y="350" font-size="10" fill="#475569">YYYY-MM-DD date + optional time (menarche, cycle length, ...)</text>
 
   <!-- 3. Daily tracking series -->
   <rect x="378" y="120" width="654" height="252" rx="11" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
-  <text x="392" y="142" font-size="11.5" font-weight="700" fill="#1d4ed8" letter-spacing="0.04em">3. BUILT-IN DAILY SERIES (ARRAYS INDEXED BY DAY 0..days-1)</text>
+  <text x="392" y="142" font-size="11.5" font-weight="700" fill="#1d4ed8" letter-spacing="0.04em">3. BUILT-IN DAILY SERIES (DATE-KEYED SPARSE MAPS: "YYYY-MM-DD": value)</text>
 
   <rect x="390" y="152" width="630" height="66" rx="7" fill="#ffffff" stroke="#bfdbfe"/>
   <text x="402" y="170" font-size="11" font-weight="700" fill="#1e3a8a">Menstruation &amp; pain</text>
@@ -449,22 +471,22 @@ function inventoryDiagram(): string {
   <text x="402" y="205" font-size="10.5" fill="#334155"><tspan font-weight="700">volume</tspan>: 0..500 mL (cup) &nbsp;&bull;&nbsp; <tspan font-weight="700">pain</tspan>: 0..10 score &nbsp;&bull;&nbsp; <tspan font-weight="700">symptoms</tspan>: set of 35 built-ins + escapes</text>
 
   <rect x="390" y="226" width="630" height="72" rx="7" fill="#ffffff" stroke="#bfdbfe"/>
-  <text x="402" y="244" font-size="11" font-weight="700" fill="#1e3a8a">Fertility &amp; temperature</text>
-  <text x="402" y="261" font-size="10.5" fill="#334155"><tspan font-weight="700">bbt</tspan>: basal-body-temperature in 0.01 &deg;C / &deg;F (distinct from LOINC 8310-5 fever) + optional excluded / excludeReason</text>
-  <text x="402" y="277" font-size="10.5" fill="#334155"><tspan font-weight="700">skinTemp</tspan>: wearable deviation or absolute (0.01 &deg;C / &deg;F) + optional excluded / excludeReason</text>
+  <text x="402" y="244" font-size="11" font-weight="700" fill="#1e3a8a">Fertility &amp; temperature (natural decimals, &le; 2 places)</text>
+  <text x="402" y="261" font-size="10.5" fill="#334155"><tspan font-weight="700">bbt</tspan>: natural degrees (e.g. 36.52 &deg;C, distinct from LOINC 8310-5 fever) + optional excluded / excludeReason</text>
+  <text x="402" y="277" font-size="10.5" fill="#334155"><tspan font-weight="700">skinTemp</tspan>: wearable deviation (e.g. -0.31) or absolute + optional excluded / excludeReason</text>
   <text x="402" y="292" font-size="10.5" fill="#334155"><tspan font-weight="700">mucus</tspan> &bull; <tspan font-weight="700">ovulationTest</tspan> &bull; <tspan font-weight="700">progesteroneTest</tspan> &bull; <tspan font-weight="700">pregnancyTest</tspan> &bull; <tspan font-weight="700">sex</tspan> (built-in levels + escapes)</text>
 
   <rect x="390" y="306" width="630" height="56" rx="7" fill="#ffffff" stroke="#bfdbfe"/>
   <text x="402" y="324" font-size="11" font-weight="700" fill="#1e3a8a">Wellbeing &amp; medications</text>
   <text x="402" y="340" font-size="10.5" fill="#334155"><tspan font-weight="700">mood</tspan> (7-pt) &bull; <tspan font-weight="700">energy</tspan> (4-pt) &bull; <tspan font-weight="700">sleep</tspan> (0..1440 min) &bull; <tspan font-weight="700">pill</tspan> (taken / missed)</text>
-  <text x="402" y="355" font-size="10.5" fill="#334155"><tspan font-weight="700">medications</tspan>: 7 built-ins + RxNorm/SNOMED escapes, taken / not-taken, optional exact dose {value, scale, unit}</text>
+  <text x="402" y="355" font-size="10.5" fill="#334155"><tspan font-weight="700">medications</tspan>: 7 built-ins + RxNorm/SNOMED escapes, taken / not-taken, optional dose {value: 12.5, unit: "mg"}</text>
 
   <!-- 4. Custom series & extensibility -->
   <rect x="8" y="384" width="510" height="144" rx="11" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.6"/>
   <text x="22" y="406" font-size="11.5" font-weight="700" fill="#6d28d9" letter-spacing="0.04em">4. EXTENSIBILITY: custom[] (UP TO 32 SERIES) &amp; ESCAPES</text>
 
   <rect x="20" y="416" width="486" height="100" rx="7" fill="#ffffff" stroke="#ddd6fe"/>
-  <text x="32" y="435" font-size="10.5" fill="#334155">&bull; <tspan font-weight="700">Four shapes:</tspan> boolean, coded (set), quantity (UCUM, scale 0..6), or components (&le;16)</text>
+  <text x="32" y="435" font-size="10.5" fill="#334155">&bull; <tspan font-weight="700">Four shapes:</tspan> boolean, coded (set), quantity (UCUM, natural decimal &le; 6 places), components (&le;16)</text>
   <text x="32" y="454" font-size="10.5" fill="#334155">&bull; <tspan font-weight="700">R4 vital signs:</tspan> BP (85354-9), HR (8867-4), weight (29463-7), fever (8310-5)</text>
   <text x="42" y="469" font-size="10" fill="#475569">automatically emit FHIR vital-signs category and enforce R4 profile units</text>
   <text x="32" y="488" font-size="10.5" fill="#334155">&bull; <tspan font-weight="700">ConceptKey escapes:</tspan> bare SNOMED CT id or "system|code" in any coded slot</text>
@@ -475,9 +497,9 @@ function inventoryDiagram(): string {
   <text x="546" y="406" font-size="11.5" font-weight="700" fill="#b45309" letter-spacing="0.04em">5. ENTRIES, TIMES OF DAY &amp; ABSENCE RULES</text>
 
   <rect x="544" y="416" width="476" height="100" rx="7" fill="#ffffff" stroke="#fde68a"/>
-  <text x="556" y="435" font-size="10.5" fill="#334155">&bull; <tspan font-weight="700">Two-way absence:</tspan> null / absent = not recorded (never "no"); explicit</text>
-  <text x="566" y="450" font-size="10" fill="#475569">negatives record "no" (no-bleeding, pain 0, pill missed, not-taken)</text>
-  <text x="556" y="469" font-size="10.5" fill="#334155">&bull; <tspan font-weight="700">Multiple entries &amp; times:</tspan> any day holds a plain value or [{value, time?}, ...]</text>
+  <text x="556" y="435" font-size="10.5" fill="#334155">&bull; <tspan font-weight="700">Two-way absence:</tspan> omitted date / [] / absent field = not recorded (never "no");</text>
+  <text x="566" y="450" font-size="10" fill="#475569">explicit negatives record "no" (no-bleeding, pain 0, pill missed, not-taken)</text>
+  <text x="556" y="469" font-size="10.5" fill="#334155">&bull; <tspan font-weight="700">Multiple entries &amp; times:</tspan> any date holds a plain value or [{value, time?}, ...]</text>
   <text x="566" y="484" font-size="10" fill="#475569">with TimeOfDay "HH:MM[:SS]&plusmn;HH:MM"; repeats &amp; disagreements stay verbatim</text>
   <text x="556" y="505" font-size="10.5" fill="#334155">&bull; <tspan font-weight="700">Canonical normalization:</tspan> same facts in any order &rArr; identical card bytes</text>
 </svg>
@@ -592,19 +614,19 @@ export function inputModelPage(): string {
     {
       id: "fields-frame",
       title: "Card frame & metadata",
-      lead: "Only start and days are required. Patient identity, source device and custom labels are optional.",
-      keys: ["start", "days", "reduced", "patient", "source", "labels"],
+      lead: "Every field is optional ({} is a valid CycleLog). Export timestamp, reduction flag, patient identity, source device and custom labels are all optional.",
+      keys: ["exportedAt", "reduced", "patient", "source", "labels"],
     },
     {
       id: "fields-context",
       title: "Whole-record context & history",
-      lead: "Diagnoses, multi-day spans, procedures and screening questions.",
+      lead: "Diagnoses, multi-day date spans, unified procedures (full or partial dates) and screening questions.",
       keys: ["conditions", "intervals", "procedures", "answers"],
     },
     {
       id: "fields-daily",
       title: "Built-in daily series",
-      lead: "Arrays indexed by day offset 0..days-1. Any day may be null (not recorded), a single value, or an array of {value, time?} entries.",
+      lead: "Sparse maps keyed by calendar date YYYY-MM-DD. Omitted dates mean not recorded; any recorded date holds a plain value (or set) or an array of {value, time?} entries.",
       keys: [
         "bleeding", "volume", "pain", "symptoms",
         "bbt", "skinTemp", "mucus", "ovulationTest", "progesteroneTest", "pregnancyTest", "sex",
@@ -614,7 +636,7 @@ export function inputModelPage(): string {
     {
       id: "fields-custom",
       title: "Custom series",
-      lead: "Up to 32 extra per-day series (boolean, coded, UCUM quantity, or multi-component readings such as blood pressure).",
+      lead: "Up to 32 extra date-keyed series (boolean, coded, UCUM quantity, or multi-component readings such as blood pressure).",
       keys: ["custom"],
     },
   ];
@@ -657,11 +679,12 @@ export function inputModelPage(): string {
   // Scalar formats with concrete examples (no regex noise)
   const scalarMeta: Record<string, string> = {
     ConceptKey: `Examples: <code>"25064002"</code> (SNOMED CT), <code>"http://loinc.org|8867-4"</code>, <code>"https://app.example/cs|cramp"</code>`,
-    TimeOfDay: `Examples: <code>"07:15-05:00"</code>, <code>"22:00:42+00:00"</code> (local time + quarter-hour UTC offset; never <code>Z</code>)`,
-    HistoryDate: `Examples: <code>"2021"</code>, <code>"2021-05"</code>, <code>"2026-03-14"</code> (partial dates allowed only before the window)`,
-    DayIndex: `Integer <code>0</code>..<code>days - 1</code> offset from <code>start</code> (day <code>0</code> is <code>start</code>)`,
+    CalendarDate: `Examples: <code>"2026-01-05"</code>, <code>"2028-02-29"</code> (real Gregorian date, <code>2000-01-01</code> to <code>2099-12-31</code>)`,
+    HistoryDate: `Examples: <code>"2019"</code>, <code>"2023-05"</code>, <code>"2021-11-30"</code> (year, month, or day precision, <code>1900</code> to <code>2150</code>)`,
+    TimeOfDay: `Examples: <code>"07:30-05:00"</code>, <code>"22:15:42+01:00"</code> (local time + quarter-hour UTC offset; never <code>Z</code>)`,
+    IsoInstant: `Examples: <code>"2026-12-04T14:30-06:00"</code>, <code>"2026-12-04T14:30:15+00:00"</code> (maps to FHIR <code>Bundle.timestamp</code>; never <code>Z</code>)`,
   };
-  const scalars = ["ConceptKey", "TimeOfDay", "HistoryDate", "DayIndex"].filter((k) => defs[k]);
+  const scalars = ["ConceptKey", "CalendarDate", "HistoryDate", "TimeOfDay", "IsoInstant"].filter((k) => defs[k]);
 
   // Cross-field rules from schema description
   const desc = String(schema.description ?? "");
@@ -673,7 +696,7 @@ export function inputModelPage(): string {
 
 <div class="pagehead">
 <h1>Input model</h1>
-<p class="lede">The JSON an app writes to build a cycle-log card: plain clinical facts organized by day, with zero FHIR boilerplate.</p>
+<p class="lede">The JSON an app writes to build a cycle-log card: plain clinical facts keyed by calendar date, with zero FHIR boilerplate.</p>
 <p>The TypeScript types in <code>model.d.ts</code> are normative; <code>model.schema.json</code> is derived from them. Where the two differ, the TypeScript definition and the codec's validator win.</p>
 <ul class="downloads">
 <li><a class="button primary" href="../model.d.ts" download>model.d.ts</a> <span class="note">normative TypeScript (<a href="../model.d.ts.txt">view raw</a>)</span></li>
@@ -697,7 +720,7 @@ ${tocHtml([
 
 <section id="inventory">
 <h2>Inventory: what a model carries</h2>
-<p class="prose">One <code>CycleLog</code> JSON object holds any tracking window from 1 to 10,000 days (~27 years), bounded naturally by QR byte capacity. Only <code>start</code> and <code>days</code> are required; every other section is optional and costs near-zero space when omitted.</p>
+<p class="prose">One <code>CycleLog</code> JSON object holds date-keyed consumer cycle tracking whose earliest to latest recorded date spans up to 10,000 days (~27 years), bounded naturally by QR byte capacity. Every field is optional (<code>{}</code> is valid)&mdash;there is no <code>start</code>, no <code>days</code>, and no synthetic <code>tracking-window</code> Observation; omitted sections cost near-zero space.</p>
 ${inventoryDiagram()}
 <p class="m-inv-hint">Scroll sideways to inspect the full diagram, or read the grouped field reference below.</p>
 <p class="prose note">To see how the input model connects to lifting, omission-only planning, the codec and the QR code, see <a href="../../../reference/architecture/">Architecture &amp; data flow</a>.</p>
@@ -707,20 +730,20 @@ ${inventoryDiagram()}
 <h2>Core rules</h2>
 <div class="m-rules-grid">
   <div class="m-rule-card">
-    <h3>1. Day-indexed arrays</h3>
-    <p>Day <code>0</code> is <code>start</code>. Index <code>i</code> of every daily array is day <code>i</code>. Arrays may be shorter than <code>days</code> (trailing days are not recorded) but never longer.</p>
+    <h3>1. Date-keyed sparse maps</h3>
+    <p>Every daily series maps calendar dates (<code>"YYYY-MM-DD"</code>) to recorded values&mdash;no <code>start</code>, no <code>days</code>, no <code>DayIndex</code>, and no <code>null</code>-padded arrays. Across all dated facts, earliest to latest date spans up to 10,000 days (computed internally by the codec).</p>
   </div>
   <div class="m-rule-card teal">
     <h3>2. Two-way absence</h3>
-    <p><code>null</code>, <code>[]</code>, or an absent field always means <em>not recorded</em>—never "no". Explicit negatives use their own values (<code>"no-bleeding"</code>, pain <code>0</code>, <code>"not-taken"</code>).</p>
+    <p>An omitted date key, <code>[]</code>, or an absent / <code>null</code> top-level field always means <em>not recorded</em>&mdash;never "no" (<code>null</code> is disallowed inside date maps). Explicit negatives use their own values (<code>"no-bleeding"</code>, pain <code>0</code>, <code>"not-taken"</code>).</p>
   </div>
   <div class="m-rule-card purple">
     <h3>3. Built-ins + escapes</h3>
     <p>Built-in vocabularies are compact shortcuts, never ceilings. Every coded slot accepts any <a href="#def-ConceptKey"><code>ConceptKey</code></a> (SNOMED CT ID or <code>system|code</code>), and <code>labels</code> carries display text for non-standard codes.</p>
   </div>
   <div class="m-rule-card amber">
-    <h3>4. Times, repeats &amp; integers</h3>
-    <p>Any day holds a plain value or an array of <code>{"value", "time?"}</code> entries (repeats and disagreements preserved verbatim). All numbers are exact JSON integers at a stated scale (<code>0.01°</code>, <code>mL</code>, <code>min</code>, or <code>scale 0..6</code>).</p>
+    <h3>4. Times, repeats &amp; natural decimals</h3>
+    <p>Any date holds a plain value or an array of <code>{"value", "time?"}</code> entries (repeats and disagreements preserved verbatim). Numbers are natural JSON integers or exact decimals (up to 2 decimal places for temperatures, 6 for doses and custom quantities; zero floats in WASM).</p>
   </div>
 </div>
 <p class="prose">In FHIR, a valid model corresponds one-to-one with the <a href="../../../reference/profiles/">${PAGE_NAMES.profiles}</a>: any Bundle conforming to those profiles lifts into this model with nothing lost.</p>

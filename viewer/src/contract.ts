@@ -12,7 +12,7 @@
 /** to-bundle.ts KEY_ORDER, SUBJECT and DEVICE_REF, copied so the page does not load the codec's TypeScript model
  *  (viewer/test/transform.test.ts checks the copies are equal). */
 export const CODEC_KEYS = [
-  "resourceType", "id", "meta", "tag", "name", "type", "entry", "fullUrl", "resource", "deviceName", "version",
+  "resourceType", "id", "meta", "tag", "name", "type", "timestamp", "entry", "fullUrl", "resource", "deviceName", "version",
   "status", "clinicalStatus", "category", "coding", "value", "unit", "system", "code", "display",
   "medicationCodeableConcept", "subject", "reference",
   "effectiveDateTime", "effectivePeriod", "start", "end", "dosage", "doseAndRate", "doseQuantity", "performedDateTime", "onsetDateTime",

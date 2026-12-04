@@ -4,9 +4,9 @@
  * or resolved silently in favour of one entry.
  */
 import { describe, expect, test } from "bun:test";
-import { addDays, normalize } from "../../codecs/cycle-log/model.ts";
+import { addDays, datedSpan, normalize } from "../../codecs/cycle-log/model.ts";
 import { decodeCard, encodeModel, load } from "../../codecs/cycle-log/codec-host.ts";
-import { REPEAT_DAYS, repeatsModel } from "../../site/shared/repeats-record.ts";
+import { REPEAT_DAYS, REPEAT_START, repeatsModel } from "../../site/shared/repeats-record.ts";
 import { transformBundle } from "../src/transform.ts";
 import { analyse } from "../src/derive.ts";
 import { renderRecord } from "../src/render.ts";
@@ -25,7 +25,8 @@ const drawn = charts.map((c) => c.draw(1200, 16)).join("");
 const strip = (s: string) => s.replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ");
 
 /** Bundle facts of one kind on one day. */
-const date = (d: number) => addDays(model.start, d);
+const date = (d: number) => addDays(REPEAT_START, d);
+const span = datedSpan(model)!;
 const factsOn = (d: number, pick: (r: any) => boolean) => bundle.entry.map((e: any) => e.resource).filter((r: any) => String(r.effectiveDateTime ?? "").startsWith(date(d)) && pick(r)).length;
 const code = (r: any) => r.code?.coding?.[0]?.code;
 const KINDS: [string, (r: any) => boolean][] = [
@@ -47,7 +48,7 @@ const LABELS: Record<string, string> = { bleeding: "Bleeding", pain: "Pain, 0–
 
 describe("a record whose entries repeat and disagree, through the codec", () => {
   test("every entry in the Bundle is an entry of its day, and the day panel lists each one", () => {
-    for (let d = 0; d < model.days; d++) {
+    for (let d = 1; d <= span.days; d++) {
       const day = vm.days[vm.index(date(d))]!;
       const panel = dayBody(vm, a, rows, vm.index(date(d)));
       for (const [k, pick] of KINDS) {

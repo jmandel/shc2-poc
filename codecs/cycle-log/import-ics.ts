@@ -20,7 +20,7 @@
  *   negations ("period due", "no period", "late?") are skipped with a reason.
  * - The result passes validate(); everything skipped is listed in `report`.
  */
-import { MAX_DAYS, addDays, dayDiff, emptyModel, isDate, validate, type Bleeding, type CycleLog, type Problem } from "./model.ts";
+import { MAX_DATE, MAX_DAYS, MIN_DATE, addDays, dayDiff, emptyModel, isDate, validate, type Bleeding, type CycleLog, type Problem } from "./model.ts";
 
 export type PositiveBleeding = Exclude<Bleeding, "no-bleeding" | "flow-none">;
 /**
@@ -33,8 +33,8 @@ export type Matcher = (summary: string) => Match;
 export interface ImportOptions {
   /** Title classifier; return null for unrelated events. */
   match?: Matcher;
-  /** Window: first day and number of days. Default: from the first to the last matched day (at most 400 days, keeping the latest). */
-  window?: { start: string; days: number };
+  /** Optional explicit date range (`{ start, end }` or `{ start, days }`). Default: all matched days, capped to the latest 10,000 days. */
+  window?: { start: string; end: string } | { start: string; days: number };
   /** IANA zone for UTC and floating times. Default: X-WR-TIMEZONE, else "UTC". */
   timeZone?: string;
 }
@@ -258,6 +258,8 @@ export function importIcs(text: string, options: ImportOptions = {}): { model: C
   const get = (e: VEvent, n: string) => e.props.find((p) => p.name === n);
   const all = (e: VEvent, n: string) => e.props.filter((p) => p.name === n);
 
+  const winEnd = options.window ? ("end" in options.window ? options.window.end : addDays(options.window.start, options.window.days - 1)) : null;
+
   // RECURRENCE-ID overrides: remove the overridden occurrence from its master (by UID + local date)
   const overridden = new Map<string, Set<string>>();
   for (const e of events) {
@@ -300,7 +302,7 @@ export function importIcs(text: string, options: ImportOptions = {}): { model: C
         const count = r.COUNT ? Math.min(+r.COUNT, 5000) : Infinity;
         const until = r.UNTIL ? parseWhen({ name: "UNTIL", params: {}, value: r.UNTIL }) : null;
         const untilDate = until ? localWhen(until, tz).date : null;
-        const hardStop = options.window ? addDays(options.window.start, options.window.days + 1) : addDays(start.date, 3650);
+        const hardStop = winEnd ? addDays(winEnd, 2) : addDays(start.date, 3650);
         for (let k = 0, n = 0; n < count; k++) {
           const w = shift(start, k * step);
           if (untilDate && localWhen(w, tz).date > untilDate) break;
@@ -322,22 +324,29 @@ export function importIcs(text: string, options: ImportOptions = {}): { model: C
     }
   }
 
-  // window
+  // date range: optional caller window, else cap to latest MAX_DAYS within CalendarDate bounds
   const dates = [...byDate.keys()].sort();
-  let start: string, days: number;
-  if (options.window) ({ start, days } = options.window);
-  else if (dates.length) {
-    const last = dates[dates.length - 1];
-    const first = dayDiff(dates[0], last) + 1 > MAX_DAYS ? addDays(last, -(MAX_DAYS - 1)) : dates[0];
-    start = first; days = dayDiff(first, last) + 1;
-  } else { start = "2000-01-01"; days = 1; } // nothing matched and no window given: an empty one-day model
-  const model = emptyModel(start, days);
-  for (const [date, states] of byDate) {
-    const d = dayDiff(start, date);
-    if (d < 0 || d >= days) { report.outsideWindow++; continue; }
+  let start: string | null = null, end: string | null = null;
+  if (options.window) {
+    start = options.window.start;
+    end = winEnd!;
+  } else if (dates.length) {
+    const validDates = dates.filter((d) => d >= MIN_DATE && d <= MAX_DATE);
+    if (validDates.length) {
+      end = validDates[validDates.length - 1];
+      start = dayDiff(validDates[0], end) + 1 > MAX_DAYS ? addDays(end, -(MAX_DAYS - 1)) : validDates[0];
+    }
+  }
+  const model = emptyModel();
+  for (const date of dates) {
+    const states = byDate.get(date)!;
+    if (date < MIN_DATE || date > MAX_DATE || (start != null && end != null && (date < start || date > end))) {
+      report.outsideWindow++;
+      continue;
+    }
     const kept = PRECEDENCE.find((p) => states.includes(p))!;
     if (new Set(states).size > 1) report.merged.push({ date, states: [...new Set(states)], kept });
-    model.bleeding[d] = kept;
+    model.bleeding![date] = kept;
     report.bleedingDays++;
   }
   report.merged.sort((a, b) => (a.date < b.date ? -1 : 1));

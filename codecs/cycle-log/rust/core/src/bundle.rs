@@ -11,7 +11,15 @@ pub fn render_bundle<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts) -> R<&'stati
     if m.reduced {
         b.s(mem, b",\"meta\":{\"tag\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/v3-ObservationValue\",\"code\":\"SUBSETTED\",\"display\":\"subsetted\"}]}")?;
     }
-    b.s(mem, b",\"type\":\"collection\",\"entry\":[")?;
+    b.s(mem, b",\"type\":\"collection\"")?;
+    if m.has_exp {
+        let mut ib = [0u8; 25];
+        fmt_instant_fhir(m.exp_day, m.exp_tm, &mut ib);
+        b.s(mem, b",\"timestamp\":\"")?;
+        b.s(mem, &ib)?;
+        b.byte(mem, b'"')?;
+    }
+    b.s(mem, b",\"entry\":[")?;
 
     let mut entry_idx = 0usize;
     let has_dev = m.src_on;
@@ -80,25 +88,7 @@ pub fn render_bundle<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts) -> R<&'stati
         end_entry!();
     }
 
-    let mut d_start = [0u8; 10];
-    let mut d_end = [0u8; 10];
-    fmt_date(m.start, &mut d_start);
-    fmt_date(m.start + m.days as u32 - 1, &mut d_end);
-
-    // 3. Tracking-window Observation
-    start_entry!();
-    b.s(mem, b"{\"resourceType\":\"Observation\",\"status\":\"final\",\"code\":")?;
-    emit_obs_code(mem, &mut b, 0)?;
-    b.s(mem, b",\"subject\":{\"reference\":\"resource:0\"},\"effectivePeriod\":{\"start\":\"")?;
-    b.s(mem, &d_start)?;
-    b.s(mem, b"\",\"end\":\"")?;
-    b.s(mem, &d_end)?;
-    b.s(mem, b"\"}")?;
-    if has_dev { b.s(mem, b",\"device\":{\"reference\":\"resource:1\"}")?; }
-    b.byte(mem, b'}')?;
-    end_entry!();
-
-    // 4. Conditions
+    // 3. Conditions
     for i in 0..m.conds.n {
         let co = m.conds.get(i);
         start_entry!();
@@ -122,38 +112,21 @@ pub fn render_bundle<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts) -> R<&'stati
         end_entry!();
     }
 
-    // 5. Procedures before window
-    let win_start_pdate = {
-        let (y, mo, da) = civil_from_days(m.start as i64 + EPOCH2000);
-        pack_pdate(3, y as u32, mo, da)
-    };
+    // 4. All Procedures (canonical order: date, kind, code, time)
     for i in 0..m.procs.n {
         let pr = m.procs.get(i);
-        if cmp_pdate(pr.date, win_start_pdate) != core::cmp::Ordering::Less { continue; }
         start_entry!();
         emit_proc(mem, &mut b, cs, pr)?;
         end_entry!();
     }
 
-    // 6. Dated facts day by day (exact RANK order of to-bundle.ts!)
+    // 5. Dated facts day by day (exact RANK order of to-bundle.ts!)
+    if m.has_dated {
     for d in 0..m.days {
         let mut dstr = [0u8; 10];
         fmt_date(m.start + d as u32, &mut dstr);
-        let day_pdate = {
-            let (y, mo, da) = civil_from_days(m.start as i64 + d as i64 + EPOCH2000);
-            pack_pdate(3, y as u32, mo, da)
-        };
 
-        // Procedures on day d (RANK 1)
-        for i in 0..m.procs.n {
-            let pr = m.procs.get(i);
-            if pr.date == day_pdate {
-                start_entry!();
-                emit_proc(mem, &mut b, cs, pr)?;
-                end_entry!();
-            }
-        }
-        // Intervals starting on day d (RANK 2)
+        // Intervals starting on day d (RANK 1)
         for i in 0..m.ivs.n {
             let iv = m.ivs.get(i);
             if iv.start != d { continue; }
@@ -184,7 +157,7 @@ pub fn render_bundle<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts) -> R<&'stati
             b.byte(mem, b'}')?;
             end_entry!();
         }
-        // Answers on day d (RANK 3)
+        // Answers on day d (RANK 2)
         for i in 0..m.ans.n {
             let an = m.ans.get(i);
             if an.day != d { continue; }
@@ -209,14 +182,14 @@ pub fn render_bundle<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts) -> R<&'stati
             b.byte(mem, b'}')?;
             end_entry!();
         }
-        // Bleeding + flow (RANK 4)
+        // Bleeding + flow (RANK 3, 4)
         for i in 0..m.bleeding.n {
             let it = m.bleeding.get(i);
             if it.day != d { continue; }
             let is_bleed = it.val != 0 && it.val != 1;
             start_entry!();
             b.s(mem, b"{\"resourceType\":\"Observation\",\"status\":\"final\",\"code\":")?;
-            emit_obs_code(mem, &mut b, 1)?;
+            emit_obs_code(mem, &mut b, 0)?;
             b.s(mem, b",\"subject\":{\"reference\":\"resource:0\"}")?;
             emit_eff(mem, &mut b, &dstr, it.tm)?;
             b.s(mem, if is_bleed { b",\"valueBoolean\":true" } else { b",\"valueBoolean\":false" })?;
@@ -227,7 +200,7 @@ pub fn render_bundle<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts) -> R<&'stati
                 let fl = match it.val { 1 => 0, 3 => 1, 4 => 2, 5 => 3, _ => 4 };
                 start_entry!();
                 b.s(mem, b"{\"resourceType\":\"Observation\",\"status\":\"final\",\"code\":")?;
-                emit_obs_code(mem, &mut b, 2)?;
+                emit_obs_code(mem, &mut b, 1)?;
                 b.s(mem, b",\"subject\":{\"reference\":\"resource:0\"}")?;
                 emit_eff(mem, &mut b, &dstr, it.tm)?;
                 b.s(mem, b",\"valueCodeableConcept\":")?;
@@ -237,13 +210,13 @@ pub fn render_bundle<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts) -> R<&'stati
                 end_entry!();
             }
         }
-        // Volume (RANK 6)
+        // Volume (RANK 5)
         for i in 0..m.volume.n {
             let it = m.volume.get(i);
             if it.day != d { continue; }
             start_entry!();
             b.s(mem, b"{\"resourceType\":\"Observation\",\"status\":\"final\",\"code\":")?;
-            emit_obs_code(mem, &mut b, 15)?;
+            emit_obs_code(mem, &mut b, 14)?;
             b.s(mem, b",\"subject\":{\"reference\":\"resource:0\"}")?;
             emit_eff(mem, &mut b, &dstr, it.tm)?;
             b.s(mem, b",\"valueQuantity\":")?;
@@ -252,13 +225,13 @@ pub fn render_bundle<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts) -> R<&'stati
             b.byte(mem, b'}')?;
             end_entry!();
         }
-        // Pain (RANK 7)
+        // Pain (RANK 6)
         for i in 0..m.pain.n {
             let it = m.pain.get(i);
             if it.day != d { continue; }
             start_entry!();
             b.s(mem, b"{\"resourceType\":\"Observation\",\"status\":\"final\",\"code\":")?;
-            emit_obs_code(mem, &mut b, 3)?;
+            emit_obs_code(mem, &mut b, 2)?;
             b.s(mem, b",\"subject\":{\"reference\":\"resource:0\"}")?;
             emit_eff(mem, &mut b, &dstr, it.tm)?;
             b.s(mem, b",\"valueQuantity\":")?;
@@ -267,13 +240,13 @@ pub fn render_bundle<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts) -> R<&'stati
             b.byte(mem, b'}')?;
             end_entry!();
         }
-        // Symptoms (RANK 8)
+        // Symptoms (RANK 7)
         for i in 0..m.symptoms.n {
             let it = m.symptoms.get(i);
             if it.day != d { continue; }
             start_entry!();
             b.s(mem, b"{\"resourceType\":\"Observation\",\"status\":\"final\",\"code\":")?;
-            emit_obs_code(mem, &mut b, 4)?;
+            emit_obs_code(mem, &mut b, 3)?;
             b.s(mem, b",\"subject\":{\"reference\":\"resource:0\"}")?;
             emit_eff(mem, &mut b, &dstr, it.tm)?;
             b.s(mem, b",\"valueCodeableConcept\":")?;
@@ -282,21 +255,21 @@ pub fn render_bundle<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts) -> R<&'stati
             b.byte(mem, b'}')?;
             end_entry!();
         }
-        // BBT (RANK 9)
+        // BBT (RANK 8)
         if m.bbt_on {
             let u: &[u8] = if m.bbt_degf { b"[degF]" } else { b"Cel" };
             for i in 0..m.bbt.n {
                 let it = m.bbt.get(i);
                 if it.day != d { continue; }
                 start_entry!();
-                emit_temp_obs(mem, &mut b, cs, 5, &dstr, it, u, has_dev)?;
+                emit_temp_obs(mem, &mut b, cs, 4, &dstr, it, u, has_dev)?;
                 end_entry!();
             }
         }
-        // SkinTemp (RANK 10)
+        // SkinTemp (RANK 9)
         if m.skin_on {
             let u: &[u8] = if m.skin_degf { b"[degF]" } else { b"Cel" };
-            let obs_idx = if m.skin_abs { 17 } else { 16 };
+            let obs_idx = if m.skin_abs { 16 } else { 15 };
             for i in 0..m.skin.n {
                 let it = m.skin.get(i);
                 if it.day != d { continue; }
@@ -305,8 +278,8 @@ pub fn render_bundle<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts) -> R<&'stati
                 end_entry!();
             }
         }
-        // 7 Coded built-ins (RANK 11..17)
-        const CODED_OBS: [usize; 7] = [6, 7, 8, 9, 10, 11, 12];
+        // 7 Coded built-ins (RANK 10..16)
+        const CODED_OBS: [usize; 7] = [5, 6, 7, 8, 9, 10, 11];
         for s in 0..7 {
             for i in 0..m.coded[s].n {
                 let it = m.coded[s].get(i);
@@ -328,13 +301,13 @@ pub fn render_bundle<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts) -> R<&'stati
                 end_entry!();
             }
         }
-        // Sleep (RANK 18)
+        // Sleep (RANK 17)
         for i in 0..m.sleep.n {
             let it = m.sleep.get(i);
             if it.day != d { continue; }
             start_entry!();
             b.s(mem, b"{\"resourceType\":\"Observation\",\"status\":\"final\",\"code\":")?;
-            emit_obs_code(mem, &mut b, 13)?;
+            emit_obs_code(mem, &mut b, 12)?;
             b.s(mem, b",\"subject\":{\"reference\":\"resource:0\"}")?;
             emit_eff(mem, &mut b, &dstr, it.tm)?;
             b.s(mem, b",\"valueQuantity\":")?;
@@ -343,13 +316,13 @@ pub fn render_bundle<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts) -> R<&'stati
             b.byte(mem, b'}')?;
             end_entry!();
         }
-        // Pill (RANK 19)
+        // Pill (RANK 18)
         for i in 0..m.pill.n {
             let it = m.pill.get(i);
             if it.day != d { continue; }
             start_entry!();
             b.s(mem, b"{\"resourceType\":\"Observation\",\"status\":\"final\",\"code\":")?;
-            emit_obs_code(mem, &mut b, 14)?;
+            emit_obs_code(mem, &mut b, 13)?;
             b.s(mem, b",\"subject\":{\"reference\":\"resource:0\"}")?;
             emit_eff(mem, &mut b, &dstr, it.tm)?;
             b.s(mem, if it.val == 0 { b",\"valueBoolean\":true" } else { b",\"valueBoolean\":false" })?;
@@ -457,6 +430,7 @@ pub fn render_bundle<M: Mem>(mem: &mut M, m: &Model, cs: &Concepts) -> R<&'stati
                 }
             }
         }
+    }
     }
 
     b.s(mem, b"]}")?;

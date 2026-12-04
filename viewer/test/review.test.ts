@@ -35,7 +35,7 @@ function reducedPowerTracker() {
     ...presentParts(m).filter((p) => !keep.has(p)).map((p) => ({ kind: "omit", scope: p }) as Step),
   ];
   const r = apply(m, steps);
-  r.bleeding = r.bleeding.map((v) => (v == null ? v : "bleeding")) as typeof r.bleeding;
+  r.bleeding = Object.fromEntries(Object.keys(r.bleeding ?? {}).map((d) => [d, "bleeding"])) as typeof r.bleeding;
   const b = JSON.parse(stringify(toBundle(r)));
   return b;
 }
@@ -101,10 +101,10 @@ describe("V4: the context at the end of the record comes before any cycle assess
     expect(text(endContext(vm, a))).toMatch(/Pregnant, from Nov 2, 2026 to the end of the record/);
     expect(text(endContext(vm, a))).toMatch(/Latest pregnancy test positive, Nov 27, 2026/);
   });
-  test("the 58 days since the last period are said not to be a cycle length, and the findings say what they cover", () => {
+  test("the 59 days since the last period are said not to be a cycle length, and the findings say what they cover", () => {
     const t = text(sum());
-    expect(t).toMatch(/Last period began Oct 4, 2026\. A pregnancy is recorded from Nov 2, 2026 to the end of the record, so the 58 days from that period to the end of the window are not a cycle length/);
-    expect(t).not.toMatch(/58 days before the end of the window/);
+    expect(t).toMatch(/Last period began Oct 4, 2026\. A pregnancy is recorded from Nov 2, 2026 to the end of the record, so the 59 days from that period to the end of the window are not a cycle length/);
+    expect(t).not.toMatch(/59 days before the end of the window/);
     expect(a.figo.scope).toMatch(/These findings cover the 10 counted cycles from .* the time since the last period is not a cycle length/);
     function sum() { return section(html, "summary"); }
   });
@@ -129,7 +129,7 @@ describe("V5: 'What was recorded' lists every series in the Bundle", () => {
     [O.volume]: "Measured menstrual fluid", [O.skinTempDeviation]: "Nightly skin temperature", [O.skinTempAbsolute]: "Nightly skin temperature",
     [O.contraception]: ctx, [O.pregnancy]: ctx, [O.lactation]: ctx,
   };
-  const SKIP = new Set([O.window]);
+  const SKIP = new Set<string>();
   for (const s of SAMPLES) {
     test(s.name, () => {
       const b = bundleOf(s.name);

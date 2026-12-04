@@ -5,21 +5,23 @@
  *   bun report.ts --json     the same numbers as JSON
  *
  * Entropy estimate (a TARGET, not a bound): each category is coded on its own,
- * day by day, with an adaptive Krichevsky–Trofimov (KT, add-½) estimator — the
- * code length an adaptive arithmetic coder actually achieves, learning cost
- * included. For each category the cheaper of order-0 (no context) and order-1
- * (context = the same category's symbol on the previous day) is taken. "Not
- * recorded" is a symbol like any other. Categories never used cost one flag bit.
- * Numbers that are not day series (header, vocab declarations, intervals,
- * procedures) are charged at fixed-width cost. Cross-category structure (BBT
- * rise after an LH surge, symptoms clustered before bleeding, the cycle itself)
- * is NOT exploited, so a codec that predicts from the cycle should beat these
- * numbers; one that does worse is leaving easy bits on the table.
+ * day by day across the model's dated span, with an adaptive Krichevsky–Trofimov
+ * (KT, add-½) estimator — the code length an adaptive arithmetic coder actually
+ * achieves, learning cost included. For each category the cheaper of order-0 (no
+ * context) and order-1 (context = the same category's symbol on the previous
+ * day) is taken. "Not recorded" is a symbol like any other. Categories never
+ * used cost one flag bit. Numbers that are not day series (header, vocab
+ * declarations, intervals, procedures) are charged at fixed-width cost.
+ * Cross-category structure (BBT rise after an LH surge, symptoms clustered
+ * before bleeding, the cycle itself) is NOT exploited, so a codec that predicts
+ * from the cycle should beat these numbers; one that does worse is leaving easy
+ * bits on the table.
  */
 import {
   BLEEDING, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, CODED_SERIES, INTERVAL_KIND, LEVEL_NAMES, PILL_LOG, PROCEDURE, MAX_DAYS,
   BUILTIN_CONDITIONS, CONDITION_INDEX, QUESTION_NAMES, isCodedQuestion, answerNames,
-  WELL_KNOWN_SYSTEMS, dayEntries, perDaySeries, mentionedEscapes, normalize, parseConcept, type CycleLog,
+  WELL_KNOWN_SYSTEMS, addDays, datedSpan, dayDiff, dayEntries, decimalParts, perDaySeries, mentionedEscapes, normalize, parseConcept,
+  type CycleLog,
 } from "./model.ts";
 import { stringify, toBundle } from "./to-bundle.ts";
 import { SAMPLES, coarsen, type CoarsenOptions } from "./sample.ts";
@@ -78,13 +80,17 @@ export function conceptsBits(keys: Iterable<string>): number {
   return bits;
 }
 
-/** Per-day integer series: presence + values (direct, or deltas between consecutive readings), on the gcd grid. */
+/** Per-day numeric series (integers or natural decimals): scale to integer grid, then presence + values on gcd grid. */
 function numberSeriesBits(values: (number | null)[]): number {
-  const vals = values.filter((v): v is number => v != null);
-  if (!vals.length) return 1;
+  const raw = values.filter((v): v is number => v != null);
+  if (!raw.length) return 1;
+  const maxScale = raw.reduce((s, v) => Math.max(s, decimalParts(v, 6)?.scale ?? 0), 0);
+  const mult = 10 ** maxScale;
+  const ints = values.map((v) => (v == null ? null : Math.round(v * mult)));
+  const vals = ints.filter((v): v is number => v != null);
   const g = vals.reduce((a, b) => gcd(a, b), 0) || 1;
   const q = vals.map((v) => v / g);
-  const presence = bestKt(values.map((v) => (v == null ? 0 : 1)), 2);
+  const presence = bestKt(ints.map((v) => (v == null ? 0 : 1)), 2);
   const header = 1 + 2 * Math.ceil(log2(g + 1)) + 1 + 32; // grid, first value
   const K = 64;
   const deltaSym = q.slice(1).map((v, i) => (Math.abs(v - q[i]) <= K ? v - q[i] + K : 2 * K + 1));
@@ -95,93 +101,98 @@ function numberSeriesBits(values: (number | null)[]): number {
   return 1 + presence + header + Math.min(delta, direct);
 }
 
-/**
- * Estimated bits per category for one model. `declarations` is the cost of
- * leaving the built-ins: every escape concept (once), custom-series headers and
- * labels. The other categories are the per-day data.
- */
-/** The model with each day reduced to its first entry (a set: its distinct items), as the per-day estimates expect. */
-function firstEntries(full: CycleLog): CycleLog {
-  const m: CycleLog = structuredClone(full);
-  for (const sr of perDaySeries(m)) {
-    const v = sr.slots.map((x) => {
-      const es = dayEntries(x, sr.set);
-      if (sr.set) return [...new Map(es.map((e) => [JSON.stringify(sr.name === "medications" ? e.value.code : e.value), e.value])).values()];
-      return es.length ? es[0].value : null;
-    });
-    sr.slots.splice(0, sr.slots.length, ...v);
-  }
-  return m;
+/** Expand a date map into a dense array over `dates` (first entry per date, or distinct set items). */
+function denseOf<T>(map: Record<string, unknown> | null | undefined, dates: string[], set: boolean, keyOf?: (v: any) => string): any[] {
+  const m = map ?? {};
+  return dates.map((d) => {
+    const slot = m[d];
+    if (slot == null) return set ? [] : null;
+    const es = dayEntries(slot, set);
+    if (set) return [...new Map(es.map((e) => [keyOf ? keyOf(e.value) : JSON.stringify(e.value), e.value])).values()];
+    return es.length ? es[0].value : null;
+  });
 }
 
 export function entropyBits(model: CycleLog): Breakdown {
   const full = normalize(model);
-  const m = firstEntries(full);
-  const n = m.days;
+  const span = datedSpan(full);
+  const n = span?.days ?? 1;
+  const dates = span ? Array.from({ length: span.days }, (_, i) => addDays(span.start, i)) : [];
   const out: Breakdown = {};
-  out.header = log2(36525) + log2(MAX_DAYS) + 1; // window, and the reduced flag
+  out.header = log2(36525) + log2(MAX_DAYS) + 1 + (full.exportedAt ? 1 + 16 + 11 + 7 : 1);
   // identity: a presence bit; names as length-prefixed UTF-8; birth date as day since 1900 plus 2 bits of precision
-  const p = m.patient;
+  const p = full.patient;
   out.identity = 1 + (p ? 2 + (p.family ? 8 + 8 * utf8(p.family) : 0) + (p.given ?? []).reduce((a, g) => a + 8 + 8 * utf8(g), 0) + (p.birthDate ? 2 + 16 : 0) : 0);
-  const escapes = mentionedEscapes(m);
+  const escapes = mentionedEscapes(full);
   out.declarations = conceptsBits(escapes)
-    + Object.values(m.labels).reduce((a, l) => a + 8 + 8 * utf8(l), 0)
-    + m.custom.reduce((a, c) => a + 2 + (c.shape === "quantity" ? 8 + 8 * utf8(c.unit) + 3 : 0)
+    + Object.values(full.labels ?? {}).reduce((a, l) => a + 8 + 8 * utf8(l), 0)
+    + (full.custom ?? []).reduce((a, c) => a + 2 + (c.shape === "quantity" ? 8 + 8 * utf8(c.unit) + 3 : 0)
       + (c.shape === "components" ? 4 + c.components.reduce((b, k) => b + 2 + (k.shape === "quantity" ? 8 + 8 * utf8(k.unit) + 3 : 0), 0) : 0), 0);
-  out.bleeding = bestKt(m.bleeding.map((v) => (v == null ? 0 : BLEEDING.indexOf(v) + 1)), BLEEDING.length + 1);
-  out.pain = bestKt(m.pain.map((v) => (v == null ? 0 : v + 1)), 12);
-  const setBits = (days: string[][]) => {
-    const used = [...new Set(days.flat())];
-    return used.length ? 1 + used.reduce((a, id) => a + bestKt(days.map((d) => (d.includes(id) ? 1 : 0)), 2), 0) : 1;
+  const bleeding = denseOf(full.bleeding, dates, false);
+  const pain = denseOf(full.pain, dates, false);
+  const symptoms = denseOf(full.symptoms, dates, true) as string[][];
+  const sleep = denseOf(full.sleep, dates, false);
+  const pill = denseOf(full.pill, dates, false);
+  const volume = denseOf(full.volume, dates, false);
+  const medications = denseOf(full.medications, dates, true, (v) => v.code) as { code: string; status: string }[][];
+  out.bleeding = bestKt(bleeding.map((v) => (v == null ? 0 : BLEEDING.indexOf(v) + 1)), BLEEDING.length + 1);
+  out.pain = bestKt(pain.map((v) => (v == null ? 0 : v + 1)), 12);
+  const setBits = (ds: string[][]) => {
+    const used = [...new Set(ds.flat())];
+    return used.length ? 1 + used.reduce((a, id) => a + bestKt(ds.map((d) => (d.includes(id) ? 1 : 0)), 2), 0) : 1;
   };
-  out.symptoms = BUILTIN_SYMPTOMS.length / 8 + setBits(m.symptoms);
-  if (m.bbt) out.bbt = 1 + 1 + numberSeriesBits(m.bbt.values); else out.bbt = 1;
+  out.symptoms = BUILTIN_SYMPTOMS.length / 8 + setBits(symptoms);
+  if (full.bbt) out.bbt = 1 + 1 + numberSeriesBits(denseOf(full.bbt.values, dates, false)); else out.bbt = 1;
   for (const s of CODED_SERIES) {
-    const alpha = [...LEVEL_NAMES[s], ...new Set(m[s].filter((v): v is string => v != null && !(LEVEL_NAMES[s] as readonly string[]).includes(v)))];
-    out[s] = bestKt(m[s].map((v) => (v == null ? 0 : alpha.indexOf(v) + 1)), alpha.length + 1);
+    const vals = denseOf((full as any)[s], dates, false) as (string | null)[];
+    const alpha = [...LEVEL_NAMES[s], ...new Set(vals.filter((v): v is string => v != null && !(LEVEL_NAMES[s] as readonly string[]).includes(v)))];
+    out[s] = bestKt(vals.map((v) => (v == null ? 0 : alpha.indexOf(v) + 1)), alpha.length + 1);
   }
-  out.pill = bestKt(m.pill.map((v) => (v == null ? 0 : PILL_LOG.indexOf(v) + 1)), 3);
-  out.sleep = numberSeriesBits(m.sleep);
-  const meds = [...new Set(m.medications.flat().map((e) => e.code))];
-  out.medications = meds.length ? BUILTIN_MEDICATIONS.length + meds.reduce((a, code) => a + bestKt(m.medications.map((d) => { const e = d.find((x) => x.code === code); return e ? (e.status === "taken" ? 1 : 2) : 0; }), 3), 0) : 1;
+  out.pill = bestKt(pill.map((v) => (v == null ? 0 : PILL_LOG.indexOf(v) + 1)), 3);
+  out.sleep = numberSeriesBits(sleep);
+  const meds = [...new Set(medications.flat().map((e) => e.code))];
+  out.medications = meds.length ? BUILTIN_MEDICATIONS.length + meds.reduce((a, code) => a + bestKt(medications.map((d) => { const e = d.find((x) => x.code === code); return e ? (e.status === "taken" ? 1 : 2) : 0; }), 3), 0) : 1;
   const gamma = (x: number) => 2 * Math.floor(log2(x + 1)) + 1;
-  out.intervals = gamma(m.intervals.length) + m.intervals.reduce((a, iv) => a + log2(INTERVAL_KIND.length + 1) + log2(n) + log2(n - iv.start), 0);
-  // procedures: kind, then the date — a day offset inside the window, or year (+ optional month, day) before it
-  out.procedures = gamma(m.procedures.length) + m.procedures.reduce((a, p) => a + log2(PROCEDURE.length + 1) + 1
-    + (p.date >= m.start ? log2(n) : 7 + 2 + (p.date.length >= 7 ? 4 : 0) + (p.date.length === 10 ? 5 : 0)), 0);
-  out.source = 1 + (m.source ? 8 + 8 * utf8(m.source.name) + 1 + (m.source.version != null ? 8 + 8 * utf8(m.source.version) : 0) : 0);
+  out.intervals = gamma((full.intervals ?? []).length) + (full.intervals ?? []).reduce((a, iv) => {
+    const sOff = span ? dayDiff(span.start, iv.start) : 0;
+    return a + log2(INTERVAL_KIND.length + 1) + log2(Math.max(1, n)) + log2(Math.max(1, n - sOff));
+  }, 0);
+  out.procedures = gamma((full.procedures ?? []).length) + (full.procedures ?? []).reduce((a, p) => a + log2(PROCEDURE.length + 1)
+    + 8 + 2 + (p.date.length >= 7 ? 4 : 0) + (p.date.length === 10 ? 5 : 0), 0);
+  out.source = 1 + (full.source ? 8 + 8 * utf8(full.source.name) + 1 + (full.source.version != null ? 8 + 8 * utf8(full.source.version) : 0) : 0);
   // conditions: built-in index (escapes are declared), status (3 values), onset (none / year / +month / +day)
-  out.conditions = gamma(m.conditions.length) + m.conditions.reduce((a, c) => a + log2(BUILTIN_CONDITIONS.length + 1) + log2(3)
-    + 2 + (c.onset ? 7 + (c.onset.length >= 7 ? 4 : 0) + (c.onset.length === 10 ? 5 : 0) : 0), 0);
-  out.answers = gamma(m.answers.length) + m.answers.reduce((a, x) => a + log2(QUESTION_NAMES.length) + log2(n)
+  out.conditions = gamma((full.conditions ?? []).length) + (full.conditions ?? []).reduce((a, c) => a + log2(BUILTIN_CONDITIONS.length + 1) + log2(3)
+    + 2 + (c.onset ? 8 + (c.onset.length >= 7 ? 4 : 0) + (c.onset.length === 10 ? 5 : 0) : 0), 0);
+  out.answers = gamma((full.answers ?? []).length) + (full.answers ?? []).reduce((a, x) => a + log2(QUESTION_NAMES.length) + log2(Math.max(1, n))
     + (isCodedQuestion(x.question) ? log2(answerNames(x.question).length + 1) : 7), 0);
-  out.volume = numberSeriesBits(m.volume);
-  out.skinTemp = m.skinTemp ? 2 + numberSeriesBits(m.skinTemp.values) : 1;
+  out.volume = numberSeriesBits(volume);
+  out.skinTemp = full.skinTemp ? 2 + numberSeriesBits(denseOf(full.skinTemp.values, dates, false)) : 1;
   void CONDITION_INDEX;
-  out.custom = gamma(m.custom.length) + m.custom.reduce((a, c) => a + (c.shape === "boolean"
-    ? bestKt(c.values.map((v) => (v == null ? 0 : v ? 1 : 2)), 3)
-    : c.shape === "coded" ? setBits(c.values)
-    : c.shape === "quantity" ? numberSeriesBits(c.values)
-    // a reading: whether there is one each day, then each component as its own series over the readings
-    : bestKt(c.values.map((r) => (r ? 1 : 0)), 2) + c.components.reduce((a, k, j) => {
-      const col = c.values.filter((r) => r != null).map((r) => r![j]);
-      return a + (k.shape === "boolean" ? bestKt(col.map((v) => (v == null ? 0 : v ? 1 : 2)), 3)
-        : k.shape === "coded" ? setBits(col.map((v) => (v == null ? [] : [v as string])))
-        : bestKt(col.map((v) => (v == null ? 0 : 1)), 2) + numberSeriesBits(col.filter((v) => v != null) as number[]));
-    }, 0)), 0);
-  // further entries and times of day: one flag; per series with further entries their count per day
-  // (KT) and about a byte each; per timed series one shared time (minutes and offset) or, per fact,
-  // whether it has a time, the minutes as a numeric series, the seconds when any, and the offset changes
+  out.custom = gamma((full.custom ?? []).length) + (full.custom ?? []).reduce((a, c) => {
+    const vals = denseOf(c.values, dates, c.shape === "coded");
+    return a + (c.shape === "boolean"
+      ? bestKt(vals.map((v) => (v == null ? 0 : v ? 1 : 2)), 3)
+      : c.shape === "coded" ? setBits(vals)
+      : c.shape === "quantity" ? numberSeriesBits(vals)
+      // a reading: whether there is one each day, then each component as its own series over the readings
+      : bestKt(vals.map((r) => (r ? 1 : 0)), 2) + c.components.reduce((acc, k, j) => {
+        const col = vals.filter((r) => r != null).map((r) => r![j]);
+        return acc + (k.shape === "boolean" ? bestKt(col.map((v) => (v == null ? 0 : v ? 1 : 2)), 3)
+          : k.shape === "coded" ? setBits(col.map((v) => (v == null ? [] : [v as string])))
+          : bestKt(col.map((v) => (v == null ? 0 : 1)), 2) + numberSeriesBits(col.filter((v) => v != null) as number[]));
+      }, 0));
+  }, 0);
+  // further entries and times of day
   out.times = 1;
   out.entries = 0;
   const offs: string[] = [];
   for (const sr of perDaySeries(full)) {
-    const days = sr.slots.map((x) => dayEntries(x, sr.set)).filter((es) => es.length);
-    if (!days.length) continue;
-    const extra = days.map((es) => (sr.set ? es.length - new Set(es.map((e) => JSON.stringify(sr.name === "medications" ? e.value.code : e.value))).size : es.length - 1));
+    const dayLists = Object.values(sr.map).map((x) => dayEntries(x, sr.set)).filter((es) => es.length);
+    if (!dayLists.length) continue;
+    const extra = dayLists.map((es) => (sr.set ? es.length - new Set(es.map((e) => JSON.stringify(sr.name === "medications" ? e.value.code : e.value))).size : es.length - 1));
     if (extra.some((x) => x > 0)) out.entries += 1 + bestKt(extra.map((x) => Math.min(x, 3)), 4) + 8 * extra.reduce((a, b) => a + b, 0);
     else out.entries += 0.1;
-    const v = days.flat().map((e) => e.time);
+    const v = dayLists.flat().map((e) => e.time);
     const ts = v.filter((t): t is string => t != null);
     if (!ts.length) { out.times += 0.1; continue; }
     if (new Set(ts).size === 1 && ts.length === v.length) { out.times += 2 + 11 + 7; continue; }
@@ -190,7 +201,7 @@ export function entropyBits(model: CycleLog): Breakdown {
     out.times += 2 + bestKt(v.map((t) => (t == null ? 0 : 1)), 2) + numberSeriesBits(min) + (secs ? ts.length * log2(60) : 0);
     offs.push(...ts.map((t) => t.slice(-6)));
   }
-  const one = [...full.answers.map((a) => a.time ?? null), ...full.procedures.map((p) => p.time ?? null)].filter((t): t is string => t != null);
+  const one = [...(full.answers ?? []).map((a) => a.time ?? null), ...(full.procedures ?? []).map((p) => p.time ?? null)].filter((t): t is string => t != null);
   out.times += one.length * (11 + 7);
   out.times += offs.length ? 7 + bestKt(offs.slice(1).map((o, i) => (o === offs[i] ? 0 : 1)), 2) + 7 * offs.slice(1).filter((o, i) => o !== offs[i]).length : 0;
   return out;
@@ -206,15 +217,15 @@ export async function deflateRaw(bytes: Uint8Array): Promise<number> {
 
 export function factCounts(model: CycleLog) {
   const m = normalize(model);
-  const e = (name: string) => { const sr = perDaySeries(m).find((x) => x.name === name)!; return sr.slots.flatMap((x) => dayEntries(x, sr.set)); };
+  const e = (name: string) => { const sr = perDaySeries(m).find((x) => x.name === name)!; return Object.values(sr.map).flatMap((x) => dayEntries(x, sr.set)); };
   const bl = e("bleeding");
   return {
     bleedingDays: bl.length, flowFacts: bl.filter((x) => x.value !== "no-bleeding" && x.value !== "bleeding").length, pain: e("pain").length, symptoms: e("symptoms").length,
     bbt: e("bbt").length, mucus: e("mucus").length, ovulationTest: e("ovulationTest").length, pdgTest: e("progesteroneTest").length,
     pregnancyTest: e("pregnancyTest").length, sex: e("sex").length, mood: e("mood").length, energy: e("energy").length, sleep: e("sleep").length,
-    medications: e("medications").length, pill: e("pill").length, intervals: m.intervals.length, procedures: m.procedures.length,
-    volume: e("volume").length, skinTemp: e("skinTemp").length, conditions: m.conditions.length, answers: m.answers.length,
-    custom: m.custom.reduce((a, c) => a + e(c.code).reduce((b, x) => b + (c.shape === "components" ? (x.value as unknown[]).filter((v) => v != null).length : 1), 0), 0),
+    medications: e("medications").length, pill: e("pill").length, intervals: (m.intervals ?? []).length, procedures: (m.procedures ?? []).length,
+    volume: e("volume").length, skinTemp: e("skinTemp").length, conditions: (m.conditions ?? []).length, answers: (m.answers ?? []).length,
+    custom: (m.custom ?? []).reduce((a, c) => a + e(c.code).reduce((b, x) => b + (c.shape === "components" ? (x.value as unknown[]).filter((v) => v != null).length : 1), 0), 0),
   };
 }
 

@@ -139,6 +139,8 @@ export function readingText(parts: ReadingPart[]): string {
 
 export interface ViewModel {
   window: { start: string; end: string; days: number; declared: boolean };
+  /** When the record was exported (Bundle.timestamp), if present. */
+  exportedAt: string | null;
   /** The Bundle carries the SUBSETTED tag: information was removed to fit (a reduced card). */
   reduced: boolean;
   /** present: a Patient resource exists; name/birthDate only when the record carries them */
@@ -278,7 +280,7 @@ export function transformBundle(bundle: any): ViewModel {
   const deviceRefs = new Set<string>();
   const labels = new Map<string, { label: string; known: boolean }>();
   const units = new Map<string, number>(); // bbt unit -> count
-  let declared: { start: string; end: string } | null = null;
+  const exportedAt = typeof bundle.timestamp === "string" && bundle.timestamp ? bundle.timestamp : null;
   const patient = { present: false, name: null as string | null, birthDate: null as string | null, gender: null as string | null };
   for (const e of Array.isArray(bundle.entry) ? bundle.entry : []) if (e?.resource?.resourceType === "Device") {
     if (e.fullUrl) deviceRefs.add(e.fullUrl);
@@ -355,11 +357,6 @@ export function transformBundle(bundle: any): ViewModel {
 
     const codeL = ccLabel(r.code);
     const ck = codeL.key;
-    if (ck === OBS.window) {
-      const s = dayOf(r.effectivePeriod?.start), e = dayOf(r.effectivePeriod?.end);
-      if (s && e) declared = { start: s, end: e }; else other(null, "Tracking window without a start and end");
-      continue;
-    }
     const question = QUESTION_OF.get(ck);
     if (question) {
       const date = dayOf(r.effectiveDateTime);
@@ -513,23 +510,43 @@ export function transformBundle(bundle: any): ViewModel {
   }
   for (const d of facts.values()) summarise(d, bbtUnit);
 
-  // Procedures dated before the declared window (any precision) are surgical history.
-  const surgicalHistory = declared ? procedures.filter((p) => p.date < declared!.start || p.date.length < 10) : procedures.filter((p) => p.date.length < 10);
+  // Display span: earliest dated entry (daily Observations, MedicationStatements, Intervals, Answers,
+  // or full-date Procedures if nothing else is dated) through max of latest dated entry and exportedAt date.
+  const exportedDay = dayOf(exportedAt);
+  const primaryDates = [
+    ...facts.keys(),
+    ...intervals.flatMap((i) => [i.start, i.end]),
+    ...answers.map((a) => a.date),
+  ].sort();
+  const fullProcDates = procedures.filter((p) => p.date.length === 10).map((p) => p.date).sort();
+  const start = primaryDates[0] ?? fullProcDates[0] ?? exportedDay ?? "";
+  let latestEntry = primaryDates[primaryDates.length - 1] ?? fullProcDates[fullProcDates.length - 1] ?? "";
+
+  // Partial-date procedures (YYYY, YYYY-MM) or full-date procedures dated before `start` are surgical history;
+  // full-date procedures on or after `start` go into `procedures` and appear on the timeline.
+  const surgicalHistory = start
+    ? procedures.filter((p) => p.date.length < 10 || p.date < start)
+    : [...procedures];
   const inWindow = procedures.filter((p) => !surgicalHistory.includes(p));
   procedures.length = 0;
   procedures.push(...inWindow);
-  for (const p of procedures) day(p.date);
-  // The window: the declared tracking window, widened if any fact falls outside it.
-  const allDates = [...facts.keys(), ...intervals.flatMap((i) => [i.start, i.end]), ...procedures.map((p) => p.date)].sort();
-  let start = declared?.start ?? allDates[0] ?? null;
-  let end = declared?.end ?? allDates[allDates.length - 1] ?? null;
-  if (!start || !end) throw new Error("The Bundle contains no dated entries and no tracking window.");
-  if (allDates.length && allDates[0] < start) { issues.push(`Entries start ${allDates[0]}, before the declared tracking window (${start}).`); start = allDates[0]; }
-  if (allDates.length && allDates[allDates.length - 1] > end) { issues.push(`Entries run to ${allDates[allDates.length - 1]}, after the declared tracking window (${end}).`); end = allDates[allDates.length - 1]; }
-  const n = dayDiff(start, end) + 1;
+  for (const p of procedures) {
+    day(p.date);
+    if (!latestEntry || p.date > latestEntry) latestEntry = p.date;
+  }
+
+  let end = latestEntry || exportedDay || "";
+  let declared = false;
+  if (start && exportedDay && exportedDay >= start) {
+    if (!end || exportedDay >= end) {
+      end = exportedDay;
+      declared = true;
+    }
+  }
+  const n = start && end ? dayDiff(start, end) + 1 : 0;
   if (n > 10000) throw new Error(`The entries span ${n} days; this viewer shows at most 10,000 days.`);
   const s0 = start;
-  const days: DayRec[] = Array.from({ length: n }, (_, i) => facts.get(addDays(s0, i)) ?? emptyDay(addDays(s0, i)));
+  const days: DayRec[] = n > 0 ? Array.from({ length: n }, (_, i) => facts.get(addDays(s0, i)) ?? emptyDay(addDays(s0, i))) : [];
   intervals.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : a.label.localeCompare(b.label)));
   surgicalHistory.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   answers.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
@@ -542,16 +559,29 @@ export function transformBundle(bundle: any): ViewModel {
     resourceCounts[rt] = (resourceCounts[rt] ?? 0) + 1;
   }
   return {
-    window: { start, end, days: n, declared: !!declared },
+    window: { start, end, days: n, declared },
+    exportedAt,
     reduced: (Array.isArray(bundle.meta?.tag) ? bundle.meta.tag : []).some((t: any) => t?.code === "SUBSETTED" && t?.system === "http://terminology.hl7.org/CodeSystem/v3-ObservationValue"),
     patient, days,
-    index: (date: string) => dayDiff(s0, date),
+    index: (date: string) => (s0 ? dayDiff(s0, date) : -1),
     bbtUnit, usualOffset: usualOffsetOf(days, procedures, answers), skinTemp, intervals, procedures, surgicalHistory, conditions, answers, source, labels,
     otherSeries: [...otherSeries.values()],
     otherEntries, issues,
     entryCount: resources.length,
     resourceCounts,
   };
+}
+
+/** Effective end date for "at the end of the record" interval checks: when exportedAt extended the span by 1 day past the last logged day (e.g. exported the next morning), use the last logged day. */
+export function recordEndDate(vm: ViewModel): string {
+  if (!vm.window.end) return "";
+  if (!vm.exportedAt) return vm.window.end;
+  let last = "";
+  for (const d of vm.days) if (d.n > 0 && d.date > last) last = d.date;
+  for (const iv of vm.intervals) if (iv.end > last) last = iv.end;
+  for (const a of vm.answers) if (a.date > last) last = a.date;
+  if (last && last < vm.window.end && dayDiff(last, vm.window.end) <= 1) return last;
+  return vm.window.end;
 }
 
 export { systemName };

@@ -6,7 +6,7 @@
 
 import { apply } from "../../codecs/cycle-log/lift/plan.ts";
 import { applyStep, candidates, stepId, windowCut, type Step } from "../../codecs/cycle-log/lift/steps.ts";
-import { dayEntries, perDaySeries, type CycleLog } from "../../codecs/cycle-log/model.ts";
+import { datedSpan, dayDiff, dayEntries, perDaySeries, tempDayEntries, type CycleLog } from "../../codecs/cycle-log/model.ts";
 import { partName } from "./compare.ts";
 import { stepTitle } from "./titles.ts";
 
@@ -121,18 +121,23 @@ export function planRows(plan: (Step & { lost?: string })[], rules: Rule[], m: C
 /** What a rule left out or rounded between two models, in a short phrase with counts. */
 export function effectPhrase(before: CycleLog, after: CycleLog): string {
   const out: string[] = [];
-  const dayShift = before.days - after.days;
+  const spB = datedSpan(before), spA = datedSpan(after);
+  const cutStart = spA?.start ?? null;
+  const dayShift = spB && spA && spA.start > spB.start ? dayDiff(spB.start, spA.start) : 0;
   if (dayShift > 0) out.push(`${dayShift} days`);
   const index = (x: CycleLog) => new Map(perDaySeries(x).map((s) => [s.name, s]));
   const a = index(after);
   let entries = 0, times = 0, rounded = 0, changed = 0, seriesGone = 0;
   for (const sb of perDaySeries(before)) {
+    const isTemp = sb.name === "bbt" || sb.name === "skinTemp";
+    const getEs = (slot: unknown) => (isTemp ? tempDayEntries(slot) : dayEntries(slot, sb.set));
+    const datesB = Object.keys(sb.map).filter((d) => getEs(sb.map[d]).length > 0);
+    if (!datesB.length) continue;
     const sa = a.get(sb.name);
-    const has = sb.slots.some((x) => dayEntries(x, sb.set).length);
-    if (!has) continue;
-    if (!sa || !sa.slots.some((x) => dayEntries(x, sa.set).length)) { seriesGone++; continue; }
-    for (let d = dayShift; d < sb.slots.length; d++) {
-      const eb = dayEntries(sb.slots[d], sb.set), ea = dayEntries(sa.slots[d - dayShift], sa.set);
+    if (!sa || !Object.values(sa.map).some((x) => getEs(x).length > 0)) { seriesGone++; continue; }
+    for (const date of datesB) {
+      if (cutStart && date < cutStart) continue;
+      const eb = getEs(sb.map[date]), ea = getEs(sa.map[date]);
       if (ea.length < eb.length) entries += eb.length - ea.length;
       const tb = eb.filter((e) => e.time != null).length, ta = ea.filter((e) => e.time != null).length;
       if (ta < tb) times += tb - ta;
@@ -141,6 +146,16 @@ export function effectPhrase(before: CycleLog, after: CycleLog): string {
         if (JSON.stringify(eb[k]!.value) !== JSON.stringify(ea[k]!.value)) { if (typeof eb[k]!.value === "number") rounded++; else changed++; }
       }
     }
+  }
+  const ansB = before.answers ?? [], ansA = after.answers ?? [];
+  if (ansB.length === ansA.length) {
+    const dt = ansB.filter((x) => x.time != null).length - ansA.filter((x) => x.time != null).length;
+    if (dt > 0) times += dt;
+  }
+  const procB = before.procedures ?? [], procA = after.procedures ?? [];
+  if (procB.length === procA.length) {
+    const dt = procB.filter((x) => x.time != null).length - procA.filter((x) => x.time != null).length;
+    if (dt > 0) times += dt;
   }
   const labels = Object.keys(before.labels ?? {}).length - Object.keys(after.labels ?? {}).length;
   if (before.source && !after.source) out.push("the source app");

@@ -10,8 +10,8 @@
 import { importIcs } from "./import-ics.ts";
 import { CALENDAR_YEAR_ICS } from "./calendar-sample.ts";
 import {
-  SYS, addDays, emptyModel, normalize,
-  type Bleeding, type CycleLog, type Energy, type Interval, type Mood, type Mucus, type OvulationTest, type TestResult,
+  SYS, addDays, emptyModel, fromDecimalParts, fromHundredths, normalize,
+  type Bleeding, type CycleLog, type Energy, type Interval, type MedEntry, type Mood, type Mucus, type OvulationTest, type TempDay, type TestResult,
 } from "./model.ts";
 
 /* ------------------------------------------------------------------ */
@@ -123,11 +123,13 @@ function bbtCelsius(r: Rng, info: DayInfo, p: { base: number; rise: number; nois
   return v;
 }
 
-/** Quantize °C to the device: unit, step in hundredths. Returns hundredths in the device unit. */
-function quantize(celsius: number, unit: "Cel" | "[degF]", step: number): number {
+/** Quantize °C to the device: unit, step in hundredths. Returns integer hundredths in the device unit. */
+function quantizeH(celsius: number, unit: "Cel" | "[degF]", step: number): number {
   const v = unit === "Cel" ? celsius : celsius * 9 / 5 + 32;
   return Math.round((v * 100) / step) * step;
 }
+/** Quantize °C to natural degrees in the device unit. */
+const quantize = (celsius: number, unit: "Cel" | "[degF]", step: number): number => fromHundredths(quantizeH(celsius, unit, step));
 
 /** Cervical mucus around ovulation (fertility-awareness charting pattern). */
 function mucusFor(r: Rng, info: DayInfo): Mucus | null {
@@ -201,6 +203,11 @@ function ovulatory(r: Rng, p: { meanLen: number; sdFollicular: number; flow: Ble
   return { length: follicular + luteal, ovulation: follicular - 1, flow: jitterFlow(r, p.flow), painPeak: p.painPeak };
 }
 
+const pushTo = <T>(map: Record<string, any>, date: string, ...items: T[]) => {
+  if (!items.length) return;
+  (map[date] ??= []).push(...items);
+};
+
 /* ------------------------------------------------------------------ */
 /* Personas                                                            */
 /* ------------------------------------------------------------------ */
@@ -266,7 +273,8 @@ function energyFor(r: Rng, info: DayInfo, badDay: number, sleepMin: number | nul
 }
 
 function powerTracker(r: Rng, start: string, days: number): CycleLog {
-  const m = emptyModel(start, days);
+  const m = emptyModel();
+  const dt = (d: number) => addDays(start, d);
   // Regular-ish cycles (Bull 2019: mean 29.3 d; follicular varies more than luteal).
   const TTC_FROM = 215; // switches from avoiding (FAM) to trying to conceive
   const cycles = buildCycles(r, days, -r.int(8, 14), () => ovulatory(r, { meanLen: 29, sdFollicular: 2.2, flow: FLOWS.typical, painPeak: 5 }));
@@ -301,59 +309,68 @@ function powerTracker(r: Rng, start: string, days: number): CycleLog {
   for (let d = 0; d < days; d++) {
     const info = tl[d];
     if (r.chance(0.04)) continue; // whole day not opened
+    const date = dt(d);
     const badDay = 1 + Math.max(0, r.normal(0, 0.18));
     const pregnant = pregnantFrom != null && d >= pregnantFrom;
     // Bleeding: logs every opened day; "flow-none" explicitly most days, plain "no-bleeding" sometimes.
-    if (info.menses && !pregnant) m.bleeding[d] = info.cycle!.flow[info.cd];
-    else m.bleeding[d] = r.chance(0.85) ? "flow-none" : "no-bleeding";
+    if (info.menses && !pregnant) m.bleeding![date] = info.cycle!.flow[info.cd];
+    else m.bleeding![date] = r.chance(0.85) ? "flow-none" : "no-bleeding";
     // Pain: logged daily during menses and after; mid-cycle when symptomatic.
-    if (info.menses && !pregnant) m.pain[d] = Math.round(r.clamp(info.cycle!.painPeak * Math.max(0, 1 - info.cd / 3.2) + r.normal(0, 0.8), 0, 10));
-    else if (info.rel === 0 || info.rel === -1) m.pain[d] = r.chance(0.5) ? r.int(1, 3) : null;
-    else if (r.chance(0.12)) m.pain[d] = 0;
-    m.symptoms[d] = pregnant ? (r.chance(0.4) ? [SCT.nausea, ...(r.chance(0.5) ? [SCT.fatigue] : []), ...(r.chance(0.5) ? [SCT.breastTender] : [])] : [])
+    let painVal: number | null = null;
+    if (info.menses && !pregnant) painVal = Math.round(r.clamp(info.cycle!.painPeak * Math.max(0, 1 - info.cd / 3.2) + r.normal(0, 0.8), 0, 10));
+    else if (info.rel === 0 || info.rel === -1) painVal = r.chance(0.5) ? r.int(1, 3) : null;
+    else if (r.chance(0.12)) painVal = 0;
+    if (painVal != null) m.pain![date] = painVal;
+    const syms = pregnant ? (r.chance(0.4) ? [SCT.nausea, ...(r.chance(0.5) ? [SCT.fatigue] : []), ...(r.chance(0.5) ? [SCT.breastTender] : [])] : [])
       : symptomsFor(r, info, rules, badDay);
-    if (d >= 60 && d <= 64) m.symptoms[d].push(SCT.vaginalItch); // a short episode, escape code
+    if (d >= 60 && d <= 64) syms.push(SCT.vaginalItch); // a short episode, escape code
+    if (syms.length) m.symptoms![date] = syms;
     // BBT: oral, 0.01 °C, measured on waking; ~15% mornings missed.
     if (r.chance(0.86)) {
-      m.bbt ??= { unit: "Cel", values: Array(days).fill(null) };
-      m.bbt.values[d] = quantize(bbtCelsius(r, info, { base: 36.42, rise: 0.38, noise: 0.07, pregnantFrom, d }), "Cel", 1);
+      m.bbt ??= { unit: "Cel", values: {} };
+      m.bbt.values![date] = quantize(bbtCelsius(r, info, { base: 36.42, rise: 0.38, noise: 0.07, pregnantFrom, d }), "Cel", 1);
     }
-    if (!(d >= mucusPause[0] && d <= mucusPause[1]) && !pregnant && r.chance(0.9)) m.mucus[d] = mucusFor(r, info);
+    if (!(d >= mucusPause[0] && d <= mucusPause[1]) && !pregnant && r.chance(0.9)) {
+      const mu = mucusFor(r, info);
+      if (mu != null) m.mucus![date] = mu;
+    }
     // Ovulation tests from cycle day 8 until the day after the surge.
-    if (!pregnant && info.rel != null && info.cd >= 7 && info.rel <= 0 && r.chance(0.92)) m.ovulationTest[d] = ovulationTestFor(r, info, info.cycle!.start % 3 === 0 ? 2 : 1);
+    if (!pregnant && info.rel != null && info.cd >= 7 && info.rel <= 0 && r.chance(0.92)) m.ovulationTest![date] = ovulationTestFor(r, info, info.cycle!.start % 3 === 0 ? 2 : 1);
     // PdG strips 7–10 days past ovulation, in the trying-to-conceive months.
     if (d >= TTC_FROM && info.rel != null && info.rel >= 7 && info.rel <= 10 && r.chance(0.8))
-      m.progesteroneTest[d] = r.chance(0.94) ? "positive" : "indeterminate";
+      m.progesteroneTest![date] = r.chance(0.94) ? "positive" : "indeterminate";
     // Pregnancy tests: a day or two before an expected period, while trying.
     if (d >= TTC_FROM && info.rel != null && (info.rel === 13 || info.rel === 14) && r.chance(0.6))
-      m.pregnancyTest[d] = pregnant ? "positive" : "negative";
-    if (posTestDay != null && (d === posTestDay || d === posTestDay + 2)) m.pregnancyTest[d] = "positive";
+      m.pregnancyTest![date] = pregnant ? "positive" : "negative";
+    if (posTestDay != null && (d === posTestDay || d === posTestDay + 2)) m.pregnancyTest![date] = "positive";
     // Sex: FAM months use protection in the fertile window; TTC months unprotected, timed.
     const fertile = info.rel != null && info.rel >= -6 && info.rel <= 1;
     const sexP = d >= TTC_FROM ? (fertile ? 0.5 : 0.15) : (fertile ? 0.12 : 0.22);
-    if (r.chance(sexP) && !info.menses) m.sex[d] = d >= TTC_FROM ? "unprotected" : fertile ? "protected" : r.chance(0.8) ? "unprotected" : "unspecified";
-    else if (fertile && d < TTC_FROM && r.chance(0.15)) m.sex[d] = "none";
+    if (r.chance(sexP) && !info.menses) m.sex![date] = d >= TTC_FROM ? "unprotected" : fertile ? "protected" : r.chance(0.8) ? "unprotected" : "unspecified";
+    else if (fertile && d < TTC_FROM && r.chance(0.15)) m.sex![date] = "none";
     // Wearable sleep (charging nights missing), mood, energy.
     const sl = r.chance(0.92) ? sleepMinutes(r, 445, 45, isWeekend(start, d), info.toNext <= 3 ? 20 : 0) : null;
-    m.sleep[d] = sl;
-    if (r.chance(0.8)) m.mood[d] = moodFor(r, info, badDay);
-    if (r.chance(0.75)) m.energy[d] = energyFor(r, info, badDay, sl);
+    if (sl != null) m.sleep![date] = sl;
+    if (r.chance(0.8)) m.mood![date] = moodFor(r, info, badDay);
+    if (r.chance(0.75)) m.energy![date] = energyFor(r, info, badDay, sl);
     // Medications: ibuprofen on painful days; folic acid daily once trying.
-    if ((m.pain[d] ?? 0) >= 4 && r.chance(0.8)) m.medications[d].push({ code: MED.ibuprofen, status: "taken" });
-    if (d >= TTC_FROM - 30) m.medications[d].push({ code: MED.folic, status: r.chance(0.93) ? "taken" : "not-taken" });
+    if ((painVal ?? 0) >= 4 && r.chance(0.8)) pushTo(m.medications!, date, { code: MED.ibuprofen, status: "taken" });
+    if (d >= TTC_FROM - 30) pushTo(m.medications!, date, { code: MED.folic, status: r.chance(0.93) ? "taken" : "not-taken" });
   }
   const intervals: Interval[] = [
-    { kind: "fertility-awareness", start: 0, end: TTC_FROM - 1 },
-    { kind: "none", start: TTC_FROM, end: posTestDay != null && posTestDay < days ? posTestDay - 1 : days - 1 },
+    { kind: "fertility-awareness", start: dt(0), end: dt(TTC_FROM - 1) },
+    { kind: "none", start: dt(TTC_FROM), end: dt(posTestDay != null && posTestDay < days ? posTestDay - 1 : days - 1) },
   ];
-  if (posTestDay != null && posTestDay < days) intervals.push({ kind: "pregnant", start: posTestDay, end: days - 1 });
+  if (posTestDay != null && posTestDay < days) intervals.push({ kind: "pregnant", start: dt(posTestDay), end: dt(days - 1) });
   m.intervals = intervals;
   m.source = { name: "FertilityApp (synthetic)", version: "3.2" };
+  m.exportedAt = `${dt(days)}T08:15-05:00`;
   return m;
 }
 
 function copperIud(r: Rng, start: string, days: number): CycleLog {
-  const m = emptyModel(start, days);
+  const m = emptyModel();
+  const dt = (d: number) => addDays(start, d);
   const IUD = 100; // 2026-03-18 when start is 2025-12-08 (the guide's IUD_DATE)
   // Pre-insertion: regular 27–30 d, typical flow, pain 3–4. Post: heavier, longer, painful,
   // improving over the following months (Hubacher 2009).
@@ -374,42 +391,44 @@ function copperIud(r: Rng, start: string, days: number): CycleLog {
   ];
   for (let d = 0; d < days; d++) {
     const info = tl[d];
+    const date = dt(d);
     const post = d >= IUD;
     const badDay = 1 + Math.max(0, r.normal(0, 0.12));
     if (info.menses) {
-      m.bleeding[d] = info.cycle!.flow[info.cd];
+      m.bleeding![date] = info.cycle!.flow[info.cd];
       const pk = info.cycle!.painPeak;
       const pain = Math.max(0, Math.round(pk - info.cd * (pk / 3.2)));
-      if (pain > 0) m.pain[d] = pain;
-      if (post && info.cd <= 1 && info.cycle!.flow[info.cd] === "heavy" && r.chance(0.6)) m.symptoms[d].push(SCT.clots);
-      if (pain >= 6 && r.chance(0.85)) m.medications[d].push({ code: MED.ibuprofen, status: "taken" });
+      if (pain > 0) m.pain![date] = pain;
+      if (post && info.cd <= 1 && info.cycle!.flow[info.cd] === "heavy" && r.chance(0.6)) pushTo(m.symptoms!, date, SCT.clots);
+      if (pain >= 6 && r.chance(0.85)) pushTo(m.medications!, date, { code: MED.ibuprofen, status: "taken" });
     } else {
       // Intermenstrual spotting after insertion; unlike heavy, painful menses it does not fade (Hubacher 2009).
-      if (post && r.chance(0.03)) m.bleeding[d] = "spotting";
-      else if (r.chance(0.62)) m.bleeding[d] = "no-bleeding";
+      if (post && r.chance(0.03)) m.bleeding![date] = "spotting";
+      else if (r.chance(0.62)) m.bleeding![date] = "no-bleeding";
     }
-    m.symptoms[d].push(...symptomsFor(r, info, rules, badDay));
+    pushTo(m.symptoms!, date, ...symptomsFor(r, info, rules, badDay));
     // Dyspareunia and sex logged occasionally after insertion (as in the guide's case).
     if (post && !info.menses && r.chance(0.05)) {
-      m.sex[d] = "unspecified";
-      if (r.chance(0.5)) { m.symptoms[d].push(SCT.dyspareunia); m.pain[d] = r.int(3, 5); }
+      m.sex![date] = "unspecified";
+      if (r.chance(0.5)) { pushTo(m.symptoms!, date, SCT.dyspareunia); m.pain![date] = r.int(3, 5); }
     }
     // BBT for the first three cycles only, at a fixed reminder time.
     if (d < 85 && r.chance(0.55)) {
-      m.bbt ??= { unit: "Cel", values: Array(days).fill(null) };
-      m.bbt.values[d] = [{ value: quantize(bbtCelsius(r, info, { base: 36.4, rise: 0.32, noise: 0.06, d }), "Cel", 5), time: "06:45-05:00" }];
-      if (info.rel != null && info.rel >= -4 && info.rel <= 1 && r.chance(0.5)) m.mucus[d] = info.rel < -1 ? "egg-white" : "creamy";
-      if (info.rel === -1) m.ovulationTest[d] = "lh-surge";
+      m.bbt ??= { unit: "Cel", values: {} };
+      m.bbt.values![date] = [{ value: quantize(bbtCelsius(r, info, { base: 36.4, rise: 0.32, noise: 0.06, d }), "Cel", 5), time: "06:45-05:00" }];
+      if (info.rel != null && info.rel >= -4 && info.rel <= 1 && r.chance(0.5)) m.mucus![date] = info.rel < -1 ? "egg-white" : "creamy";
+      if (info.rel === -1) m.ovulationTest![date] = "lh-surge";
     }
   }
-  m.procedures = [{ kind: "iud-insertion", date: addDays(start, IUD) }];
+  m.procedures = [{ kind: "iud-insertion", date: dt(IUD) }];
   m.patient = { family: "Rivera", given: ["Sam"], birthDate: "1994-02-09" }; // the guide's own synthetic example patient
-  m.intervals = [{ kind: "condom", start: 0, end: IUD - 1 }, { kind: "copper-iud", start: IUD, end: days - 1 }];
+  m.intervals = [{ kind: "condom", start: dt(0), end: dt(IUD - 1) }, { kind: "copper-iud", start: dt(IUD), end: dt(days - 1) }];
   return m;
 }
 
 function pcos(r: Rng, start: string, days: number): CycleLog {
-  const m = emptyModel(start, days);
+  const m = emptyModel();
+  const dt = (d: number) => addDays(start, d);
   // Oligomenorrhea: cycles 38–95 d, mostly anovulatory; one ovulatory cycle.
   const cycles = buildCycles(r, days, -r.int(20, 30), (k) => {
     const ovulates = k === 3;
@@ -428,51 +447,56 @@ function pcos(r: Rng, start: string, days: number): CycleLog {
   const bbtFrom = 40, bbtTo = 110; // tried charting for ~10 weeks, then gave up
   for (let d = 0; d < days; d++) {
     const info = tl[d];
+    const date = dt(d);
+    let painVal: number | null = null;
     if (info.menses) {
-      m.bleeding[d] = info.cycle!.flow[info.cd];
-      if (r.chance(0.7)) m.pain[d] = Math.round(r.clamp(info.cycle!.painPeak * (1 - info.cd / 4) + r.normal(0, 1), 0, 10));
-    } else if (r.chance(0.12)) m.bleeding[d] = "no-bleeding";
-    if (r.chance(0.3)) m.symptoms[d] = symptomsFor(r, info, rules, 1);
-    if (r.chance(0.01)) m.symptoms[d].push(SCT.hirsutism);
+      m.bleeding![date] = info.cycle!.flow[info.cd];
+      if (r.chance(0.7)) { painVal = Math.round(r.clamp(info.cycle!.painPeak * (1 - info.cd / 4) + r.normal(0, 1), 0, 10)); m.pain![date] = painVal; }
+    } else if (r.chance(0.12)) m.bleeding![date] = "no-bleeding";
+    if (r.chance(0.3)) pushTo(m.symptoms!, date, ...symptomsFor(r, info, rules, 1));
+    if (r.chance(0.01)) pushTo(m.symptoms!, date, SCT.hirsutism);
     if (d >= bbtFrom && d <= bbtTo && r.chance(0.7)) {
-      m.bbt ??= { unit: "[degF]", values: Array(days).fill(null) };
-      m.bbt.values[d] = quantize(bbtCelsius(r, info, { base: 36.45, rise: 0.35, noise: 0.09, d }), "[degF]", 1);
+      m.bbt ??= { unit: "[degF]", values: {} };
+      m.bbt.values![date] = quantize(bbtCelsius(r, info, { base: 36.45, rise: 0.35, noise: 0.09, d }), "[degF]", 1);
     }
     // LH strips during a long gap: elevated baseline LH gives repeated positives without ovulation.
     if (d >= 60 && d <= 150 && !info.menses && r.chance(0.45))
-      m.ovulationTest[d] = info.rel != null ? ovulationTestFor(r, info, 1) : r.chance(0.3) ? "lh-surge" : r.chance(0.2) ? "indeterminate" : "negative";
+      m.ovulationTest![date] = info.rel != null ? ovulationTestFor(r, info, 1) : r.chance(0.3) ? "lh-surge" : r.chance(0.2) ? "indeterminate" : "negative";
     // Pregnancy tests when a period is "late" (cycle day 40+), negative.
-    if (info.cycle && !info.menses && (info.cd === 40 || info.cd === 60) && r.chance(0.8)) m.pregnancyTest[d] = "negative";
-    if (info.cycle && info.cd >= 45 && r.chance(0.02)) m.pregnancyTest[d] = "negative";
-    if (d >= 200 && r.chance(0.92)) m.medications[d].push({ code: MED.metformin, status: "taken" });
-    if ((m.pain[d] ?? 0) >= 5) m.medications[d].push({ code: MED.naproxen, status: "taken" });
-    if (r.chance(0.08) && !info.menses) m.sex[d] = r.chance(0.7) ? "unprotected" : "protected";
+    if (info.cycle && !info.menses && (info.cd === 40 || info.cd === 60) && r.chance(0.8)) m.pregnancyTest![date] = "negative";
+    if (info.cycle && info.cd >= 45 && r.chance(0.02)) m.pregnancyTest![date] = "negative";
+    if (d >= 200 && r.chance(0.92)) pushTo(m.medications!, date, { code: MED.metformin, status: "taken" });
+    if ((painVal ?? 0) >= 5) pushTo(m.medications!, date, { code: MED.naproxen, status: "taken" });
+    if (r.chance(0.08) && !info.menses) m.sex![date] = r.chance(0.7) ? "unprotected" : "protected";
   }
   // A condom failure logged as protected sex, then emergency contraception the next morning.
-  m.sex[175] = "protected";
-  m.procedures = [{ kind: "emergency-contraception", date: addDays(start, 176) }];
+  m.sex![dt(175)] = "protected";
+  m.procedures = [{ kind: "emergency-contraception", date: dt(176) }];
   m.conditions = [{ code: "237055002", status: "active", onset: "2019" }];
-  m.answers = [{ question: "periods-per-year", day: 30, value: 5 }, { question: "usual-cycle-length", day: 30, value: "36-90" }];
+  m.answers = [{ question: "periods-per-year", date: dt(30), value: 5 }, { question: "usual-cycle-length", date: dt(30), value: "36-90" }];
   return m;
 }
 
 function minimal(r: Rng, start: string, days: number): CycleLog {
-  const m = emptyModel(start, days);
+  const m = emptyModel();
+  const dt = (d: number) => addDays(start, d);
   const cycles = buildCycles(r, days, -r.int(5, 20), () => ovulatory(r, { meanLen: 30, sdFollicular: 2.5, flow: FLOWS.typical, painPeak: 0 }));
   const tl = timeline(cycles, days);
   const gaps: [number, number][] = [[120, 165], [280, 296]]; // stopped using the app; one period unlogged
   for (let d = 0; d < days; d++) {
     if (gaps.some(([a, b]) => d >= a && d <= b)) continue;
     const info = tl[d];
-    if (info.menses) { if (r.chance(0.9)) m.bleeding[d] = "bleeding"; }
-    else if (info.cd === info.cycle!.flow.length && r.chance(0.6)) m.bleeding[d] = "no-bleeding"; // marks the period over
-    else if (r.chance(0.03)) m.bleeding[d] = "no-bleeding";
+    const date = dt(d);
+    if (info.menses) { if (r.chance(0.9)) m.bleeding![date] = "bleeding"; }
+    else if (info.cd === info.cycle!.flow.length && r.chance(0.6)) m.bleeding![date] = "no-bleeding"; // marks the period over
+    else if (r.chance(0.03)) m.bleeding![date] = "no-bleeding";
   }
   return m;
 }
 
 function perimenopause(r: Rng, start: string, days: number): CycleLog {
-  const m = emptyModel(start, days);
+  const m = emptyModel();
+  const dt = (d: number) => addDays(start, d);
   // Early-to-late transition: alternating short and long cycles, one ≥60-day gap (STRAW+10).
   const plan = [23, 26, 41, 22, 55, 24, 68, 31, 46, 90];
   const cycles = buildCycles(r, days, -r.int(5, 15), (k) => {
@@ -483,37 +507,39 @@ function perimenopause(r: Rng, start: string, days: number): CycleLog {
   const tl = timeline(cycles, days);
   for (let d = 0; d < days; d++) {
     const info = tl[d];
+    const date = dt(d);
     const progress = d / days; // vasomotor symptoms rise through the year
     if (info.menses) {
-      m.bleeding[d] = info.cycle!.flow[info.cd];
-      if (info.cycle!.flow[info.cd] === "heavy" && r.chance(0.45)) m.symptoms[d].push(SCT.clots);
-      if (r.chance(0.6)) m.pain[d] = Math.round(r.clamp(info.cycle!.painPeak * (1 - info.cd / 4) + r.normal(0, 1), 0, 10));
-      if (info.cd <= 2 && info.cycle!.flow[info.cd] === "heavy" && r.chance(0.5)) m.medications[d].push({ code: MED.tranexamic, status: "taken" });
-    } else if (r.chance(0.2)) m.bleeding[d] = "no-bleeding";
-    else if (r.chance(0.01)) m.bleeding[d] = "spotting";
+      m.bleeding![date] = info.cycle!.flow[info.cd];
+      if (info.cycle!.flow[info.cd] === "heavy" && r.chance(0.45)) pushTo(m.symptoms!, date, SCT.clots);
+      if (r.chance(0.6)) m.pain![date] = Math.round(r.clamp(info.cycle!.painPeak * (1 - info.cd / 4) + r.normal(0, 1), 0, 10));
+      if (info.cd <= 2 && info.cycle!.flow[info.cd] === "heavy" && r.chance(0.5)) pushTo(m.medications!, date, { code: MED.tranexamic, status: "taken" });
+    } else if (r.chance(0.2)) m.bleeding![date] = "no-bleeding";
+    else if (r.chance(0.01)) m.bleeding![date] = "spotting";
     const hot = r.chance(0.18 + 0.45 * progress);
     const sweats = r.chance(0.1 + 0.35 * progress);
-    if (hot) m.symptoms[d].push(SCT.hotFlash);
-    if (sweats) m.symptoms[d].push(SCT.nightSweats);
-    if (r.chance(sweats ? 0.5 : 0.12)) m.symptoms[d].push(SCT.insomnia);
-    if (r.chance(0.06 + (info.toNext <= 5 ? 0.25 : 0))) m.symptoms[d].push(SCT.moodSwings);
-    if (r.chance(0.05)) m.symptoms[d].push(SCT.memory);
-    if (r.chance(0.03)) m.symptoms[d].push(SCT.palpitations);
-    if (r.chance(0.02 + 0.06 * progress)) m.symptoms[d].push(SCT.vaginalDryness);
-    if (r.chance(0.04)) m.symptoms[d].push(SCT.jointPain);
-    if (r.chance(0.06)) m.symptoms[d].push(SCT.anxiety);
-    if (info.menses && info.cd <= 2 && r.chance(0.6)) m.symptoms[d].push(SCT.cramp);
-    if (r.chance(0.94)) m.sleep[d] = sleepMinutes(r, 400, 50, isWeekend(start, d), sweats ? 55 : 0);
-    if (r.chance(0.5)) m.mood[d] = moodFor(r, info, sweats ? 1.3 : 1, 4.5);
-    if (r.chance(0.05)) m.medications[d].push({ code: MED.acetaminophen, status: "taken" });
-    if (d >= 150 && r.chance(0.85)) m.medications[d].push({ code: MED.iron, status: "taken" });
+    if (hot) pushTo(m.symptoms!, date, SCT.hotFlash);
+    if (sweats) pushTo(m.symptoms!, date, SCT.nightSweats);
+    if (r.chance(sweats ? 0.5 : 0.12)) pushTo(m.symptoms!, date, SCT.insomnia);
+    if (r.chance(0.06 + (info.toNext <= 5 ? 0.25 : 0))) pushTo(m.symptoms!, date, SCT.moodSwings);
+    if (r.chance(0.05)) pushTo(m.symptoms!, date, SCT.memory);
+    if (r.chance(0.03)) pushTo(m.symptoms!, date, SCT.palpitations);
+    if (r.chance(0.02 + 0.06 * progress)) pushTo(m.symptoms!, date, SCT.vaginalDryness);
+    if (r.chance(0.04)) pushTo(m.symptoms!, date, SCT.jointPain);
+    if (r.chance(0.06)) pushTo(m.symptoms!, date, SCT.anxiety);
+    if (info.menses && info.cd <= 2 && r.chance(0.6)) pushTo(m.symptoms!, date, SCT.cramp);
+    if (r.chance(0.94)) m.sleep![date] = sleepMinutes(r, 400, 50, isWeekend(start, d), sweats ? 55 : 0);
+    if (r.chance(0.5)) m.mood![date] = moodFor(r, info, sweats ? 1.3 : 1, 4.5);
+    if (r.chance(0.05)) pushTo(m.medications!, date, { code: MED.acetaminophen, status: "taken" });
+    if (d >= 150 && r.chance(0.85)) pushTo(m.medications!, date, { code: MED.iron, status: "taken" });
   }
   m.conditions = [{ code: "161541000119104", status: "active", onset: "2025" }];
   return m;
 }
 
 function combinedPill(r: Rng, start: string, days: number): CycleLog {
-  const m = emptyModel(start, days);
+  const m = emptyModel();
+  const dt = (d: number) => addDays(start, d);
   // 21 active + 7 hormone-free days. The withdrawal bleed starts on pill-free day 3–5
   // (day 4 most often) and lasts about 4–5 days, lighter than a natural period; a missed
   // pill is followed by a few days of breakthrough spotting.
@@ -528,41 +554,43 @@ function combinedPill(r: Rng, start: string, days: number): CycleLog {
   for (let k = 0; k < 4; k++) missed.add(r.int(20, days - 30));
   let bt = -1; // breakthrough spotting after a missed pill
   for (let d = 0; d < days; d++) {
+    const date = dt(d);
     const pd = (((d - packStart) % 28) + 28) % 28; // pill day 0..27
     const active = pd < 21;
     if (active) {
-      if (missed.has(d)) { m.pill[d] = "missed"; bt = d + r.int(2, 4); }
-      else if (r.chance(0.97)) m.pill[d] = "taken";
+      if (missed.has(d)) { m.pill![date] = "missed"; bt = d + r.int(2, 4); }
+      else if (r.chance(0.97)) m.pill![date] = "taken";
     }
     const wf = bleed.get(d);
     if (wf != null && r.chance(0.93)) {
-      m.bleeding[d] = wf;
+      m.bleeding![date] = wf;
       const first = !bleed.has(d - 1);
-      if (first && r.chance(0.4)) m.pain[d] = r.int(1, 3);
-      if (first && r.chance(0.35)) m.symptoms[d].push(SCT.cramp);
+      if (first && r.chance(0.4)) m.pain![date] = r.int(1, 3);
+      if (first && r.chance(0.35)) pushTo(m.symptoms!, date, SCT.cramp);
     } else if (wf == null && bt >= 0 && d >= bt && d < bt + 2) {
-      m.bleeding[d] = "spotting";
-    } else if (wf == null && r.chance(0.05)) m.bleeding[d] = "no-bleeding";
-    if (r.chance(0.04)) m.symptoms[d].push(SCT.headache);
-    else if (!active && r.chance(0.12)) m.symptoms[d].push(SCT.headache);
-    if (r.chance(0.03)) m.symptoms[d].push(SCT.nausea);
-    if (r.chance(0.12)) m.sex[d] = r.chance(0.85) ? "unprotected" : "protected";
-    if (r.chance(0.35)) m.mood[d] = moodFor(r, { cycle: null, cd: 0, toNext: 99, rel: null, menses: false }, 1);
+      m.bleeding![date] = "spotting";
+    } else if (wf == null && r.chance(0.05)) m.bleeding![date] = "no-bleeding";
+    if (r.chance(0.04)) pushTo(m.symptoms!, date, SCT.headache);
+    else if (!active && r.chance(0.12)) pushTo(m.symptoms!, date, SCT.headache);
+    if (r.chance(0.03)) pushTo(m.symptoms!, date, SCT.nausea);
+    if (r.chance(0.12)) m.sex![date] = r.chance(0.85) ? "unprotected" : "protected";
+    if (r.chance(0.35)) m.mood![date] = moodFor(r, { cycle: null, cd: 0, toNext: 99, rel: null, menses: false }, 1);
   }
-  m.intervals = [{ kind: "combined-pill", start: 0, end: days - 1 }];
+  m.intervals = [{ kind: "combined-pill", start: dt(0), end: dt(days - 1) }];
   return m;
 }
 
 function nearEmpty(r: Rng, start: string, days: number): CycleLog {
-  const m = emptyModel(start, days);
+  const m = emptyModel();
+  const dt = (d: number) => addDays(start, d);
   // Postpartum, breastfeeding; periods return around day 260 and only that bleed is logged.
   const first = 255 + r.int(0, 15);
-  m.bleeding[first] = "light";
-  m.bleeding[first + 1] = "moderate";
-  m.bleeding[first + 2] = "light";
+  m.bleeding![dt(first)] = "light";
+  m.bleeding![dt(first + 1)] = "moderate";
+  m.bleeding![dt(first + 2)] = "light";
   m.intervals = [
-    { kind: "lactating", start: 0, end: 300 },
-    { kind: "lactational-amenorrhea", start: 0, end: 170 },
+    { kind: "lactating", start: dt(0), end: dt(300) },
+    { kind: "lactational-amenorrhea", start: dt(0), end: dt(170) },
   ];
   return m;
 }
@@ -581,50 +609,52 @@ const SEVERITY = ["255604002", "6736007", "24484000"]; // SNOMED CT Mild, Modera
  * (contraception answer outside the built-in kinds), and minute-precision sleep.
  */
 function ownVocabulary(r: Rng, start: string, days: number): CycleLog {
-  const m = emptyModel(start, days);
+  const m = emptyModel();
+  const dt = (d: number) => addDays(start, d);
   const cycles = buildCycles(r, days, -r.int(3, 12), () => ovulatory(r, { meanLen: 30, sdFollicular: 2.4, flow: FLOWS.typical, painPeak: 6 }));
   const tl = timeline(cycles, days);
-  const energy = { code: `${APP}|energy`, shape: "coded" as const, values: Array.from({ length: days }, () => [] as string[]) };
+  const energy = { code: `${APP}|energy`, shape: "coded" as const, values: {} as Record<string, string[]> };
   const EMO = ["happy", "calm", "energetic", "anxious", "irritated", "sad", "sensitive", "overwhelmed"];
-  const emotions = { code: `${APP}|emotions`, shape: "coded" as const, values: Array.from({ length: days }, () => [] as string[]) };
-  const crampSev = { code: "431416001", shape: "coded" as const, values: Array.from({ length: days }, () => [] as string[]) };
-  const headSev = { code: "25064002", shape: "coded" as const, values: Array.from({ length: days }, () => [] as string[]) };
-  const cervix = { code: `${APP}|cervix-position`, shape: "coded" as const, values: Array.from({ length: days }, () => [] as string[]) };
-  const wrist = { kind: "deviation" as const, unit: "Cel" as const, values: Array(days).fill(null) as (number | null)[] };
+  const emotions = { code: `${APP}|emotions`, shape: "coded" as const, values: {} as Record<string, string[]> };
+  const crampSev = { code: "431416001", shape: "coded" as const, values: {} as Record<string, string[]> };
+  const headSev = { code: "25064002", shape: "coded" as const, values: {} as Record<string, string[]> };
+  const cervix = { code: `${APP}|cervix-position`, shape: "coded" as const, values: {} as Record<string, string[]> };
+  const wrist = { kind: "deviation" as const, unit: "Cel" as const, values: {} as Record<string, number> };
   for (let d = 0; d < days; d++) {
     const info = tl[d];
+    const date = dt(d);
     const pre = info.cycle != null && info.toNext <= 5;
-    if (info.menses) m.bleeding[d] = info.cycle!.flow[info.cd];
-    else if (r.chance(0.5)) m.bleeding[d] = "flow-none";
+    if (info.menses) m.bleeding![date] = info.cycle!.flow[info.cd];
+    else if (r.chance(0.5)) m.bleeding![date] = "flow-none";
     // symptoms: built-in, SNOMED escapes, and an app-local concept
     if (info.menses && info.cd <= 2 && r.chance(0.85)) {
-      m.symptoms[d].push(SCT.cramp);
-      crampSev.values[d] = [SEVERITY[Math.min(2, Math.max(0, 2 - info.cd + (r.chance(0.3) ? -1 : 0)))]];
+      pushTo(m.symptoms!, date, SCT.cramp);
+      crampSev.values[date] = [SEVERITY[Math.min(2, Math.max(0, 2 - info.cd + (r.chance(0.3) ? -1 : 0)))]];
     }
-    if ((pre || info.cd === 0) && r.chance(0.3)) { m.symptoms[d].push(SCT.headache); headSev.values[d] = [r.pick(SEVERITY.slice(0, 2))]; }
-    if (pre && r.chance(0.35)) m.symptoms[d].push(`${APP}|brain-fog`);
-    if (r.chance(0.04)) m.symptoms[d].push("68962001"); // muscle pain
-    if (info.menses && r.chance(0.1)) m.symptoms[d].push("422400008"); // vomiting
-    if (pre && r.chance(0.5)) m.symptoms[d].push(SCT.bloating);
+    if ((pre || info.cd === 0) && r.chance(0.3)) { pushTo(m.symptoms!, date, SCT.headache); headSev.values[date] = [r.pick(SEVERITY.slice(0, 2))]; }
+    if (pre && r.chance(0.35)) pushTo(m.symptoms!, date, `${APP}|brain-fog`);
+    if (r.chance(0.04)) pushTo(m.symptoms!, date, "68962001"); // muscle pain
+    if (info.menses && r.chance(0.1)) pushTo(m.symptoms!, date, "422400008"); // vomiting
+    if (pre && r.chance(0.5)) pushTo(m.symptoms!, date, SCT.bloating);
     // 5-level energy and emotion multi-select, most days
     if (r.chance(0.8)) {
       const lvl = Math.round(Math.min(5, Math.max(1, 3.4 + r.normal(0, 0.8) - (pre ? 0.9 : 0) - (info.menses && info.cd <= 1 ? 1 : 0))));
-      energy.values[d] = [`${APP}|energy-${lvl}`];
+      energy.values[date] = [`${APP}|energy-${lvl}`];
       const picks = new Set<string>();
       for (let k = r.int(1, 3); k > 0; k--) picks.add(r.pick(pre ? EMO.slice(3) : EMO.slice(0, 5)));
-      emotions.values[d] = [...picks].map((e) => `${APP}|emotion-${e}`);
+      emotions.values[date] = [...picks].map((e) => `${APP}|emotion-${e}`);
     }
-    if (!info.menses && r.chance(0.4)) cervix.values[d] = [`${APP}|cervix-${info.rel != null && Math.abs(info.rel) <= 2 ? "high" : r.chance(0.6) ? "low" : "medium"}`];
-    if (r.chance(0.9)) wrist.values[d] = Math.round((info.rel != null && info.rel > 1 ? 0.3 : -0.1) * 100 + r.normal(0, 12));
-    if (r.chance(0.93)) m.sleep[d] = Math.round(r.clamp(r.normal(440, 40), 200, 640)); // minute precision
-    if (r.chance(0.12) && !info.menses) m.sex[d] = r.chance(0.2) ? `${APP}|sex-solo` : "protected";
-    if (crampSev.values[d].length && crampSev.values[d][0] !== SEVERITY[0]) m.medications[d].push({ code: `${RXN}|197805`, status: r.chance(0.9) ? "taken" : "not-taken" }); // ibuprofen 400 MG
-    if (headSev.values[d].length && r.chance(0.6)) m.medications[d].push({ code: `${RXN}|849574`, status: "taken" }); // naproxen sodium 220 MG
+    if (!info.menses && r.chance(0.4)) cervix.values[date] = [`${APP}|cervix-${info.rel != null && Math.abs(info.rel) <= 2 ? "high" : r.chance(0.6) ? "low" : "medium"}`];
+    if (r.chance(0.9)) wrist.values[date] = fromHundredths(Math.round((info.rel != null && info.rel > 1 ? 0.3 : -0.1) * 100 + r.normal(0, 12)));
+    if (r.chance(0.93)) m.sleep![date] = Math.round(r.clamp(r.normal(440, 40), 200, 640)); // minute precision
+    if (r.chance(0.12) && !info.menses) m.sex![date] = r.chance(0.2) ? `${APP}|sex-solo` : "protected";
+    if (crampSev.values[date]?.length && crampSev.values[date][0] !== SEVERITY[0]) pushTo(m.medications!, date, { code: `${RXN}|197805`, status: r.chance(0.9) ? "taken" : "not-taken" }); // ibuprofen 400 MG
+    if (headSev.values[date]?.length && r.chance(0.6)) pushTo(m.medications!, date, { code: `${RXN}|849574`, status: "taken" }); // naproxen sodium 220 MG
   }
   m.custom = [energy, emotions, crampSev, headSev, cervix];
   m.skinTemp = wrist;
   m.patient = { family: "Testperson", given: ["Jordan", "Lee"], birthDate: "1988-11" }; // synthetic; month-precision birth date
-  m.intervals = [{ code: "http://loinc.org|8659-5", value: "http://loinc.org|LA27913-5", start: 0, end: days - 1 }]; // diaphragm or cervical cap
+  m.intervals = [{ code: "http://loinc.org|8659-5", value: "http://loinc.org|LA27913-5", start: dt(0), end: dt(days - 1) }]; // diaphragm or cervical cap
   const labels: Record<string, string> = {
     [`${APP}|energy`]: "Energy (5-point)", [`${APP}|emotions`]: "Emotions", [`${APP}|cervix-position`]: "Cervix position",
     [`${APP}|brain-fog`]: "Brain fog",
@@ -644,35 +674,37 @@ function ownVocabulary(r: Rng, start: string, days: number): CycleLog {
  * supplement and explicit missed doses, and only Layer 0 bleeding on period days.
  */
 function wellnessDiary(r: Rng, start: string, days: number): CycleLog {
-  const m = emptyModel(start, days);
+  const m = emptyModel();
+  const dt = (d: number) => addDays(start, d);
   const cycles = buildCycles(r, days, -r.int(3, 20), () => ovulatory(r, { meanLen: 29, sdFollicular: 2, flow: FLOWS.typical, painPeak: 0 }));
   const tl = timeline(cycles, days);
-  const migraine = { code: "37796009", shape: "boolean" as const, values: Array(days).fill(null) as (boolean | null)[] };
-  const triggers = { code: `${DIARY}|migraine-triggers`, shape: "coded" as const, values: Array.from({ length: days }, () => [] as string[]) };
-  const caffeine = { code: `${DIARY}|caffeine`, shape: "quantity" as const, unit: "mg", scale: 0, values: Array(days).fill(null) as (number | null)[] };
-  const steps = { code: "http://loinc.org|41950-7", shape: "quantity" as const, unit: "/d", scale: 0, values: Array(days).fill(null) as (number | null)[] };
+  const migraine = { code: "37796009", shape: "boolean" as const, values: {} as Record<string, boolean> };
+  const triggers = { code: `${DIARY}|migraine-triggers`, shape: "coded" as const, values: {} as Record<string, string[]> };
+  const caffeine = { code: `${DIARY}|caffeine`, shape: "quantity" as const, unit: "mg", values: {} as Record<string, number> };
+  const steps = { code: "http://loinc.org|41950-7", shape: "quantity" as const, unit: "/d", values: {} as Record<string, number> };
   // not LOINC 40443-4: the validator applies the R4 heart-rate vital-signs profile to it
-  const rhr = { code: `${DIARY}|resting-heart-rate`, shape: "quantity" as const, unit: "/min", scale: 0, values: Array(days).fill(null) as (number | null)[] };
+  const rhr = { code: `${DIARY}|resting-heart-rate`, shape: "quantity" as const, unit: "/min", values: {} as Record<string, number> };
   for (let d = 0; d < days; d++) {
     const info = tl[d];
-    if (info.menses && info.cd <= 2 && r.chance(0.8)) m.bleeding[d] = "bleeding"; // logs only the start of each period
+    const date = dt(d);
+    if (info.menses && info.cd <= 2 && r.chance(0.8)) m.bleeding![date] = "bleeding"; // logs only the start of each period
     const menstrual = info.cycle != null && (info.cd <= 1 || info.toNext <= 2);
     const attack = r.chance(menstrual ? 0.45 : 0.09);
-    if (r.chance(0.9)) migraine.values[d] = attack;
+    if (r.chance(0.9)) migraine.values[date] = attack;
     if (attack) {
-      m.pain[d] = r.int(4, 9);
+      m.pain![date] = r.int(4, 9);
       const t = new Set<string>();
       if (menstrual) t.add("menses");
       for (let k = r.int(0, 2); k > 0; k--) t.add(r.pick(["stress", "poor-sleep", "alcohol", "weather", "skipped-meal", "screen-time"]));
-      triggers.values[d] = [...t].map((x) => `${DIARY}|trigger-${x}`);
-      if (r.chance(0.85)) m.medications[d].push({ code: `${RXN}|313161`, status: "taken" }); // sumatriptan 50 MG
+      if (t.size) triggers.values[date] = [...t].map((x) => `${DIARY}|trigger-${x}`);
+      if (r.chance(0.85)) pushTo(m.medications!, date, { code: `${RXN}|313161`, status: "taken" }); // sumatriptan 50 MG
     }
-    if (r.chance(0.85)) m.medications[d].push({ code: `${RXN}|198741`, status: r.chance(0.9) ? "taken" : "not-taken" }); // magnesium oxide 400 MG
-    if (d >= 120) m.medications[d].push({ code: `${RXN}|1368932`, status: r.chance(0.92) ? "taken" : "not-taken" }); // riboflavin 400 MG
-    if (r.chance(0.8)) caffeine.values[d] = Math.round(r.clamp(r.normal(180, 70), 0, 500) / 5) * 5;
-    if (r.chance(0.95)) steps.values[d] = Math.round(r.clamp(r.normal(isWeekend(start, d) ? 6500 : 8800, 2500), 400, 25000));
-    if (r.chance(0.95)) rhr.values[d] = Math.round(r.normal(info.rel != null && info.rel > 0 ? 64 : 61, 2));
-    if (r.chance(0.95)) m.sleep[d] = Math.round(r.clamp(r.normal(430, 45), 200, 620));
+    if (r.chance(0.85)) pushTo(m.medications!, date, { code: `${RXN}|198741`, status: r.chance(0.9) ? "taken" : "not-taken" }); // magnesium oxide 400 MG
+    if (d >= 120) pushTo(m.medications!, date, { code: `${RXN}|1368932`, status: r.chance(0.92) ? "taken" : "not-taken" }); // riboflavin 400 MG
+    if (r.chance(0.8)) caffeine.values[date] = Math.round(r.clamp(r.normal(180, 70), 0, 500) / 5) * 5;
+    if (r.chance(0.95)) steps.values[date] = Math.round(r.clamp(r.normal(isWeekend(start, d) ? 6500 : 8800, 2500), 400, 25000));
+    if (r.chance(0.95)) rhr.values[date] = Math.round(r.normal(info.rel != null && info.rel > 0 ? 64 : 61, 2));
+    if (r.chance(0.95)) m.sleep![date] = Math.round(r.clamp(r.normal(430, 45), 200, 620));
   }
   m.custom = [migraine, triggers, caffeine, steps, rhr];
   m.labels = {
@@ -691,10 +723,19 @@ function wellnessDiary(r: Rng, start: string, days: number): CycleLog {
  */
 function calendarOnly(_r: Rng, start: string, days: number): CycleLog {
   const { model } = importIcs(CALENDAR_YEAR_ICS, { window: { start, days } });
-  model.answers = [{ question: "usual-cycle-length", day: 0, value: "26-32" }, { question: "periods-per-year", day: 0, value: 12 }];
-  model.patient = { birthDate: "1995" };
-  model.source = { name: "Google Calendar" };
-  return model;
+  // Bridge while import-ics.ts is migrated in Wave 2: convert any integer day keys to calendar dates.
+  const bleeding: Record<string, Bleeding> = {};
+  for (const [k, v] of Object.entries((model as any).bleeding ?? {})) {
+    if (v == null) continue;
+    bleeding[/^\d+$/.test(k) ? addDays(start, +k) : k] = v as Bleeding;
+  }
+  const out = emptyModel();
+  out.bleeding = bleeding;
+  out.answers = [{ question: "usual-cycle-length", date: start, value: "26-32" }, { question: "periods-per-year", date: start, value: 12 }];
+  out.patient = { birthDate: "1995" };
+  out.source = { name: "Google Calendar" };
+  out.exportedAt = "2026-12-31T12:00-06:00";
+  return out;
 }
 
 /**
@@ -704,30 +745,32 @@ function calendarOnly(_r: Rng, start: string, days: number): CycleLog {
  * window after which bleeding and volumes fall.
  */
 function smartCupHmb(r: Rng, start: string, days: number): CycleLog {
-  const m = emptyModel(start, days);
+  const m = emptyModel();
+  const dt = (d: number) => addDays(start, d);
   const MYO = 196;
   const cycles = buildCycles(r, days, -r.int(5, 12), (_k, s) => ovulatory(r, { meanLen: 28, sdFollicular: 1.4, flow: s < MYO ? FLOWS.veryHeavy : FLOWS.typicalLong, painPeak: s < MYO ? 7 : 4 }));
   const tl = timeline(cycles, days);
   const before = [38, 62, 55, 34, 18, 9, 5, 3], after = [22, 30, 20, 10, 5, 3, 2];
   for (let d = 0; d < days; d++) {
     const info = tl[d];
+    const date = dt(d);
     const pre = d < MYO;
     if (info.menses) {
       const f = info.cycle!.flow[info.cd];
-      m.bleeding[d] = f;
+      m.bleeding![date] = f;
       const base = (pre ? before : after)[info.cd] ?? 2;
-      if (r.chance(0.9)) m.volume[d] = Math.max(0, Math.round(base * (0.8 + 0.4 * r.next())));
-      if (info.cd <= 2 && f === "heavy" && r.chance(0.7)) m.symptoms[d].push(SCT.clots);
-      if (info.cd <= 3 && r.chance(0.6)) m.symptoms[d].push(SCT.fatigue);
-      if (info.cd <= 2) m.pain[d] = Math.round(r.clamp(info.cycle!.painPeak - info.cd * 2 + r.normal(0, 1), 0, 10));
-      if (pre && info.cd <= 2 && r.chance(0.9)) m.medications[d].push({ code: MED.tranexamic, status: "taken" });
-    } else if (r.chance(0.4)) m.bleeding[d] = "no-bleeding";
-    if (r.chance(0.85)) m.medications[d].push({ code: MED.iron, status: r.chance(0.92) ? "taken" : "not-taken" });
-    if (!info.menses && r.chance(0.12)) m.symptoms[d].push(SCT.fatigue);
+      if (r.chance(0.9)) m.volume![date] = Math.max(0, Math.round(base * (0.8 + 0.4 * r.next())));
+      if (info.cd <= 2 && f === "heavy" && r.chance(0.7)) pushTo(m.symptoms!, date, SCT.clots);
+      if (info.cd <= 3 && r.chance(0.6)) pushTo(m.symptoms!, date, SCT.fatigue);
+      if (info.cd <= 2) m.pain![date] = Math.round(r.clamp(info.cycle!.painPeak - info.cd * 2 + r.normal(0, 1), 0, 10));
+      if (pre && info.cd <= 2 && r.chance(0.9)) pushTo(m.medications!, date, { code: MED.tranexamic, status: "taken" });
+    } else if (r.chance(0.4)) m.bleeding![date] = "no-bleeding";
+    if (r.chance(0.85)) pushTo(m.medications!, date, { code: MED.iron, status: r.chance(0.92) ? "taken" : "not-taken" });
+    if (!info.menses && r.chance(0.12)) pushTo(m.symptoms!, date, SCT.fatigue);
   }
   m.conditions = [{ code: "95315005", status: "active", onset: "2023" }, { code: "87522002", status: "active", onset: "2025-11" }];
-  m.procedures = [{ kind: "myomectomy", date: addDays(start, MYO) }];
-  m.answers = [{ question: "periods-per-year", day: 0, value: 13 }, { question: "usual-cycle-length", day: 0, value: "26-32" }];
+  m.procedures = [{ kind: "myomectomy", date: dt(MYO) }];
+  m.answers = [{ question: "periods-per-year", date: dt(0), value: 13 }, { question: "usual-cycle-length", date: dt(0), value: "26-32" }];
   m.source = { name: "SmartCup (synthetic)", version: "1.4" };
   return m;
 }
@@ -738,19 +781,21 @@ function smartCupHmb(r: Rng, start: string, days: number): CycleLog {
  * (bleeding days without flow detail, occasional cramps).
  */
 function wearable(r: Rng, start: string, days: number): CycleLog {
-  const m = emptyModel(start, days);
+  const m = emptyModel();
+  const dt = (d: number) => addDays(start, d);
   const cycles = buildCycles(r, days, -r.int(3, 20), () => ovulatory(r, { meanLen: 30, sdFollicular: 2.2, flow: FLOWS.typical, painPeak: 4 }));
   const tl = timeline(cycles, days);
-  const values: (number | null)[] = Array(days).fill(null);
+  const values: Record<string, number> = {};
   let drift = 0;
   for (let d = 0; d < days; d++) {
     const info = tl[d];
+    const date = dt(d);
     drift = r.clamp(drift + r.normal(0, 0.01), -0.1, 0.1);
     const luteal = info.rel != null && info.rel >= 2 && info.toNext > 1 ? 0.33 : info.rel === 1 ? 0.15 : 0;
-    if (r.chance(0.93)) values[d] = Math.round((-0.12 + luteal + drift + r.normal(0, 0.08)) * 100);
-    if (r.chance(0.94)) m.sleep[d] = Math.round(r.clamp(r.normal(isWeekend(start, d) ? 470 : 425, 40), 200, 640));
-    if (info.menses && r.chance(0.85)) m.bleeding[d] = "bleeding";
-    if (info.menses && info.cd <= 1 && r.chance(0.5)) m.symptoms[d].push(SCT.cramp);
+    if (r.chance(0.93)) values[date] = fromHundredths(Math.round((-0.12 + luteal + drift + r.normal(0, 0.08)) * 100));
+    if (r.chance(0.94)) m.sleep![date] = Math.round(r.clamp(r.normal(isWeekend(start, d) ? 470 : 425, 40), 200, 640));
+    if (info.menses && r.chance(0.85)) m.bleeding![date] = "bleeding";
+    if (info.menses && info.cd <= 1 && r.chance(0.5)) pushTo(m.symptoms!, date, SCT.cramp);
   }
   m.skinTemp = { kind: "deviation", unit: "Cel", values };
   m.source = { name: "RingApp (synthetic)", version: "5.1" };
@@ -764,27 +809,29 @@ function wearable(r: Rng, start: string, days: number): CycleLog {
  * as resolved. The person states they logged bleeding completely all year.
  */
 function postAblation(r: Rng, start: string, days: number): CycleLog {
-  const m = emptyModel(start, days);
+  const m = emptyModel();
+  const dt = (d: number) => addDays(start, d);
   const cycles = buildCycles(r, days, -r.int(3, 20), () => ovulatory(r, { meanLen: 28, sdFollicular: 1.8, flow: ["spotting"], painPeak: 0 }));
   const tl = timeline(cycles, days);
   for (let d = 0; d < days; d++) {
     const info = tl[d];
-    if (info.menses && r.chance(0.25)) m.bleeding[d] = "spotting";
-    else if (r.chance(0.15)) m.bleeding[d] = "no-bleeding";
+    const date = dt(d);
+    if (info.menses && r.chance(0.25)) m.bleeding![date] = "spotting";
+    else if (r.chance(0.15)) m.bleeding![date] = "no-bleeding";
     const pre = info.cycle != null && info.toNext <= 6;
-    if (pre && r.chance(0.55)) m.symptoms[d].push(SCT.breastTender);
-    if (pre && r.chance(0.45)) m.symptoms[d].push(SCT.bloating);
-    if (pre && r.chance(0.3)) m.symptoms[d].push(SCT.irritable);
-    if (info.rel != null && Math.abs(info.rel) <= 0 && r.chance(0.4)) m.symptoms[d].push(SCT.ovulationPain);
+    if (pre && r.chance(0.55)) pushTo(m.symptoms!, date, SCT.breastTender);
+    if (pre && r.chance(0.45)) pushTo(m.symptoms!, date, SCT.bloating);
+    if (pre && r.chance(0.3)) pushTo(m.symptoms!, date, SCT.irritable);
+    if (info.rel != null && Math.abs(info.rel) <= 0 && r.chance(0.4)) pushTo(m.symptoms!, date, SCT.ovulationPain);
     if (r.chance(0.8)) {
-      m.bbt ??= { unit: "Cel", values: Array(days).fill(null) };
-      m.bbt.values[d] = quantize(bbtCelsius(r, info, { base: 36.38, rise: 0.36, noise: 0.07, d }), "Cel", 1);
+      m.bbt ??= { unit: "Cel", values: {} };
+      m.bbt.values![date] = quantize(bbtCelsius(r, info, { base: 36.38, rise: 0.36, noise: 0.07, d }), "Cel", 1);
     }
-    if (r.chance(0.4)) m.mood[d] = moodFor(r, info, 1 + (pre ? 0.15 : 0));
+    if (r.chance(0.4)) m.mood![date] = moodFor(r, info, 1 + (pre ? 0.15 : 0));
   }
   m.procedures = [{ kind: "endometrial-ablation", date: "2023-05" }];
   m.conditions = [{ code: "784314006", status: "resolved", onset: "2021" }];
-  m.answers = [{ question: "periods-per-year", day: 10, value: 0 }, { question: "period-in-last-year", day: 10, value: "no" }];
+  m.answers = [{ question: "periods-per-year", date: dt(10), value: 0 }, { question: "period-in-last-year", date: dt(10), value: "no" }];
   m.patient = { birthDate: "1984" };
   return m;
 }
@@ -797,29 +844,31 @@ function postAblation(r: Rng, start: string, days: number): CycleLog {
  * treatment takes effect; heart rate is a little higher in the luteal phase.
  */
 function vitalsFollowUp(r: Rng, start: string, days: number): CycleLog {
-  const m = emptyModel(start, days);
+  const m = emptyModel();
+  const dt = (d: number) => addDays(start, d);
   const cycles = buildCycles(r, days, -r.int(2, 10), () => ovulatory(r, { meanLen: 28, sdFollicular: 2.5, flow: FLOWS.typical, painPeak: 4 }));
   const tl = timeline(cycles, days);
   const LOINC = "http://loinc.org";
   const bp = { code: `${LOINC}|85354-9`, shape: "components" as const,
-    components: [{ code: `${LOINC}|8480-6`, shape: "quantity" as const, unit: "mm[Hg]", scale: 0 }, { code: `${LOINC}|8462-4`, shape: "quantity" as const, unit: "mm[Hg]", scale: 0 }],
-    values: Array(days).fill(null) as ((number | null)[] | null)[] };
-  const hr = { code: `${LOINC}|8867-4`, shape: "quantity" as const, unit: "/min", scale: 0, values: Array(days).fill(null) as (number | null)[] };
-  const weight = { code: `${LOINC}|29463-7`, shape: "quantity" as const, unit: "kg", scale: 1, values: Array(days).fill(null) as (number | null)[] };
+    components: [{ code: `${LOINC}|8480-6`, shape: "quantity" as const, unit: "mm[Hg]" }, { code: `${LOINC}|8462-4`, shape: "quantity" as const, unit: "mm[Hg]" }],
+    values: {} as Record<string, (number | null)[]> };
+  const hr = { code: `${LOINC}|8867-4`, shape: "quantity" as const, unit: "/min", values: {} as Record<string, number> };
+  const weight = { code: `${LOINC}|29463-7`, shape: "quantity" as const, unit: "kg", values: {} as Record<string, number> };
   for (let d = 0; d < days; d++) {
     const info = tl[d];
+    const date = dt(d);
     const t = d / days; // treatment effect over the year
-    if (info.menses) m.bleeding[d] = info.cycle!.flow[info.cd];
-    if (info.menses && info.cd <= 1 && r.chance(0.6)) m.pain[d] = r.int(2, 6);
-    if (info.menses && info.cd <= 1 && r.chance(0.5)) m.symptoms[d].push(SCT.cramp);
-    if (r.chance(0.9)) m.medications[d].push({ code: "http://www.nlm.nih.gov/research/umls/rxnorm|314076", status: r.chance(0.95) ? "taken" : "not-taken" }); // lisinopril 10 MG
+    if (info.menses) m.bleeding![date] = info.cycle!.flow[info.cd];
+    if (info.menses && info.cd <= 1 && r.chance(0.6)) m.pain![date] = r.int(2, 6);
+    if (info.menses && info.cd <= 1 && r.chance(0.5)) pushTo(m.symptoms!, date, SCT.cramp);
+    if (r.chance(0.9)) pushTo(m.medications!, date, { code: "http://www.nlm.nih.gov/research/umls/rxnorm|314076", status: r.chance(0.95) ? "taken" : "not-taken" }); // lisinopril 10 MG
     const luteal = info.rel != null && info.rel > 1 ? 2 : 0;
-    if (r.chance(0.85)) hr.values[d] = Math.round(76 - 6 * t + luteal + r.normal(0, 3));
-    if (weekday(start, d) === 1 && r.chance(0.9)) weight.values[d] = Math.round((79.2 - 2.5 * t + r.normal(0, 0.4)) * 10);
+    if (r.chance(0.85)) hr.values[date] = Math.round(76 - 6 * t + luteal + r.normal(0, 3));
+    if (weekday(start, d) === 1 && r.chance(0.9)) weight.values[date] = fromDecimalParts(Math.round((79.2 - 2.5 * t + r.normal(0, 0.4)) * 10), 1);
     if (r.chance(0.5)) {
       const shared = r.normal(0, 6);
       const sys = Math.round(146 - 16 * t + shared + r.normal(0, 4)), dia = Math.round(94 - 10 * t + 0.6 * shared + r.normal(0, 3));
-      bp.values[d] = [sys, dia];
+      bp.values[date] = [sys, dia];
     }
   }
   m.custom = [bp, hr, weight];
@@ -839,69 +888,74 @@ function vitalsFollowUp(r: Rng, start: string, days: number): CycleLog {
  * onboarding questionnaire and the removal of a hormonal IUD carry their times.
  */
 function timestamped(r: Rng, start: string, days: number): CycleLog {
-  const m: any = emptyModel(start, days);
+  const m: any = emptyModel();
+  const dt = (d: number) => addDays(start, d);
   const cycles = buildCycles(r, days, -r.int(4, 18), () => ovulatory(r, { meanLen: 28, sdFollicular: 2.4, flow: FLOWS.typical, painPeak: 5 }));
   const tl = timeline(cycles, days);
   const pad = (x: number) => String(x).padStart(2, "0");
   /** the local time on day d of minute `min` (and second `sec`), with the day's offset */
   const tod = (d: number, min: number, sec = 0) => {
-    const date = addDays(start, d);
+    const date = dt(d);
     const off = date >= "2026-06-12" && date <= "2026-06-21" ? "+01:00" : date >= "2026-03-08" && date <= "2026-10-31" ? "-04:00" : "-05:00";
     const mm = Math.round(r.clamp(min, 0, 1439));
     return `${pad(Math.floor(mm / 60))}:${pad(mm % 60)}${sec ? ":" + pad(sec) : ""}${off}`;
   };
-  /** adds a timed entry to series `a` on day d (a set series holds one item per entry) */
-  const add = (a: any[], d: number, value: unknown, time: string) => { if (!Array.isArray(a[d]) || !a[d].length || !("value" in a[d][0])) a[d] = []; a[d].push({ value, time }); };
+  /** adds a timed entry to series `map` on `date` (a set series holds one item per entry) */
+  const add = (map: Record<string, any>, date: string, value: unknown, time: string) => {
+    if (!Array.isArray(map[date]) || !map[date].length || !("value" in map[date][0])) map[date] = [];
+    map[date].push({ value, time });
+  };
   const rules: SymptomRule[] = [
     { id: SCT.cramp, p: menses(3, 0.85) }, { id: SCT.fatigue, p: (i) => menses(2, 0.5)(i) + pms(1, 3, 0.3)(i) },
     { id: SCT.bloating, p: (i) => pms(1, 5, 0.45)(i) + menses(2, 0.3)(i) }, { id: SCT.breastTender, p: pms(1, 7, 0.5) },
     { id: SCT.headache, p: (i) => pms(1, 2, 0.25)(i) + 0.03 }, { id: SCT.ovulationPain, p: ovul(0.4) },
   ];
   for (let d = 0; d < days; d++) {
-    const info = tl[d], weekend = isWeekend(start, d);
+    const info = tl[d], weekend = isWeekend(start, d), date = dt(d);
     const checkIn = r.chance(0.82) ? r.normal(weekend ? 1320 : 1290, 35) : null; // evening check-in, most days
     if (r.chance(0.8)) {
-      m.bbt ??= { unit: "Cel", values: Array(days).fill(null) };
-      add(m.bbt.values, d, quantize(bbtCelsius(r, info, { base: 36.4, rise: 0.35, noise: 0.08, d }), "Cel", 1), tod(d, weekend ? r.normal(480, 30) : r.normal(385, 8)));
+      m.bbt ??= { unit: "Cel", values: {} };
+      add(m.bbt.values, date, quantize(bbtCelsius(r, info, { base: 36.4, rise: 0.35, noise: 0.08, d }), "Cel", 1), tod(d, weekend ? r.normal(480, 30) : r.normal(385, 8)));
     }
     if (info.menses) {
       const flow = info.cycle!.flow[info.cd];
       // the first day: spotting noticed in the morning, the day's flow logged in the evening
-      if (info.cd === 0 && flow !== "spotting" && r.chance(0.6)) { add(m.bleeding, d, "spotting", tod(d, r.normal(450, 40))); add(m.bleeding, d, flow, tod(d, r.normal(1200, 60))); }
-      else add(m.bleeding, d, flow, tod(d, r.chance(0.6) ? r.normal(450, 40) : r.int(420, 1380)));
+      if (info.cd === 0 && flow !== "spotting" && r.chance(0.6)) { add(m.bleeding, date, "spotting", tod(d, r.normal(450, 40))); add(m.bleeding, date, flow, tod(d, r.normal(1200, 60))); }
+      else add(m.bleeding, date, flow, tod(d, r.chance(0.6) ? r.normal(450, 40) : r.int(420, 1380)));
     }
     // symptoms at the time each was noticed: cramps in the morning and again in the evening on heavy days,
     // a headache in the afternoon, the rest at the evening check-in
     for (const id of symptomsFor(r, info, rules, 1)) {
-      if (id === SCT.cramp) { add(m.symptoms, d, id, tod(d, r.normal(500, 50))); if (info.cd <= 1 && r.chance(0.5)) add(m.symptoms, d, id, tod(d, r.normal(1260, 60))); }
-      else if (id === SCT.headache) add(m.symptoms, d, id, tod(d, r.normal(900, 120)));
-      else if (checkIn != null) add(m.symptoms, d, id, tod(d, checkIn + r.int(0, 2)));
+      if (id === SCT.cramp) { add(m.symptoms, date, id, tod(d, r.normal(500, 50))); if (info.cd <= 1 && r.chance(0.5)) add(m.symptoms, date, id, tod(d, r.normal(1260, 60))); }
+      else if (id === SCT.headache) add(m.symptoms, date, id, tod(d, r.normal(900, 120)));
+      else if (checkIn != null) add(m.symptoms, date, id, tod(d, checkIn + r.int(0, 2)));
     }
     if (checkIn != null) {
-      add(m.mood, d, moodFor(r, info, 1), tod(d, checkIn));
-      if (r.chance(0.6)) add(m.energy, d, r.pick(["low", "high", "high", "energized"] as const), tod(d, checkIn));
+      add(m.mood, date, moodFor(r, info, 1), tod(d, checkIn));
+      if (r.chance(0.6)) add(m.energy, date, r.pick(["low", "high", "high", "energized"] as const), tod(d, checkIn));
     }
     // pain in the first days of a period: in the morning, and at the check-in
     if (info.menses && info.cd <= 2) {
       const peak = info.cycle!.painPeak * (1 - info.cd / 3);
-      if (r.chance(0.7)) add(m.pain, d, Math.round(r.clamp(peak + 1 + r.normal(0, 1), 0, 10)), tod(d, r.normal(500, 50)));
-      if (checkIn != null) add(m.pain, d, Math.round(r.clamp(peak + r.normal(0, 1), 0, 10)), tod(d, checkIn));
+      if (r.chance(0.7)) add(m.pain, date, Math.round(r.clamp(peak + 1 + r.normal(0, 1), 0, 10)), tod(d, r.normal(500, 50)));
+      if (checkIn != null) add(m.pain, date, Math.round(r.clamp(peak + r.normal(0, 1), 0, 10)), tod(d, checkIn));
     }
-    if (info.rel != null && info.cd >= 8 && info.rel <= 0 && r.chance(0.85)) add(m.ovulationTest, d, ovulationTestFor(r, info, 1), tod(d, r.normal(900, 45)));
+    if (info.rel != null && info.cd >= 8 && info.rel <= 0 && r.chance(0.85)) add(m.ovulationTest, date, ovulationTestFor(r, info, 1), tod(d, r.normal(900, 45)));
     if (info.menses && info.cd <= 1 && r.chance(0.7)) {
-      add(m.medications, d, { code: MED.ibuprofen, status: "taken" }, tod(d, r.normal(540, 60)));
-      if (r.chance(0.5)) add(m.medications, d, { code: MED.ibuprofen, status: "taken" }, tod(d, r.normal(1200, 60)));
+      add(m.medications, date, { code: MED.ibuprofen, status: "taken" }, tod(d, r.normal(540, 60)));
+      if (r.chance(0.5)) add(m.medications, date, { code: MED.ibuprofen, status: "taken" }, tod(d, r.normal(1200, 60)));
     }
-    if (r.chance(info.rel != null && info.rel >= -4 && info.rel <= 0 ? 0.3 : 0.1)) add(m.sex, d, r.pick(["protected", "unprotected"] as const), tod(d, r.normal(1370, 30)));
+    if (r.chance(info.rel != null && info.rel >= -4 && info.rel <= 0 ? 0.3 : 0.1)) add(m.sex, date, r.pick(["protected", "unprotected"] as const), tod(d, r.normal(1370, 30)));
   }
   // a pregnancy test after a late period, synced from a digital reader with seconds
   const late = cycles.find((c) => c.start > 200 && c.start < days - 5);
-  if (late) add(m.pregnancyTest, late.start - 1, "negative", tod(late.start - 1, 412, 37));
-  m.answers = [{ question: "age-at-menarche", day: 0, value: 12, time: "20:41-05:00" }, { question: "usual-cycle-length", day: 0, value: "26-32", time: "20:42-05:00" }];
+  if (late) add(m.pregnancyTest, dt(late.start - 1), "negative", tod(late.start - 1, 412, 37));
+  m.answers = [{ question: "age-at-menarche", date: dt(0), value: 12, time: "20:41-05:00" }, { question: "usual-cycle-length", date: dt(0), value: "26-32", time: "20:42-05:00" }];
   // a hormonal IUD removed in the third week, at a clinic appointment
-  m.intervals = [{ kind: "hormonal-iud", start: 0, end: 16 }];
-  m.procedures = [{ kind: "iud-removal", date: addDays(start, 17), time: "10:30-05:00" }, { kind: "iud-insertion", date: "2021-04" }];
+  m.intervals = [{ kind: "hormonal-iud", start: dt(0), end: dt(16) }];
+  m.procedures = [{ kind: "iud-removal", date: dt(17), time: "10:30-05:00" }, { kind: "iud-insertion", date: "2021-04" }];
   m.source = { name: "Daylog (synthetic)", version: "4.0" };
+  m.exportedAt = `${dt(days)}T20:45:12-05:00`;
   return m;
 }
 
@@ -912,33 +966,35 @@ function timestamped(r: Rng, start: string, days: number): CycleLog {
  * morning reading; weight on Mondays; a daily antihypertensive taken in the morning.
  */
 function bpTwiceDaily(r: Rng, start: string, days: number): CycleLog {
-  const m: any = emptyModel(start, days);
+  const m: any = emptyModel();
+  const dt = (d: number) => addDays(start, d);
   const cycles = buildCycles(r, days, -r.int(2, 10), () => ovulatory(r, { meanLen: 29, sdFollicular: 2.5, flow: FLOWS.typical, painPeak: 4 }));
   const tl = timeline(cycles, days);
   const LOINC = "http://loinc.org";
   const pad = (x: number) => String(x).padStart(2, "0");
   const tod = (d: number, min: number) => {
-    const date = addDays(start, d), mm = Math.round(r.clamp(min, 0, 1439));
+    const date = dt(d), mm = Math.round(r.clamp(min, 0, 1439));
     return `${pad(Math.floor(mm / 60))}:${pad(mm % 60)}${date >= "2026-03-08" && date <= "2026-10-31" ? "-07:00" : "-08:00"}`;
   };
   const bp = { code: `${LOINC}|85354-9`, shape: "components" as const,
-    components: [{ code: `${LOINC}|8480-6`, shape: "quantity" as const, unit: "mm[Hg]", scale: 0 }, { code: `${LOINC}|8462-4`, shape: "quantity" as const, unit: "mm[Hg]", scale: 0 }],
-    values: Array(days).fill(null) as any[] };
-  const hr = { code: `${LOINC}|8867-4`, shape: "quantity" as const, unit: "/min", scale: 0, values: Array(days).fill(null) as any[] };
+    components: [{ code: `${LOINC}|8480-6`, shape: "quantity" as const, unit: "mm[Hg]" }, { code: `${LOINC}|8462-4`, shape: "quantity" as const, unit: "mm[Hg]" }],
+    values: {} as Record<string, any> };
+  const hr = { code: `${LOINC}|8867-4`, shape: "quantity" as const, unit: "/min", values: {} as Record<string, any> };
   for (let d = 0; d < days; d++) {
     const info = tl[d];
+    const date = dt(d);
     const t = d / days;
-    if (info.menses) m.bleeding[d] = info.cycle!.flow[info.cd];
-    if (info.menses && info.cd <= 1 && r.chance(0.5)) m.symptoms[d].push(SCT.cramp);
-    if (r.chance(0.92)) m.medications[d] = [{ value: { code: "http://www.nlm.nih.gov/research/umls/rxnorm|314076", status: r.chance(0.96) ? "taken" : "not-taken" }, time: tod(d, r.normal(445, 15)) }];
+    if (info.menses) m.bleeding[date] = info.cycle!.flow[info.cd];
+    if (info.menses && info.cd <= 1 && r.chance(0.5)) pushTo(m.symptoms, date, SCT.cramp);
+    if (r.chance(0.92)) m.medications[date] = [{ value: { code: "http://www.nlm.nih.gov/research/umls/rxnorm|314076", status: r.chance(0.96) ? "taken" : "not-taken" }, time: tod(d, r.normal(445, 15)) }];
     if (r.chance(0.85)) {
       const morning = tod(d, r.normal(430, 12));
       const shared = r.normal(0, 6);
       const reading = (drop: number) => [Math.round(144 - 14 * t - drop + shared + r.normal(0, 4)), Math.round(92 - 9 * t - 0.6 * drop + 0.6 * shared + r.normal(0, 3))];
       const entries: any[] = [{ value: reading(0), time: morning }];
       if (r.chance(0.75)) entries.push({ value: reading(6), time: tod(d, r.normal(1290, 25)) });
-      bp.values[d] = entries;
-      hr.values[d] = [{ value: Math.round(74 - 5 * t + (info.rel != null && info.rel > 1 ? 2 : 0) + r.normal(0, 3)), time: morning }];
+      bp.values[date] = entries;
+      hr.values[date] = [{ value: Math.round(74 - 5 * t + (info.rel != null && info.rel > 1 ? 2 : 0) + r.normal(0, 3)), time: morning }];
     }
   }
   m.custom = [bp, hr];
@@ -949,13 +1005,14 @@ function bpTwiceDaily(r: Rng, start: string, days: number): CycleLog {
 
 /**
  * (q) Endometriosis and heavy menstrual bleeding with exact medication doses:
- * daily norethindrone 5 mg (RxNorm 7514) with occasional missed doses, elemental
- * iron 32.5 mg, ibuprofen 400 mg or 600 mg on painful days (often twice daily with
- * times), tranexamic acid 1300 mg on heavy bleeding days, and nightly absolute skin
+ * daily magnesium 400 mg with occasional missed doses, elemental iron 32.5 mg,
+ * ibuprofen 400 mg or 600 mg on painful days (often twice daily with times),
+ * tranexamic acid 1300 mg on heavy bleeding days, and nightly absolute skin
  * temperature with occasional disturbed/excluded readings.
  */
 function medDoses(r: Rng, start: string, days: number): CycleLog {
-  const m: any = emptyModel(start, days);
+  const m: any = emptyModel();
+  const dt = (d: number) => addDays(start, d);
   const cycles = buildCycles(r, days, -r.int(3, 12), () => ovulatory(r, { meanLen: 28, sdFollicular: 2.0, flow: FLOWS.heavy, painPeak: 8 }));
   const tl = timeline(cycles, days);
   const pad = (x: number) => String(x).padStart(2, "0");
@@ -964,44 +1021,47 @@ function medDoses(r: Rng, start: string, days: number): CycleLog {
     return `${pad(Math.floor(mm / 60))}:${pad(mm % 60)}-05:00`;
   };
   const MAGNESIUM = `${RXN}|198741`;
-  const skinValues: any[] = Array(days).fill(null);
+  const skinValues: Record<string, TempDay> = {};
   for (let d = 0; d < days; d++) {
     const info = tl[d];
+    const date = dt(d);
+    let painVal = 0;
     if (info.menses) {
-      m.bleeding[d] = info.cycle!.flow[info.cd];
-      m.pain[d] = Math.round(r.clamp(info.cycle!.painPeak * (1 - info.cd / 5) + r.normal(0, 0.8), 1, 10));
-      if (info.cd <= 2 && r.chance(0.8)) m.symptoms[d].push(SCT.cramp);
-      if (info.cd <= 1 && r.chance(0.5)) m.symptoms[d].push(SCT.pelvicPain);
+      m.bleeding[date] = info.cycle!.flow[info.cd];
+      painVal = Math.round(r.clamp(info.cycle!.painPeak * (1 - info.cd / 5) + r.normal(0, 0.8), 1, 10));
+      m.pain[date] = painVal;
+      if (info.cd <= 2 && r.chance(0.8)) pushTo(m.symptoms, date, SCT.cramp);
+      if (info.cd <= 1 && r.chance(0.5)) pushTo(m.symptoms, date, SCT.pelvicPain);
     } else if (r.chance(0.1)) {
-      m.bleeding[d] = "no-bleeding";
+      m.bleeding[date] = "no-bleeding";
     }
     // Medications with exact doses
     const entries: any[] = [];
     if (d >= 30 && r.chance(0.95)) {
       const taken = r.chance(0.96);
-      entries.push({ value: { code: MAGNESIUM, status: taken ? "taken" : "not-taken", dose: { value: 400, scale: 0, unit: "mg" } }, time: tod(r.normal(480, 15)) });
+      entries.push({ value: { code: MAGNESIUM, status: taken ? "taken" : "not-taken", dose: { value: 400, unit: "mg" } }, time: tod(r.normal(480, 15)) });
     }
     if (d % 2 === 0 && r.chance(0.85)) {
-      entries.push({ value: { code: MED.iron, status: "taken", dose: { value: 325, scale: 1, unit: "mg" } }, time: tod(r.normal(510, 20)) });
+      entries.push({ value: { code: MED.iron, status: "taken", dose: { value: 32.5, unit: "mg" } }, time: tod(r.normal(510, 20)) });
     }
     if (info.menses && info.cycle!.flow[info.cd] === "heavy" && r.chance(0.85)) {
-      entries.push({ value: { code: MED.tranexamic, status: "taken", dose: { value: 1300, scale: 0, unit: "mg" } }, time: tod(r.normal(500, 25)) });
-      if (r.chance(0.6)) entries.push({ value: { code: MED.tranexamic, status: "taken", dose: { value: 1300, scale: 0, unit: "mg" } }, time: tod(r.normal(1140, 30)) });
+      entries.push({ value: { code: MED.tranexamic, status: "taken", dose: { value: 1300, unit: "mg" } }, time: tod(r.normal(500, 25)) });
+      if (r.chance(0.6)) entries.push({ value: { code: MED.tranexamic, status: "taken", dose: { value: 1300, unit: "mg" } }, time: tod(r.normal(1140, 30)) });
     }
-    if ((m.pain[d] ?? 0) >= 6) {
-      const mg = (m.pain[d] ?? 0) >= 8 ? 600 : 400;
-      entries.push({ value: { code: MED.ibuprofen, status: "taken", dose: { value: mg, scale: 0, unit: "mg" } }, time: tod(r.normal(540, 30)) });
-      if (r.chance(0.5)) entries.push({ value: { code: MED.ibuprofen, status: "taken", dose: { value: 400, scale: 0, unit: "mg" } }, time: tod(r.normal(1020, 40)) });
+    if (painVal >= 6) {
+      const mg = painVal >= 8 ? 600 : 400;
+      entries.push({ value: { code: MED.ibuprofen, status: "taken", dose: { value: mg, unit: "mg" } }, time: tod(r.normal(540, 30)) });
+      if (r.chance(0.5)) entries.push({ value: { code: MED.ibuprofen, status: "taken", dose: { value: 400, unit: "mg" } }, time: tod(r.normal(1020, 40)) });
     }
-    if (entries.length) m.medications[d] = entries;
+    if (entries.length) m.medications[date] = entries;
     // Absolute wearable skin temperature with occasional disturbed nights marked excluded
     if (r.chance(0.88)) {
       const base = 36.15 + (info.rel != null && info.rel > 1 ? 0.28 : 0) + r.normal(0, 0.08);
-      const v = quantize(base, "Cel", 1);
-      if (d === 44) skinValues[d] = [{ value: v + 45, excluded: true, excludeReason: "alcohol" }];
-      else if (d === 128) skinValues[d] = [{ value: v + 38, excluded: true, excludeReason: "poor-sleep" }];
-      else if (d === 215) skinValues[d] = [{ value: v + 52, excluded: true, excludeReason: `${APP}|heated-pad` }];
-      else skinValues[d] = v;
+      const vh = quantizeH(base, "Cel", 1);
+      if (d === 44) skinValues[date] = [{ value: fromHundredths(vh + 45), excluded: true, excludeReason: "alcohol" }];
+      else if (d === 128) skinValues[date] = [{ value: fromHundredths(vh + 38), excluded: true, excludeReason: "poor-sleep" }];
+      else if (d === 215) skinValues[date] = [{ value: fromHundredths(vh + 52), excluded: true, excludeReason: `${APP}|heated-pad` }];
+      else skinValues[date] = fromHundredths(vh);
     }
   }
   m.skinTemp = { kind: "absolute", unit: "Cel", values: skinValues };
@@ -1018,18 +1078,19 @@ function medDoses(r: Rng, start: string, days: number): CycleLog {
  * strict separation of waking BBT from clinical fever vitals.
  */
 function bbtExclusionsAndFever(r: Rng, start: string, days: number): CycleLog {
-  const m: any = emptyModel(start, days);
+  const m: any = emptyModel();
+  const dt = (d: number) => addDays(start, d);
   const cycles = buildCycles(r, days, -r.int(4, 10), () => ovulatory(r, { meanLen: 29, sdFollicular: 2.1, flow: FLOWS.typical, painPeak: 4 }));
   const tl = timeline(cycles, days);
   const LOINC = "http://loinc.org";
-  const bbtValues: any[] = Array(days).fill(null);
-  const feverValues: any[] = Array(days).fill(null);
+  const bbtValues: Record<string, TempDay> = {};
+  const feverValues: Record<string, any> = {};
   const pad = (x: number) => String(x).padStart(2, "0");
   const tod = (min: number) => {
     const mm = Math.round(r.clamp(min, 0, 1439));
     return `${pad(Math.floor(mm / 60))}:${pad(mm % 60)}-05:00`;
   };
-  // Specific disturbed days
+  // Specific disturbed days (bump in hundredths of a degree)
   const disturbed: Record<number, { bump: number; reason?: string; timeMin?: number }> = {
     24: { bump: 35, reason: "alcohol", timeMin: 430 },
     61: { bump: 28, reason: "late-wake", timeMin: 575 },
@@ -1041,36 +1102,40 @@ function bbtExclusionsAndFever(r: Rng, start: string, days: number): CycleLog {
   };
   // 4-day febrile viral illness (days 118..121): BBT excluded as fever, clinical body temp logged under LOINC 8310-5
   const feverDays: Record<number, number[]> = {
-    118: [3812, 3864],
-    119: [3895, 3920],
-    120: [3840],
-    121: [3765],
+    118: [38.12, 38.64],
+    119: [38.95, 39.2],
+    120: [38.4],
+    121: [37.65],
   };
   for (let d = 0; d < days; d++) {
     const info = tl[d];
-    if (info.menses) m.bleeding[d] = info.cycle!.flow[info.cd];
-    else if (r.chance(0.25)) m.bleeding[d] = "no-bleeding";
-    if (info.rel != null && info.rel >= -6 && info.rel <= 2 && r.chance(0.85)) m.mucus[d] = mucusFor(r, info);
-    if (info.rel != null && info.rel >= -4 && info.rel <= 1 && r.chance(0.8)) m.ovulationTest[d] = ovulationTestFor(r, info, 1);
+    const date = dt(d);
+    if (info.menses) m.bleeding[date] = info.cycle!.flow[info.cd];
+    else if (r.chance(0.25)) m.bleeding[date] = "no-bleeding";
+    if (info.rel != null && info.rel >= -6 && info.rel <= 2 && r.chance(0.85)) {
+      const mu = mucusFor(r, info);
+      if (mu != null) m.mucus[date] = mu;
+    }
+    if (info.rel != null && info.rel >= -4 && info.rel <= 1 && r.chance(0.8)) m.ovulationTest[date] = ovulationTestFor(r, info, 1);
     if (d in feverDays) {
-      const bbtV = quantize(bbtCelsius(r, info, { base: 36.40, rise: 0.36, noise: 0.05, d }), "Cel", 1) + 185;
-      bbtValues[d] = [{ value: bbtV, time: tod(415), excluded: true, excludeReason: "fever" }];
-      feverValues[d] = feverDays[d].map((v, i) => ({ value: v, time: tod(i === 0 ? 600 : 1140) }));
-      m.symptoms[d].push(SCT.fatigue, SCT.headache);
-      m.medications[d] = [{ value: { code: MED.acetaminophen, status: "taken", dose: { value: 500, scale: 0, unit: "mg" } }, time: tod(610) }];
+      const bbtH = quantizeH(bbtCelsius(r, info, { base: 36.40, rise: 0.36, noise: 0.05, d }), "Cel", 1) + 185;
+      bbtValues[date] = [{ value: fromHundredths(bbtH), time: tod(415), excluded: true, excludeReason: "fever" }];
+      feverValues[date] = feverDays[d].map((v, i) => ({ value: v, time: tod(i === 0 ? 600 : 1140) }));
+      pushTo(m.symptoms, date, SCT.fatigue, SCT.headache);
+      m.medications[date] = [{ value: { code: MED.acetaminophen, status: "taken", dose: { value: 500, unit: "mg" } }, time: tod(610) }];
     } else if (d in disturbed) {
       const dist = disturbed[d];
-      const base = quantize(bbtCelsius(r, info, { base: 36.40, rise: 0.36, noise: 0.05, d }), "Cel", 1) + dist.bump;
-      const entry: any = { value: base, excluded: true };
+      const baseH = quantizeH(bbtCelsius(r, info, { base: 36.40, rise: 0.36, noise: 0.05, d }), "Cel", 1) + dist.bump;
+      const entry: any = { value: fromHundredths(baseH), excluded: true };
       if (dist.timeMin != null) entry.time = tod(dist.timeMin);
       if (dist.reason) entry.excludeReason = dist.reason;
-      bbtValues[d] = [entry];
+      bbtValues[date] = [entry];
     } else if (r.chance(0.88)) {
-      bbtValues[d] = quantize(bbtCelsius(r, info, { base: 36.40, rise: 0.36, noise: 0.06, d }), "Cel", 1);
+      bbtValues[date] = quantize(bbtCelsius(r, info, { base: 36.40, rise: 0.36, noise: 0.06, d }), "Cel", 1);
     }
   }
   m.bbt = { unit: "Cel", values: bbtValues };
-  m.custom = [{ code: `${LOINC}|8310-5`, shape: "quantity", unit: "Cel", scale: 2, values: feverValues }];
+  m.custom = [{ code: `${LOINC}|8310-5`, shape: "quantity", unit: "Cel", values: feverValues }];
   m.labels = { [`${APP}|electric-blanket`]: "Electric blanket left on" };
   m.source = { name: "BbtChart (synthetic)", version: "3.1" };
   return m;
@@ -1088,11 +1153,12 @@ export function generate(opts: GenerateOptions): CycleLog {
   const d = DEFAULTS[opts.persona];
   if (!d) throw new Error(`unknown persona ${opts.persona}`);
   const start = opts.start ?? d.start, days = opts.days ?? d.days;
+  const endDate = addDays(start, days - 1);
   const m = BUILDERS[opts.persona](rng(opts.seed ?? d.seed), start, days);
-  // Personas generate within the window; clip anything a smaller `days` cut off.
-  m.intervals = m.intervals.filter((x) => x.start < days).map((x) => ({ ...x, end: Math.min(x.end, days - 1) }));
-  m.procedures = m.procedures.filter((x) => x.date <= addDays(start, days - 1));
-  m.answers = m.answers.filter((x) => x.day < days);
+  // Personas generate within [start..endDate]; clip anything a smaller `days` cut off.
+  m.intervals = (m.intervals ?? []).filter((x) => x.start <= endDate).map((x) => ({ ...x, end: x.end > endDate ? endDate : x.end }));
+  m.procedures = (m.procedures ?? []).filter((x) => x.date <= endDate);
+  m.answers = (m.answers ?? []).filter((x) => x.date <= endDate);
   return normalize(m);
 }
 

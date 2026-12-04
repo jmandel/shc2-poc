@@ -18,14 +18,6 @@
    "description": "The app or device the data came from: one user-friendly name and an optional version."
   },
   {
-   "name": "cycle-log-window",
-   "title": "Tracking window",
-   "url": "https://joshuamandel.com/shc2-poc/StructureDefinition/cycle-log-window",
-   "type": "Observation",
-   "model": "start, days",
-   "description": "The window the card covers: its first and last day."
-  },
-  {
    "name": "cycle-log-bleeding",
    "title": "Menstrual bleeding",
    "url": "https://joshuamandel.com/shc2-poc/StructureDefinition/cycle-log-bleeding",
@@ -295,7 +287,7 @@
    "url": "https://joshuamandel.com/shc2-poc/StructureDefinition/cycle-log-procedure",
    "type": "Procedure",
    "model": "procedures",
-   "description": "A completed procedure, dated to the day (and time, when known) inside the window, or as precisely as known before it."
+   "description": "A completed procedure, dated to the year, month, day, or day and time (1900-2150)."
   },
   {
    "name": "cycle-log-condition",
@@ -311,7 +303,7 @@
    "url": "https://joshuamandel.com/shc2-poc/StructureDefinition/cycle-log-bundle",
    "type": "Bundle",
    "model": "the whole card",
-   "description": "What a cycle-log codec emits: a collection Bundle of exactly these profiles, tagged SUBSETTED when the card was reduced."
+   "description": "What a cycle-log codec emits: a collection Bundle of exactly these profiles, with an optional export timestamp and tagged SUBSETTED when the card was reduced."
   }
  ],
  "valueSets": [

@@ -13,9 +13,9 @@
  * them as residual rules.
  */
 import {
-  BBT_RANGE, BUILTIN_CONCEPTS, EXCLUDED_COMP, EXCLUDE_REASON_COMP, LIMITS, MAX_DAYS, MAX_FACTS, MAX_START, MIN_START, OBS, QUESTIONS, QUESTION_NAMES, R4_VITAL_SIGN_CODES,
-  RESERVED_SERIES_CODES, SKIN_TEMP_RANGE, SYS, UCUM_VITALS_COMMON, VITAL_SIGNS, VITAL_SIGN_PROFILES, WELL_KNOWN_SYSTEMS,
-  addDays, conceptKey, dayDiff, isDate, parseConcept,
+  BBT_RANGE, BUILTIN_CONCEPTS, EXCLUDED_COMP, EXCLUDE_REASON_COMP, LIMITS, MAX_DATE, MAX_DAYS, MAX_FACTS, MAX_HISTORY_YEAR, MIN_DATE, MIN_HISTORY_YEAR,
+  OBS, QUESTIONS, QUESTION_NAMES, R4_VITAL_SIGN_CODES, RESERVED_SERIES_CODES, SKIN_TEMP_RANGE, SYS, UCUM_VITALS_COMMON, VITAL_SIGNS, VITAL_SIGN_PROFILES,
+  WELL_KNOWN_SYSTEMS, addDays, dayDiff, isDate, parseConcept,
 } from "../model.ts";
 import { SUBSETTED } from "../to-bundle.ts";
 
@@ -32,7 +32,6 @@ const sysCode = (k: string) => { const { system, code } = parseConcept(k); retur
 const keyOf = (p: string) => `(${p}.coding.system & '|' & ${p}.coding.code)`;
 const codeIs = (c: { system: string; code: string }, p = "code") => `${p}.coding.where(system = ${lit(c.system)} and code = ${lit(c.code)}).exists()`;
 const isObs = (c: { system: string; code: string }) => `ofType(Observation).where(${codeIs(c)})`;
-const W = `%resource.entry.resource.ofType(Observation).where(${codeIs(OBS.window)}).effective`;
 
 /* ---- TypeScript helpers ---- */
 const k = (c: Json) => `${c?.system}|${c?.code}`;
@@ -40,7 +39,6 @@ const ccKey = (cc: Json) => (cc?.coding?.length === 1 ? k(cc.coding[0]) : null);
 const is = (r: Json, c: { system: string; code: string }) => r?.resourceType === "Observation" && ccKey(r.code) === k(c);
 const resources = (b: Json): Json[] => (b?.entry ?? []).map((e: Json) => e?.resource).filter(Boolean);
 const obsOf = (b: Json) => resources(b).filter((r) => r.resourceType === "Observation");
-const windowOf = (b: Json) => obsOf(b).find((r) => is(r, OBS.window))?.effectivePeriod ?? null;
 const distinct = (xs: string[]) => new Set(xs).size === xs.length;
 const day = (s: unknown) => String(s).slice(0, 10);
 /** Every Coding in a JSON tree: the members of `coding` and `tag` arrays. */
@@ -80,7 +78,8 @@ const PARTIAL_RE = "^[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?$";
 /** A fact's date, with a time of day when the card has one: seconds always written, an offset, never Z. */
 const TIME_SUFFIX = "T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9][+-](0[0-9]|1[0-4]):(00|15|30|45)";
 const TIMED_RE = `^[0-9]{4}-[0-9]{2}-[0-9]{2}(${TIME_SUFFIX})?$`;
-/** A procedure: a partial date, a day, or (inside the window) a day with a time. */
+const INSTANT_RE = `^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])${TIME_SUFFIX}$`;
+/** A procedure: a partial date, a day, or a full day with a time. */
 const PERFORMED_RE = `^[0-9]{4}(-[0-9]{2}(-[0-9]{2}(${TIME_SUFFIX})?)?)?$`;
 const UNIT_RE = `^[!-~]{1,${LIMITS.unitMaxChars}}$`;
 const re = (s: string) => new RegExp(s, "u");
@@ -148,7 +147,7 @@ export const RESOURCE_INVARIANTS: Invariant[] = [
   },
   {
     key: "cy-day",
-    human: "Every date of a fact is a calendar day YYYY-MM-DD, without a time (the model is per day).",
+    human: "Every date of a Period is a calendar day YYYY-MM-DD, without a time.",
     expression: `effective.ofType(dateTime).all(toString().matches(${lit(DAY_RE)})) and effective.ofType(Period).all(start.toString().matches(${lit(DAY_RE)}) and end.toString().matches(${lit(DAY_RE)}))`,
     check: ({ res }) => {
       const p = res.effectivePeriod;
@@ -162,17 +161,23 @@ export const RESOURCE_INVARIANTS: Invariant[] = [
     check: ({ res }) => typeof res.effectiveDateTime === "string" && re(TIMED_RE).test(res.effectiveDateTime) && !res.effectiveDateTime.endsWith("-00:00"),
   },
   {
+    key: "cy-instant",
+    human: `An optional export timestamp is a full instant YYYY-MM-DDTHH:MM:SS±HH:MM with date in ${MIN_DATE}..${MAX_DATE}, quarter-hour UTC offset (hours at most 14), never Z and never -00:00.`,
+    expression: `timestamp.all(toString().matches(${lit(INSTANT_RE)}) and toString().endsWith('-00:00').not())`,
+    check: ({ res }) => res.timestamp == null || (typeof res.timestamp === "string" && re(INSTANT_RE).test(res.timestamp) && !res.timestamp.endsWith("-00:00") && isDate(res.timestamp.slice(0, 10))),
+  },
+  {
     key: "cy-partial-date",
-    human: "A procedure date is a date of any precision (YYYY, YYYY-MM or YYYY-MM-DD), or a day with a time of day and offset (never -00:00); a condition onset is a date of any precision without a time. Neither is before 1900.",
-    expression: `performed.ofType(dateTime).all(toString().matches(${lit(PERFORMED_RE)}) and toString().endsWith('-00:00').not() and toString() >= '1900') and onset.ofType(dateTime).all(toString().matches(${lit(PARTIAL_RE)}) and toString() >= '1900')`,
-    check: ({ res }) => (res.performedDateTime == null || (re(PERFORMED_RE).test(res.performedDateTime) && !res.performedDateTime.endsWith("-00:00") && res.performedDateTime >= "1900"))
-      && (res.onsetDateTime == null || (re(PARTIAL_RE).test(res.onsetDateTime) && res.onsetDateTime >= "1900")),
+    human: `A procedure date is a date of any precision (YYYY, YYYY-MM or YYYY-MM-DD), or a full day with a time of day and offset (never -00:00); a condition onset is a date of any precision without a time. Years are in ${MIN_HISTORY_YEAR}..${MAX_HISTORY_YEAR}.`,
+    expression: `performed.ofType(dateTime).all(toString().matches(${lit(PERFORMED_RE)}) and toString().endsWith('-00:00').not() and toString() >= ${lit(MIN_HISTORY_YEAR)} and toString().substring(0, 4) <= ${lit(MAX_HISTORY_YEAR)}) and onset.ofType(dateTime).all(toString().matches(${lit(PARTIAL_RE)}) and toString() >= ${lit(MIN_HISTORY_YEAR)} and toString().substring(0, 4) <= ${lit(MAX_HISTORY_YEAR)})`,
+    check: ({ res }) => (res.performedDateTime == null || (re(PERFORMED_RE).test(res.performedDateTime) && !res.performedDateTime.endsWith("-00:00") && res.performedDateTime >= MIN_HISTORY_YEAR && res.performedDateTime.slice(0, 4) <= MAX_HISTORY_YEAR))
+      && (res.onsetDateTime == null || (re(PARTIAL_RE).test(res.onsetDateTime) && res.onsetDateTime >= MIN_HISTORY_YEAR && res.onsetDateTime.slice(0, 4) <= MAX_HISTORY_YEAR)),
   },
   {
     key: "cy-birthdate",
-    human: "The birth date is not before 1900.",
-    expression: "birthDate.all(toString() >= '1900')",
-    check: ({ res }) => res.birthDate == null || String(res.birthDate) >= "1900",
+    human: `The birth date year is in ${MIN_HISTORY_YEAR}..${MAX_HISTORY_YEAR}.`,
+    expression: `birthDate.all(toString() >= ${lit(MIN_HISTORY_YEAR)} and toString().substring(0, 4) <= ${lit(MAX_HISTORY_YEAR)})`,
+    check: ({ res }) => res.birthDate == null || (String(res.birthDate) >= MIN_HISTORY_YEAR && String(res.birthDate).slice(0, 4) <= MAX_HISTORY_YEAR),
   },
   {
     key: "cy-patient-id",
@@ -207,19 +212,19 @@ export const RESOURCE_INVARIANTS: Invariant[] = [
   },
   {
     key: "cy-hundredths",
-    human: "A temperature has at most two decimals (the model holds hundredths of a degree).",
+    human: "A temperature has at most two decimals.",
     expression: `value.ofType(Quantity).value.all(toString().matches(${lit(decimalsRe(2))}))`,
     check: ({ res }) => decimalsOk(res.valueQuantity?.value, 2),
   },
   {
     key: "cy-bbt-range",
-    human: `A BBT reading is in the model's range for its unit: ${Object.entries(BBT_RANGE).map(([u, [a, b]]) => `${u} ${a / 100}-${b / 100}`).join(", ")}.`,
+    human: `A BBT reading is in the model's range for its unit: ${Object.entries(BBT_RANGE).map(([u, [a, b]]) => `${u} ${a}-${b}`).join(", ")}.`,
     expression: rangeByUnit(BBT_RANGE),
     check: ({ res }) => inRange(res.valueQuantity, BBT_RANGE),
   },
   ...(Object.keys(SKIN_TEMP_RANGE) as (keyof typeof SKIN_TEMP_RANGE)[]).map((kind): Invariant => ({
     key: `cy-skin-${kind}-range`,
-    human: `A ${kind} skin temperature is in the model's range for its unit: ${Object.entries(SKIN_TEMP_RANGE[kind]).map(([u, [a, b]]) => `${u} ${a / 100} to ${b / 100}`).join(", ")}.`,
+    human: `A ${kind} skin temperature is in the model's range for its unit: ${Object.entries(SKIN_TEMP_RANGE[kind]).map(([u, [a, b]]) => `${u} ${a} to ${b}`).join(", ")}.`,
     expression: rangeByUnit(SKIN_TEMP_RANGE[kind]),
     check: ({ res }) => inRange(res.valueQuantity, SKIN_TEMP_RANGE[kind]),
   })),
@@ -278,17 +283,6 @@ export const RESOURCE_INVARIANTS: Invariant[] = [
     expression: `dosage.doseAndRate.dose.ofType(Quantity).value.all(toString().matches(${lit(decimalsRe(LIMITS.quantityMaxScale))}) and $this > 0 and $this < ${LIMITS.quantityLimit})`,
     check: ({ res }) => quantities(res).every((q) => decimalsOk(q.value, LIMITS.quantityMaxScale) && q.value > 0 && q.value < LIMITS.quantityLimit),
   },
-  {
-    key: "cy-window",
-    human: `The window starts between ${MIN_START} and ${MAX_START}, and spans 1 to ${MAX_DAYS} days.`,
-    expression: `effective.start.toString() >= ${lit(MIN_START)} and effective.start.toString() <= ${lit(MAX_START)} and effective.start <= effective.end and (effective.start + ${MAX_DAYS - 1} days) >= effective.end`,
-    check: ({ res }) => {
-      const p = res.effectivePeriod;
-      if (!p || !isDate(p.start) || !isDate(p.end)) return false;
-      const n = dayDiff(p.start, p.end) + 1;
-      return p.start >= MIN_START && p.start <= MAX_START && n >= 1 && n <= MAX_DAYS;
-    },
-  },
 ];
 
 function quantities(v: Json, out: Json[] = []): Json[] {
@@ -297,11 +291,11 @@ function quantities(v: Json, out: Json[] = []): Json[] {
   return out;
 }
 function rangeByUnit(r: Record<string, [number, number]>): string {
-  return Object.entries(r).map(([u, [a, b]]) => `(value.code = ${lit(u)} and value.value >= ${num(a / 100)} and value.value <= ${num(b / 100)})`).join(" or ");
+  return Object.entries(r).map(([u, [a, b]]) => `(value.code = ${lit(u)} and value.value >= ${num(a)} and value.value <= ${num(b)})`).join(" or ");
 }
 function inRange(q: Json, r: Record<string, [number, number]>): boolean {
   const b = r[q?.code];
-  return !!b && typeof q.value === "number" && q.value * 100 >= b[0] - 1e-9 && q.value * 100 <= b[1] + 1e-9;
+  return !!b && typeof q.value === "number" && q.value >= b[0] - 1e-9 && q.value <= b[1] + 1e-9;
 }
 function vitalShapeExpression(): string {
   const parts: string[] = [];
@@ -334,7 +328,6 @@ function vitalShapeOk(r: Json): boolean {
 /* Bundle-level rules                                                  */
 /* ------------------------------------------------------------------ */
 
-const CY_DAY = (p: string) => `${p}.toString().substring(0, 10)`;
 const custom = (b: Json) => obsOf(b).filter((r) => r.effectiveDateTime != null && !RESERVED.includes(ccKey(r.code) ?? ""));
 const CUSTOM_FP = `entry.resource.ofType(Observation).where(effective.ofType(dateTime).exists() and (${keyOf("code")} in ${list(RESERVED)}).not())`;
 const shapeTag = (r: Json) => (typeof r.valueBoolean === "boolean" ? "b" : r.valueCodeableConcept ? "c" : r.valueQuantity ? `q:${r.valueQuantity.code}` : "r");
@@ -344,16 +337,16 @@ const FLOW_NONE_FP = `${codeIs(OBS.flow)} and value.coding.code = 'flow-none'`;
 const FLOW_LEVEL_FP = `${codeIs(OBS.flow)} and value.coding.code != 'flow-none'`;
 /** How many Observations matching `where` share the outer fact's effective string %t. */
 const countAt = (where: string) => `%resource.entry.resource.ofType(Observation).where(${where} and effective.toString() = %t).count()`;
-const INTERVALS_FP = `entry.resource.ofType(Observation).where(effective.ofType(Period).exists() and ${codeIs(OBS.window)}.not())`;
+const INTERVALS_FP = `entry.resource.ofType(Observation).where(effective.ofType(Period).exists())`;
+const DATED_DAYS_FP = `((entry.resource.ofType(Observation) | entry.resource.ofType(MedicationStatement)).effective.ofType(dateTime).select(toString().substring(0, 10)) | entry.resource.ofType(Observation).effective.ofType(Period).select(start.toString() | end.toString())).distinct()`;
 /** Readings with components (custom series): every Observation with components except built-in temperature observations. */
 const isBuiltinComp = (r: Json) => is(r, OBS.bbt) || is(r, OBS.skinTempDeviation) || is(r, OBS.skinTempAbsolute);
 const READINGS_FP = `entry.resource.ofType(Observation).where(component.exists() and ${codeIs(OBS.bbt)}.not() and ${codeIs(OBS.skinTempDeviation)}.not() and ${codeIs(OBS.skinTempAbsolute)}.not())`;
 /** The model's fact count (countFacts in model.ts) from a Bundle. */
 const factCount = (b: Json) => resources(b).reduce((n, r) => {
-  if (r.resourceType === "Observation") return is(r, OBS.window) ? n : n + (r.component && !isBuiltinComp(r) ? r.component.length : 1);
+  if (r.resourceType === "Observation") return n + (r.component && !isBuiltinComp(r) ? r.component.length : 1);
   return ["MedicationStatement", "Procedure", "Condition"].includes(r.resourceType) ? n + 1 : n;
 }, 0);
-
 
 export const BUNDLE_INVARIANTS: Invariant[] = [
   {
@@ -379,32 +372,36 @@ export const BUNDLE_INVARIANTS: Invariant[] = [
     },
   },
   {
-    key: "cy-b-in-window",
-    human: "Every dated fact lies in the tracking window: per-day facts and medication statements on one of its days, intervals within it; a procedure dated before the window by year or month ends before it, a procedure with a time of day is in the window, and no procedure, condition onset or birth date comes after it (a birth date not after its first day).",
+    key: "cy-b-span",
+    human: `Every daily Observation, MedicationStatement, interval and screening answer lies in ${MIN_DATE}..${MAX_DATE}, every interval has start <= end, and all such dates span at most ${MAX_DAYS} days from earliest to latest.`,
     expression: [
-      `(entry.resource.ofType(Observation) | entry.resource.ofType(MedicationStatement)).where(effective.ofType(dateTime).exists()).all(${CY_DAY("effective")} >= ${W}.start.toString() and ${CY_DAY("effective")} <= ${W}.end.toString())`,
-      `entry.resource.ofType(Observation).where(effective.ofType(Period).exists() and ${codeIs(OBS.window)}.not()).all(effective.start.toString() >= ${W}.start.toString() and effective.end.toString() <= ${W}.end.toString() and effective.start <= effective.end)`,
-      `entry.resource.ofType(Procedure).all(iif(performed.toString().length() = 10, performed.toString() <= ${W}.end.toString(), iif(performed.toString().length() > 10, ${CY_DAY("performed")} >= ${W}.start.toString() and ${CY_DAY("performed")} <= ${W}.end.toString(), performed.toString() < ${W}.start.toString().substring(0, performed.toString().length()))))`,
-      `entry.resource.ofType(Condition).onset.all(toString() <= ${W}.end.toString())`,
-      `entry.resource.ofType(Patient).birthDate.all(toString() <= ${W}.start.toString())`,
+      `${DATED_DAYS_FP}.all($this >= ${lit(MIN_DATE)} and $this <= ${lit(MAX_DATE)})`,
+      `${INTERVALS_FP}.all(effective.start <= effective.end)`,
+      `(${DATED_DAYS_FP}.empty() or (${DATED_DAYS_FP}.aggregate(iif($total.empty() or $this < $total, $this, $total)).toDate() + ${MAX_DAYS - 1} days >= ${DATED_DAYS_FP}.aggregate(iif($total.empty() or $this > $total, $this, $total)).toDate()))`,
     ].join(" and "),
     check: ({ res }) => {
-      const w = windowOf(res);
-      if (!w) return false;
-      const rs = resources(res);
-      return rs.every((r) => {
-        if ((r.resourceType === "Observation" || r.resourceType === "MedicationStatement") && r.effectiveDateTime != null) return day(r.effectiveDateTime) >= w.start && day(r.effectiveDateTime) <= w.end;
-        if (r.resourceType === "Observation" && r.effectivePeriod && !is(r, OBS.window)) return r.effectivePeriod.start >= w.start && r.effectivePeriod.end <= w.end && r.effectivePeriod.start <= r.effectivePeriod.end;
-        if (r.resourceType === "Procedure") { const p = String(r.performedDateTime); return p.length === 10 ? p <= w.end : p.length > 10 ? day(p) >= w.start && day(p) <= w.end : p < w.start.slice(0, p.length); }
-        if (r.resourceType === "Condition") return r.onsetDateTime == null || r.onsetDateTime <= w.end;
-        if (r.resourceType === "Patient") return r.birthDate == null || r.birthDate <= w.start;
+      let min: string | null = null, max: string | null = null;
+      const seen = (d: string) => {
+        if (!isDate(d) || d < MIN_DATE || d > MAX_DATE) return false;
+        if (min === null || d < min) min = d;
+        if (max === null || d > max) max = d;
         return true;
-      });
+      };
+      for (const r of resources(res)) {
+        if ((r.resourceType === "Observation" || r.resourceType === "MedicationStatement") && r.effectiveDateTime != null) {
+          if (!seen(day(r.effectiveDateTime))) return false;
+        }
+        if (r.resourceType === "Observation" && r.effectivePeriod) {
+          const { start, end } = r.effectivePeriod;
+          if (!seen(String(start)) || !seen(String(end)) || start > end) return false;
+        }
+      }
+      return min === null || max === null || dayDiff(min, max) + 1 <= MAX_DAYS;
     },
   },
   {
     key: "cy-b-bleeding-flow",
-    human: "Every flow fact has a bleeding fact of the same day and time: false with flow-none, true with any other flow. (That there are at least as many such bleeding facts as flow facts is a count per day and time: residual.)",
+    human: "Every flow fact has a bleeding fact of the same day and time: false with flow-none, true with any other flow.",
     expression: `entry.resource.${isObs(OBS.flow)}.select(effective.toString() & iif(value.coding.code = 'flow-none', '=false', '=true')).subsetOf(entry.resource.${isObs(OBS.bleeding)}.select(effective.toString() & '=' & value.toString()))`,
     check: ({ res }) => {
       const bl = new Set(obsOf(res).filter((r) => is(r, OBS.bleeding)).map((r) => `${r.effectiveDateTime}=${r.valueBoolean}`));
@@ -443,7 +440,7 @@ export const BUNDLE_INVARIANTS: Invariant[] = [
     human: "Intervals of one state (the same code and value) neither overlap nor touch: the decoder writes their union as one interval. (Stated with FHIRPath 3.0 defineVariable, which the HL7 validator supports.)",
     expression: `${INTERVALS_FP}.all(defineVariable('k', ${keyOf("code")} & '=' & ${keyOf("value")}).defineVariable('s', effective.start).defineVariable('e', effective.end).select(${INTERVALS_FP.replace("entry.", "%resource.entry.")}.where((${keyOf("code")} & '=' & ${keyOf("value")}) = %k and effective.start <= (%e + 1 day) and effective.end >= (%s - 1 day)).count() = 1))`,
     check: ({ res }) => {
-      const iv = obsOf(res).filter((r) => r.effectivePeriod && !is(r, OBS.window)).map((r) => ({ k: `${ccKey(r.code)}=${ccKey(r.valueCodeableConcept)}`, s: r.effectivePeriod.start, e: r.effectivePeriod.end }));
+      const iv = obsOf(res).filter((r) => r.effectivePeriod).map((r) => ({ k: `${ccKey(r.code)}=${ccKey(r.valueCodeableConcept)}`, s: r.effectivePeriod.start, e: r.effectivePeriod.end }));
       return iv.every((a, i) => iv.every((b, j) => i === j || a.k !== b.k || b.s > addDays(a.e, 1) || b.e < addDays(a.s, -1)));
     },
   },
@@ -476,13 +473,13 @@ export const BUNDLE_INVARIANTS: Invariant[] = [
     human: `At most ${LIMITS.maxCustomSeries} custom series, ${LIMITS.maxIntervals} intervals, ${LIMITS.maxProcedures} procedures, ${LIMITS.maxLabels} labelled concepts and ${MAX_FACTS} facts (a reading with components counts one fact per component).`,
     expression: [
       `${CUSTOM_FP}.select(${keyOf("code")}).distinct().count() <= ${LIMITS.maxCustomSeries}`,
-      `entry.resource.ofType(Observation).where(effective.ofType(Period).exists() and ${codeIs(OBS.window)}.not()).count() <= ${LIMITS.maxIntervals}`,
+      `${INTERVALS_FP}.count() <= ${LIMITS.maxIntervals}`,
       `entry.resource.ofType(Procedure).count() <= ${LIMITS.maxProcedures}`,
-      `(entry.resource.ofType(Observation).where(${codeIs(OBS.window)}.not()).count() + entry.resource.ofType(MedicationStatement).count() + entry.resource.ofType(Procedure).count() + entry.resource.ofType(Condition).count() + ${READINGS_FP}.component.count() - ${READINGS_FP}.count()) <= ${MAX_FACTS}`,
+      `(entry.resource.ofType(Observation).count() + entry.resource.ofType(MedicationStatement).count() + entry.resource.ofType(Procedure).count() + entry.resource.ofType(Condition).count() + ${READINGS_FP}.component.count() - ${READINGS_FP}.count()) <= ${MAX_FACTS}`,
       `descendants().ofType(Coding).where(display.exists() and (system in ${list([...WK, VITAL_SIGNS.system, SUBSETTED.system])}).not()).select(system & '|' & code).distinct().count() <= ${LIMITS.maxLabels}`,
     ].join(" and "),
     check: ({ res }) => new Set(custom(res).map((r) => ccKey(r.code))).size <= LIMITS.maxCustomSeries
-      && obsOf(res).filter((r) => r.effectivePeriod && !is(r, OBS.window)).length <= LIMITS.maxIntervals
+      && obsOf(res).filter((r) => r.effectivePeriod).length <= LIMITS.maxIntervals
       && resources(res).filter((r) => r.resourceType === "Procedure").length <= LIMITS.maxProcedures
       && factCount(res) <= MAX_FACTS
       && new Set(codings(res).filter((x) => x.display != null && ![...WK, VITAL_SIGNS.system, SUBSETTED.system].includes(x.system)).map((x) => `${x.system}|${x.code}`)).size <= LIMITS.maxLabels,

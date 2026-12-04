@@ -416,9 +416,14 @@ impl CustomSer {
 }
 
 pub struct Model {
-    pub start: u32, // days since 2000-01-01
-    pub days: u16,
+    pub has_dated: bool,
+    pub start: u32, // days since 2000-01-01 (0 if !has_dated)
+    pub days: u16,  // 1..=10000 if has_dated, 0 if !has_dated
     pub reduced: bool,
+    // ExportedAt (optional IsoInstant)
+    pub has_exp: bool,
+    pub exp_day: u32, // days since 2000-01-01 (0..=36524)
+    pub exp_tm: u32,  // packed TimeOfDay
     // Patient
     pub pat_on: bool,
     pub pat_family: Sref,
@@ -458,9 +463,13 @@ pub struct Model {
 impl Model {
     pub fn new() -> Self {
         Self {
+            has_dated: false,
             start: 0,
-            days: 1,
+            days: 0,
             reduced: false,
+            has_exp: false,
+            exp_day: 0,
+            exp_tm: TNONE,
             pat_on: false,
             pat_family: Sref::default(),
             pat_given: [Sref::default(); 3],
@@ -491,6 +500,133 @@ impl Model {
             custom: core::array::from_fn(|_| CustomSer::empty()),
             ncustom: 0,
         }
+    }
+
+    /// Min and max day across all daily series, intervals (start/end), and answers (NOT procedures/conditions/birthDate/exportedAt).
+    pub fn dated_min_max(&self) -> Option<(u16, u16)> {
+        let mut lo = u16::MAX;
+        let mut hi = 0u16;
+        let mut any = false;
+        let mut seen = |d: u16| {
+            if !any || d < lo { lo = d; }
+            if !any || d > hi { hi = d; }
+            any = true;
+        };
+        for i in 0..self.ivs.n { let x = self.ivs.get(i); seen(x.start); seen(x.end); }
+        for i in 0..self.ans.n { seen(self.ans.get(i).day); }
+        for i in 0..self.bleeding.n { seen(self.bleeding.get(i).day); }
+        for i in 0..self.volume.n { seen(self.volume.get(i).day); }
+        for i in 0..self.pain.n { seen(self.pain.get(i).day); }
+        for i in 0..self.symptoms.n { seen(self.symptoms.get(i).day); }
+        for i in 0..self.bbt.n { seen(self.bbt.get(i).day); }
+        for i in 0..self.skin.n { seen(self.skin.get(i).day); }
+        for k in 0..7 { for i in 0..self.coded[k].n { seen(self.coded[k].get(i).day); } }
+        for i in 0..self.sleep.n { seen(self.sleep.get(i).day); }
+        for i in 0..self.pill.n { seen(self.pill.get(i).day); }
+        for i in 0..self.meds.n { seen(self.meds.get(i).day); }
+        for ci in 0..self.ncustom.min(MAX_CUSTOM) {
+            let c = self.cust(ci);
+            match c.shape {
+                1 => for i in 0..c.set.n { seen(c.set.get(i).day); },
+                3 => for i in 0..c.readings.n { seen(c.readings.get(i).day); },
+                _ => for i in 0..c.scalar.n { seen(c.scalar.get(i).day); },
+            }
+        }
+        if any { Some((lo, hi)) } else { None }
+    }
+
+    /// Shift all dated items' day fields down by `offset` (converting absolute cal_day to relative day).
+    pub fn shift_dated_days(&mut self, offset: u16) {
+        for i in 0..self.ivs.n { let mut x = self.ivs.get(i); x.start = x.start.saturating_sub(offset); x.end = x.end.saturating_sub(offset); self.ivs.set(i, x); }
+        for i in 0..self.ans.n { let mut x = self.ans.get(i); x.day = x.day.saturating_sub(offset); self.ans.set(i, x); }
+        for i in 0..self.bleeding.n { let mut x = self.bleeding.get(i); x.day = x.day.saturating_sub(offset); self.bleeding.set(i, x); }
+        for i in 0..self.volume.n { let mut x = self.volume.get(i); x.day = x.day.saturating_sub(offset); self.volume.set(i, x); }
+        for i in 0..self.pain.n { let mut x = self.pain.get(i); x.day = x.day.saturating_sub(offset); self.pain.set(i, x); }
+        for i in 0..self.symptoms.n { let mut x = self.symptoms.get(i); x.day = x.day.saturating_sub(offset); self.symptoms.set(i, x); }
+        for i in 0..self.bbt.n { let mut x = self.bbt.get(i); x.day = x.day.saturating_sub(offset); self.bbt.set(i, x); }
+        for i in 0..self.skin.n { let mut x = self.skin.get(i); x.day = x.day.saturating_sub(offset); self.skin.set(i, x); }
+        for k in 0..7 { for i in 0..self.coded[k].n { let mut x = self.coded[k].get(i); x.day = x.day.saturating_sub(offset); self.coded[k].set(i, x); } }
+        for i in 0..self.sleep.n { let mut x = self.sleep.get(i); x.day = x.day.saturating_sub(offset); self.sleep.set(i, x); }
+        for i in 0..self.pill.n { let mut x = self.pill.get(i); x.day = x.day.saturating_sub(offset); self.pill.set(i, x); }
+        for i in 0..self.meds.n { let mut x = self.meds.get(i); x.day = x.day.saturating_sub(offset); self.meds.set(i, x); }
+        for ci in 0..self.ncustom.min(MAX_CUSTOM) {
+            let c = self.cust_mut(ci);
+            match c.shape {
+                1 => for i in 0..c.set.n { let mut x = c.set.get(i); x.day = x.day.saturating_sub(offset); c.set.set(i, x); },
+                3 => for i in 0..c.readings.n { let mut x = c.readings.get(i); x.day = x.day.saturating_sub(offset); c.readings.set(i, x); },
+                _ => for i in 0..c.scalar.n { let mut x = c.scalar.get(i); x.day = x.day.saturating_sub(offset); c.scalar.set(i, x); },
+            }
+        }
+    }
+
+    pub fn validate_custom_defs(&self, cs: &Concepts) -> R<()> {
+        for ci in 0..self.ncustom.min(MAX_CUSTOM) {
+            let c = self.cust(ci);
+            let s_b = cs.sys_bytes(c.code);
+            let c_b = cs.code_bytes(c.code);
+            if is_reserved_series_code(s_b, c_b) {
+                return Err(malformed("custom: uses reserved built-in series code"));
+            }
+            for cj in (ci + 1)..self.ncustom.min(MAX_CUSTOM) {
+                if self.cust(cj).code == c.code {
+                    return Err(malformed("custom: duplicate series code"));
+                }
+            }
+            if let Some(allowed_u) = vital_profile_units(s_b, c_b) {
+                if c.shape != 2 {
+                    return Err(malformed("custom: R4 vital-sign profile requires quantity shape"));
+                }
+                let u_b = cs.st.get(c.unit);
+                if !allowed_u.iter().any(|&au| au.as_bytes() == u_b) {
+                    return Err(malformed("custom: unit not allowed by R4 vital-sign profile"));
+                }
+            }
+            if is_bp_panel(s_b, c_b) {
+                if c.shape != 3 {
+                    return Err(malformed("custom: 85354-9 blood pressure requires components shape"));
+                }
+                for j in 0..c.ncomp.min(MAX_COMP) {
+                    let cd = at(&c.comps, j);
+                    if is_bp_component(cs.sys_bytes(cd.code), cs.code_bytes(cd.code)) {
+                        if cd.shape != 2 || cs.st.get(cd.unit) != b"mm[Hg]" {
+                            return Err(malformed("custom: blood pressure component must be quantity in mm[Hg]"));
+                        }
+                    }
+                }
+            }
+            if c.shape == 3 && is_r4_vital_sign(s_b, c_b) {
+                for j in 0..c.ncomp.min(MAX_COMP) {
+                    let cd = at(&c.comps, j);
+                    if cd.shape == 2 {
+                        let u_b = cs.st.get(cd.unit);
+                        if !UCUM_VITALS_COMMON.iter().any(|&au| au.as_bytes() == u_b) {
+                            return Err(malformed("custom: vital-sign component unit not in UCUM_VITALS_COMMON"));
+                        }
+                    }
+                }
+            }
+            if c.shape == 3 {
+                for ja in 0..c.ncomp.min(MAX_COMP) {
+                    let da = at(&c.comps, ja);
+                    for cj in ci..self.ncustom.min(MAX_CUSTOM) {
+                        let cb = self.cust(cj);
+                        if cb.shape != 3 { continue; }
+                        let jb_start = if ci == cj { ja + 1 } else { 0 };
+                        for jb in jb_start..cb.ncomp.min(MAX_COMP) {
+                            let db = at(&cb.comps, jb);
+                            if da.code == db.code {
+                                if ci == cj { return Err(malformed("custom: duplicate component code")); }
+                                if da.shape != db.shape { return Err(malformed("custom: component code has two shapes")); }
+                                if da.shape == 2 && cs.st.get(da.unit) != cs.st.get(db.unit) {
+                                    return Err(malformed("custom: component code has two units"));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     #[inline]
@@ -890,72 +1026,7 @@ impl Model {
         }
 
         // Validate custom series codes, uniqueness, and R4 vital-sign profile constraints (on both encode & decode)
-        for ci in 0..self.ncustom.min(MAX_CUSTOM) {
-            let c = self.cust(ci);
-            let s_b = cs.sys_bytes(c.code);
-            let c_b = cs.code_bytes(c.code);
-            if is_reserved_series_code(s_b, c_b) {
-                return Err(malformed("custom: uses reserved built-in series code"));
-            }
-            for cj in (ci + 1)..self.ncustom.min(MAX_CUSTOM) {
-                if self.cust(cj).code == c.code {
-                    return Err(malformed("custom: duplicate series code"));
-                }
-            }
-            if let Some(allowed_u) = vital_profile_units(s_b, c_b) {
-                if c.shape != 2 {
-                    return Err(malformed("custom: R4 vital-sign profile requires quantity shape"));
-                }
-                let u_b = cs.st.get(c.unit);
-                if !allowed_u.iter().any(|&au| au.as_bytes() == u_b) {
-                    return Err(malformed("custom: unit not allowed by R4 vital-sign profile"));
-                }
-            }
-            if is_bp_panel(s_b, c_b) {
-                if c.shape != 3 {
-                    return Err(malformed("custom: 85354-9 blood pressure requires components shape"));
-                }
-                for j in 0..c.ncomp.min(MAX_COMP) {
-                    let cd = at(&c.comps, j);
-                    if is_bp_component(cs.sys_bytes(cd.code), cs.code_bytes(cd.code)) {
-                        if cd.shape != 2 || cs.st.get(cd.unit) != b"mm[Hg]" {
-                            return Err(malformed("custom: blood pressure component must be quantity in mm[Hg]"));
-                        }
-                    }
-                }
-            }
-            if c.shape == 3 && is_r4_vital_sign(s_b, c_b) {
-                for j in 0..c.ncomp.min(MAX_COMP) {
-                    let cd = at(&c.comps, j);
-                    if cd.shape == 2 {
-                        let u_b = cs.st.get(cd.unit);
-                        if !UCUM_VITALS_COMMON.iter().any(|&au| au.as_bytes() == u_b) {
-                            return Err(malformed("custom: vital-sign component unit not in UCUM_VITALS_COMMON"));
-                        }
-                    }
-                }
-            }
-            if c.shape == 3 {
-                for ja in 0..c.ncomp.min(MAX_COMP) {
-                    let da = at(&c.comps, ja);
-                    for cj in ci..self.ncustom.min(MAX_CUSTOM) {
-                        let cb = self.cust(cj);
-                        if cb.shape != 3 { continue; }
-                        let jb_start = if ci == cj { ja + 1 } else { 0 };
-                        for jb in jb_start..cb.ncomp.min(MAX_COMP) {
-                            let db = at(&cb.comps, jb);
-                            if da.code == db.code {
-                                if ci == cj { return Err(malformed("custom: duplicate component code")); }
-                                if da.shape != db.shape { return Err(malformed("custom: component code has two shapes")); }
-                                if da.shape == 2 && cs.st.get(da.unit) != cs.st.get(db.unit) {
-                                    return Err(malformed("custom: component code has two units"));
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        self.validate_custom_defs(cs)?;
 
         if self.count_facts() > MAX_FACTS {
             return Err(malformed("exceeds 20000 facts"));
@@ -968,13 +1039,10 @@ fn cmp_excl_reason(cs: &Concepts, a: i32, b: i32) -> Ordering {
     if a == b { return Ordering::Equal; }
     if a < 0 { return Ordering::Less; }
     if b < 0 { return Ordering::Greater; }
-    let sa: &[u8] = if a < 8 { at(&EXCLUDE_REASON_NAMES, a as usize).as_bytes() } else { cs.code_bytes((a - 8) as u32) };
-    let sb: &[u8] = if b < 8 { at(&EXCLUDE_REASON_NAMES, b as usize).as_bytes() } else { cs.code_bytes((b - 8) as u32) };
-    // Match TS codePointCompare(ra, rb) on the string representation (built-in name vs concept key)
-    if a < 8 && b < 8 { return sa.cmp(sb); }
-    if a >= 8 && b >= 8 { return cs.cmp_any((a - 8) as u32, (b - 8) as u32); }
-    // Rare mixed built-in name vs escape concept key
-    let ka = if a < 8 { sa } else if cs.list.get((a - 8) as usize).is_sct { cs.code_bytes((a - 8) as u32) } else { cs.sys_bytes((a - 8) as u32) };
-    let kb = if b < 8 { sb } else if cs.list.get((b - 8) as usize).is_sct { cs.code_bytes((b - 8) as u32) } else { cs.sys_bytes((b - 8) as u32) };
-    ka.cmp(kb)
+    match (a < 8, b < 8) {
+        (true, true) => a.cmp(&b),
+        (true, false) => Ordering::Less,
+        (false, true) => Ordering::Greater,
+        (false, false) => cs.cmp_any((a - 8) as u32, (b - 8) as u32),
+    }
 }

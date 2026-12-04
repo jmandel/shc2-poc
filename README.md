@@ -2,7 +2,7 @@
 
 Proof of concept for the QR form of SMART Health Cards vNext: menstrual-cycle and personal health tracking (days, months, or years) in a single QR code.
 
-A QR code carries a few dozen to a couple of thousand bytes in a compact, purpose-built encoding. A small WebAssembly module, the codec, turns those bytes into an ordinary FHIR Bundle on the receiving device. The first codec (`cycle-log`) carries a menstrual-cycle and health tracking window of any length up to 10,000 days, bounded naturally by QR capacity.
+A QR code carries a few dozen to a couple of thousand bytes in a compact, purpose-built encoding. A small WebAssembly module, the codec, turns those bytes into an ordinary FHIR Bundle on the receiving device. The first codec (`cycle-log`) carries date-keyed menstrual-cycle and health tracking spanning up to 10,000 days, bounded naturally by QR capacity.
 
 Live at https://joshuamandel.com/shc2-poc/
 
@@ -18,7 +18,7 @@ This is an experiment. Nothing here is a standard. Cards are unsigned, and all s
 
 - `src/` — digits transport, card framing, codec host, registry loader, QR encoder, module scanner
 - `registry.json` — the experimental codec registry
-- `codecs/cycle-log/` — the codec: input model, FHIR mapping, synthetic personas, wire format, Rust source, built modules
+- `codecs/cycle-log/` — the codec: input model, FHIR mapping, synthetic sample records, wire format, Rust source, built modules
 - `viewer/` — renders a decoded Bundle for a clinician and opens scanned cards
 - `lab/` — change what a tracking record contains and see the card and QR change
 - `explain/` — where every bit of one card goes

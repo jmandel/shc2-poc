@@ -4,7 +4,7 @@
  *   bun test codecs/cycle-log/lift/plan.test.ts
  */
 import { describe, expect, test } from "bun:test";
-import { addDays, dayEntries, errors, normalize, perDaySeries, type CycleLog } from "../model.ts";
+import { datedSpan, dayEntries, errors, normalize, perDaySeries, type CycleLog } from "../model.ts";
 import { toBundle } from "../to-bundle.ts";
 import { SAMPLES } from "../sample.ts";
 import { randomModel } from "../codec-fixtures.ts";
@@ -60,20 +60,20 @@ describe("steps", () => {
     expect(cs.some((c) => c.kind === "omit" && c.scope === `custom:${BP}` && !c.component)).toBe(true);
     // an app's own reading with several components may lose one
     const app: CycleLog = { ...normalize(m), custom: [{ code: "https://app.invalid/cs|check-in", shape: "components",
-      components: [{ code: "https://app.invalid/cs|stress", shape: "quantity", unit: "{score}", scale: 0 }, { code: "https://app.invalid/cs|slept-well", shape: "boolean" }],
-      values: [[3, true], [5, false], null, [2, null]] }] };
+      components: [{ code: "https://app.invalid/cs|stress", shape: "quantity", unit: "{score}" }, { code: "https://app.invalid/cs|slept-well", shape: "boolean" }],
+      values: { "2026-01-01": [3, true], "2026-01-02": [5, false], "2026-01-04": [2, null] } }] };
     const omitOne = candidates(app).find((c) => c.kind === "omit" && c.component === "https://app.invalid/cs|slept-well")!;
     const after = applyStep(app, omitOne).custom![0] as any;
     expect(after.components.map((k: any) => k.code)).toEqual(["https://app.invalid/cs|stress"]);
-    expect(after.values.slice(0, 4)).toEqual([[3], [5], null, [2]]);
+    expect(after.values).toEqual({ "2026-01-01": [3], "2026-01-02": [5], "2026-01-04": [2] });
   });
 
-  test("shortening the window clips intervals and answers; procedures in the cut become history", () => {
+  test("shortening the window clips intervals and answers; procedures are untouched", () => {
     const m = sample("copper-iud");
     const cut = candidates(m).find((c) => c.kind === "window")!;
     const r = applyStep(m, cut);
-    expect(r.start > m.start).toBe(true);
-    expect(r.procedures!.length).toBe(normalize(m).procedures!.length);
+    expect(datedSpan(r)!.start > datedSpan(m)!.start).toBe(true);
+    expect(r.procedures).toEqual(normalize(m).procedures);
   });
 
   test("priority: one table with vital signs placed, bleeding last; custom:<code> ranks one series; unlisted parts follow in default order", () => {
@@ -97,7 +97,7 @@ describe("times of day", () => {
     expect(ts.every((c) => c.lossClass === 1 && c.param === "drop")).toBe(true);
     expect(ts.some((c) => c.scope === "all")).toBe(true);
     expect(ts.some((c) => c.scope === "events")).toBe(true);
-    const times = (x: CycleLog) => perDaySeries(x).flatMap((sr) => sr.slots.flatMap((d) => dayEntries(d, sr.set).map((e) => e.time))).filter((t): t is string => t != null);
+    const times = (x: CycleLog) => perDaySeries(x).flatMap((sr) => Object.values(sr.map).flatMap((d) => dayEntries(d, sr.set).map((e) => e.time))).filter((t): t is string => t != null);
     const none = applyStep(m, { kind: "times", scope: "all", param: "drop" });
     expect(errors(none)).toEqual([]);
     expect(none.answers!.some((a) => a.time)).toBe(false);
@@ -114,11 +114,11 @@ describe("times of day", () => {
     const r = applyStep(bp, first);
     expect(errors(r)).toEqual([]);
     const before: any = bp.custom!.find((c) => c.code === BP), after: any = r.custom!.find((c) => c.code === BP);
-    after.values.forEach((d: any, i: number) => {
+    for (const [date, d] of Object.entries(after.values ?? {})) {
       const es = dayEntries(d, false);
       expect(es.length).toBeLessThanOrEqual(1);
-      if (es.length) expect(dayEntries(before.values[i], false).some((e) => JSON.stringify(e.value) === JSON.stringify(es[0].value))).toBe(true);
-    });
+      if (es.length) expect(dayEntries(before.values[date], false).some((e) => JSON.stringify(e.value) === JSON.stringify(es[0].value))).toBe(true);
+    }
   });
   test("timestamped drops its times first, before any other loss, to reach Version 22-L with the viewer link", async () => {
     const r = await plan(sample("timestamped"), V22, { frontier: false });
@@ -304,14 +304,16 @@ function notInOriginal(reduced: CycleLog, original: CycleLog): string[] {
       const unit = sr.name === "bbt" ? m.bbt?.unit : sr.name === "skinTemp" ? `${m.skinTemp?.kind} ${m.skinTemp?.unit}` : c?.shape === "quantity" ? c.unit : "";
       const val = (v: any): any => {
         if (sr.name === "bleeding") return BLEED_FACTS[v];
-        if (c?.shape === "quantity") return `${v / 10 ** c.scale} ${unit}`;
-        if (c?.shape === "components") return Object.fromEntries(c.components.map((k: any, j: number) => [k.code, v[j] == null ? null : k.shape === "quantity" ? `${v[j] / 10 ** k.scale} ${k.unit}` : v[j]]).filter(([, x]: any) => x != null));
+        if (c?.shape === "quantity") return `${v} ${unit}`;
+        if (c?.shape === "components") return Object.fromEntries(c.components.map((k: any, j: number) => [k.code, v[j] == null ? null : k.shape === "quantity" ? `${v[j]} ${k.unit}` : v[j]]).filter(([, x]: any) => x != null));
         return `${JSON.stringify(v)} ${unit ?? ""}`;
       };
       const num = (v: any): { num?: number; tol?: number } =>
-        sr.name === "bbt" || sr.name === "skinTemp" ? { num: v / 100, tol: 0.05 } : sr.name === "sleep" ? { num: v, tol: 2.5 }
-        : c?.shape === "quantity" && TEMPERATURE_CODES.includes(`custom:${c.code}`) ? { num: v / 10 ** c.scale, tol: 0.05 } : {};
-      sr.slots.forEach((slot, d) => { for (const e of dayEntries(slot, sr.set)) es.push({ key: `${sr.name}@${addDays(m.start, d)}`, v: val(e.value), time: e.time, ...num(e.value) }); });
+        sr.name === "bbt" || sr.name === "skinTemp" ? { num: v, tol: 0.05 } : sr.name === "sleep" ? { num: v, tol: 2.5 }
+        : c?.shape === "quantity" && TEMPERATURE_CODES.includes(`custom:${c.code}`) ? { num: v, tol: 0.05 } : {};
+      for (const [date, slot] of Object.entries(sr.map)) {
+        for (const e of dayEntries(slot, sr.set)) es.push({ key: `${sr.name}@${date}`, v: val(e.value), time: e.time, ...num(e.value) });
+      }
     }
     return es;
   };
@@ -329,6 +331,7 @@ function notInOriginal(reduced: CycleLog, original: CycleLog): string[] {
   for (const [k, l] of Object.entries(r.labels ?? {})) if (o.labels?.[k] !== l) out.push(`label ${k}`);
   if (r.patient && JSON.stringify(r.patient) !== JSON.stringify(o.patient)) out.push("patient");
   if (r.source && JSON.stringify(r.source) !== JSON.stringify(o.source)) out.push("source");
+  if (r.exportedAt && r.exportedAt !== o.exportedAt) out.push("exportedAt");
   const multiset = (name: string, xs: any[], ys: any[], same: (x: any, y: any) => boolean) => {
     const u = new Set<number>();
     for (const x of xs) { const i = ys.findIndex((y, j) => !u.has(j) && same(x, y)); if (i < 0) out.push(`${name} ${JSON.stringify(x)}`); else u.add(i); }
@@ -336,12 +339,10 @@ function notInOriginal(reduced: CycleLog, original: CycleLog): string[] {
   multiset("condition", r.conditions ?? [], o.conditions ?? [], (x, y) => JSON.stringify(x) === JSON.stringify(y));
   const proc = (p: any) => JSON.stringify({ ...p, time: undefined });
   multiset("procedure", r.procedures ?? [], o.procedures ?? [], (x, y) => proc(x) === proc(y) && sameTime(x.time, y.time));
-  const ans = (m: CycleLog) => (m.answers ?? []).map((a) => ({ ...a, day: addDays(m.start, a.day) }));
-  multiset("answer", ans(r), ans(o), (x, y) => x.question === y.question && x.day === y.day && JSON.stringify(x.value) === JSON.stringify(y.value) && sameTime(x.time, y.time));
+  multiset("answer", r.answers ?? [], o.answers ?? [], (x, y) => x.question === y.question && x.date === y.date && JSON.stringify(x.value) === JSON.stringify(y.value) && sameTime(x.time, y.time));
   const ivKey = (x: any) => ("kind" in x ? x.kind : `${x.code}=${x.value}`);
   for (const iv of r.intervals ?? []) {
-    const s = addDays(r.start, iv.start), e = addDays(r.start, iv.end);
-    if (!(o.intervals ?? []).some((y) => ivKey(y) === ivKey(iv) && addDays(o.start, y.start) <= s && addDays(o.start, y.end) >= e)) out.push(`interval ${ivKey(iv)} ${s}..${e}`);
+    if (!(o.intervals ?? []).some((y) => ivKey(y) === ivKey(iv) && y.start <= iv.start && y.end >= iv.end)) out.push(`interval ${ivKey(iv)} ${iv.start}..${iv.end}`);
   }
   return out;
 }
@@ -429,7 +430,7 @@ describe("the approval gate: only the owner's approved options", () => {
     const m = normalize(sample("bp-twice-daily"));
     const changed: any = structuredClone(m);
     const c = changed.custom.find((x: any) => x.code === BP);
-    const d = c.values.findIndex((v: any) => v != null);
+    const d = Object.keys(c.values)[0];
     const es = dayEntries(c.values[d], false);
     c.values[d] = es.map((e, i) => ({ ...e, value: i === 0 ? e.value.map((v: any) => (v == null ? v : v + 1)) : e.value, ...(e.time == null ? {} : { time: e.time }) }));
     expect(notInOriginal(changed, m).length).toBeGreaterThan(0);

@@ -1,18 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import { importIcs, defaultMatcher, TITLE_WORDS } from "./import-ics.ts";
-import { addDays, errors } from "./model.ts";
+import { MAX_DAYS, datedSpan, errors, type CycleLog } from "./model.ts";
 import { fromBundle, stringify, toBundle } from "./to-bundle.ts";
 
 const fixture = (name: string) => Bun.file(`${import.meta.dir}/fixtures/ics/${name}.ics`).text();
 /** "YYYY-MM-DD=state" for every recorded day. */
-const days = (m: { start: string; bleeding: (string | null)[] }) =>
-  m.bleeding.map((b, i) => (b ? `${addDays(m.start, i)}=${b}` : null)).filter(Boolean);
+const days = (m: CycleLog) =>
+  Object.entries(m.bleeding ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([d, b]) => `${d}=${b}`);
 const vevent = (lines: string) => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:t\r\n${lines.trim().split("\n").join("\r\n")}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
 
 describe("ICS import: fixtures", () => {
   test("Google-style all-day calendar: multi-day events, spotting, emoji, predictions and unrelated events", async () => {
     const { model, report } = importIcs(await fixture("google-all-day"));
-    expect(model.start).toBe("2026-01-04");
+    expect(datedSpan(model)?.start).toBe("2026-01-04");
     expect(days(model)).toEqual([
       "2026-01-04=bleeding", "2026-01-05=bleeding", "2026-01-06=bleeding", "2026-01-07=bleeding", "2026-01-08=bleeding",
       "2026-02-01=heavy", "2026-02-02=heavy", "2026-02-03=heavy", "2026-02-04=heavy", "2026-02-05=heavy",
@@ -59,8 +59,8 @@ describe("ICS import: guarantees", () => {
   test("no explicit negatives, nothing but bleeding, valid, and representable", async () => {
     for (const f of ["google-all-day", "timed-recurring", "apple-folded"]) {
       const { model } = importIcs(await fixture(f));
-      expect(model.bleeding.every((b) => b !== "no-bleeding" && b !== "flow-none")).toBe(true);
-      expect(model.symptoms.flat()).toEqual([]);
+      expect(Object.values(model.bleeding ?? {}).every((b) => b !== "no-bleeding" && b !== "flow-none")).toBe(true);
+      expect(model.symptoms).toEqual({});
       expect(model.intervals).toEqual([]);
       expect(errors(model)).toEqual([]);
       expect(fromBundle(JSON.parse(stringify(toBundle(model))))).toEqual(model);
@@ -68,10 +68,11 @@ describe("ICS import: guarantees", () => {
   });
   test("a chosen window clips events and counts what fell outside", async () => {
     const { model, report } = importIcs(await fixture("google-all-day"), { window: { start: "2026-02-01", days: 28 } });
-    expect(model.start).toBe("2026-02-01");
-    expect(model.days).toBe(28);
+    expect(datedSpan(model)).toEqual({ start: "2026-02-01", end: "2026-02-17", days: 17 });
     expect(days(model)).toEqual(["2026-02-01=heavy", "2026-02-02=heavy", "2026-02-03=heavy", "2026-02-04=heavy", "2026-02-05=heavy", "2026-02-17=spotting"]);
     expect(report.outsideWindow).toBe(14);
+    const byEnd = importIcs(await fixture("google-all-day"), { window: { start: "2026-02-01", end: "2026-02-28" } });
+    expect(days(byEnd.model)).toEqual(days(model));
   });
   test("a caller-supplied matcher replaces the default", async () => {
     const { model } = importIcs(await fixture("google-all-day"), { match: (s) => (s === "🩸" ? { state: "moderate" } : null) });
@@ -88,16 +89,17 @@ describe("ICS import: guarantees", () => {
     expect(days(model).length).toBe(6);
     expect(report.skipped[0].reason).toMatch(/open-ended/);
   });
-  test("a long span is capped at 400 days, keeping the latest", () => {
-    const { model } = importIcs(vevent("DTSTART;VALUE=DATE:20200101\nDTEND;VALUE=DATE:20200103\nSUMMARY:period") +
-      vevent("DTSTART;VALUE=DATE:20260101\nSUMMARY:period"));
-    expect(model.days).toBe(400);
-    expect(days(model).at(-1)).toBe("2026-01-01=bleeding");
+  test("a long span is capped at MAX_DAYS (10,000 days), keeping the latest", () => {
+    const { model, report } = importIcs(vevent("DTSTART;VALUE=DATE:20000101\nDTEND;VALUE=DATE:20000103\nSUMMARY:period") +
+      vevent("DTSTART;VALUE=DATE:20300101\nSUMMARY:period"));
+    expect(datedSpan(model)!.days).toBeLessThanOrEqual(MAX_DAYS);
+    expect(report.outsideWindow).toBe(2);
+    expect(days(model)).toEqual(["2030-01-01=bleeding"]);
     expect(errors(model)).toEqual([]);
   });
   test("an empty or unrelated calendar gives an empty valid model", () => {
     const { model, report } = importIcs(vevent("DTSTART;VALUE=DATE:20260110\nSUMMARY:Dentist"));
-    expect(model.bleeding.every((b) => b == null)).toBe(true);
+    expect(model.bleeding).toEqual({});
     expect(report.matchedEvents).toBe(0);
     expect(errors(model)).toEqual([]);
   });

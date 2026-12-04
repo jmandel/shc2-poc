@@ -10,7 +10,7 @@ import { VARIANTS } from "../../codecs/cycle-log/lift/variants.ts";
 import { ALLOW_GROUPS, REASONS, type AllowGroup, type LiftReport } from "../../codecs/cycle-log/lift/lift.ts";
 import { capacity, versionFor, type Form, type PlanResult } from "../../codecs/cycle-log/lift/plan.ts";
 import { LOSS_CLASSES, presentParts, type LossClass, type Step } from "../../codecs/cycle-log/lift/steps.ts";
-import { addDays, type CycleLog } from "../../codecs/cycle-log/model.ts";
+import { datedSpan, type CycleLog } from "../../codecs/cycle-log/model.ts";
 import type { QrEcLevel } from "../../src/qr.ts";
 import { bytesToDigits, SCHEME, toLinkText, toQr, toViewerQr, VIEWER } from "../../src/transport.ts";
 import { qrToSvg } from "../../src/qr.ts";
@@ -273,13 +273,16 @@ function resultHtml(): string {
   const entryNote = diff && (diff.lines.length || given !== diff.total[0])
     ? `<div id="entry-note"><p>The Bundle ${st.source.key === "pasted" ? "you gave" : "read in section 1"} has ${num.format(given)} entries; untouched, the card gives back ${num.format(diff.total[0])}${given !== diff.total[0] ? " (section 2 says what reading it left out, merged or added)" : ""}${diff.lines.length ? `; this card gives back ${num.format(diff.total[1])}. The difference, by kind of entry:` : "."}</p>
 ${diff.lines.length ? `<ul class="dense">${diff.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}</div>` : "";
+  const sp = datedSpan(c.model);
+  const spanLine = sp ? `${esc(sp.start)} to ${esc(sp.end)} (${num.format(sp.days)} ${sp.days === 1 ? "day" : "days"})` : "No dated entries";
+  const exportedLine = c.model.exportedAt ? `, exported ${esc(c.model.exportedAt.slice(0, 10))}` : "";
   return `<div class="result-top">
 <div class="qrbox">${qr ? `<div class="qr" role="img" aria-label="QR code, Version ${qr.version}-${level}, holding this card">${qrToSvg(qr, { border: 4 }).replace("<svg ", '<svg aria-hidden="true" ')}</div>` : `<p>No QR code at level ${level} holds this card.</p>`}</div>
 <div><p class="big">A card of <b id="result-bytes">${num.format(c.card.length)}</b> bytes${qr ? `: Version ${qr.version}\u2011${level}${form === "viewer" ? " with the viewer link" : ""}` : ""}.</p>
 <p class="actions"><a class="button primary" id="open-viewer" href="../view/#shc2:/${digits}">Open this card in the viewer</a></p>
 ${shareHtml("copy-link", toLinkText(c.card, root + "#"), (form === "viewer" ? VIEWER + SCHEME : SCHEME).length + digits.length)}</div></div>
 <h3>What the card holds</h3>
-<p id="summary-line">Window ${esc(c.model.start)}, ${num.format(c.model.days)} days. ${kept.length ? `Carried: ${esc(kept.join(", "))}.` : "No series carried."}${dropped.length ? ` Dropped: ${esc(dropped.join(", "))}.` : ""}</p>
+<p id="summary-line">${spanLine}${exportedLine}. ${kept.length ? `Carried: ${esc(kept.join(", "))}.` : "No series carried."}${dropped.length ? ` Dropped: ${esc(dropped.join(", "))}.` : ""}</p>
 ${words.notCarried ? `<div id="not-carried"><p>${esc(words.notCarried.lead)}</p><ul class="dense">${words.notCarried.items.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><p>${esc(words.notCarried.tail)}</p></div>` : ""}${words.changed ? `<p id="lift-changed">${esc(words.changed)}</p>` : ""}
 <p id="reduced-mark">${esc(words.flag)}</p>
 <h3>Before and after the reduction steps</h3>
@@ -455,9 +458,11 @@ function drawAll() {
     const form = st.target.form, level = st.target.kind === "qr" ? st.target.level : "L";
     let qr = null;
     try { qr = form === "viewer" ? toViewerQr(st.card.card, { ecLevel: level, maxVersion: 40 }) : toQr(st.card.card, { ecLevel: level, maxVersion: 40 }); } catch { qr = null; }
-    const m = st.card.model, end = addDays(m.start, m.days - 1);
-    // the saved picture's name: the record's window in ISO dates, never a name (bindShare's fifth argument)
-    void bindShare(document, "copy-link", qr, [`Cycle record, ${m.start}, ${num.format(m.days)} days`, "Open with a phone camera"], `cycle-record-${m.start}_${end}-qr.png`);
+    const sp = datedSpan(st.card.model);
+    // the saved picture's name: the record's span in ISO dates, never a name (bindShare's fifth argument)
+    const cap = sp ? `Cycle record, ${sp.start}, ${num.format(sp.days)} days` : "Cycle record";
+    const file = sp ? `cycle-record-${sp.start}_${sp.end}-qr.png` : "cycle-record-qr.png";
+    void bindShare(document, "copy-link", qr, [cap, "Open with a phone camera"], file);
     const text = st.card.bundle;
     bindFhirJson(document, "fit-json", text, "cycle-log-fitted.fhir.json");
   }
