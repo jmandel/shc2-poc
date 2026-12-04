@@ -12,6 +12,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, posix, relative } from "node:path";
 import { REPO } from "./nav.ts";
 import { esc } from "./layout.ts";
+import { TERMS } from "./shared/terms.ts";
 
 export interface Doc {
   /** Repository path of the Markdown source. */
@@ -22,6 +23,8 @@ export interface Doc {
   label: string;
   /** One factual line for the Reference page. */
   line: string;
+  /** The page's h1, when the site's name for the document differs from its own first heading. */
+  title?: string;
   group: "project" | "codec" | "research";
 }
 
@@ -31,8 +34,8 @@ export function docList(): Doc[] {
   const docs: Doc[] = [
     { src: "DESIGN.md", out: "reference/design/", label: "Design", group: "project", line: "The design: digits in the QR, the card, the codec, what has been measured and what is still open." },
     { src: "CODEC-ABI.md", out: "reference/codec-abi/", label: "Codec interface", group: "project", line: "What a codec module must export and guarantee, and what a host does to run one." },
-    { src: "codecs/cycle-year/README.md", out: "codecs/cycle-year/", label: "cycle-year codec", group: "codec", line: "The cycle-year codec's files, build, tests and per-persona measurements." },
-    { src: "codecs/cycle-year/MODEL.md", out: "codecs/cycle-year/model/", label: "Domain model", group: "codec", line: "The model's design: what it carries and why, the evidence for the built-in vocabulary, the samples and the measurements." },
+    { src: "codecs/cycle-year/README.md", out: "codecs/cycle-year/", label: "cycle-year codec", group: "codec", line: "The cycle-year codec's files, build, tests and measurements for each sample record." },
+    { src: "codecs/cycle-year/MODEL.md", out: "codecs/cycle-year/model/", label: TERMS.modelDesign, title: `cycle-year: ${TERMS.modelDesign.toLowerCase()}`, group: "codec", line: "The model's design: what it carries and why, the evidence for the built-in vocabulary, the samples and the measurements." },
     { src: "codecs/cycle-year/MAPPING.md", out: "codecs/cycle-year/mapping/", label: "FHIR mapping", group: "codec", line: "How each fact of the model becomes FHIR resources, with every code used and how it was checked." },
     { src: "codecs/cycle-year/FORMAT.md", out: "codecs/cycle-year/format/", label: "Wire format", group: "codec", line: "The bit-level format: the range coder, its probability models and the order of the walk, precise enough to reimplement." },
     { src: "codecs/cycle-year/EXPRESSIVENESS.md", out: "codecs/cycle-year/expressiveness/", label: "What the model carries", group: "codec", line: "What common tracking apps record, field by field, and which of it the model carries, approximates or leaves out." },
@@ -195,11 +198,22 @@ export function renderDocs(docs: Doc[]): Rendered[] {
     });
     html = html.replace(/\u0000(\d+)\u0000/g, (_m, n) => blocks[Number(n)]!);
     // tables scroll inside a wrapper; code blocks can be reached and scrolled by keyboard
-    html = html.replace(/<table>/g, `<div class="tablewrap" tabindex="0" role="region" aria-label="Table">\n<table>`).replace(/<\/table>/g, "</table>\n</div>");
+    // Each scrolling table is a region named after the heading it sits under ("Table: Sizes"), numbered
+    // when one heading has several, so no two landmarks share a name.
+    {
+      let heading = heads.find((h) => h.level === 1)?.text ?? d.label;
+      const seen = new Map<string, number>();
+      html = html.replace(/<h[2-6] id="[^"]*">([\s\S]*?)<\/h[2-6]>|<table>/g, (m, inner: string | undefined) => {
+        if (inner !== undefined) { heading = decode(inner).trim(); return m; }
+        const n = (seen.get(heading) ?? 0) + 1;
+        seen.set(heading, n);
+        return `<div class="tablewrap" tabindex="0" role="region" aria-label="${esc(`Table: ${heading}${n > 1 ? ` (${n})` : ""}`)}">\n<table>`;
+      }).replace(/<\/table>/g, "</table>\n</div>");
+    }
     html = html.replace(/<pre>/g, `<pre tabindex="0">`);
     // the document's own title becomes the page's h1
     const h1 = heads.find((h) => h.level === 1);
-    const title = h1 ? h1.text : d.label;
+    const title = d.title ?? (h1 ? h1.text : d.label);
     html = html.replace(/<h1 id="[^"]*">[\s\S]*?<\/h1>\s*/, "");
     return { doc: d, title, body: html, toc: heads.filter((h) => h.level === 2 || h.level === 3) };
   });

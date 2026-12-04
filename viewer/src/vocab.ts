@@ -129,7 +129,7 @@ const LABELS = new Map<string, string>([
 ]);
 
 /** The R4 vital-signs codes (from codecs/cycle-year/vocab.ts, which lists the R4 vital-signs profiles' codes), as LOINC concept keys. */
-export const VITAL_SIGN_CODES = new Set([...R4_VITAL_SIGN_CODES].map((c) => loinc(c)));
+export const VITAL_SIGN_CODES = new Set([...R4_VITAL_SIGN_CODES].map((c) => (c.includes("|") ? c : loinc(c)))); // the codec lists them as concept keys or bare LOINC codes
 export const BP_SYSTOLIC = loinc("8480-6"), BP_DIASTOLIC = loinc("8462-4");
 /** UCUM units as a person reads them. */
 const UNIT_LABELS: Record<string, string> = { Cel: "°C", "[degF]": "°F", "/d": "per day", "/min": "per minute", "{score}": "", "mm[Hg]": "mmHg", "[lb_av]": "lb", "[in_i]": "in", "{beats}/min": "per minute" };
@@ -212,7 +212,7 @@ export const COVERAGE_SERIES_OF = new Map<string, { series: string; label: strin
   [OBS.symptom, { series: "symptoms", label: "symptoms" }], [OBS.bbt, { series: "bbt", label: "basal temperature" }],
   [prop("skin-temperature-deviation"), { series: "skinTemp", label: "skin temperature" }], [prop("nightly-skin-temperature"), { series: "skinTemp", label: "skin temperature" }],
   [prop("menstrual-fluid-volume"), { series: "volume", label: "measured volume" }], [OBS.mucus, { series: "mucus", label: "cervical mucus" }],
-  [OBS.ovulationTest, { series: "ovulationTest", label: "ovulation tests" }], [OBS.pdgTest, { series: "progesteroneTest", label: "PdG tests" }],
+  [OBS.ovulationTest, { series: "ovulationTest", label: "ovulation tests" }], [OBS.pdgTest, { series: "progesteroneTest", label: "progesterone (PdG) tests" }],
   [OBS.pregnancyTest, { series: "pregnancyTest", label: "pregnancy tests" }], [OBS.sex, { series: "sex", label: "sexual activity" }],
   [OBS.mood, { series: "mood", label: "mood" }], [OBS.energy, { series: "energy", label: "energy" }], [OBS.sleep, { series: "sleep", label: "sleep" }],
   [OBS.pill, { series: "pill", label: "pill log" }], [prop("medication-log"), { series: "medications", label: "medications" }],

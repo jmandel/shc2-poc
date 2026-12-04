@@ -32,6 +32,7 @@
  * 12. Alignment (align-check.js) on every main page at 360, 390 and 412 px with text at 1.0 and 1.3,
  *    and at 1280; option cards of equal width; the bleeding grid's states each with their own look.
  * 13. The fit page with the CPU slowed six times: the card shows at once, no stale busy bar.
+ * 14. The usability review's findings: review-viewer.ts, review-fit-import.ts, review-site.ts.
  * Fails fast: 30 s per page, 40 min overall.
  */
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
@@ -48,6 +49,9 @@ import { stringify, toBundle } from "../../../codecs/cycle-year/to-bundle.ts";
 import { lift, REASONS } from "../../../codecs/cycle-year/lift/lift.ts";
 import { explainRows, plan as fitPlan } from "../../../codecs/cycle-year/lift/plan.ts";
 import { REASON_TEXT } from "../../../fit/src/reasons.ts";
+import { run as reviewViewer } from "./review-viewer.ts";
+import { run as reviewFitImport } from "./review-fit-import.ts";
+import { run as reviewSite } from "./review-site.ts";
 import { VARIANTS } from "../../../codecs/cycle-year/lift/variants.ts";
 
 const args = process.argv.slice(2);
@@ -56,7 +60,7 @@ const sizes = (args.find((a) => /^\d+x\d+/.test(a)) ?? "390x16,320x24,1280x16").
 const shots = !args.includes("--no-shots");
 if (!out) { console.error("usage: check-site.ts <output dir> [sizes] [--no-shots]"); process.exit(2); }
 await Bun.$`mkdir -p ${out}`;
-const overall = setTimeout(() => { console.error("OVERALL TIMEOUT"); process.exit(3); }, 40 * 60_000);
+const overall = setTimeout(() => { console.error("OVERALL TIMEOUT"); process.exit(3); }, 60 * 60_000);
 
 const dist = join(import.meta.dir, "../../dist");
 if (!existsSync(join(dist, "index.html"))) { console.error("no site/dist: run bun site/build.ts first"); process.exit(2); }
@@ -491,7 +495,7 @@ await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: phoneShar
     await Bun.sleep(300);
     const d = await lastShare();
     const e = expect[choice];
-    const fileOk = e.files === 0 ? d?.files.length === 0 : d?.files.length === 1 && d.files[0].name === "cycle-record-qr.png" && d.files[0].type === "image/png" && d.files[0].size > 5000 && d.dims[0] >= 1200 && d.dims[0] % 1 === 0;
+    const fileOk = e.files === 0 ? d?.files.length === 0 : d?.files.length === 1 && /^cycle-record-\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}-qr\.png$/.test(d.files[0].name) && d.files[0].type === "image/png" && d.files[0].size > 5000 && d.dims[0] >= 1200 && d.dims[0] % 1 === 0;
     check(`share: "${choice}" sends ${e.keys.replace(",", " and ")}${e.text ? " (the link as text)" : ""}`, !!d && d.keys === e.keys && d.text === e.text && fileOk && /shared/i.test(await statusText()),
       JSON.stringify(d));
   }
@@ -568,7 +572,7 @@ await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: phoneShar
     check("share: Copy QR image puts a PNG on the clipboard", /image\/png/.test(t) && /Copied the QR image/.test(await statusText()), t);
   }
   const dl = await p.ev<string>(`(() => { let got = ''; const orig = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { got = this.download + ' ' + this.href.slice(0, 5); }; document.querySelector('#copy-link [data-save]').click(); HTMLAnchorElement.prototype.click = orig; return got; })()`);
-  check("share: Save QR image downloads cycle-record-qr.png", dl === "cycle-record-qr.png blob:", dl);
+  check("share: Save QR image downloads the picture named for the record's window (cycle-record-<start>_<end>-qr.png)", /^cycle-record-\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}-qr\.png blob:$/.test(dl), dl);
 
   // layout of the block with all options shown, at each size, in the viewer and the import result
   await useStub("files");
@@ -738,6 +742,9 @@ await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: phoneShar
       await p.goto(base + pg);
       try { await p.waitFor(READY, 30000); } catch { /* reported by the checks below */ }
       await Bun.sleep(pg.startsWith("explain") || pg.startsWith("lab") ? 500 : 200);
+      // measure only once the page, its style sheets and its fonts are in, and layout has settled
+      await p.waitFor("document.readyState === 'complete'", 15000).catch(() => {});
+      await p.ev("document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))");
       const r = await p.ev<{ pad: string[]; center: string[]; edge: string[]; rowH: string[] }>(ALIGN);
       const brand = await p.ev<string[]>(BRAND);
       // the home page's code: the full column, or centred in it, never left short by accident
@@ -806,6 +813,16 @@ await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: phoneShar
   const copperStart = SAMPLES.find((x) => x.name === "copper-iud")!.model.start;
   check("fit, CPU slowed 6 times: switching from power-tracker to copper-iud mid-plan shows copper-iud's card and no stale bar", after.bar === "" && after.window.includes(copperStart) && /copper-iud/.test(after.src), JSON.stringify(after));
   await p.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+}
+
+/* ---------------- 14. the December 2026 usability review: viewer, fit and import, site pages ---------------- */
+{
+  await p.viewport(390, 16);
+  await reviewViewer({ p, base, check, out, shots });
+  await p.viewport(390, 16);
+  await reviewFitImport({ p, base, check, out, shots });
+  await p.viewport(390, 16);
+  await reviewSite({ p, base, check, out, shots, dist });
 }
 
 clearTimeout(overall);

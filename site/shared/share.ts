@@ -60,8 +60,15 @@ export function qrCanvas(qr: QrCode, caption: string[] = []): HTMLCanvasElement 
   return c;
 }
 
-export function qrPng(qr: QrCode, caption: string[] = []): Promise<File> {
-  return new Promise((resolve, reject) => qrCanvas(qr, caption).toBlob((b) => b ? resolve(new File([b], FILE_NAME, { type: "image/png" })) : reject(new Error("the picture could not be made")), "image/png"));
+/** A file name a phone or desktop accepts: no path, no control or reserved characters, ending in .png. */
+export function safeFileName(name: string): string {
+  let n = String(name).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "-").replace(/^[.\s-]+|[.\s]+$/g, "").slice(0, 120);
+  if (!n) n = FILE_NAME;
+  return /\.png$/i.test(n) ? n : `${n}.png`;
+}
+
+export function qrPng(qr: QrCode, caption: string[] = [], fileName = FILE_NAME): Promise<File> {
+  return new Promise((resolve, reject) => qrCanvas(qr, caption).toBlob((b) => b ? resolve(new File([b], fileName, { type: "image/png" })) : reject(new Error("the picture could not be made")), "image/png"));
 }
 
 export function shareHtml(id: string, link: string, digitsLength: number): string {
@@ -86,8 +93,13 @@ function readChoice(): ShareChoice {
 }
 function saveChoice(v: ShareChoice) { try { sessionStorage.setItem(KEY, v); } catch { /* storage off */ } }
 
-/** Draw the picture, then show the controls this device supports. Resolves once they are shown. */
-export async function bindShare(scope: ParentNode, id: string, qr: QrCode | null, caption: string[]): Promise<void> {
+/**
+ * Draw the picture, then show the controls this device supports. Resolves once they are shown.
+ * `fileName` names the picture for Save and Share, e.g. "cycle-record-2025-12-08_2026-12-07-qr.png";
+ * without it, FILE_NAME. A path or characters a file system refuses are replaced by "-".
+ */
+export async function bindShare(scope: ParentNode, id: string, qr: QrCode | null, caption: string[], fileName: string = FILE_NAME): Promise<void> {
+  fileName = safeFileName(fileName);
   const el = scope.querySelector<HTMLElement>(`#${id}`);
   if (!el || el.dataset.shareWired) return;
   el.dataset.shareWired = "1";
@@ -96,7 +108,7 @@ export async function bindShare(scope: ParentNode, id: string, qr: QrCode | null
   const link = el.querySelector<HTMLTextAreaElement>("[data-copy-text]")!.value;
   let file: File | null = null;
   if (qr) {
-    try { file = await qrPng(qr, caption); } catch (e) { status.textContent = `The QR picture could not be made: ${(e as Error).message}`; }
+    try { file = await qrPng(qr, caption, fileName); } catch (e) { status.textContent = `The QR picture could not be made: ${(e as Error).message}`; }
   }
 
   const canShare = typeof navigator.share === "function";
@@ -116,10 +128,10 @@ export async function bindShare(scope: ParentNode, id: string, qr: QrCode | null
   save.addEventListener("click", () => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(file!);
-    a.download = FILE_NAME;
+    a.download = fileName;
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-    status.textContent = `Saved as ${FILE_NAME}.`;
+    status.textContent = `Saved as ${fileName}.`;
   });
   copyImg.addEventListener("click", async () => {
     try {

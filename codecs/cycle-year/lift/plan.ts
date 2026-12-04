@@ -325,6 +325,7 @@ export async function plan(model: CycleYear, target: Target, hints: PlanHints = 
   const lostCov = [...before].filter((c) => !after.has(c)), newCov = [...after].filter((c) => !before.has(c));
   if (lostCov.length) report.push(`completeness statements removed or narrowed: ${lostCov.map(fmtCov).join("; ")}${newCov.length ? `; now: ${newCov.map(fmtCov).join("; ")}` : ""}`);
   if (chosen.steps.some((s) => !lossless(s))) report.push("the card says only that it was reduced (Bundle tag SUBSETTED); the steps are the sender's record and do not travel with it");
+  else if (original.reduced) report.push("the card is marked reduced already (the lift lost information, or the input was tagged SUBSETTED); no step here lost more");
   else if (chosen.steps.length) report.push("no step lost anything: the card is not marked reduced");
   return {
     target: limit, qr, met, stopped, plan: chosen.steps, frontier, original, model: out, card: chosen.bytes, version: versionFor(chosen.bytes, qr.level, qr.form), report,
@@ -361,7 +362,9 @@ export function explainRows(r: PlanResult): Explanation {
   const planned = r.frontier.findIndex((p) => p.steps.length === r.plan.length && p.bytes === r.card);
   return {
     target: r.target, form: r.qr.form, level: r.qr.level, report: r.report,
-    receiver: r.plan.some((s) => !lossless(s)) ? "The receiver learns only that the card was reduced (reduced: true, Bundle tag SUBSETTED); not which steps were taken." : "The card is not marked reduced.",
+    receiver: r.plan.some((s) => !lossless(s)) ? "The receiver learns only that the card was reduced (reduced: true, Bundle tag SUBSETTED); not which steps were taken."
+      : r.model.reduced ? "The card is marked reduced (reduced: true, Bundle tag SUBSETTED) from before planning: the lift lost information or the input was tagged; the receiver learns nothing more."
+      : "The card is not marked reduced.",
     untouched: { bytes: r.frontier[0].bytes, qr: v(r.frontier[0].bytes) },
     steps: r.plan.map((s, i) => ({ n: i + 1, id: s.id, step: { kind: s.kind, scope: s.scope, ...(s.component ? { component: s.component } : {}), ...(s.param != null ? { param: s.param } : {}) },
       lossClass: s.lossClass, className: LOSS_CLASSES[s.lossClass].split(":")[0], lost: s.lost, before: s.before, after: s.bytes, qr: v(s.bytes) })),

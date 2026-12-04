@@ -15,6 +15,7 @@ import { bytesToDigits, SCHEME, toLinkText, toViewerQr, VIEWER } from "../src/tr
 import { capacity, versionFor } from "./shared/qrfit.ts";
 import { OUT_OF_VOCABULARY } from "./shared/build-page.ts";
 import { esc, num, page } from "./layout.ts";
+import { PAGE_NAMES, sampleTitle, TERMS } from "./shared/terms.ts";
 
 const repo = join(import.meta.dir, "..");
 const utf8 = new TextEncoder();
@@ -32,6 +33,8 @@ export interface PersonaRow {
   bundleBytes: number;
   entries: number;
   deflateBytes: number;
+  /** the same at zlib's default level (6), what the browser's CompressionStream gives */
+  deflateDefaultBytes: number;
   deflateQr: number | null;
   types: Map<string, number>;
   firstBytes: Uint8Array;
@@ -55,15 +58,18 @@ export async function measure(): Promise<{ rows: PersonaRow[]; codecId: number; 
     if (dec.text !== stringify(toBundle(s.model))) throw new Error(`${s.name}: the decoded card differs from the Bundle built by to-bundle.ts`);
     const card = pack({ codec: { id: codecId }, input: enc.bytes });
     const bundle = utf8.encode(dec.text);
+    // Raw DEFLATE (no zlib header) at zlib's highest level, 9: the best case for DEFLATE. The lab and
+    // the explainer use the browser's CompressionStream, which takes no level and uses zlib's default, 6.
     const deflateBytes = Bun.deflateSync(bundle, { level: 9 }).length;
+    const deflateDefaultBytes = Bun.deflateSync(bundle).length;
     const entries = JSON.parse(dec.text).entry as { resource: { resourceType: string } }[];
     const types = new Map<string, number>();
     for (const e of entries) types.set(e.resource.resourceType, (types.get(e.resource.resourceType) ?? 0) + 1);
     return {
-      name: s.name, title: s.title.replace(/^\(\w\)\s*/, ""), outOfVocabulary: OUT_OF_VOCABULARY.includes(s.name),
+      name: s.name, title: sampleTitle(s.title), outOfVocabulary: OUT_OF_VOCABULARY.includes(s.name),
       modelBytes: utf8.encode(model).length, cardBytes: card.length, digits: bytesToDigits(card),
       qrL: qrVersion(card, "L"), qrM: qrVersion(card, "M"),
-      bundleBytes: bundle.length, entries: entries.length, deflateBytes, deflateQr: versionFor(deflateBytes, "viewer"),
+      bundleBytes: bundle.length, entries: entries.length, deflateBytes, deflateDefaultBytes, deflateQr: versionFor(deflateBytes, "viewer"),
       types, firstBytes: card, bundleText: dec.text,
     };
   });
@@ -80,6 +86,12 @@ const listJoin = (xs: string[]) => (xs.length <= 2 ? xs.join(" and ") : `${xs.sl
 const kb = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)} MB` : n >= 10_000 ? `${Math.round(n / 1000)} kB` : `${num.format(n)} bytes`);
 const hex2 = (b: number) => b.toString(16).padStart(2, "0");
 const qrText = (v: number | null) => (v ? `Version ${v}` : "none");
+
+/** How much larger DEFLATE at the default level is than at level 9, across the records: "2% to 19%". */
+function deflateRange(rows: PersonaRow[]): string {
+  const pct = rows.map((r) => (100 * (r.deflateDefaultBytes - r.deflateBytes)) / r.deflateBytes);
+  return `${Math.round(Math.min(...pct))}% to ${Math.round(Math.max(...pct))}%`;
+}
 
 /** The dot plot: card, DEFLATE and FHIR bytes per persona on one log axis, with what one QR code holds. */
 function sizePlot(rows: PersonaRow[], v22: number, v40: number): string {
@@ -100,7 +112,7 @@ function sizePlot(rows: PersonaRow[], v22: number, v40: number): string {
 <div class="plot-rows" aria-hidden="true">
 <div class="prow head"><span class="pl"></span><div class="ptrack axis">${axis}</div></div>
 ${sorted.map((r) => `<div class="prow"><span class="pl">${esc(r.name)}</span><div class="ptrack">${grid}${zone}${marks(r)}</div></div>`).join("\n")}
-<div class="prow foot"><span class="pl"></span><div class="ptrack axis"><span class="qlabel" style="left:${x(v22)}%">V22</span><span class="qlabel" style="left:${x(v40)}%">V40</span></div></div>
+<div class="prow foot"><span class="pl"></span><div class="ptrack axis"><span class="qlabel to-left" style="left:${x(v22)}%">Version 22</span><span class="qlabel to-right" style="left:${x(v40)}%">Version 40</span></div></div>
 </div>
 </figure>`;
 }
@@ -120,7 +132,6 @@ export async function homePage(): Promise<{ html: string; rows: PersonaRow[]; su
   const firstEntry = JSON.parse(hero.bundleText).entry.find((e: any) => e.resource.resourceType === "Observation" && e.resource.effectiveDateTime && e.resource.valueCodeableConcept);
   const excerpt = JSON.stringify(firstEntry, null, 2);
   const overV22 = rows.filter((r) => (r.qrL ?? 41) > 22);
-  const overV30 = rows.filter((r) => (r.qrL ?? 41) > 30);
   const deflateFits = rows.filter((r) => r.deflateQr != null);
   const viewLink = `view/#${SCHEME}${hero.digits}`;
   const linkText = toLinkText(hero.firstBytes);
@@ -150,8 +161,8 @@ export async function homePage(): Promise<{ html: string; rows: PersonaRow[]; su
 <li><span class="k">The card</span><span class="v">${num.format(hero.cardBytes)} bytes</span><span class="d">1 byte naming the codec, ${num.format(hero.cardBytes - 1 - CHECK_BYTES)} bytes of codec input, ${CHECK_BYTES} bytes of check</span></li>
 <li><span class="k">Expanded on the phone</span><span class="v">${num.format(hero.bundleBytes)} bytes</span><span class="d">of FHIR JSON, ${num.format(hero.entries)} entries, ${num.format(ratio)} times the card</span></li>
 </ol>
-<p class="actions"><a class="button primary" href="${viewLink}">Open this record from its card</a><a class="button" href="view/#sample=${HERO}">View the sample</a></p>
-<p class="note">Or point a phone camera at the code: it opens the same record. The digits sit after the “#” in the link, so the browser never sends them to a server.</p>
+<p class="actions"><a class="button primary" href="${viewLink}">Open this record from its card</a></p>
+<p class="note">The button opens the viewer with the card's digits, as a scan does; pointing a phone camera at the code opens the same record. The digits sit after the “#” in the link, so the browser never sends them to a server. To start from the sample instead, with the other ${TERMS.samples} listed beside it: <a href="view/#sample=${HERO}">the ${HERO} ${TERMS.sample} in the viewer</a>.</p>
 </div>
 </div>
 
@@ -185,15 +196,17 @@ export async function homePage(): Promise<{ html: string; rows: PersonaRow[]; su
 <div class="prose">
 <p>Reading a card needs no server and no network: everything is in the code, and the codec runs on the receiving device. That matters where connectivity is limited or filtered, and for sensitive data, which never passes through anyone's server. A SMART Health Link is the other way to share a record from a QR code; the two suit different jobs.</p>
 </div>
-<div class="tablewrap" tabindex="0" role="region" aria-labelledby="why-cap">
+<div class="tablewrap stacks" tabindex="0" role="region" aria-labelledby="why-cap">
 <table class="compare">
 <caption id="why-cap">This form compared with a SMART Health Link</caption>
-<thead><tr><th></th><th>A card in the QR code (this site)</th><th>SMART Health Link</th></tr></thead>
+<thead><tr><th scope="col">Question</th><th scope="col">A card in the QR code (this site)</th><th scope="col">SMART Health Link</th></tr></thead>
 <tbody>
-<tr><th scope="row">Where the data is</th><td>In the code itself</td><td>On a server, encrypted; the code holds the link and the key</td></tr>
-<tr><th scope="row">How much</th><td>What one QR code holds: at most ${num.format(v40)} bytes of card with this site's link in front</td><td>Any amount</td></tr>
-<tr><th scope="row">Server and network</th><td>None, when shared or when read</td><td>A server to host it, and a network when it is opened</td></tr>
-<tr><th scope="row">Update or revoke</th><td>Not possible: a code that has been shown can be read for good</td><td>The sharer can update it or revoke it</td></tr>
+${[
+  ["Where the data is", "In the code itself", "On a server, encrypted; the code holds the link and the key"],
+  ["How much", `What one QR code holds: at most ${num.format(v40)} bytes of card with this site's link in front`, "Any amount"],
+  ["Server and network", "None, when shared or when read", "A server to host it, and a network when it is opened"],
+  ["Update or revoke", "Not possible: a code that has been shown can be read for good", "The sharer can update it or revoke it"],
+].map(([q, card, shl]) => `<tr><th scope="row">${q}</th><td data-label="A card in the QR code">${card}</td><td data-label="SMART Health Link">${shl}</td></tr>`).join("\n")}
 </tbody>
 </table>
 </div>
@@ -205,34 +218,33 @@ export async function homePage(): Promise<{ html: string; rows: PersonaRow[]; su
 <section id="try">
 <h2>What you can do here</h2>
 <dl class="facts todo">
-<div><dt><a href="view/">Open a sample record</a></dt><dd>${words(rows.length)} synthetic years in the clinician's viewer: ${rows.map((r) => `<a href="view/#sample=${r.name}">${esc(r.name)}</a>`).join(", ")}. Each shows its own QR code and the FHIR Bundle behind it.</dd></div>
-<div><dt>Scan a code with your phone</dt><dd>Point a phone camera at the code above, or at the code on any record page. The phone opens the viewer, which decodes the card on the phone.</dd></div>
-<div><dt><a href="import/">Import a calendar</a></dt><dd>Turn the period days in a calendar export (.ics) into a record, with its card and QR code. The file is read in the browser and never leaves it.</dd></div>
-<div><dt><a href="lab/">Squeeze a year</a></dt><dd>The squeeze lab: shorten the span, drop categories, coarsen sleep, mood or temperature, and watch the real card size, QR version and byte breakdown change.</dd></div>
-<div><dt><a href="fit/">Fit a FHIR Bundle to a QR code</a></dt><dd>Read any FHIR Bundle of cycle tracking into the model, see what is carried, changed or left out, and reduce it step by step to the QR code you choose, with every loss named. Experimental.</dd></div>
-<div><dt><a href="explain/">See where the bits go</a></dt><dd>How a card is packed: one real card taken apart, from the digits to the cost of each day's facts.</dd></div>
-<div><dt><a href="scan-test/">Test what your phone can scan</a></dt><dd>Test codes from Version 15 to 40 that link back to a page which checks every digit arrived.</dd></div>
-<div><dt><a href="developers/">Build it into an app</a></dt><dd>For developers: fill in the input model, call the encoder, draw the code; and how a receiving app reads one. With an example that runs in the browser.</dd></div>
-<div><dt><a href="reference/">Read the reference</a></dt><dd><a href="reference/design/">Design</a>, the <a href="codecs/cycle-year/input-model/">input model</a>, the <a href="codecs/cycle-year/mapping/">FHIR mapping</a>, the <a href="codecs/cycle-year/format/">wire format</a>, the <a href="reference/codec-abi/">codec interface</a> and the <a href="reference/registry/">codec registry</a>.</dd></div>
+<div><dt><a href="view/">${PAGE_NAMES.viewer}</a></dt><dd>Open one of the ${words(rows.length).toLowerCase()} ${TERMS.samples}, each a synthetic year, as a clinician sees it: ${rows.map((r) => `<a href="view/#sample=${r.name}">${esc(r.name)}</a>`).join(", ")}. Each shows its own QR code and the FHIR Bundle behind it. A phone camera pointed at the code above, or at the code on any record page, opens the viewer too, which decodes the card on the phone.</dd></div>
+<div><dt><a href="import/">${PAGE_NAMES.import}</a></dt><dd>Turn the period days in a calendar export (.ics) into a record, with its card and QR code. The file is read in the browser and never leaves it.</dd></div>
+<div><dt><a href="lab/">${PAGE_NAMES.lab}</a></dt><dd>Shorten the span of a ${TERMS.sample}, drop categories, coarsen sleep, mood or temperature, and watch the real card size, QR version and byte breakdown change.</dd></div>
+<div><dt><a href="explain/">${PAGE_NAMES.explain}</a></dt><dd>One real card taken apart, from the digits to the cost of each day's facts.</dd></div>
+<div><dt><a href="scan-test/">${PAGE_NAMES.scan}</a></dt><dd>Test what your phone can scan: codes from Version 15 to 40 that link back to a page which checks every digit arrived.</dd></div>
+<div><dt><a href="fit/">${PAGE_NAMES.fit}</a></dt><dd>Read any FHIR Bundle of cycle tracking into the input model, see what is carried, changed or left out, and reduce it step by step to the QR code you choose, with every loss named. Experimental.</dd></div>
+<div><dt><a href="developers/">${PAGE_NAMES.developers}</a></dt><dd>Build it into an app: fill in the input model, call the encoder, draw the code; and how a receiving app reads one. With an example that runs in the browser.</dd></div>
+<div><dt><a href="reference/">${PAGE_NAMES.reference}</a></dt><dd><a href="reference/design/">Design</a>, the <a href="codecs/cycle-year/input-model/">input model</a>, the <a href="codecs/cycle-year/mapping/">FHIR mapping</a>, the <a href="codecs/cycle-year/format/">wire format</a>, the <a href="reference/codec-abi/">codec interface</a> and the <a href="reference/registry/">codec registry</a>.</dd></div>
 <div><dt><a href="https://github.com/jmandel/shc2-poc">Get the source</a></dt><dd>Everything on this site, the codec's Rust source and the tests, under the MIT licence.</dd></div>
 </dl>
 </section>
 
 <section id="results">
-<h2>${words(rows.length)} synthetic records, measured</h2>
+<h2>${words(rows.length)} ${TERMS.samples}, measured</h2>
 <div class="prose">
 <p>Each record below was encoded by the codec, decoded back, and checked byte for byte against a FHIR Bundle built independently from the same data. QR versions are for the full text, this site's link and the digits, at error correction level L (the level SMART Health Cards 1.x uses) and M. SMART Health Cards 1.x treats Version 22 (${num.format(v22)} bytes in this form) as the practical limit; Version 40, the largest QR code, holds ${num.format(v40)} bytes.</p>
-<p>${overV22.length ? `${overV22.length} of the ${rows.length} records need more than Version 22 at level L: ${overV22.map((r) => `${esc(r.name)} (Version ${r.qrL})`).join(", ")}.` : `Every record fits within Version 22 at level L.`} ${overV30.length ? `${listJoin(overV30.map((r) => esc(r.name)))} ${overV30.length > 1 ? "need" : "needs"} more than Version 30.` : ""} The ${["no", "one", "two", "three", "four"][rows.filter((r) => r.outOfVocabulary).length] ?? rows.filter((r) => r.outOfVocabulary).length} records marked “own vocabulary” keep most of their data in an app's own codes and scales, which a card can carry but must spell out once. DEFLATE, the usual general-purpose compression, fits ${deflateFits.length ? listJoin(deflateFits.map((r) => `${esc(r.name)} (Version ${r.deflateQr})`)) : "none of them"} into a QR code${deflateFits.length ? " and none of the others" : ""}.</p>
+<p>${overV22.length ? `${overV22.length} of the ${rows.length} records need more than Version 22 at level L: ${overV22.map((r) => `${esc(r.name)} (Version ${r.qrL})`).join(", ")}.` : `Every record fits within Version 22 at level L.`} The ${["no", "one", "two", "three", "four"][rows.filter((r) => r.outOfVocabulary).length] ?? rows.filter((r) => r.outOfVocabulary).length} records marked “own vocabulary” keep most of their data in an app's own codes and scales, which a card can carry but must spell out once. DEFLATE, the usual general-purpose compression, fits ${deflateFits.length ? listJoin(deflateFits.map((r) => `${esc(r.name)} (Version ${r.deflateQr})`)) : "none of them"} into a QR code${deflateFits.length ? " and none of the others" : ""}.</p>
 </div>
 ${sizePlot(rows, v22, v40)}
 <div class="tablewrap" tabindex="0" role="region" aria-labelledby="results-cap">
 <table class="results">
-<caption id="results-cap">Card, QR code, FHIR and DEFLATE sizes for each synthetic record</caption>
+<caption id="results-cap">Card, QR code, FHIR and DEFLATE sizes for each ${TERMS.sample}</caption>
 <thead><tr><th>Record</th><th class="n">Card, bytes</th><th class="n">QR at L</th><th class="n">QR at M</th><th class="n">FHIR JSON, bytes</th><th class="n">Entries</th><th class="n">DEFLATE, bytes</th><th class="n">DEFLATE QR at L</th><th class="n">FHIR ÷ card</th></tr></thead>
 <tbody>${tableRows}</tbody>
 </table>
 </div>
-<p class="note prose">DEFLATE is zlib's raw DEFLATE at its highest level (9) on the minified FHIR JSON, written into the QR code the same way as a card. Card bytes include the 1-byte codec reference and the ${CHECK_BYTES}-byte check. Version 25 holds ${num.format(v25)} bytes and Version 30 holds ${num.format(v30)} in this form.</p>
+<p class="note prose">DEFLATE here is raw DEFLATE (no zlib header) at zlib's highest level, 9, computed when this site is built, on the minified FHIR JSON, and written into the QR code the same way as a card. The <a href="lab/">${PAGE_NAMES.lab.toLowerCase()}</a> and the table on the <a href="reference/design/">Design</a> page use the browser's <code>CompressionStream</code>, which takes no level and gives zlib's default, 6: ${deflateRange(rows)} more bytes for these records (${esc(hero.name)}: ${num.format(hero.deflateDefaultBytes)} against ${num.format(hero.deflateBytes)}). Card bytes include the 1-byte codec reference and the ${CHECK_BYTES}-byte check. Version 25 holds ${num.format(v25)} bytes and Version 30 holds ${num.format(v30)} in this form.</p>
 </section>
 
 <section id="status">

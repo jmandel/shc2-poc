@@ -15,6 +15,7 @@ import { SAMPLES } from "../../codecs/cycle-year/sample.ts";
 import { normalize } from "../../codecs/cycle-year/model.ts";
 import { MODULE, TOOLS } from "../../codecs/cycle-year/codec-host.ts";
 import { fillChrome, type SitePage } from "../nav.ts";
+import { sampleTitle } from "./terms.ts";
 
 const here = import.meta.dir;
 const repo = join(here, "../..");
@@ -29,7 +30,7 @@ export async function writeData(): Promise<void> {
   if (!id) throw new Error("cycle-year is not in registry.json");
   const personas = SAMPLES.map((s) => ({
     name: s.name,
-    title: s.title.replace(/^\(\w\)\s*/, ""),
+    title: sampleTitle(s.title),
     outOfVocabulary: OUT_OF_VOCABULARY.includes(s.name),
     gz: gz(JSON.stringify(normalize(s.model))),
   }));

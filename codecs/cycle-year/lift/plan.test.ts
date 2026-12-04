@@ -138,6 +138,10 @@ describe("plan", () => {
     expect(r.model.reduced).toBe(false);
     expect(apply(m, [{ kind: "omit", scope: "source" }]).reduced).toBe(true);
     expect(apply({ ...m, reduced: true }, []).reduced).toBe(true);
+    // a model the lift already flagged: planning adds nothing to say, and says so
+    const pre = await plan({ ...sample("copper-iud"), reduced: true }, V22, { frontier: false });
+    expect(pre.model.reduced).toBe(true);
+    expect(explainRows(pre).receiver).toContain("from before planning");
   }, 60_000);
 
   test("the frontier only goes down, from the untouched card to the smallest reachable", async () => {

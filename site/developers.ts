@@ -8,6 +8,7 @@ import { pack } from "../src/card.ts";
 import { bytesToDigits, SCHEME, toViewerQr, VIEWER } from "../src/transport.ts";
 import { capacity } from "./shared/qrfit.ts";
 import { esc, num, page } from "./layout.ts";
+import { PAGE_NAMES } from "./shared/terms.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -57,6 +58,7 @@ const svg = qrToSvg(qr); // an <svg> string: dark modules on white, with the qui
 // Receiving: digits -> card -> codec by id -> FHIR Bundle.
 const received = parse(digitsToBytes(digits)); // checks the check, then { codec: { id: 1 }, input }
 const { bundle } = await runCodec(wasm, received.input); // checks the module, runs a fresh instance
+console.log(\`card \${card.length} bytes, \${digits.length} digits, QR Version \${qr.version}; read back: \${bundle.entry.length} entries\`);
 `;
 }
 
@@ -101,10 +103,14 @@ export async function developerPages(): Promise<{ index: string; example: string
 
 <section id="encode">
 <h2>2. Encode it and draw the QR code</h2>
-<p class="prose">This runs in a browser as a JavaScript module. It fetches the example model, loads the codec module and the site's small library, <a href="../lib/shc2.js"><code>lib/shc2.js</code></a> (digits, card framing, a codec host and a QR encoder, built from the repository's <code>src/</code>), encodes the model, and draws the code. The last two lines are the receiving side.</p>
-<pre tabindex="0"><code>${esc(exampleCode(PROD, `${PROD}lib/shc2.js`))}</code></pre>
+<p class="prose">This script fetches the example model, loads the codec module and the site's small library, <a href="../lib/shc2.js"><code>lib/shc2.js</code></a> (digits, card framing, a codec host and a QR encoder, built from the repository's <code>src/</code>), encodes the model, and draws the code. The last lines are the receiving side. It runs as shown with Bun or Node, once the library is saved next to it as <code>shc2.mjs</code> (the <code>.mjs</code> ending tells Node it is a module):</p>
+<pre tabindex="0"><code>curl -o shc2.mjs ${esc(PROD)}lib/shc2.js
+# save the code below as example.mjs, then:
+node example.mjs      # or: bun example.mjs</code></pre>
+<p class="prose">Bun and Node cannot import a module from an https address, hence the download. In a browser, a <code>&lt;script type="module"&gt;</code> can import the library from its address instead: <code>from "${esc(PROD)}lib/shc2.js"</code>.</p>
+<pre tabindex="0"><code>${esc(exampleCode(PROD, "./shc2.mjs"))}</code></pre>
 <p class="prose">For a link to send as text rather than a QR code, <code>toLinkText(card, SITE + "#")</code> writes the same card as <code>${SCHEME}b/</code> and base64url. It is shorter, but once sent it stays wherever the message is stored and cannot be taken back.</p>
-<p class="prose"><a href="example/">Run this example</a>: the same code, loading the module and library from this site, with its result shown on the page.</p>
+<p class="prose"><a href="example/">Run this example in the browser</a>: the same code, loading the module and library from this site, with its result shown on the page.</p>
 </section>
 
 <section id="refusals">
@@ -116,7 +122,7 @@ export async function developerPages(): Promise<{ index: string; example: string
 ${refusals.map((r) => `<tr><td><code>${esc(r.change)}</code></td><td><code>${esc(r.message)}</code></td></tr>`).join("")}
 </tbody></table></div>
 <p class="prose">LIMIT means the data is valid but too much for one card: more than ${num.format(v40)} bytes with this site's link in front (what Version 40 holds), a Bundle over 4 MiB, or more coding work than the format allows.</p>
-<p class="prose">Two experimental tools sit beside the encoder for an app that starts from FHIR or needs a smaller code. The lifter reads an arbitrary FHIR Bundle into the input model, with a report saying for every resource whether it is carried exactly, carried with a named change, or left out and why. The planner reduces a model by named steps until its card fits a chosen QR code, and says what each step lost. <a href="../fit/">Fit a FHIR Bundle to a QR code</a> runs both in the browser; <a href="../codecs/cycle-year/lift/">Lifting and fitting</a> documents them.</p>
+<p class="prose">Two experimental tools sit beside the encoder for an app that starts from FHIR or needs a smaller code. The lifter reads an arbitrary FHIR Bundle into the input model, with a report saying for every resource whether it is carried exactly, carried with a named change, or left out and why. The planner reduces a model by named steps until its card fits a chosen QR code, and says what each step lost. <a href="../fit/">${PAGE_NAMES.fit}</a> runs both in the browser; <a href="../codecs/cycle-year/lift/">Lifting and fitting</a> documents them.</p>
 </section>
 
 <section id="receive">
@@ -146,6 +152,7 @@ ${refusals.map((r) => `<tr><td><code>${esc(r.change)}</code></td><td><code>${esc
   const exampleBody = `<div class="pagehead"><h1>The developer example, running</h1>
 <p class="prose">This page runs the code from <a href="../">For developers</a>, with the module and library loaded from this site.</p></div>
 <p id="status" role="status">Running…</p>
+<noscript><p class="error">This example is JavaScript, and JavaScript is turned off or not available here, so it cannot run. Its code is on <a href="../">For developers</a>.</p><style>#status { display: none; }</style></noscript>
 <div id="qr" class="qr" style="max-width:20rem"></div>
 <p class="digits" id="digits"></p>
 <script type="module">

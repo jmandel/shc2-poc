@@ -19,8 +19,10 @@ export interface Variant {
   allow?: AllowGroup[];
   reasons?: string[];
   make: (b: Json, seed: number) => Json | null;
-  /** The model the lift should give, from the original's and the variant Bundle; default: the original. */
+  /** The model the lift should give, from the original's and the variant Bundle; default: the original. Its `reduced` is set by `reduced`. */
   model?: (m: CycleYear, variant: Json) => CycleYear;
+  /** Whether the lift loses information, so the lifted card is reduced; default: false for "same", true otherwise. */
+  reduced?: boolean;
 }
 
 const clone = <T>(x: T): T => structuredClone(x);
@@ -154,7 +156,7 @@ export const VARIANTS: Variant[] = [
     for (const r of facts(x).slice(0, 3)) if (r.resourceType === "Observation") r.performer = [{ reference: "urn:uuid:prac-1" }];
     return x;
   } },
-  { name: "flow facts without the Layer 0 bleeding fact", expect: "changed", reasons: ["layer0-added"], make: (b) => {
+  { name: "flow facts without the Layer 0 bleeding fact", expect: "changed", reasons: ["layer0-added"], reduced: false, make: (b) => {
     const x = clone(b);
     const flowDays = new Set(facts(x).filter((r: Json) => is(r, OBS.flow)).map((r: Json) => r.effectiveDateTime));
     const before = x.entry.length;
@@ -246,5 +248,19 @@ export const VARIANTS: Variant[] = [
     kpa.component = kpa.component.map((c: Json) => ({ ...c, valueQuantity: { value: Math.round(c.valueQuantity.value * 13.3322) / 100, unit: "kPa", system: SYS.ucum, code: "kPa" } }));
     x.entry.push({ fullUrl: "urn:uuid:bp-kpa", resource: kpa });
     return x;
+  } },
+  { name: "a source app with a status and a name with a use", expect: "blocked", allow: ["modifier"], make: (b) => {
+    const x = clone(b);
+    let n = 0;
+    for (const e of x.entry) {
+      if (e.resource.resourceType === "Device") { e.resource.status = "active"; n++; }
+      if (e.resource.resourceType === "Patient" && e.resource.name?.length) { e.resource.name[0].use = "official"; n++; }
+    }
+    return n ? x : null;
+  }, model: (m, v) => {
+    const out = structuredClone(normalize(m));
+    if (v.entry.some((e: Json) => e.resource.resourceType === "Device")) out.source = null;
+    if (out.patient && v.entry.some((e: Json) => e.resource.name?.[0]?.use)) { const { family, given, ...rest } = out.patient as any; void family; void given; out.patient = Object.keys(rest).length ? rest : null; }
+    return normalize(out);
   } },
 ];

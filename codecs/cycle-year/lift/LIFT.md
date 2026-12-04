@@ -34,8 +34,8 @@ The boundary is the model (`model.d.ts`), not the shapes `toBundle` happens to w
 |---|---|
 | a collection Bundle, a Bundle of another type (named change), or a single resource (read as a one-entry collection) | the card |
 | any `fullUrl` and `id`, any entry order, references as fullUrl, `Type/id`, absolute URL, `urn:uuid`, with or without `_history`, `#id` for contained resources | resolved; ids and spelling are not carried |
-| a Patient as an entry or contained in each fact (identical copies are one person) | `patient`: one name (official, else usual, else unstated use; never old, temp, anonymous or maiden), at most three given names, the birth date |
-| the one Device the facts name in `Observation.device` | `source` (user-friendly name, first version) |
+| a Patient as an entry or contained in each fact (identical copies are one person) | `patient`: one name without a `use` (a name with a use is never carried: the use is a modifier; see below), at most three given names, the birth date |
+| the one Device the facts name in `Observation.device`, without a `status` | `source` (user-friendly name, first version) |
 | the proposed `tracking-window` Observation | the window; without it, the span of the dated facts (the latest 400 days), or `options.window` |
 | guide and built-in codes (bleeding, flow, pain, symptom, BBT, the proposed series codes, LOINC questions, contraception / pregnancy / lactation) | the built-in series, answers and intervals |
 | several codings | the one the model knows (a built-in series code, a built-in value), else the first valid one; the others are a named change |
@@ -49,7 +49,7 @@ The boundary is the model (`model.d.ts`), not the shapes `toBundle` happens to w
 | an R4 vital-sign code (heart rate, respiratory rate, SpO2, height, head circumference, weight, BMI, oral or other site temperatures, and the validator's other related codes), with or without the vital-signs category | a custom series (the model writes the category). A code with its own R4 profile takes that profile's unit: as given, or converted exactly (`{beats}/min`, `/s`, `/h` → `/min`; a fraction `1` → `%`; `m`, `mm` → `cm`; `[ft_i]` → `[in_i]`; `mg` → `kg` or `g`; `[oz_av]` → `[lb_av]`; `kg.m-2` → `kg/m2`) |
 | an Observation with `component[]` and no value of its own (blood pressure 85354-9, a vitals panel 85353-1 with components, an app's multi-part check-in) | a components series: each component a boolean, a concept or a quantity (`valueInteger` as unit `1`); one shape and one unit per component code across readings (others convert exactly or are dropped from their reading); in a vital-sign series the quantity components take the R4 vitals units, and 85354-9's 8480-6 / 8462-4 take `mm[Hg]` (`cm[Hg]` converts) |
 | a reading that lacks one blood-pressure component | carried as it is (the model allows it; MAPPING.md §1 notes it then does not conform to the bp profile) |
-| Bundle.meta.tag SUBSETTED (v3-ObservationValue) | `reduced: true`, exact |
+| Bundle.meta.tag SUBSETTED (v3-ObservationValue) | `reduced: true`, exact (any loss in the lift also sets it, below) |
 | SUBSETTED on one resource | `reduced: true`, a named change (the model's flag is card-wide) |
 | LOINC 8310-5 | BBT, as MODEL.md §5 defines it; several different temperatures on one day are left out (below) |
 | `effectiveDateTime` with a time, `effectiveInstant`, a Period within one day | that day (the date as written, in the offset given); the time is a named change, except BBT readings that all share one time and offset, which the model carries |
@@ -78,22 +78,38 @@ Vital signs and components, left out:
 
 Named changes on carried resources: elements with no place (identifier, issued, performer, note, interpretation, method, bodySite, references between resources, gender, telecom, ...), extensions, CodeableConcept.text and narrative that is not generated, extra codings, categories other than vital-signs on BBT, times of day, Periods within a day, statuses read as the nearest model value, labels in conflict, a Condition's asserter set to the person.
 
-### What is never dropped without the caller's say
+### When the lifted card is reduced
 
-Some elements change what the rest of a resource means. Carrying the resource while ignoring them would misstate it, and leaving them out silently would hide a retraction or a qualification. The list comes from the R4 StructureDefinitions (`isModifier`), plus the elements that act the same way without the flag:
+Reduced is reduced: `lift` sets `reduced: true` on the model (Bundle tag SUBSETTED) whenever the report holds anything that loses information, besides when the input carries the tag. `LOSES` in `lift.ts` classifies every reason code as losing or not, in one table; the report sets `loss` on every note and every resource, `report.loses` for the whole lift, and `report.losing` counts the losing resources, Bundle-level items and reasons, so a caller can show exactly which items caused the flag. `formatReport` and the CLI print the line `reduced: yes, because the lift lost information: …` with those counts.
+
+- **Not losing:** the differences on the equivalence list (E1–E15) and exact unit conversions are not reported at all. Eight named changes are reported but lose nothing the input said: `period-to-day` (a Period of dates within one day; any times are reported as `time-dropped`), `value-as-quantity`, `layer0-added`, `device-attributed`, `asserter-added`, `unit-assumed`, `medication-inlined` and `window-inferred`, and the exclusion `medication-resource` (its code is carried; anything else it held is reported as `element-dropped`).
+- **Losing:** every exclusion, every blocking reason the caller allowed (the item, or for a name with a use that name, is then left out), and every other named change: times of day, elements, extensions, text, extra codings, categories, rounding, same-day duplicates and superseded values, clipped periods, labels, names, birth dates, onsets, Bundle elements, a Bundle of another type, components, and SUBSETTED on one resource.
+- **Most real exports will be flagged.** An app's Bundle nearly always carries something the model has no place for: an identifier, a timestamp, a narrative, a time of day. That is the intended meaning: the card is not everything the sender had. The guide's own longitudinal example is flagged (below).
+- No option hides a loss. A caller that has told the receiver by other means may clear `reduced` on the returned model itself.
+- `lift(toBundle(m))` loses nothing, so an unreduced model stays unreduced. Lifting the returned card again sees the tag, keeps `reduced`, and reports no further loss (idempotence). Strict mode refuses on any change, as before; it never returns a flagged model.
+
+### Modifier elements are always preserved
+
+Some elements change what the rest of a resource means: the R4 StructureDefinitions mark them `isModifier`, and a few others act the same way. The rule: a resource is never carried with a modifier element stripped or rewritten. When the model cannot hold the modifier's value, the lift refuses by default, naming the element and the value (for example `Device.status = active`). When the caller allows the item's group, the whole resource is left out and reported, and the card is flagged reduced. It is never carried without the modifier.
 
 | allow group | what | when allowed |
 |---|---|---|
 | `retracted` | status `entered-in-error` on any resource; Condition.verificationStatus refuted / entered-in-error; a Medication entered-in-error used by a MedicationStatement | left out |
-| `not-final` | Observation status other than final; MedicationStatement intended / stopped / on-hold / unknown; Procedure other than completed | left out (Observation amended / corrected: carried as final) |
+| `not-final` | Observation status other than final (amended and corrected included); MedicationStatement active / intended / stopped / on-hold / unknown; Procedure other than completed | left out |
 | `negated` | Procedure status not-done | left out |
 | `data-absent` | Observation.dataAbsentReason, or a component's | left out |
-| `modifier` | modifierExtension anywhere, implicitRules, Patient.active false, Patient.deceased[x], Patient.link, Condition.clinicalStatus inactive / remission | the resource left out (Patient and Condition: carried without the element) |
+| `modifier` | modifierExtension anywhere (every backbone element, a Medication a statement uses, Bundle.link, a Bundle entry and its search / request / response), implicitRules, Patient.active (true or false), Patient.deceased[x], Patient.link, HumanName.use, Device.status, Medication.status, Condition.clinicalStatus inactive / remission / recurrence / relapse, Condition.verificationStatus confirmed | left out; for HumanName.use, that name is left out |
 | `other-subject` | a subject that is not the person, Observation.focus | left out |
 | `qualified` | Quantity.comparator, on a value or on a component | left out |
-| `uncertain` | Condition.verificationStatus unconfirmed / provisional / differential | carried without it |
+| `uncertain` | Condition.verificationStatus unconfirmed / provisional / differential | left out |
 
-Without `options.allow` naming the group, `lift` refuses (`ok: false`, no model) and lists the blocking items. `MODIFIER_HANDLING` in `lift.ts` states the handling of every R4 isModifier element of the types the lifter reads; a test derives that list from the R4 definitions and fails if one is missing.
+- **The Patient.** Every fact refers to the Patient, so leaving the person's Patient out (for `active`, `deceased[x]`, `link` or a modifierExtension) does not leave the facts out: the card carries the identity-free Patient, and the name and birth date are not carried either. A name and birth date for a person the source marks inactive, deceased or merged, without saying so, would mislead. The report gives the Patient the reason `identity-left-out`.
+- **A name with a use** (official, usual, nickname, old, ...) is left out on its own, since the use belongs to that name; the Patient is carried with a name that has no use, if there is one, and with its birth date.
+- **The source Device** left out for its status: the card names no source, and every fact that named the Device is carried without it (`element-dropped`, so flagged).
+- **Datatype modifiers whose parent is never carried** (Identifier.use, ContactPoint.use, Address.use) go with that parent: the identifier, telecom or address is dropped whole (`element-dropped`) and nothing blocks.
+- **The guide's own longitudinal example is refused by default.** Its Device has `status: active` and its Patient's name has `use: usual`; neither has a place in the model. With `allow: ["modifier"]` it lifts with no source and no name (the birth date stays). Some of these values may be better emitted as fixed values by the model (judgment call 20).
+
+Without `options.allow` naming the group, `lift` refuses (`ok: false`, no model). The refusal names every element and value, and `report.blocked` lists them with their groups. `MODIFIER_HANDLING` in `lift.ts` states the handling of every R4 isModifier element of the types the lifter reads. Two tests derive from the R4 definitions: one checks that every isModifier element has a handling, and one states the rule directly. For every isModifier element of Bundle, Patient, Device, Observation, MedicationStatement, Procedure, Condition and Medication (51 elements, 105 cases: every modifierExtension path, and every value the model does not hold of each coded modifier), the lift either refuses, or, when allowed, does not carry the resource. Identifier, ContactPoint and Address uses are the exception: there the Patient is carried and the element is dropped whole.
 
 **Strict mode** (`options.strict`) refuses if anything would be changed or left out at all, Bundle-level elements included.
 
@@ -139,10 +155,10 @@ The guide generates one longitudinal Bundle (568 entries) and five standalone Ob
 
 | example | outcome |
 |---|---|
-| longitudinal Bundle | 565 resources exact, 3 changed, none left out; window 2025-12-08, 196 days, from the facts (the guide has no window Observation). Changed: the Patient (`identifier`, `name.use`), the Device (`status`, `type`), the IUD Procedure (`code.text` "Copper IUD insertion"). Bundle-level: `identifier`, `timestamp`. All 45 BBT readings share 06:45 −05:00, so the model keeps the time. The lifted card is 203 bytes, Version 10-L with the viewer link. |
+| longitudinal Bundle | **refused by default**: `Device.status = active` and `Patient.name[0].use = usual` are modifiers the model cannot hold. With `allow: ["modifier"]`: **reduced**; the Device is left out (the card names no source, and the 565 Observations that named it are carried without it), the Patient is carried with its birth date but no name (its only name has a use), and the identifier, the Procedure's `code.text` "Copper IUD insertion", and the Bundle's `identifier` and `timestamp` are dropped. The window is 2025-12-08, 196 days, from the facts (the guide has no window Observation). All 45 BBT readings share 06:45 −05:00, so the model keeps the time. The lifted card is 165 bytes, Version 9-L with the viewer link. |
 | BBT example (Patient contained, `unit` "degree Celsius") | 2 resources exact |
 | bleeding, symptom, pain examples | exact |
-| flow example (no bleeding fact) | changed: the guide's bleeding fact is added (`layer0-added`) |
+| flow example (no bleeding fact) | changed, not reduced: the guide's bleeding fact is added (`layer0-added`), which loses nothing |
 
 ## The planner
 
@@ -287,7 +303,7 @@ A reduced card never asserts completeness that a step broke:
 
 ### What the receiver learns
 
-The model's `reduced` flag, written as the Bundle tag SUBSETTED. `apply` sets it as soon as any step of class 1 or higher is applied; class 0 steps alone do not set it, since they lose nothing. A model that was already reduced (for example lifted from a Bundle with the tag) stays reduced. The flag costs about one bit, and every measurement includes it.
+The model's `reduced` flag, written as the Bundle tag SUBSETTED. `apply` sets it as soon as any step of class 1 or higher is applied; class 0 steps alone do not set it, since they lose nothing. A model that was already reduced (the lift lost something, or the input carried the tag) stays reduced, and `explain` says the flag predates planning. The flag costs about one bit, and every measurement includes it.
 
 That flag is all the card carries. The step list, the frontier, the "what is lost" texts and the completeness changes are the sender's record of what was done; they do not travel with the card, and `explain` and the plan report say so.
 
@@ -419,7 +435,7 @@ The prototype proposed a model field listing the steps. The owner chose a single
 
 - **Model.** `reduced?: boolean | null` at the top level (canonical `false`): the sender deliberately coarsened or left out data to fit a size. It says nothing about which.
 - **FHIR.** `Bundle.meta.tag` = `http://terminology.hl7.org/CodeSystem/v3-ObservationValue#SUBSETTED` (display "subsetted"), the tag FHIR uses for any view from which information has been removed.
-- **Here.** `apply` sets the flag for any step of class 1 or higher; the lifter reads the tag back as `reduced: true` (exact, equivalence E15). The prototype's interim interval marker (about 55 bytes) and its unpublished code system are gone, with the `marker` option: a caller that wants no flag must clear the field itself, and nothing here offers a switch that would hide a reduction.
+- **Here.** `apply` sets the flag for any step of class 1 or higher; the lifter sets it for any loss in the lift ("reduced is reduced", `LOSES`) and reads the tag back as `reduced: true` (exact, equivalence E15). The prototype's interim interval marker (about 55 bytes) and its unpublished code system are gone, with the `marker` option: a caller that wants no flag must clear the field itself, and nothing here offers a switch that would hide a reduction.
 - **Consequence.** A receiver can no longer tell which steps were taken. A viewer should treat every value of a reduced card as possibly coarsened and every absent series as possibly dropped, and should infer "no bleeding" from absence only where a surviving `complete` statement covers the day (the planner never leaves a `complete` statement that a step broke).
 
 ## Judgment calls for review
@@ -435,13 +451,23 @@ The prototype proposed a model field listing the steps. The owner chose a single
 9. **"all complete" becomes entailed per-series statements**; statements about series with no data on the card are lost. The alternative, an `incomplete` statement for the dropped part, would put words in the person's mouth.
 10. **SUBSETTED on one resource** marks the whole card reduced and is a named change; there is no per-resource flag.
 11. **Entered-in-error rows block by default**, as asked, although leaving out a retracted row is what a receiver should do anyway. `allow: ["retracted"]` is the expected setting for real exports.
-12. **Observation amended / corrected** are blocking (`not-final`) and, when allowed, carried as final: their values are current; only the history is lost.
+12. **Observation amended / corrected** are blocking (`not-final`) and, when allowed, left out (the rule: a status is never rewritten), although their values are the current ones.
 13. **Same-day conflicts keep the latest by time**; without times, all are left out rather than guessing.
 14. **The window from facts** is the span of the dated facts, capped to the latest 400 days. A caller who knows the export's range should pass `options.window`, since leading and trailing unrecorded days cannot be recovered from facts.
 15. **Condition.asserter** is set to the person on every lifted condition (the model's conditions are what the person reports); a clinician-asserted condition is carried with a named change, not left out.
 16. **Two Devices**: no source is carried, rather than attributing every fact to one of them.
 17. **Intervals**: overlapping same-state Periods merge; touching ones merge only when one is a single-day fact (so the exact inverse holds and daily facts still collapse).
 18. **Lazy measuring** can, in principle, pick a different step than measuring every candidate when a step on one part shifts another part's saving by a byte; on the 14 personas the plans reach the same targets, and `run.exhaustive` restores the reference behaviour.
+
+19. **What counts as a loss in the lift** (`LOSES`). Not losing: `layer0-added` (the bleeding fact a flow fact implies is added), `device-attributed` (a fact is attributed to the card's only source), `asserter-added` (the person named as asserter where none was given), `value-as-quantity`, `unit-assumed`, `period-to-day` for dates only, `medication-inlined`, `medication-resource`, `window-inferred`. The first three add an assertion rather than drop one; if adding counts as changing what the card says, they should flag too. Losing, though small: `element-dropped` for `Patient.active` true or `deceasedBoolean` false, `Condition.verificationStatus` confirmed, and `bundle-type` (a searchset read as a collection).
+
+20. **Modifier values that could be fixed values in the model's output** (for the model owner; `to-bundle.ts` is unchanged, and until a decision these block like the others):
+    - `Patient.active = true`: R4's `meaningWhenMissing` for Patient.active is "generally assumed to be active if no value is provided". So `true` means exactly what absence means. It could be declared an equivalence (no change to the output), or emitted always. MAPPING.md §1 chose `id` over `active: true` for the identity-free Patient because `active` asserts more; that choice stands if it is an equivalence.
+    - `HumanName.use = usual` ("the name normally used"): the model's name is the name the person goes by, so `toBundle` could always emit `use: "usual"` on the name. R4 also says a name without a use can be assumed current, but that is not the same as `usual`. `official` would claim a legal name the model does not know, and is not a candidate.
+    - `Device.status = active`: the source application was in use when it exported. `toBundle` could always emit it on the Device. R4 gives no meaning when missing.
+    - Not candidates: `Condition.verificationStatus = confirmed` (MAPPING.md §1 already decided against it: it claims more than a self-report can); `Medication.status = active` (the output has no Medication resource; medications are codes on MedicationStatements).
+21. **The Patient left out for a modifier still carries the facts**, as the identity-free Patient. The facts are about the person whatever the Patient resource says. Leaving every fact out for a Patient.link or deceased flag would empty the card.
+22. **A Device left out for its status** leaves every Observation that named it without its device; the alternative, leaving those Observations out, would empty the card for a provenance detail.
 
 ## Findings outside this directory
 

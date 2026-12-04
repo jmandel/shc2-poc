@@ -1,16 +1,18 @@
 // Before and after, per part of the card: what the reduction did to each series in words a person
 // can check against their own app (days carried, resolution, scale levels used, dropped). No DOM.
 
+import { TERMS } from "../../site/shared/terms.ts";
 import { addDays, type CycleYear } from "../../codecs/cycle-year/model.ts";
 import { partOf, presentParts } from "../../codecs/cycle-year/lift/steps.ts";
 import { labelOf, unitLabel } from "../../viewer/src/vocab.ts";
 
 export const PART_NAMES: Record<string, string> = {
-  source: "Source application", energy: "Energy", mood: "Mood", sleep: "Sleep", skinTemp: "Wearable temperature",
-  custom: "App-specific series", sex: "Sexual activity", mucus: "Cervical mucus", symptoms: "Symptoms",
-  ovulationTest: "Ovulation tests", progesteroneTest: "PdG tests", bbt: "Basal temperature", medications: "Medications",
-  pill: "Pill log", volume: "Measured volume", pain: "Pain", answers: "Screening answers", conditions: "Conditions",
-  procedures: "Surgical history", intervals: "Contraception, pregnancy, lactation", pregnancyTest: "Pregnancy tests",
+  // the lab's names (site/shared/model-edit.ts CATEGORIES) and site/shared/terms.ts
+  source: TERMS.source, energy: "Energy", mood: "Mood", sleep: "Sleep", skinTemp: "Skin temperature (wearable)",
+  custom: "Custom series", sex: "Sexual activity", mucus: "Cervical mucus", symptoms: "Symptoms",
+  ovulationTest: "Ovulation tests", progesteroneTest: "Progesterone (PdG) tests", bbt: "Basal temperature", medications: "Medications",
+  pill: "Pill log", volume: "Measured volume", pain: "Pain", answers: "Screening answers", conditions: "Reported conditions",
+  procedures: TERMS.procedures, intervals: TERMS.intervals, pregnancyTest: "Pregnancy tests",
   bleeding: "Bleeding", window: "Tracking window", labels: "Display text", history: "Dates before the window", vitals: "Vital signs",
 };
 
@@ -35,7 +37,26 @@ function grid(values: (number | null)[], steps: number[]): number {
   for (const s of steps) if (values.every((v) => v == null || v % s === 0)) g = s;
   return g;
 }
-const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : Math.abs(a));
+/** "to 0.1 °C"; with a single value, that value (a resolution of one value means nothing). */
+function gridText(values: (number | null)[], steps: number[], per: number, unit: string): string {
+  const v = [...new Set(values.filter((x): x is number => x != null))];
+  if (v.length === 1) return `${values.filter((x) => x != null).length === 1 ? "one value" : "every value"}: ${v[0] / per} ${unit}`;
+  return `to ${grid(values, steps) / per} ${unit}`;
+}
+/**
+ * The resolution of stored integers (value × 10^-scale) on the planner's ladder of steps (1, 5, 10,
+ * 50, … units): "to 5 mmHg". With one value only, a resolution means nothing (a single 128 is not
+ * "to 128 mmHg"), so the value itself is given.
+ */
+export function resolutionText(xs: number[], scale: number, unit: string): string {
+  const f = (v: number) => Number((v * 10 ** -scale).toPrecision(6));
+  const values = [...new Set(xs)];
+  if (!values.length) return "no values";
+  if (values.length === 1) return `${xs.length === 1 ? "one value" : "every value"}: ${f(values[0])} ${unit}`.trimEnd();
+  let best = 1;
+  for (let k = 1; k <= 1e9; k *= 10) for (const r of [k, 5 * k]) if (xs.every((v) => v % r === 0)) best = Math.max(best, r);
+  return `to ${f(best)} ${unit}`.trimEnd();
+}
 /** Systolic before diastolic, as blood pressure is read; other components keep their order. */
 const rank = (code: string) => (code.endsWith("|8480-6") ? 0 : code.endsWith("|8462-4") ? 1 : 2);
 const distinct = (a: unknown[]) => new Set(a.filter((v) => v != null).map((v) => JSON.stringify(v))).size;
@@ -51,7 +72,8 @@ export function describePart(m: CycleYear, part: string): string | null {
       const flows = ["heavy", "moderate", "light", "spotting"].filter((f) => b.includes(f as never));
       const bleed = b.filter((v) => v != null && v !== "no-bleeding" && v !== "flow-none").length;
       const neg = b.filter((v) => v === "no-bleeding" || v === "flow-none").length;
-      return `${plural(bleed, "bleeding day")}${flows.length ? ` (flow: ${flows.join(", ")})` : " (amount not recorded)"}; ${plural(neg, "explicit no-bleeding day")}`;
+      const none = b.filter((v) => v === "flow-none").length;
+      return `${plural(bleed, "bleeding day")}${flows.length ? ` (flow: ${flows.join(", ")})` : " (amount not recorded)"}; ${plural(neg, "explicit no-bleeding day")}${none ? ` (${num.format(none)} of them entered as flow “none”)` : ""}`;
     }
     case "pain": {
       const p = (m.pain ?? []).filter((v): v is number => v != null);
@@ -61,12 +83,11 @@ export function describePart(m: CycleYear, part: string): string | null {
       const a = (m[part] ?? []) as unknown[];
       return `${plural(days(a), "day")}; ${plural(distinct(a), "level")} used`;
     }
-    case "sleep": return `${plural(days(m.sleep), "night")}; to ${grid(m.sleep ?? [], [5, 15, 30, 60])} minutes`;
-    case "volume": return `${plural(days(m.volume), "day")}; to ${grid(m.volume ?? [], [5, 10])} mL`;
+    case "sleep": return `${plural(days(m.sleep), "night")}; ${gridText(m.sleep ?? [], [5, 15, 30, 60], 1, "minutes")}`;
+    case "volume": return `${plural(days(m.volume), "day")}; ${gridText(m.volume ?? [], [5, 10], 1, "mL")}`;
     case "bbt": case "skinTemp": {
       const t = m[part]!;
-      const g = grid(t.values ?? [], [5, 10]);
-      return `${plural(days(t.values), "day")}; to ${g / 100} ${t.unit === "[degF]" ? "°F" : "°C"}`;
+      return `${plural(days(t.values), "day")}; ${gridText(t.values ?? [], [5, 10], 100, t.unit === "[degF]" ? "°F" : "°C")}`;
     }
     case "symptoms": return `${plural(days(m.symptoms), "day")}; ${plural(new Set((m.symptoms ?? []).flat().filter(Boolean)).size, "different symptom")}`;
     case "answers": return plural((m.answers ?? []).length, "answer");
@@ -81,18 +102,26 @@ export function describePart(m: CycleYear, part: string): string | null {
         const vals = (c.values ?? []) as unknown[];
         if (c.shape === "quantity") {
           const ints = vals.filter((v): v is number => typeof v === "number");
-          const step = ints.reduce((a, v) => gcd(a, v), 0) * 10 ** -c.scale;
-          return `${plural(ints.length, "day")}; to ${Number(step.toPrecision(6))} ${unitLabel(c.unit)}`;
+          return `${plural(ints.length, "day")}; ${resolutionText(ints, c.scale, unitLabel(c.unit))}`;
         }
         if (c.shape === "components") {
           // a reading of several values: days with a reading, and each quantity part's resolution and how often it is missing
           const days = vals.filter((v) => v != null) as unknown[][];
           const order = (c.components as any[]).map((k, j) => ({ k, j })).sort((a, b) => rank(a.k.code) - rank(b.k.code));
+          const cname = (k: any) => customName(m, k.code).replace(/ blood pressure$/, "").toLowerCase();
+          // a single reading: its values as they are read (128/82 mmHg), not a resolution
+          if (days.length === 1) {
+            const q = order.filter(({ k, j }) => k.shape === "quantity" && typeof days[0][j] === "number");
+            const val = ({ k, j }: { k: any; j: number }) => Number(((days[0][j] as number) * 10 ** -(k.scale ?? 0)).toPrecision(6));
+            const units = new Set(q.map(({ k }) => unitLabel(k.unit)));
+            const text = q.length > 1 && units.size === 1 ? `${q.map(val).join("/")} ${[...units][0]} (${q.map(({ k }) => cname(k)).join("/")})` : q.map((o) => `${cname(o.k)} ${val(o)} ${unitLabel(o.k.unit)}`).join(", ");
+            return `1 reading${text ? `: ${text}` : ""}`;
+          }
           const parts = order.map(({ k, j }) => {
             const xs = days.map((d) => d[j]).filter((x): x is number => typeof x === "number");
             const missing = days.length - days.filter((d) => d[j] != null).length;
-            const res = k.shape === "quantity" ? ` to ${Number((xs.reduce((a, v) => gcd(a, v), 0) * 10 ** -(k.scale ?? 0)).toPrecision(6))} ${unitLabel(k.unit)}` : "";
-            return `${customName(m, k.code).replace(/ blood pressure$/, "").toLowerCase()}${res}${missing ? ` (missing in ${missing})` : ""}`;
+            const res = k.shape === "quantity" ? ` ${resolutionText(xs, k.scale ?? 0, unitLabel(k.unit))}` : "";
+            return `${cname(k)}${res}${missing ? ` (missing in ${missing})` : ""}`;
           });
           return `${plural(days.length, "reading")}; ${parts.join(", ")}`;
         }
@@ -104,11 +133,33 @@ export function describePart(m: CycleYear, part: string): string | null {
   }
 }
 
-export interface CompareRow { part: string; name: string; before: string | null; after: string | null; changed: boolean }
+/** The rows of the comparison a reduction step acts on (its part; dates before the window touch the person, procedures and conditions; display text the labels). */
+export function rowsOfStep(s: { kind: string; scope: string }): string[] {
+  if (s.kind === "labels") return ["labels"];
+  if (s.kind === "window" || s.scope === "window") return ["window"];
+  if (s.kind === "history") return ["patient", "procedures", "conditions"];
+  return [s.scope];
+}
 
-/** Every part of either model, the window and the identity first, in the order of the original. */
-export function compare(before: CycleYear, after: CycleYear): CompareRow[] {
-  const rows: CompareRow[] = [];
+export interface CompareRow { part: string; name: string; before: string | null; after: string | null; changed: boolean; by: string[] }
+
+/**
+ * Every part of either model, the window and the identity first, in the order of the original. A row
+ * is changed when its description differs, or when a step taken acts on it (a presentation step such
+ * as flow "none" read as "no bleeding" changes no count, but it changes what the card says); `by`
+ * lists those steps' titles. `steps`: the steps taken, each with a title in words.
+ */
+export function compare(before: CycleYear, after: CycleYear, steps: { kind: string; scope: string; title: string }[] = []): CompareRow[] {
+  const rows = compareText(before, after);
+  for (const s of steps) for (const part of rowsOfStep(s)) {
+    const row = rows.find((r) => r.part === part);
+    if (row && !row.by.includes(s.title)) { row.by.push(s.title); row.changed = true; }
+  }
+  return rows;
+}
+
+function compareText(before: CycleYear, after: CycleYear): CompareRow[] {
+  const rows: Omit<CompareRow, "by">[] = [];
   const win = (m: CycleYear) => `${m.start} to ${addDays(m.start, m.days - 1)} (${plural(m.days, "day")})`;
   rows.push({ part: "window", name: PART_NAMES.window, before: win(before), after: win(after), changed: win(before) !== win(after) });
   const birth = (m: CycleYear) => (m.patient?.birthDate ? `birth date ${m.patient.birthDate.length === 10 ? "to the day" : m.patient.birthDate.length === 7 ? "to the month" : "to the year"}` : null);
@@ -119,8 +170,8 @@ export function compare(before: CycleYear, after: CycleYear): CompareRow[] {
     rows.push({ part: p, name: partName(before.custom?.some((c) => `custom:${c.code}` === p) ? before : after, p), before: b, after: a, changed: b !== a });
   }
   const cov = (m: CycleYear) => (m.coverage ?? []).length;
-  if (cov(before) || cov(after)) rows.push({ part: "coverage", name: "Completeness statements", before: plural(cov(before), "statement"), after: plural(cov(after), "statement"), changed: JSON.stringify(before.coverage ?? []) !== JSON.stringify(after.coverage ?? []) });
+  if (cov(before) || cov(after)) rows.push({ part: "coverage", name: TERMS.coverage, before: plural(cov(before), "statement"), after: plural(cov(after), "statement"), changed: JSON.stringify(before.coverage ?? []) !== JSON.stringify(after.coverage ?? []) });
   const labels = (m: CycleYear) => Object.keys(m.labels ?? {}).length;
   if (labels(before)) rows.push({ part: "labels", name: PART_NAMES.labels, before: plural(labels(before), "label"), after: plural(labels(after), "label"), changed: labels(before) !== labels(after) });
-  return rows;
+  return rows.map((r) => ({ ...r, by: [] }));
 }

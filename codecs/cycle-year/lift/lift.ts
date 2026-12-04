@@ -38,7 +38,7 @@ export const ALLOW_GROUPS = {
   "not-final": "Observation status other than final, MedicationStatement status other than completed / not-taken / active, Procedure status other than completed",
   negated: "Procedure status not-done",
   "data-absent": "Observation.dataAbsentReason (a fact recorded as missing)",
-  modifier: "modifierExtension anywhere, implicitRules, Patient.active false, Patient.deceased[x], Patient.link, Condition.clinicalStatus the model cannot say",
+  modifier: "modifierExtension anywhere, implicitRules, Patient.active, Patient.deceased[x], Patient.link, HumanName.use, Device.status, Medication.status, Condition.clinicalStatus other than active / resolved, Condition.verificationStatus confirmed",
   "other-subject": "a fact whose subject is not the person (another Patient, a Group, an unresolved reference when the person is known), or with Observation.focus",
   qualified: "Quantity.comparator (<, <=, >=, >, ad)",
   uncertain: "Condition.verificationStatus unconfirmed, provisional or differential",
@@ -51,12 +51,16 @@ export const REASONS: Record<string, { text: string; group?: AllowGroup }> = {
   "entered-in-error": { text: "status entered-in-error: the resource was retracted", group: "retracted" },
   "refuted": { text: "Condition.verificationStatus refuted or entered-in-error", group: "retracted" },
   "status-not-final": { text: "status other than final / completed: not a settled fact", group: "not-final" },
-  "status-amended": { text: "Observation status amended or corrected: carried as final when allowed", group: "not-final" },
+  "status-amended": { text: "Observation status amended or corrected: the model holds only final facts", group: "not-final" },
   "not-done": { text: "Procedure status not-done: a negation the model cannot carry", group: "negated" },
   "data-absent": { text: "Observation.dataAbsentReason: a value recorded as missing", group: "data-absent" },
   "modifier-extension": { text: "modifierExtension or implicitRules: changes the meaning of what contains it", group: "modifier" },
-  "patient-modifier": { text: "Patient.active false, deceased[x] or link: changes how the record is read", group: "modifier" },
-  "condition-status-modifier": { text: "Condition.clinicalStatus the model cannot say (inactive, remission)", group: "modifier" },
+  "patient-modifier": { text: "Patient.active, deceased[x] or link: changes how the record is read, and the model cannot hold it", group: "modifier" },
+  "condition-status-modifier": { text: "Condition.clinicalStatus the model cannot hold (inactive, remission, recurrence, relapse)", group: "modifier" },
+  "verification-status": { text: "Condition.verificationStatus confirmed: the model's conditions carry no verification status", group: "modifier" },
+  "name-use": { text: "HumanName.use: the model's name has no use, so a name with one cannot be carried", group: "modifier" },
+  "device-status": { text: "Device.status: the model's source application has no status", group: "modifier" },
+  "medication-status": { text: "Medication.status of the Medication a MedicationStatement uses: the model's medications have no status", group: "modifier" },
   "other-subject": { text: "the subject is not the person the card is about", group: "other-subject" },
   "focus": { text: "Observation.focus: the fact is about something other than the subject", group: "other-subject" },
   "comparator": { text: "Quantity.comparator: the value is a bound, not a measurement", group: "qualified" },
@@ -97,7 +101,6 @@ export const REASONS: Record<string, { text: string; group?: AllowGroup }> = {
   "time-dropped": { text: "time of day dropped (the model is per day)" },
   "period-to-day": { text: "a Period within one day read as that day" },
   "period-clipped": { text: "an interval clipped to the window, or an open end closed at the window end" },
-  "status-read": { text: "a status read as the nearest model value (amended → final, active → taken, recurrence → active)" },
   "element-dropped": { text: "an element the model has no place for" },
   "extension-dropped": { text: "an extension (not a modifier)" },
   "text-dropped": { text: "CodeableConcept.text or narrative dropped" },
@@ -108,7 +111,8 @@ export const REASONS: Record<string, { text: string; group?: AllowGroup }> = {
   "duplicate": { text: "the same fact twice on one day, carried once" },
   "layer0-added": { text: "the guide's bleeding fact added, implied by a flow fact" },
   "device-attributed": { text: "attributed to the card's source application, which the resource did not name" },
-  "asserter": { text: "Condition.asserter set to the person (the model's conditions are what the person reports)" },
+  "asserter": { text: "Condition.asserter, someone other than the person, replaced by the person (the model's conditions are what the person reports)" },
+  "asserter-added": { text: "Condition.asserter, absent, set to the person (the model's conditions are what the person reports)" },
   "label-conflict": { text: "a concept with several displays; the most frequent is kept" },
   "label-dropped": { text: "a display the model cannot carry as a label (too long or badly formed)" },
   "name-reduced": { text: "patient name reduced to one family name and up to three given names" },
@@ -120,6 +124,7 @@ export const REASONS: Record<string, { text: string; group?: AllowGroup }> = {
   "window-inferred": { text: "the window was set by the caller" },
   "unit-assumed": { text: "a Quantity without a UCUM system read by its unit string" },
   "subsetted-resource": { text: "a resource tagged SUBSETTED: carried, and the card is marked reduced (the model's flag is card-wide)" },
+  "identity-left-out": { text: "the person's Patient was left out for a modifier: the card carries the identity-free Patient, with no name and no birth date" },
 };
 
 /**
@@ -129,25 +134,116 @@ export const REASONS: Record<string, { text: string; group?: AllowGroup }> = {
  * StructureDefinitions and fails if one is missing here.
  */
 export const MODIFIER_HANDLING: Record<string, string> = {
-  "*.modifierExtension": "anywhere in a resource or a Bundle entry: blocking (modifier); when allowed the resource is left out, never carried with the extension ignored",
+  "*.modifierExtension": "anywhere in a resource (every backbone element: Observation.component / referenceRange, Condition.stage / evidence, Procedure.performer / focalDevice, Device.deviceName / version / property / udiCarrier / specialization, Medication.ingredient / batch, Patient.contact / communication / link, ...), in a Medication a MedicationStatement uses, on Bundle.link and on a Bundle entry (entry, search, request, response): blocking (modifier); when allowed the resource is left out, never carried with the extension ignored (on Bundle.link: the link, which is never carried)",
   "*.implicitRules": "blocking (modifier); when allowed the resource is left out (on the Bundle: the Bundle is read without it)",
-  "Observation.status": "final is carried; amended / corrected are carried as final only when not-final is allowed; entered-in-error is blocking (retracted); any other status is blocking (not-final) and left out when allowed",
-  "MedicationStatement.status": "completed → taken, not-taken → not-taken, active → taken (named change); entered-in-error blocking (retracted); intended / stopped / on-hold / unknown blocking (not-final)",
-  "Procedure.status": "completed is carried; not-done blocking (negated); entered-in-error blocking (retracted); any other blocking (not-final)",
-  "Condition.clinicalStatus": "active / resolved carried; recurrence / relapse carried as active (named change); inactive / remission blocking (modifier), carried without a status when allowed",
-  "Condition.verificationStatus": "confirmed dropped (named change); unconfirmed / provisional / differential blocking (uncertain), carried without it when allowed; refuted / entered-in-error blocking (retracted), left out when allowed",
-  "Device.status": "entered-in-error blocking (retracted); any other status dropped (named change)",
-  "Medication.status": "entered-in-error blocking (retracted), and so is every MedicationStatement that uses its code; other statuses dropped",
-  "Patient.active": "false is blocking (modifier), dropped when allowed; true dropped (named change)",
-  "Patient.deceased[x]": "blocking (modifier), dropped when allowed; deceasedBoolean false dropped (named change)",
-  "Patient.link": "blocking (modifier), dropped when allowed",
-  "HumanName.use": "a name with use old, temp, anonymous or maiden is never carried; the carried name prefers official, then usual, then no use; the use itself is dropped (named change)",
-  "Identifier.use": "identifiers are not carried (named change)",
-  "Quantity.comparator": "blocking (qualified); the fact is left out when allowed",
+  "Observation.status": "final is carried; any other status is blocking (amended / corrected: status-amended; entered-in-error: retracted; others: not-final) and the fact is left out when allowed",
+  "MedicationStatement.status": "completed → taken, not-taken → not-taken; entered-in-error blocking (retracted); active, intended, stopped, on-hold, unknown blocking (not-final), left out when allowed",
+  "Procedure.status": "completed is carried; not-done blocking (negated); entered-in-error blocking (retracted); any other blocking (not-final); left out when allowed",
+  "Condition.clinicalStatus": "active / resolved carried; any other value (inactive, remission, recurrence, relapse) blocking (modifier), the condition left out when allowed",
+  "Condition.verificationStatus": "every value blocks (the model's conditions carry none): confirmed (modifier), unconfirmed / provisional / differential (uncertain), refuted / entered-in-error (retracted); the condition is left out when allowed",
+  "Device.status": "every value blocks: entered-in-error (retracted), any other (modifier); when allowed the Device is left out, so the card names no source and the facts that named it are carried without it",
+  "Medication.status": "every value blocks on each MedicationStatement that uses the Medication: entered-in-error (retracted), any other (modifier); the statement is left out when allowed",
+  "Patient.active": "any value blocks (modifier); when allowed the Patient is left out: the card carries the identity-free Patient, with no name and no birth date, and the facts stay about the person",
+  "Patient.deceased[x]": "any value blocks (modifier); when allowed, as Patient.active",
+  "Patient.link": "blocks (modifier); when allowed, as Patient.active",
+  "HumanName.use": "any value blocks (modifier); when allowed that name is left out, and the Patient is carried with a name that has no use, if it has one",
+  "Identifier.use": "identifiers are never carried; the identifier is dropped whole with its use (element-dropped)",
+  "ContactPoint.use": "telecom is never carried; dropped whole with its use (element-dropped)",
+  "Address.use": "addresses are never carried; dropped whole with its use (element-dropped)",
+  "Quantity.comparator": "blocking (qualified), on a value or a component; the fact is left out when allowed",
 };
 
+/**
+ * Whether each reason loses information. One note that loses information anywhere in the
+ * report makes the lifted card `reduced` (Bundle tag SUBSETTED): the card is then not
+ * everything the sender had. Equivalences (equiv.ts E1–E15) and exact conversions are
+ * not notes at all. lift.test.ts checks that this table and REASONS name the same codes.
+ */
+export const LOSES: Record<string, { loses: boolean; why: string }> = {
+  // blocking: reported only when allowed; the item is then left out, or carried without the element
+  "entered-in-error": { loses: true, why: "a retracted resource is left out" },
+  "refuted": { loses: true, why: "a refuted condition is left out" },
+  "status-not-final": { loses: true, why: "the fact is left out" },
+  "status-amended": { loses: true, why: "the amended or corrected fact is left out" },
+  "not-done": { loses: true, why: "the negated procedure is left out" },
+  "data-absent": { loses: true, why: "the record that a value is missing is left out" },
+  "modifier-extension": { loses: true, why: "the resource is left out" },
+  "patient-modifier": { loses: true, why: "the Patient is left out: the card carries no identity" },
+  "condition-status-modifier": { loses: true, why: "the condition is left out" },
+  "verification-status": { loses: true, why: "the condition is left out" },
+  "name-use": { loses: true, why: "that name is left out" },
+  "device-status": { loses: true, why: "the source application is left out" },
+  "medication-status": { loses: true, why: "the medication fact is left out" },
+  "other-subject": { loses: true, why: "a fact about someone else is left out" },
+  "focus": { loses: true, why: "the fact is left out" },
+  "comparator": { loses: true, why: "the bounded value is left out" },
+  "unconfirmed": { loses: true, why: "the uncertain condition is left out" },
+  // left out
+  "no-place": { loses: true, why: "the resource is left out" },
+  "second-patient": { loses: true, why: "the resource is left out" },
+  "unreferenced-device": { loses: true, why: "the resource is left out" },
+  "several-devices": { loses: true, why: "the sources are left out" },
+  "device-unnamed": { loses: true, why: "the source is left out" },
+  "medication-resource": { loses: false, why: "its code is carried on the MedicationStatement; anything else it held is reported there as element-dropped" },
+  "outside-window": { loses: true, why: "the fact is left out" },
+  "over-400-days": { loses: true, why: "the fact is left out (the window is capped)" },
+  "no-date": { loses: true, why: "the fact is left out" },
+  "spans-days": { loses: true, why: "the fact is left out" },
+  "no-value": { loses: true, why: "the resource is left out" },
+  "value-type": { loses: true, why: "the fact is left out" },
+  "bad-code": { loses: true, why: "the fact is left out" },
+  "vital-sign-code": { loses: true, why: "the fact is left out" },
+  "vital-sign-profile": { loses: true, why: "the reading is left out" },
+  "value-and-components": { loses: true, why: "the reading is left out" },
+  "component-dropped": { loses: true, why: "a component is dropped from the reading" },
+  "profile-component": { loses: true, why: "the reading is left out" },
+  "several-temperatures": { loses: true, why: "the day's temperatures are left out" },
+  "reserved-code": { loses: true, why: "the fact is left out" },
+  "out-of-range": { loses: true, why: "the fact is left out" },
+  "unit": { loses: true, why: "the fact is left out" },
+  "precision": { loses: true, why: "the fact is left out" },
+  "conflict": { loses: true, why: "the conflicting facts are left out" },
+  "superseded": { loses: true, why: "an earlier value of the day is left out" },
+  "flow-unknown": { loses: true, why: "the fact is left out" },
+  "bleeding-conflict": { loses: true, why: "the contradicting facts are left out" },
+  "partial-date-in-window": { loses: true, why: "the procedure is left out" },
+  "limit": { loses: true, why: "facts over a model limit are left out" },
+  "window-duplicate": { loses: true, why: "a second window is left out" },
+  "malformed": { loses: true, why: "the resource is left out" },
+  // carried with a named change
+  "time-dropped": { loses: true, why: "the time of day is lost" },
+  "period-to-day": { loses: false, why: "a Period of dates within one day is that day; its times, if any, are reported as time-dropped" },
+  "period-clipped": { loses: true, why: "the days outside the window are lost" },
+  "element-dropped": { loses: true, why: "the element is lost" },
+  "extension-dropped": { loses: true, why: "the extension is lost" },
+  "text-dropped": { loses: true, why: "the text is lost" },
+  "coding-dropped": { loses: true, why: "the other codings are lost" },
+  "category-dropped": { loses: true, why: "the category is lost" },
+  "value-as-quantity": { loses: false, why: "the integer is carried as the same number with unit 1" },
+  "rounded": { loses: true, why: "digits are lost" },
+  "duplicate": { loses: true, why: "the same fact at another time of day: the count and the times are lost" },
+  "layer0-added": { loses: false, why: "the guide's bleeding fact implied by the flow fact is added; nothing the input said is lost" },
+  "device-attributed": { loses: false, why: "the card's source is named on a fact that did not name it; nothing the input said is lost" },
+  "asserter": { loses: true, why: "who asserted the condition is lost" },
+  "asserter-added": { loses: false, why: "the person is named as asserter where none was given; nothing the input said is lost" },
+  "label-conflict": { loses: true, why: "the other displays are lost" },
+  "label-dropped": { loses: true, why: "the display is lost" },
+  "name-reduced": { loses: true, why: "other names or name parts are lost" },
+  "birthdate-dropped": { loses: true, why: "the birth date is lost" },
+  "onset-dropped": { loses: true, why: "the onset is lost" },
+  "bundle-element": { loses: true, why: "the Bundle element is lost" },
+  "bundle-type": { loses: true, why: "what kind of Bundle it was is lost" },
+  "medication-inlined": { loses: false, why: "the Medication's code is carried; its other elements are reported as element-dropped" },
+  "window-inferred": { loses: false, why: "the caller set the window; facts outside it are reported as outside-window" },
+  "unit-assumed": { loses: false, why: "the unit string is read as the UCUM code it spells" },
+  "subsetted-resource": { loses: true, why: "the resource itself says information was removed from it" },
+  "identity-left-out": { loses: true, why: "the name and birth date are not carried" },
+};
+/** Whether a note loses information (unknown reasons count as losing). */
+export const loses = (reason: string) => LOSES[reason]?.loses ?? true;
+
 export type Outcome = "exact" | "changed" | "excluded";
-export interface Note { path: string; reason: string; detail?: string }
+export interface Note { path: string; reason: string; detail?: string; /** Set in the report: this note loses information (LOSES). */ loss?: boolean }
 export interface ResourceReport {
   /** Entry index; contained resources are "i.contained[j]". */
   at: string;
@@ -160,6 +256,8 @@ export interface ResourceReport {
   code?: { system?: string; code?: string; display?: string; text?: string };
   /** Its date as written (effective, performed, onset; a Patient's birth date), YYYY-MM-DD or shorter. */
   date?: string;
+  /** Some note on this resource loses information (LOSES): it is one of the reasons the card is reduced. */
+  loss: boolean;
   notes: Note[];
 }
 export interface LiftReport {
@@ -170,6 +268,10 @@ export interface LiftReport {
   window: { start: string; days: number; from: "window Observation" | "caller" | "facts" } | null;
   counts: { exact: number; changed: number; excluded: number };
   byReason: Record<string, number>;
+  /** Anything was lost (a resource or a Bundle-level note with loss): the model is then `reduced`. */
+  loses: boolean;
+  /** How many resources lost something, and the losing reasons with the resources each touched. */
+  losing: { resources: number; bundle: number; byReason: Record<string, number> };
 }
 export interface LiftOptions {
   /** Refuse on any change or exclusion (anything other than "exact" and the equivalence list). */
@@ -340,6 +442,8 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     if (typeof bundle?.resourceType !== "string") return refuse("not a FHIR resource", bundleNotes);
     bundle = { resourceType: "Bundle", type: "collection", entry: [{ resource: input }] }; // equivalence E14
   }
+  // modifiers on the Bundle's own elements (Bundle.link, ...): every level, as in the R4 definitions
+  walk(Object.fromEntries(Object.entries(bundle).filter(([k]) => k !== "entry")), "Bundle", (path, k) => { if (k === "modifierExtension") bundleNotes.push({ path, reason: "modifier-extension" }); });
   for (const k of Object.keys(bundle)) {
     if (k === "resourceType" || k === "entry") continue;
     if (k === "type") { if (bundle.type !== "collection") bundleNotes.push({ path: "Bundle.type", reason: "bundle-type", detail: String(bundle.type) }); continue; }
@@ -366,7 +470,7 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     (Array.isArray(e.resource.contained) ? e.resource.contained : []).forEach((c: Json, j: number) => list.push({ at: `${i}.contained[${j}]`, r: c, parent: top }));
   });
   const rs = new Resolver(list);
-  const items: Item[] = list.map((res) => ({ res, labels: [], report: { at: res.at, resourceType: String(res.r?.resourceType), ...(typeof res.r?.id === "string" ? { id: res.r.id } : {}), outcome: "exact", notes: [] } }));
+  const items: Item[] = list.map((res) => ({ res, labels: [], report: { at: res.at, resourceType: String(res.r?.resourceType), ...(typeof res.r?.id === "string" ? { id: res.r.id } : {}), outcome: "exact", loss: false, notes: [] } }));
   for (const it of items) it.report.notes.push(...(entryNotes.get(it.res.at) ?? []));
 
   // the person: the Patient (or unresolved subject) most facts are about
@@ -437,11 +541,10 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     }
     for (const k of Object.keys(r)) {
       if (IGNORED.has(k) || k === "name" || k === "birthDate" || k === "extension" || k === "modifierExtension" || k === "implicitRules") continue;
-      if (k === "active") { if (r.active === false) notes.push({ path: "Patient.active", reason: "patient-modifier", detail: "false" }); else notes.push({ path: "Patient.active", reason: "element-dropped" }); continue; }
-      if (k === "deceasedBoolean" && r.deceasedBoolean === false) { notes.push({ path: "Patient.deceasedBoolean", reason: "element-dropped" }); continue; }
-      if (k.startsWith("deceased") || k === "link") { notes.push({ path: `Patient.${k}`, reason: "patient-modifier" }); continue; }
+      if (k === "active" || k.startsWith("deceased") || k === "link") { notes.push({ path: `Patient.${k}`, reason: "patient-modifier", detail: JSON.stringify(r[k]) }); continue; }
       notes.push({ path: `Patient.${k}`, reason: "element-dropped" });
     }
+    (Array.isArray(r.name) ? r.name : []).forEach((n: Json, i: number) => { if (n?.use != null) notes.push({ path: `Patient.name[${i}].use`, reason: "name-use", detail: String(n.use) }); });
   }
 
   function device(it: Item) {
@@ -458,7 +561,7 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     if (names.length > 1) notes.push({ path: "Device.deviceName", reason: "element-dropped", detail: `${names.length - 1} other names` });
     for (const k of Object.keys(r)) {
       if (IGNORED.has(k) || k === "deviceName" || k === "version" || k === "extension" || k === "modifierExtension" || k === "implicitRules") continue;
-      if (k === "status" && r.status === "entered-in-error") continue;
+      if (k === "status") { if (r.status !== "entered-in-error") notes.push({ path: "Device.status", reason: "device-status", detail: String(r.status) }); continue; }
       notes.push({ path: `Device.${k}`, reason: "element-dropped" });
     }
     const vs: Json[] = Array.isArray(r.version) ? r.version : [];
@@ -503,6 +606,7 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
       const a = DT_RE.exec(p.start), b = DT_RE.exec(p.end);
       if (!a || !b || !isDate(a[1]) || a[1] !== b[1]) return null;
       notes.push({ path: `${path}Period`, reason: "period-to-day" });
+      if (p.start.length > 10 || p.end.length > 10) notes.push({ path: `${path}Period`, reason: "time-dropped" });
       return { date: a[1], time: p.start.slice(11), hhmm: null, offset: null, secondsZero: false };
     }
     return null;
@@ -751,7 +855,6 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     let status: "taken" | "not-taken" | null = null;
     if (r.status === "completed") status = "taken";
     else if (r.status === "not-taken") status = "not-taken";
-    else if (r.status === "active") { status = "taken"; notes.push({ path: "MedicationStatement.status", reason: "status-read", detail: "active → taken" }); }
     else if (r.status !== "entered-in-error") notes.push({ path: "MedicationStatement.status", reason: "status-not-final", detail: String(r.status) });
     const handled = new Set([...IGNORED, "status", "subject", "medicationCodeableConcept", "medicationReference", "effectiveDateTime", "effectivePeriod", "extension", "modifierExtension", "implicitRules"]);
     for (const k of Object.keys(r)) if (!handled.has(k)) notes.push({ path: `MedicationStatement.${k}`, reason: "element-dropped" });
@@ -762,8 +865,12 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
       if (med?.r?.resourceType === "Medication" && med.r.code) {
         code = concept(it, med.r.code, "Medication.code");
         if (med.r.status === "entered-in-error") notes.push({ path: "Medication.status", reason: "entered-in-error" });
+        else if (med.r.status != null) notes.push({ path: "Medication.status", reason: "medication-status", detail: String(med.r.status) });
+        // a modifier anywhere in the Medication changes what this statement says
+        walk(med.r, "Medication", (path, k) => { if (k === "modifierExtension") notes.push({ path, reason: "modifier-extension" }); }, true);
+        if (med.r.implicitRules != null) notes.push({ path: "Medication.implicitRules", reason: "modifier-extension" });
         notes.push({ path: "MedicationStatement.medicationReference", reason: "medication-inlined" });
-        if (Object.keys(med.r).some((k) => !["resourceType", "id", "meta", "text", "code"].includes(k))) notes.push({ path: "Medication", reason: "element-dropped", detail: "Medication elements other than code" });
+        if (Object.keys(med.r).some((k) => !["resourceType", "id", "meta", "text", "code", "status", "modifierExtension", "implicitRules"].includes(k))) notes.push({ path: "Medication", reason: "element-dropped", detail: "Medication elements other than code" });
       }
     }
     if (!code) return exclude("bad-code", "medication");
@@ -791,7 +898,10 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
       else { const m = DT_RE.exec(s); if (m && isDate(m[1])) { date = m[1]; notes.push({ path: "Procedure.performedDateTime", reason: "time-dropped", detail: s.slice(11) }); } }
     } else if (r.performedPeriod?.start) {
       const s = String(r.performedPeriod.start), e = String(r.performedPeriod.end ?? "");
-      if (isPartialDate(s.slice(0, 10)) && s.slice(0, 10) === e.slice(0, 10)) { date = s.slice(0, 10); notes.push({ path: "Procedure.performedPeriod", reason: "period-to-day" }); }
+      if (isPartialDate(s.slice(0, 10)) && s.slice(0, 10) === e.slice(0, 10)) {
+        date = s.slice(0, 10); notes.push({ path: "Procedure.performedPeriod", reason: "period-to-day" });
+        if (s.length > 10 || e.length > 10) notes.push({ path: "Procedure.performedPeriod", reason: "time-dropped" });
+      }
       else return exclude("spans-days");
     }
     if (!date || date < "1900") return exclude("no-date");
@@ -810,14 +920,13 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     if (r.clinicalStatus) {
       const cs = (r.clinicalStatus.coding ?? []).find((c: Json) => c?.system === SYS.conditionClinical)?.code;
       if (cs === "active" || cs === "resolved") status = cs;
-      else if (cs === "recurrence" || cs === "relapse") { status = "active"; notes.push({ path: "Condition.clinicalStatus", reason: "status-read", detail: `${cs} → active` }); }
       else notes.push({ path: "Condition.clinicalStatus", reason: "condition-status-modifier", detail: String(cs) });
       if ((r.clinicalStatus.coding ?? []).length > 1 || r.clinicalStatus.text) notes.push({ path: "Condition.clinicalStatus", reason: "coding-dropped" });
     }
     if (r.verificationStatus) {
       const vs = (r.verificationStatus.coding ?? []).find((c: Json) => c?.system === "http://terminology.hl7.org/CodeSystem/condition-ver-status")?.code;
       if (vs === "refuted" || vs === "entered-in-error") notes.push({ path: "Condition.verificationStatus", reason: "refuted", detail: vs });
-      else if (vs === "confirmed") notes.push({ path: "Condition.verificationStatus", reason: "element-dropped", detail: "confirmed" });
+      else if (vs === "confirmed") notes.push({ path: "Condition.verificationStatus", reason: "verification-status", detail: "confirmed" });
       else notes.push({ path: "Condition.verificationStatus", reason: "unconfirmed", detail: String(vs) });
     }
     let onset: string | null = null;
@@ -829,7 +938,8 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     }
     if (Object.keys(r).some((k) => k.startsWith("onset") && k !== "onsetDateTime" && k !== "onsetPeriod")) notes.push({ path: "Condition.onset[x]", reason: "onset-dropped" });
     const ak = r.asserter ? refKey(rs, r.asserter, it.res) : null;
-    if (ak !== person || !r.asserter) notes.push({ path: "Condition.asserter", reason: "asserter", detail: r.asserter ? r.asserter.reference : "absent" });
+    if (!r.asserter) notes.push({ path: "Condition.asserter", reason: "asserter-added" });
+    else if (ak !== person) notes.push({ path: "Condition.asserter", reason: "asserter", detail: r.asserter.reference ?? JSON.stringify(r.asserter) });
     it.cand = { t: "condition", code, status, onset };
     it.report.carried = "conditions";
   }
@@ -842,9 +952,19 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     if (!groups.length) continue;
     const notAllowed = it.report.notes.filter((n) => REASONS[n.reason]?.group && !allowed(REASONS[n.reason].group!));
     for (const n of notAllowed) blocked.push({ ...n, at: it.res.at });
-    // allowed: amended/corrected observations and patient-level modifiers are carried (the note stays); everything else is left out
-    const onlyCarriable = it.report.notes.every((n) => !REASONS[n.reason]?.group || ["status-amended", "patient-modifier", "condition-status-modifier", "unconfirmed"].includes(n.reason));
-    if (!onlyCarriable) { it.report.outcome = "excluded"; it.cand = undefined; }
+    // allowed: the resource is left out, never carried without its modifier. The one exception is a name with a use:
+    // that name is left out and the Patient is carried with the names that have none.
+    const onlyNames = it.report.notes.every((n) => !REASONS[n.reason]?.group || n.reason === "name-use");
+    if (!onlyNames) {
+      it.report.outcome = "excluded"; it.cand = undefined;
+      if (it === personRes) it.report.notes.push({ path: "", reason: "identity-left-out" });
+    }
+  }
+  // a source Device left out for a modifier: the facts that named it are carried without it
+  if (sourceDevice && sourceDevice.report.outcome === "excluded") for (const it of items) {
+    if (it.res.r?.resourceType !== "Observation" || it.report.outcome === "excluded") continue;
+    it.report.notes = it.report.notes.filter((n) => n.reason !== "device-attributed");
+    if (it.res.r.device && refKey(rs, it.res.r.device, it.res) === sourceKey) it.report.notes.push({ path: "Observation.device", reason: "element-dropped", detail: "the Device was left out" });
   }
   for (const n of bundleNotes) if (REASONS[n.reason]?.group && !allowed(REASONS[n.reason].group!)) blocked.push({ ...n, at: "Bundle" });
 
@@ -1163,8 +1283,8 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
   if (personRes && personRes.report.outcome !== "excluded") {
     const r = personRes.res.r, notes = personRes.report.notes;
     const names: Json[] = Array.isArray(r.name) ? r.name : [];
-    const rank = (n: Json) => (n.use === "official" ? 0 : n.use === "usual" ? 1 : n.use == null ? 2 : ["old", "temp", "anonymous", "maiden"].includes(n.use) ? 9 : 3);
-    const usable = names.filter((n) => rank(n) < 9 && (typeof n.family === "string" || Array.isArray(n.given))).sort((a, b) => rank(a) - rank(b));
+    // a name with a use is never carried (its use is a modifier the model cannot hold; reported as name-use)
+    const usable = names.filter((n) => n?.use == null && (typeof n.family === "string" || Array.isArray(n.given)));
     const n = usable[0];
     const p: any = {};
     if (n) {
@@ -1172,10 +1292,9 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
       if (okName(n.family)) p.family = n.family;
       const given = (Array.isArray(n.given) ? n.given : []).filter(okName);
       if (given.length) p.given = given.slice(0, LIMITS.patientGivenMax);
-      const lost = (n.family != null && !p.family) || (n.given ?? []).length !== (p.given ?? []).length || Object.keys(n).some((k) => !["family", "given", "use"].includes(k)) || names.length > 1;
+      const lost = (n.family != null && !p.family) || (n.given ?? []).length !== (p.given ?? []).length || Object.keys(n).some((k) => !["family", "given"].includes(k)) || usable.length > 1;
       if (lost) notes.push({ path: "Patient.name", reason: "name-reduced" });
-      else if (n.use != null) notes.push({ path: "Patient.name.use", reason: "element-dropped", detail: n.use });
-    } else if (names.length) notes.push({ path: "Patient.name", reason: "name-reduced", detail: "no usable name" });
+    } else if (names.some((x) => x?.use == null)) notes.push({ path: "Patient.name", reason: "name-reduced", detail: "no usable name" });
     if (r.birthDate != null) {
       if (isPartialDate(r.birthDate) && r.birthDate >= "1900" && r.birthDate <= start) p.birthDate = r.birthDate;
       else notes.push({ path: "Patient.birthDate", reason: "birthdate-dropped", detail: String(r.birthDate) });
@@ -1214,8 +1333,12 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
   }
 
   const report = summarize(items, bundleNotes, blocked, window);
-  if (blocked.length) return { ok: false, model: null, report, refusal: `${blocked.length} item(s) would change meaning if left out; allow their groups to proceed: ${[...new Set(blocked.map((b) => REASONS[b.reason].group))].join(", ")}` };
-  m.reduced = reducedTag || items.some((it) => it.subsetted && it.report.outcome !== "excluded");
+  if (blocked.length) {
+    const what = [...new Set(blocked.map((b) => `${b.path || b.reason}${b.detail ? ` = ${b.detail}` : ""}`))];
+    return { ok: false, model: null, report, refusal: `${blocked.length} item(s) carry a modifier or status the model cannot hold (${what.slice(0, 6).join("; ")}${what.length > 6 ? `; … ${what.length - 6} more` : ""}). Leaving them out would change what they mean, so nothing is carried until their groups are allowed: ${[...new Set(blocked.map((b) => REASONS[b.reason].group))].join(", ")}` };
+  }
+  // "reduced is reduced": the card is flagged when the input said it was subsetted, or when the lift lost anything
+  m.reduced = reducedTag || report.loses;
   const errs = errors(m);
   if (errs.length) return { ok: false, model: null, report, refusal: `internal: the lifted model is invalid: ${errs.slice(0, 3).map((e) => `${e.path}: ${e.message}`).join("; ")}` };
   const model = normalize(m);
@@ -1277,7 +1400,15 @@ function summarize(items: Item[], bundle: Note[], blocked: (Note & { at: string 
     for (const r of new Set(it.report.notes.map((n) => n.reason))) byReason[r] = (byReason[r] ?? 0) + 1;
   }
   for (const n of bundle) byReason[n.reason] = (byReason[n.reason] ?? 0) + 1;
-  return { resources: items.map((it) => it.report), bundle, blocked, window, counts, byReason };
+  const losing = { resources: 0, bundle: 0, byReason: {} as Record<string, number> };
+  for (const it of items) {
+    for (const n of it.report.notes) n.loss = loses(n.reason);
+    it.report.loss = it.report.notes.some((n) => n.loss);
+    if (it.report.loss) losing.resources++;
+    for (const r of new Set(it.report.notes.filter((n) => n.loss).map((n) => n.reason))) losing.byReason[r] = (losing.byReason[r] ?? 0) + 1;
+  }
+  for (const n of bundle) { n.loss = loses(n.reason); if (n.loss) { losing.bundle++; losing.byReason[n.reason] = (losing.byReason[n.reason] ?? 0) + 1; } }
+  return { resources: items.map((it) => it.report), bundle, blocked, window, counts, byReason, loses: losing.resources + losing.bundle > 0, losing };
 }
 
 function refuse(why: string, bundle: Note[], items: Item[] = [], blocked: (Note & { at: string })[] = [], window: LiftReport["window"] = null): LiftResult {
@@ -1290,6 +1421,9 @@ export function formatReport(res: LiftResult, examples = 3): string {
   out.push(`lift: ${res.ok ? "ok" : `REFUSED: ${res.refusal}`}`);
   if (r.window) out.push(`window: ${r.window.start}, ${r.window.days} days (from ${r.window.from})`);
   out.push(`resources: ${r.counts.exact} exact, ${r.counts.changed} changed, ${r.counts.excluded} left out`);
+  if (res.ok) out.push(r.loses
+    ? `reduced: yes, because the lift lost information: ${r.losing.resources} resource(s)${r.losing.bundle ? ` and ${r.losing.bundle} Bundle-level item(s)` : ""} (${Object.entries(r.losing.byReason).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(", ")})`
+    : res.model?.reduced ? "reduced: yes, the input carries the SUBSETTED tag; the lift lost nothing" : "reduced: no, nothing was lost");
   if (r.bundle.length) out.push(`Bundle-level: ${r.bundle.map((n) => `${n.path || "(bundle)"} ${n.reason}${n.detail ? ` (${n.detail})` : ""}`).join("; ")}`);
   if (r.blocked.length) {
     out.push("blocking (would change meaning if left out):");
@@ -1301,7 +1435,7 @@ export function formatReport(res: LiftResult, examples = 3): string {
   for (const [reason, n] of reasons) {
     const ex = r.resources.filter((x) => x.notes.some((nn) => nn.reason === reason)).slice(0, examples)
       .map((x) => { const nn = x.notes.find((y) => y.reason === reason)!; return `${x.resourceType}#${x.at}${nn.path ? ` ${nn.path}` : ""}${nn.detail ? ` (${nn.detail})` : ""}`; });
-    out.push(`  ${String(n).padStart(5)}  ${reason}: ${REASONS[reason]?.text ?? ""}${ex.length ? `\n         e.g. ${ex.join("; ")}` : ""}`);
+    out.push(`  ${String(n).padStart(5)}  ${reason}${loses(reason) ? " [loses]" : ""}: ${REASONS[reason]?.text ?? ""}${ex.length ? `\n         e.g. ${ex.join("; ")}` : ""}`);
   }
   return out.join("\n");
 }

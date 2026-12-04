@@ -6,7 +6,9 @@ import { stringify, toBundle } from "../../codecs/cycle-year/to-bundle.ts";
 import { compile, decodeInput, encodeModelJson, traceInput } from "./codec.ts";
 import { editModel, FULL_RESOLUTION, hasData, lastDays, spans, TOGGLES, applyResolution, type ToggleId } from "./model-edit.ts";
 import { capacity, digitCount, qrFor, versionFor } from "./qrfit.ts";
-import { categoryRows, cycleRows, cycleSpans, moments, onsets, parseTrace, reconcile, symbolsForDay } from "./trace.ts";
+import { categoryName, categoryRows, cycleRows, cycleSpans, moments, onsets, parseTrace, reconcile, symbolsForDay } from "./trace.ts";
+import { PAGE_NAMES, retiredTerms, sampleTitle, TERMS } from "./terms.ts";
+import { FILE_NAME, safeFileName } from "./share.ts";
 import { MODULE, TOOLS } from "../../codecs/cycle-year/codec-host.ts";
 import { CHECK_BYTES, pack } from "../../src/card.ts";
 
@@ -215,5 +217,38 @@ describe("byte map", () => {
     expect(run).toBeDefined();
     if (run?.kind === "run") expect(run.count).toBeGreaterThanOrEqual(3);
     expect(valueOf("day 207 bleeding: no-bleeding (period day 11, yesterday no-bleeding)")).toBe("bleeding: no-bleeding");
+  });
+});
+
+describe("names (terms.ts)", () => {
+  test("retired names are found with the name to use instead; the chosen names are not", () => {
+    const hits = retiredTerms("Bleeding and cycles, PdG tests, the persona, Fit a Bundle, V22 and 22-L, Recorded context, Exported from X");
+    expect(hits.map((h) => h.found)).toEqual(["Bleeding and cycles", "PdG tests", "Recorded context", "Exported from", "persona", "Fit a Bundle", "V22", "22-L"]);
+    const chosen = [...Object.values(TERMS), ...Object.values(PAGE_NAMES), "Version 22-L", "Version 22 at level L", "Lactational amenorrhea method", "sample records"].join("\n");
+    expect(retiredTerms(chosen)).toEqual([]);
+  });
+  test("every sample title is shown without its list letter and without retired names", () => {
+    for (const s of SAMPLES) {
+      const t = sampleTitle(s.title);
+      expect(t).not.toMatch(/^\(\w\)/);
+      expect(retiredTerms(t)).toEqual([]);
+    }
+    expect(sampleTitle("(d) minimal Layer-0-only tracker with gaps")).toBe("minimal tracker with gaps: bleeding yes/no only, no flow amounts");
+  });
+  test("the lab's categories and the byte breakdown's take their names from terms.ts", () => {
+    expect(TOGGLES.find((t) => t.id === "bleeding")!.label).toBe(TERMS.bleeding);
+    expect(categoryName("bleeding")).toBe(TERMS.bleeding);
+    expect(categoryName("progesteroneTest")).toBe(TERMS.progesteroneTest);
+    expect(categoryName("intervals")).toBe(TERMS.intervals);
+  });
+});
+
+describe("the shared picture's file name", () => {
+  test("defaults to cycle-record-qr.png; a page's name is kept, made safe and given .png", () => {
+    expect(FILE_NAME).toBe("cycle-record-qr.png");
+    expect(safeFileName("cycle-record-2025-12-08_2026-12-07-qr.png")).toBe("cycle-record-2025-12-08_2026-12-07-qr.png");
+    expect(safeFileName("a/b:c")).toBe("a-b-c.png");
+    expect(safeFileName("  ")).toBe(FILE_NAME);
+    expect(safeFileName("../x.PNG")).toBe("x.PNG");
   });
 });

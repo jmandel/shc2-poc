@@ -6,6 +6,23 @@ main { max-width: 60rem; }
 .step { counter-increment: step; }
 ol.report { padding-left: 1.2rem; }
 table.skipped td:first-child { max-width: 16rem; overflow-wrap: anywhere; }
+table.skipped td, table.skipped th { text-align: left; vertical-align: top; }
+table.skipped td.n, table.skipped th.n { text-align: right; }
+#ignored { max-width: var(--measure); }
+#ignored td:first-child { width: 1%; text-align: center; }
+#ignored th:first-child { white-space: nowrap; }
+#ignored input[type="checkbox"] { width: 1.25rem; height: 1.25rem; margin: 0.15em 0 0; }
+#ignored td:nth-child(2) { overflow-wrap: anywhere; }
+/* phones: each title a block, its checkbox beside it, the rest labelled under it */
+@media (max-width: 40rem) {
+  #ignored thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  #ignored, #ignored tbody { display: block; }
+  #ignored tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--space-2); padding: var(--space-2) 0; border-bottom: 1px solid var(--border); }
+  #ignored td { display: block; padding: 0; width: auto; max-width: none; text-align: left !important; border: 0; }
+  #ignored td:first-child { grid-row: span 3; }
+  #ignored td:nth-child(2) { font-weight: 600; }
+  #ignored td[data-label="Events"]::before, #ignored td[data-label="Why"]::before { content: attr(data-label) ": "; color: var(--fg-2); }
+}
 .window-row { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: end; }
 .window-row label { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--fs-sm); font-weight: 600; }
 .window-row input[type="date"] { font: inherit; font-size: var(--fs-sm); min-height: 2.75rem; padding: 7px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }

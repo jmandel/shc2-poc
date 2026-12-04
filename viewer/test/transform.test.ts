@@ -293,7 +293,7 @@ describe("post-ablation: absent bleeding is expected", () => {
     function t2() { return texts(a); }
   });
   test("conditions keep the stated status and onset", () => {
-    expect(vm.conditions).toEqual([{ key: `${SCT}|784314006`, label: "Adenomyosis", known: true, status: "resolved", onset: "2021" }]);
+    expect(vm.conditions).toEqual([{ key: `${SCT}|784314006`, label: "Adenomyosis", known: true, status: "resolved", onset: "2021", verification: null }]);
   });
   test("the screening answers agree with the log, and are shown as answered", () => {
     expect(a.answers.map((x) => [x.label, x.text, x.differs])).toEqual([["Number of menstrual periods per year", "0 a year", false], ["A menstrual period within the last year", "No", false]]);
@@ -381,11 +381,16 @@ describe("FIGO terms and the PCOS-guideline criteria", () => {
     expect(CRITERIA.figo).toMatchObject({ frequencyLow: 24, frequencyHigh: 38, durationMax: 8, absentDays: 90 });
     expect(CRITERIA.pcosGuideline).toMatchObject({ shortCycle: 21, longCycle: 35, cyclesPerYear: 8, veryLongCycle: 90 });
   });
-  test("few cycles carry a caveat, irregular cycles need more", () => {
+  test("below the minimum nothing is assessed; irregular cycles need more and carry a caveat", () => {
     const base = { periodLengths: [5, 5], spotting: [], cyclesWithSpotting: 0, cyclesExamined: 2, longestNoBleed: 0, age: 30, periods: 3, windowDays: 365 };
     const two = figoPattern({ ...base, cycleLengths: [28, 29] });
-    expect(two.findings[0]).toMatchObject({ value: "normal (median 28.5 days; normal 24–38)", evidence: "2 cycles" });
-    expect(two.findings[0].caveat).toMatch(/at least 3 cycles are needed/);
+    expect(two.findings.map((f) => [f.parameter, f.value])).toEqual([
+      ["Frequency", "not assessed (2 cycles; 3 needed)"], ["Duration", "not assessed (2 periods; 3 needed)"],
+      ["Regularity", "not assessed (2 cycles; 3 needed)"], ["Intermenstrual bleeding", "not assessed (2 cycles examined; 3 needed)"],
+    ]);
+    const three = figoPattern({ ...base, cycleLengths: [28, 29, 30], periodLengths: [5, 5, 6], cyclesExamined: 3 });
+    expect(three.findings[0]).toMatchObject({ value: "normal (median 29 days; normal 24–38)", evidence: "3 cycles" });
+    expect(three.findings[0].caveat).toBeUndefined();
     const irr = figoPattern({ ...base, cycleLengths: [24, 45, 30, 50, 28] });
     expect(irr.irregular).toBe(true);
     expect(irr.findings[0].caveat).toMatch(/at least 6 cycles are needed when cycles vary/);

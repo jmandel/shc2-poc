@@ -9,10 +9,20 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="../common.css">
 <link rel="stylesheet" href="style.css">
+<noscript><style>#opening-msg { display: none; }</style></noscript>
 </head>
 <body>
 <!--site-header-->
-<main id="main" class="viewer"><div id="app"><p>Loading…</p></div></main>
+<main id="main" class="viewer"><div id="app" class="opening"><p class="opening-msg" id="opening-msg" role="status">Opening the viewer…</p>
+<noscript><div class="error"><p><b>This viewer needs JavaScript.</b></p><p>It decodes the QR code and draws the record in this browser; nothing is sent to a server. Turn on JavaScript for this site to open the record.</p></div></noscript></div></main>
+<script>
+// Before the viewer's script arrives: say what is being opened.
+(function () {
+  var m = document.getElementById("opening-msg"), h = location.hash;
+  if (/^#shc2(:|%3A)/i.test(h)) m.textContent = "Opening a record from a QR code… decoding on this device.";
+  else if (/^#sample=/.test(h)) m.textContent = "Opening a synthetic sample record…";
+})();
+</script>
 <!--site-footer-->
 <script src="app.js"></script>
 </body>

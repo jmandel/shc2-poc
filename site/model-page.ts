@@ -8,6 +8,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { esc, page } from "./layout.ts";
+import { tocHtml } from "./docs.ts";
 
 const dir = join(import.meta.dir, "../codecs/cycle-year");
 export const MODEL_FILES = {
@@ -156,13 +157,19 @@ export function inputModelPage(): string {
 <li><a class="button" href="../examples/minimal-teaching.model.json">minimal-teaching.model.json</a> <span class="note">the smallest useful model, explained below</span></li>
 </ul>
 <p class="note">One model per sample record is in <a href="../../../reference/#sample-files">the sample files</a>, beside its card and its FHIR Bundle.</p></div>
-
+<div class="doc has-toc">
+${tocHtml([
+  ["smallest", "The smallest valid model"], ["conventions", "Not recorded, explicit negatives, concepts"], ["typescript", "The definition, in TypeScript (normative)"],
+  ["field-reference", "Field reference"], ["the-model-object", "The model object", 3], ["objects", "Objects inside the model", 3], ["values", "Values and built-in tables", 3], ["shapes", "Shared shapes", 3],
+  ["rules", "Rules a schema cannot express"],
+].map(([id, text, level]) => ({ id: id as string, text: text as string, html: esc(text as string), level: (level as number | undefined) ?? 2 })))}
+<div class="doc-body">
 <section id="smallest"><h2>The smallest valid model</h2>
 <pre tabindex="0"><code>${esc(teaching)}</code></pre>
 ${notes}</section>
 
 <section id="conventions"><h2>Not recorded, explicit negatives, concepts</h2>
-<ul class="dense prose">${conv.map((c) => `<li>${c}</li>`).join("")}</ul>
+<ul class="dense prose" data-source="model.d.ts">${conv.map((c) => `<li>${c}</li>`).join("")}</ul>
 <p class="prose">Custom series carry what has no built-in slot, one value per day in one of four shapes: ${["CustomBooleanSeries", "CustomCodedSeries", "CustomQuantitySeries", "CustomComponentsSeries"].filter((k) => schema.$defs?.[k]).map(defLink).join(", ")}.${schema.$defs?.CustomComponentsSeries ? ` A series with components is a reading of several values taken together, such as blood pressure: each day is either not recorded or one entry per component (${["CustomBooleanComponent", "CustomCodedComponent", "CustomQuantityComponent"].filter((k) => schema.$defs?.[k]).map(defLink).join(", ")}), where null means that component was not recorded. A custom series may use an R4 vital-sign code; its Observations then carry the vital-signs category. The <a href="../../../reference/#sample-files">vitals-follow-up sample</a> has blood pressure, heart rate and body weight.` : ""}</p></section>
 
 <section id="typescript"><h2>The definition, in TypeScript (normative)</h2>
@@ -171,11 +178,13 @@ ${notes}</section>
 
 <section id="field-reference"><h2>Field reference</h2>
 <p class="note prose">Generated from model.schema.json: each field's title, description, values and bounds.</p>
-${ref.html}</section>
+<div data-source="model.schema.json">${ref.html}</div></section>
 
 <section id="rules"><h2>Rules a schema cannot express</h2>
 <p class="prose">A model that satisfies the schema can still be refused. The codec's encoder, like <code>validate()</code> in model.ts, also checks:</p>
-<ul class="dense prose">${ref.rules.map((r) => `<li>${r}</li>`).join("")}</ul>
-${ref.notes ? `<p class="prose note">${ref.notes}</p>` : ""}</section>`;
-  return page({ title: "Input model: cycle-year codec", description: "The cycle-year input model: the normative TypeScript definition, the derived JSON Schema, the smallest valid model and a field reference.", current: "reference", root: "../../../", body, mainClass: "docpage modelpage" });
+<ul class="dense prose" data-source="model.schema.json">${ref.rules.map((r) => `<li>${r}</li>`).join("")}</ul>
+${ref.notes ? `<p class="prose note" data-source="model.schema.json">${ref.notes}</p>` : ""}</section>
+</div></div>`;
+  return page({ title: "Input model: cycle-year codec", description: "The cycle-year input model: the normative TypeScript definition, the derived JSON Schema, the smallest valid model and a field reference.", current: "reference", root: "../../../", body, mainClass: "docpage modelpage" })
+    .replace("</body>", `<script>(function(){var t=document.getElementById("toc");if(t&&matchMedia("(max-width: 63.99rem)").matches)t.open=false;})();</script>\n</body>`);
 }

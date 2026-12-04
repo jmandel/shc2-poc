@@ -60,6 +60,8 @@ pre.json { white-space: pre-wrap; word-break: break-all; font-size: var(--fs-xs)
 .bm-run { display: flex; flex-direction: column; gap: 2px; max-width: 100%; }
 .bm-run.wide { flex-basis: 100%; }
 .bm-rl { font-size: var(--fs-xs); font-weight: 650; color: var(--fg-2); }
+/* a run narrower than its name: the name wraps above it, no wider than a few cells */
+.bm-rl.short { max-width: 8.5em; line-height: 1.25; overflow-wrap: anywhere; }
 .bm-cells { display: flex; flex-wrap: wrap; gap: 2px; border-left: 3px solid var(--fg-1); padding-left: 4px; }
 .bm-b { font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: 500; min-height: 0; min-width: 0; width: 2.3em; height: 2.1em; padding: 0 0 4px; border: 1px solid var(--border-strong); border-radius: 2px; background: var(--bg); color: var(--fg-1); position: relative; line-height: 1; }
 .bm-b::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 5px; }
@@ -87,6 +89,15 @@ pre.json { white-space: pre-wrap; word-break: break-all; font-size: var(--fs-xs)
 .bm-ph h3 { margin: 0; }
 .bm-panel ol.syms li.streak { background: var(--bg-alt); }
 details.cat.sel > summary { box-shadow: inset 4px 0 0 var(--fg-1); padding-left: var(--space-2); }
+/* the contents list: a disclosure, its sections in two columns where there is room */
+.contents { max-width: var(--measure); font-size: var(--fs-sm); }
+.contents details { margin: var(--space-3) 0 0; }
+.contents ol { margin: 0 14px; padding: var(--space-2) 0 var(--space-2) 1.6em; }
+.contents li { margin: 0; break-inside: avoid; }
+.contents a { display: inline-block; padding: 4px 0; }
+@media (min-width: 40rem) { .contents ol { columns: 2; column-gap: var(--space-6); } }
+#body > section > h2:focus { outline: none; }
+#body > section > h2:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* the record picker: the label and its select on one line, the record's title on its own line below */
 .persona-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
 .persona-pick label { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-width: 0; max-width: 100%; }

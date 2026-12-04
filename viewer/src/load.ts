@@ -37,6 +37,8 @@ export type Source =
   | { kind: "sample"; name: string }
   | { kind: "json"; text: string }
   | { kind: "shc2"; digits: string }
+  /** a fragment that is none of the above: said so, rather than silently showing the index */
+  | { kind: "unknown"; fragment: string }
   | { kind: "none" };
 
 export const SAMPLE_LIST: { name: string; title: string }[] = SAMPLES.map(({ name, title }) => ({ name, title }));
@@ -49,6 +51,7 @@ export function sourceFromLocation(loc: { hash: string; search: string } = locat
   const params = new URLSearchParams(frag.includes("=") ? frag : loc.search);
   const name = params.get("sample");
   if (name) return { kind: "sample", name };
+  if (frag.trim()) return { kind: "unknown", fragment: frag };
   return { kind: "none" };
 }
 
@@ -59,6 +62,8 @@ async function gunzipBase64(b64: string): Promise<string> {
 }
 
 export class NoSource extends Error {}
+/** A fragment the viewer does not recognise. */
+export class UnknownLink extends Error {}
 /** The message for a card whose check fails: cut short or changed on the way. */
 export const CHECK_FAILED = "This code or link is incomplete or was changed on the way, so the record cannot be trusted and is not shown. Scan the code again, or copy the whole link again.";
 
@@ -151,6 +156,8 @@ export async function loadBundle(source: Source = sourceFromLocation(location)):
       lastCard = { bytes: card.bytes, cardBytes: card.bytes.length, digits: source.digits.length, codecId: codec.id, codecName: codec.name, bundleBytes: run.outputBytes, milliseconds: run.milliseconds };
       return run.bundle;
     }
+    case "unknown":
+      throw new UnknownLink(`The part of the link after "#" ("${source.fragment.length > 40 ? source.fragment.slice(0, 40) + "…" : source.fragment}") is not a card, a sample or anything else this viewer opens. A card's link has "${SCHEME}" after the "#".`);
     case "none":
       throw new NoSource("No Bundle given.");
   }

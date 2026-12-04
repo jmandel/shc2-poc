@@ -3,6 +3,7 @@
 
 import { BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, type CycleYear } from "../../codecs/cycle-year/model.ts";
 import { CHECK_BYTES } from "../../src/card.ts";
+import { TERMS } from "./terms.ts";
 import { knownLabels } from "../../viewer/src/vocab.ts";
 
 export interface TraceSymbol { cat: string; day: number; days?: number; what: string; cost: number }
@@ -23,22 +24,23 @@ export interface Trace {
 export const CATEGORY_NAMES: Record<string, string> = {
   header: "Header (coding mode, window)",
   patient: "Identity",
-  intervals: "Intervals",
-  procedures: "Procedures",
-  bleeding: "Bleeding and cycles",
+  intervals: TERMS.intervals,
+  procedures: TERMS.procedures,
+  /* the trace's bleeding category also holds the period onsets and cycle lengths, coded first */
+  bleeding: TERMS.bleeding,
   pain: "Pain",
   symptoms: "Symptoms",
   bbt: "Basal temperature",
   skinTemp: "Skin temperature",
   volume: "Measured volume",
-  source: "Source app",
+  source: TERMS.source,
   conditions: "Reported conditions",
-  coverage: "Logging-completeness statements",
+  coverage: TERMS.coverage,
   answers: "Screening answers",
   mucus: "Cervical mucus",
-  ovulationTest: "Ovulation test",
-  progesteroneTest: "Progesterone test",
-  pregnancyTest: "Pregnancy test",
+  ovulationTest: TERMS.ovulationTest,
+  progesteroneTest: TERMS.progesteroneTest,
+  pregnancyTest: TERMS.pregnancyTest,
   sex: "Sexual activity",
   mood: "Mood",
   energy: "Energy",

@@ -70,7 +70,8 @@ export interface DayRec {
 export interface Interval { kind: string; group: IntervalGroup; label: string; start: string; end: string; hormonalWithdrawal: boolean }
 /** `date` is a full date inside the window; in surgical history it may be YYYY or YYYY-MM. */
 export interface ProcedureFact { kind: string; label: string; date: string }
-export interface ConditionFact { key: string; label: string; known: boolean; status: string | null; onset: string | null }
+/** `verification`: unconfirmed, provisional or differential when the Condition says so (refuted ones are set aside before this). */
+export interface ConditionFact { key: string; label: string; known: boolean; status: string | null; onset: string | null; verification: string | null }
 export interface CoverageFact { series: string; label: string; start: string; end: string; status: CoverageStatus }
 export interface AnswerFact { question: string; code: string; label: string; date: string; answer: string; text: string; num: number | null }
 export interface OtherEntry { date: string | null; text: string }
@@ -217,7 +218,8 @@ export function transformBundle(bundle: any): ViewModel {
       patient.count++;
       if (patient.present) continue; // the first Patient is the record's; more are reported below
       patient.present = true;
-      const n = Array.isArray(r.name) ? r.name[0] : null;
+      // a name marked old, maiden, temp or anonymous is not the person's name now: not shown (meaning.ts)
+      const n = Array.isArray(r.name) ? r.name.find((x: any) => !["old", "maiden", "temp", "anonymous"].includes(x?.use)) ?? null : null;
       const nm = n ? (n.text ?? [...(n.given ?? []), n.family].filter(Boolean).join(" ")) : "";
       patient.name = nm || null;
       patient.birthDate = typeof r.birthDate === "string" ? r.birthDate : null;
@@ -241,7 +243,9 @@ export function transformBundle(bundle: any): ViewModel {
       const status = codings(r.clinicalStatus)[0]?.code ?? null;
       const onset = typeof r.onsetDateTime === "string" ? r.onsetDateTime : typeof r.onsetString === "string" ? r.onsetString : null;
       remember({ key: l.key, label: cl ?? l.label, known: !!cl || l.known });
-      conditions.push({ key: l.key, label: cl ?? l.label, known: !!cl || l.known, status: typeof status === "string" ? status : null, onset });
+      const vs = codings(r.verificationStatus)[0]?.code;
+      const verification = typeof vs === "string" && vs !== "confirmed" ? vs : null;
+      conditions.push({ key: l.key, label: cl ?? l.label, known: !!cl || l.known, status: typeof status === "string" ? status : null, onset, verification });
       continue;
     }
     if (typeof ref === "string" && (!patientRefs.has(ref) || patient.count > 1)) { otherSubjects++; otherRefs.set(ref, (otherRefs.get(ref) ?? 0) + 1); }

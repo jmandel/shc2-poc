@@ -20,6 +20,7 @@ import {
 } from "../../site/shared/trace.ts";
 import { bindFhirJson, fhirJsonActions } from "../../site/shared/fhir-json.ts";
 import { bindByteMap, byteMapSection, highlight } from "./bytemap-view.ts";
+import { PAGE_NAMES, TERMS } from "../../site/shared/terms.ts";
 import { CODEC_ID, esc, loadModules, missingFeatures, num, PERSONA_LIST, personaModel, type Modules } from "../../site/shared/runtime.ts";
 
 const app = document.getElementById("app")!;
@@ -140,8 +141,8 @@ function secBytes(): string {
 }
 
 const SERIES_LABELS: [keyof CycleYear, string][] = [
-  ["bleeding", "Bleeding"], ["volume", "Measured volume (mL)"], ["pain", "Pain"], ["mucus", "Cervical mucus"], ["ovulationTest", "Ovulation test"], ["progesteroneTest", "Progesterone test"],
-  ["pregnancyTest", "Pregnancy test"], ["sex", "Sexual activity"], ["mood", "Mood"], ["energy", "Energy"], ["sleep", "Sleep"], ["pill", "Pill log"],
+  ["bleeding", TERMS.bleeding], ["volume", "Measured volume (mL)"], ["pain", "Pain"], ["mucus", "Cervical mucus"], ["ovulationTest", TERMS.ovulationTest], ["progesteroneTest", TERMS.progesteroneTest],
+  ["pregnancyTest", TERMS.pregnancyTest], ["sex", "Sexual activity"], ["mood", "Mood"], ["energy", "Energy"], ["sleep", "Sleep"], ["pill", "Pill log"],
 ];
 
 function secInput(): string {
@@ -157,16 +158,16 @@ function secInput(): string {
   if (m.skinTemp) counts.push(`Skin temperature (${m.skinTemp.kind}): ${num.format(m.skinTemp.values.filter((v) => v != null).length)} nights`);
   const medDays = m.medications.filter((s) => s.length).length;
   if (medDays) counts.push(`Medications: ${num.format(m.medications.flat().length)} on ${num.format(medDays)} days`);
-  if (m.intervals.length) counts.push(`Intervals: ${m.intervals.length}`);
-  if (m.procedures.length) counts.push(`Procedures: ${m.procedures.length}`);
+  if (m.intervals.length) counts.push(`${TERMS.intervals}: ${m.intervals.length} intervals`);
+  if (m.procedures.length) counts.push(`${TERMS.procedures}: ${m.procedures.length}`);
   if (m.custom.length) counts.push(`Custom series: ${m.custom.length}`);
   if (m.conditions.length) counts.push(`Reported conditions: ${m.conditions.length}`);
-  if (m.coverage.length) counts.push(`Logging-completeness statements: ${m.coverage.length}`);
+  if (m.coverage.length) counts.push(`${TERMS.coverage}: ${m.coverage.length}`);
   if (m.answers.length) counts.push(`Screening answers: ${m.answers.length}`);
-  if (m.source) counts.push(`Source app: ${m.source.name}`);
+  if (m.source) counts.push(`${TERMS.source}: ${m.source.name}`);
   if (m.patient) counts.push("Identity: name and/or birth date");
   return `<h2>4. What the codec input says</h2>
-<p>Developers never build the bytes by hand. They fill in a small input model, one value per day per series, and call the codec's encoder. For this persona the model is ${num.format(cur.modelJsonBytes)} bytes of JSON covering ${num.format(m.days)} days from ${m.start}:</p>
+<p>Developers never build the bytes by hand. They fill in a small input model, one value per day per series, and call the codec's encoder. For this record the model is ${num.format(cur.modelJsonBytes)} bytes of JSON covering ${num.format(m.days)} days from ${m.start}:</p>
 <ul class="dense">${counts.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>
 <p>The encoder turned it into ${num.format(cur.input.length)} bytes in ${cur.encodeMs.toFixed(1)} ms. The decoder turned those bytes back into a FHIR Bundle of ${num.format(cur.entries)} entries and ${num.format(cur.bundleBytes)} bytes of JSON in ${cur.decodeMs.toFixed(1)} ms, ${num.format(Math.round(cur.bundleBytes / cur.card.length))} times the size of the card.</p>
 ${fhirJsonActions("fhir-json", cur.entries, cur.bundleBytes)}
@@ -246,7 +247,7 @@ function secCycles(): string {
     compare = `<p>The first complete cycle cost ${perDay(complete[0]!).toFixed(1)} bits a day; from the third complete cycle on, the median is ${later[later.length >> 1]!.toFixed(1)} bits a day.</p>`;
   }
   return `<h2>6. Cycle by cycle</h2>
-<p>Bits spent on each cycle's days, all categories together. A cycle runs from one period onset to the day before the next; ${num.format(wholeCardSymbols)} symbols that describe the whole card (window, identity, intervals, onsets and cycle lengths, series headers, declarations) are not in any cycle and cost ${fmtBits(wholeCard)} bits.</p>
+<p>Bits spent on each cycle's days, all categories together. A cycle runs from one period onset to the day before the next; ${num.format(wholeCardSymbols)} symbols that describe the whole card (window, identity, contraception, pregnancy and breastfeeding, period onsets and cycle lengths, series headers, declarations) are not in any cycle and cost ${fmtBits(wholeCard)} bits.</p>
 ${bars0}
 ${compare}
 <h3>Predicting each period from the previous cycles</h3>
@@ -274,9 +275,9 @@ function dayFacts(d: number): [string, string][] {
   if (m.bbt?.values[d] != null) out.push(["Basal temperature", `${(m.bbt.values[d]! / 100).toFixed(2)} ${m.bbt.unit === "Cel" ? "°C" : "°F"}`]);
   if (m.skinTemp?.values[d] != null) out.push([m.skinTemp.kind === "deviation" ? "Skin temperature, from baseline" : "Skin temperature", `${(m.skinTemp.values[d]! / 100).toFixed(2)} ${m.skinTemp.unit === "Cel" ? "°C" : "°F"}`]);
   for (const x of m.answers) if (x.day === d) out.push([`Answer: ${x.question}`, String(x.value)]);
-  for (const c of m.coverage) if (d >= c.start && d <= c.end) out.push(["Logging statement", `${c.series} ${c.status}, days ${c.start}–${c.end}`]);
+  for (const c of m.coverage) if (d >= c.start && d <= c.end) out.push(["Logging-completeness statement", `${c.series} ${c.status}, days ${c.start}–${c.end}`]);
   if (m.medications[d]?.length) out.push(["Medications", m.medications[d]!.map((e) => `${name(e.code)} (${e.status})`).join(", ")]);
-  for (const iv of m.intervals) if (d >= iv.start && d <= iv.end) out.push(["Interval", `${"kind" in iv ? iv.kind : `${name(iv.code)}: ${name(iv.value)}`}, days ${iv.start}–${iv.end}`]);
+  for (const iv of m.intervals) if (d >= iv.start && d <= iv.end) out.push([TERMS.intervals, `${"kind" in iv ? iv.kind : `${name(iv.code)}: ${name(iv.value)}`}, days ${iv.start}–${iv.end}`]);
   for (const p of m.procedures) if (p.date === addDays(m.start, d)) out.push(["Procedure", "kind" in p ? p.kind : name(p.code)]);
   for (const c of m.custom) {
     const v = c.values[d];
@@ -328,7 +329,7 @@ function secNumbers(): string {
   const custom = cur.model.custom.filter((c) => c.shape === "quantity" || (c.shape === "components" && c.components.some((k) => k.shape === "quantity"))).length;
   return `<h2>9. Daily numbers</h2>
 <p>Temperature, sleep and other daily measurements are where most of a heavy tracker's bytes go. Each value is coded as its difference from a prediction (yesterday's value, a running level, the level for this part of the cycle, or for this weekday, whichever has been closest lately), on the coarsest grid all the values share. The prediction removes the trend, but not the day-to-day noise: a thermometer that reads to 0.01 °C with noise of several hundredths needs a few bits for every reading, however good the model.</p>
-${rows.length ? `<ul class="dense">${rows.join("")}</ul>` : `<p>This card has no basal temperature or sleep series${custom ? "; its custom quantity series are coded the same way, in the custom category" : ""}. The power-tracker persona has both.</p>`}`;
+${rows.length ? `<ul class="dense">${rows.join("")}</ul>` : `<p>This card has no basal temperature or sleep series${custom ? "; its custom quantity series are coded the same way, in the custom category" : ""}. The power-tracker ${TERMS.sample} has both.</p>`}`;
 }
 
 /** The bedrock case: bleeding days only, from a calendar, with the person's completeness statements. */
@@ -348,7 +349,7 @@ async function declarationSummary(): Promise<string> {
   const other = cur.persona === "own-vocabulary" ? cur : await makeCard("own-vocabulary");
   const d = other.trace.symbols.filter((s) => s.cat === "declarations");
   const cost = d.reduce((a, s) => a + s.cost, 0);
-  ownVocabDecl = `The own-vocabulary persona declares ${num.format(d.length)} concepts and code systems for ${fmtBytes(cost)} bytes, ${Math.round((100 * cost) / 2048 / other.card.length)}% of its ${num.format(other.card.length)}-byte card.`;
+  ownVocabDecl = `The own-vocabulary ${TERMS.sample} declares ${num.format(d.length)} concepts and code systems for ${fmtBytes(cost)} bytes, ${Math.round((100 * cost) / 2048 / other.card.length)}% of its ${num.format(other.card.length)}-byte card.`;
   return ownVocabDecl;
 }
 
@@ -400,11 +401,26 @@ function secLimits(): string {
 
 function header(): string {
   const opts = PERSONA_LIST.map((p) => `<option value="${p.name}"${p.name === cur?.persona ? " selected" : ""}>${esc(p.name)}</option>`).join("");
-  return `<div class="pagehead"><h1>How a card is packed</h1>
+  return `<div class="pagehead"><h1>${PAGE_NAMES.explain}</h1>
 <p class="lede">One real card taken apart, from the text in the QR code down to the bits of each day.</p>
 <p>Every number on this page is computed in this page from the card and from the codec's own trace of it.</p>
-<p class="persona-pick"><label>Record <select id="persona">${opts}</select></label> <span class="note" id="ptitle"></span></p>
-<p class="note" id="quick"></p></div>`;
+<p class="persona-pick"><label>Sample record <select id="persona">${opts}</select></label> <span class="note" id="ptitle"></span></p>
+<p class="note" id="quick"></p>
+<nav class="contents" aria-labelledby="contents-h" id="contents" hidden></nav></div>`;
+}
+
+/** The contents list: one link per section, from the sections' own headings. */
+function contents(): void {
+  const nav = document.getElementById("contents")!;
+  const items = [...document.querySelectorAll<HTMLElement>("#body > section")].map((s, i) => {
+    const h = s.querySelector("h2")!;
+    s.id = `sec-${i + 1}`;
+    h.tabIndex = -1;
+    return `<li><a href="#${s.id}">${esc(h.textContent!.replace(/^\d+\.\s*/, ""))}</a></li>`;
+  });
+  const wasOpen = nav.querySelector("details")?.open ?? !matchMedia("(max-width: 47.99rem)").matches;
+  nav.innerHTML = `<details${wasOpen ? " open" : ""}><summary id="contents-h">Contents</summary><ol>${items.join("")}</ol></details>`;
+  nav.hidden = false;
 }
 
 async function show(persona: string, day: number | null) {
@@ -418,6 +434,7 @@ async function show(persona: string, day: number | null) {
   document.getElementById("ptitle")!.textContent = PERSONA_LIST.find((p) => p.name === persona)?.title ?? "";
   document.getElementById("body")!.innerHTML = [secQr(), secDigits(), secBytes(), secInput(), secBits(), secCycles(), secMoments(), secDay(d), secNumbers(), secDeclarations(), secAll(), secLimits()]
     .filter(Boolean).map((s) => `<section>${s}</section>`).join("");
+  contents();
   setHash(d);
   bindFhirJson(document.getElementById("body")!, "fhir-json", cur.bundleText, `cycle-year-${persona}.fhir.json`);
   bindByteMap(document.getElementById("body")!);
@@ -458,7 +475,7 @@ function showDay(d: number, scroll = false) {
 
 async function boot() {
   const missing = missingFeatures();
-  if (missing) { app.innerHTML = `<div class="pagehead"><h1>How a card is packed</h1></div><p class="error" role="alert">${esc(missing)}</p>`; return; }
+  if (missing) { app.innerHTML = `<div class="pagehead"><h1>${PAGE_NAMES.explain}</h1></div><p class="error" role="alert">${esc(missing)}</p>`; return; }
   const h = readHash();
   app.innerHTML = header() + `<div id="body"><p>Loading the codec…</p></div>`;
   (document.getElementById("persona") as HTMLSelectElement).value = h.persona;
@@ -472,6 +489,15 @@ async function boot() {
   app.addEventListener("click", (ev) => {
     const link = (ev.target as HTMLElement).closest<HTMLElement>("a[data-persona]");
     if (link) { ev.preventDefault(); void show(link.dataset.persona!, null); return; }
+    // contents links jump within the page; the address keeps the record and day
+    const jump = (ev.target as HTMLElement).closest<HTMLAnchorElement>("#contents a");
+    if (jump) {
+      ev.preventDefault();
+      const sec = document.getElementById(jump.getAttribute("href")!.slice(1));
+      sec?.scrollIntoView();
+      sec?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
+      return;
+    }
     const t = (ev.target as HTMLElement).closest<HTMLElement>("button");
     if (!t) return;
     if (t.dataset.day) showDay(Number(t.dataset.day), true);

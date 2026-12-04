@@ -3,7 +3,7 @@
 // request carries an id; the reply echoes it. A newer plan aborts the one running.
 //
 //   init  { module, codecId }                 the codec module the page compiled
-//   lift  { text, options }                   → { ok, refusal, report, model }
+//   lift  { text, options }                   → { ok, refusal, report, model, untouchedKinds, inputReduced, inputEntries }
 //   plan  { target, hints }                   → progress messages { progress } (with each new frontier point), then { result, card, bundle }
 //   point { steps }                           → { model, card, bundle } for a frontier point (its steps, replayed)
 //   abort {}                                  stops the plan running
@@ -13,6 +13,7 @@ import { apply, moduleEncoder, plan, type PlanHints, type Target } from "../../c
 import type { Step } from "../../codecs/cycle-year/lift/steps.ts";
 import { normalize, type CycleYear } from "../../codecs/cycle-year/model.ts";
 import { pack } from "../../src/card.ts";
+import { entryKinds } from "./entries.ts";
 
 type Json = any;
 let mod: WebAssembly.Module | null = null;
@@ -54,7 +55,14 @@ self.onmessage = async (ev: MessageEvent) => {
       }
       const r = lift(parsed.value, ev.data.options as LiftOptions);
       original = r.ok ? r.model : null;
-      reply({ ok: r.ok, refusal: r.refusal ?? null, report: r.report, model: r.model });
+      // the untouched card's Bundle, counted by kind of entry: what the page explains a reduced card's Bundle against
+      let untouchedKinds = null;
+      try { if (original) untouchedKinds = entryKinds(JSON.parse(card(original).bundle)); } catch { /* the plan reports a codec failure itself */ }
+      // the Bundle arrived marked as reduced (SUBSETTED on the Bundle, or on a resource that is carried), as opposed to
+      // a model marked reduced for another reason: the page says "already reduced before it reached this page" only then
+      const subsetted = (t: any) => t?.system === "http://terminology.hl7.org/CodeSystem/v3-ObservationValue" && t?.code === "SUBSETTED";
+      const inputReduced = (parsed.value?.meta?.tag ?? []).some(subsetted) || r.report.resources.some((x) => x.outcome !== "excluded" && x.notes.some((n) => n.reason === "subsetted-resource"));
+      reply({ ok: r.ok, refusal: r.refusal ?? null, report: r.report, model: r.model, untouchedKinds, inputReduced, inputEntries: Array.isArray(parsed.value?.entry) ? parsed.value.entry.length : 0 });
       return;
     }
     if (!original) throw new Error("no lifted record");

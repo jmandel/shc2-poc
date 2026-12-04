@@ -59,7 +59,7 @@ export function byteMapSection(c: ByteMapContext): string {
       if (cy != null) prevCycle = cy;
       cells.push(`<button type="button" class="bm-b${newCycle ? " cy" : ""}" data-o="${o}" tabindex="${o === 0 ? 0 : -1}" aria-label="Byte ${o}, ${hex2(ctx.card[o]!)}, ${esc(catLabel(b.cat))}">${hex2(ctx.card[o]!)}</button>`);
     }
-    return `<div class="bm-run s${styleOf.get(r.cat)}${n >= LABEL_MIN ? " wide" : ""}" data-cat="${esc(r.cat)}" id="bm-run-${ri}" role="group" aria-label="${esc(label)}">${n >= LABEL_MIN ? `<span class="bm-rl">${esc(label)}</span>` : ""}<span class="bm-cells">${cells.join("")}</span></div>`;
+    return `<div class="bm-run s${styleOf.get(r.cat)}${n >= LABEL_MIN ? " wide" : ""}" data-cat="${esc(r.cat)}" id="bm-run-${ri}" role="group" aria-label="${esc(label)}">${n >= LABEL_MIN ? `<span class="bm-rl">${esc(label)}</span>` : `<span class="bm-rl short" aria-hidden="true">${esc(catLabel(r.cat))}</span>`}<span class="bm-cells">${cells.join("")}</span></div>`;
   }).join("");
   const jump = map.bytes.length > 120
     ? `<label class="bm-jump">Jump to <select id="bm-jump">${map.runs.map((r, ri) => ({ r, ri })).filter(({ r }) => r.to - r.from + 1 >= LABEL_MIN || r.cat === "reference" || r.cat === "check").map(({ r, ri }) => `<option value="${ri}">${esc(catLabel(r.cat))}, ${r.from === r.to ? `byte ${r.from}` : `bytes ${r.from}–${r.to}`}</option>`).join("")}</select></label>` : "";

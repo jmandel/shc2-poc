@@ -4,12 +4,13 @@
  * fits a chosen QR code (lift/plan.ts). The lifting and planning run in a worker (worker.ts); this
  * file draws the page and keeps its state. Nothing is uploaded.
  */
+import { sampleTitle } from "../../site/shared/terms.ts";
 import { SAMPLES } from "../../viewer/src/generated/samples.ts";
 import { VARIANTS } from "../../codecs/cycle-year/lift/variants.ts";
 import { ALLOW_GROUPS, REASONS, type AllowGroup, type LiftReport } from "../../codecs/cycle-year/lift/lift.ts";
 import { capacity, explainRows, versionFor, type Form, type PlanResult, type Point } from "../../codecs/cycle-year/lift/plan.ts";
 import { LOSS_CLASSES, PARTS, partOf, presentParts, priorityOrder, type LossClass, type Step } from "../../codecs/cycle-year/lift/steps.ts";
-import type { CycleYear } from "../../codecs/cycle-year/model.ts";
+import { addDays, type CycleYear } from "../../codecs/cycle-year/model.ts";
 import type { QrEcLevel } from "../../src/qr.ts";
 import { bytesToDigits, SCHEME, toLinkText, toQr, toViewerQr, VIEWER } from "../../src/transport.ts";
 import { qrToSvg } from "../../src/qr.ts";
@@ -20,6 +21,10 @@ import { bindFhirJson, fhirJsonActions } from "../../site/shared/fhir-json.ts";
 import { compare, partName, PART_NAMES } from "./compare.ts";
 import { frontierChart, bindChart } from "./chart.ts";
 import { REASON_TEXT } from "./reasons.ts";
+import { completeness, liftLoss, lostNothing } from "./carried.ts";
+import { decodeState, encodeState, type FitUrlState } from "./url-state.ts";
+import { stepTitle } from "./titles.ts";
+import { entryDiff, entryKinds, type Kinds } from "./entries.ts";
 
 const app = document.getElementById("app")!;
 
@@ -62,7 +67,7 @@ let frontierRunning = false;
 
 type Target = { kind: "qr"; version: number; level: QrEcLevel; form: Form } | { kind: "bytes"; bytes: number; form: Form };
 interface Hints { pin: string[]; forbid: (string | number)[]; order: string[] | null; maxLossClass: LossClass; preferWindowOverSeries: boolean }
-interface LiftReply { ok: boolean; refusal: string | null; report: LiftReport; model: CycleYear | null }
+interface LiftReply { ok: boolean; refusal: string | null; report: LiftReport; model: CycleYear | null; untouchedKinds: Kinds | null; inputReduced: boolean; inputEntries: number }
 interface Card { model: CycleYear; card: Uint8Array; bundle: string }
 
 const st = {
@@ -93,7 +98,7 @@ const CLASS_TEXT: Record<LossClass, string> = {
 const className = (c: number) => (c < 0 ? "none" : LOSS_CLASSES[c as LossClass].split(":")[0]);
 const targetOf = (t: Target) => (t.kind === "qr" ? { version: t.version, level: t.level, form: t.form } : { bytes: t.bytes });
 const targetBytes = (t: Target) => (t.kind === "qr" ? capacity(t.version, t.level, t.form) : t.bytes);
-const qrLabel = (bytes: number) => { const lv = st.plan?.qr.level ?? "L", form = st.plan?.qr.form ?? "bare"; const v = versionFor(bytes, lv, form); return v == null ? "too large for any QR code" : `${v}\u2011${lv}`; };
+const qrLabel = (bytes: number) => { const lv = st.plan?.qr.level ?? "L", form = st.plan?.qr.form ?? "bare"; const v = versionFor(bytes, lv, form); return v == null ? "too large for any QR code" : `Version ${v}\u2011${lv}`; };
 /** The full drop order, first dropped first (lift's priorityOrder: listed entries, then the default order). */
 const fullPriority = () => priorityOrder(st.hints.order ? { priority: st.hints.order } : {});
 function planHints(): object {
@@ -140,9 +145,9 @@ async function startingText(key: string): Promise<{ text: string; label: string 
 /* ---------------- the page ---------------- */
 
 function shell(): string {
-  const samples = SAMPLES.map((s) => `<option value="sample:${esc(s.name)}">${esc(s.name)}: ${esc(s.title.replace(/^\(\w\)\s*/, ""))}</option>`).join("");
+  const samples = SAMPLES.map((s) => `<option value="sample:${esc(s.name)}">${esc(s.name)}: ${esc(sampleTitle(s.title))}</option>`).join("");
   const variants = VARIANT_NAMES.filter((n) => VARIANTS.some((v) => v.name === n)).map((n) => `<option value="variant:${esc(n)}">${esc(variantBase(n))} with ${esc(n)}</option>`).join("");
-  return `<div class="pagehead"><h1>Fit a FHIR Bundle to a QR code</h1>
+  return `<div class="pagehead"><h1>Fit a FHIR Bundle</h1>
 <p class="lede">Read a FHIR Bundle of cycle tracking into the cycle-year model, see what happens to each resource, then reduce the record step by step until it fits the QR code you choose.</p>
 <p>Everything runs in this browser; nothing is uploaded. The lifting and the planning are experimental: <a href="../codecs/cycle-year/lift/">how they work and what they promise</a>.</p></div>
 <p class="busy" id="busy" role="status" aria-live="polite"></p>
@@ -150,6 +155,7 @@ function shell(): string {
 <section id="input" aria-labelledby="input-h"><h2 id="input-h">1. The Bundle</h2>
 <label for="start">Start from</label>
 <select id="start"><optgroup label="Synthetic samples">${samples}</optgroup><optgroup label="Awkward variants, to see the report at work">${variants}</optgroup><option value="pasted">A Bundle I paste or drop</option></select>
+<div id="restore-box"></div>
 <div class="paste" id="paste-box" hidden>
 <label for="paste">Paste a FHIR Bundle (JSON), or drop a .json file anywhere on this page</label>
 <textarea id="paste" rows="6" spellcheck="false"></textarea>
@@ -182,7 +188,7 @@ function reportHtml(l: LiftReply): string {
 <li><b>${num.format(r.counts.changed)}</b> carried with a named change</li>
 <li><b>${num.format(r.counts.excluded)}</b> left out, each with a reason</li></ul>
 <p class="note">${num.format(total)} resources in the Bundle${r.bundle.length ? `; at the Bundle level: ${r.bundle.map((n) => esc(reasonText(n.reason))).join("; ")}` : ""}.</p>`;
-  const reduced = l.model?.reduced ? `<p class="reduced-note" id="input-reduced"><b>This record was already reduced to fit</b> before it reached this page: values may be coarser than logged, and some tracked series may be absent. Reducing it further adds to that; the card stays marked as reduced.</p>` : "";
+  const reduced = l.model?.reduced && l.inputReduced ? `<p class="reduced-note" id="input-reduced"><b>This record was already reduced to fit</b> before it reached this page: values may be coarser than logged, and some tracked series may be absent. Reducing it further adds to that; the card stays marked as reduced.</p>` : "";
   const groups = [...st.groupsSeen];
   const blocked = r.blocked.length ? blockedHtml(l) : "";
   const allowBox = groups.length ? `<fieldset class="allow" id="allow"><legend>Leave out items that would change meaning</legend>
@@ -194,13 +200,13 @@ ${groups.map((g) => `<label class="check"><input type="checkbox" data-allow="${g
 }
 const ALLOW_MEANS: Record<AllowGroup, string> = {
   retracted: "Allowing it leaves the retracted rows out, which is what a receiver should do with them anyway.",
-  "not-final": "Allowing it leaves out facts that are not settled; amended or corrected ones are carried as final.",
+  "not-final": "Allowing it leaves out facts that are not settled, amended or corrected ones included.",
   negated: "Allowing it leaves out procedures recorded as not done.",
   "data-absent": "Allowing it leaves out facts recorded as missing.",
-  modifier: "Allowing it leaves out the resources whose meaning is changed (a Patient or Condition is carried without the element).",
+  modifier: "Allowing it leaves out each resource carrying an element that changes its meaning. A name with a use is left out on its own; a Patient marked inactive, deceased or linked is left out whole, so the card carries no name and no birth date.",
   "other-subject": "Allowing it leaves out facts about someone or something else.",
   qualified: "Allowing it leaves out values that are bounds (such as less than 5) rather than measurements.",
-  uncertain: "Allowing it carries the conditions without their uncertain verification status.",
+  uncertain: "Allowing it leaves out conditions that are not confirmed (unconfirmed, provisional or differential).",
 };
 function refusalText(l: LiftReply): string {
   if (l.report.blocked.length) return `${num.format(l.report.blocked.length)} item${l.report.blocked.length === 1 ? "" : "s"} would change what other data mean if left out silently. Allow their group below to leave them out, or fix the Bundle.`;
@@ -318,15 +324,16 @@ function planHtml(): string {
   const head = st.steps ? `<p class="note">Replaying an explicit plan of ${st.steps.length} step${st.steps.length === 1 ? "" : "s"}. <button type="button" class="small" id="replan">Let the planner choose again</button></p>`
     : !r.met ? `<div class="refused" role="alert" id="unreachable"><p><b>The target cannot be reached with these rules.</b> The smallest card they allow is ${num.format(smallest.bytes)} bytes (QR ${qrLabel(smallest.bytes)}), against ${num.format(limit)} for the target. At that point the card still holds: ${esc(remaining(smallest))}. Relax a rule (section 6), or aim at a larger code.</p></div>`
     : st.selected !== st.planned ? `<p class="note">Showing point ${st.selected} of the frontier, which you chose; the planner's choice for the target is point ${st.planned}. <button type="button" class="small" id="to-planned">Back to the planner's choice</button></p>`
-    : start.bytes <= limit ? `<p class="big" id="fits-as-is"><b>Fits as it is; nothing is reduced.</b> The untouched card, ${num.format(start.bytes)} bytes, is within the target of ${num.format(limit)}.</p>` : `<p>The planner's choice: the first point on the frontier that fits, after ${pt.steps.length} step${pt.steps.length === 1 ? "" : "s"}.</p>`;
+    : start.bytes <= limit ? `<p class="big" id="fits-as-is"><b>Fits as it is: no reduction step is needed.</b> The untouched card, ${num.format(start.bytes)} bytes, is within the target of ${num.format(limit)}.${st.lift && !lostNothing(liftLoss(st.lift.report)) ? ` What reading the Bundle left out or changed is still not on it (section 2, and below the card).` : ""}</p>` : `<p>The planner's choice: the first point on the frontier that fits, after ${pt.steps.length} step${pt.steps.length === 1 ? "" : "s"}.</p>`;
   // the planner's choice: lift's own rows (explainRows); another point: the same columns from its steps
   const ex = explainRows(r);
-  const stepRows = st.selected === st.planned ? ex.steps.map((x) => ({ n: x.n, id: x.id, lossClass: x.lossClass, className: x.className, lost: x.lost, before: x.before, after: x.after }))
-    : pt.steps.map((x, i) => ({ n: i + 1, id: x.id, lossClass: x.lossClass, className: className(x.lossClass), lost: x.lost, before: x.before, after: x.bytes }));
-  const rows = stepRows.map((s) => `<tr><td class="n">${s.n}</td><td><code>${esc(s.id)}</code></td><td data-label="Kind of loss"><span class="cls cls-${s.lossClass}">${s.lossClass} ${esc(s.className)}</span></td><td data-label="Lost">${esc(s.lost)}</td><td class="n" data-label="Card bytes">${num.format(s.before)} → ${num.format(s.after)}</td><td data-label="QR">${esc(qrLabel(s.after))}</td><td>${st.steps ? "" : `<button type="button" class="small" data-forbid="${esc(s.id)}">Don't use</button>`}</td></tr>`).join("");
+  const stepRows = st.selected === st.planned ? ex.steps.map((x) => ({ n: x.n, id: x.id, step: x.step, lossClass: x.lossClass, className: x.className, lost: x.lost, before: x.before, after: x.after }))
+    : pt.steps.map((x, i) => ({ n: i + 1, id: x.id, step: x as Step, lossClass: x.lossClass, className: className(x.lossClass), lost: x.lost, before: x.before, after: x.bytes }));
+  // each step by what it loses, in words; its id (such as grid(sleep, 30)) under it as the exact reference
+  const rows = stepRows.map((s) => `<tr><td class="n">${s.n}</td><td class="step"><span class="title">${esc(stepTitle({ ...s.step, lost: s.lost }, st.lift?.model))}</span> <code class="id">${esc(s.id)}</code></td><td data-label="Kind of loss"><span class="cls cls-${s.lossClass}">${s.lossClass} ${esc(s.className)}</span></td><td class="n" data-label="Card bytes">${num.format(s.before)} → ${num.format(s.after)}</td><td data-label="QR">${esc(qrLabel(s.after))}</td><td>${st.steps ? "" : `<button type="button" class="small" data-forbid="${esc(s.id)}">Don't use</button>`}</td></tr>`).join("");
   const lossy = pt.steps.some((x) => x.lossClass > 0);
-  const table = `<div class="tablewrap"><table class="plan" id="plan-table"><thead><tr><th class="n">#</th><th>Step</th><th>Kind of loss</th><th>What is lost</th><th class="n">Card bytes</th><th>QR</th><th><span class="sr">Rule out</span></th></tr></thead>
-<tbody><tr class="start"><td class="n">0</td><td>(untouched)</td><td class="empty">–</td><td class="empty">–</td><td class="n" data-label="Card bytes">${num.format(start.bytes)}</td><td data-label="QR">${esc(qrLabel(start.bytes))}</td><td class="empty"></td></tr>${rows}</tbody></table></div>
+  const table = `<div class="tablewrap"><table class="plan" id="plan-table"><thead><tr><th class="n">#</th><th>What the step loses</th><th>Kind of loss</th><th class="n">Card bytes</th><th>QR</th><th><span class="sr">Rule out</span></th></tr></thead>
+<tbody><tr class="start"><td class="n">0</td><td>(untouched)</td><td class="empty">–</td><td class="n" data-label="Card bytes">${num.format(start.bytes)}</td><td data-label="QR">${esc(qrLabel(start.bytes))}</td><td class="empty"></td></tr>${rows}</tbody></table></div>
 <p class="note">${met ? `${num.format(pt.bytes)} of ${num.format(limit)} card bytes.` : `${num.format(pt.bytes)} card bytes, over the target of ${num.format(limit)}.`} A step can make the card larger by itself when it only pays off with a later one; every size here is measured by encoding the card, not estimated.</p>
 ${lossy ? `<p class="receiver" id="receiver"><b>What a receiver learns:</b> the card carries one flag, reduced (the Bundle tag SUBSETTED). The steps above are this page's record and are not in the card, so a receiver learns only that values may be coarser than logged and that some tracked series may be absent, not which.</p>` : ""}
 <p><button type="button" class="small" id="open-rules">Change how it is reduced</button></p>`;
@@ -339,17 +346,32 @@ function frontierHtml(): string {
   const note = n && !n.done ? `<p class="note" id="frontier-note" role="status">Looking for smaller versions: ${num.format(n.found)} found so far, the smallest ${num.format(n.smallest)} bytes…</p>`
     : `<p class="note" id="frontier-note" role="status" data-done="1">${num.format(r.frontier.length)} versions, from ${num.format(r.frontier[0].bytes)} bytes down to ${num.format(r.frontier[r.frontier.length - 1].bytes)}.</p>`;
   return `<h3>Smaller and larger versions of this card</h3>
-<p class="note">Each point applies all the steps before it. Down is smaller; right is more lost. Select a point to see its card; arrow keys move between points.</p>
-${note}${frontierChart(r, st.selected, st.planned, qrLabel)}`;
+<p class="note" id="axes">Up: card bytes. Across: loss, the steps' loss units added up (a step counts more the coarser it is and the later its series comes in the drop order; the window counts 1 per 30 days).</p>
+<p class="note">Each point applies all the steps before it. Select a point to see its card, or move with the arrow keys or Previous and Next.</p>
+${note}${frontierChart(r, st.selected, st.planned, qrLabel, 0, (i) => { const s = r.frontier[i]?.steps.at(-1); return s ? stepTitle(s, st.lift?.model) : ""; })}${pointNavHtml()}`;
+}
+/** Previous and next point, for points drawn on top of one another and for touch screens. */
+function pointNavHtml(): string {
+  const r = st.plan;
+  if (!r) return "";
+  const i = Math.min(st.selected, r.frontier.length - 1), p = r.frontier[i];
+  const last = p.steps[p.steps.length - 1];
+  const what = last ? `last step: ${stepTitle(last, st.lift?.model)}` : "untouched";
+  return `<div class="pointnav" role="group" aria-label="Move between points"><button type="button" class="small" id="pt-prev"${i <= 0 ? " disabled" : ""}><span aria-hidden="true">◀</span> Previous point</button>
+<p class="note" id="pt-readout" aria-live="polite">Point ${i} of ${r.frontier.length - 1}${i === st.planned ? ", the planner's choice" : ""}: ${num.format(p.bytes)} bytes, ${esc(qrLabel(p.bytes))}; ${esc(what)}</p>
+<button type="button" class="small" id="pt-next"${i >= r.frontier.length - 1 ? " disabled" : ""}>Next point <span aria-hidden="true">▶</span></button></div>`;
 }
 /** Redraw only the frontier (as points arrive), keeping the keyboard focus on the same point. */
 function drawFrontier() {
   const box = document.getElementById("frontier-box");
   if (!box || !st.plan) return;
   const focusIdx = box.contains(document.activeElement) ? document.activeElement?.getAttribute("data-point") : null;
+  const navFocus = box.contains(document.activeElement) && document.activeElement?.id ? document.activeElement.id : null;
   box.innerHTML = frontierHtml();
   bindChart(box, (i) => void selectPoint(i));
   if (focusIdx != null) box.querySelector<HTMLElement>(`[data-point="${focusIdx}"]`)?.focus();
+  else if (navFocus) document.getElementById(navFocus)?.focus();
+  writeUrl();
   document.body.dataset.ready = String(Number(document.body.dataset.ready ?? 0) + 1);
 }
 function remaining(p: Point): string {
@@ -371,32 +393,50 @@ function resultHtml(): string {
   const digits = bytesToDigits(c.card);
   const root = new URL("../", location.href).href.replace(/#.*$/, "");
   const bundleBytes = new TextEncoder().encode(c.bundle).length;
-  const entries = (JSON.parse(c.bundle).entry ?? []).length;
-  const rows = compare(st.lift.model, c.model).map((x) => `<tr${x.changed ? ' class="changed"' : ""}><th scope="row">${esc(x.name)}</th><td data-label="Before">${x.before == null ? "–" : esc(x.before)}</td><td data-label="After">${x.after == null ? (x.before == null ? "–" : "<b>dropped</b>") : x.changed ? `<b>${esc(x.after)}</b>` : esc(x.after)}</td></tr>`).join("");
+  const received = JSON.parse(c.bundle);
+  const entries = (received.entry ?? []).length;
+  const pt = r.frontier[Math.min(st.selected, r.frontier.length - 1)];
+  const taken = (pt?.steps ?? []).map((s) => ({ kind: s.kind, scope: s.scope, title: stepTitle(s, st.lift!.model) }));
+  const rows = compare(st.lift.model, c.model, taken).map((x) => `<tr${x.changed ? ' class="changed"' : ""}><th scope="row">${esc(x.name)}</th><td data-label="Before">${x.before == null ? "–" : esc(x.before)}</td><td data-label="After">${x.after == null ? (x.before == null ? "–" : "<b>dropped</b>") : x.changed ? `<b>${esc(x.after)}</b>` : esc(x.after)}${x.by.length ? `<span class="by">Lost: ${x.by.map(esc).join("; ")}</span>` : ""}</td></tr>`).join("");
   const kept = presentParts(c.model).map((p) => partName(c.model, p));
   const dropped = presentParts(st.lift.model).filter((p) => !presentParts(c.model).includes(p)).map((p) => partName(st.lift!.model!, p));
+  const words = completeness(liftLoss(st.lift.report), !!c.model.reduced, (pt?.steps ?? []).some((s) => s.lossClass > 0), reasonText);
+  // the receiver's Bundle against the untouched card's, kind by kind; and the Bundle given against both
+  const diff = st.lift.untouchedKinds ? entryDiff(st.lift.untouchedKinds, entryKinds(received)) : null;
+  const given = st.lift.inputEntries;
+  const entryNote = diff && (diff.lines.length || given !== diff.total[0])
+    ? `<div id="entry-note"><p>The Bundle ${st.source.key === "pasted" ? "you gave" : "read in section 1"} has ${num.format(given)} entries; untouched, the card gives back ${num.format(diff.total[0])}${given !== diff.total[0] ? " (section 2 says what reading it left out, merged or added)" : ""}${diff.lines.length ? `; this card gives back ${num.format(diff.total[1])}. The difference, by kind of entry:` : "."}</p>
+${diff.lines.length ? `<ul class="dense">${diff.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}</div>` : "";
   return `<div class="result-top">
-<div class="qrbox">${qr ? `<div class="qr" role="img" aria-label="QR code, version ${qr.version}-${level}, holding this card">${qrToSvg(qr, { border: 4 }).replace("<svg ", '<svg aria-hidden="true" ')}</div>` : `<p>No QR code at level ${level} holds this card.</p>`}</div>
+<div class="qrbox">${qr ? `<div class="qr" role="img" aria-label="QR code, Version ${qr.version}-${level}, holding this card">${qrToSvg(qr, { border: 4 }).replace("<svg ", '<svg aria-hidden="true" ')}</div>` : `<p>No QR code at level ${level} holds this card.</p>`}</div>
 <div><p class="big">A card of <b id="result-bytes">${num.format(c.card.length)}</b> bytes${qr ? `: Version ${qr.version}\u2011${level}${form === "viewer" ? " with the viewer link" : ""}` : ""}.</p>
 <p class="actions"><a class="button primary" id="open-viewer" href="../view/#shc2:/${digits}">Open this card in the viewer</a></p>
 ${shareHtml("copy-link", toLinkText(c.card, root + "#"), (form === "viewer" ? VIEWER + SCHEME : SCHEME).length + digits.length)}</div></div>
 <h3>What the card holds</h3>
 <p id="summary-line">Window ${esc(c.model.start)}, ${num.format(c.model.days)} days. ${kept.length ? `Carried: ${esc(kept.join(", "))}.` : "No series carried."}${dropped.length ? ` Dropped: ${esc(dropped.join(", "))}.` : ""}</p>
-<p id="reduced-mark">${c.model.reduced ? "The card is marked as reduced: a receiver's viewer says the record was reduced to fit, that values may be coarser than logged and that some tracked series may be absent. Which steps were taken is not on the card." : "The card is not marked as reduced: nothing was lost."}</p>
-<h3>Before and after</h3>
+${words.notCarried ? `<div id="not-carried"><p>${esc(words.notCarried.lead)}</p><ul class="dense">${words.notCarried.items.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><p>${esc(words.notCarried.tail)}</p></div>` : ""}${words.changed ? `<p id="lift-changed">${esc(words.changed)}</p>` : ""}
+<p id="reduced-mark">${esc(words.flag)}</p>
+<h3>Before and after the reduction steps</h3>
+<p class="note">Before: the record as read from the Bundle, untouched. After: this card.</p>
 <div class="tablewrap"><table class="compare" id="compare"><thead><tr><th>Part</th><th>Before</th><th>After</th></tr></thead><tbody>${rows}</tbody></table></div>
-<p class="note">Changed rows are in bold. "Dropped" means the card no longer says anything about that part, which is not the same as "none".</p>
+<p class="note">A changed row says "(changed)" after its name, its new value is in bold, and what the steps lost from it is listed under it, after "Lost:". "Dropped" means the card no longer says anything about that part, which is not the same as "none".</p>
 <h3>The Bundle a receiver gets</h3>
 <p>The viewer and any other reader turn the card back into this FHIR Bundle.</p>
+${entryNote}
 ${fhirJsonActions("fit-json", entries, bundleBytes)}`;
 }
 /* ---------------- actions ---------------- */
 
-async function readSource() {
+/** `keepRules`: the rules came with the address (a reload or a shared link) and apply to this Bundle; otherwise a new Bundle starts with none. */
+async function readSource(keepRules = false) {
   // a new Bundle: anything still planning for the old one is dropped and stopped
   planSeq++; frontierRunning = false; st.frontierNote = null; void ask("abort");
-  st.lift = null; st.plan = null; st.card = null; st.steps = null;
-  st.groupsSeen = new Set(); st.allow = new Set(); st.hints.pin = []; st.hints.forbid = []; st.hints.order = null;
+  st.lift = null; st.plan = null; st.card = null;
+  if (!keepRules) {
+    st.steps = null; pendingPoint = null;
+    st.groupsSeen = new Set(); st.allow = new Set(); st.hints.pin = []; st.hints.forbid = []; st.hints.order = null;
+  } else st.groupsSeen = new Set(st.allow);
+  document.getElementById("restore-note")?.remove();
   document.getElementById("source-line")!.textContent = `Reading ${st.source.label}…`;
   await runLift();
 }
@@ -459,7 +499,7 @@ async function runPlan() {
   st.frontierNote = more ? { found: r.frontier.length, smallest: r.frontier[r.frontier.length - 1].bytes, done: false } : null;
   frontierRunning = more;
   drawAll();
-  if (!more) return;
+  if (!more) { restorePoint(); return; }
   let full: any;
   try {
     let last = 0;
@@ -483,6 +523,14 @@ async function runPlan() {
   st.frontierNote = { found: full.result.frontier.length, smallest: full.result.frontier[full.result.frontier.length - 1].bytes, done: true };
   drawFrontier();
   markSettled();
+  restorePoint();
+}
+/** The point named in the address (a reload or a shared link), once the frontier that holds it is known. */
+let pendingPoint: number | null = null;
+function restorePoint() {
+  const i = pendingPoint;
+  pendingPoint = null;
+  if (i != null && st.plan && i < st.plan.frontier.length && i !== st.selected) void selectPoint(i);
 }
 const plannedIndex = (r: PlanResult) => Math.max(0, r.frontier.findIndex((p) => p.steps.length === r.plan.length && p.bytes === r.card));
 let pointSeq = 0;
@@ -497,8 +545,54 @@ async function selectPoint(i: number) {
   drawAll(true);
 }
 
+/* ---------------- the address ---------------- */
+
+/** The address as last written by the page: a hashchange to anything else is someone else's (a link, an edit). */
+let lastHash = "";
+function urlState(): FitUrlState {
+  return {
+    from: st.source.key, target: st.target, pin: st.hints.pin, forbid: st.hints.forbid, order: st.hints.order, maxLossClass: st.hints.maxLossClass,
+    preferWindowOverSeries: st.hints.preferWindowOverSeries, allow: [...st.allow], strict: st.strict, steps: st.steps,
+    point: st.plan && st.selected !== st.planned ? st.selected : pendingPoint,
+  };
+}
+function writeUrl() {
+  const h = "#" + encodeState(urlState());
+  if (h !== location.hash) history.replaceState(null, "", h);
+  lastHash = location.hash;
+}
+const knownKey = (k: string) => SAMPLES.some((s) => `sample:${s.name}` === k) || VARIANTS.some((v) => `variant:${v.name}` === k);
+/** Set the page to a state from the address and read its Bundle. A pasted Bundle is never in the address: say so, and wait for it. */
+async function applyState(s: FitUrlState | null) {
+  const from = s && (s.from === "pasted" || knownKey(s.from)) ? s.from : "sample:power-tracker";
+  if (s) {
+    st.target = s.target;
+    st.hints = { pin: s.pin, forbid: s.forbid, order: s.order, maxLossClass: s.maxLossClass as LossClass, preferWindowOverSeries: s.preferWindowOverSeries };
+    st.steps = s.steps; st.allow = new Set(s.allow as AllowGroup[]); st.strict = s.strict; pendingPoint = s.point;
+  }
+  const start = document.getElementById("start") as HTMLSelectElement;
+  start.value = from;
+  document.getElementById("paste-box")!.hidden = from !== "pasted";
+  if (from === "pasted") {
+    planSeq++; liftSeq++; void ask("abort"); frontierRunning = false;
+    st.source = { key: "pasted", label: "the pasted Bundle", text: "" };
+    st.lift = null; st.plan = null; st.card = null; st.groupsSeen = new Set(st.allow);
+    keepRulesForPaste = true;
+    document.getElementById("source-line")!.innerHTML = "";
+    document.getElementById("report-body")!.innerHTML = `<p>Waiting for the Bundle.</p>`;
+    document.getElementById("restore-box")!.innerHTML = `<div class="refused" id="restore-note" role="status"><p><b>The Bundle is not in this address.</b> This address was made with a Bundle that was pasted or dropped on this page, and a Bundle is never put in the address, so it cannot be brought back. Paste or drop it again: the target and rules from the address are kept and used for it.</p></div>`;
+    drawAll();
+    return;
+  }
+  st.source = { key: from, ...(await startingText(from)) };
+  await readSource(!!s);
+}
+/** Set when the address named a pasted Bundle: the next Bundle pasted keeps the address's rules. */
+let keepRulesForPaste = false;
+
 function drawAll(keepChartFocus = false) {
   const focusIdx = keepChartFocus ? document.activeElement?.getAttribute("data-point") : null;
+  const navFocus = document.activeElement?.id === "pt-prev" || document.activeElement?.id === "pt-next" ? document.activeElement.id : null;
   document.getElementById("target-body")!.innerHTML = targetHtml();
   const rules = document.getElementById("rules-body")!;
   const advOpen = (document.getElementById("advanced") as HTMLDetailsElement | null)?.open;
@@ -510,11 +604,15 @@ function drawAll(keepChartFocus = false) {
   document.getElementById("result-body")!.innerHTML = resultHtml();
   if (st.plan) bindChart(document.getElementById("frontier-box") ?? document.getElementById("plan-body")!, (i) => void selectPoint(i));
   if (focusIdx != null) document.querySelector<HTMLElement>(`[data-point="${focusIdx}"]`)?.focus();
+  if (navFocus) { const b = document.getElementById(navFocus) as HTMLButtonElement | null; (b && !b.disabled ? b : document.querySelector<HTMLButtonElement>(".pointnav button:not([disabled])"))?.focus(); }
+  writeUrl();
   if (st.card) {
     const form = st.target.form, level = st.target.kind === "qr" ? st.target.level : "L";
     let qr = null;
     try { qr = form === "viewer" ? toViewerQr(st.card.card, { ecLevel: level, maxVersion: 40 }) : toQr(st.card.card, { ecLevel: level, maxVersion: 40 }); } catch { qr = null; }
-    void bindShare(document, "copy-link", qr, [`Cycle record, ${st.card.model.start}, ${num.format(st.card.model.days)} days`, "Open with a phone camera"]);
+    const m = st.card.model, end = addDays(m.start, m.days - 1);
+    // the saved picture's name: the record's window in ISO dates, never a name (bindShare's fifth argument)
+    void bindShare(document, "copy-link", qr, [`Cycle record, ${m.start}, ${num.format(m.days)} days`, "Open with a phone camera"], `cycle-record-${m.start}_${end}-qr.png`);
     const text = st.card.bundle;
     bindFhirJson(document, "fit-json", text, "cycle-year-fitted.fhir.json");
   }
@@ -531,6 +629,7 @@ function wire() {
     const box = document.getElementById("paste-box")!;
     box.hidden = start.value !== "pasted";
     if (start.value === "pasted") { (document.getElementById("paste") as HTMLTextAreaElement).focus(); return; }
+    keepRulesForPaste = false;
     st.source = { key: start.value, ...(await startingText(start.value)) };
     await readSource();
   });
@@ -538,13 +637,15 @@ function wire() {
     const t = (document.getElementById("paste") as HTMLTextAreaElement).value.trim();
     if (!t) return;
     st.source = { key: "pasted", label: "the pasted Bundle", text: t };
-    await readSource();
+    const keep = keepRulesForPaste; keepRulesForPaste = false;
+    await readSource(keep);
   });
   const fromFile = async (f: File) => {
     start.value = "pasted";
     document.getElementById("paste-box")!.hidden = false;
     st.source = { key: "pasted", label: `the file ${f.name}`, text: await f.text() };
-    await readSource();
+    const keep = keepRulesForPaste; keepRulesForPaste = false;
+    await readSource(keep);
   };
   document.getElementById("file")!.addEventListener("change", (e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) void fromFile(f); });
   document.addEventListener("dragover", (e) => e.preventDefault());
@@ -570,6 +671,7 @@ function wire() {
     if (b.id === "order-reset") { st.hints.order = null; schedulePlan(); return; }
     if (b.id === "replan") { st.steps = null; schedulePlan(); return; }
     if (b.id === "to-planned") { void selectPoint(st.planned); return; }
+    if (b.id === "pt-prev" || b.id === "pt-next") { void selectPoint(st.selected + (b.id === "pt-prev" ? -1 : 1)); return; }
     if (b.id === "json-apply") { applyJson(); return; }
     if (b.id === "open-rules") { const d = document.getElementById("rules-box") as HTMLDetailsElement; d.open = true; document.getElementById("rules")!.scrollIntoView({ block: "start" }); d.querySelector<HTMLElement>("summary")?.focus(); return; }
   });
@@ -626,7 +728,7 @@ function applyJson() {
 
 async function boot() {
   const missing = missingFeatures();
-  if (missing) { app.innerHTML = `<div class="pagehead"><h1>Fit a FHIR Bundle to a QR code</h1></div><p class="refused" role="alert">${esc(missing)}</p>`; return; }
+  if (missing) { app.innerHTML = `<div class="pagehead"><h1>Fit a FHIR Bundle</h1></div><p class="refused" role="alert">${esc(missing)}</p>`; return; }
   app.innerHTML = shell();
   worker = new Worker("worker.js", { type: "module" });
   worker.onmessage = (e) => {
@@ -640,11 +742,13 @@ async function boot() {
   const mods = await loadModules();
   await ask("init", { module: mods.codec, codecId: CODEC_ID });
   wire();
-  const hash = decodeURIComponent(location.hash.slice(1));
-  const key = /^(sample|variant):/.test(hash) && (SAMPLES.some((s) => `sample:${s.name}` === hash) || VARIANTS.some((v) => `variant:${v.name}` === hash)) ? hash : "sample:power-tracker";
-  (document.getElementById("start") as HTMLSelectElement).value = key;
-  st.source = { key, ...(await startingText(key)) };
-  await readSource();
+  // the starting point, target and rules from the address (#sample:name, the older form, included)
+  await applyState(decodeState(location.hash));
+  addEventListener("hashchange", () => {
+    if (location.hash === lastHash) return;
+    const s = decodeState(location.hash);
+    if (s) void applyState(s);
+  });
 }
 new MutationObserver(() => {
   if (!pendingFocus) return;

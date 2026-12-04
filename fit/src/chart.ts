@@ -19,7 +19,7 @@ function marker(c: number, x: number, y: number, s: number): string {
 }
 export const LEGEND = [[0, "nothing or presentation"], [2, "precision"], [3, "scale"], [4, "omission"], [5, "window"]] as const;
 
-export function frontierChart(r: PlanResult, selected: number, planned: number, qrLabel: (bytes: number) => string, width = 0): string {
+export function frontierChart(r: PlanResult, selected: number, planned: number, qrLabel: (bytes: number) => string, width = 0, lastStep: (i: number) => string = () => ""): string {
   const host = document.getElementById("plan-body");
   const W = Math.max(280, Math.round(width || host?.clientWidth || 640));
   const fs = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
@@ -39,15 +39,16 @@ export function frontierChart(r: PlanResult, selected: number, planned: number, 
     const y = Y(cap);
     if (y - lastY < fs * 1.3) continue;
     lastY = y;
-    parts.push(`<line class="vline" x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}"/><text class="vlabel" x="${W - m.r + 4}" y="${y + fs * 0.3}">V${v}</text>`);
+    parts.push(`<line class="vline" x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}"/><text class="vlabel" x="${W - m.r + 4}" y="${y + fs * 0.3}">${v}</text>`);
   }
   // axes
   const yTicks = niceTicks(maxBytes, 4);
   for (const t of yTicks) parts.push(`<text class="tick" x="${m.l - 6}" y="${Y(t) + fs * 0.3}" text-anchor="end">${num.format(t)}</text>`);
   for (const t of niceTicks(maxLoss, 3)) parts.push(`<text class="tick" x="${X(t)}" y="${H - m.b + fs * 1.15}" text-anchor="middle">${num.format(t)}</text>`);
   parts.push(`<line class="axis" x1="${m.l}" x2="${m.l}" y1="${m.t}" y2="${H - m.b}"/><line class="axis" x1="${m.l}" x2="${W - m.r}" y1="${H - m.b}" y2="${H - m.b}"/>`);
-  parts.push(`<text class="axlabel" x="${m.l}" y="${H - fs * 0.25}">cumulative loss →</text>`);
-  parts.push(`<text class="axlabel" x="${m.l - 6}" y="${fs * 0.9}" text-anchor="end">bytes</text>`);
+  parts.push(`<text class="axlabel" x="${m.l}" y="${H - fs * 0.25}">loss units, added up →</text>`);
+  parts.push(`<text class="axlabel" x="${m.l - 6}" y="${fs * 0.9}" text-anchor="start">card bytes</text>`);
+  parts.push(`<text class="axlabel" x="${W - 2}" y="${fs * 0.9}" text-anchor="end">QR version</text>`);
   // the target
   const ty = Y(r.target);
   parts.push(`<line class="target" x1="${m.l}" x2="${W - m.r}" y1="${ty}" y2="${ty}"/>${W >= 30 * fs ? `<text class="tlabel" x="${W - m.r - 4}" y="${ty - fs * 0.35}" text-anchor="end">target ${num.format(r.target)}</text>` : ""}`);
@@ -56,7 +57,7 @@ export function frontierChart(r: PlanResult, selected: number, planned: number, 
   const s = Math.max(4.5, fs * 0.36);
   pts.forEach((p, i) => {
     const x = X(p.loss), y = Y(p.bytes);
-    const label = `Point ${i}: ${num.format(p.bytes)} bytes, ${qrLabel(p.bytes)}; ${p.steps.length} step${p.steps.length === 1 ? "" : "s"}, the most severe ${className(p.maxClass)}${i === planned ? "; the planner's choice" : ""}`;
+    const label = `Point ${i}: ${num.format(p.bytes)} bytes, ${qrLabel(p.bytes)}; ${p.steps.length} step${p.steps.length === 1 ? "" : "s"}, the most severe ${className(p.maxClass)}${lastStep(i) ? `; last step: ${lastStep(i)}` : ""}${i === planned ? "; the planner's choice" : ""}`.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
     parts.push(`<g class="pt${i === planned ? " planned" : ""}${i === selected ? " sel" : ""}" data-point="${i}" tabindex="${i === selected ? 0 : -1}" role="button" aria-pressed="${i === selected}" aria-label="${label}"><title>${label}</title>
 ${i === selected ? `<circle class="ring" cx="${x}" cy="${y}" r="${s * 2}"/>` : ""}<circle class="hit" cx="${x}" cy="${y}" r="${Math.max(s * 2.2, 12)}"/>${marker(p.maxClass, x, y, s)}</g>`);
   });

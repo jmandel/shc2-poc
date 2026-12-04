@@ -7,13 +7,14 @@
 <title>How a card is packed</title>
 <meta name="description" content="One real card taken apart, from the digits in the QR code down to the bits of each day.">
 <link rel="icon" href="data:,">
+<noscript><style>#app > .loading { display: none; }</style></noscript>
 <link rel="stylesheet" href="../common.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <!--site-header-->
-<main id="main"><div id="app"><p>Loading…</p></div></main>
-<noscript><p>This page needs JavaScript and WebAssembly.</p></noscript>
+<main id="main"><div id="app"><p class="loading">Loading…</p></div>
+<noscript><div class="pagehead"><h1>How a card is packed</h1><p class="error">This page takes a card apart with the codec, in the browser, so it needs JavaScript, which is turned off or not available here. Without it, the <a href="../">home page</a> explains the three layers of a card, and the <a href="../codecs/cycle-year/format/">Wire format</a> document describes every bit.</p></div></noscript></main>
 <!--site-footer-->
 <script src="app.js"></script>
 </body>

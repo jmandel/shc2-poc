@@ -60,6 +60,9 @@ dl.todo dt { color: var(--fg-1); font-size: var(--fs-base); }
 .prow:not(.head):not(.foot) .ptrack { border-bottom: 1px solid var(--border-subtle); }
 .tick, .qlabel { position: absolute; bottom: 0; transform: translateX(-50%); font-size: var(--fs-xs); color: var(--fg-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .qlabel { top: 0.15rem; bottom: auto; color: var(--brand-ink); font-weight: 600; }
+/* the two lines sit close together: each label runs away from the other, ending or starting at its line */
+.qlabel.to-left { transform: translateX(calc(-100% - 3px)); }
+.qlabel.to-right { transform: translateX(4px); }
 .tick:first-child { transform: none; }
 .tick:last-child { transform: translateX(-100%); }
 /* marks: told apart by shape and lightness, never by hue */

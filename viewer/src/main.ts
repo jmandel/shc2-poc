@@ -1,6 +1,7 @@
-/** main.ts — boot: loadBundle() -> transformBundle() -> analyse() -> render. */
+/** main.ts — boot: loadBundle() -> sortByMeaning() -> transformBundle() -> analyse() -> render. */
+import { sampleTitle as cleanTitle, TERMS } from "../../site/shared/terms.ts";
 import { analyse, type Analysis } from "./derive.ts";
-import { CardError, lastCard, lastText, loadBundle, NoSource, SAMPLE_CARDS, SAMPLE_LIST, sourceFromLocation, type Source } from "./load.ts";
+import { CardError, lastCard, lastText, loadBundle, NoSource, SAMPLE_CARDS, SAMPLE_LIST, sourceFromLocation, UnknownLink, type Source } from "./load.ts";
 import { bindFhirJson, fhirJsonActions } from "../../site/shared/fhir-json.ts";
 import { encodeQr, qrToSvg } from "../../src/qr.ts";
 import { bytesToDigits, digitsToBytes, SCHEME, toLinkText } from "../../src/transport.ts";
@@ -8,14 +9,16 @@ import { bindShare, shareHtml } from "../../site/shared/share.ts";
 import { fmtRange } from "./dates.ts";
 import type { QrCode } from "../../src/qr.ts";
 import { esc, renderRecord, type Chart } from "./render.ts";
-import { attachDayPanel, detachDayPanel, endPreview, isPinned, pin, preview, remark, stepKey, unpin } from "./daypanel.ts";
+import { attachDayPanel, detachDayPanel, endPreview, isPinned, pin, pinnedDay, preview, remark, stepKey, unpin } from "./daypanel.ts";
 import { transformBundle, type ViewModel } from "./transform.ts";
+import { sortByMeaning } from "./meaning.ts";
 
 const app = document.getElementById("app")!;
 let current: { vm: ViewModel; a: Analysis; charts: Chart[] } | null = null;
 
 const count = new Intl.NumberFormat("en-US");
-const sampleTitle = (name: string) => (SAMPLE_LIST.find((s) => s.name === name)?.title ?? "").replace(/^\(\w\)\s*/, "");
+/** A sample's title in the site's words (site/shared/terms.ts). */
+const sampleTitle = (name: string) => cleanTitle(SAMPLE_LIST.find((s) => s.name === name)?.title ?? "");
 
 /** The site root, where a scanned link lands: this page lives one level down, at view/. A QR's text is
  *  the root's address, "#", the scheme and the digits; the root sends the browser on to this page. */
@@ -23,13 +26,14 @@ const siteRoot = () => new URL("../", location.href).href.replace(/#.*$/, "");
 
 function sampleNav(active?: string): string {
   const links = SAMPLE_LIST.map((s) => s.name === active ? `<li><b aria-current="page">${esc(s.name)}</b></li>` : `<li><a href="#sample=${encodeURIComponent(s.name)}">${esc(s.name)}</a></li>`).join("");
-  return `<nav class="samples" aria-labelledby="samples-h"><h2 id="samples-h">Other synthetic records</h2><ul class="inline">${links}</ul></nav>`;
+  return `<nav class="samples" aria-labelledby="samples-h"><h2 id="samples-h">Other sample records</h2><ul class="inline">${links}</ul></nav>`;
 }
 
-/** The record as a single QR code whose text is a link to the site root with the card in the fragment. */
+/** The record as a single QR code whose text is a link to the site root with the card in the fragment.
+ *  The code comes first, the ways to send it directly under it. */
 let shownQr: QrCode | null = null;
 function cardSection(bytes: Uint8Array, bundleBytes: number, opened: "" | "qr" | "link"): string {
-  const digits = bytesToDigits(bytes), cardBytes = bytes.length, fromCard = opened !== "";
+  const digits = bytesToDigits(bytes), cardBytes = bytes.length;
   const text = siteRoot() + "#" + SCHEME;
   let qr;
   try { qr = encodeQr([{ mode: "byte", data: text }, { mode: "numeric", data: digits }], { ecLevel: "L" }); } catch { qr = null; }
@@ -42,9 +46,17 @@ function cardSection(bytes: Uint8Array, bundleBytes: number, opened: "" | "qr" |
   const open = opened === "qr" ? `<p>This page was opened from this code.</p>` : opened === "link" ? `<p>This page was opened from a link to this card; the code holds the same card as digits.</p>` : `<p><a href="../#${SCHEME}${digits}" id="open-card">Open this record from its card</a>: the page decodes the ${count.format(cardBytes)} bytes with a WebAssembly codec and shows the result.</p>`;
   const alt = `QR code, version ${qr.version}: a link to this site followed by this record as ${count.format(digits.length)} digits`;
   return `<section class="cardqr" id="card"><h2>This record as a QR code</h2>` +
-    shareHtml("copy-link", toLinkText(bytes, siteRoot() + "#"), (text + digits).length) + `<p>${size}</p>` +
     `<div class="qr" role="img" aria-label="${esc(alt)}">${qrToSvg(qr, { border: 4 }).replace("<svg ", '<svg aria-hidden="true" ')}</div>` +
+    shareHtml("copy-link", toLinkText(bytes, siteRoot() + "#"), (text + digits).length) + `<p>${size}</p>` +
     `<p class="note">QR version ${qr.version}, ${qr.size} modules a side, error correction level L: ${zone}. The code is a link to this site followed by ${count.format(digits.length)} digits. A phone camera opens the page, which decodes the record on the device; the digits come after "#" in the link, so they are never sent to a server.</p>${open}</section>`;
+}
+
+/** The QR code at the full width of the screen, opened from the header. */
+function qrDialog(): string {
+  if (!shownQr) return "";
+  return `<dialog class="qr-big" id="qr-big" aria-labelledby="qr-big-h"><div class="qr-big-top"><h2 id="qr-big-h">This record as a QR code</h2><button type="button" class="small" data-qr-close>Close</button></div>
+<div class="qr" role="img" aria-label="QR code, version ${shownQr.version}: a link to this site followed by this record">${qrToSvg(shownQr, { border: 4 }).replace("<svg ", '<svg aria-hidden="true" ')}</div>
+<p class="note">Hold the phone's camera to this code. Version ${shownQr.version}; ${shownQr.size} modules a side.</p></dialog>`;
 }
 
 function openForm(): string {
@@ -60,7 +72,7 @@ function landing(): string {
     const c = SAMPLE_CARDS.get(s.name)!;
     return `<tr><th scope="row"><a href="#sample=${encodeURIComponent(s.name)}">${esc(s.name)}</a></th><td>${esc(sampleTitle(s.name))}</td><td class="n">${count.format(c.cardBytes)}</td><td class="n">${count.format(c.bundleBytes)}</td></tr>`;
   }).join("");
-  return `<div class="pagehead"><h1>Viewer</h1>
+  return `<div class="pagehead"><h1 tabindex="-1">Viewer</h1>
 <p class="lede">Shows a FHIR Bundle of menstrual-cycle tracking the way a clinician would want to read it: cycles, bleeding, symptoms, fertility signs and medications over the year.</p>
 <p>It opens a record from a scanned QR code (the part of the link after <code>#${SCHEME}</code>), from one of the synthetic samples below, or from a Bundle you paste. Everything is decoded and drawn in this browser.</p></div>
 <section id="samples"><h2>Synthetic sample records</h2>
@@ -83,56 +95,77 @@ function drawCharts() {
   remark();
 }
 
-function showError(msg: string, heading = "") {
-  app.innerHTML = `<div class="pagehead"><h1>Menstrual cycle record</h1></div><div class="error" role="alert">${heading ? `<p><b>${esc(heading)}</b></p>` : ""}<p>${esc(msg)}</p></div>${sampleNav()}${openForm()}`;
+/** An error in place of the record, scrolled to and focused so it is seen wherever the page was. */
+function showError(msg: string, heading: string, advice = "") {
+  app.innerHTML = `<div class="pagehead"><h1>Menstrual cycle record</h1></div><div class="error" role="alert" tabindex="-1" id="error"><p><b>${esc(heading)}</b></p><p>${esc(msg)}</p>${advice ? `<p>${esc(advice)}</p>` : ""}</div>${sampleNav()}${openForm()}`;
+  const e = document.getElementById("error")!;
+  window.scrollTo(0, 0);
+  e.focus({ preventScroll: true });
 }
+const CARD_HEADING = "This code or link could not be opened.";
+const CARD_ADVICE = "Ask the person to show the code again, or to send the link again.";
 
-async function show(source: Source) {
+/** Scroll position kept with each history entry, so Back returns to where the reader was. */
+const savedY = () => (history.state && typeof history.state.y === "number" ? history.state.y as number : null);
+
+async function show(source: Source, focusResult = false) {
   detachDayPanel();
   document.body.classList.remove("has-day");
+  const restoreY = savedY();
   let bundle: any;
   try {
     bundle = await loadBundle(source);
   } catch (e) {
     current = null;
+    app.classList.remove("opening");
     if (e instanceof NoSource) {
       app.innerHTML = landing();
-    } else if (e instanceof CardError) showError(e.message, "This QR code could not be opened.");
-    else if (source.kind === "shc2") showError(`Something unexpected went wrong while decoding it (${(e as Error).message}).`, "This QR code could not be opened.");
-    else showError((e as Error).message);
+      if (focusResult) app.querySelector<HTMLElement>("h1")?.focus();
+    } else if (e instanceof UnknownLink) showError(e.message, "This link was not recognised.", "Check that the whole link was copied, or ask the person to send it again.");
+    else if (e instanceof CardError) showError(e.message, CARD_HEADING, CARD_ADVICE);
+    else if (source.kind === "shc2") showError(`Something unexpected went wrong while decoding it (${(e as Error).message}).`, CARD_HEADING, CARD_ADVICE);
+    else showError((e as Error).message, "This Bundle could not be read.");
     return;
   }
   try {
-    const vm = transformBundle(bundle);
+    const sorted = sortByMeaning(bundle);
+    const vm = transformBundle(sorted.bundle);
     const a = analyse(vm);
     const title = source.kind === "sample" ? sampleTitle(source.name) : "";
     const label = source.kind === "sample" ? `synthetic sample "${source.name}"${title ? `: ${title}` : ""}`
       : source.kind === "shc2" && lastCard ? `QR card of ${count.format(lastCard.cardBytes)} bytes, decoded on this device by registered codec ${lastCard.codecId} (${lastCard.codecName}) in ${Math.max(1, Math.round(lastCard.milliseconds))} ms`
       : "pasted or dropped Bundle";
-    const { html, charts } = renderRecord(vm, a, label);
-    current = { vm, a, charts };
     const sampleCard = source.kind === "sample" ? SAMPLE_CARDS.get(source.name) : undefined;
     const card = sampleCard ? cardSection(digitsToBytes(sampleCard.digits), sampleCard.bundleBytes, "")
       : source.kind === "shc2" && lastCard ? cardSection(lastCard.bytes, lastCard.bundleBytes, source.digits.startsWith("b/") ? "link" : "qr") : "";
+    if (!card) shownQr = null;
+    const { html, charts } = renderRecord(vm, a, label, { origin: source.kind === "sample" ? "sample" : source.kind === "shc2" ? "card" : "pasted", setAside: sorted.setAside, cautions: sorted.cautions, hasCard: !!card });
+    current = { vm, a, charts };
     const text = lastText;
     const bytes = new TextEncoder().encode(text).length;
-    const json = fhirJsonActions("fhir-json", vm.entryCount, bytes);
+    // the Bundle as given (set-aside entries included): the JSON actions are about the input
+    const json = fhirJsonActions("fhir-json", (bundle.entry ?? []).length, bytes);
+    const qrButton = shownQr ? `<p class="qr-open"><button type="button" class="small" data-qr-open aria-haspopup="dialog">Show QR code</button></p>` : "";
     // The record is the main column; the day panel docks beside it (a sheet on narrow screens); the
     // card, the other records and the paste box follow the record.
-    app.innerHTML = `<div class="vw"><div class="rec">${html.replace("</header>", json + "</header>")}` +
+    app.classList.remove("opening");
+    app.innerHTML = `<div class="vw"><div class="rec">${html.replace("</header>", json + qrButton + "</header>")}` +
       `<div class="after">${card}${sampleNav(source.kind === "sample" ? source.name : undefined)}${openForm()}</div></div>` +
-      `<aside id="day" class="daypanel" aria-label="One day" hidden></aside></div>`;
+      `<aside id="day" class="daypanel" aria-label="One day" hidden></aside></div>${qrDialog()}`;
     document.body.classList.add("has-day");
     // the shared picture's caption: the record's dates and how to open it, never a name or birth date
-    if (card) void bindShare(app, "copy-link", shownQr, [`Cycle record, ${fmtRange(vm.window.start, vm.window.end)}`, "Open with a phone camera"]);
+    // the saved picture is named for the record's window, never for the person (X2)
+    if (card) void bindShare(app, "copy-link", shownQr, [`Cycle record, ${fmtRange(vm.window.start, vm.window.end)}`, "Open with a phone camera"], `cycle-record-${vm.window.start}_${vm.window.end}-qr.png`);
     bindFhirJson(app, "fhir-json", text, `cycle-year-${source.kind === "sample" ? source.name : source.kind === "shc2" ? "card" : "pasted"}.fhir.json`);
     window.scrollTo(0, 0);
     drawCharts();
     attachDayPanel(vm, a);
+    if (restoreY != null) window.scrollTo(0, restoreY);
+    else if (focusResult) app.querySelector<HTMLElement>("header.top h1")?.focus({ preventScroll: true });
   } catch (e) {
     current = null;
     console.error(e);
-    showError(`Could not display this Bundle: ${(e as Error).message}`);
+    showError(`Could not display this Bundle: ${(e as Error).message}`, "This Bundle could not be shown.");
   }
 }
 
@@ -147,15 +180,38 @@ document.addEventListener("click", (ev) => {
   if (dp) {
     const k = dp.dataset.dp;
     if (k === "close") unpin();
-    else { const n = stepKey(k === "prev" ? "ArrowLeft" : "ArrowRight"); if (n != null) pin(n); }
+    else {
+      const key = k === "prev" ? "ArrowLeft" : k === "next" ? "ArrowRight" : k === "prevcycle" ? "ArrowUp" : "ArrowDown";
+      const n = stepKey(key);
+      if (n != null && n !== pinnedDay()) pin(n);
+    }
     return;
   }
+  // the jump list: scroll to the section without touching the fragment, which names the record
+  const jump = t.closest<HTMLAnchorElement>("a[data-jump]");
+  if (jump) {
+    const target = document.getElementById(jump.dataset.jump!);
+    if (target) {
+      ev.preventDefault();
+      target.scrollIntoView({ block: "start" });
+      const h = target.querySelector<HTMLElement>("h2") ?? target;
+      h.setAttribute("tabindex", "-1");
+      h.focus({ preventScroll: true });
+    }
+    return;
+  }
+  if (t.closest("[data-qr-open]")) { (document.getElementById("qr-big") as HTMLDialogElement | null)?.showModal(); return; }
+  if (t.closest("[data-qr-close]")) { (document.getElementById("qr-big") as HTMLDialogElement | null)?.close(); return; }
+  if (t instanceof HTMLDialogElement && t.id === "qr-big") { t.close(); return; } // a tap on the backdrop
+  // before following a link to another record, keep this one's scroll position with its history entry
+  const a = t.closest<HTMLAnchorElement>('a[href^="#"]');
+  if (a && current) history.replaceState({ ...(history.state ?? {}), y: Math.round(scrollY) }, "");
   if (t.closest("#show")) {
     const text = (document.getElementById("paste") as HTMLTextAreaElement).value.trim();
     const at = text.indexOf(SCHEME);
     if (at >= 0 && !text.startsWith("{")) { location.hash = SCHEME + text.slice(at + SCHEME.length).replace(/\s+/g, ""); return; }
     history.replaceState(null, "", location.pathname + location.search);
-    show({ kind: "json", text });
+    show({ kind: "json", text }, true);
     return;
   }
   const hit = t.closest<HTMLElement>("[data-i]");
@@ -186,7 +242,8 @@ document.addEventListener("drop", async (ev) => {
   ev.preventDefault();
   const f = ev.dataTransfer?.files?.[0];
   const text = f ? await f.text() : ev.dataTransfer?.getData("text/plain");
-  if (text) { history.replaceState(null, "", location.pathname + location.search); show({ kind: "json", text }); }
+  if (text) { history.replaceState(null, "", location.pathname + location.search); show({ kind: "json", text }, true); }
 });
 
+// The opening state (index.html) says what is happening until the record is drawn.
 show(sourceFromLocation(location));

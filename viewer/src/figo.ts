@@ -4,9 +4,9 @@
  * periods and cycles the viewer found. Every threshold is in CRITERIA below, in one
  * place, because FIGO's ranges are under review.
  *
- * Each finding says how many cycles or periods it rests on, and carries a caveat
- * when that is fewer than MIN_CYCLES (or MIN_CYCLES_IRREGULAR when the cycles
- * vary). Nothing here is a diagnosis; the page words the PCOS-guideline result as
+ * Each finding says how many cycles or periods it rests on. With fewer than
+ * CRITERIA.minCycles it is "not assessed"; with fewer than minCyclesIrregular when
+ * the cycles vary, it carries a caveat. Nothing here is a diagnosis; the page words the PCOS-guideline result as
  * "consistent with".
  */
 import { median } from "./dates.ts";
@@ -80,6 +80,8 @@ export interface Finding {
   /** what it rests on */
   evidence: string;
   caveat?: string;
+  /** a qualification that is not about the number of cycles (a reduced card) */
+  note?: string;
 }
 
 export interface PatternInput {
@@ -95,53 +97,70 @@ export interface PatternInput {
   longestNoBleed: number;
   /** age at the end of the record, when the birth date gives it */
   age: number | null;
+  /** when the age is uncertain (a birth year, or a birthday in the record's last month): the two possible ages */
+  ageRange?: [number, number] | null;
   /** periods counted and the number of days they were counted over */
   periods: number;
   windowDays: number;
 }
 
-export function variationLimit(age: number | null): { max: number; text: string } {
+/** The regularity limit for an age, or for an age known only to lie in a range (a birth year gives two possible ages). */
+export function variationLimit(age: number | null, range: [number, number] | null = null): { max: number; text: string; known: boolean } {
+  const bands = CRITERIA.figo.variationByAge;
+  const bandOf = (a: number) => bands.find((b) => a >= b.from && a <= b.to);
   if (age != null) {
-    const band = CRITERIA.figo.variationByAge.find((b) => age >= b.from && age <= b.to);
-    if (band) return { max: band.max, text: `${band.max} days or less at age ${band.from}–${band.to}` };
+    const band = bandOf(age);
+    if (band) return { max: band.max, text: `${band.max} days or less at age ${band.from}–${band.to}`, known: true };
   }
-  return { max: CRITERIA.figo.variationNoAge.upTo, text: `${CRITERIA.figo.variationNoAge.normal}–${CRITERIA.figo.variationNoAge.upTo} days or less depending on age` };
+  if (age == null && range) {
+    const lo = bandOf(range[0]), hi = bandOf(range[1]);
+    if (lo && lo === hi) return { max: lo.max, text: `${lo.max} days or less at age ${lo.from}–${lo.to} (the birth year gives age ${range[0]} or ${range[1]})`, known: true };
+  }
+  const byMax = new Map<number, string[]>();
+  for (const b of bands) byMax.set(b.max, [...(byMax.get(b.max) ?? []), `${b.from}–${b.to}`]);
+  const spelled = [...byMax.entries()].sort((a, b) => a[0] - b[0]).map(([m, ages]) => `${m} days or less at age ${ages.join(" and ")}`).join(", ");
+  return { max: CRITERIA.figo.variationNoAge.upTo, text: spelled, known: false };
 }
 
 export function figoPattern(x: PatternInput): { findings: Finding[]; irregular: boolean } {
   const f = CRITERIA.figo;
   const n = x.cycleLengths.length;
+  const min = CRITERIA.minCycles;
   const varDays = n >= 2 ? Math.max(...x.cycleLengths) - Math.min(...x.cycleLengths) : null;
-  const lim = variationLimit(x.age);
-  const irregular = varDays != null && varDays > lim.max;
-  const need = irregular ? CRITERIA.minCyclesIrregular : CRITERIA.minCycles;
+  const lim = variationLimit(x.age, x.ageRange ?? null);
+  const irregular = n >= min && varDays != null && varDays > lim.max;
+  const need = irregular ? CRITERIA.minCyclesIrregular : min;
   const few = (k: number, what: string) => (k < need ? `at least ${need} ${what}s are needed${irregular ? " when cycles vary this much" : ""} for a reliable pattern.` : undefined);
   const cyc = (k: number) => `${k} cycle${k === 1 ? "" : "s"}`;
+  const per = (k: number) => `${k} period${k === 1 ? "" : "s"}`;
+  /** Below the minimum nothing is assessed; the value says how much there is and how much is needed. */
+  const notAssessed = (have: string) => `not assessed (${have}; ${min} needed)`;
   const out: Finding[] = [];
 
   // Frequency
   if (x.periods === 0 && x.longestNoBleed >= f.absentDays) out.push({ parameter: "Frequency", value: "absent (no bleeding)", evidence: `no period recorded in ${x.longestNoBleed} days` });
-  else if (n) {
+  else if (n >= min) {
     const m = median(x.cycleLengths)!;
     const v = m < f.frequencyLow ? "frequent" : m > f.frequencyHigh ? "infrequent" : "normal";
     out.push({ parameter: "Frequency", value: `${v} (median ${m} days; normal ${f.frequencyLow}–${f.frequencyHigh})`, evidence: cyc(n), caveat: few(n, "cycle") });
-  } else out.push({ parameter: "Frequency", value: "not assessed", evidence: "no complete cycle that can be counted" });
+  } else out.push({ parameter: "Frequency", value: n ? notAssessed(cyc(n)) : "not assessed", evidence: n ? cyc(n) : "no complete cycle that can be counted" });
 
   // Duration
   const p = x.periodLengths;
-  if (p.length) {
+  if (p.length >= min) {
     const m = median(p)!;
-    out.push({ parameter: "Duration", value: `${m > f.durationMax ? "prolonged" : "normal"} (median ${m} days; normal ${f.durationMax} or fewer)`, evidence: `${p.length} period${p.length === 1 ? "" : "s"}`, caveat: few(p.length, "period") });
-  } else out.push({ parameter: "Duration", value: "not assessed", evidence: "no period with both ends inside the window" });
+    out.push({ parameter: "Duration", value: `${m > f.durationMax ? "prolonged" : "normal"} (median ${m} days; normal ${f.durationMax} or fewer)`, evidence: per(p.length), caveat: few(p.length, "period") });
+  } else out.push({ parameter: "Duration", value: p.length ? notAssessed(per(p.length)) : "not assessed", evidence: p.length ? per(p.length) : "no period with both ends inside the window" });
 
   // Regularity
-  const byAge = x.age == null && varDays != null && varDays > CRITERIA.figo.variationNoAge.normal && varDays <= CRITERIA.figo.variationNoAge.upTo;
-  if (byAge) out.push({ parameter: "Regularity", value: `regular at ages 18–25 and 42–45, irregular at 26–41 (shortest to longest ${varDays} days; the record gives no age)`, evidence: cyc(n), caveat: few(n, "cycle") });
-  else if (varDays != null) out.push({ parameter: "Regularity", value: `${irregular ? "irregular" : "regular"} (shortest to longest ${varDays} day${varDays === 1 ? "" : "s"}; regular is ${lim.text})`, evidence: cyc(n), caveat: few(n, "cycle") });
-  else out.push({ parameter: "Regularity", value: "not assessed", evidence: n === 1 ? "one cycle" : "no complete cycle that can be counted" });
+  const byAge = !lim.known && varDays != null && varDays > CRITERIA.figo.variationNoAge.normal && varDays <= CRITERIA.figo.variationNoAge.upTo;
+  if (n < min) out.push({ parameter: "Regularity", value: n ? notAssessed(cyc(n)) : "not assessed", evidence: n ? cyc(n) : "no complete cycle that can be counted" });
+  else if (byAge) out.push({ parameter: "Regularity", value: `regular at ages 18–25 and 42–45, irregular at 26–41 (shortest to longest ${varDays} days; the record does not give the age)`, evidence: cyc(n), caveat: few(n, "cycle") });
+  else out.push({ parameter: "Regularity", value: `${irregular ? "irregular" : "regular"} (shortest to longest ${varDays} day${varDays === 1 ? "" : "s"}; regular is ${lim.text})`, evidence: cyc(n), caveat: few(n, "cycle") });
 
   // Intermenstrual bleeding
-  if (x.cyclesExamined) {
+  if (x.cyclesExamined && x.cyclesExamined < min) out.push({ parameter: "Intermenstrual bleeding", value: notAssessed(`${cyc(x.cyclesExamined)} examined`), evidence: `${cyc(x.cyclesExamined)} examined${x.spotting.length ? `, with ${x.spotting.length} spotting episode${x.spotting.length === 1 ? "" : "s"}` : ""}` });
+  else if (x.cyclesExamined) {
     if (!x.spotting.length) out.push({ parameter: "Intermenstrual bleeding", value: "none recorded", evidence: `${cyc(x.cyclesExamined)} examined` });
     else {
       const byPos = new Map<string, number>();
@@ -159,8 +178,10 @@ export function pcosIrregular(x: { cycleLengths: number[]; periods: number; wind
   const c = CRITERIA.pcosGuideline;
   const met: string[] = [];
   const short = x.cycleLengths.filter((l) => l < c.shortCycle), long = x.cycleLengths.filter((l) => l > c.longCycle), veryLong = x.cycleLengths.filter((l) => l > c.veryLongCycle);
-  if (short.length) met.push(`${short.length} cycle${short.length > 1 ? "s" : ""} under ${c.shortCycle} days`);
-  if (long.length) met.push(`${long.length} cycle${long.length > 1 ? "s" : ""} over ${c.longCycle} days`);
+  // the cycle-length criteria need the same minimum of counted cycles as the FIGO findings; a cycle over 90 days is a one-cycle criterion
+  const enough = x.cycleLengths.length >= CRITERIA.minCycles;
+  if (short.length && enough) met.push(`${short.length} cycle${short.length > 1 ? "s" : ""} under ${c.shortCycle} days`);
+  if (long.length && enough) met.push(`${long.length} cycle${long.length > 1 ? "s" : ""} over ${c.longCycle} days`);
   if (veryLong.length) met.push(`a cycle over ${c.veryLongCycle} days`);
   // Periods a year: only from a window of about a year whose bleeding log the person states is complete, or that has enough cycles to count.
   if (x.windowDays >= 330 && x.periodsComplete) {

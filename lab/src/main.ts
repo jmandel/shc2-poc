@@ -21,6 +21,7 @@ import { editModel, FULL_RESOLUTION, hasData, spans, TOGGLES, type LabSettings, 
 import { capacity, modulesFor, prefixFor, QR_LINES, qrFor, versionFor, type QrForm } from "../../site/shared/qrfit.ts";
 import { categoryName, categoryRows, fmtBytes, parseTrace, reconcile, type Trace } from "../../site/shared/trace.ts";
 import { bindFhirJson, fhirJsonActions } from "../../site/shared/fhir-json.ts";
+import { PAGE_NAMES, TERMS } from "../../site/shared/terms.ts";
 import { CODEC_ID, deflateRaw, esc, loadModules, missingFeatures, num, PERSONA_LIST, personaModel, type Modules } from "../../site/shared/runtime.ts";
 
 const app = document.getElementById("app")!;
@@ -79,7 +80,7 @@ async function referenceCard(name: string) {
   if (hit) return hit;
   const m = await personaModel(name);
   const enc = await encodeModelJson(mods.codec, JSON.stringify(m));
-  if (enc.status !== 0) throw new Error(`${name}: the codec refused the unedited persona: ${enc.text}`);
+  if (enc.status !== 0) throw new Error(`${name}: the codec refused the unedited ${TERMS.sample}: ${enc.text}`);
   const t = parseTrace((await traceInput(mods.tools, enc.bytes)).text);
   const cats = new Map(categoryRows(t).map((r) => [r.cat, r.cost]));
   const declSymbols = t.symbols.filter((s) => s.cat === "declarations").length;
@@ -102,7 +103,7 @@ function personaTable(): string {
     const n = cardLength(r.input);
     return `${esc(p.name)} spends ${fmtBytes(r.declarations)} of its ${num.format(n)} bytes (${Math.round((100 * r.declarations) / 2048 / n)}%) on ${num.format(r.declSymbols)} declarations, and needs Version ${versionFor(n, state.form) ?? "–"}`;
   });
-  return `<h2>The ${PERSONA_LIST.length} personas, unedited</h2>
+  return `<h2>The ${PERSONA_LIST.length} ${TERMS.samples}, unedited</h2>
 <p>All synthetic. Card bytes (B) include the 1-byte codec reference and the ${CHECK_BYTES}-byte check; the QR version is at error correction L with ${state.form === "viewer" ? "the viewer link" : "the bare <code>shc2:/</code> prefix"} in front. “Declared” is the bytes spent spelling out concepts, code systems and labels that are not built into the codec.</p>
 <ul class="personas">${rows}</ul>
 <p><b>Outside the built-in vocabulary.</b> ${oov.join("; ")}. Their apps use their own scales, codes and labels, which a card can carry but must declare once.${PERSONA_LIST.filter((p) => p.outOfVocabulary).every((p) => (versionFor(cardLength(reference.get(p.name)!.input), state.form) ?? 41) > 22) ? " With their custom daily series, neither fits Version 22." : ""}</p>`;
@@ -113,7 +114,7 @@ function personaTable(): string {
 /* ------------------------------------------------------------------ */
 
 function controls(): string {
-  const persona = `<label class="row"><span>Persona</span> <select id="persona">${PERSONA_LIST.map((p) => `<option value="${p.name}"${p.name === state.persona ? " selected" : ""}>${esc(p.name)}${p.outOfVocabulary ? " (own vocabulary)" : ""}</option>`).join("")}</select></label>`;
+  const persona = `<label class="row"><span>Sample record</span> <select id="persona">${PERSONA_LIST.map((p) => `<option value="${p.name}"${p.name === state.persona ? " selected" : ""}>${esc(p.name)}${p.outOfVocabulary ? " (own vocabulary)" : ""}</option>`).join("")}</select></label>`;
   const sp = spans(base).map((s) => `<label class="opt"><input type="radio" name="span" value="${s.key}"${s.key === state.span ? " checked" : ""}> <span>${esc(s.label)}</span></label>`).join("");
   const present = TOGGLES.filter((t) => hasData(base, t.id));
   const absent = TOGGLES.filter((t) => !hasData(base, t.id));
@@ -132,9 +133,9 @@ function controls(): string {
   return `<h2>Change the data</h2>${persona}
 <fieldset><legend>Time span, ending on the window's last day</legend><div class="opts">${sp}</div></fieldset>
 <fieldset><legend>Categories</legend><div class="opts cols">${cats}</div></fieldset>
-<fieldset><legend>Resolution</legend>${res}${(["sleep", "mood", "bbt", "skinTemp", "volume"] as const).some((k) => hasData(base, k)) ? "" : '<p class="note">This persona records no sleep, mood, temperature or measured volume.</p>'}</fieldset>
+<fieldset><legend>Resolution</legend>${res}${(["sleep", "mood", "bbt", "skinTemp", "volume"] as const).some((k) => hasData(base, k)) ? "" : '<p class="note">This record has no sleep, mood, temperature or measured volume.</p>'}</fieldset>
 <fieldset><legend>QR text</legend><div class="opts">${form}</div></fieldset>
-<p><button type="button" id="reset">Back to the unedited persona</button></p>`;
+<p><button type="button" id="reset">Back to the unedited ${TERMS.sample}</button></p>`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -194,7 +195,7 @@ async function renderFhir(gen: number, model: CycleYear, input: Uint8Array, deco
   const rt = document.getElementById("roundtrip")!;
   rt.className = same ? "note" : "error";
   rt.textContent = same
-    ? `Decoded back with shc_decode in ${decodeMs.toFixed(1)} ms: the Bundle equals, byte for byte, the one built from the model by to-bundle.ts.`
+    ? `Read back in ${decodeMs.toFixed(1)} ms: the card turns into exactly the FHIR Bundle, byte for byte, that this page builds directly from the edited data.`
     : "The decoded Bundle differs from the Bundle built from the model. This is a bug; please report it.";
   const bundleBytes = utf8.encode(decoded);
   const entries = (JSON.parse(decoded).entry as unknown[]).length;
@@ -242,14 +243,14 @@ function renderBreakdown(t: Trace, input: Uint8Array) {
   const declNote = decl && decl.cost >= 0.05 * 2048 * rec.cardBytes
     ? `<p><b>Declarations: ${fmtBytes(decl.cost)} bytes</b> for ${num.format(decl.symbols)} concepts, code systems and labels that are not built into the codec, each spelled out once on the card (${Math.round((100 * decl.cost) / 2048 / rec.cardBytes)}% of it). Every later use refers back to the declaration.</p>` : "";
   document.getElementById("breakdown")!.innerHTML = `<h2>Where the card's bytes go</h2>
-<p class="note">From the codec's trace of this card: the cost of every coded symbol, summed by category. ${edited ? "“was” is the unedited persona." : ""}</p>
+<p class="note">From the codec's trace of this card: the cost of every coded symbol, summed by category. ${edited ? `“was” is the unedited ${TERMS.sample}.` : ""}</p>
 ${declNote}
 <ol class="bars" id="bars">${big.map((r) => bar(esc(r.name), r.cost, was(r.cat, r.cost))).join("")}${smallList}
 <li class="muted"><div class="bar-h"><span>Codec reference (registry id, outside the codec input)</span><span class="v">1.0 B</span></div></li>
 <li class="muted"><div class="bar-h"><span>Check (first ${rec.checkBytes} bytes of the SHA-256 of the rest)</span><span class="v">${rec.checkBytes.toFixed(1)} B</span></div></li>
 <li class="muted"><div class="bar-h"><span>Range-coder termination</span><span class="v">${term <= 0 ? "−" : "+"}${fmtBytes(Math.abs(term))} B</span></div></li></ol>
 <p id="sum">Total: <b>${num.format(rec.cardBytes)} bytes</b> (${fmtBytes(rec.symbolBits256)} B of symbols ${term <= 0 ? "−" : "+"} ${fmtBytes(Math.abs(term))} B termination + 1 B reference + ${rec.checkBytes} B check). ${rec.ok ? "" : `<span class="error">Accounting mismatch: ${esc(rec.problems.join("; "))}</span>`}</p>
-<p><a href="../explain/#p=${encodeURIComponent(state.persona)}">How a card is packed</a> walks through one card symbol by symbol.</p>`;
+<p><a href="../explain/#p=${encodeURIComponent(state.persona)}">${PAGE_NAMES.explain}</a> walks through one card symbol by symbol.</p>`;
 }
 
 async function update() {
@@ -302,28 +303,21 @@ function readControls() {
 
 async function boot() {
   const missing = missingFeatures();
-  if (missing) { app.innerHTML = `<div class="pagehead"><h1>Squeeze lab</h1></div><p class="error" role="alert">${esc(missing)}</p>`; return; }
+  if (missing) { app.innerHTML = `<div class="pagehead"><h1>${PAGE_NAMES.lab}</h1></div><p class="error" role="alert">${esc(missing)}</p>`; return; }
   state = readHash();
-  app.innerHTML = `<div class="pagehead"><h1>Squeeze lab</h1>
+  app.innerHTML = `<div class="pagehead"><h1>${PAGE_NAMES.lab}</h1>
 <p class="lede">Edit a synthetic year of cycle tracking and see what the real codec makes of it: the card's size, the QR code it needs, where its bytes go, and the same data as FHIR.</p>
-<p>Everything runs in this page; nothing is sent anywhere.</p>
-<p class="top-oov" id="oov"></p></div>
+<p>Everything runs in this page; nothing is sent anywhere. <a href="#personas">All ${PERSONA_LIST.length} ${TERMS.samples}</a>, with their sizes, are listed at the end of the page.</p></div>
 <div class="lab"><div class="col-controls"><section id="controls"></section></div>
 <div class="col-results"><section id="card"><p>Loading the codec…</p></section><section id="breakdown"></section><section id="fhir"></section></div></div>
 <section id="personas"></section>
 <div class="status" aria-live="polite"><span id="status"></span></div>`;
   mods = await loadModules();
   for (const p of PERSONA_LIST) await referenceCard(p.name);
-  const oov = PERSONA_LIST.filter((p) => p.outOfVocabulary).map((p) => {
-    const n = cardLength(reference.get(p.name)!.input);
-    return `<a href="#p=${p.name}" data-persona="${p.name}">${esc(p.name)}</a> (${num.format(n)} bytes, Version ${versionFor(n, "viewer") ?? "none"} with the viewer link)`;
-  });
-  document.getElementById("oov")!.innerHTML = `The unfavourable cases: two personas keep most of their data in their own codes and scales, ${oov.join(" and ")}. Their declarations are itemized in the list of all ${PERSONA_LIST.length} at the end of the page.`;
-  document.getElementById("oov")!.addEventListener("click", (ev) => {
-    const a = (ev.target as HTMLElement).closest<HTMLElement>("[data-persona]");
-    if (!a) return;
+  // The link to the list is a jump within the page, not a route: keep the settings in the address.
+  app.querySelector<HTMLAnchorElement>('.pagehead a[href="#personas"]')!.addEventListener("click", (ev) => {
     ev.preventDefault();
-    void selectPersona(a.dataset.persona!);
+    document.getElementById("personas")!.scrollIntoView();
   });
   await selectPersona(state.persona, true);
   const controlsEl = document.getElementById("controls")!;

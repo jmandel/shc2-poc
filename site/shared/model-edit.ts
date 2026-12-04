@@ -4,29 +4,30 @@
 
 import { addDays, dayDiff, normalize, type CycleYear } from "../../codecs/cycle-year/model.ts";
 import { coarsen } from "../../codecs/cycle-year/coarsen.ts";
+import { TERMS } from "./terms.ts";
 
 /** Categories a reader can switch off, in the order the lab lists them. */
 export const TOGGLES = [
-  { id: "bleeding", label: "Bleeding and flow" },
+  { id: "bleeding", label: TERMS.bleeding },
   { id: "volume", label: "Measured volume" },
   { id: "pain", label: "Pain" },
   { id: "symptoms", label: "Symptoms" },
   { id: "bbt", label: "Basal temperature" },
   { id: "skinTemp", label: "Skin temperature (wearable)" },
   { id: "mucus", label: "Cervical mucus" },
-  { id: "tests", label: "Ovulation, progesterone and pregnancy tests" },
+  { id: "tests", label: TERMS.tests },
   { id: "sex", label: "Sexual activity" },
   { id: "mood", label: "Mood" },
   { id: "energy", label: "Energy" },
   { id: "sleep", label: "Sleep" },
   { id: "pill", label: "Pill log" },
   { id: "medications", label: "Medications" },
-  { id: "context", label: "Intervals and procedures" },
+  { id: "context", label: TERMS.context },
   { id: "conditions", label: "Reported conditions" },
-  { id: "coverage", label: "Logging-completeness statements" },
+  { id: "coverage", label: TERMS.coverage },
   { id: "answers", label: "Screening answers" },
   { id: "custom", label: "Custom series" },
-  { id: "source", label: "Source app" },
+  { id: "source", label: TERMS.source },
   { id: "identity", label: "Identity (name, birth date)" },
 ] as const;
 export type ToggleId = (typeof TOGGLES)[number]["id"];

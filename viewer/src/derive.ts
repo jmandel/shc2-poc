@@ -82,8 +82,10 @@ export interface Cycle {
   daysSoFar: number;
   startUncertain: boolean;
   suspect: boolean;
-  /** why: a long run with no entries at all, no "no bleeding" entries where a period would be expected, or the person's own statement that the log is incomplete or uncertain */
-  suspectWhy: "gap" | "no-negatives" | "stated" | null;
+  /** why: a long run with no entries at all, no "no bleeding" entries where a period would be expected, the person's own statement that the log is incomplete or uncertain, or a pregnancy recorded inside it */
+  suspectWhy: "gap" | "no-negatives" | "stated" | "pregnancy" | null;
+  /** a pregnancy recorded inside the cycle (complete or still open at the end of the window) */
+  pregnancy: Interval | null;
   /** the completeness statement that decided it, if any */
   statement: CoverageFact | null;
   typical: number | null;
@@ -211,7 +213,9 @@ export interface Analysis {
   surgicalMenopause: ProcedureFact | null;
   /** age at the end of the window, when the birth date gives it */
   age: number | null;
-  figo: { findings: Finding[]; irregular: boolean; pcos: { met: string[]; evidence: string } | null; pcosNote: string | null; applicable: boolean; why: string | null };
+  figo: { findings: Finding[]; irregular: boolean; pcos: { met: string[]; evidence: string } | null; pcosNote: string | null; applicable: boolean; why: string | null; scope?: string | null };
+  /** a pregnancy or breastfeeding recorded over the end of the window, after the last period began: the time since that period is not a cycle */
+  endPause: Interval | null;
   volume: VolumeRow[];
   answers: AnswerCheck[];
   /** sustained temperature rises found across the whole window (used when there are no periods to divide it into cycles) */
@@ -239,7 +243,9 @@ export function analyse(vm: ViewModel): Analysis {
     const gap = p.e + 1 <= endExcl - 1 ? longestRun(days, p.e + 1, endExcl - 1, (d) => d.n === 0) : null;
     return {
       idx: i + 1, period: p, start: p.start, s: p.s, next: nx ? nx.start : null, length: nx ? nx.s - p.s : null,
-      daysSoFar: last - p.s + 1, startUncertain: p.atStart, suspect: false, suspectWhy: null, statement: null, typical: null, gap, bleedFactDays, explicitNoDays,
+      daysSoFar: last - p.s + 1, startUncertain: p.atStart, suspect: false, suspectWhy: null,
+      pregnancy: vm.intervals.find((iv) => iv.group === "pregnancy" && iv.start <= days[endExcl - 1].date && iv.end >= p.start) ?? null,
+      statement: null, typical: null, gap, bleedFactDays, explicitNoDays,
       spotting: spotting.filter((sp) => sp.s > p.e && sp.s < endExcl), peakPain,
       fert: fertility(days, p.s, endExcl, nx ? nx.s : null, vm.bbtUnit), used: false,
     };
@@ -261,6 +267,8 @@ export function analyse(vm: ViewModel): Analysis {
     const others = complete.filter((o) => o !== c).map((o) => o.length!);
     const typ = others.length >= 2 ? median(others)! : null;
     c.typical = typ;
+    // a bleed-to-bleed interval with a pregnancy in it is not a menstrual cycle
+    if (c.pregnancy) { c.suspect = true; c.suspectWhy = "pregnancy"; continue; }
     const st = stated(c);
     if (st.verdict === "unreliable") { c.suspect = true; c.suspectWhy = "stated"; c.statement = st.statement; continue; }
     if (st.verdict === "complete") continue;
@@ -334,7 +342,7 @@ export function analyse(vm: ViewModel): Analysis {
   track("flow", "Flow amount", (d) => d.flow != null, (ds) => `${n(ds, (d) => d.flow === 0)} explicit "no flow"`);
   track("pain", "Pain score 0–10", (d) => d.pain != null, (ds) => `${n(ds, (d) => d.pain === 0)} explicit 0`);
   track("symptoms", "Symptoms", (d) => d.symptoms.length > 0, (ds) => `${new Set(ds.flatMap((d) => d.symptoms)).size} different`);
-  track("bbt", "Basal temperature", (d) => d.bbt != null, (ds) => { const t = ds.find((d) => d.bbtTime)?.bbtTime; return `${vm.bbtUnit === "[degF]" ? "°F" : "°C"}${t ? `, at ${t}` : ""}`; });
+  track("bbt", "Basal temperature", (d) => d.bbt != null, (ds) => { const t = ds.find((d) => d.bbtTime)?.bbtTime; return `in ${vm.bbtUnit === "[degF]" ? "°F" : "°C"}${t ? `, taken at ${t}` : ""}`; });
   track("mucus", "Cervical mucus", (d) => d.mucus != null, () => "");
   track("ovTest", "Ovulation (LH) tests", (d) => d.ovTest != null, (ds) => `${n(ds, (d) => d.ovTest === "lh-surge")} positive`);
   track("pdgTest", "Progesterone (PdG) tests", (d) => d.pdgTest != null, (ds) => `${n(ds, (d) => d.pdgTest === "positive")} positive`);
@@ -349,7 +357,7 @@ export function analyse(vm: ViewModel): Analysis {
   track("skinTemp", vm.skinTemp?.kind === "absolute" ? "Nightly skin temperature" : "Nightly skin temperature (deviation from baseline)", (d) => d.skinTemp != null, () => (vm.skinTemp?.unit === "[degF]" ? "°F" : "°C"));
   const NAMES: Record<string, string> = {
     bleeding: "bleeding", flow: "flow amount", volume: "measured volume", pain: "pain score", symptoms: "symptoms", bbt: "basal temperature", skinTemp: "skin temperature",
-    mucus: "cervical mucus", ovTest: "ovulation tests", pdgTest: "PdG tests", pregTest: "pregnancy tests", sex: "sexual activity", mood: "mood", energy: "energy",
+    mucus: "cervical mucus", ovTest: "ovulation tests", pdgTest: "progesterone (PdG) tests", pregTest: "pregnancy tests", sex: "sexual activity", mood: "mood", energy: "energy",
     sleep: "sleep", pill: "pill log", meds: "medications",
   };
   const notTracked = Object.keys(NAMES).filter((k) => !present[k]).map((k) => NAMES[k]);
@@ -360,9 +368,12 @@ export function analyse(vm: ViewModel): Analysis {
   present.conditions = vm.conditions.length;
 
   const age = vm.patient.birthDate ? ageAt(vm.patient.birthDate, vm.window.end) : null;
+  // pregnancy or breastfeeding over the end of the window, begun after the last period started
+  const lastStart = periods.at(-1)?.start ?? vm.window.start;
+  const endPause = vm.intervals.filter((iv) => (iv.group === "pregnancy" || iv.group === "lactation") && iv.end >= vm.window.end && iv.start >= lastStart).at(-1) ?? null;
   const a: Analysis = {
     episodes, periods, spotting, cycles, cycleStats, periodStats, allWithdrawal, stretches, phase, present, statements: [], tracking, notTracked,
-    noBleedingExpected, surgicalMenopause, age,
+    noBleedingExpected, surgicalMenopause, age, endPause,
     figo: { findings: [], irregular: false, pcos: null, pcosNote: null, applicable: false, why: null },
     volume: volumeRows(vm, periods), answers: [], tempRises: { bbt: risesAcross(days.map((d) => d.bbt), vm.bbtUnit === "[degF]" ? 0.4 : 0.2), skin: risesAcross(days.map((d) => d.skinTemp), vm.skinTemp?.unit === "[degF]" ? 0.4 : 0.2) },
   };
@@ -385,6 +396,10 @@ export function summarise(vm: ViewModel, a: Analysis): Statement[] {
   const date = (i: number) => days[i].date;
   const bleedWord = a.allWithdrawal ? "withdrawal bleed" : "period";
   const cycWord = a.allWithdrawal ? "bleed-to-bleed interval" : "cycle";
+  // A reduced card may hold less than was logged: absence on it is never "not recorded".
+  const R = vm.reduced;
+  const rec = R ? "on this card" : "recorded";
+  if (R) say("This record was reduced to fit: entries may have been removed or made coarser. Everything below describes what this card holds; a series or value missing here may have been tracked and removed.", true);
 
   // 1. Cycles.
   if (a.noBleedingExpected) {
@@ -400,7 +415,7 @@ export function summarise(vm: ViewModel, a: Analysis): Statement[] {
     }
   } else if (!a.periods.length) {
     const sp = a.spotting.length ? ` (${plural(a.spotting.length, "spotting episode")} only)` : "";
-    say(`No ${bleedWord}s recorded in the window${sp}.`);
+    say(`No ${bleedWord}s ${R ? "on this card" : "recorded in the window"}${sp}.`);
   } else {
     const st = a.cycleStats;
     const excluded = a.cycles.filter((c) => c.length != null && !c.used);
@@ -413,13 +428,16 @@ export function summarise(vm: ViewModel, a: Analysis): Statement[] {
     for (const c of excluded) {
       if (c.suspectWhy === "stated" && c.statement) say(`${cap(cycWord)} starting ${fmtDate(c.start)} measured ${c.length} days, but the bleeding log for ${fmtRange(c.statement.start, c.statement.end)} is stated to be ${c.statement.status === "unsure" ? "uncertain" : "incomplete"}; its length is unreliable and not counted.`, true);
       if (c.suspectWhy === "gap") say(`${cap(cycWord)} starting ${fmtDate(c.start)} measured ${c.length} days but contains ${c.gap!.len} days with no entries of any kind (${fmtRange(date(c.gap!.s), date(c.gap!.e))}); a ${bleedWord} may have gone unlogged. Not counted in the range.`, true);
+      if (c.suspectWhy === "pregnancy") say(`${cap(cycWord)} starting ${fmtDate(c.start)} measured ${c.length} days, with a pregnancy recorded in it (${fmtRange(c.pregnancy!.start, c.pregnancy!.end)}); it is not a cycle length and is not counted.`, true);
       if (c.suspectWhy === "no-negatives") say(`${cap(cycWord)} starting ${fmtDate(c.start)} measured ${c.length} days, about ${(c.length! / c.typical!).toFixed(1)} times the usual ${c.typical} days, with no "no bleeding" entry where a ${bleedWord} would be expected; a ${bleedWord} may have gone unlogged. Not counted in the range.`, true);
     }
     const unc = a.cycles.find((c) => c.startUncertain && c.length != null);
     if (unc) say(`The first ${bleedWord} begins on the first day of the window, so it may have started earlier; the ${cycWord} from it (${unc.length} days or more) is not counted.`);
     const lastP = a.periods[a.periods.length - 1];
     const sinceLast = a.stretches.some((x) => x.kind === "since-last");
-    if (sinceLast) { /* the stretch statement below says it */ }
+    const pause = a.endPause;
+    if (pause) say(`Last ${bleedWord} began ${fmtDate(lastP.start)}. ${pauseWord(pause)} is recorded from ${fmtDate(pause.start)} to the end of the record, so the ${days.length - lastP.s} days from that ${bleedWord} to the end of the window are not a ${cycWord} length.`);
+    else if (sinceLast) { /* the stretch statement below says it */ }
     else if (!lastP.atEnd) say(`Last ${bleedWord} began ${fmtDate(lastP.start)}, ${days.length - lastP.s} days before the end of the window.`);
     else say(`A ${bleedWord} that began ${fmtDate(lastP.start)} was still recorded on the last day of the window.`);
     // Sparse tracking between periods: lengths rest on every period having been logged, unless the log is stated to be complete.
@@ -428,7 +446,9 @@ export function summarise(vm: ViewModel, a: Analysis): Statement[] {
     if (between >= 30 && inferred >= between * 0.5)
       say(`Between ${bleedWord}s, the bleeding log is stated to be complete on ${inferred} of ${between} days, so unlogged days there are taken as no bleeding (shown as inferred, never as recorded).`);
     else if (between >= 30 && explicitNo < between * PARAMS.explicitNoShare)
-      say(`Between ${bleedWord}s, "no bleeding" was recorded on ${explicitNo} of ${between} days; the other days have no bleeding entry, so ${cycWord} lengths assume every ${bleedWord} was logged.`, explicitNo < between * 0.1);
+      say(R
+        ? `Between ${bleedWord}s, "no bleeding" is on this card for ${explicitNo} of ${between} days (explicit "no bleeding" days may have been removed to fit); the other days have no bleeding entry on the card, so ${cycWord} lengths assume every ${bleedWord} is on it.`
+        : `Between ${bleedWord}s, "no bleeding" was recorded on ${explicitNo} of ${between} days; the other days have no bleeding entry, so ${cycWord} lengths assume every ${bleedWord} was logged.`, explicitNo < between * 0.1);
     if (a.allWithdrawal) say(`All bleeds fall during ${a.periods[0].withdrawal!.toLowerCase()} use: these are withdrawal bleeds, not menstrual cycles.`);
   }
 
@@ -441,12 +461,15 @@ export function summarise(vm: ViewModel, a: Analysis): Statement[] {
   }
   if (a.periods.length && vm.days.some((d) => d.flow != null)) {
     const withHeavy = a.periods.filter((p) => p.heavyDays > 0);
-    if (withHeavy.length) say(`Heavy flow recorded in ${withHeavy.length} of ${a.periods.length} ${bleedWord}s (${plural(withHeavy.reduce((s, p) => s + p.heavyDays, 0), "heavy day")} in total).`);
-    else say(`No heavy-flow days recorded; peak flow per ${bleedWord} was at most ${["none", "spotting", "light", "moderate", "heavy"][Math.max(...a.periods.map((p) => p.peakFlow ?? 0))]}.`);
-  } else if (a.periods.length) say(`Flow amount was not recorded (bleeding yes/no only), so heaviness cannot be assessed.`);
+    if (withHeavy.length) say(`Heavy flow ${rec} in ${withHeavy.length} of ${a.periods.length} ${bleedWord}s (${plural(withHeavy.reduce((s, p) => s + p.heavyDays, 0), "heavy day")} in total).`);
+    else say(`No heavy-flow days ${rec}; peak flow per ${bleedWord} was at most ${["none", "spotting", "light", "moderate", "heavy"][Math.max(...a.periods.map((p) => p.peakFlow ?? 0))]}.`);
+  } else if (a.periods.length) say(R
+    ? `Flow amount is not on this card (the record was reduced, so it may have been tracked and removed). Heaviness cannot be assessed, and a one-day bleed cannot be told from a short period.`
+    : `Flow amount was not recorded (bleeding yes/no only), so heaviness cannot be assessed.`, R);
   if (a.spotting.length) {
     const ds = a.spotting.slice(0, 4).map((s) => fmtShort(s.start)).join(", ");
-    say(`${plural(a.spotting.length, "spotting episode")}${a.periods.length ? ` between ${bleedWord}s` : ""} (${ds}${a.spotting.length > 4 ? ", …" : ""}).`);
+    const noFlow = R && !vm.days.some((d) => d.flow != null);
+    say(`${plural(a.spotting.length, "spotting episode")}${a.periods.length ? ` between ${bleedWord}s` : ""} (${ds}${a.spotting.length > 4 ? ", …" : ""})${noFlow ? `; with no flow amounts on this card, these are one-day bleeds` : ""}.`);
   }
 
   // 3. Changes around procedures and contraception changes.
@@ -479,7 +502,7 @@ export function summarise(vm: ViewModel, a: Analysis): Statement[] {
     ...vm.intervals.map((iv) => ({ d: iv.start, t: `${iv.label} ${iv.start === iv.end ? fmtDate(iv.start) : fmtRange(iv.start, iv.end)}${iv.end === vm.window.end ? " (to end of window)" : ""}` })),
     ...vm.procedures.map((p) => ({ d: p.date, t: `${p.label} ${fmtDate(p.date)}` })),
   ].sort((x, y) => (x.d < y.d ? -1 : 1));
-  if (ctx.length) say(`Recorded context: ${ctx.map((c) => c.t).join("; ")}.`);
+  if (ctx.length) say(`Contraception, pregnancy, breastfeeding and procedures: ${ctx.map((c) => c.t).join("; ")}.`);
 
   // 5. Long stretches with no bleeding recorded.
   for (const s of a.stretches) {
@@ -487,18 +510,18 @@ export function summarise(vm: ViewModel, a: Analysis): Statement[] {
     const inf = inferredIn(vm, s.s, s.e);
     const doubt = vm.coverage.filter((c) => (c.series === "bleeding" || c.series === "all") && c.status !== "complete" && c.start <= date(s.e) && c.end >= date(s.s));
     if (doubt.length) {
-      say(`No bleeding recorded for ${s.len} days (${span}), but the bleeding log for ${doubt.map((c) => fmtRange(c.start, c.end)).join(" and ")} is stated to be ${doubt[0].status === "unsure" ? "uncertain" : "incomplete"}: whether there was bleeding then is unknown.`, true);
+      say(`No bleeding ${rec} for ${s.len} days (${span}), but the bleeding log for ${doubt.map((c) => fmtRange(c.start, c.end)).join(" and ")} is stated to be ${doubt[0].status === "unsure" ? "uncertain" : "incomplete"}: whether there was bleeding then is unknown.`, true);
       continue;
     }
     if (inf + s.explicitNo >= s.len * 0.9 && inf > 0) {
-      say(`No bleeding for ${s.len} days (${span}): the bleeding log for this time is stated to be complete${s.explicitNo ? `, and "no bleeding" was recorded on ${s.explicitNo} days` : ""}.`);
+      say(`No bleeding for ${s.len} days (${span}): the bleeding log for this time is stated to be complete${s.explicitNo ? `, and "no bleeding" is ${rec} on ${s.explicitNo} days` : ""}.`);
       continue;
     }
-    const where = s.kind === "whole" ? "in the whole window" : s.kind === "before-first" ? `before the first recorded bleeding` : s.kind === "since-last" ? `since the last recorded bleeding, to the end of the window` : "";
-    let t = `No bleeding recorded for ${s.len} days${where ? " " + where : ""} (${span}). `;
-    if (s.factDays === 0) t += `No daily entries at all in that span; it is unknown whether there was bleeding.`;
+    const where = s.kind === "whole" ? "in the whole window" : s.kind === "before-first" ? `before the first ${rec} bleeding` : s.kind === "since-last" ? `since the last ${rec} bleeding, to the end of the window` : "";
+    let t = `No bleeding ${rec} for ${s.len} days${where ? " " + where : ""} (${span}). `;
+    if (s.factDays === 0) t += R ? `No entries on this card in that span; it is unknown whether there was bleeding.` : `No daily entries at all in that span; it is unknown whether there was bleeding.`;
     else {
-      t += `Entries on ${s.factDays} of those days`;
+      t += `Entries ${R ? "on this card " : ""}on ${s.factDays} of those days`;
       t += s.explicitNo ? `, explicit "no bleeding" on ${s.explicitNo}` : `, none of them an explicit "no bleeding"`;
       if (s.gap >= 14) t += `; longest run without any entry ${s.gap} days`;
       t += ".";
@@ -515,7 +538,7 @@ export function summarise(vm: ViewModel, a: Analysis): Statement[] {
   const pillDays = days.filter((d) => d.pill != null);
   if (pillDays.length) {
     const missed = pillDays.filter((d) => d.pill === false);
-    let t = `Contraceptive pill log: taken on ${pillDays.length - missed.length} days, recorded as missed on ${missed.length}`;
+    let t = `Contraceptive pill log${R ? " on this card" : ""}: taken on ${pillDays.length - missed.length} days, recorded as missed on ${missed.length}`;
     if (missed.length) t += ` (${missed.map((d) => fmtShort(d.date)).join(", ")})`;
     t += ".";
     if (missed.length && a.spotting.length) {
@@ -532,6 +555,7 @@ export function summarise(vm: ViewModel, a: Analysis): Statement[] {
     let t = `Basal temperature charted in ${plural(charted.length, "complete cycle")}; a sustained rise (3-over-6 rule) was found in ${shifted.length}.`;
     const hp = shifted.map((c) => c.fert.highPhase!).filter((x) => x != null);
     if (hp.length) t += ` High-temperature phase ${hp.length > 1 ? `median ${median(hp)} days (${Math.min(...hp)}–${Math.max(...hp)})` : `${hp[0]} days`}.`;
+    if (R) t += " On a reduced card the temperatures may be rounded, which can move or hide a rise.";
     say(t);
   }
   const lhCycles = a.cycles.filter((c) => c.fert.ovCount > 0);
@@ -555,10 +579,10 @@ export function summarise(vm: ViewModel, a: Analysis): Statement[] {
 
   // 9. Vital signs, as numbers only (no classification).
   const vitals = vm.otherSeries.filter((x) => x.vital);
-  if (vitals.length) say(`Vital signs: ${vitals.map((s) => `${s.label.toLowerCase()} on ${plural(new Set(s.values.map((v) => v.date)).size, "day")}${vitalMedianText(s) ? ` (median ${vitalMedianText(s)})` : ""}`).join("; ")}. Shown under "Vital signs".`);
+  if (vitals.length) say(`Vital signs${R ? " on this card (readings may have been rounded or removed to fit)" : ""}: ${vitals.map((s) => `${s.label.toLowerCase()} on ${plural(new Set(s.values.map((v) => v.date)).size, "day")}${vitalMedianText(s) ? ` (median ${vitalMedianText(s)})` : ""}`).join("; ")}. Shown under "Vital signs".`);
   // 10. Things recorded outside the viewer's categories.
   const others = vm.otherSeries.filter((x) => !x.vital);
-  if (others.length) say(`Also recorded: ${others.map((x) => x.label).join("; ")}. Shown under "Other entries".`);
+  if (others.length) say(`Also ${rec}: ${others.map((x) => x.label).join("; ")}. Shown under "Other entries".`);
   if (vm.otherEntries.length) say(`${plural(vm.otherEntries.length, "value")} outside this viewer's lists (for example "${vm.otherEntries[0].text}"); listed under "Other entries".`);
   if (vm.issues.length) say(`${plural(vm.issues.length, "inconsistency", "inconsistencies")} in the record; listed under "Other entries".`, true);
   return out;
@@ -597,6 +621,15 @@ export function lastDayOf(d: string): string {
 }
 
 /** Whole years of age on `on`, only when the birth date makes it certain (a year alone can be either side of a birthday). */
+/** A pregnancy or breastfeeding interval in words that start a sentence. */
+export const pauseWord = (iv: Interval) => (iv.group === "pregnancy" ? "A pregnancy" : "Breastfeeding");
+/** The two ages possible on `on` when the birth date leaves it uncertain (a year alone, or the birthday's month); null when exact or unknown. */
+export function ageRangeAt(birth: string | null, on: string): [number, number] | null {
+  if (!birth || ageAt(birth, on) != null) return null;
+  if (!/^\d{4}(-\d{2})?$/.test(birth)) return null;
+  const y = +on.slice(0, 4) - +birth.slice(0, 4);
+  return [y - 1, y];
+}
 export function ageAt(birth: string, on: string): number | null {
   const y = +on.slice(0, 4) - +birth.slice(0, 4);
   if (/^\d{4}-\d{2}-\d{2}$/.test(birth)) return on.slice(5) >= birth.slice(5, 10) ? y : y - 1;
@@ -660,15 +693,26 @@ function pattern(vm: ViewModel, a: Analysis): Analysis["figo"] {
   const { findings, irregular } = figoPattern({
     cycleLengths: counted.map((c) => c.length!), periodLengths: a.periods.filter((p) => !p.atStart && !p.atEnd).map((p) => p.span),
     spotting: spot, cyclesWithSpotting: new Set(spot.map((s) => s.cycle)).size, cyclesExamined: counted.length,
-    longestNoBleed: longest, age: a.age, periods: a.periods.length, windowDays: vm.days.length,
+    longestNoBleed: longest, age: a.age, ageRange: ageRangeAt(vm.patient.birthDate, vm.window.end), periods: a.periods.length, windowDays: vm.days.length,
   });
+  // On a reduced card a finding describes what the card holds, which may be less than was logged.
+  if (vm.reduced) for (const x of findings) {
+    if (x.value === "none recorded") x.value = "none on this card";
+    if (x.value.startsWith("not assessed")) continue;
+    x.note = "this rests on what the card still holds, which may be coarser or less than was logged.";
+  }
+  // What span the findings cover, when a pregnancy or breastfeeding runs to the end of the window.
+  const scope = a.endPause && counted.length
+    ? `These findings cover the ${plural(counted.length, "counted cycle")} from ${fmtDate(counted[0].start)} to ${fmtDate(days(vm, counted.at(-1)!.s + counted.at(-1)!.length! - 1))}. ${pauseWord(a.endPause)} is recorded from ${fmtDate(a.endPause.start)} to the end of the record; the time since the last period is not a cycle length.`
+    : null;
   const periodsComplete = vm.days.every((d) => coverageOn(vm, "bleeding", d.date) === "complete");
   const menopausal = vm.conditions.find((c) => MENOPAUSAL_CONDITIONS.has(c.key) && c.status !== "resolved");
-  if (menopausal) return { findings, irregular, pcos: null, pcosNote: `The PCOS guideline's cycle criteria are not applied: ${menopausal.label.toLowerCase()} is reported, and they describe the reproductive years before it.`, applicable: true, why: null };
+  if (menopausal) return { findings, irregular, pcos: null, pcosNote: `The PCOS guideline's cycle criteria are not applied: ${menopausal.label.toLowerCase()} is reported, and they describe the reproductive years before it.`, applicable: true, why: null, scope };
   const pcos = pcosIrregular({ cycleLengths: counted.map((c) => c.length!), periods: a.periods.length, windowDays: vm.days.length, periodsComplete });
   const young = a.age != null && a.age < 18 ? "The criteria apply from three years after the first period; the record's age is under 18." : null;
-  return { findings, irregular, pcos, pcosNote: young, applicable: true, why: null };
+  return { findings, irregular, pcos, pcosNote: young, applicable: true, why: null, scope };
 }
+const days = (vm: ViewModel, i: number) => vm.days[i].date;
 const inferredIn = (vm: ViewModel, s: number, e: number) => { let n = 0; for (let k = s; k <= e; k++) if (vm.days[k].bleedInferred) n++; return n; };
 
 /** "2023-05" -> "May 2023"; "2023" -> "2023"; a full date as usual. */
@@ -689,7 +733,8 @@ function checkAnswers(vm: ViewModel, a: Analysis): AnswerCheck[] {
       log = `${plural(a.periods.length, "period")} logged in ${vm.days.length} days (about ${perYear} a year)`;
       differs = (x.num < CRITERIA.pcosGuideline.cyclesPerYear) !== (perYear < CRITERIA.pcosGuideline.cyclesPerYear) || Math.abs(x.num - perYear) >= 3;
     }
-    if (x.question === "usual-cycle-length" && counted.length) {
+    if (x.question === "usual-cycle-length" && counted.length && counted.length < CRITERIA.minCycles) log = `${plural(counted.length, "counted cycle")}, too few to compare (${CRITERIA.minCycles} needed)`;
+    else if (x.question === "usual-cycle-length" && counted.length) {
       const m = median(counted)!;
       log = `median counted cycle ${m} days (${plural(counted.length, "cycle")})`;
       const range: Record<string, [number, number]> = { "<21": [0, 20], "21-25": [21, 25], "26-32": [26, 32], "33-35": [33, 35], "36-90": [36, 90], ">90": [91, 9999] };

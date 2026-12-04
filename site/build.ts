@@ -128,13 +128,14 @@ function docPage(r: Rendered): string {
   const crumbs = [`<a href="${rel(r.doc.out, "reference/")}">Reference</a>`];
   if (r.doc.group === "codec" && r.doc.out !== "codecs/cycle-year/") crumbs.push(`<a href="${rel(r.doc.out, "codecs/cycle-year/")}">cycle-year codec</a>`);
   if (r.doc.group === "research") crumbs.push(`<a href="${rel(r.doc.out, "reference/")}#research">Research</a>`);
-  const toc = tocHtml(r.toc);
+  // the document's text, and its contents list made from its headings, are the Markdown as written
+  const toc = tocHtml(r.toc).replace('<nav class="toc"', '<nav class="toc" data-source="markdown"');
   const body = `<nav class="crumbs" aria-label="Breadcrumb"><ol>${crumbs.map((c) => `<li>${c}</li>`).join("")}<li aria-current="page">${esc(r.doc.label)}</li></ol></nav>
 <header class="doc-head"><h1>${esc(r.title)}</h1>
 <p class="meta">Rendered from <a href="${REPO}/blob/main/${r.doc.src}"><code>${esc(r.doc.src)}</code></a> in the repository.</p></header>
 <div class="doc${toc ? " has-toc" : ""}">
 ${toc}
-<article class="doc-body">
+<article class="doc-body" data-source="markdown">
 ${r.body}
 </article>
 </div>`;
@@ -147,7 +148,7 @@ ${r.body}
 const codeSystem = JSON.parse(codeSystemText);
 {
   const rows = published.map((c) => `<h2 id="codec-${c.id}">${c.id}: ${esc(c.name)}</h2>
-<p class="prose">${esc(c.summary)}</p>
+<p class="prose" data-source="registry.json">${esc(c.summary)}</p>
 <dl class="facts">
 <div><dt>Registry id</dt><dd>${c.id}, written in a card as the single byte <code>${c.id.toString(16).padStart(2, "0")}</code></dd></div>
 <div><dt>Module</dt><dd><a href="../../${c.module}"><code>${c.module}</code></a>, ${num.format(c.bytes)} bytes</dd></div>
@@ -178,10 +179,10 @@ const codeSystem = JSON.parse(codeSystemText);
   const fontBytes = fontFiles.reduce((a, f) => a + statSync(join(import.meta.dir, "fonts", f)).size, 0);
   const body = `<div class="pagehead"><h1>Reference</h1>
 <p class="lede">The design documents, the codec's model, mapping and format, the registry, and the raw files this site publishes.</p></div>
-<section id="design"><h2>Design</h2><dl class="facts">${group("project")}${item("registry/", "Codec registry", "The registered codecs with their module hashes, and the proposed codes cycle-year uses.")}</dl></section>
+<section id="design"><h2>Project documents</h2><dl class="facts">${group("project")}${item("registry/", "Codec registry", "The registered codecs with their module hashes, and the proposed codes cycle-year uses.")}</dl></section>
 <section id="codec"><h2>The cycle-year codec</h2><dl class="facts">${item("../codecs/cycle-year/input-model/", "Input model", "The JSON an app writes: the normative TypeScript definition, the derived JSON Schema, the smallest valid model and a field reference.")}${group("codec")}</dl></section>
 <section id="sample-files"><h2>Sample files</h2>
-<p class="prose">Each synthetic record three ways: the input model an app would write, the card the codec makes from it, and the FHIR Bundle the card expands to.</p>
+<p class="prose">Each sample record three ways: the input model an app would write, the card the codec makes from it, and the FHIR Bundle the card expands to.</p>
 <div class="tablewrap"><table class="samplefiles"><thead><tr><th>Record</th><th>Input model</th><th>Card</th><th>FHIR Bundle</th></tr></thead><tbody>
 ${home.rows.map((r) => `<tr><th scope="row"><a href="../view/#sample=${r.name}">${esc(r.name)}</a></th><td><a href="../codecs/cycle-year/examples/${r.name}.model.json">${esc(r.name)}.model.json</a> <span class="note">${num.format(r.modelBytes)} bytes</span></td><td><a href="../codecs/cycle-year/examples/${r.name}.card.txt">digits</a> · <a href="../${toLinkText(r.firstBytes, "#").replace(/^#/, "#")}">link form</a> <span class="note">${num.format(r.cardBytes)} bytes</span></td><td><a href="../codecs/cycle-year/examples/${r.name}.fhir.json">${esc(r.name)}.fhir.json</a> <span class="note">${num.format(r.bundleBytes)} bytes</span></td></tr>`).join("")}
 </tbody></table></div>

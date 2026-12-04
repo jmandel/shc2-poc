@@ -1,7 +1,7 @@
 /* The viewer's own styles, on top of the site's common.css. The flow scale (--f1..--f4) steps in
    lightness, so it reads without telling red from green; the heat map is one blue, light to dark. */
 :root {
-  --f1: #f1d3cc; --f2: #d4877a; --f3: #a8463a; --f4: #5e1a12; --nr: #f7f8f9; --nr-ink: #c3cad2;
+  --f1: #f1d3cc; --f2: #d4877a; --f3: #a8463a; --f4: #33100b; --nr: #f7f8f9; --nr-ink: #c3cad2;
   --h1: #dfe6ee; --h2: #b9c7d6; --h3: #8ea3b9; --h4: #5f7a96; --h5: #2f4a66;
 }
 /* page: the record, and beside it on a wide screen its QR code, the other samples and the paste box */
@@ -13,6 +13,30 @@ header.top .meta { max-width: var(--measure); }
 .reduced-note { border: 2px solid var(--fg-1); border-left-width: 6px; border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); margin: var(--space-2) 0; max-width: 40rem; }
 nav.samples { border-top: 1px solid var(--border); padding: var(--space-5) 0 var(--space-3); }
 nav.samples h2 { font-size: var(--fs-lg); }
+/* the other records: tap targets of a comfortable height */
+nav.samples ul.inline a, nav.samples ul.inline b { display: inline-block; padding: 0.55em 0; }
+
+/* before the record is drawn: what is being opened, with the footer below the fold */
+#app.opening { min-height: 100vh; }
+.opening-msg { font-size: var(--fs-lg); padding: var(--space-6) 0; margin: 0; }
+
+/* entries set aside before drawing (a pasted Bundle), like the reduced notice */
+.set-aside { border: 2px solid var(--fg-1); border-left-width: 6px; border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); margin: var(--space-2) 0; max-width: 40rem; }
+.set-aside p { margin: 0 0 var(--space-1); }
+.set-aside li { font-size: var(--fs-sm); }
+
+/* the jump list under the header: only the sections this record has */
+nav.jump { margin: 0 0 var(--space-4); padding: var(--space-2) 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); max-width: 52rem; }
+nav.jump ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
+nav.jump a { display: inline-block; padding: 0.45em 0; font-size: var(--fs-sm); }
+.qr-open { margin: var(--space-2) 0 0; }
+
+/* the QR code, large, over the page */
+dialog.qr-big { width: min(calc(100vw - 0.5rem), 36rem); max-width: none; max-height: calc(100vh - 0.5rem); padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg); color: var(--fg-1); }
+dialog.qr-big::backdrop { background: rgba(24, 33, 44, 0.6); }
+.qr-big-top { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
+.qr-big-top h2 { margin: 0; font-size: var(--fs-lg); }
+dialog.qr-big .qr svg { display: block; width: 100%; height: auto; max-height: calc(100vh - 9rem); background: #fff; }
 .after h2 { font-size: var(--fs-lg); }
 .rec > section { max-width: 52rem; }
 
@@ -48,6 +72,7 @@ ul.series .hm { margin-top: 0.2rem; }
 .lg > .c, .lg > .h, .lg > svg { flex: none; align-self: center; }
 .lg .c, .lg .h { width: 0.9em; height: 0.9em; display: inline-block; }
 .lg svg { width: 0.9em; height: 0.9em; }
+.lg-lead { font-weight: 600; color: var(--fg-1); }
 
 /* month calendar */
 .cal { max-width: 40rem; }
@@ -83,7 +108,9 @@ li.cyc.unused .cyc-h { color: var(--fg-2); }
 
 /* fertility */
 details > summary { font-size: var(--fs-sm); }
-.chart { width: 100%; min-height: 1px; }
+/* width auto, not 100%: inside a <details> the shared stylesheet gives children side margins, and
+   100% plus those margins ran the fertility charts past the card's edge */
+.chart { width: auto; min-height: 1px; }
 .chart svg { display: block; max-width: 100%; }
 .chart svg [data-i] { cursor: pointer; }
 
@@ -98,21 +125,27 @@ details > summary { font-size: var(--fs-sm); }
     border: 1px solid var(--border); border-top: 3px solid var(--fg-1); border-radius: var(--radius-md); padding: 0 var(--space-4) var(--space-3); }
 }
 @media (max-width: 67.99rem) {
-  .daypanel { position: fixed; left: 0; right: 0; bottom: 0; height: min(40vh, 24rem); overflow-y: auto; z-index: 10;
+  .daypanel { position: fixed; left: 0; right: 0; bottom: 0; height: min(44vh, 26rem); overflow-y: auto; z-index: 10;
     border-top: 3px solid var(--fg-1); box-shadow: 0 -6px 20px rgba(24, 33, 44, 0.16); padding: 0 var(--rail) var(--space-3); }
   .daypanel[data-state="idle"] { height: auto; overflow: hidden; padding-top: var(--space-2); padding-bottom: var(--space-2); box-shadow: 0 -3px 10px rgba(24, 33, 44, 0.12); }
   .daypanel[data-state="idle"] .dp-top, .daypanel[data-state="idle"] .dp-idle-full { display: none; }
   .dp-bar { margin: 0; font-size: var(--fs-sm); line-height: 1.35; }
   /* the page ends above whichever is showing, the bar or the sheet */
   body.has-day footer.site { padding-bottom: calc(3rem + 1.75rem); }
-  body.has-day:has(#day[data-state="day"]) footer.site { padding-bottom: calc(min(40vh, 24rem) + 1.75rem); }
+  body.has-day:has(#day[data-state="day"]) footer.site { padding-bottom: calc(min(44vh, 26rem) + 1.75rem); }
 }
 @media (min-width: 68rem) { .dp-bar { display: none; } }
 .dp-top { position: sticky; top: 0; background: var(--bg); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-1) var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--border); margin-bottom: var(--space-2); z-index: 1; }
 .dp-top h2 { margin: 0; font-size: var(--fs-lg); }
 .dp-wd { font-weight: 400; color: var(--fg-2); font-size: var(--fs-sm); }
 .dp-nav { display: flex; gap: var(--space-1); }
-.dp-nav button { min-width: 2.75rem; }
+/* line 1: the day between its arrows, and Close; line 2: weekday, cycle day, the cycle buttons */
+.dp-day { display: flex; align-items: center; gap: var(--space-2); }
+.dp-day h2 { white-space: nowrap; }
+.dp-info { margin: 0; font-size: var(--fs-sm); color: var(--fg-2); }
+.dp-info .dp-wd { color: var(--fg-1); font-size: inherit; }
+.dp-actions { flex-basis: 100%; display: flex; justify-content: space-between; align-items: center; gap: var(--space-1); }
+.dp-nav button, .dp-day button { min-width: 2.75rem; }
 dl.dp-rows { margin: 0; display: grid; grid-template-columns: minmax(7em, max-content) minmax(0, 1fr); column-gap: var(--space-3); font-size: var(--fs-sm); }
 dl.dp-rows > div { display: contents; }
 dl.dp-rows dt, dl.dp-rows dd { margin: 0; padding: 3px 0; border-top: 1px solid var(--border-subtle); }
@@ -124,7 +157,6 @@ dl.dp-rows dd.nr { color: var(--fg-3); font-style: italic; }
   dl.dp-rows dd { border-top: 0; padding-top: 0; }
 }
 .daypanel > .dp-body > p { font-size: var(--fs-sm); }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* the selected day, outlined wherever it appears; never by colour alone */
 /* the chosen day: a thick ring standing off the cell, unlike the tight outline of a procedure day */
 .c.sel-day { outline: 3px solid var(--fg-1); outline-offset: 2px; box-shadow: 0 0 0 2px var(--bg); position: relative; z-index: 2; }
@@ -141,6 +173,8 @@ svg .sel-day { fill: rgba(31, 41, 51, 0.12); stroke: #1F2933; stroke-width: 1.5;
 dl.context { margin-top: var(--space-2); }
 .caveat { display: block; font-size: var(--fs-xs); color: var(--fg-2); margin-top: 2px; }
 .caveat::before { content: "Too few: "; font-weight: 650; }
+.finding-note { display: block; font-size: var(--fs-xs); color: var(--fg-2); margin-top: 2px; }
+.finding-note::before { content: "Reduced card: "; font-weight: 650; }
 p.pcos { border-left: 3px solid var(--fg-1); padding-left: var(--space-3); max-width: var(--measure); }
 details.sources > summary { font-size: var(--fs-sm); font-weight: 600; }
 details.sources li { font-size: var(--fs-sm); }

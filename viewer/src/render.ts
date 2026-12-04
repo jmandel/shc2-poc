@@ -2,17 +2,30 @@
  * render.ts — the page, as plain DOM (HTML strings + SVG drawn at the measured
  * pixel width). Sections appear only when the Bundle has data for them.
  */
+import { TERMS } from "../../site/shared/terms.ts";
 import { addDays, fmtDate, fmtRange, fmtShort, median, MONTHS } from "./dates.ts";
-import { fmtPartial, PARAMS, risesAcross, type Analysis, type Cycle, type Episode } from "./derive.ts";
+import { fmtPartial, PARAMS, pauseWord, risesAcross, type Analysis, type Cycle, type Episode } from "./derive.ts";
 import { CRITERIA, SOURCES } from "./figo.ts";
-import { coverageOn, type DayRec, type OtherSeries, type ViewModel } from "./transform.ts";
+import { type DayRec, type Interval, type OtherSeries, type ViewModel } from "./transform.ts";
 import { numericParts, partStats, partsText } from "./vitals.ts";
-import {
-  ENERGY_NAMES, FLOW_NAMES, MOOD_NAMES, MUCUS_NAMES, MUCUS_ORDER, OVTEST_NAMES, SEX_NAMES, TEST_NAMES, unitLabel,
-} from "./vocab.ts";
+import { BP_SYSTOLIC, ENERGY_NAMES, MOOD_NAMES, MUCUS_ORDER, TEST_NAMES, unitLabel } from "./vocab.ts";
+import { GROUP_WORDS, setAsideSummary, type SetAside } from "./meaning.ts";
 
 export const esc = (s: unknown) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+/** "recorded", or on a reduced card "on this card": absence on a reduced card is never "not recorded". */
+const recWord = (vm: ViewModel) => (vm.reduced ? "on this card" : "recorded");
+/** A sentence for section notes on a reduced card. */
+const reducedLine = (vm: ViewModel) => (vm.reduced ? " The record was reduced to fit: what follows is what the card holds, which may be coarser or less than was logged." : "");
+
+/** What the page knows about where the Bundle came from, and what was set aside before drawing. */
+export interface RenderCtx {
+  origin?: "sample" | "card" | "pasted";
+  setAside?: SetAside[];
+  cautions?: string[];
+  /** the page shows the record as a QR code (the jump list gets an entry for it) */
+  hasCard?: boolean;
+}
 const unitText = (u: string | undefined) => unitLabel(u);
 const hm = (min: number) => `${Math.floor(min / 60)} h ${String(Math.round(min % 60)).padStart(2, "0")}`;
 
@@ -39,7 +52,8 @@ export function svgText(text: string, x: number, y: number, fs: number, maxW: nu
 /** Month tick labels for a time axis of n days at px per day: 3 letters if there is room, else initials, else every third month. */
 function monthTicks(vm: ViewModel, px: number, fs: number, y0: number, y1: number, labelY: number, w: number): string {
   const month = 30.4 * px;
-  const style = month >= fs * 2.1 ? 3 : month >= fs * 0.85 ? 1 : 0;
+  // a three-letter name needs about 1.9 em and a gap after it; an initial about 0.7 em
+  const style = month >= fs * 2.6 ? 3 : month >= fs * 1.1 ? 1 : 0;
   const out: string[] = [];
   vm.days.forEach((d, i) => {
     if (d.date.slice(8) !== "01" && i !== 0) return;
@@ -63,18 +77,44 @@ export function bleedClass(d: DayRec): string {
   if (d.bleedInferred) return "fi";
   return "nr";
 }
-const FLOW_FILL = ["#ffffff", "#f1d3cc", "#d4877a", "#a8463a", "#5e1a12"];
-const BLEED_UNSPEC = "#a8463a";
+/** The flow ramp, as style.css --f1..--f4: one hue, evenly spaced in lightness (L* about 87, 64, 43, 10; heavy is the darkest by a wide step, so it stays apart from moderate in greyscale), so it reads in greyscale. */
+const FLOW_FILL = ["#ffffff", "#f1d3cc", "#d4877a", "#a8463a", "#33100b"];
 const INK = "#1d2733";
+/**
+ * The bleeding states in SVG, drawn as the "Bleeding by day" grid draws them (style.css .c.f0 … .c.nr):
+ * flow levels filled dark to light, bleeding without an amount hatched in the moderate colour,
+ * recorded "no" white with a grey border, inferred "no" a faint tint, nothing recorded grey hatching.
+ * `sfx` keeps pattern ids unique to one chart.
+ */
+function bleedDefs(sfx: string): string {
+  return `<pattern id="bl-fb-${sfx}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#fff"/><rect width="3" height="5" fill="${FLOW_FILL[3]}"/></pattern>` +
+    `<pattern id="bl-nr-${sfx}" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" fill="#f7f8f9"/><rect width="1.5" height="4" fill="#c3cad2"/></pattern>`;
+}
+function bleedRect(cls: string, x: number, y: number, w: number, h: number, sfx: string, extra = ""): string {
+  const st: Record<string, [string, string | null]> = {
+    f4: [FLOW_FILL[4], null], f3: [FLOW_FILL[3], null], f2: [FLOW_FILL[2], null], f1: [FLOW_FILL[1], FLOW_FILL[3]],
+    fb: [`url(#bl-fb-${sfx})`, null], f0: ["#fff", "#9ea8b3"], fi: ["#eef1f4", null], nr: [`url(#bl-nr-${sfx})`, null],
+  };
+  const [fill, stroke] = st[cls] ?? st.nr;
+  return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"${stroke ? ` stroke="${stroke}" stroke-width="1"` : ""}${extra}/>`;
+}
+/** A cell's state in words, for screen readers and the day panel's announcement. */
+export function bleedWords(d: DayRec, reduced = false): string {
+  if (d.bleeding === true) return d.flow != null && d.flow > 0 ? `bleeding, ${FLOW_WORDS[d.flow]}` : "bleeding, amount not given";
+  if (d.bleeding === false) return "no bleeding, recorded";
+  if (d.bleedInferred) return "no bleeding, inferred";
+  return reduced ? "nothing on this card" : "nothing recorded";
+}
+const FLOW_WORDS = ["no flow", "spotting", "light flow", "moderate flow", "heavy flow"];
 const MUTED = "#5b6673";
 const LINE = "#2c4a6e";
 
 /* ---------- page ---------- */
 
-export function renderRecord(vm: ViewModel, a: Analysis, sourceLabel: string): { html: string; charts: Chart[] } {
+export function renderRecord(vm: ViewModel, a: Analysis, sourceLabel: string, ctx: RenderCtx = {}): { html: string; charts: Chart[] } {
   const charts: Chart[] = [];
   const parts: string[] = [];
-  parts.push(header(vm, sourceLabel));
+  parts.push(header(vm, sourceLabel, ctx));
   parts.push(summary(vm, a));
   parts.push(answersSection(vm, a));
   parts.push(yearSection(vm, a, charts));
@@ -89,6 +129,11 @@ export function renderRecord(vm: ViewModel, a: Analysis, sourceLabel: string): {
   parts.push(vitalsSection(vm, a, charts));
   parts.push(otherSection(vm, a, charts));
   parts.push(recordedSection(vm, a));
+  // the jump list: only the sections this record has, under the header
+  const links = parts.slice(1).flatMap((p) => [...p.matchAll(/<section id="([^"]+)"><h2>([^<]+)<\/h2>/g)].map((m) => [m[1], m[2]] as const));
+  if (ctx.hasCard) links.push(["card", "QR code"]);
+  const jump = `<nav class="jump" aria-label="Sections of this record"><ul>${links.map(([id, t]) => `<li><a href="#${id}" data-jump="${id}">${esc(t)}</a></li>`).join("")}</ul></nav>`;
+  parts.splice(1, 0, jump);
   return { html: parts.filter(Boolean).join("\n"), charts };
 }
 
@@ -110,9 +155,10 @@ export function ageOn(b: string, on: string): number | null {
   return null; // year only
 }
 
-function header(vm: ViewModel, sourceLabel: string): string {
+function header(vm: ViewModel, sourceLabel: string, ctx: RenderCtx): string {
   const w = vm.window;
   const p = vm.patient;
+  const asGiven = ctx.origin === "pasted" ? "As given in the Bundle" : "As entered in the app";
   let who: string;
   if (p.name || p.birthDate) {
     const parts: string[] = [];
@@ -121,54 +167,83 @@ function header(vm: ViewModel, sourceLabel: string): string {
       const age = ageOn(p.birthDate, w.end);
       parts.push(`born ${esc(fmtBirth(p.birthDate))}${age != null ? ` (age ${age} at the end of the record)` : ""}`);
     } else parts.push("birth date not given");
-    who = `${parts.join(", ")}. As entered in the app; confirm identity before importing.`;
+    who = `${parts.join(", ")}. ${asGiven}; confirm identity before importing.`;
   } else who = "No name or birth date in this record. Confirm identity before importing.";
   const subj = vm.subjectProblems.count || vm.patient.count > 1
     ? `<p class="meta caution-line">${vm.patient.count > 1 ? `This record contains ${vm.patient.count} Patient resources. ` : ""}${vm.subjectProblems.count ? `${plural(vm.subjectProblems.count, "entry", "entries")} refer to someone other than this record's Patient; they are shown together with the rest, not separated.` : ""}</p>` : "";
+  const cautions = (ctx.cautions ?? []).map((c) => `<p class="meta caution-line">${esc(c)}</p>`).join("");
+  const sa = ctx.setAside ?? [];
+  const aside = sa.length ? `<div class="set-aside" id="set-aside"><p><b>${esc(setAsideSummary(sa))}.</b> Their meaning would be wrong if they were drawn as facts, so they are left out of everything below.</p>
+<details><summary>Show the entries not shown</summary><ul class="dense">${sa.map((s) => `<li>${esc(s.resourceType)}${s.what && s.what !== s.resourceType ? `, ${esc(s.what)}` : ""}${s.date ? `, ${esc(fmtDate(s.date))}` : ""}${s.status ? ` (status ${esc(s.status)})` : ""}: ${esc(s.groups.map((g) => GROUP_WORDS[g].long).join("; "))}</li>`).join("")}</ul></details></div>` : "";
   return `<header class="top">
-<h1>Menstrual cycle record</h1>
+<h1 tabindex="-1">Menstrual cycle record</h1>
 <p class="who">${who}</p>
-${vm.reduced ? `<p class="reduced-note" id="reduced-note"><b>This record was reduced to fit.</b> Values may be coarser than logged, and some tracked series may be absent.</p>` : ""}
-${subj}<p class="meta">${esc(fmtRange(w.start, w.end))} (${w.days} days${w.declared ? "" : ", from the first and last entry"}) · ${vm.entryCount.toLocaleString("en-US")} entries · patient-reported</p>
-<p class="meta">Source: ${esc(sourceLabel)}${vm.source ? `. Exported from ${esc(vm.source.name)}${vm.source.version ? ` ${esc(vm.source.version)}` : ""}` : ""}</p>
+${vm.reduced ? `<p class="reduced-note" id="reduced-note"><b>This record was reduced to fit.</b> Values may be coarser than logged, and series may have been thinned or removed: a series missing here may have been tracked.</p>` : ""}
+${aside}${cautions}${subj}<p class="meta">${esc(fmtRange(w.start, w.end))} (${w.days} days${w.declared ? "" : ", from the first and last entry"}) · ${vm.entryCount.toLocaleString("en-US")} entries${sa.length ? ` shown (${sa.length} not shown)` : ""} · patient-reported</p>
+<p class="meta">Source: ${esc(sourceLabel)}${vm.source ? `. Source app: ${esc(vm.source.name)}${vm.source.version ? ` ${esc(vm.source.version)}` : ""}` : ""}</p>
 </header>`;
 }
 
 function summary(vm: ViewModel, a: Analysis): string {
   const items = a.statements.map((s) => `<li${s.caution ? ' class="caution"' : ""}>${esc(s.text)}</li>`).join("");
   return `<section id="summary"><h2>Summary</h2>
+${endContext(vm, a)}
 ${contextBlock(vm)}
-${figoBlock(a)}
+${figoBlock(vm, a)}
 <h3>From the log</h3>
-<p class="note">Computed by this viewer from the entries; not part of the record. Days without an entry are treated as not recorded, never as "no", except where the bleeding log is stated to be complete.</p>
+<p class="note">Computed by this viewer from the entries; not part of the record. ${vm.reduced ? `Days without an entry on this card are treated as unknown, never as "no", except where the bleeding log is stated to be complete.` : `Days without an entry are treated as not recorded, never as "no", except where the bleeding log is stated to be complete.`}</p>
 <ul class="statements">${items}</ul></section>`;
+}
+
+/** The state of things on the last day of the record, as recorded, before any cycle assessment:
+ *  pregnancy, breastfeeding, contraception in effect, the latest procedure and the latest pregnancy test. */
+export function endContext(vm: ViewModel, a: Analysis): string {
+  const end = vm.window.end;
+  const rows: [string, string][] = [];
+  const atEnd = (g: Interval["group"]) => vm.intervals.filter((iv) => iv.group === g && iv.start <= end && iv.end >= end);
+  const since = (iv: Interval) => `${iv.label}, from ${fmtDate(iv.start)} to the end of the record`;
+  const preg = atEnd("pregnancy"), lact = atEnd("lactation"), contra = atEnd("contraception");
+  if (preg.length) rows.push(["Pregnancy", preg.map(since).join("; ")]);
+  if (lact.length) rows.push(["Breastfeeding", lact.map(since).join("; ")]);
+  const anyContra = vm.intervals.filter((iv) => iv.group === "contraception");
+  if (contra.length) rows.push(["Contraception", contra.map(since).join("; ")]);
+  else if (anyContra.length) { const last = [...anyContra].sort((x, y) => (x.end < y.end ? -1 : 1)).at(-1)!; rows.push(["Contraception", `nothing ${recWord(vm)} after ${fmtDate(last.end)} (the last entry: ${last.label.toLowerCase()}, ${fmtRange(last.start, last.end)})`]); }
+  const procs = [...vm.surgicalHistory, ...vm.procedures];
+  if (procs.length) { const p = procs.at(-1)!; rows.push(["Latest procedure", `${p.label}, ${fmtPartial(p.date)}${vm.surgicalHistory.includes(p) ? " (before this record)" : ""}`]); }
+  const tests = vm.days.filter((d) => d.pregTest);
+  if (tests.length) { const t = tests.at(-1)!; rows.push(["Latest pregnancy test", `${TEST_NAMES[t.pregTest!].toLowerCase()}, ${fmtDate(t.date)}`]); }
+  if (!rows.length) return "";
+  const note = a.endPause ? `<p class="note">${esc(pauseWord(a.endPause))} is recorded to the end of the record, so the time since the last ${a.allWithdrawal ? "bleed" : "period"} is not a cycle length; the cycle findings below cover the cycles before it.</p>` : "";
+  return `<h3>Context at the end of the record (${esc(fmtDate(end))})</h3><dl class="facts context end-context">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${note}`;
 }
 
 /** What the person reports, and their statements about the logging: shown as stated, before anything computed. */
 function contextBlock(vm: ViewModel): string {
   const rows: [string, string][] = [];
-  if (vm.conditions.length) rows.push(["Reported conditions", vm.conditions.map((c) => `${c.label}${c.known ? "" : " (code not recognised)"}${c.status ? `, ${c.status}` : ""}${c.onset ? `, since ${fmtPartial(c.onset)}` : ""}`).join("; ")]);
+  if (vm.conditions.length) rows.push(["Reported conditions", vm.conditions.map((c) => `${c.label}${c.known ? "" : " (code not recognised)"}${c.verification ? `, ${c.verification}, not confirmed` : ""}${c.status ? `, ${c.status}` : ""}${c.onset ? `, since ${fmtPartial(c.onset)}` : ""}`).join("; ")]);
   if (vm.surgicalHistory.length) rows.push(["Surgery before this record", vm.surgicalHistory.map((p) => `${p.label}, ${fmtPartial(p.date)}`).join("; ")]);
-  if (vm.coverage.length) rows.push(["Logging, as stated", vm.coverage.map((c) => `${c.label} ${c.status === "complete" ? "complete" : c.status === "incomplete" ? "incomplete" : "unsure"} ${fmtRange(c.start, c.end)}`).join("; ")]);
-  if (vm.source) rows.push(["Exported from", `${vm.source.name}${vm.source.version ? ` ${vm.source.version}` : ""}`]);
+  if (vm.coverage.length) rows.push([TERMS.coverage, vm.coverage.map((c) => `${c.label} ${c.status === "complete" ? "complete" : c.status === "incomplete" ? "incomplete" : "unsure"} ${fmtRange(c.start, c.end)}`).join("; ")]);
+  if (vm.source) rows.push([TERMS.source, `${vm.source.name}${vm.source.version ? ` ${vm.source.version}` : ""}`]);
   if (!rows.length) return "";
   return `<h3>Reported by the person</h3><dl class="facts context">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>`;
 }
 
 /** The bleeding pattern in FIGO System 1 terms, with what each finding rests on, and the PCOS guideline's cycle criteria. */
-function figoBlock(a: Analysis): string {
+function figoBlock(vm: ViewModel, a: Analysis): string {
   const f = a.figo;
   const sources = `<details class="sources"><summary>Thresholds and sources</summary><ul class="dense">
 <li>FIGO System 1: frequency ${CRITERIA.figo.frequencyLow}–${CRITERIA.figo.frequencyHigh} days normal; duration ${CRITERIA.figo.durationMax} days or fewer; regularity, shortest to longest cycle, ${CRITERIA.figo.variationByAge.map((b) => `${b.max} days or less at ${b.from}–${b.to}`).join(", ")}; intermenstrual bleeding random, or early, mid or late in the cycle. FIGO calls absent bleeding amenorrhoea; this viewer reports it after ${CRITERIA.figo.absentDays} days without a period. ${esc(SOURCES.figo)} Restated in ${esc(SOURCES.figo2023)}</li>
 <li>Irregular cycles, from 3 years after the first period to perimenopause: under ${CRITERIA.pcosGuideline.shortCycle} or over ${CRITERIA.pcosGuideline.longCycle} days, or fewer than ${CRITERIA.pcosGuideline.cyclesPerYear} cycles a year; from 1 year after the first period, any cycle over ${CRITERIA.pcosGuideline.veryLongCycle} days. ${esc(SOURCES.pcos)} Its diagnostic criteria build on ${esc(SOURCES.rotterdam)}</li>
-<li>Findings resting on fewer than ${CRITERIA.minCycles} cycles (${CRITERIA.minCyclesIrregular} when cycles are irregular) are marked. Only cycles the viewer counts are used: complete, with a known start, and not doubted by the log or by the stated completeness of the log.</li>
+<li>With fewer than ${CRITERIA.minCycles} cycles or periods a parameter is not assessed; with fewer than ${CRITERIA.minCyclesIrregular} when cycles are irregular, the finding is marked. Only cycles the viewer counts are used: complete, with a known start, and not doubted by the log or by the stated completeness of the log.</li>
 </ul></details>`;
   if (!f.applicable) return f.why ? `<h3>Bleeding pattern</h3><p>${esc(f.why)}</p>` : "";
-  const rows = f.findings.map((x) => `<div><dt>${esc(x.parameter)}</dt><dd><span class="finding">${esc(x.value)}</span> <span class="rests">Rests on ${esc(x.evidence)}.</span>${x.caveat ? `<span class="caveat">${esc(x.caveat)}</span>` : ""}</dd></div>`).join("");
+  const rows = f.findings.map((x) => `<div><dt>${esc(x.parameter)}</dt><dd><span class="finding">${esc(x.value)}</span> <span class="rests">Rests on ${esc(x.evidence)}.</span>${x.caveat ? `<span class="caveat">${esc(x.caveat)}</span>` : ""}${x.note ? `<span class="finding-note">${esc(x.note)}</span>` : ""}</dd></div>`).join("");
+  const scope = [f.scope, vm.reduced ? `This record was reduced to fit: flow amounts, explicit "no bleeding" days or whole series may have been removed, which can change which bleeds count as periods and which cycles can be counted.` : null].filter(Boolean);
   const pcos = f.pcos
     ? `<p class="pcos"><b>Consistent with irregular cycles</b> as the 2023 international PCOS guideline defines them (Teede 2023): ${esc(f.pcos.met.join("; "))} (${esc(f.pcos.evidence)}). The guideline's diagnostic criteria, which build on the 2003 Rotterdam criteria, include ovulatory dysfunction. This describes the log; it is not a diagnosis.</p>`
     : f.pcosNote ? `<p class="note">${esc(f.pcosNote)}</p>` : "";
   return `<h3>Bleeding pattern in FIGO terms</h3>
+${scope.length ? `<p class="note figo-scope">${esc(scope.join(" "))}</p>` : ""}
 <dl class="facts figo">${rows}</dl>
 ${pcos}${sources}`;
 }
@@ -199,9 +274,15 @@ function volumeSection(vm: ViewModel, a: Analysis): string {
 
 /* ---------- year: overview chart + month calendar ---------- */
 
-function legendBleed(inferred = false): string {
+function legendBleed(vm: ViewModel, lead = ""): string {
   const it = (cls: string, label: string) => `<span class="lg"><i class="c ${cls}"></i>${label}</span>`;
-  return `<p class="legend">${it("f4", "Heavy")}${it("f3", "Moderate")}${it("f2", "Light")}${it("f1", "Spotting")}${it("fb", "Bleeding, amount not given")}${it("f0", "No bleeding, recorded")}${inferred ? it("fi", "No bleeding, inferred: the log is stated to be complete") : ""}${it("nr", "Nothing recorded")}</p>`;
+  const inferred = vm.days.some((d) => d.bleedInferred);
+  return `<p class="legend">${lead ? `<span class="lg-lead">${lead}</span>` : ""}${it("f4", "Heavy")}${it("f3", "Moderate")}${it("f2", "Light")}${it("f1", "Spotting")}${it("fb", "Bleeding, amount not given")}${it("f0", "No bleeding, recorded")}${inferred ? it("fi", "No bleeding, inferred: the log is stated to be complete") : ""}${it("nr", vm.reduced ? "Nothing on this card" : "Nothing recorded")}</p>`;
+}
+/** A day cell of the grid or a cycle strip: its state in the class, and in words for screen readers. */
+function dayCell(vm: ViewModel, i: number, extra = ""): string {
+  const d = vm.days[i];
+  return `<i class="c ${bleedClass(d)}${extra}" data-i="${i}" role="button" aria-label="${esc(`${fmtDate(d.date)}: ${bleedWords(d, vm.reduced)}${extra.includes("proc") ? ", procedure day" : ""}`)}"></i>`;
 }
 
 function yearSection(vm: ViewModel, a: Analysis, charts: Chart[]): string {
@@ -220,9 +301,7 @@ function yearSection(vm: ViewModel, a: Analysis, charts: Chart[]): string {
       const date = `${ym}-${String(d).padStart(2, "0")}`;
       if (date < first || date > last) { cells.push(`<i class="c out"></i>`); continue; }
       const i = vm.index(date);
-      const rec = days[i];
-      const proc = procDays.has(date) ? " proc" : "";
-      cells.push(`<i class="c ${bleedClass(rec)}${proc}" data-i="${i}" title="${esc(fmtDate(date))}"></i>`);
+      cells.push(dayCell(vm, i, procDays.has(date) ? " proc" : ""));
     }
     const label = m === 1 || ym === first.slice(0, 7) ? `${MONTHS[m - 1]} ${y}` : MONTHS[m - 1];
     rows.push(`<div class="cal-row"><span class="cal-m">${label}</span><div class="cal-days">${cells.join("")}</div></div>`);
@@ -232,8 +311,8 @@ function yearSection(vm: ViewModel, a: Analysis, charts: Chart[]): string {
   return `<section id="year"><h2>Year at a glance</h2>
 <div class="chart" data-chart="overview"></div>
 <h3>Bleeding by day</h3>
-<div class="cal"><div class="cal-row cal-head"><span class="cal-m"></span><div class="cal-days"><span style="grid-column:1">1</span><span style="grid-column:10">10</span><span style="grid-column:20">20</span><span style="grid-column:30">30</span></div></div>${rows.join("")}</div>
-${legendBleed(vm.days.some((d) => d.bleedInferred))}${procNote}
+<div class="cal" role="group" aria-label="Bleeding by day, one row per month. Arrow keys move between days; Enter opens a day."><div class="cal-row cal-head" aria-hidden="true"><span class="cal-m"></span><div class="cal-days"><span style="grid-column:1">1</span><span style="grid-column:10">10</span><span style="grid-column:20">20</span><span style="grid-column:30">30</span></div></div>${rows.join("")}</div>
+${legendBleed(vm)}${procNote}
 <p class="note">Tap a day to see everything recorded on it.</p></section>`;
 }
 
@@ -270,11 +349,21 @@ function overviewSvg(vm: ViewModel, a: Analysis, w: number, rootPx: number): str
     const s = vm.index(iv.start), e = vm.index(iv.end);
     const x = s * px, wd = Math.max(2, (e - s + 1) * px);
     const text = `${iv.label} ${iv.start === vm.window.start ? "" : "from " + fmtShort(iv.start)}${iv.end === vm.window.end ? "" : (iv.start === vm.window.start ? "until " : " to ") + fmtShort(iv.end)}`.trim();
-    const tx = Math.max(0, Math.min(x, w - fs * 0.58 * (text.length + 1)));
+    const textW = fs * 0.58 * (text.length + 1);
+    const fill = iv.group === "pregnancy" ? "#34495e" : iv.group === "lactation" ? "url(#dots)" : "url(#hatch)";
+    const bh = fs * 0.7;
+    // The label sits above the bar, starting where it starts. When it would run past the right edge,
+    // it goes on the bar's own line, ending just before the bar, so it is never far from it.
+    if (x + textW > w && x - fs * 0.4 >= textW) {
+      out.push(`<text x="${x - fs * 0.4}" y="${y + bh / 2 + fs * 0.35}" font-size="${fs}" fill="${INK}" text-anchor="end">${esc(text)}</text>`);
+      out.push(`<rect x="${x}" y="${y}" width="${wd}" height="${bh}" fill="${fill}" stroke="#34495e" stroke-width="0.75"/>`);
+      y += Math.max(bh, fs) + fs * 0.6;
+      continue;
+    }
+    const tx = Math.max(0, Math.min(x, w - textW));
     const t = svgText(text, tx, y, fs, w - tx, `fill="${INK}"`);
     out.push(t.svg); y += t.h + fs * 0.05;
-    const fill = iv.group === "pregnancy" ? "#34495e" : iv.group === "lactation" ? "url(#dots)" : "url(#hatch)";
-    out.push(`<rect x="${x}" y="${y}" width="${wd}" height="${fs * 0.7}" fill="${fill}" stroke="#34495e" stroke-width="0.75"/>`);
+    out.push(`<rect x="${x}" y="${y}" width="${wd}" height="${bh}" fill="${fill}" stroke="#34495e" stroke-width="0.75"/>`);
     y += fs * 1.2;
   }
   // entries density
@@ -303,7 +392,7 @@ function cyclesSection(vm: ViewModel, a: Analysis): string {
     const len = c.length ?? c.daysSoFar;
     const shown = Math.min(len, cap);
     const cells: string[] = [];
-    for (let k = 0; k < shown; k++) { const i = c.s + k; cells.push(`<i class="c ${bleedClass(days[i])}" data-i="${i}"></i>`); }
+    for (let k = 0; k < shown; k++) cells.push(dayCell(vm, c.s + k));
     const p = c.period;
     const bits: string[] = [];
     bits.push(c.length != null ? `<b>${c.length} days</b>` : `<b>day ${c.daysSoFar}</b> at window end`);
@@ -314,6 +403,9 @@ function cyclesSection(vm: ViewModel, a: Analysis): string {
     if (c.startUncertain) notes.push("began on the first day of the window; may have started earlier; not counted");
     if (c.suspectWhy === "gap") notes.push(`no entries for ${c.gap!.len} days (${fmtRange(days[c.gap!.s].date, days[c.gap!.e].date)}); a period may be unlogged; not counted`);
     if (c.suspectWhy === "no-negatives") notes.push(`about ${(len / c.typical!).toFixed(1)} times the usual length with no "no bleeding" entries; a period may be unlogged; not counted`);
+    if (c.suspectWhy === "pregnancy") notes.push(`a pregnancy is recorded in it (${fmtRange(c.pregnancy!.start, c.pregnancy!.end)}); not a cycle length; not counted`);
+    if (c.length == null && c.pregnancy) notes.push(`${c.pregnancy.label.toLowerCase()} from ${fmtDate(c.pregnancy.start)}; the days since this period are not a cycle length`);
+    else if (c.length == null && a.endPause && a.endPause.start >= c.start) notes.push(`${a.endPause.label.toLowerCase()} from ${fmtDate(a.endPause.start)}; the days since this period are not a cycle length`);
     if (c.suspectWhy === "stated" && c.statement) notes.push(`the bleeding log for ${fmtRange(c.statement.start, c.statement.end)} is stated to be ${c.statement.status === "unsure" ? "uncertain" : "incomplete"}; not counted`);
     if (len > cap) notes.push(`strip shows the first ${cap} days`);
     if (p.withdrawal && !a.allWithdrawal) notes.push(`during ${p.withdrawal.toLowerCase()}`);
@@ -325,7 +417,7 @@ function cyclesSection(vm: ViewModel, a: Analysis): string {
 <p class="note">One row per ${a.allWithdrawal ? "withdrawal bleed" : "period"}, from its first day to the day before the next. Rows marked "not counted" are left out of the length range.</p>
 <div class="strip strip-axis" style="--cols:${cap}">${ticks}</div>
 <ol class="cycles">${rows}</ol>${spotOnly}
-${legendBleed(vm.days.some((d) => d.bleedInferred))}</section>`;
+${legendBleed(vm)}</section>`;
 }
 
 /* ---------- fertility ---------- */
@@ -344,11 +436,12 @@ function fertilitySection(vm: ViewModel, a: Analysis, charts: Chart[]): string {
   const items = cyc.map((c) => {
     const f = c.fert;
     const bits: string[] = [];
-    bits.push(c.length != null ? `${c.length} d` : `day ${c.daysSoFar}, open`);
-    if (f.ovCount) bits.push(f.lhDay != null ? `LH positive day ${f.lhDay}` : `LH tests ${f.ovCount}, none positive`);
+    const pause = c.length == null ? (c.pregnancy ?? (a.endPause && a.endPause.start >= c.start ? a.endPause : null)) : null;
+    bits.push(c.length != null ? `${c.length} d` : `day ${c.daysSoFar}, open${pause ? `; ${pause.label.toLowerCase()} from ${fmtShort(pause.start)}` : ""}`);
+    if (f.ovCount) bits.push(f.lhDay != null ? `LH positive day ${f.lhDay}` : `${plural(f.ovCount, "LH test")}, none positive`);
     if (f.mucusCount) bits.push(f.peakMucusDay != null ? `peak mucus day ${f.peakMucusDay}` : `mucus ${f.mucusCount} d, no watery or egg white`);
-    if (f.bbtCount) bits.push(f.shiftDay != null ? `temperature rise day ${f.shiftDay}${f.highPhase != null ? `, high phase ${f.highPhase} d` : ""}` : `${f.bbtCount} temperatures, no sustained rise`);
-    if (!f.bbtCount && skinIn(c)) bits.push(`skin temperature ${skinIn(c)} nights`);
+    if (f.bbtCount) bits.push(f.shiftDay != null ? `temperature rise day ${f.shiftDay}${f.highPhase != null ? `, high phase ${f.highPhase} d` : ""}` : `${plural(f.bbtCount, "temperature")}, no sustained rise`);
+    if (!f.bbtCount && skinIn(c)) bits.push(`skin temperature ${plural(skinIn(c), "night")}`);
     const id = `fc${c.idx}`;
     charts.push({ id, draw: (w, fs) => fertilitySvg(vm, c, w, fs) });
     return `<details${c.idx === openIdx ? " open" : ""}><summary><b>${esc(fmtDate(c.start))}</b> · ${esc(bits.join(" · "))}</summary><div class="chart" data-chart="${id}"></div></details>`;
@@ -357,13 +450,23 @@ function fertilitySection(vm: ViewModel, a: Analysis, charts: Chart[]): string {
   const pre = vm.days.filter((d, i) => (d.bbt != null || d.mucus || d.ovTest) && (!a.cycles.length || i < a.cycles[0].s)).length;
   const preNote = pre ? `<p class="note">${plural(pre, "day")} with fertility signs before the first recorded period ${a.cycles.length ? "are not charted here; they appear in the day view" : ""}.</p>` : "";
   return `<section id="fertility"><h2>Fertility signs</h2>
-<p class="note">One chart per cycle: ${a.present.bbt ? `basal temperature (${unitLabel})` : ""}${a.present.bbt && a.present.skinTemp ? " and, in its own panel, " : ""}${a.present.skinTemp ? `the wearable's nightly skin temperature${vm.skinTemp?.kind === "deviation" ? " (difference from its own baseline, square marks)" : ""}` : ""} with ovulation tests, cervical mucus, flow and intercourse aligned by cycle day.${a.present.bbt ? ` The rise day, coverline and high phase are computed here from basal temperature (three readings above the previous six, the third at least ${vm.bbtUnit === "[degF]" ? "0.4 °F" : "0.2 °C"} higher).` : ""} ${a.present.mucus ? `"Peak mucus" is the last day of the most fertile type seen in that cycle.` : ""}</p>
+<p class="note">One chart per cycle: ${a.present.bbt ? `basal temperature (${unitLabel})` : ""}${a.present.bbt && a.present.skinTemp ? " and, in its own panel, " : ""}${a.present.skinTemp ? `the wearable's nightly skin temperature${vm.skinTemp?.kind === "deviation" ? " (difference from its own baseline, square marks)" : ""}` : ""} with ovulation tests, cervical mucus, flow and intercourse aligned by cycle day.${a.present.bbt ? ` The rise day, coverline and high phase are computed here from basal temperature (three readings above the previous six, the third at least ${vm.bbtUnit === "[degF]" ? "0.4 °F" : "0.2 °C"} higher).` : ""} ${a.present.mucus ? `"Peak mucus" is the last day of the most fertile type seen in that cycle.` : ""}${reducedLine(vm)}</p>
 ${items.join("")}
 ${preNote}
-<p class="legend"><span class="lg"><svg width="14" height="14"><path d="M7,1 L13,13 L1,13Z" fill="${INK}"/></svg>LH positive</span><span class="lg"><svg width="14" height="14"><path d="M7,2 L12.5,12.5 L1.5,12.5Z" fill="none" stroke="${INK}" stroke-width="1.5"/></svg>Estrogen rise</span><span class="lg"><svg width="14" height="14"><line x1="3" x2="11" y1="7" y2="7" stroke="${INK}" stroke-width="2"/></svg>Negative</span>
-<span class="lg"><svg width="14" height="14"><circle cx="7" cy="7" r="2" fill="#c7ced6"/></svg>Dry</span><span class="lg"><svg width="14" height="14"><circle cx="7" cy="7" r="3.5" fill="#9aa6b2"/></svg>Sticky / creamy</span><span class="lg"><svg width="14" height="14"><circle cx="7" cy="7" r="6" fill="${INK}"/></svg>Watery / egg white</span>
-<span class="lg"><svg width="14" height="14"><circle cx="7" cy="7" r="5" fill="${INK}"/></svg>Unprotected</span><span class="lg"><svg width="14" height="14"><circle cx="7" cy="7" r="4.5" fill="none" stroke="${INK}" stroke-width="1.5"/></svg>Protected</span><span class="lg"><svg width="14" height="14"><rect x="3" y="3" width="8" height="8" transform="rotate(45 7 7)" fill="#6b7682"/></svg>Not stated</span></p>
+${fertilityLegend(vm, a)}
 </section>`;
+}
+
+/** The fertility charts' legend, one line per chart row, each line named after its row; only rows the record has. */
+function fertilityLegend(vm: ViewModel, a: Analysis): string {
+  const g = (inner: string, label: string) => `<span class="lg"><svg width="14" height="14" aria-hidden="true">${inner}</svg>${label}</span>`;
+  const line = (lead: string, items: string) => `<p class="legend"><span class="lg-lead">${lead}</span>${items}</p>`;
+  const out = [legendBleed(vm, "Flow row:")];
+  if (a.present.mucus) out.push(line("Mucus row:", g(`<circle cx="7" cy="7" r="2" fill="#c7ced6"/>`, "Dry") + g(`<circle cx="7" cy="7" r="3.5" fill="#9aa6b2"/>`, "Sticky / creamy") + g(`<circle cx="7" cy="7" r="6" fill="${INK}"/>`, "Watery / egg white")));
+  if (a.present.ovTest) out.push(line("LH row:", g(`<path d="M7,1 L13,13 L1,13Z" fill="${INK}"/>`, "LH positive") + g(`<path d="M7,2 L12.5,12.5 L1.5,12.5Z" fill="none" stroke="${INK}" stroke-width="1.5"/>`, "Estrogen rise") + g(`<line x1="3" x2="11" y1="7" y2="7" stroke="${INK}" stroke-width="2"/>`, "Negative") + g(`<text x="7" y="11" font-size="11" text-anchor="middle" fill="${INK}">?</text>`, "Indeterminate")));
+  if (a.present.sex) out.push(line("Sex row:", g(`<circle cx="7" cy="7" r="5" fill="${INK}"/>`, "Unprotected") + g(`<circle cx="7" cy="7" r="4.5" fill="none" stroke="${INK}" stroke-width="1.5"/>`, "Protected") + g(`<rect x="3" y="3" width="8" height="8" transform="rotate(45 7 7)" fill="#6b7682"/>`, "Not stated") + g(`<line x1="4" x2="10" y1="7" y2="7" stroke="#8a94a0" stroke-width="1"/>`, "None")));
+  if (a.present.pdgTest || a.present.pregTest) out.push(line(`${[a.present.pdgTest ? "PdG" : "", a.present.pregTest ? "hCG" : ""].filter(Boolean).join(" and ")} row${a.present.pdgTest && a.present.pregTest ? "s" : ""}:`, `<span class="lg">+ positive</span><span class="lg">− negative</span><span class="lg">? indeterminate</span>`));
+  return out.join("\n");
 }
 
 const analyseRises = (vm: ViewModel) => { const bbt = vm.days.some((d) => d.bbt != null); return risesAcross(vm.days.map((d) => (bbt ? d.bbt : d.skinTemp)), (bbt ? vm.bbtUnit : vm.skinTemp?.unit) === "[degF]" ? 0.4 : 0.2); };
@@ -439,14 +542,10 @@ function fertilitySvg(vm: ViewModel, c: Cycle, w: number, rootPx: number, wholeW
     y += rowH;
   };
   const g = Math.min(dx * 0.42, fs * 0.55); // glyph half-size
-  row("Flow", (d, k, cy) => {
-    const cls = bleedClass(d);
-    if (cls === "nr") return "";
-    const x = G + k * dx + 0.5;
-    if (cls === "f0") return `<circle cx="${X(k)}" cy="${cy}" r="${Math.max(1, g * 0.3)}" fill="#8a94a0"/>`;
-    const fill = cls === "fb" ? BLEED_UNSPEC : FLOW_FILL[+cls.slice(1)];
-    return `<rect x="${x}" y="${cy - g}" width="${Math.max(1, dx - 1)}" height="${2 * g}" fill="${fill}" stroke="${FLOW_FILL[3]}" stroke-width="0.5"/>`;
-  });
+  // every day's bleeding state, drawn as the "Bleeding by day" grid draws it
+  const sfx = `c${c.idx}`;
+  out.push(`<defs>${bleedDefs(sfx)}</defs>`);
+  row("Flow", (d, k, cy) => bleedRect(bleedClass(d), G + k * dx + 0.5, cy - g, Math.max(1, dx - 1), 2 * g, sfx));
   if (days.some((d) => d.mucus)) row("Mucus", (d, k, cy) => {
     if (!d.mucus) return "";
     const q = MUCUS_ORDER.indexOf(d.mucus);
@@ -511,8 +610,8 @@ function cycleHeat(vm: ViewModel, a: Analysis, rows: HeatRow[], caption = true):
   const K = Math.round(Math.max(7, Math.min(25, (median(complete.map((c) => c.length!)) ?? 24) - 10)));
   const B = complete.length ? 10 : 0;
   const colsTpl = `repeat(${K},minmax(0,1fr))${B ? ` 0.5em repeat(${B},minmax(0,1fr))` : ""}`;
-  const cell = (v: number | null, how: HeatRow["agg"] = "share") => {
-    if (v == null) return how === "mean" ? `<i class="h"></i>` : `<i class="h hx"></i>`;
+  const cell = (v: number | null) => {
+    if (v == null) return `<i class="h hx"></i>`;
     const lvl = v <= 0 ? 0 : v <= 0.2 ? 1 : v <= 0.4 ? 2 : v <= 0.6 ? 3 : v <= 0.8 ? 4 : 5;
     return `<i class="h h${lvl}"></i>`;
   };
@@ -530,15 +629,19 @@ function cycleHeat(vm: ViewModel, a: Analysis, rows: HeatRow[], caption = true):
       for (const c of complete) { const v = r.f(c.s + c.length! - j); if (r.agg === "share") vals.push(v ? 1 : 0); else if (v != null) vals.push(v); }
       before.push(agg(vals, r.agg));
     }
-    return `<div class="hm-cells" style="grid-template-columns:${colsTpl}">${fromOnset.map((v) => cell(v, r.agg)).join("")}${B ? `<span></span>${before.map((v) => cell(v, r.agg)).join("")}` : ""}</div>`;
+    return `<div class="hm-cells" style="grid-template-columns:${colsTpl}">${fromOnset.map((v) => cell(v)).join("")}${B ? `<span></span>${before.map((v) => cell(v)).join("")}` : ""}</div>`;
   };
   const bleed = a.allWithdrawal ? "bleed" : "period";
   const axis = `<div class="hm-cells hm-axis" style="grid-template-columns:${colsTpl}">${[1, 7, 14, 21].filter((t) => t <= K).map((t) => `<span style="grid-column:${t}">${t}</span>`).join("")}${B ? `<span style="grid-column:${K + 2 + 3}">−7</span><span style="grid-column:${K + 2 + 9}">−1</span>` : ""}</div>`;
   return `<div class="hm"><div class="hm-row hm-head">${caption ? `<div class="hm-l">Cycle day from the start of each ${bleed}${B ? `, then days before the next ${bleed}` : ""}</div>` : ""}${axis}</div>${rows.map((r) => `<div class="hm-row"><div class="hm-l">${r.label}</div>${series(r)}</div>`).join("")}</div>`;
 }
+/** Every shade the heat map uses, each with what it means; for pain, the same shades for the mean score. */
 function heatLegend(a: Analysis, mean = false): string {
-  const n = `${a.cycles.length} ${a.allWithdrawal ? "intervals" : "cycles"}`;
-  return `<p class="legend"><span class="lg"><i class="h h1"></i>logged in up to 20% of ${n}</span><span class="lg"><i class="h h3"></i>41–60%</span><span class="lg"><i class="h h5"></i>over 80%</span>${mean ? `<span class="lg">(pain: mean score ÷ 10)</span>` : ""}<span class="lg"><i class="h hx"></i>no cycle reaches this day</span></p>`;
+  const n = plural(a.cycles.length, a.allWithdrawal ? "interval" : "cycle");
+  const sw = (cls: string, label: string) => `<span class="lg"><i class="h${cls ? " " + cls : ""}"></i>${label}</span>`;
+  const share = `<p class="legend"><span class="lg-lead">Share of the ${n} with an entry that day:</span>${sw("", "none")}${sw("h1", "up to 20%")}${sw("h2", "21–40%")}${sw("h3", "41–60%")}${sw("h4", "61–80%")}${sw("h5", "over 80%")}${sw("hx", mean ? "no cycle reaches this day, or no pain score on it" : "no cycle reaches this day")}</p>`;
+  const pain = mean ? `<p class="legend"><span class="lg-lead">Pain row, the mean score that day (0–10):</span>${sw("", "0")}${sw("h1", "up to 2")}${sw("h2", "2–4")}${sw("h3", "4–6")}${sw("h4", "6–8")}${sw("h5", "over 8")}</p>` : "";
+  return share + pain;
 }
 
 /* ---------- symptoms and pain ---------- */
@@ -576,7 +679,7 @@ function symptomSection(vm: ViewModel, a: Analysis): string {
   const rest = heat ? sorted.slice(12) : sorted;
   const restList = rest.length ? `<ul class="dense">${rest.map(([k, c]) => `<li><b>${esc(label(k))}</b>${unknownMark(k)} · ${esc(desc(c))}</li>`).join("")}</ul>` : "";
   return `<section id="symptoms"><h2>Symptoms and pain</h2>
-<p class="note">A symptom not logged on a day means not recorded, not absent.</p>
+<p class="note">${vm.reduced ? "A symptom missing on a day means unknown, not absent." : "A symptom not logged on a day means not recorded, not absent."}${reducedLine(vm)}</p>
 ${heat ? heat + heatLegend(a, pd.length > 0) : painLine ? `<p>${painLine}</p>` : ""}${restList ? (heat ? "<h3>Also recorded</h3>" : "") + restList : ""}</section>`;
 }
 
@@ -601,7 +704,7 @@ function wellbeingSection(vm: ViewModel, a: Analysis, charts: Chart[]): string {
   return `<section id="wellbeing"><h2>Mood, energy and sleep</h2>
 <ul class="dense">${lines.join("")}</ul>
 <div class="chart" data-chart="wellbeing"></div>
-<p class="note">Weekly medians; taller bar = better mood, more energy, longer sleep. Marks along the bottom are ${bleed} weeks.</p></section>`;
+<p class="note">Weekly medians; taller bar = better mood, more energy, longer sleep. Marks along the bottom are ${bleed} weeks.${reducedLine(vm)}</p></section>`;
 }
 
 function weeklyBarsSvg(vm: ViewModel, a: Analysis, series: { id: string; name: string; get: (d: DayRec, i: number) => number | null; lo: number; hi: number }[], w: number, rootPx: number): string {
@@ -671,9 +774,9 @@ function sexSection(vm: ViewModel, a: Analysis, charts: Chart[]): string {
   const none = c("none");
   charts.push({ id: "sex", draw: (w, fs) => stripSvg(vm, w, fs, [{ label: "Intercourse by day", mark: (d) => (d.sex === "unprotected" ? "full" : d.sex === "protected" ? "half" : d.sex === "unspecified" ? "half" : d.sex === "none" ? "low" : null) }]) });
   return `<section id="sex"><h2>Sexual activity</h2>
-<p>Intercourse on ${plural(ds.length - none, "day")}${parts.length ? ` (${parts.join(", ")})` : ""}${none ? `; explicitly "none" on ${plural(none, "day")}` : ""}.</p>
+<p>Intercourse on ${plural(ds.length - none, "day")}${parts.length ? ` (${parts.join(", ")})` : ""}${none ? `; explicitly "none" on ${plural(none, "day")}` : ""}${vm.reduced ? " on this card" : ""}.</p>
 <div class="chart" data-chart="sex"></div>
-<p class="note">Full bar: unprotected. Shorter bar: protected or not stated. Low mark: explicitly none.${a.present.bbt || a.present.mucus ? " Intercourse is also marked on the fertility charts." : ""}</p></section>`;
+<p class="note">Full bar: unprotected. Shorter bar: protected or not stated. Low mark: explicitly none.${a.present.bbt || a.present.mucus ? " Intercourse is also marked on the fertility charts." : ""}${reducedLine(vm)}</p></section>`;
 }
 
 function testsSection(vm: ViewModel): string {
@@ -711,13 +814,13 @@ function medsSection(vm: ViewModel, a: Analysis, charts: Chart[]): string {
   for (const [k, m] of [...meds.entries()].sort((x, y) => y[1].taken.length - x[1].taken.length)) {
     const all = [...m.taken, ...m.missed].sort((x, y) => (x.date < y.date ? -1 : 1));
     const onPeriod = m.taken.filter((d) => a.phase[vm.index(d.date)] === "period").length;
-    items.push(`<li><b>${esc(m.label)}</b>${m.known || /^Unrecognised code/.test(m.label) ? "" : ' <span class="unk">code not recognised</span>'} · taken ${plural(m.taken.length, "day")}${m.missed.length ? `, recorded as not taken ${m.missed.length}` : ""}${a.cycles.length ? ` (${onPeriod} during ${bleed}s)` : ""}, ${esc(fmtRange(all[0].date, all[all.length - 1].date))}</li>`);
+    items.push(`<li><b>${esc(m.label)}</b>${m.known || /^Unrecognised code/.test(m.label) ? "" : ' <span class="unk">code not recognised</span>'} · taken ${plural(m.taken.length, "day")}${a.cycles.length ? ` (${onPeriod} of them during ${bleed}s)` : ""}${m.missed.length ? `; recorded as not taken ${plural(m.missed.length, "day")}` : ""}; ${esc(fmtRange(all[0].date, all[all.length - 1].date))}</li>`);
     rows.push({ label: m.label, mark: (d) => { const f = d.meds.find((x) => x.key === k); return f ? (f.taken ? "full" : "x") : null; } });
   }
   charts.push({ id: "meds", draw: (w, fs) => stripSvg(vm, w, fs, rows) });
   return `<section id="meds"><h2>Medications</h2><ul class="dense">${items.join("")}</ul>
 <div class="chart" data-chart="meds"></div>
-<p class="note">Bar: taken. Cross: recorded as missed or not taken. Blank: nothing recorded.</p></section>`;
+<p class="note">Bar: taken. Cross: recorded as missed or not taken. Blank: nothing ${recWord(vm)}.${reducedLine(vm)}</p></section>`;
 }
 
 /* ---------- what was recorded ---------- */
@@ -728,11 +831,24 @@ function recordedSection(vm: ViewModel, a: Analysis): string {
   if (vm.procedures.length) items.push(`<li><b>Procedures</b> · ${vm.procedures.length}</li>`);
   if (vm.surgicalHistory.length) items.push(`<li><b>Surgery before the window</b> · ${vm.surgicalHistory.length}</li>`);
   if (vm.conditions.length) items.push(`<li><b>Reported conditions</b> · ${vm.conditions.length}</li>`);
-  if (vm.coverage.length) items.push(`<li><b>Statements about the logging</b> · ${vm.coverage.length}</li>`);
+  if (vm.coverage.length) items.push(`<li><b>${TERMS.coverage}</b> · ${vm.coverage.length}</li>`);
   if (vm.answers.length) items.push(`<li><b>Screening answers</b> · ${vm.answers.length}</li>`);
-  return `<section id="recorded"><h2>What was recorded</h2>
+  // every other series the Bundle carries: vital signs, readings with components, custom series
+  for (const s of vm.otherSeries) {
+    const dates = [...new Set(s.values.map((v) => v.date))].sort();
+    const kind = s.vital ? "vital sign" : "series outside this viewer's categories";
+    const comps = s.components?.length ? `; readings of ${[...s.components].sort((x, y) => +(y.key === BP_SYSTOLIC) - +(x.key === BP_SYSTOLIC)).map((c) => c.label.replace(/ blood pressure$/, "").toLowerCase()).join(" and ")}` : "";
+    items.push(`<li><b>${esc(s.label)}</b> · ${plural(dates.length, "day")}, ${esc(dates.length === 1 ? fmtDate(dates[0]) : fmtRange(dates[0], dates[dates.length - 1]))} · ${kind}${esc(comps)}</li>`);
+  }
+  const absent = a.notTracked.length
+    ? vm.reduced
+      ? `<p>Not on this card: ${esc(a.notTracked.join(", "))}. The record was reduced to fit, so these may have been tracked and removed.</p>`
+      : `<p>No entries at all for: ${esc(a.notTracked.join(", "))}. These were not tracked; that is not the same as "none".</p>`
+    : "";
+  return `<section id="recorded"><h2>${vm.reduced ? "What this card holds" : "What was recorded"}</h2>
+${vm.reduced ? `<p class="note">The record was reduced to fit: values may be coarser than logged, and series may have been thinned or removed.</p>` : ""}
 <ul class="dense">${items.join("")}</ul>
-${a.notTracked.length ? `<p>No entries at all for: ${esc(a.notTracked.join(", "))}. These were not tracked; that is not the same as "none".</p>` : ""}</section>`;
+${absent}</section>`;
 }
 
 /* ---------- vital signs ---------- */
@@ -751,7 +867,7 @@ function vitalsSection(vm: ViewModel, a: Analysis, charts: Chart[]): string {
     return `<li><b>${esc(s.label)}</b> · ${plural(dates.length, "day")}, ${esc(fmtRange(dates[0], dates[dates.length - 1]))}${nums}${st.length ? `<div class="chart" data-chart="${id}"></div>` : ""}</li>`;
   }).join("");
   return `<section id="vitals"><h2>Vital signs</h2>
-<p class="note">As recorded, numbers only: medians, ranges, and the medians of the first and last four weeks with readings. Blood pressure is written systolic/diastolic. Each reading also appears in the day view.</p>
+<p class="note">${vm.reduced ? "As on this card (readings may have been rounded or removed to fit)" : "As recorded"}, numbers only: medians, ranges, and the medians of the first and last four weeks with readings. Blood pressure is written systolic/diastolic. Each reading also appears in the day view.</p>
 <ul class="series vitals">${items}</ul>
 <p class="note">Each mark is one day's reading${series.some((s) => isPair(s)) ? "; a blood pressure reading is a vertical bar from diastolic (bottom end) to systolic (top end)" : ""}. Marks along the bottom are periods.</p></section>`;
 }
@@ -863,44 +979,11 @@ function otherSection(vm: ViewModel, a: Analysis, charts: Chart[]): string {
   const issues = vm.issues.map((t) => `<li>${esc(t)}</li>`).join("");
   const anyHeat = blocks.some((b) => b.includes('class="hm"'));
   return `<section id="other"><h2>Other entries</h2>
-<p class="note">Recorded series and values outside the categories above, shown with the labels the record gives them. Each also appears in the day view.</p>
+<p class="note">Recorded series and values outside the categories above, shown with the labels the record gives them. Each also appears in the day view.${reducedLine(vm)}</p>
 ${blocks.length ? `<ul class="series">${blocks.join("")}</ul>${anyHeat ? heatLegend(a) : ""}` : ""}
 ${quantities.length ? `<div class="chart" data-chart="other-q"></div><p class="note">Weekly medians of the measured series above. Marks along the bottom are ${bleed} weeks.</p>` : ""}
 ${list ? `<h3>Values outside this viewer's lists</h3><ul class="dense">${list}${more}</ul>` : ""}
 ${issues ? `<h3>Inconsistencies</h3><ul class="dense">${issues}</ul>` : ""}</section>`;
-}
-
-/* ---------- one day ---------- */
-
-export function dayDetail(vm: ViewModel, a: Analysis, i: number): string {
-  const d = vm.days[i];
-  if (!d) return "";
-  const rows: [string, string][] = [];
-  const cyc = [...a.cycles].reverse().find((c) => c.s <= i);
-  if (cyc && i < cyc.s + (cyc.length ?? cyc.daysSoFar)) rows.push(["Cycle day", `${i - cyc.s + 1} (computed)`]);
-  rows.push(["Bleeding", d.bleeding === true ? "Yes" : d.bleeding === false ? "No (recorded)" : d.bleedInferred ? "Not recorded; no bleeding inferred, because the bleeding log is stated to be complete here" : "Not recorded"]);
-  if (d.flow != null) rows.push(["Flow", FLOW_NAMES[d.flow]]);
-  if (d.volume != null) rows.push(["Measured fluid", `${d.volume} mL`]);
-  if (d.pain != null) rows.push(["Pain score", `${d.pain} of 10`]);
-  if (d.symptoms.length) rows.push(["Symptoms", d.symptoms.map((s) => vm.labels.get(s)?.label ?? s).join(", ")]);
-  if (d.bbt != null) rows.push(["Basal temperature", `${d.bbt} ${vm.bbtUnit === "[degF]" ? "°F" : "°C"}${d.bbtTime ? ` at ${d.bbtTime}` : ""}`]);
-  if (d.skinTemp != null && vm.skinTemp) rows.push([vm.skinTemp.kind === "deviation" ? "Skin temperature, from baseline" : "Skin temperature", `${vm.skinTemp.kind === "deviation" && d.skinTemp > 0 ? "+" : ""}${d.skinTemp} ${vm.skinTemp.unit === "[degF]" ? "°F" : "°C"}`]);
-  for (const x of vm.answers.filter((x) => x.date === d.date)) rows.push([`Answered: ${x.label}`, x.text]);
-  if (d.mucus) rows.push(["Cervical mucus", MUCUS_NAMES[d.mucus]]);
-  if (d.ovTest) rows.push(["Ovulation test", OVTEST_NAMES[d.ovTest]]);
-  if (d.pdgTest) rows.push(["PdG test", TEST_NAMES[d.pdgTest]]);
-  if (d.pregTest) rows.push(["Pregnancy test", TEST_NAMES[d.pregTest]]);
-  if (d.sex) rows.push(["Sexual activity", SEX_NAMES[d.sex]]);
-  if (d.mood != null) rows.push(["Mood", MOOD_NAMES[d.mood]]);
-  if (d.energy != null) rows.push(["Energy", ENERGY_NAMES[d.energy]]);
-  if (d.sleep != null) rows.push(["Sleep", hm(d.sleep)]);
-  if (d.pill != null) rows.push(["Contraceptive pill", d.pill ? "Taken" : "Missed"]);
-  for (const m of d.meds) rows.push([m.taken ? "Medication taken" : "Medication not taken", m.label]);
-  for (const p of vm.procedures.filter((p) => p.date === d.date)) rows.push(["Procedure", p.label]);
-  for (const iv of vm.intervals.filter((iv) => iv.start <= d.date && d.date <= iv.end)) rows.push([iv.group === "contraception" ? "Contraception" : "Status", iv.label]);
-  for (const o of d.other) rows.push(["Other", o]);
-  const nothing = d.n === 0 ? `<p>No entries on this day.</p>` : "";
-  return `<div class="dp-h"><h2>${esc(fmtDate(d.date))}</h2><button type="button" data-close>Close</button></div>${nothing}<dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
 }
 
 export { addDays };

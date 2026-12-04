@@ -8,19 +8,28 @@
  * Static page templates hold the markers <!--site-header--> and <!--site-footer-->; fillChrome()
  * replaces them. Kept free of Node imports: browser code imports REPO from here.
  */
+import { PAGE_NAMES, TERMS } from "./shared/terms.ts";
+
 export type SitePage = "home" | "viewer" | "import" | "lab" | "explain" | "scan" | "developers" | "reference" | "fit";
 
 export const REPO = "https://github.com/jmandel/shc2-poc";
 
-/** The sections, in the order the bar shows them. */
+/**
+ * The sections, in the order the bar shows them, by who comes for what: a clinician opens a record
+ * (Viewer) and a person makes one from their calendar (Import a calendar); someone weighing the
+ * design tries the squeeze lab and reads how a card is packed; a tester checks a phone with the
+ * scan test; a developer fits their own FHIR and reads For developers; a standards reader goes to
+ * the Reference. Names come from site/shared/terms.ts, as do the pages' h1s and the home page's links.
+ */
 export const SITE_LINKS: { page: SitePage | null; label: string; href: string }[] = [
-  { page: "viewer", label: "Viewer", href: "view/" },
-  { page: "lab", label: "Squeeze lab", href: "lab/" },
-  { page: "fit", label: "Fit a Bundle", href: "fit/" },
-  { page: "explain", label: "How a card is packed", href: "explain/" },
-  { page: "scan", label: "Scan test", href: "scan-test/" },
-  { page: "developers", label: "For developers", href: "developers/" },
-  { page: "reference", label: "Reference", href: "reference/" },
+  { page: "viewer", label: PAGE_NAMES.viewer, href: "view/" },
+  { page: "import", label: PAGE_NAMES.import, href: "import/" },
+  { page: "lab", label: PAGE_NAMES.lab, href: "lab/" },
+  { page: "explain", label: PAGE_NAMES.explain, href: "explain/" },
+  { page: "scan", label: PAGE_NAMES.scan, href: "scan-test/" },
+  { page: "fit", label: PAGE_NAMES.fit, href: "fit/" },
+  { page: "developers", label: PAGE_NAMES.developers, href: "developers/" },
+  { page: "reference", label: PAGE_NAMES.reference, href: "reference/" },
 ];
 
 /** The documents rendered as pages (site/docs.ts), by site path. Research notes are listed on reference/. */
@@ -29,8 +38,8 @@ export const DOC_LINKS: { label: string; href: string }[] = [
   { label: "Codec interface", href: "reference/codec-abi/" },
   { label: "Codec registry", href: "reference/registry/" },
   { label: "cycle-year codec", href: "codecs/cycle-year/" },
-  { label: "Input model", href: "codecs/cycle-year/input-model/" },
-  { label: "Domain model", href: "codecs/cycle-year/model/" },
+  { label: TERMS.inputModel, href: "codecs/cycle-year/input-model/" },
+  { label: TERMS.modelDesign, href: "codecs/cycle-year/model/" },
   { label: "FHIR mapping", href: "codecs/cycle-year/mapping/" },
   { label: "Wire format", href: "codecs/cycle-year/format/" },
   { label: "What the model carries", href: "codecs/cycle-year/expressiveness/" },
@@ -53,9 +62,8 @@ const CARET = `<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 4l3 3 3-3
 const href = (root: string, h: string) => (/^https?:/.test(h) ? h : root + h || "./");
 
 export function siteHeader(current: SitePage, root = ""): string {
-  // the calendar import belongs to the viewer's section
-  const items = SITE_LINKS.map((l) => `<li><a href="${href(root, l.href)}"${l.page === current || (current === "import" && l.page === "viewer") ? ' aria-current="page"' : ""}>${l.label}</a></li>`).join("");
-  const menuItems = `<li><a href="${root || "./"}"${current === "home" ? ' aria-current="page"' : ""}>Home</a></li>${items}<li><a href="${REPO}">Source on GitHub</a></li>`;
+  const items = SITE_LINKS.map((l) => `<li><a href="${href(root, l.href)}"${l.page === current ? ' aria-current="page"' : ""}>${l.label}</a></li>`).join("");
+  const menuItems = `<li><a href="${root || "./"}"${current === "home" ? ' aria-current="page"' : ""}>${PAGE_NAMES.home}</a></li>${items}<li><a href="${REPO}">Source on GitHub</a></li>`;
   return `<a class="skip" href="#main">Skip to content</a>
 <header class="site">${SPECTRUM}
 <div class="rail bar">
@@ -72,7 +80,7 @@ export function siteFooter(root = ""): string {
   return `<footer class="site">${SPECTRUM}
 <div class="rail">
 <div class="foot-cols">
-${col("Try it", [{ label: "Home", href: "" }, SITE_LINKS[0]!, { label: "Import a calendar", href: "import/" }, ...SITE_LINKS.slice(1).filter((l) => l.page !== "reference")])}
+${col("Try it", [{ label: PAGE_NAMES.home, href: "" }, ...SITE_LINKS.filter((l) => l.page !== "reference")])}
 ${col("Reference", DOC_LINKS)}
 ${col("Project", [{ label: "Source on GitHub", href: REPO }, { label: "MIT licence", href: `${REPO}/blob/main/LICENSE` }, { label: "Fonts and their licences", href: "reference/#fonts" }])}
 </div>

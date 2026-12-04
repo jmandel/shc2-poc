@@ -176,10 +176,12 @@ header.site { position: relative; z-index: 60; background: var(--surface); borde
 .sections { margin-left: auto; }
 .sections ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
 .sections li { margin: 0; }
-.sections a { display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0 12px; border-radius: var(--radius-sm); color: var(--fg-2); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.sections a { display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0 9px; border-radius: var(--radius-sm); color: var(--fg-2); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .sections a:hover, .sections a[aria-current="page"] { color: var(--brand-ink); background: var(--brand-wash); }
 .sections a[aria-current="page"] { box-shadow: inset 0 -2px 0 var(--brand-ink); }
-/* Below 64rem the sections fold into a Menu (a disclosure: no script needed). */
+/* Below 78.5rem the sections fold into a Menu (a disclosure: no script needed): eight sections and the
+   brand need about 78rem on one line (measured: 1,250 px at a 16 px root), so a 1280 px window with a
+   scroll bar still shows them; in rem, because they grow with the text size. */
 .menu { display: none; margin-left: auto; position: relative; }
 .menu > summary { list-style: none; display: inline-flex; align-items: center; gap: 8px; min-height: 2.75rem; min-width: 2.75rem; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--fg-1); font-weight: 600; cursor: pointer; }
 .menu > summary::-webkit-details-marker { display: none; }
@@ -191,7 +193,7 @@ header.site { position: relative; z-index: 60; background: var(--surface); borde
 .menu a { display: flex; align-items: center; min-height: 2.75rem; padding: 0 12px; border-radius: var(--radius-sm); color: var(--fg-1); font-weight: 500; font-size: var(--fs-base); text-decoration: none; }
 .menu a:hover { background: var(--bg-alt); color: var(--brand-ink); }
 .menu a[aria-current="page"] { background: var(--brand-wash); color: var(--brand-ink); font-weight: 650; }
-@media (max-width: 63.99rem) {
+@media (max-width: 78.49rem) {
   .sections { display: none; }
   .menu { display: block; }
 }
@@ -260,8 +262,44 @@ label.row > span:first-child { min-width: 9em; }
 .error:has(> p)::before { content: none; }
 
 /* ---------- tables ---------- */
-.tablewrap { overflow-x: auto; max-width: 100%; margin: var(--space-4) 0; }
+/* A table wider than its column scrolls sideways inside .tablewrap. Two cues show there is more:
+   the first column stays put (sticky) while the rest slides under it, and a shadow lies on each edge
+   with more table beyond it. The shadows are backgrounds: covers that move with the content (local)
+   hide the fixed shadows (scroll) when an edge is reached, so no script is needed. Set --table-bg on
+   a wrapper that sits on another background. */
+.tablewrap {
+  --table-bg: var(--bg);
+  overflow-x: auto; max-width: 100%; margin: var(--space-4) 0;
+  background:
+    linear-gradient(to right, var(--table-bg) 40%, transparent) left center / 2.5rem 100% no-repeat local,
+    linear-gradient(to left, var(--table-bg) 40%, transparent) right center / 2.5rem 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, rgba(31, 41, 51, 0.28), transparent) left center / 0.9rem 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, rgba(31, 41, 51, 0.28), transparent) right center / 0.9rem 100% no-repeat scroll;
+  background-color: var(--table-bg);
+}
 .tablewrap > table { margin: 0; }
+.tablewrap > table > * > tr > :first-child { position: sticky; left: 0; z-index: 1; background: var(--table-bg); }
+/* the column edge the rest slides under: drawn only while the table can scroll (a scroll timeline is
+   inactive on a wrapper that does not scroll, so the animation does not apply); without scroll
+   timelines there is no edge line, and the shadows still mark the hidden part */
+.tablewrap > table > * > tr > :first-child { padding-right: 12px; }
+@supports (animation-timeline: scroll()) {
+  .tablewrap > table > * > tr > :first-child { animation: table-edge linear both; animation-timeline: scroll(nearest inline); }
+  @keyframes table-edge { from, to { box-shadow: inset -1px 0 0 var(--border); } }
+}
+/* .stacks: on a phone, each row becomes a block: its first cell as a heading, then each other cell
+   with its column's name (data-label) above it. */
+@media (max-width: 40rem) {
+  .tablewrap.stacks { overflow-x: visible; background: none; }
+  .tablewrap.stacks > table { min-width: 0; width: 100%; }
+  .tablewrap.stacks > table, .tablewrap.stacks tbody, .tablewrap.stacks tr, .tablewrap.stacks th, .tablewrap.stacks td { display: block; }
+  .tablewrap.stacks thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .tablewrap.stacks caption { display: block; }
+  .tablewrap.stacks tr { padding: var(--space-2) 0 var(--space-3); border-bottom: 1px solid var(--border-strong); }
+  .tablewrap.stacks > table > * > tr > :first-child { position: static; box-shadow: none; background: none; width: auto; padding: 0 0 var(--space-1); }
+  .tablewrap.stacks th, .tablewrap.stacks td { border: 0; padding: 0 0 var(--space-2); }
+  .tablewrap.stacks td[data-label]::before { content: attr(data-label); display: block; font-size: var(--fs-xs); font-weight: 600; color: var(--fg-2); }
+}
 table { border-collapse: collapse; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 caption { text-align: left; font-weight: 650; padding: 0 0 var(--space-2); }
 th, td { text-align: left; padding: 8px 12px; vertical-align: top; border-bottom: 1px solid var(--border); }
@@ -282,8 +320,9 @@ pre code { padding: 0; background: none; font: inherit; overflow-wrap: normal; }
 details:not(.menu) { margin: var(--space-3) 0; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
 details:not(.menu) > summary { display: block; padding: 10px 14px 10px 2rem; text-indent: -1.1rem; list-style: none; font-weight: 600; cursor: pointer; border-radius: inherit; }
 details:not(.menu) > summary::-webkit-details-marker { display: none; }
-details:not(.menu) > summary::before { content: "▸"; display: inline-block; width: 1.1rem; text-indent: 0; color: var(--fg-3); transition: transform 200ms; }
-details:not(.menu)[open] > summary::before { transform: rotate(90deg); }
+/* closed ▸, open ▾: two glyphs rather than one rotated, so the open state sits on the same line and box */
+details:not(.menu) > summary::before { content: "▸"; display: inline-block; width: 1.1rem; text-indent: 0; color: var(--fg-3); }
+details:not(.menu)[open] > summary::before { content: "▾"; }
 details:not(.menu)[open] > summary { border-bottom: 1px solid var(--border); border-radius: var(--radius-md) var(--radius-md) 0 0; }
 details:not(.menu) > :not(summary) { margin-left: 14px; margin-right: 14px; }
 details:not(.menu)[open] > :last-child:not(summary) { margin-bottom: var(--space-3); }
@@ -404,3 +443,6 @@ table.fields td:nth-child(2) { min-width: 9rem; }
 details.enumdef > summary code { font-weight: 650; }
 ul.downloads .button { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
 ul.downloads .note { overflow-wrap: anywhere; min-width: 0; }
+
+/* visually hidden, still read by screen readers */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

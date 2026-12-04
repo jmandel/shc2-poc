@@ -8,7 +8,6 @@ ul.personas li.oov { background: var(--bg-alt); border-left: 4px solid var(--fg-
 .was { color: var(--fg-2); font-size: var(--fs-xs); font-weight: 400; }
 .status { position: sticky; bottom: 0; background: var(--bg); border-top: 3px solid var(--fg-1); padding: var(--space-2) var(--rail); margin: 0 calc(-1 * var(--rail)); font-weight: 650; font-variant-numeric: tabular-nums; z-index: 5; }
 .status:empty { display: none; }
-.top-oov { border-left: 4px solid var(--fg-1); padding: var(--space-1) 0 var(--space-1) var(--space-3); max-width: var(--measure); }
 .col-controls section, .col-results section:first-child { border-top: 0; }
 .col-controls h2 { font-size: var(--fs-lg); }
 #card .qr svg { border: 1px solid var(--border); }
