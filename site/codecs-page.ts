@@ -17,7 +17,7 @@ import { versionFor } from "./shared/qrfit.ts";
 import { encodeGenericCard, loadFhirDict } from "../codecs/fhir-generic/encode.ts";
 import type { FhirGenericInput } from "../codecs/fhir-generic/model.d.ts";
 import { slugify } from "./docs.ts";
-import type { PersonaRow } from "./home.ts";
+import { resultsSection, type PersonaRow } from "./home.ts";
 import type { Doc } from "./docs.ts";
 import type { MeasuredExtensionCodec } from "./extensions.ts";
 
@@ -682,6 +682,8 @@ export function cycleLogHubPage(opts: {
 <p class="note">Also published: <a href="examples/minimal-teaching.model.json">minimal-teaching.model.json</a>, the smallest useful example.</p>
 </section>
 
+${resultsSection(rows, "../../")}
+
 <section id="codesystem">
 <h2>Proposed CodeSystem (${codeSystem.concept.length} concepts)</h2>
 <p class="prose">${esc(codeSystem.description)} Version ${esc(codeSystem.version)}, status ${esc(codeSystem.status)}. FHIR JSON: <a href="../../CodeSystem/cycle-log.json"><code>CodeSystem/cycle-log.json</code></a>, also served at its canonical address <a href="../../CodeSystem/cycle-log"><code>CodeSystem/cycle-log</code></a>.</p>
@@ -698,6 +700,7 @@ export function cycleLogHubPage(opts: {
     description: `Hub for Codec #${codec.id} (cycle-log): interactive tools, JSON input model, FHIR R4 profiles, wire format, CodeSystem, and sample records.`,
     current: "codecs",
     root: "../../",
+    css: "../../home.css",
     body,
     mainClass: "docpage",
   });

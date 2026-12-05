@@ -152,16 +152,15 @@ export async function run({ p, base, check, out, shots, dist }: ReviewContext): 
         await p.shot(`${out}/review-home-${w}-${f}.png`, { full: true });
         await p.ev(`document.getElementById('why').scrollIntoView()`);
         await p.shot(`${out}/review-home-compare-${w}-${f}.png`, { selector: "#why" });
-        await p.shot(`${out}/review-home-results-${w}-${f}.png`, { selector: "#results .tablewrap" });
       }
     }
     check("home: the comparison stacks into labelled rows on a phone and is a table on a wide screen; a table that scrolls sideways keeps its first column and shows an edge shadow; the QR code is centred; one button under it", !bad.length, bad.slice(0, 6).join(" | "));
     await p.viewport(390, 16);
-    await go("");
+    await go("codecs/cycle-log/");
     const t = await p.ev<{ note: string; text: string }>(`({ note: [...document.querySelectorAll('#results p.note')].map((e) => e.textContent).join(' '), text: document.querySelector('main').innerText })`);
-    check("home: the DEFLATE note names the level the numbers use (9, at build time) and the browser's default (6) that the lab and the Design table use",
+    check("cycle-log: the DEFLATE note names the level the numbers use (9, at build time) and the browser's default (6) that the lab and the Design table use",
       /highest level, 9/.test(t.note) && /CompressionStream/.test(t.note) && /default, 6/.test(t.note), t.note.slice(0, 200));
-    check("home: no record's QR version is stated twice in the results paragraph", !/needs? more than Version 30/.test(t.text));
+    check("cycle-log: no record's QR version is stated twice in the results paragraph", !/needs? more than Version 30/.test(t.text));
   }
 
   /* ---- tables everywhere: a table that scrolls sideways keeps its first column and shows an edge shadow ---- */
