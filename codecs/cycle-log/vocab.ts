@@ -1,13 +1,13 @@
 /**
- * vocab.ts — code systems, the concept-key syntax, and every built-in table.
+ * vocab.ts — code systems, FHIR Coding helpers, and every built-in table.
  *
- * A *concept key* is the model's spelling of a FHIR Coding (system + code):
- *   - SNOMED CT: the bare concept id, e.g. "25064002" (the compact common case);
- *   - any other system: "<system>|<code>", e.g. "http://www.nlm.nih.gov/research/umls/rxnorm|310965".
- * A SNOMED CT coding is always written bare; "http://snomed.info/sct|…" is not canonical.
+ * Concepts in the model are standard FHIR `Coding` objects `{ system, code, display? }`.
+ * Internally, `codingToKey` / `keyToCoding` convert between `Coding` and a compact
+ * string key (`ConceptKey`: bare SNOMED CT id or `"<system>|<code>"`) for maps, sets,
+ * sorting, and FHIR profile generation.
  *
  * Built-in tables and enumerations are shortcuts that make expected content
- * cheap. Every built-in coded series also accepts any concept key as an escape
+ * cheap. Every built-in coded series also accepts any `Coding` as an escape
  * value, and anything without a built-in slot goes into a custom series.
  * Each table's order is its canonical order and, for a codec, its index space.
  */
@@ -32,15 +32,18 @@ export const SYS = {
 export const WELL_KNOWN_SYSTEMS: readonly string[] = [SYS.sct, SYS.loinc, SYS.rxnorm, SYS.ucum, SYS.proposed, SYS.atc, SYS.icd10cm, SYS.ndc];
 
 export type ConceptKey = string;
-export interface Code { system: string; code: string; display?: string }
+export interface Coding { system: string; code: string; display?: string }
+export type Code = Coding;
 
-/* ---- concept keys ------------------------------------------------------ */
+export const isWellKnownSystem = (system: string): boolean => WELL_KNOWN_SYSTEMS.includes(system);
+
+/* ---- concept keys & Coding helpers ------------------------------------- */
 
 export const LIMITS = {
   maxDays: 10000,
   systemMaxChars: 255,
   codeMaxChars: 128,
-  labelMaxChars: 200,
+  labelMaxChars: 128,
   maxLabels: 512,
   maxCustomSeries: 32,
   maxComponents: 16,
@@ -75,9 +78,9 @@ export function sctidProblem(s: string): string | null {
 }
 export const isConceptId = (s: string) => sctidProblem(s) === null;
 
-// Control characters and lone surrogates are never allowed in codes or labels.
+// Control characters and lone surrogates are never allowed in codes or displays.
 const BAD_CHARS = /[\u0000-\u001f\u007f]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
-const SYSTEM_RE = /^[A-Za-z][A-Za-z0-9+.-]*:[\x21-\x7e]+$/;
+const SYSTEM_RE = /^[A-Za-z][A-Za-z0-9+.-]*:[\x21-\x7b\x7d\x7e]+$/;
 
 export function parseConcept(key: ConceptKey): Code {
   if (/^\d+$/.test(key)) return { system: SYS.sct, code: key };
@@ -85,9 +88,41 @@ export function parseConcept(key: ConceptKey): Code {
   return i < 0 ? { system: "", code: key } : { system: key.slice(0, i), code: key.slice(i + 1) };
 }
 
-/** Canonical key for a coding (SNOMED CT ids become bare). */
+/** Canonical internal key for a coding (SNOMED CT ids become bare). */
 export function conceptKey(system: string, code: string): ConceptKey {
   return system === SYS.sct && isConceptId(code) ? code : `${system}|${code}`;
+}
+
+/** Convert a FHIR Coding to its canonical internal key. */
+export function codingToKey(c: { system: string; code: string }): ConceptKey {
+  return conceptKey(c.system, c.code);
+}
+
+/** Convert an internal key (and optional display) to a FHIR Coding. */
+export function keyToCoding(key: ConceptKey, display?: string): Coding {
+  const { system, code } = parseConcept(key);
+  return display != null ? { system, code, display } : { system, code };
+}
+
+/** Why `system` is not a valid Coding.system URI, or null. */
+export function systemProblem(system: unknown): string | null {
+  if (typeof system !== "string" || !system) return "must be a non-empty string";
+  if (system.length > LIMITS.systemMaxChars) return `system URI has ${system.length} characters (limit ${LIMITS.systemMaxChars})`;
+  if (!SYSTEM_RE.test(system)) return `system "${system}" is not an absolute URI of printable ASCII without spaces or "|"`;
+  return null;
+}
+
+/** Why `code` is not a valid Coding.code for `system`, or null. */
+export function codeProblem(system: string, code: unknown): string | null {
+  if (typeof code !== "string" || !code) return "code must be a non-empty string";
+  if (system === SYS.sct) {
+    const p = sctidProblem(code);
+    return p ? `SNOMED CT code "${code}" ${p}` : null;
+  }
+  if ([...code].length > LIMITS.codeMaxChars) return `code has ${[...code].length} characters (limit ${LIMITS.codeMaxChars})`;
+  if (BAD_CHARS.test(code)) return "code contains a control character or an unpaired surrogate";
+  if (!/^\S+( \S+)*$/u.test(code) || /[^\S ]/u.test(code)) return "code must have no leading, trailing, repeated or non-space whitespace (FHIR code syntax)";
+  return null;
 }
 
 /** Why `key` is not a valid canonical concept key, or null. */
@@ -96,14 +131,10 @@ export function conceptProblem(key: unknown): string | null {
   if (/^\d+$/.test(key)) { const p = sctidProblem(key); return p ? `SNOMED CT id ${key} ${p}` : null; }
   const { system, code } = parseConcept(key);
   if (!system) return `"${key}" is neither a SNOMED CT id nor "<system>|<code>"`;
-  if (system.length > LIMITS.systemMaxChars) return `system URI has ${system.length} characters (limit ${LIMITS.systemMaxChars})`;
-  if (!SYSTEM_RE.test(system)) return `system "${system}" is not an absolute URI of printable ASCII without spaces or "|"`;
+  const sp = systemProblem(system);
+  if (sp) return sp;
   if (system === SYS.sct) return isConceptId(code) ? `SNOMED CT codes are written bare: use "${code}"` : `SNOMED CT code "${code}" ${sctidProblem(code)}`;
-  if (!code) return "code is empty";
-  if ([...code].length > LIMITS.codeMaxChars) return `code has ${[...code].length} characters (limit ${LIMITS.codeMaxChars})`;
-  if (BAD_CHARS.test(code)) return "code contains a control character or an unpaired surrogate";
-  if (!/^\S+( \S+)*$/u.test(code) || /[^\S ]/u.test(code)) return "code must have no leading, trailing, repeated or non-space whitespace (FHIR code syntax)";
-  return null;
+  return codeProblem(system, code);
 }
 
 export function labelProblem(label: unknown): string | null {
@@ -113,6 +144,7 @@ export function labelProblem(label: unknown): string | null {
   if (label.trim() !== label) return "has leading or trailing whitespace";
   return null;
 }
+export const displayProblem = labelProblem;
 
 /** Code-point order (equals UTF-8 byte order). */
 export function codePointCompare(a: string, b: string): number {
@@ -154,7 +186,7 @@ export const MED_STATUS = ["taken", "not-taken"] as const;
 export const INTERVAL_KIND = [
   "none", "combined-pill", "progestin-pill", "patch", "ring", "injection", "implant",
   "hormonal-iud", "copper-iud", "iud-unspecified", "condom", "fertility-awareness", "lactational-amenorrhea",
-  "pregnant", "lactating",
+  "pregnant", "breastfeeding",
 ] as const;
 export const PROCEDURE = [
   "iud-insertion", "iud-removal", "implant-insertion", "implant-removal", "emergency-contraception",
@@ -392,7 +424,7 @@ export const INTERVAL_CODE: Record<(typeof INTERVAL_KIND)[number], { code: Conce
   "copper-iud": LA("LA27903-6"), "iud-unspecified": LA("LA27904-4"), condom: LA("LA27912-7"),
   "fertility-awareness": LA("LA27918-4"), "lactational-amenorrhea": LA("LA27919-2"),
   pregnant: { code: k(SYS.loinc, "82810-3"), value: k(SYS.loinc, "LA15173-0") },
-  lactating: { code: k(SYS.loinc, "63895-7"), value: k(SYS.loinc, "LA29252-6") },
+  breastfeeding: { code: k(SYS.loinc, "63895-7"), value: k(SYS.loinc, "LA29252-6") },
 };
 /** Built-in procedures (Procedure.code). */
 export const PROCEDURE_CODE: Record<(typeof PROCEDURE)[number], ConceptKey> = {

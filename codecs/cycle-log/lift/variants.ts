@@ -9,7 +9,7 @@
  *   blocked   refused until `allow` is given; then the same model
  * All inputs are synthetic; app code systems use the reserved .invalid TLD.
  */
-import { OBS, SYS, conceptKey, dayEntries, normalize, perDaySeries, tempDayEntries, type CycleLog } from "../model.ts";
+import { OBS, SYS, conceptKey, datePart, normalize, perDaySeries, type CycleLog } from "../model.ts";
 import { rng } from "../sample.ts";
 import type { AllowGroup } from "./lift.ts";
 import { PROFILE_URL, fromBundle, profileNameOf } from "../to-bundle.ts";
@@ -36,31 +36,13 @@ const dateOnly = (r: Json) => typeof r.effectiveDateTime === "string" && r.effec
 /** The model with time `t` on every entry of the given series (built-in names or custom codes), and on every answer. */
 function withTimes(m: CycleLog, keys: (k: string) => boolean, t: string, answers = true): CycleLog {
   const out: any = structuredClone(normalize(m));
-  const timedMap = (map: Record<string, any> | null | undefined, set: boolean) => {
-    if (!map) return map;
-    const res: Record<string, any> = {};
-    for (const [d, x] of Object.entries(map)) {
-      const es = dayEntries(x, set);
-      if (es.length) res[d] = es.map((e) => ({ value: e.value, time: t }));
-    }
-    return res;
-  };
-  const timedTemp = (map: Record<string, any> | null | undefined) => {
-    if (!map) return map;
-    const res: Record<string, any> = {};
-    for (const [d, x] of Object.entries(map)) {
-      const es = tempDayEntries(x);
-      if (es.length) res[d] = es.map((e) => ({ value: e.value, time: t, ...(e.excluded ? { excluded: true, ...(e.excludeReason ? { excludeReason: e.excludeReason } : {}) } : {}) }));
-    }
-    return res;
-  };
   for (const sr of perDaySeries(out)) {
     if (!keys(sr.name)) continue;
-    if (sr.name === "bbt" || sr.name === "skinTemp") { if (out[sr.name]) out[sr.name].values = timedTemp(out[sr.name].values); }
-    else if (out[sr.name] !== undefined && !sr.name.includes("|") && !/^\d+$/.test(sr.name)) out[sr.name] = timedMap(out[sr.name], sr.set);
-    else { const c = out.custom.find((x: any) => x.code === sr.name); c.values = timedMap(c.values, sr.set); }
+    for (const e of sr.entries) e.date = `${datePart(e.date)}T${t}`;
   }
-  if (answers) out.answers = out.answers.map((a: any) => ({ ...a, time: t }));
+  if (answers && out.answers) {
+    for (const a of out.answers) a.date = `${datePart(a.date)}T${t}`;
+  }
   return normalize(out);
 }
 const hasTimes = (b: Json) => b.entry.some((e: Json) => typeof e.resource.effectiveDateTime === "string" && e.resource.effectiveDateTime.length > 10);
@@ -250,9 +232,21 @@ export const VARIANTS: Variant[] = [
   } },
   { name: "flow facts without the bleeding fact", expect: "spelling", reasons: ["layer0-added"], make: (b) => {
     const x = clone(b);
-    const flowDays = new Set(facts(x).filter((r: Json) => is(r, OBS.flow)).map((r: Json) => r.effectiveDateTime));
+    const drop = new Map<string, number>();
+    for (const r of facts(x)) {
+      if (!is(r, OBS.flow)) continue;
+      const none = r.valueCodeableConcept?.coding?.[0]?.code === "flow-none";
+      const k = `${r.effectiveDateTime}|${!none}`;
+      drop.set(k, (drop.get(k) ?? 0) + 1);
+    }
     const before = x.entry.length;
-    x.entry = x.entry.filter((e: Json) => !(is(e.resource, OBS.bleeding) && flowDays.has(e.resource.effectiveDateTime)));
+    x.entry = x.entry.filter((e: Json) => {
+      if (!is(e.resource, OBS.bleeding)) return true;
+      const k = `${e.resource.effectiveDateTime}|${e.resource.valueBoolean}`;
+      const n = drop.get(k) ?? 0;
+      if (n > 0) { drop.set(k, n - 1); return false; }
+      return true;
+    });
     return x.entry.length < before ? x : null;
   } },
   // ---- blocked until allowed; then the same model ----
@@ -342,8 +336,8 @@ export const VARIANTS: Variant[] = [
     return n ? x : null;
   }, model: (m, v) => {
     const out = structuredClone(normalize(m));
-    if (v.entry.some((e: Json) => e.resource.resourceType === "Device")) out.source = null;
-    if (out.patient && v.entry.some((e: Json) => e.resource.name?.[0]?.use)) { const { family, given, ...rest } = out.patient as any; void family; void given; out.patient = Object.keys(rest).length ? rest : null; }
+    if (v.entry.some((e: Json) => e.resource.resourceType === "Device")) delete out.source;
+    if (out.patient && v.entry.some((e: Json) => e.resource.name?.[0]?.use)) { const { family, given, ...rest } = out.patient as any; void family; void given; if (Object.keys(rest).length) out.patient = rest; else delete out.patient; }
     return normalize(out);
   } },
 ];

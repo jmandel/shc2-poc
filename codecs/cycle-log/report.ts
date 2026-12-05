@@ -20,8 +20,9 @@
 import {
   BLEEDING, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, CODED_SERIES, INTERVAL_KIND, LEVEL_NAMES, PILL_LOG, PROCEDURE, MAX_DAYS,
   BUILTIN_CONDITIONS, CONDITION_INDEX, QUESTION_NAMES, isCodedQuestion, answerNames,
-  WELL_KNOWN_SYSTEMS, addDays, datedSpan, dayDiff, dayEntries, decimalParts, perDaySeries, mentionedEscapes, normalize, parseConcept,
-  type CycleLog,
+  WELL_KNOWN_SYSTEMS, addDays, codingToKey, collectDisplays, datePart, datedSpan, dayDiff, decimalParts,
+  mentionedEscapes, normalize, parseConcept, perDaySeries, timePart,
+  type Coding, type CustomComponentsEntry, type CycleLog,
 } from "./model.ts";
 import { stringify, toBundle } from "./to-bundle.ts";
 import { SAMPLES, coarsen, type CoarsenOptions } from "./sample.ts";
@@ -101,15 +102,34 @@ function numberSeriesBits(values: (number | null)[]): number {
   return 1 + presence + header + Math.min(delta, direct);
 }
 
-/** Expand a date map into a dense array over `dates` (first entry per date, or distinct set items). */
-function denseOf<T>(map: Record<string, unknown> | null | undefined, dates: string[], set: boolean, keyOf?: (v: any) => string): any[] {
-  const m = map ?? {};
+/** Expand a flat entries array into a dense per-day array over `dates` (first value per day, or distinct set items). */
+function denseEntries<E extends { date: string }, R>(
+  entries: E[] | undefined,
+  dates: string[],
+  set: boolean,
+  extract: (e: E) => R,
+  keyOf?: (v: R) => string,
+): any[] {
+  const byDate = new Map<string, E[]>();
+  for (const e of entries ?? []) {
+    const d = datePart(e.date);
+    let list = byDate.get(d);
+    if (!list) byDate.set(d, (list = []));
+    list.push(e);
+  }
   return dates.map((d) => {
-    const slot = m[d];
-    if (slot == null) return set ? [] : null;
-    const es = dayEntries(slot, set);
-    if (set) return [...new Map(es.map((e) => [keyOf ? keyOf(e.value) : JSON.stringify(e.value), e.value])).values()];
-    return es.length ? es[0].value : null;
+    const es = byDate.get(d);
+    if (!es?.length) return set ? [] : null;
+    if (set) {
+      const m = new Map<string, R>();
+      for (const e of es) {
+        const v = extract(e);
+        const k = keyOf ? keyOf(v) : JSON.stringify(v);
+        if (!m.has(k)) m.set(k, v);
+      }
+      return [...m.values()];
+    }
+    return extract(es[0]);
   });
 }
 
@@ -124,17 +144,20 @@ export function entropyBits(model: CycleLog): Breakdown {
   const p = full.patient;
   out.identity = 1 + (p ? 2 + (p.family ? 8 + 8 * utf8(p.family) : 0) + (p.given ?? []).reduce((a, g) => a + 8 + 8 * utf8(g), 0) + (p.birthDate ? 2 + 16 : 0) : 0);
   const escapes = mentionedEscapes(full);
+  const displays = collectDisplays(full);
   out.declarations = conceptsBits(escapes)
-    + Object.values(full.labels ?? {}).reduce((a, l) => a + 8 + 8 * utf8(l), 0)
+    + [...displays.values()].reduce((a, l) => a + 8 + 8 * utf8(l), 0)
     + (full.custom ?? []).reduce((a, c) => a + 2 + (c.shape === "quantity" ? 8 + 8 * utf8(c.unit) + 3 : 0)
       + (c.shape === "components" ? 4 + c.components.reduce((b, k) => b + 2 + (k.shape === "quantity" ? 8 + 8 * utf8(k.unit) + 3 : 0), 0) : 0), 0);
-  const bleeding = denseOf(full.bleeding, dates, false);
-  const pain = denseOf(full.pain, dates, false);
-  const symptoms = denseOf(full.symptoms, dates, true) as string[][];
-  const sleep = denseOf(full.sleep, dates, false);
-  const pill = denseOf(full.pill, dates, false);
-  const volume = denseOf(full.volume, dates, false);
-  const medications = denseOf(full.medications, dates, true, (v) => v.code) as { code: string; status: string }[][];
+
+  const bleeding = denseEntries(full.bleeding, dates, false, (e) => e.value);
+  const pain = denseEntries(full.pain, dates, false, (e) => e.value);
+  const symptoms = denseEntries(full.symptoms, dates, true, (e) => codingToKey(e.value)) as string[][];
+  const sleep = denseEntries(full.sleep, dates, false, (e) => e.value);
+  const pill = denseEntries(full.pill, dates, false, (e) => e.value);
+  const volume = denseEntries(full.volume, dates, false, (e) => e.value);
+  const medications = denseEntries(full.medications, dates, true, (e) => ({ code: codingToKey(e.code), status: e.status }), (v) => v.code) as { code: string; status: string }[][];
+
   out.bleeding = bestKt(bleeding.map((v) => (v == null ? 0 : BLEEDING.indexOf(v) + 1)), BLEEDING.length + 1);
   out.pain = bestKt(pain.map((v) => (v == null ? 0 : v + 1)), 12);
   const setBits = (ds: string[][]) => {
@@ -142,9 +165,9 @@ export function entropyBits(model: CycleLog): Breakdown {
     return used.length ? 1 + used.reduce((a, id) => a + bestKt(ds.map((d) => (d.includes(id) ? 1 : 0)), 2), 0) : 1;
   };
   out.symptoms = BUILTIN_SYMPTOMS.length / 8 + setBits(symptoms);
-  if (full.bbt) out.bbt = 1 + 1 + numberSeriesBits(denseOf(full.bbt.values, dates, false)); else out.bbt = 1;
+  if (full.bbt) out.bbt = 1 + 1 + numberSeriesBits(denseEntries(full.bbt.entries, dates, false, (e) => e.value)); else out.bbt = 1;
   for (const s of CODED_SERIES) {
-    const vals = denseOf((full as any)[s], dates, false) as (string | null)[];
+    const vals = denseEntries((full as any)[s], dates, false, (e: { date: string; value: string | Coding }) => (typeof e.value === "string" ? e.value : codingToKey(e.value))) as (string | null)[];
     const alpha = [...LEVEL_NAMES[s], ...new Set(vals.filter((v): v is string => v != null && !(LEVEL_NAMES[s] as readonly string[]).includes(v)))];
     out[s] = bestKt(vals.map((v) => (v == null ? 0 : alpha.indexOf(v) + 1)), alpha.length + 1);
   }
@@ -157,8 +180,10 @@ export function entropyBits(model: CycleLog): Breakdown {
     const sOff = span ? dayDiff(span.start, iv.start) : 0;
     return a + log2(INTERVAL_KIND.length + 1) + log2(Math.max(1, n)) + log2(Math.max(1, n - sOff));
   }, 0);
-  out.procedures = gamma((full.procedures ?? []).length) + (full.procedures ?? []).reduce((a, p) => a + log2(PROCEDURE.length + 1)
-    + 8 + 2 + (p.date.length >= 7 ? 4 : 0) + (p.date.length === 10 ? 5 : 0), 0);
+  out.procedures = gamma((full.procedures ?? []).length) + (full.procedures ?? []).reduce((a, p) => {
+    const dp = datePart(p.date);
+    return a + log2(PROCEDURE.length + 1) + 8 + 2 + (dp.length >= 7 ? 4 : 0) + (dp.length === 10 ? 5 : 0);
+  }, 0);
   out.source = 1 + (full.source ? 8 + 8 * utf8(full.source.name) + 1 + (full.source.version != null ? 8 + 8 * utf8(full.source.version) : 0) : 0);
   // conditions: built-in index (escapes are declared), status (3 values), onset (none / year / +month / +day)
   out.conditions = gamma((full.conditions ?? []).length) + (full.conditions ?? []).reduce((a, c) => a + log2(BUILTIN_CONDITIONS.length + 1) + log2(3)
@@ -166,33 +191,51 @@ export function entropyBits(model: CycleLog): Breakdown {
   out.answers = gamma((full.answers ?? []).length) + (full.answers ?? []).reduce((a, x) => a + log2(QUESTION_NAMES.length) + log2(Math.max(1, n))
     + (isCodedQuestion(x.question) ? log2(answerNames(x.question).length + 1) : 7), 0);
   out.volume = numberSeriesBits(volume);
-  out.skinTemp = full.skinTemp ? 2 + numberSeriesBits(denseOf(full.skinTemp.values, dates, false)) : 1;
+  out.skinTemp = full.skinTemp ? 2 + numberSeriesBits(denseEntries(full.skinTemp.entries, dates, false, (e) => e.value)) : 1;
   void CONDITION_INDEX;
   out.custom = gamma((full.custom ?? []).length) + (full.custom ?? []).reduce((a, c) => {
-    const vals = denseOf(c.values, dates, c.shape === "coded");
-    return a + (c.shape === "boolean"
-      ? bestKt(vals.map((v) => (v == null ? 0 : v ? 1 : 2)), 3)
-      : c.shape === "coded" ? setBits(vals)
-      : c.shape === "quantity" ? numberSeriesBits(vals)
-      // a reading: whether there is one each day, then each component as its own series over the readings
-      : bestKt(vals.map((r) => (r ? 1 : 0)), 2) + c.components.reduce((acc, k, j) => {
-        const col = vals.filter((r) => r != null).map((r) => r![j]);
-        return acc + (k.shape === "boolean" ? bestKt(col.map((v) => (v == null ? 0 : v ? 1 : 2)), 3)
-          : k.shape === "coded" ? setBits(col.map((v) => (v == null ? [] : [v as string])))
-          : bestKt(col.map((v) => (v == null ? 0 : 1)), 2) + numberSeriesBits(col.filter((v) => v != null) as number[]));
-      }, 0));
+    if (c.shape === "boolean") {
+      const vals = denseEntries(c.entries, dates, false, (e) => e.value);
+      return a + bestKt(vals.map((v) => (v == null ? 0 : v ? 1 : 2)), 3);
+    }
+    if (c.shape === "coded") {
+      const vals = denseEntries(c.entries, dates, true, (e) => codingToKey(e.value)) as string[][];
+      return a + setBits(vals);
+    }
+    if (c.shape === "quantity") {
+      const vals = denseEntries(c.entries, dates, false, (e) => e.value);
+      return a + numberSeriesBits(vals);
+    }
+    // components reading: whether there is one each day, then each component as its own series over the readings
+    const vals = denseEntries(c.entries, dates, false, (e: CustomComponentsEntry) => e) as (CustomComponentsEntry | null)[];
+    return a + bestKt(vals.map((r) => (r ? 1 : 0)), 2) + c.components.reduce((acc, k) => {
+      const kk = codingToKey(k.code);
+      const col = vals.filter((r): r is CustomComponentsEntry => r != null).map((r) => r.components.find((cv) => codingToKey(cv.code) === kk)?.value ?? null);
+      return acc + (k.shape === "boolean" ? bestKt(col.map((v) => (v == null ? 0 : v ? 1 : 2)), 3)
+        : k.shape === "coded" ? setBits(col.map((v) => (v == null ? [] : [codingToKey(v as Coding)])))
+        : bestKt(col.map((v) => (v == null ? 0 : 1)), 2) + numberSeriesBits(col.filter((v) => v != null) as number[]));
+    }, 0);
   }, 0);
   // further entries and times of day
   out.times = 1;
   out.entries = 0;
   const offs: string[] = [];
+  const customShapes = new Map((full.custom ?? []).map((c) => [codingToKey(c.code), c.shape]));
   for (const sr of perDaySeries(full)) {
-    const dayLists = Object.values(sr.map).map((x) => dayEntries(x, sr.set)).filter((es) => es.length);
-    if (!dayLists.length) continue;
-    const extra = dayLists.map((es) => (sr.set ? es.length - new Set(es.map((e) => JSON.stringify(sr.name === "medications" ? e.value.code : e.value))).size : es.length - 1));
+    if (!sr.entries.length) continue;
+    const isSet = sr.name === "symptoms" || sr.name === "medications" || customShapes.get(sr.name) === "coded";
+    const byDate = new Map<string, any[]>();
+    for (const e of sr.entries) {
+      const d = datePart(e.date);
+      (byDate.get(d) ?? byDate.set(d, []).get(d)!).push(e);
+    }
+    const dayLists = [...byDate.values()];
+    const extra = dayLists.map((es) => (isSet
+      ? es.length - new Set(es.map((e) => (sr.name === "medications" ? codingToKey(e.code) : codingToKey(e.value)))).size
+      : es.length - 1));
     if (extra.some((x) => x > 0)) out.entries += 1 + bestKt(extra.map((x) => Math.min(x, 3)), 4) + 8 * extra.reduce((a, b) => a + b, 0);
     else out.entries += 0.1;
-    const v = dayLists.flat().map((e) => e.time);
+    const v = sr.entries.map((e) => timePart(e.date));
     const ts = v.filter((t): t is string => t != null);
     if (!ts.length) { out.times += 0.1; continue; }
     if (new Set(ts).size === 1 && ts.length === v.length) { out.times += 2 + 11 + 7; continue; }
@@ -201,7 +244,7 @@ export function entropyBits(model: CycleLog): Breakdown {
     out.times += 2 + bestKt(v.map((t) => (t == null ? 0 : 1)), 2) + numberSeriesBits(min) + (secs ? ts.length * log2(60) : 0);
     offs.push(...ts.map((t) => t.slice(-6)));
   }
-  const one = [...(full.answers ?? []).map((a) => a.time ?? null), ...(full.procedures ?? []).map((p) => p.time ?? null)].filter((t): t is string => t != null);
+  const one = [...(full.answers ?? []).map((a) => timePart(a.date)), ...(full.procedures ?? []).map((p) => timePart(p.date))].filter((t): t is string => t != null);
   out.times += one.length * (11 + 7);
   out.times += offs.length ? 7 + bestKt(offs.slice(1).map((o, i) => (o === offs[i] ? 0 : 1)), 2) + 7 * offs.slice(1).filter((o, i) => o !== offs[i]).length : 0;
   return out;
@@ -217,15 +260,30 @@ export async function deflateRaw(bytes: Uint8Array): Promise<number> {
 
 export function factCounts(model: CycleLog) {
   const m = normalize(model);
-  const e = (name: string) => { const sr = perDaySeries(m).find((x) => x.name === name)!; return Object.values(sr.map).flatMap((x) => dayEntries(x, sr.set)); };
-  const bl = e("bleeding");
+  const bl = m.bleeding ?? [];
   return {
-    bleedingDays: bl.length, flowFacts: bl.filter((x) => x.value !== "no-bleeding" && x.value !== "bleeding").length, pain: e("pain").length, symptoms: e("symptoms").length,
-    bbt: e("bbt").length, mucus: e("mucus").length, ovulationTest: e("ovulationTest").length, pdgTest: e("progesteroneTest").length,
-    pregnancyTest: e("pregnancyTest").length, sex: e("sex").length, mood: e("mood").length, energy: e("energy").length, sleep: e("sleep").length,
-    medications: e("medications").length, pill: e("pill").length, intervals: (m.intervals ?? []).length, procedures: (m.procedures ?? []).length,
-    volume: e("volume").length, skinTemp: e("skinTemp").length, conditions: (m.conditions ?? []).length, answers: (m.answers ?? []).length,
-    custom: (m.custom ?? []).reduce((a, c) => a + e(c.code).reduce((b, x) => b + (c.shape === "components" ? (x.value as unknown[]).filter((v) => v != null).length : 1), 0), 0),
+    bleedingDays: bl.length,
+    flowFacts: bl.filter((x) => x.value !== "no-bleeding" && x.value !== "bleeding").length,
+    pain: (m.pain ?? []).length,
+    symptoms: (m.symptoms ?? []).length,
+    bbt: (m.bbt?.entries ?? []).length,
+    mucus: (m.mucus ?? []).length,
+    ovulationTest: (m.ovulationTest ?? []).length,
+    pdgTest: (m.progesteroneTest ?? []).length,
+    pregnancyTest: (m.pregnancyTest ?? []).length,
+    sex: (m.sex ?? []).length,
+    mood: (m.mood ?? []).length,
+    energy: (m.energy ?? []).length,
+    sleep: (m.sleep ?? []).length,
+    medications: (m.medications ?? []).length,
+    pill: (m.pill ?? []).length,
+    intervals: (m.intervals ?? []).length,
+    procedures: (m.procedures ?? []).length,
+    volume: (m.volume ?? []).length,
+    skinTemp: (m.skinTemp?.entries ?? []).length,
+    conditions: (m.conditions ?? []).length,
+    answers: (m.answers ?? []).length,
+    custom: (m.custom ?? []).reduce((a, c) => a + (c.shape === "components" ? c.entries.reduce((b, e) => b + e.components.length, 0) : c.entries.length), 0),
   };
 }
 

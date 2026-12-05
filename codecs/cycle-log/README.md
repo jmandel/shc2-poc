@@ -1,6 +1,6 @@
 # cycle-log
 
-Date-keyed menstrual-cycle and health tracking (spanning up to 10,000 days, bounded naturally by QR capacity) in one dense QR code.
+Menstrual-cycle and health tracking (uniform `{ date, ... }[]` arrays with FHIR `Coding` and `dateTime`, spanning up to 10,000 days, bounded naturally by QR capacity) in one dense QR code.
 - The model, its FHIR mapping, the samples and the entropy targets are described in `MODEL.md`, `MAPPING.md` and `EXPRESSIVENESS.md`.
 - The codec is a Rust crate compiled to WebAssembly. Its wire format is in `FORMAT.md`; the measurements are below.
 
@@ -21,7 +21,7 @@ Date-keyed menstrual-cycle and health tracking (spanning up to 10,000 days, boun
 ## What the encoder accepts
 
 `shc_encode` takes the model as JSON text and refuses exactly what `validateJson` in `model.ts` rejects, with a message that starts with one of the field paths it reports (`@<position>` for a number spelling).
-- Any model `validate` accepts is encoded, normalized or not. The encoder applies `normalize` itself, so for example `http://snomed.info/sct|<id>` in a coded slot is taken as the bare id.
+- Any model `validate` accepts is encoded, normalized or not. The encoder applies `normalize` itself: for example, a `Coding` matching a built-in keyword is normalized to the keyword, `display` on well-known terminologies is stripped, and `Z` / `:00` timestamps are normalized to canonical `+00:00` / minute precision.
 - The only other refusal is LIMIT, for a card that would exceed 4,096 bytes. A large Bundle or a slow decode is never refused; `cy_cost` reports them so tools can warn (FORMAT.md 5.3 and 5.4).
 
 ## Build

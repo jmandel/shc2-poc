@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { SAMPLES } from "../../codecs/cycle-log/sample.ts";
 import { DEVICE_REF, KEY_ORDER, stringify, SUBJECT, toBundle } from "../../codecs/cycle-log/to-bundle.ts";
-import { addDays as addModelDays, datedSpan, dayEntries, normalize, PER_DAY_SERIES, perDaySeries, validate } from "../../codecs/cycle-log/model.ts";
+import { addDays as addModelDays, codingToKey, datedSpan, datePart, normalize, PER_DAY_SERIES, perDaySeries, validate } from "../../codecs/cycle-log/model.ts";
 import { CODEC_KEYS, DEVICE_REF as DEVICE_REF_C, SUBJECT as SUBJECT_C } from "../src/contract.ts";
 import { stampOf, transformBundle } from "../src/transform.ts";
 import { dayBody, rowsFor } from "../src/daypanel.ts";
@@ -95,7 +95,7 @@ describe("sample Bundles", () => {
   });
 
   test("a Bundle with zero dated entries renders cleanly without throwing", () => {
-    for (const m of [{}, { conditions: [{ code: "237055002", status: "active" as const }] }]) {
+    for (const m of [{}, { conditions: [{ code: { system: SCT, code: "237055002" }, status: "active" as const }] }]) {
       const b = JSON.parse(stringify(toBundle(m)));
       const { vm, a } = view(b);
       expect(vm.window).toEqual({ start: "", end: "", days: 0, declared: false });
@@ -571,15 +571,23 @@ describe("one, two and five entries a day, for every kind of series", () => {
     const m: any = normalize(SAMPLES.find((x) => x.name === name)!.model);
     const sp = datedSpan(m)!;
     const baseDate = addModelDays(sp.start, Math.floor(sp.days / 2));
+    const dates = new Set([0, 1, 2].map((j) => addModelDays(baseDate, j)));
     for (const s of perDaySeries(m)) {
-      const v = Object.values(s.map).map((x) => dayEntries(x, s.set)).find((es) => es.length)?.[0]?.value;
-      if (v === undefined) continue;
+      const template = s.entries[0];
+      if (!template) continue;
+      const target: any[] = s.name === "bbt" || s.name === "skinTemp" ? m[s.name].entries
+        : (PER_DAY_SERIES as readonly string[]).includes(s.name) ? m[s.name]
+        : m.custom.find((c: any) => codingToKey(c.code) === s.name).entries;
+      const kept = target.filter((e: any) => !dates.has(datePart(e.date)));
       [1, 2, 5].forEach((k, j) => {
         const d = addModelDays(baseDate, j);
-        const slot = Array.from({ length: k }, (_, n) => ({ value: v, time: `${String(6 + 3 * n).padStart(2, "0")}:${String(5 * n).padStart(2, "0")}-05:00` }));
-        const target = s.name === "bbt" || s.name === "skinTemp" ? m[s.name].values : (PER_DAY_SERIES as readonly string[]).includes(s.name) ? m[s.name] : m.custom.find((c: any) => c.code === s.name).values;
-        target[d] = slot;
+        for (let n = 0; n < k; n++) {
+          kept.push({ ...structuredClone(template), date: `${d}T${String(6 + 3 * n).padStart(2, "0")}:${String(5 * n).padStart(2, "0")}-05:00` });
+        }
       });
+      if (s.name === "bbt" || s.name === "skinTemp") m[s.name].entries = kept;
+      else if ((PER_DAY_SERIES as readonly string[]).includes(s.name)) m[s.name] = kept;
+      else m.custom.find((c: any) => codingToKey(c.code) === s.name).entries = kept;
     }
     return { m: normalize(m), baseDate };
   };

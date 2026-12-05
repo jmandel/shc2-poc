@@ -20,10 +20,11 @@
  * their reason group. Strict mode refuses on any change or exclusion at all.
  */
 import {
-  BBT_RANGE, BLEEDING, BUILTIN_CONCEPTS, CODED_SERIES, EXCLUDED_COMP, EXCLUDE_REASON_BY_KEY, EXCLUDE_REASON_COMP, FLOW_VALUE, LIMITS, MAX_DATE, MAX_DAYS, MAX_FACTS,
+  BBT_RANGE, BLEEDING, BUILTIN_CONCEPTS, CODED_SERIES, EXCLUDE_REASON, EXCLUDED_COMP, EXCLUDE_REASON_BY_KEY, EXCLUDE_REASON_COMP, FLOW_VALUE, LIMITS, MAX_DATE, MAX_DAYS, MAX_FACTS,
   MIN_DATE, OBS, QUESTIONS, QUESTION_NAMES, R4_VITAL_SIGN_CODES, RESERVED_SERIES_CODES, SKIN_TEMP_RANGE, SYS, UCUM_VITALS_COMMON, VITAL_SIGNS, VITAL_SIGN_PROFILES, WELL_KNOWN_SYSTEMS,
-  addDays, answerKey, answerNames, conceptKey, countFacts, conceptProblem, dayDiff, decimalParts, emptyModel, errors, fromDecimalParts, fromHundredths, isCodedQuestion, isDate,
-  isHistoryDate, isPartialDate, labelProblem, normalize, daySlot as modelDaySlot, tempDaySlot, toHundredths, type DayEntry, type Bleeding, type CodedSeries, type ComponentValue, type ConceptKey, type CustomComponent, type CycleLog, type ExcludeReason, type MedDose, type NormTempEntry, type Question,
+  addDays, answerKey, answerNames, codingToKey, conceptKey, countFacts, conceptProblem, dayDiff, decimalParts, emptyModel, errors, fromDecimalParts, fromHundredths, isCodedQuestion, isDate,
+  isHistoryDate, isPartialDate, keyToCoding, labelProblem, normalize, toHundredths,
+  type Answer, type Bleeding, type CodedSeries, type Coding, type ConceptKey, type ConditionEntry, type CustomComponent, type CustomComponentsEntry, type CustomComponentValue, type CustomSeries, type CycleLog, type DateTime, type ExcludeReason, type Interval, type MedDose, type MedEntry, type ObservationEntry, type Procedure, type Question, type TempEntry,
 } from "../model.ts";
 import { PROFILE_URL, profileNameOf } from "../to-bundle.ts";
 
@@ -1196,7 +1197,7 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
 
   /* ---- assemble ---- */
   const m = emptyModel();
-  m.exportedAt = exportedAt;
+  if (exportedAt) m.exportedAt = exportedAt;
   const byKey = <T>(xs: Item[], k: (it: Item) => string) => {
     const out = new Map<string, Item[]>();
     for (const x of xs) { const kk = k(x); out.set(kk, [...(out.get(kk) ?? []), x]); }
@@ -1204,50 +1205,65 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
   };
   const cv = (it: Item) => it.cand as any;
   const tk = (it: Item) => (cv(it).time as string) || "";
+  const dt = (date: string, time: string): DateTime => (time ? `${date}T${time}` : date);
   /** Leave out facts the model cannot hold together (e.g. a second kind of skin temperature). */
   const conflict = (xs: Item[], reason = "conflict", detail?: string) => { for (const it of xs) { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason, ...(detail ? { detail } : {}) }); } };
-  /** One day of a series: every fact is an entry, repeats and disagreements included (MODEL.md §8); normalize() writes the plain form when it can. */
-  const daySlot = (xs: Item[], val: (it: Item) => any, set: boolean): any => modelDaySlot(xs.map((it) => ({ value: val(it), time: tk(it) || null })), set);
 
-  /* ---- per-day series: one entry per fact, with its time (wave 5) ---- */
+  /* ---- per-day series: one entry per fact, with its date/time ---- */
   // bleeding: at each day and time the facts are a multiset of states (MAPPING.md): each flow-none fact pairs with
   // a false bleeding fact and each flow level with a true one; the unpaired false facts are no-bleeding, the unpaired
   // true ones "bleeding". A flow fact with no bleeding fact left to pair with implies its own (layer0-added).
+  const bleedingEntries: ObservationEntry<Bleeding>[] = [];
   for (const [date, group] of byKey(live().filter((it) => it.cand!.t === "bleeding" || it.cand!.t === "flow"), (it) => cv(it).date)) {
-    const es: DayEntry[] = [];
     for (const [time, at] of byKey(group, tk)) {
       const fs = at.filter((g) => g.cand!.t === "bleeding" && !cv(g).v), ts = at.filter((g) => g.cand!.t === "bleeding" && cv(g).v);
       const nones = at.filter((g) => g.cand!.t === "flow" && cv(g).v === "flow-none"), levels = at.filter((g) => g.cand!.t === "flow" && cv(g).v !== "flow-none");
-      const push = (state: Bleeding) => es.push({ value: state, time: time || null });
+      const d = dt(date, time);
+      const push = (state: Bleeding) => bleedingEntries.push({ date: d, value: state });
       nones.forEach((g, i) => { if (i >= fs.length) g.report.notes.push({ path: "", reason: "layer0-added" }); push("flow-none"); });
       for (let i = nones.length; i < fs.length; i++) push("no-bleeding");
       levels.forEach((g, i) => { if (i >= ts.length) g.report.notes.push({ path: "", reason: "layer0-added" }); push(cv(g).v); });
       for (let i = levels.length; i < ts.length; i++) push("bleeding");
     }
-    const slot = modelDaySlot(es, false);
-    if (slot != null) m.bleeding![date] = slot;
     for (const g of group) g.report.carried = `bleeding ${date}`;
   }
-  // single-valued series: several entries a day are carried, each with its own time
-  for (const [, group] of byKey(live().filter((it) => it.cand!.t === "one"), (it) => `${cv(it).series} ${cv(it).date}`)) {
-    const slot = daySlot(group, (g) => cv(g).v, false);
-    if (slot != null) (m as any)[cv(group[0]).series][cv(group[0]).date] = slot;
+  if (bleedingEntries.length) m.bleeding = bleedingEntries;
+
+  // single-valued series: several entries a day are carried, each with its own date/time
+  for (const it of live().filter((x) => x.cand!.t === "one")) {
+    const c = cv(it);
+    const val = (CODED_SERIES as readonly string[]).includes(c.series) ? keyToCoding(c.v) : c.v;
+    ((m as any)[c.series] ??= []).push({ date: dt(c.date, c.time), value: val });
   }
-  for (const [date, group] of byKey(live().filter((it) => it.cand!.t === "set"), (it) => cv(it).date)) {
-    const slot = daySlot(group, (g) => cv(g).v, true);
-    if (slot != null) m.symptoms![date] = slot;
-  }
+  const symptomEntries: ObservationEntry<Coding>[] = live()
+    .filter((it) => it.cand!.t === "set")
+    .map((it) => ({ date: dt(cv(it).date, cv(it).time), value: keyToCoding(cv(it).v) }));
+  if (symptomEntries.length) m.symptoms = symptomEntries;
+
   // medications: one entry per statement (its status and optional dose are part of the entry)
-  for (const [date, group] of byKey(live().filter((it) => it.cand!.t === "med"), (it) => cv(it).date)) {
-    const slot = daySlot(group, (g) => ({ code: cv(g).code, status: cv(g).status, ...(cv(g).dose ? { dose: cv(g).dose } : {}) }), true);
-    if (slot != null) m.medications![date] = slot;
-  }
-  const tempSlotFor = (group: Item[]) => tempDaySlot(group.map((g): NormTempEntry => ({
-    value: fromHundredths(cv(g).v),
-    time: cv(g).time || null,
-    excluded: cv(g).excluded === true,
-    excludeReason: cv(g).excluded === true && cv(g).excludeReason ? cv(g).excludeReason : null,
-  })));
+  const medEntries: MedEntry[] = live()
+    .filter((it) => it.cand!.t === "med")
+    .map((it) => ({
+      date: dt(cv(it).date, cv(it).time),
+      code: keyToCoding(cv(it).code),
+      status: cv(it).status,
+      ...(cv(it).dose ? { dose: cv(it).dose } : {}),
+    }));
+  if (medEntries.length) m.medications = medEntries;
+
+  const toTempEntry = (g: Item): TempEntry => {
+    const c = cv(g);
+    const e: TempEntry = { date: dt(c.date, c.time), value: fromHundredths(c.v) };
+    if (c.excluded === true) {
+      e.excluded = true;
+      if (c.excludeReason != null) {
+        e.excludeReason = (EXCLUDE_REASON as readonly string[]).includes(c.excludeReason)
+          ? c.excludeReason
+          : keyToCoding(c.excludeReason);
+      }
+    }
+    return e;
+  };
   // BBT: one unit (basal-body-temperature, distinct from LOINC 8310-5 general body temperature)
   {
     const all = live().filter((it) => it.cand!.t === "bbt");
@@ -1259,14 +1275,7 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
       if (cv(it).unit !== unit) it.report.notes.push({ path: "Observation.valueQuantity", reason: "unit-converted", detail: `${cv(it).unit} → ${unit}` });
       cv(it).v = h; kept.push(it);
     }
-    if (kept.length) {
-      const values: Record<string, any> = {};
-      for (const [date, group] of byKey(kept, (it) => cv(it).date)) {
-        const slot = tempSlotFor(group);
-        if (slot != null) values[date] = slot;
-      }
-      if (Object.keys(values).length) m.bbt = { unit: unit as any, values };
-    }
+    if (kept.length) m.bbt = { unit: unit as any, entries: kept.map(toTempEntry) };
   }
   // skin temperature: one kind and unit per card
   {
@@ -1281,21 +1290,24 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
       if (cv(it).unit !== unit) it.report.notes.push({ path: "Observation.valueQuantity", reason: "unit-converted", detail: `${cv(it).unit} → ${unit}` });
       cv(it).v = h; kept.push(it);
     }
-    if (kept.length) {
-      const values: Record<string, any> = {};
-      for (const [date, group] of byKey(kept, (it) => cv(it).date)) {
-        const slot = tempSlotFor(group);
-        if (slot != null) values[date] = slot;
-      }
-      if (Object.keys(values).length) m.skinTemp = { kind: kind as any, unit: unit as any, values };
-    }
+    if (kept.length) m.skinTemp = { kind: kind as any, unit: unit as any, entries: kept.map(toTempEntry) };
   }
   // answers: every answer, repeats and different answers at one time included
-  for (const w of live().filter((it) => it.cand!.t === "answer"))
-    m.answers!.push({ question: cv(w).question, date: cv(w).date, value: cv(w).v, ...(cv(w).time ? { time: cv(w).time } : {}) });
+  const answerEntries: Answer[] = live()
+    .filter((it) => it.cand!.t === "answer")
+    .map((w) => {
+      const c = cv(w);
+      const val = isCodedQuestion(c.question) && typeof c.v === "string" && !answerNames(c.question).includes(c.v)
+        ? keyToCoding(c.v)
+        : c.v;
+      return { date: dt(c.date, c.time), question: c.question, value: val };
+    });
+  if (answerEntries.length) m.answers = answerEntries;
+
   // intervals: clip to the date bounds, merge same state that overlaps or touches
   {
     const all = live().filter((it) => it.cand!.t === "interval");
+    const intervalEntries: Interval[] = [];
     for (const [, group] of byKey(all, (it) => `${cv(it).code} ${cv(it).value}`)) {
       // Periods (and daily facts) of one state that overlap or touch mean their union, as normalize() writes it
       const spans = group.map((it) => {
@@ -1309,97 +1321,103 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
         if (last && x.s <= addDays(last.e, 1)) { if (x.e > last.e) last.e = x.e; last.day = last.day || x.day; }
         else merged.push({ ...x });
       }
-      for (const x of merged) m.intervals!.push({ code: cv(group[0]).code, value: cv(group[0]).value, start: x.s, end: x.e });
+      for (const x of merged) intervalEntries.push({ code: keyToCoding(cv(group[0]).code), value: keyToCoding(cv(group[0]).value), start: x.s, end: x.e });
       // Periods (or daily facts) of one state that overlap or touch: the card writes their union, a spelling change (the profiles' cy-b-interval-merge)
       if (merged.length < spans.length || spans.some((x) => x.day)) for (const it of group) if (it.report.outcome !== "excluded") it.report.notes.push({ path: "", reason: "state-merged" });
     }
-    if (m.intervals!.length > LIMITS.maxIntervals) {
-      m.intervals = m.intervals!.slice(0, LIMITS.maxIntervals);
+    if (intervalEntries.length > LIMITS.maxIntervals) {
+      intervalEntries.length = LIMITS.maxIntervals;
       bundleNotes.push({ path: "", reason: "limit", detail: `intervals over ${LIMITS.maxIntervals}` });
     }
+    if (intervalEntries.length) m.intervals = intervalEntries;
   }
 
-  // procedures: unified HistoryDate (1900..2150); time allowed whenever date is full YYYY-MM-DD
-  for (const g of live().filter((it) => it.cand!.t === "procedure")) {
-    const date: string = cv(g).date;
-    const time: string = date.length === 10 ? cv(g).time : "";
-    m.procedures!.push({ code: cv(g).code, date, ...(time ? { time } : {}) });
-  }
-  if (m.procedures!.length > LIMITS.maxProcedures) {
-    m.procedures = m.procedures!.slice(0, LIMITS.maxProcedures);
+  // procedures: unified FhirDateTime (1900..2150); time allowed whenever date is full YYYY-MM-DD
+  const procEntries: Procedure[] = live()
+    .filter((it) => it.cand!.t === "procedure")
+    .map((g) => {
+      const date: string = cv(g).date;
+      const time: string = date.length === 10 ? cv(g).time : "";
+      return { date: dt(date, time), code: keyToCoding(cv(g).code) };
+    });
+  if (procEntries.length > LIMITS.maxProcedures) {
+    procEntries.length = LIMITS.maxProcedures;
     bundleNotes.push({ path: "", reason: "limit", detail: `procedures over ${LIMITS.maxProcedures}` });
   }
+  if (procEntries.length) m.procedures = procEntries;
+
   // conditions: every statement (the same condition stated twice, alike or not, is two)
-  for (const w of live().filter((it) => it.cand!.t === "condition")) {
-    let onset: string | null = cv(w).onset;
-    if (onset && !isHistoryDate(onset)) { w.report.notes.push({ path: "Condition.onset", reason: "onset-dropped", detail: onset }); onset = null; }
-    m.conditions!.push({ code: cv(w).code, ...(cv(w).status ? { status: cv(w).status } : {}), ...(onset ? { onset } : {}) });
-  }
+  const condEntries: ConditionEntry[] = live()
+    .filter((it) => it.cand!.t === "condition")
+    .map((w) => {
+      let onset: string | null = cv(w).onset;
+      if (onset && !isHistoryDate(onset)) { w.report.notes.push({ path: "Condition.onset", reason: "onset-dropped", detail: onset }); onset = null; }
+      return { code: keyToCoding(cv(w).code), ...(cv(w).status ? { status: cv(w).status } : {}), ...(onset ? { onset } : {}) };
+    });
+  if (condEntries.length) m.conditions = condEntries;
+
   /**
    * One shape (and for a quantity one unit) per component code on the whole card, the most common
    * over every reading of every components series: a component in another unit is converted when
    * the conversion is exact (a spelling change) and left out of its reading otherwise.
    */
-  const compDefs = new Map<ConceptKey, CustomComponent>();
+  const compDefs = new Map<ConceptKey, { shape: "boolean" | "coded" | "quantity"; unit?: string }>();
   {
     const byComp = new Map<ConceptKey, { shape: string; unit?: string }[]>();
     for (const it of live()) if (it.cand!.t === "custom" && cv(it).shape === "components") for (const c of cv(it).v) { const l = byComp.get(c.code) ?? []; l.push({ shape: c.shape, unit: c.unit }); byComp.set(c.code, l); }
     for (const [kc, l] of byComp) {
       const sh = majority(l.map((x) => x.shape)) as "boolean" | "coded" | "quantity";
-      compDefs.set(kc, sh === "quantity" ? { code: kc, shape: sh, unit: majority(l.filter((x) => x.shape === "quantity").map((x) => x.unit!))! } : { code: kc, shape: sh });
+      compDefs.set(kc, sh === "quantity" ? { shape: sh, unit: majority(l.filter((x) => x.shape === "quantity").map((x) => x.unit!))! } : { shape: sh });
     }
   }
   /**
    * A components series from its readings (each reading one entry, repeats included), at most 16
    * components. A reading with no component left is no entry (the model's one rule for readings).
    */
-  function componentsSeries(code: ConceptKey, kept: Item[]): NonNullable<CycleLog["custom"]>[number] | null {
+  function componentsSeries(code: ConceptKey, kept: Item[]): CustomSeries | null {
     const count = new Map<ConceptKey, number>();
     for (const it of kept) for (const c of cv(it).v) count.set(c.code, (count.get(c.code) ?? 0) + 1);
     let codes = [...count.keys()];
     if (codes.length > LIMITS.maxComponents) codes = codes.sort((a, b) => count.get(b)! - count.get(a)!).slice(0, LIMITS.maxComponents);
-    const defs: CustomComponent[] = codes.map((kc) => ({ ...compDefs.get(kc)! }));
-    const index = new Map(defs.map((d, j) => [d.code, j]));
+    const defs: CustomComponent[] = codes.map((kc) => {
+      const d = compDefs.get(kc)!;
+      return d.shape === "quantity" ? { code: keyToCoding(kc), shape: "quantity", unit: d.unit! } : { code: keyToCoding(kc), shape: d.shape };
+    });
+    const defByKey = new Map(codes.map((kc, j) => [kc, defs[j]]));
     const drop = (it: Item, detail: string) => it.report.notes.push({ path: "Observation.component", reason: "component-dropped", detail });
-    const readings: Item[] = [];
+    const entries: CustomComponentsEntry[] = [];
     for (const it of kept) {
-      const row: ComponentValue[] = defs.map(() => null);
+      const comps: CustomComponentValue[] = [];
       for (const c of cv(it).v) {
-        const j = index.get(c.code);
-        const d = j == null ? null : defs[j];
+        const d = defByKey.get(c.code);
         if (!d) { it.report.notes.push({ path: "Observation.component", reason: "limit", detail: `component ${c.code}: over ${LIMITS.maxComponents} components in the series` }); continue; }
         if (d.shape !== c.shape) { drop(it, `${c.code}: ${c.shape}, while the card holds it as ${d.shape}`); continue; }
         let v = c.v;
         if (d.shape === "quantity") {
-          if (c.unit !== (d as any).unit) {
-            v = convertExact(c.v, c.unit, (d as any).unit);
-            if (v == null) { drop(it, `${c.code}: ${c.unit}, while the card holds it in ${(d as any).unit}`); continue; }
-            it.report.notes.push({ path: "Observation.component", reason: "unit-converted", detail: `${c.code}: ${c.unit} → ${(d as any).unit}` });
+          if (c.unit !== d.unit) {
+            v = convertExact(c.v, c.unit, d.unit);
+            if (v == null) { drop(it, `${c.code}: ${c.unit}, while the card holds it in ${d.unit}`); continue; }
+            it.report.notes.push({ path: "Observation.component", reason: "unit-converted", detail: `${c.code}: ${c.unit} → ${d.unit}` });
           }
           if (!(Math.abs(v) < LIMITS.quantityLimit)) { drop(it, `${c.code}: ${v}: the model holds magnitudes below ${LIMITS.quantityLimit}`); continue; }
           const dp = decimalParts(v, LIMITS.quantityMaxScale);
           if (!dp) { drop(it, `${c.code}: ${v} has more than ${LIMITS.quantityMaxScale} decimals`); continue; }
           v = fromDecimalParts(dp.int, dp.scale);
+        } else if (d.shape === "coded") {
+          v = keyToCoding(v);
         }
-        row[j!] = v;
+        comps.push({ code: keyToCoding(c.code), value: v });
       }
-      cv(it).row = row;
-      if (row.some((v) => v != null)) readings.push(it);
+      if (comps.length) entries.push({ date: dt(cv(it).date, cv(it).time), components: comps });
       else { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason: "component-dropped", detail: "no component left" }); }
     }
-    const carried = readings;
-    const values: Record<string, any> = {};
-    for (const [date, xs] of byKey(carried, (it) => cv(it).date)) {
-      const slot = daySlot(xs, (x) => cv(x).row, false);
-      if (slot != null) values[date] = slot;
-    }
-    return Object.keys(values).length ? { code, shape: "components", components: defs, values } : null;
+    return entries.length ? { code: keyToCoding(code), shape: "components", components: defs, entries } : null;
   }
 
   // custom series: one shape (the most common) and one unit per code
   {
     const all = live().filter((it) => it.cand!.t === "custom");
-    const series: NonNullable<CycleLog["custom"]> = [];
+    const series: CustomSeries[] = [];
     for (const [code, group] of byKey(all, (it) => cv(it).code)) {
       const shape = majority(group.map((it) => cv(it).shape)) as "boolean" | "coded" | "quantity" | "components";
       const unit = shape === "quantity" ? majority(group.filter((it) => cv(it).shape === "quantity").map((it) => cv(it).unit)) : undefined;
@@ -1422,21 +1440,21 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
       }
       if (!kept.length) continue;
       if (shape === "components") { const s = componentsSeries(code, kept); if (s) series.push(s); continue; }
-      const val = (g: Item) => cv(g).v;
-      const values: Record<string, any> = {};
-      for (const [date, xs] of byKey(kept, (it) => cv(it).date)) {
-        if (xs.length) {
-          const slot = daySlot(xs, val, shape === "coded");
-          if (slot != null) values[date] = slot;
-        }
-      }
-      series.push(shape === "quantity" ? { code, shape, unit: unit!, values } : { code, shape, values } as any);
+      const entries = kept.map((it) => ({
+        date: dt(cv(it).date, cv(it).time),
+        value: shape === "coded" ? keyToCoding(cv(it).v) : cv(it).v,
+      }));
+      series.push(shape === "quantity"
+        ? { code: keyToCoding(code), shape, unit: unit!, entries }
+        : { code: keyToCoding(code), shape, entries } as any);
     }
     // at most 32 series: keep those with the most facts
-    const facts = (s: any) => Object.values(s.values ?? {}).reduce((a: number, v: any) => a + (v == null ? 0 : Array.isArray(v) ? (v.length && typeof v[0] === "object" && v[0] !== null && "value" in v[0] ? v.length : s.shape === "coded" ? v.length : 1) : 1), 0);
-    series.sort((a, b) => facts(b) - facts(a));
-    for (const s of series.slice(LIMITS.maxCustomSeries)) for (const it of all) if (cv(it)?.code === s.code) { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason: "limit", detail: "over 32 custom series" }); }
-    m.custom = series.slice(0, LIMITS.maxCustomSeries);
+    series.sort((a, b) => b.entries.length - a.entries.length);
+    for (const s of series.slice(LIMITS.maxCustomSeries)) {
+      const sk = codingToKey(s.code);
+      for (const it of all) if (cv(it)?.code === sk) { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason: "limit", detail: "over 32 custom series" }); }
+    }
+    if (series.length) m.custom = series.slice(0, LIMITS.maxCustomSeries);
   }
 
   /* ---- person and source ---- */
@@ -1473,7 +1491,7 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     sourceDevice.report.carried = "source";
   }
 
-  /* ---- labels ---- */
+  /* ---- displays on non-well-known Codings ---- */
   {
     const votes = new Map<ConceptKey, Map<string, number>>();
     for (const it of items) if (it.report.outcome !== "excluded") for (const [k, d] of it.labels) {
@@ -1485,7 +1503,7 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
       labels[k] = sorted[0][0];
       if (sorted.length > 1) for (const it of items) if (it.labels.some(([kk, d]) => kk === k && d !== sorted[0][0])) it.report.notes.push({ path: "", reason: "label-conflict", detail: k });
     }
-    m.labels = labels;
+    attachDisplays(m, labels);
     for (const it of items) if (it.report.outcome !== "excluded") for (const u of it.unlabeled) if (labels[u.k] != null) it.report.notes.push({ path: `${u.path}.display`, reason: "label-added", detail: u.k });
   }
 
@@ -1507,7 +1525,7 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     return { ok: false, model: null, report, refusal: `${blocked.length} item(s) carry a modifier or status the model cannot hold (${what.slice(0, 6).join("; ")}${what.length > 6 ? `; … ${what.length - 6} more` : ""}). Leaving them out would change what they mean, so nothing is carried until their groups are allowed: ${[...new Set(blocked.map((b) => REASONS[b.reason].group))].join(", ")}` };
   }
   // "reduced is reduced": the card is flagged when the input said it was subsetted, or when the lift lost anything
-  m.reduced = reducedTag || report.loses;
+  if (reducedTag || report.loses) m.reduced = true;
   // the one limit on the whole card: which facts to leave out would be a choice the lifter does not make
   const nFacts = countFacts(m);
   if (nFacts > MAX_FACTS) return { ok: false, model: null, report, refusal: `limit: the Bundle has ${nFacts} facts; the model holds ${MAX_FACTS}` };
@@ -1523,6 +1541,33 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
 /* ------------------------------------------------------------------ */
 /* helpers                                                             */
 /* ------------------------------------------------------------------ */
+
+/** Attach winning display strings to every Coding in `m` whose concept key is in `labels`. */
+function attachDisplays(m: CycleLog, labels: Record<string, string>) {
+  if (!Object.keys(labels).length) return;
+  const set = (c: unknown) => {
+    if (c != null && typeof c === "object" && !Array.isArray(c) && typeof (c as any).system === "string" && typeof (c as any).code === "string") {
+      const d = labels[codingToKey(c as Coding)];
+      if (d != null) (c as Coding).display = d;
+    }
+  };
+  for (const e of m.symptoms ?? []) set(e.value);
+  for (const e of m.medications ?? []) set(e.code);
+  for (const t of [m.bbt, m.skinTemp]) for (const e of t?.entries ?? []) set(e.excludeReason);
+  for (const s of CODED_SERIES) for (const e of ((m as any)[s] ?? [])) set(e.value);
+  for (const iv of m.intervals ?? []) if ("code" in iv) { set(iv.code); set(iv.value); }
+  for (const p of m.procedures ?? []) set(p.code);
+  for (const c of m.conditions ?? []) set(c.code);
+  for (const a of m.answers ?? []) set(a.value);
+  for (const c of m.custom ?? []) {
+    set(c.code);
+    if (c.shape === "coded") for (const e of c.entries) set(e.value);
+    else if (c.shape === "components") {
+      for (const k of c.components) set(k.code);
+      for (const e of c.entries) for (const cv of e.components) { set(cv.code); set(cv.value); }
+    }
+  }
+}
 
 /** Mark JSON paths as carried. */
 function take(it: Item, ...paths: string[]) { for (const p of paths) it.taken.add(p); }

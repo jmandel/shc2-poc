@@ -4,7 +4,7 @@
  * (imports only the model), so a browser page can use it without generating the
  * sample personas. Re-exported by sample.ts.
  */
-import { MOOD, fromHundredths, isEntryDay, normalize, toHundredths, type CycleLog, type DateMap, type TempDay } from "./model.ts";
+import { MOOD, fromHundredths, normalize, toHundredths, type CycleLog, type TempEntry } from "./model.ts";
 
 export interface CoarsenOptions {
   /** Sleep step in minutes; the model allows any whole minute, so every step rounds. */
@@ -27,41 +27,30 @@ export interface CoarsenOptions {
  */
 export const MOOD_MAP: Record<5 | 3, number[]> = { 5: [1, 2, 2, 4, 6, 6, 7], 3: [2, 2, 2, 4, 6, 6, 6] };
 
-function mapValues<T>(dm: DateMap<T> | null | undefined, f: (v: T) => T): DateMap<T> {
-  const out: DateMap<T> = {};
-  for (const [date, slot] of Object.entries(dm ?? {})) {
-    out[date] = isEntryDay(slot)
-      ? (slot as any[]).map((e) => ({ ...e, value: f(e.value) }))
-      : f(slot as T);
-  }
-  return out;
-}
-
-function mapTempValues(dm: Record<string, TempDay> | null | undefined, step: number): Record<string, TempDay> {
+function mapTempEntries(entries: TempEntry[], step: number): TempEntry[] {
   const round = (v: number) => fromHundredths(Math.floor(toHundredths(v)! / step + 0.5) * step);
-  const out: Record<string, TempDay> = {};
-  for (const [date, slot] of Object.entries(dm ?? {})) {
-    out[date] = isEntryDay(slot)
-      ? (slot as any[]).map((e) => ({ ...e, value: round(e.value) }))
-      : round(slot as number);
-  }
-  return out;
+  return entries.map((e) => ({ ...e, value: round(e.value) }));
 }
 
 /** Rounds to nearest, ties upward. Energy and every other field are unchanged. The result is still a valid model. */
 export function coarsen(model: CycleLog, opt: CoarsenOptions): CycleLog {
   const m = normalize(model);
   const round = (v: number, step: number) => Math.floor(v / step + 0.5) * step;
-  if (opt.sleepStep) m.sleep = mapValues(m.sleep, (v) => Math.min(1440, round(v, opt.sleepStep!)));
-  if (opt.moodPoints && opt.moodPoints !== 7) {
+  if (opt.sleepStep && m.sleep) {
+    m.sleep = m.sleep.map((e) => ({ ...e, value: Math.min(1440, round(e.value, opt.sleepStep!)) }));
+  }
+  if (opt.moodPoints && opt.moodPoints !== 7 && m.mood) {
     const map = MOOD_MAP[opt.moodPoints];
-    m.mood = mapValues(m.mood, (v) => {
-      const i = (MOOD as readonly string[]).indexOf(v);
-      return i < 0 ? v : MOOD[map[i] - 1];
+    m.mood = m.mood.map((e) => {
+      if (typeof e.value !== "string") return e;
+      const i = (MOOD as readonly string[]).indexOf(e.value);
+      return i < 0 ? e : { ...e, value: MOOD[map[i] - 1] };
     });
   }
-  if (m.bbt && opt.bbtStep && opt.bbtStep !== 1) m.bbt = { ...m.bbt, values: mapTempValues(m.bbt.values, opt.bbtStep) };
-  if (m.skinTemp && opt.skinTempStep && opt.skinTempStep !== 1) m.skinTemp = { ...m.skinTemp, values: mapTempValues(m.skinTemp.values, opt.skinTempStep) };
-  if (opt.volumeStep && opt.volumeStep !== 1) m.volume = mapValues(m.volume, (v) => Math.min(500, round(v, opt.volumeStep!)));
+  if (m.bbt && opt.bbtStep && opt.bbtStep !== 1) m.bbt = { ...m.bbt, entries: mapTempEntries(m.bbt.entries, opt.bbtStep) };
+  if (m.skinTemp && opt.skinTempStep && opt.skinTempStep !== 1) m.skinTemp = { ...m.skinTemp, entries: mapTempEntries(m.skinTemp.entries, opt.skinTempStep) };
+  if (opt.volumeStep && opt.volumeStep !== 1 && m.volume) {
+    m.volume = m.volume.map((e) => ({ ...e, value: Math.min(500, round(e.value, opt.volumeStep!)) }));
+  }
   return normalize(m);
 }

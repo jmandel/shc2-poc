@@ -320,7 +320,8 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
                 let mut lb = Buf::new(self.mem, 128)?;
                 self.text.code(self.mem, &mut self.c, lbl_enc, &mut lb, 800, true)?;
                 if !I::ENC {
-                    if !is_valid_text(lb.as_slice(), 200) { return Err(malformed("invalid decoded label")); }
+                    if self.cs.is_no_display(cid) { return Err(malformed("label forbidden on builtin")); }
+                    if !is_valid_text(lb.as_slice(), 128) { return Err(malformed("invalid decoded label")); }
                     self.cs.set_label(self.mem, cid, lb.as_slice())?;
                 }
             }

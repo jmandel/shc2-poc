@@ -128,9 +128,16 @@ describe.skipIf(!R4_DEFINITIONS)("closed profiles", () => {
 
     test("the facts restated from to-bundle.ts agree with toBundle's output", () => {
       const m: CycleLog = emptyModel();
-      m.source = { name: "App" }; m.bleeding!["2025-01-01"] = "light"; m.pain!["2025-01-01"] = 3; m.sleep!["2025-01-01"] = 420; m.volume!["2025-01-01"] = 20;
-      m.medications!["2025-01-01"] = [{ code: "38268001", status: "taken" }, { code: "90332006", status: "not-taken" }];
-      m.procedures = [{ kind: "iud-insertion", date: "2025-01-02" }];
+      m.source = { name: "App" };
+      m.bleeding = [{ date: "2025-01-01", value: "light" }];
+      m.pain = [{ date: "2025-01-01", value: 3 }];
+      m.sleep = [{ date: "2025-01-01", value: 420 }];
+      m.volume = [{ date: "2025-01-01", value: 20 }];
+      m.medications = [
+        { date: "2025-01-01", code: { system: "http://snomed.info/sct", code: "38268001" }, status: "taken" },
+        { date: "2025-01-01", code: { system: "http://snomed.info/sct", code: "90332006" }, status: "not-taken" },
+      ];
+      m.procedures = [{ date: "2025-01-02", code: "iud-insertion" }];
       const b = toBundle(m);
       const rs = b.entry.map((e: Json) => e.resource);
       const obs = (c: { code: string }) => rs.find((r: Json) => r.code?.coding?.[0]?.code === c.code);
@@ -200,8 +207,8 @@ describe.skipIf(!R4_DEFINITIONS)("closed profiles", () => {
 
     test("a breastfeeding interval: toBundle → conforms to cycle-log-breastfeeding-interval → with meta.profile claimed, still conforms and fromBundle gives the model back", () => {
       const m = emptyModel();
-      m.bleeding!["2025-03-01"] = "light";
-      m.intervals = [{ kind: "lactating", start: "2025-03-01", end: "2025-03-10" }];
+      m.bleeding = [{ date: "2025-03-01", value: "light" }];
+      m.intervals = [{ kind: "breastfeeding", start: "2025-03-01", end: "2025-03-10" }];
       const b = emit(m);
       p.trace = { hits: new Map(), matched: new Map() };
       expect(checkBundle(b, p)).toEqual([]);

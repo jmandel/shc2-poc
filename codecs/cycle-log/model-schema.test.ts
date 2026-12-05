@@ -37,7 +37,7 @@ describe("published model definition", () => {
     const breaks: [string, string, RegExp][] = [
       ["a member removed", typesSrc.replace('  /** Bleeding, flow category heavy. */\n  | "heavy";', '  /** Bleeding, flow category moderate (medium). */\n  | "heavier";'), /Bleeding is/],
       ["a limit tag changed", typesSrc.replace("   * @maximum 500\n", "   * @maximum 400\n"), /volume has @maximum 400/],
-      ["a field added", typesSrc.replace("  /** The source app: its name and version.", "  /** A note. */\n  note?: string;\n  /** The source app: its name and version."), /without a schema: \[note\]/],
+      ["a field added", typesSrc.replace("  /** The source app: its name and optional version.", "  /** A note. */\n  note?: string;\n  /** The source app: its name and optional version."), /without a schema: \[note\]/],
       ["a field made optional", typesSrc.replace("  name: string;", "  name?: string;"), /^$|./],
       ["a code changed", typesSrc.replace("@code 65200003", "@code 65200004"), /iud-insertion/],
       ["a table label changed", typesSrc.replace("/** Headache. */", "/** Head pain. */"), /BuiltinSymptom "25064002"/],

@@ -1,4 +1,4 @@
-//! Strict, non-recursive JSON parser + validator for date-keyed CycleLog input models.
+//! Strict, non-recursive JSON parser + validator for v3 CycleLog input models.
 //! Zero unsafe, zero floats, zero panics.
 
 use crate::model::*;
@@ -26,6 +26,10 @@ impl<'a> J<'a> {
     }
     fn expect(&mut self, b: u8) -> R<()> {
         if self.eat(b) { Ok(()) } else { Err(malformed("unexpected JSON token")) }
+    }
+    fn finish(&mut self) -> R<()> {
+        self.ws();
+        if self.p == self.s.len() { Ok(()) } else { Err(malformed("trailing JSON token")) }
     }
     fn null(&mut self) -> bool {
         self.ws();
@@ -192,6 +196,122 @@ impl<'a> J<'a> {
     }
 }
 
+struct ParseCtx {
+    kb: Buf,
+    vb: Buf,
+    ckb: Buf,
+    sb: Buf,
+    cb: Buf,
+    db: Buf,
+    seen_disp: Av<(u32, Sref)>,
+    facts: usize,
+}
+
+impl ParseCtx {
+    fn new<M: Mem>(mem: &mut M) -> R<Self> {
+        Ok(Self {
+            kb: Buf::new(mem, 64)?,
+            vb: Buf::new(mem, 256)?,
+            ckb: Buf::new(mem, 32)?,
+            sb: Buf::new(mem, 256)?,
+            cb: Buf::new(mem, 256)?,
+            db: Buf::new(mem, 256)?,
+            seen_disp: Av::empty(),
+            facts: 0,
+        })
+    }
+    fn add_facts(&mut self, n: usize) -> R<()> {
+        self.facts = self.facts.saturating_add(n);
+        if self.facts > MAX_FACTS {
+            return Err(malformed("exceeds 20000 facts"));
+        }
+        Ok(())
+    }
+}
+
+fn apply_disp(cs: &mut Concepts, cid: u32, sr: Sref) {
+    if sr.len > 0 && cs.list.get(cid as usize).label.len == 0 {
+        let mut c = cs.list.get(cid as usize);
+        c.label = sr;
+        cs.list.set(cid as usize, c);
+    }
+}
+
+/// Parse a FHIR `Coding { system, code, display? }`, validate it, check display consistency
+/// across the card, intern it, and optionally attach its display immediately to `cs`.
+fn parse_coding<M: Mem>(
+    mem: &mut M,
+    j: &mut J,
+    cs: &mut Concepts,
+    ctx: &mut ParseCtx,
+    apply_now: bool,
+) -> R<(u32, Sref)> {
+    j.expect(b'{')?;
+    let (mut gs, mut gc, mut gd) = (false, false, false);
+    if !j.eat(b'}') {
+        loop {
+            j.str_into(mem, &mut ctx.ckb)?;
+            j.expect(b':')?;
+            match ctx.ckb.as_slice() {
+                b"system" => { j.str_into(mem, &mut ctx.sb)?; gs = true; }
+                b"code" => { j.str_into(mem, &mut ctx.cb)?; gc = true; }
+                b"display" => {
+                    if !j.null() {
+                        j.str_into(mem, &mut ctx.db)?;
+                        gd = true;
+                    } else {
+                        gd = false;
+                    }
+                }
+                _ => return Err(malformed("Coding: unknown field")),
+            }
+            if !j.eat(b',') { j.expect(b'}')?; break; }
+        }
+    }
+    if !(gs && gc) { return Err(malformed("Coding missing system or code")); }
+    let sys_b = ctx.sb.as_slice();
+    let code_b = ctx.cb.as_slice();
+    if !is_valid_uri(sys_b) { return Err(malformed("invalid Coding.system")); }
+    if sys_b == SYS_SCT.as_bytes() {
+        if !is_valid_sctid(code_b) { return Err(malformed("invalid SNOMED CT code")); }
+    } else if !is_valid_fhir_code(code_b) {
+        return Err(malformed("invalid Coding.code"));
+    }
+    if gd && !is_valid_text(ctx.db.as_slice(), 128) {
+        return Err(malformed("invalid Coding.display"));
+    }
+    let cid = cs.intern(mem, sys_b, code_b)?;
+    if gd && !cs.is_no_display(cid) {
+        let mut found_sr: Option<Sref> = None;
+        for i in 0..ctx.seen_disp.n {
+            let (id, sr) = ctx.seen_disp.get(i);
+            if id == cid {
+                if cs.st.get(sr) != ctx.db.as_slice() {
+                    return Err(malformed("conflicting Coding.display"));
+                }
+                found_sr = Some(sr);
+                break;
+            }
+        }
+        let disp_sr = match found_sr {
+            Some(sr) => sr,
+            None => {
+                if ctx.seen_disp.n >= MAX_LABELS {
+                    return Err(malformed("exceeds 512 distinct displays"));
+                }
+                let sr = cs.st.add(mem, ctx.db.as_slice())?;
+                ctx.seen_disp.push(mem, (cid, sr))?;
+                sr
+            }
+        };
+        if apply_now {
+            apply_disp(cs, cid, disp_sr);
+        }
+        return Ok((cid, disp_sr));
+    }
+    Ok((cid, Sref::default()))
+}
+
 fn parse_temp_hundredths(j: &mut J, lo: i64, hi: i64) -> R<i64> {
     let (v, sc) = j.decimal(2)?;
     let h = v.checked_mul(pow10(2 - sc)).ok_or(malformed("temp overflow"))?;
@@ -214,21 +334,18 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
     let mut j = J::new(input);
     let mut cs = Concepts::new(mem)?;
     let mut m = Model::new();
-    let mut kb = Buf::new(mem, 256)?;
-    let mut vb = Buf::new(mem, 256)?;
-
-    let mut pending_labels: Av<(u32, Sref)> = Av::empty();
+    let mut ctx = ParseCtx::new(mem)?;
 
     j.expect(b'{')?;
     if !j.eat(b'}') {
         loop {
-            j.str_into(mem, &mut kb)?;
+            j.str_into(mem, &mut ctx.kb)?;
             j.expect(b':')?;
-            match kb.as_slice() {
+            match ctx.kb.as_slice() {
                 b"exportedAt" => {
                     if !j.null() {
-                        j.str_into(mem, &mut vb)?;
-                        let (d, t) = parse_instant(vb.as_slice()).ok_or(malformed("invalid exportedAt instant"))?;
+                        j.str_into(mem, &mut ctx.vb)?;
+                        let (d, t) = parse_instant(ctx.vb.as_slice()).ok_or(malformed("invalid exportedAt instant"))?;
                         m.has_exp = true;
                         m.exp_day = d;
                         m.exp_tm = t;
@@ -243,22 +360,22 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
                         j.expect(b'{')?;
                         if !j.eat(b'}') {
                             loop {
-                                j.str_into(mem, &mut kb)?;
+                                j.str_into(mem, &mut ctx.kb)?;
                                 j.expect(b':')?;
-                                match kb.as_slice() {
+                                match ctx.kb.as_slice() {
                                     b"family" => if !j.null() {
-                                        j.str_into(mem, &mut vb)?;
-                                        if !is_valid_text(vb.as_slice(), 64) { return Err(malformed("invalid patient.family")); }
-                                        m.pat_family = cs.st.add(mem, vb.as_slice())?;
+                                        j.str_into(mem, &mut ctx.vb)?;
+                                        if !is_valid_text(ctx.vb.as_slice(), 64) { return Err(malformed("invalid patient.family")); }
+                                        m.pat_family = cs.st.add(mem, ctx.vb.as_slice())?;
                                     },
                                     b"given" => if !j.null() {
                                         j.expect(b'[')?;
                                         if !j.eat(b']') {
                                             loop {
                                                 if m.pat_ngiven >= 3 { return Err(malformed("too many given names")); }
-                                                j.str_into(mem, &mut vb)?;
-                                                if !is_valid_text(vb.as_slice(), 64) { return Err(malformed("invalid patient.given")); }
-                                                let sr = cs.st.add(mem, vb.as_slice())?;
+                                                j.str_into(mem, &mut ctx.vb)?;
+                                                if !is_valid_text(ctx.vb.as_slice(), 64) { return Err(malformed("invalid patient.given")); }
+                                                let sr = cs.st.add(mem, ctx.vb.as_slice())?;
                                                 put(&mut m.pat_given, m.pat_ngiven, sr);
                                                 m.pat_ngiven += 1;
                                                 if !j.eat(b',') { j.expect(b']')?; break; }
@@ -266,8 +383,8 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
                                         }
                                     },
                                     b"birthDate" => if !j.null() {
-                                        j.str_into(mem, &mut vb)?;
-                                        m.pat_bd = parse_pdate(vb.as_slice()).ok_or(malformed("invalid patient.birthDate"))?;
+                                        j.str_into(mem, &mut ctx.vb)?;
+                                        m.pat_bd = parse_pdate(ctx.vb.as_slice()).ok_or(malformed("invalid patient.birthDate"))?;
                                     },
                                     _ => return Err(malformed("unknown patient field")),
                                 }
@@ -283,19 +400,19 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
                         j.expect(b'{')?;
                         if !j.eat(b'}') {
                             loop {
-                                j.str_into(mem, &mut kb)?;
+                                j.str_into(mem, &mut ctx.kb)?;
                                 j.expect(b':')?;
-                                match kb.as_slice() {
+                                match ctx.kb.as_slice() {
                                     b"name" => {
-                                        j.str_into(mem, &mut vb)?;
-                                        if !is_valid_text(vb.as_slice(), 64) { return Err(malformed("invalid source.name")); }
-                                        m.src_name = cs.st.add(mem, vb.as_slice())?;
+                                        j.str_into(mem, &mut ctx.vb)?;
+                                        if !is_valid_text(ctx.vb.as_slice(), 64) { return Err(malformed("invalid source.name")); }
+                                        m.src_name = cs.st.add(mem, ctx.vb.as_slice())?;
                                         got_name = true;
                                     }
                                     b"version" => if !j.null() {
-                                        j.str_into(mem, &mut vb)?;
-                                        if !is_valid_text(vb.as_slice(), 32) { return Err(malformed("invalid source.version")); }
-                                        m.src_ver = cs.st.add(mem, vb.as_slice())?;
+                                        j.str_into(mem, &mut ctx.vb)?;
+                                        if !is_valid_text(ctx.vb.as_slice(), 32) { return Err(malformed("invalid source.version")); }
+                                        m.src_ver = cs.st.add(mem, ctx.vb.as_slice())?;
                                     },
                                     _ => return Err(malformed("unknown source field")),
                                 }
@@ -309,22 +426,23 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
                     j.expect(b'[')?;
                     if !j.eat(b']') {
                         loop {
+                            ctx.add_facts(1)?;
                             j.expect(b'{')?;
                             let mut co = Cond::default();
                             let mut got_code = false;
                             if !j.eat(b'}') {
                                 loop {
-                                    j.str_into(mem, &mut kb)?;
+                                    j.str_into(mem, &mut ctx.kb)?;
                                     j.expect(b':')?;
-                                    match kb.as_slice() {
-                                        b"code" => { j.str_into(mem, &mut vb)?; co.code = cs.intern_key(mem, vb.as_slice())?; got_code = true; }
+                                    match ctx.kb.as_slice() {
+                                        b"code" => { co.code = parse_coding(mem, &mut j, &mut cs, &mut ctx, true)?.0; got_code = true; }
                                         b"status" => if !j.null() {
-                                            j.str_into(mem, &mut vb)?;
-                                            co.status = match vb.as_slice() { b"active" => 1, b"resolved" => 2, _ => return Err(malformed("invalid condition status")) };
+                                            j.str_into(mem, &mut ctx.vb)?;
+                                            co.status = match ctx.vb.as_slice() { b"active" => 1, b"resolved" => 2, _ => return Err(malformed("invalid condition status")) };
                                         },
                                         b"onset" => if !j.null() {
-                                            j.str_into(mem, &mut vb)?;
-                                            co.onset = parse_pdate(vb.as_slice()).ok_or(malformed("invalid condition onset"))?;
+                                            j.str_into(mem, &mut ctx.vb)?;
+                                            co.onset = parse_pdate(ctx.vb.as_slice()).ok_or(malformed("invalid condition onset"))?;
                                         },
                                         _ => return Err(malformed("unknown condition field")),
                                     }
@@ -342,29 +460,30 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
                     if !j.eat(b']') {
                         loop {
                             if m.ivs.n >= MAX_INTERVALS { return Err(malformed("too many intervals")); }
+                            ctx.add_facts(1)?;
                             j.expect(b'{')?;
                             let mut iv = Iv { kind: -1, ..Iv::default() };
                             let (mut gk, mut gc, mut gv, mut gs, mut ge) = (false, false, false, false, false);
                             if !j.eat(b'}') {
                                 loop {
-                                    j.str_into(mem, &mut kb)?;
+                                    j.str_into(mem, &mut ctx.kb)?;
                                     j.expect(b':')?;
-                                    match kb.as_slice() {
+                                    match ctx.kb.as_slice() {
                                         b"kind" => {
-                                            j.str_into(mem, &mut vb)?;
-                                            iv.kind = find_str(&INTERVAL_NAMES, vb.as_slice()).ok_or(malformed("invalid interval kind"))? as i8;
+                                            j.str_into(mem, &mut ctx.vb)?;
+                                            iv.kind = find_str(&INTERVAL_NAMES, ctx.vb.as_slice()).ok_or(malformed("invalid interval kind"))? as i8;
                                             gk = true;
                                         }
-                                        b"code" => { j.str_into(mem, &mut vb)?; iv.code = cs.intern_key(mem, vb.as_slice())?; gc = true; }
-                                        b"value" => { j.str_into(mem, &mut vb)?; iv.val = cs.intern_key(mem, vb.as_slice())?; gv = true; }
+                                        b"code" => { iv.code = parse_coding(mem, &mut j, &mut cs, &mut ctx, true)?.0; gc = true; }
+                                        b"value" => { iv.val = parse_coding(mem, &mut j, &mut cs, &mut ctx, true)?.0; gv = true; }
                                         b"start" => {
-                                            j.str_into(mem, &mut vb)?;
-                                            iv.start = parse_cal_date(vb.as_slice()).ok_or(malformed("invalid interval start date"))? as u16;
+                                            j.str_into(mem, &mut ctx.vb)?;
+                                            iv.start = parse_cal_date(ctx.vb.as_slice()).ok_or(malformed("invalid interval start date"))? as u16;
                                             gs = true;
                                         }
                                         b"end" => {
-                                            j.str_into(mem, &mut vb)?;
-                                            iv.end = parse_cal_date(vb.as_slice()).ok_or(malformed("invalid interval end date"))? as u16;
+                                            j.str_into(mem, &mut ctx.vb)?;
+                                            iv.end = parse_cal_date(ctx.vb.as_slice()).ok_or(malformed("invalid interval end date"))? as u16;
                                             ge = true;
                                         }
                                         _ => return Err(malformed("unknown interval field")),
@@ -379,7 +498,6 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
                                 if is_interval_reserved_code(cs.sys_bytes(iv.code), cs.code_bytes(iv.code)) {
                                     return Err(malformed("intervals: reserved or vital-sign code"));
                                 }
-                                // Fold built-in interval pairs
                                 if cs.sys_bytes(iv.code) == SYS_LOINC.as_bytes() && cs.sys_bytes(iv.val) == SYS_LOINC.as_bytes() {
                                     for (ki, &(ic, ivv)) in INTERVAL_PAIRS.iter().enumerate() {
                                         if cs.code_bytes(iv.code) == ic.as_bytes() && cs.code_bytes(iv.val) == ivv.as_bytes() {
@@ -399,43 +517,44 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
                     if !j.eat(b']') {
                         loop {
                             if m.procs.n >= MAX_PROCS { return Err(malformed("too many procedures")); }
+                            ctx.add_facts(1)?;
                             j.expect(b'{')?;
                             let mut pr = Proc { kind: -1, code: 0, date: PDATE_NONE, tm: TNONE };
-                            let (mut gk, mut gc, mut gd) = (false, false, false);
+                            let (mut gc, mut gd) = (false, false);
                             if !j.eat(b'}') {
                                 loop {
-                                    j.str_into(mem, &mut kb)?;
+                                    j.str_into(mem, &mut ctx.kb)?;
                                     j.expect(b':')?;
-                                    match kb.as_slice() {
-                                        b"kind" => {
-                                            j.str_into(mem, &mut vb)?;
-                                            pr.kind = find_str(&PROCEDURE_NAMES, vb.as_slice()).ok_or(malformed("invalid procedure kind"))? as i8;
-                                            gk = true;
-                                        }
-                                        b"code" => { j.str_into(mem, &mut vb)?; pr.code = cs.intern_key(mem, vb.as_slice())?; gc = true; }
+                                    match ctx.kb.as_slice() {
                                         b"date" => {
-                                            j.str_into(mem, &mut vb)?;
-                                            pr.date = parse_pdate(vb.as_slice()).ok_or(malformed("invalid procedure date"))?;
+                                            j.str_into(mem, &mut ctx.vb)?;
+                                            let (pd, tm) = parse_fhir_datetime(ctx.vb.as_slice()).ok_or(malformed("invalid procedure date"))?;
+                                            pr.date = pd;
+                                            pr.tm = tm;
                                             gd = true;
                                         }
-                                        b"time" => if !j.null() {
-                                            j.str_into(mem, &mut vb)?;
-                                            pr.tm = parse_tod(vb.as_slice()).ok_or(malformed("invalid procedure time"))?;
-                                        },
+                                        b"code" => {
+                                            if j.peek() == Some(b'"') {
+                                                j.str_into(mem, &mut ctx.vb)?;
+                                                pr.kind = find_str(&PROCEDURE_NAMES, ctx.vb.as_slice()).ok_or(malformed("invalid procedure kind"))? as i8;
+                                                pr.code = 0;
+                                            } else {
+                                                pr.code = parse_coding(mem, &mut j, &mut cs, &mut ctx, true)?.0;
+                                                pr.kind = -1;
+                                                if cs.list.get(pr.code as usize).is_sct {
+                                                    for (ki, &pc) in PROCEDURE_CODES.iter().enumerate() {
+                                                        if cs.code_bytes(pr.code) == pc.as_bytes() { pr.kind = ki as i8; break; }
+                                                    }
+                                                }
+                                            }
+                                            gc = true;
+                                        }
                                         _ => return Err(malformed("unknown procedure field")),
                                     }
                                     if !j.eat(b',') { j.expect(b'}')?; break; }
                                 }
                             }
-                            if !gd || (!gk && !gc) || (gk && gc) { return Err(malformed("incomplete or mixed procedure")); }
-                            if pr.tm != TNONE && pdate_form(pr.date) < 3 {
-                                return Err(malformed("procedures.time requires full YYYY-MM-DD date"));
-                            }
-                            if !gk && cs.list.get(pr.code as usize).is_sct {
-                                for (ki, &pc) in PROCEDURE_CODES.iter().enumerate() {
-                                    if cs.code_bytes(pr.code) == pc.as_bytes() { pr.kind = ki as i8; break; }
-                                }
-                            }
+                            if !(gd && gc) { return Err(malformed("incomplete procedure")); }
                             m.procs.push(mem, pr)?;
                             if !j.eat(b',') { j.expect(b']')?; break; }
                         }
@@ -445,33 +564,33 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
                     j.expect(b'[')?;
                     if !j.eat(b']') {
                         loop {
+                            ctx.add_facts(1)?;
                             j.expect(b'{')?;
                             let mut an = Ans { q: 0, day: 0, is_esc: false, val: 0, tm: TNONE };
                             let (mut gq, mut gd, mut gv) = (false, false, false);
-                            let mut raw_val_str = false;
-                            let mut val_buf = Buf::new(mem, 64)?;
+                            let mut val_span = (0usize, 0usize);
                             if !j.eat(b'}') {
                                 loop {
-                                    j.str_into(mem, &mut kb)?;
+                                    j.str_into(mem, &mut ctx.kb)?;
                                     j.expect(b':')?;
-                                    match kb.as_slice() {
+                                    match ctx.kb.as_slice() {
                                         b"question" => {
-                                            j.str_into(mem, &mut vb)?;
-                                            an.q = find_str(&QUESTION_NAMES, vb.as_slice()).ok_or(malformed("invalid question"))? as u8;
+                                            j.str_into(mem, &mut ctx.vb)?;
+                                            an.q = find_str(&QUESTION_NAMES, ctx.vb.as_slice()).ok_or(malformed("invalid question"))? as u8;
                                             gq = true;
                                         }
                                         b"date" => {
-                                            j.str_into(mem, &mut vb)?;
-                                            an.day = parse_cal_date(vb.as_slice()).ok_or(malformed("invalid answer date"))? as u16;
+                                            j.str_into(mem, &mut ctx.vb)?;
+                                            let (day, tm) = parse_datetime(ctx.vb.as_slice()).ok_or(malformed("invalid answer date"))?;
+                                            an.day = day;
+                                            an.tm = tm;
                                             gd = true;
                                         }
-                                        b"time" => if !j.null() {
-                                            j.str_into(mem, &mut vb)?;
-                                            an.tm = parse_tod(vb.as_slice()).ok_or(malformed("invalid answer time"))?;
-                                        },
                                         b"value" => {
-                                            if j.peek() == Some(b'"') { j.str_into(mem, &mut val_buf)?; raw_val_str = true; }
-                                            else { an.val = j.int()?; }
+                                            j.ws();
+                                            let s0 = j.p;
+                                            skip_json_val(&mut j)?;
+                                            val_span = (s0, j.p);
                                             gv = true;
                                         }
                                         _ => return Err(malformed("unknown answer field")),
@@ -480,15 +599,25 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
                                 }
                             }
                             if !(gq && gd && gv) { return Err(malformed("incomplete answer")); }
+                            let mut sub = J::new(j.s.get(val_span.0..val_span.1).unwrap_or(&[]));
                             if let Some((lo, hi, _)) = q_range(an.q as usize) {
-                                if raw_val_str || an.val < lo || an.val > hi { return Err(malformed("numeric answer out of range")); }
+                                let v = sub.int()?;
+                                sub.finish()?;
+                                if v < lo || v > hi { return Err(malformed("numeric answer out of range")); }
+                                an.val = v;
                             } else {
-                                if !raw_val_str { return Err(malformed("coded answer must be string")); }
                                 let ans_list = q_answers(an.q as usize);
-                                if let Some(idx) = ans_list.iter().position(|&(nm, _)| nm.as_bytes() == val_buf.as_slice()) {
+                                if sub.peek() == Some(b'"') {
+                                    sub.str_into(mem, &mut ctx.vb)?;
+                                    sub.finish()?;
+                                    let idx = ans_list
+                                        .iter()
+                                        .position(|&(nm, _)| nm.as_bytes() == ctx.vb.as_slice())
+                                        .ok_or(malformed("invalid coded answer"))?;
                                     an.val = idx as i64;
                                 } else {
-                                    let ck = cs.intern_key(mem, val_buf.as_slice())?;
+                                    let ck = parse_coding(mem, &mut sub, &mut cs, &mut ctx, true)?.0;
+                                    sub.finish()?;
                                     if cs.sys_bytes(ck) == SYS_LOINC.as_bytes() {
                                         if let Some(idx) = ans_list.iter().position(|&(_, lc)| lc.as_bytes() == cs.code_bytes(ck)) {
                                             an.val = idx as i64;
@@ -501,57 +630,71 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
                         }
                     }
                 },
-                b"bleeding" => if !j.null() { parse_scalar_map(mem, &mut j, &mut m.bleeding, &mut vb, |mem, j, vb| { j.str_into(mem, vb)?; Ok(find_str(&BLEEDING_NAMES, vb.as_slice()).ok_or(malformed("bad bleeding"))? as i64) })?; },
-                b"volume" => if !j.null() { parse_scalar_map(mem, &mut j, &mut m.volume, &mut vb, |_, j, _| { let v = j.int()?; if !(0..=500).contains(&v) { return Err(malformed("volume 0..500")); } Ok(v) })?; },
-                b"pain" => if !j.null() { parse_scalar_map(mem, &mut j, &mut m.pain, &mut vb, |_, j, _| { let v = j.int()?; if !(0..=10).contains(&v) { return Err(malformed("pain 0..10")); } Ok(v) })?; },
-                b"sleep" => if !j.null() { parse_scalar_map(mem, &mut j, &mut m.sleep, &mut vb, |_, j, _| { let v = j.int()?; if !(0..=1440).contains(&v) { return Err(malformed("sleep 0..1440")); } Ok(v) })?; },
-                b"pill" => if !j.null() { parse_scalar_map(mem, &mut j, &mut m.pill, &mut vb, |mem, j, vb| { j.str_into(mem, vb)?; Ok(find_str(&PILL_NAMES, vb.as_slice()).ok_or(malformed("bad pill"))? as i64) })?; },
+                b"bleeding" => if !j.null() {
+                    parse_scalar_obs_arr(mem, &mut j, &mut cs, &mut ctx, &mut m.bleeding, true, |mem, j, _, ctx| {
+                        j.str_into(mem, &mut ctx.vb)?;
+                        Ok(find_str(&BLEEDING_NAMES, ctx.vb.as_slice()).ok_or(malformed("bad bleeding"))? as i64)
+                    })?;
+                },
+                b"volume" => if !j.null() {
+                    parse_scalar_obs_arr(mem, &mut j, &mut cs, &mut ctx, &mut m.volume, false, |_, j, _, _| {
+                        let v = j.int()?;
+                        if !(0..=500).contains(&v) { return Err(malformed("volume 0..500")); }
+                        Ok(v)
+                    })?;
+                },
+                b"pain" => if !j.null() {
+                    parse_scalar_obs_arr(mem, &mut j, &mut cs, &mut ctx, &mut m.pain, false, |_, j, _, _| {
+                        let v = j.int()?;
+                        if !(0..=10).contains(&v) { return Err(malformed("pain 0..10")); }
+                        Ok(v)
+                    })?;
+                },
+                b"sleep" => if !j.null() {
+                    parse_scalar_obs_arr(mem, &mut j, &mut cs, &mut ctx, &mut m.sleep, false, |_, j, _, _| {
+                        let v = j.int()?;
+                        if !(0..=1440).contains(&v) { return Err(malformed("sleep 0..1440")); }
+                        Ok(v)
+                    })?;
+                },
+                b"pill" => if !j.null() {
+                    parse_scalar_obs_arr(mem, &mut j, &mut cs, &mut ctx, &mut m.pill, false, |mem, j, _, ctx| {
+                        j.str_into(mem, &mut ctx.vb)?;
+                        Ok(find_str(&PILL_NAMES, ctx.vb.as_slice()).ok_or(malformed("bad pill"))? as i64)
+                    })?;
+                },
                 b"mucus" | b"ovulationTest" | b"progesteroneTest" | b"pregnancyTest" | b"sex" | b"mood" | b"energy" => {
-                    let sidx = match kb.as_slice() {
+                    let sidx = match ctx.kb.as_slice() {
                         b"mucus" => 0, b"ovulationTest" => 1, b"progesteroneTest" => 2, b"pregnancyTest" => 3,
                         b"sex" => 4, b"mood" => 5, _ => 6,
                     };
                     if !j.null() {
-                        parse_coded_map(mem, &mut j, &mut cs, &mut m.coded[sidx], sidx, &mut vb)?;
+                        parse_coded_obs_arr(mem, &mut j, &mut cs, &mut ctx, &mut m.coded[sidx], sidx)?;
                     }
                 }
-                b"bbt" => if !j.null() { parse_temp_obj(mem, &mut j, &mut cs, 0, &mut m.bbt_on, &mut m.bbt_degf, &mut false, &mut m.bbt, &mut kb, &mut vb)?; },
-                b"skinTemp" => if !j.null() { parse_temp_obj(mem, &mut j, &mut cs, 1, &mut m.skin_on, &mut m.skin_degf, &mut m.skin_abs, &mut m.skin, &mut kb, &mut vb)?; },
-                b"symptoms" => if !j.null() { parse_set_map(mem, &mut j, &mut cs, &mut m.symptoms, &mut kb, &mut vb)?; },
-                b"medications" => if !j.null() { parse_med_map(mem, &mut j, &mut cs, &mut m.meds, &mut kb, &mut vb)?; },
-                b"custom" => if !j.null() { parse_custom_arr(mem, &mut j, &mut cs, &mut m, &mut kb, &mut vb)?; },
-                b"labels" => if !j.null() {
-                    j.expect(b'{')?;
-                    if !j.eat(b'}') {
-                        loop {
-                            if pending_labels.n >= MAX_LABELS { return Err(malformed("too many labels")); }
-                            j.str_into(mem, &mut kb)?;
-                            j.expect(b':')?;
-                            j.str_into(mem, &mut vb)?;
-                            if !is_valid_text(vb.as_slice(), 200) { return Err(malformed("invalid label text")); }
-                            let cid = cs.intern_key(mem, kb.as_slice())?;
-                            let sb = cs.sys_bytes(cid);
-                            let cb = cs.code_bytes(cid);
-                            if well_known_idx(sb).is_some() || (cid as usize) < cs.n_builtins
-                                || (sb == SYS_OBS_CAT.as_bytes() && cb == b"vital-signs")
-                            {
-                                return Err(malformed("label forbidden on well-known/builtin concept"));
-                            }
-                            let sr = cs.st.add(mem, vb.as_slice())?;
-                            pending_labels.push(mem, (cid, sr))?;
-                            if !j.eat(b',') { j.expect(b'}')?; break; }
-                        }
-                    }
+                b"bbt" => if !j.null() {
+                    parse_temp_obj(mem, &mut j, &mut cs, &mut ctx, 0, &mut m.bbt_on, &mut m.bbt_degf, &mut false, &mut m.bbt)?;
+                },
+                b"skinTemp" => if !j.null() {
+                    parse_temp_obj(mem, &mut j, &mut cs, &mut ctx, 1, &mut m.skin_on, &mut m.skin_degf, &mut m.skin_abs, &mut m.skin)?;
+                },
+                b"symptoms" => if !j.null() {
+                    parse_set_obs_arr(mem, &mut j, &mut cs, &mut ctx, &mut m.symptoms)?;
+                },
+                b"medications" => if !j.null() {
+                    parse_med_arr(mem, &mut j, &mut cs, &mut ctx, &mut m.meds)?;
+                },
+                b"custom" => if !j.null() {
+                    parse_custom_arr(mem, &mut j, &mut cs, &mut ctx, &mut m)?;
                 },
                 _ => return Err(malformed("unknown top-level field")),
             }
             if !j.eat(b',') { j.expect(b'}')?; break; }
         }
     }
-    j.ws();
-    if j.p != j.s.len() { return Err(malformed("trailing garbage after JSON")); }
+    j.finish()?;
 
-    // Validate custom definitions even if a custom series has empty values
+    // Validate custom definitions even if a custom series has empty entries
     m.validate_custom_defs(&cs)?;
 
     // Compute internal dated span from all daily series, intervals, and answers
@@ -571,166 +714,157 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
     }
 
     m.normalize(mem, &mut cs)?;
-
-    // Apply labels for concepts that appear in the normalized model (unused labels are warnings in validate(), dropped)
-    for i in 0..pending_labels.n {
-        let (cid, sr) = pending_labels.get(i);
-        if !concept_used_in_model(&m, cid) {
-            continue;
-        }
-        let mut c = cs.list.get(cid as usize);
-        c.label = sr;
-        cs.list.set(cid as usize, c);
-    }
-
     Ok((m, cs))
 }
 
-fn concept_used_in_model(m: &Model, cid: u32) -> bool {
-    for i in 0..m.conds.n { if m.conds.get(i).code == cid { return true; } }
-    for i in 0..m.ivs.n { let x = m.ivs.get(i); if x.kind < 0 && (x.code == cid || x.val == cid) { return true; } }
-    for i in 0..m.procs.n { let x = m.procs.get(i); if x.kind < 0 && x.code == cid { return true; } }
-    for i in 0..m.ans.n { let x = m.ans.get(i); if x.is_esc && x.val == cid as i64 { return true; } }
-    for i in 0..m.symptoms.n { if m.symptoms.get(i).concept == cid { return true; } }
-    for i in 0..m.bbt.n { let r = m.bbt.get(i).reason; if r >= 8 && (r - 8) as u32 == cid { return true; } }
-    for i in 0..m.skin.n { let r = m.skin.get(i).reason; if r >= 8 && (r - 8) as u32 == cid { return true; } }
-    for k in 0..7 {
-        for i in 0..m.coded[k].n { let v = m.coded[k].get(i).val; if v < 0 && (-v - 1) as u32 == cid { return true; } }
-    }
-    for i in 0..m.meds.n { if m.meds.get(i).concept == cid { return true; } }
-    for ci in 0..m.ncustom.min(MAX_CUSTOM) {
-        let c = m.cust(ci);
-        if c.code == cid { return true; }
-        for i in 0..c.set.n { if c.set.get(i).concept == cid { return true; } }
-        if c.shape == 3 {
-            let nc = c.ncomp.min(MAX_COMP);
-            for j in 0..nc { if at(&c.comps, j).code == cid { return true; } }
-            for ri in 0..c.readings.n {
-                let off = c.readings.get(ri).vals_off as usize;
-                for j in 0..nc {
-                    if at(&c.comps, j).shape == 1 {
-                        let v = c.comp_vals.get(off + j);
-                        if v != QNONE && v as u32 == cid { return true; }
-                    }
-                }
-            }
-        }
-    }
-    false
-}
-
-fn parse_scalar_map<M: Mem>(
+fn parse_scalar_obs_arr<M: Mem>(
     mem: &mut M,
     j: &mut J,
+    cs: &mut Concepts,
+    ctx: &mut ParseCtx,
     out: &mut Av<ScalarItem>,
-    vb: &mut Buf,
-    mut parse_val: impl FnMut(&mut M, &mut J, &mut Buf) -> R<i64>,
+    is_bleeding: bool,
+    mut parse_val: impl FnMut(&mut M, &mut J, &mut Concepts, &mut ParseCtx) -> R<i64>,
 ) -> R<()> {
-    j.expect(b'{')?;
-    if j.eat(b'}') { return Ok(()); }
-    let mut dk = Buf::new(mem, 32)?;
-    let mut kb = Buf::new(mem, 32)?;
-    let mut count = 0usize;
+    j.expect(b'[')?;
+    if j.eat(b']') { return Ok(()); }
     loop {
-        count += 1;
-        if count > MAX_DAYS { return Err(malformed("date map has > 10000 dates")); }
-        j.str_into(mem, &mut dk)?;
-        let day = parse_cal_date(dk.as_slice()).ok_or(malformed("invalid calendar date key"))? as u16;
-        j.expect(b':')?;
-        if j.null() { return Err(malformed("null is not allowed in date map")); }
-        if j.eat(b'[') {
-            if j.eat(b']') { return Err(malformed("empty entries array")); }
+        j.expect(b'{')?;
+        let mut day = 0u16;
+        let mut tm = TNONE;
+        let mut val = 0i64;
+        let (mut gd, mut gv) = (false, false);
+        if !j.eat(b'}') {
             loop {
-                j.expect(b'{')?;
-                let mut val = 0i64;
-                let mut gv = false;
-                let mut tm = TNONE;
-                if !j.eat(b'}') {
-                    loop {
-                        j.str_into(mem, &mut kb)?;
-                        j.expect(b':')?;
-                        match kb.as_slice() {
-                            b"value" => { val = parse_val(mem, j, vb)?; gv = true; }
-                            b"time" => if !j.null() { j.str_into(mem, vb)?; tm = parse_tod(vb.as_slice()).ok_or(malformed("invalid time"))?; },
-                            _ => return Err(malformed("unknown entry field")),
-                        }
-                        if !j.eat(b',') { j.expect(b'}')?; break; }
+                j.str_into(mem, &mut ctx.kb)?;
+                j.expect(b':')?;
+                match ctx.kb.as_slice() {
+                    b"date" => {
+                        j.str_into(mem, &mut ctx.vb)?;
+                        let (d, t) = parse_datetime(ctx.vb.as_slice()).ok_or(malformed("invalid entry date"))?;
+                        day = d;
+                        tm = t;
+                        gd = true;
                     }
+                    b"value" => { val = parse_val(mem, j, cs, ctx)?; gv = true; }
+                    _ => return Err(malformed("unknown observation entry field")),
                 }
-                if !gv { return Err(malformed("entry missing value")); }
-                out.push(mem, ScalarItem { day, val, tm })?;
-                if !j.eat(b',') { j.expect(b']')?; break; }
+                if !j.eat(b',') { j.expect(b'}')?; break; }
             }
-        } else {
-            let val = parse_val(mem, j, vb)?;
-            out.push(mem, ScalarItem { day, val, tm: TNONE })?;
         }
-        if !j.eat(b',') { j.expect(b'}')?; break; }
+        if !(gd && gv) { return Err(malformed("observation entry missing date or value")); }
+        let fc = if is_bleeding && val != 0 && val != 2 { 2 } else { 1 };
+        ctx.add_facts(fc)?;
+        out.push(mem, ScalarItem { day, val, tm })?;
+        if !j.eat(b',') { j.expect(b']')?; break; }
     }
     Ok(())
 }
 
-fn parse_coded_val<M: Mem>(mem: &mut M, cs: &mut Concepts, sidx: usize, s: &[u8]) -> R<i64> {
-    let k = level_count(sidx);
-    for i in 0..k {
-        if level_name(sidx, i).as_bytes() == s { return Ok(i as i64); }
-    }
-    let cid = cs.intern_key(mem, s)?;
-    let sb = cs.sys_bytes(cid);
-    let cb = cs.code_bytes(cid);
-    for i in 0..k {
-        let (ls, lc) = level_pair(sidx, i);
-        if sb == ls.as_bytes() && cb == lc.as_bytes() { return Ok(i as i64); }
-    }
-    Ok(-(cid as i64) - 1)
+fn parse_coded_obs_arr<M: Mem>(
+    mem: &mut M,
+    j: &mut J,
+    cs: &mut Concepts,
+    ctx: &mut ParseCtx,
+    out: &mut Av<ScalarItem>,
+    sidx: usize,
+) -> R<()> {
+    parse_scalar_obs_arr(mem, j, cs, ctx, out, false, |mem, j, cs, ctx| {
+        let k = level_count(sidx);
+        if j.peek() == Some(b'"') {
+            j.str_into(mem, &mut ctx.vb)?;
+            for i in 0..k {
+                if level_name(sidx, i).as_bytes() == ctx.vb.as_slice() { return Ok(i as i64); }
+            }
+            return Err(malformed("invalid coded level name"));
+        }
+        let cid = parse_coding(mem, j, cs, ctx, true)?.0;
+        let sb = cs.sys_bytes(cid);
+        let cb = cs.code_bytes(cid);
+        for i in 0..k {
+            let (ls, lc) = level_pair(sidx, i);
+            if sb == ls.as_bytes() && cb == lc.as_bytes() { return Ok(i as i64); }
+        }
+        Ok(-(cid as i64) - 1)
+    })
 }
 
-fn parse_coded_map<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, out: &mut Av<ScalarItem>, sidx: usize, vb: &mut Buf) -> R<()> {
-    parse_scalar_map(mem, j, out, vb, |mem, j, vb| {
-        j.str_into(mem, vb)?;
-        parse_coded_val(mem, cs, sidx, vb.as_slice())
-    })
+fn parse_set_obs_arr<M: Mem>(
+    mem: &mut M,
+    j: &mut J,
+    cs: &mut Concepts,
+    ctx: &mut ParseCtx,
+    out: &mut Av<SetItem>,
+) -> R<()> {
+    j.expect(b'[')?;
+    if j.eat(b']') { return Ok(()); }
+    loop {
+        ctx.add_facts(1)?;
+        j.expect(b'{')?;
+        let mut day = 0u16;
+        let mut tm = TNONE;
+        let mut cid = 0u32;
+        let (mut gd, mut gv) = (false, false);
+        if !j.eat(b'}') {
+            loop {
+                j.str_into(mem, &mut ctx.kb)?;
+                j.expect(b':')?;
+                match ctx.kb.as_slice() {
+                    b"date" => {
+                        j.str_into(mem, &mut ctx.vb)?;
+                        let (d, t) = parse_datetime(ctx.vb.as_slice()).ok_or(malformed("invalid entry date"))?;
+                        day = d;
+                        tm = t;
+                        gd = true;
+                    }
+                    b"value" => { cid = parse_coding(mem, j, cs, ctx, true)?.0; gv = true; }
+                    _ => return Err(malformed("unknown observation entry field")),
+                }
+                if !j.eat(b',') { j.expect(b'}')?; break; }
+            }
+        }
+        if !(gd && gv) { return Err(malformed("observation entry missing date or value")); }
+        out.push(mem, SetItem { day, concept: cid, tm })?;
+        if !j.eat(b',') { j.expect(b']')?; break; }
+    }
+    Ok(())
 }
 
 fn parse_temp_obj<M: Mem>(
     mem: &mut M,
     j: &mut J,
     cs: &mut Concepts,
+    ctx: &mut ParseCtx,
     is_skin: u8,
     on: &mut bool,
     degf: &mut bool,
     abs_flag: &mut bool,
     out: &mut Av<TempItem>,
-    kb: &mut Buf,
-    vb: &mut Buf,
 ) -> R<()> {
     j.expect(b'{')?;
     let mut got_unit = false;
     let mut got_kind = is_skin == 0;
-    let mut raw_vals_start: Option<usize> = None;
-    let mut raw_vals_end = 0usize;
+    let mut entries_span: Option<(usize, usize)> = None;
     if !j.eat(b'}') {
         loop {
-            j.str_into(mem, kb)?;
+            j.str_into(mem, &mut ctx.kb)?;
             j.expect(b':')?;
-            match kb.as_slice() {
+            match ctx.kb.as_slice() {
                 b"unit" => {
-                    j.str_into(mem, vb)?;
-                    *degf = match vb.as_slice() { b"Cel" => false, b"[degF]" => true, _ => return Err(malformed("invalid temp unit")) };
+                    j.str_into(mem, &mut ctx.vb)?;
+                    *degf = match ctx.vb.as_slice() { b"Cel" => false, b"[degF]" => true, _ => return Err(malformed("invalid temp unit")) };
                     got_unit = true;
                 }
                 b"kind" if is_skin != 0 => {
-                    j.str_into(mem, vb)?;
-                    *abs_flag = match vb.as_slice() { b"deviation" => false, b"absolute" => true, _ => return Err(malformed("invalid skinTemp kind")) };
+                    j.str_into(mem, &mut ctx.vb)?;
+                    *abs_flag = match ctx.vb.as_slice() { b"deviation" => false, b"absolute" => true, _ => return Err(malformed("invalid skinTemp kind")) };
                     got_kind = true;
                 }
-                b"values" => {
-                    if !j.null() {
-                        j.ws();
-                        raw_vals_start = Some(j.p);
-                        skip_json_val(j)?;
-                        raw_vals_end = j.p;
-                    }
+                b"entries" => {
+                    j.ws();
+                    let s0 = j.p;
+                    skip_json_val(j)?;
+                    entries_span = Some((s0, j.p));
                 }
                 _ => return Err(malformed("unknown temp field")),
             }
@@ -738,244 +872,145 @@ fn parse_temp_obj<M: Mem>(
         }
     }
     if !(got_unit && got_kind) { return Err(malformed("temp missing unit or kind")); }
-    let Some(vs) = raw_vals_start else { return Ok(()); };
+    let Some((es, ee)) = entries_span else { return Err(malformed("temp missing entries")); };
     let kind_id = if is_skin == 0 { 0 } else if *abs_flag { 2 } else { 1 };
     let (lo, hi) = temp_bounds(kind_id, *degf);
-    let mut sub = J::new(j.s.get(vs..raw_vals_end).unwrap_or(&[]));
-    sub.expect(b'{')?;
-    if !sub.eat(b'}') {
-        let mut dk = Buf::new(mem, 32)?;
-        let mut fk = Buf::new(mem, 32)?;
-        let mut count = 0usize;
+    let mut sub = J::new(j.s.get(es..ee).unwrap_or(&[]));
+    sub.expect(b'[')?;
+    if !sub.eat(b']') {
         loop {
-            count += 1;
-            if count > MAX_DAYS { return Err(malformed("temp map has > 10000 dates")); }
-            sub.str_into(mem, &mut dk)?;
-            let day = parse_cal_date(dk.as_slice()).ok_or(malformed("invalid temp calendar date key"))? as u16;
-            sub.expect(b':')?;
-            if sub.null() { return Err(malformed("null is not allowed in temp date map")); }
-            if sub.eat(b'[') {
-                if sub.eat(b']') { return Err(malformed("empty temp entries")); }
+            ctx.add_facts(1)?;
+            sub.expect(b'{')?;
+            let mut it = TempItem { day: 0, val: 0, tm: TNONE, excluded: 0, reason: -1 };
+            let (mut gd, mut gv) = (false, false);
+            if !sub.eat(b'}') {
                 loop {
-                    sub.expect(b'{')?;
-                    let mut it = TempItem { day, val: 0, tm: TNONE, excluded: 0, reason: -1 };
-                    let mut gv = false;
-                    if !sub.eat(b'}') {
-                        loop {
-                            sub.str_into(mem, &mut fk)?;
-                            sub.expect(b':')?;
-                            match fk.as_slice() {
-                                b"value" => { it.val = parse_temp_hundredths(&mut sub, lo, hi)?; gv = true; }
-                                b"time" => if !sub.null() { sub.str_into(mem, vb)?; it.tm = parse_tod(vb.as_slice()).ok_or(malformed("invalid temp time"))?; },
-                                b"excluded" => if !sub.null() { it.excluded = if sub.bool()? { 1 } else { 0 }; },
-                                b"excludeReason" => if !sub.null() {
-                                    sub.str_into(mem, vb)?;
-                                    if let Some(ri) = find_str(&EXCLUDE_REASON_NAMES, vb.as_slice()) {
-                                        it.reason = ri as i32;
-                                    } else {
-                                        let cid = cs.intern_key(mem, vb.as_slice())?;
-                                        let mut found = -1i32;
-                                        for (ri, &(es, ec)) in EXCLUDE_REASON_CODES.iter().enumerate() {
-                                            if cs.sys_bytes(cid) == es.as_bytes() && cs.code_bytes(cid) == ec.as_bytes() { found = ri as i32; break; }
-                                        }
-                                        it.reason = if found >= 0 { found } else { 8 + cid as i32 };
-                                    }
-                                },
-                                _ => return Err(malformed("unknown TempEntry field")),
-                            }
-                            if !sub.eat(b',') { sub.expect(b'}')?; break; }
+                    sub.str_into(mem, &mut ctx.kb)?;
+                    sub.expect(b':')?;
+                    match ctx.kb.as_slice() {
+                        b"date" => {
+                            sub.str_into(mem, &mut ctx.vb)?;
+                            let (d, t) = parse_datetime(ctx.vb.as_slice()).ok_or(malformed("invalid temp date"))?;
+                            it.day = d;
+                            it.tm = t;
+                            gd = true;
                         }
+                        b"value" => { it.val = parse_temp_hundredths(&mut sub, lo, hi)?; gv = true; }
+                        b"excluded" => if !sub.null() { it.excluded = if sub.bool()? { 1 } else { 0 }; },
+                        b"excludeReason" => if !sub.null() {
+                            if sub.peek() == Some(b'"') {
+                                sub.str_into(mem, &mut ctx.vb)?;
+                                it.reason = find_str(&EXCLUDE_REASON_NAMES, ctx.vb.as_slice())
+                                    .ok_or(malformed("invalid excludeReason"))? as i32;
+                            } else {
+                                let cid = parse_coding(mem, &mut sub, cs, ctx, true)?.0;
+                                let mut found = -1i32;
+                                for (ri, &(es, ec)) in EXCLUDE_REASON_CODES.iter().enumerate() {
+                                    if cs.sys_bytes(cid) == es.as_bytes() && cs.code_bytes(cid) == ec.as_bytes() {
+                                        found = ri as i32;
+                                        break;
+                                    }
+                                }
+                                it.reason = if found >= 0 { found } else { 8 + cid as i32 };
+                            }
+                        },
+                        _ => return Err(malformed("unknown TempEntry field")),
                     }
-                    if !gv { return Err(malformed("TempEntry missing value")); }
-                    if it.reason >= 0 && it.excluded == 0 { return Err(malformed("excludeReason requires excluded=true")); }
-                    out.push(mem, it)?;
-                    if !sub.eat(b',') { sub.expect(b']')?; break; }
+                    if !sub.eat(b',') { sub.expect(b'}')?; break; }
                 }
-            } else {
-                let v = parse_temp_hundredths(&mut sub, lo, hi)?;
-                out.push(mem, TempItem { day, val: v, tm: TNONE, excluded: 0, reason: -1 })?;
             }
-            if !sub.eat(b',') { sub.expect(b'}')?; break; }
+            if !(gd && gv) { return Err(malformed("TempEntry missing date or value")); }
+            if it.reason >= 0 && it.excluded == 0 { return Err(malformed("excludeReason requires excluded=true")); }
+            out.push(mem, it)?;
+            if !sub.eat(b',') { sub.expect(b']')?; break; }
         }
     }
+    sub.finish()?;
     if out.n > 0 { *on = true; }
     Ok(())
 }
 
-fn parse_set_map<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, out: &mut Av<SetItem>, kb: &mut Buf, vb: &mut Buf) -> R<()> {
-    j.expect(b'{')?;
-    if j.eat(b'}') { return Ok(()); }
-    let mut dk = Buf::new(mem, 32)?;
-    let mut count = 0usize;
+fn parse_med_arr<M: Mem>(
+    mem: &mut M,
+    j: &mut J,
+    cs: &mut Concepts,
+    ctx: &mut ParseCtx,
+    out: &mut Av<MedItem>,
+) -> R<()> {
+    j.expect(b'[')?;
+    if j.eat(b']') { return Ok(()); }
     loop {
-        count += 1;
-        if count > MAX_DAYS { return Err(malformed("set map has > 10000 dates")); }
-        j.str_into(mem, &mut dk)?;
-        let day = parse_cal_date(dk.as_slice()).ok_or(malformed("invalid set calendar date key"))? as u16;
-        j.expect(b':')?;
-        if j.null() { return Err(malformed("null is not allowed in set date map")); }
-        j.expect(b'[')?;
-        if !j.eat(b']') {
-            let mut day_mode: i8 = -1;
+        ctx.add_facts(1)?;
+        j.expect(b'{')?;
+        let mut it = MedItem { day: 0, concept: 0, missed: 0, tm: TNONE, has_dose: 0, dose_val: 0, dose_scale: 0, dose_unit: Sref::default() };
+        let (mut gd, mut gc, mut gs) = (false, false, false);
+        if !j.eat(b'}') {
             loop {
-                let is_obj = j.peek() == Some(b'{');
-                let cur_mode = if is_obj { 1i8 } else { 0i8 };
-                if day_mode >= 0 && day_mode != cur_mode {
-                    return Err(malformed("symptoms/custom: day mixes plain values and entries"));
-                }
-                day_mode = cur_mode;
-                if is_obj {
-                    j.expect(b'{')?;
-                    let mut cid = 0u32;
-                    let mut gv = false;
-                    let mut tm = TNONE;
-                    if !j.eat(b'}') {
-                        loop {
-                            j.str_into(mem, kb)?;
-                            j.expect(b':')?;
-                            match kb.as_slice() {
-                                b"value" => { j.str_into(mem, vb)?; cid = cs.intern_key(mem, vb.as_slice())?; gv = true; }
-                                b"time" => if !j.null() { j.str_into(mem, vb)?; tm = parse_tod(vb.as_slice()).ok_or(malformed("invalid time"))?; },
-                                _ => return Err(malformed("unknown set entry field")),
-                            }
-                            if !j.eat(b',') { j.expect(b'}')?; break; }
-                        }
+                j.str_into(mem, &mut ctx.kb)?;
+                j.expect(b':')?;
+                match ctx.kb.as_slice() {
+                    b"date" => {
+                        j.str_into(mem, &mut ctx.vb)?;
+                        let (d, t) = parse_datetime(ctx.vb.as_slice()).ok_or(malformed("invalid med date"))?;
+                        it.day = d;
+                        it.tm = t;
+                        gd = true;
                     }
-                    if !gv { return Err(malformed("set entry missing value")); }
-                    out.push(mem, SetItem { day, concept: cid, tm })?;
-                } else {
-                    j.str_into(mem, vb)?;
-                    let cid = cs.intern_key(mem, vb.as_slice())?;
-                    out.push(mem, SetItem { day, concept: cid, tm: TNONE })?;
+                    b"code" => { it.concept = parse_coding(mem, j, cs, ctx, true)?.0; gc = true; }
+                    b"status" => {
+                        j.str_into(mem, &mut ctx.vb)?;
+                        it.missed = match ctx.vb.as_slice() { b"taken" => 0, b"not-taken" => 1, _ => return Err(malformed("invalid med status")) };
+                        gs = true;
+                    }
+                    b"dose" => if !j.null() {
+                        j.expect(b'{')?;
+                        let (mut dv, mut du) = (false, false);
+                        if !j.eat(b'}') {
+                            loop {
+                                j.str_into(mem, &mut ctx.kb)?;
+                                j.expect(b':')?;
+                                match ctx.kb.as_slice() {
+                                    b"value" => {
+                                        let (val, sc) = j.decimal(6)?;
+                                        it.dose_val = val;
+                                        it.dose_scale = sc;
+                                        dv = true;
+                                    }
+                                    b"unit" => {
+                                        j.str_into(mem, &mut ctx.vb)?;
+                                        if !is_valid_unit(ctx.vb.as_slice()) { return Err(malformed("invalid dose unit")); }
+                                        it.dose_unit = cs.st.add(mem, ctx.vb.as_slice())?;
+                                        du = true;
+                                    }
+                                    _ => return Err(malformed("unknown dose field")),
+                                }
+                                if !j.eat(b',') { j.expect(b'}')?; break; }
+                            }
+                        }
+                        if !(dv && du) || it.dose_val <= 0 || it.dose_val > qty_max_for_scale(it.dose_scale) {
+                            return Err(malformed("invalid medication dose"));
+                        }
+                        it.has_dose = 1;
+                    },
+                    _ => return Err(malformed("unknown MedEntry field")),
                 }
-                if !j.eat(b',') { j.expect(b']')?; break; }
+                if !j.eat(b',') { j.expect(b'}')?; break; }
             }
         }
-        if !j.eat(b',') { j.expect(b'}')?; break; }
+        if !(gd && gc && gs) { return Err(malformed("MedEntry missing date, code, or status")); }
+        out.push(mem, it)?;
+        if !j.eat(b',') { j.expect(b']')?; break; }
     }
     Ok(())
 }
 
-fn parse_med_obj<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, kb: &mut Buf, vb: &mut Buf, day: u16, tm: u32) -> R<MedItem> {
-    j.expect(b'{')?;
-    let mut it = MedItem { day, concept: 0, missed: 0, tm, has_dose: 0, dose_val: 0, dose_scale: 0, dose_unit: Sref::default() };
-    let (mut gc, mut gs) = (false, false);
-    if !j.eat(b'}') {
-        loop {
-            j.str_into(mem, kb)?;
-            j.expect(b':')?;
-            match kb.as_slice() {
-                b"code" => { j.str_into(mem, vb)?; it.concept = cs.intern_key(mem, vb.as_slice())?; gc = true; }
-                b"status" => {
-                    j.str_into(mem, vb)?;
-                    it.missed = match vb.as_slice() { b"taken" => 0, b"not-taken" => 1, _ => return Err(malformed("invalid med status")) };
-                    gs = true;
-                }
-                b"dose" => if !j.null() {
-                    j.expect(b'{')?;
-                    let (mut dv, mut du) = (false, false);
-                    if !j.eat(b'}') {
-                        loop {
-                            j.str_into(mem, kb)?;
-                            j.expect(b':')?;
-                            match kb.as_slice() {
-                                b"value" => {
-                                    let (val, sc) = j.decimal(6)?;
-                                    it.dose_val = val;
-                                    it.dose_scale = sc;
-                                    dv = true;
-                                }
-                                b"unit" => {
-                                    j.str_into(mem, vb)?;
-                                    if !is_valid_unit(vb.as_slice()) { return Err(malformed("invalid dose unit")); }
-                                    it.dose_unit = cs.st.add(mem, vb.as_slice())?;
-                                    du = true;
-                                }
-                                _ => return Err(malformed("unknown dose field")),
-                            }
-                            if !j.eat(b',') { j.expect(b'}')?; break; }
-                        }
-                    }
-                    if !(dv && du) || it.dose_val <= 0 || it.dose_val > qty_max_for_scale(it.dose_scale) {
-                        return Err(malformed("invalid medication dose"));
-                    }
-                    it.has_dose = 1;
-                },
-                _ => return Err(malformed("unknown MedEntry field")),
-            }
-            if !j.eat(b',') { j.expect(b'}')?; break; }
-        }
-    }
-    if !(gc && gs) { return Err(malformed("MedEntry missing code or status")); }
-    Ok(it)
-}
-
-fn parse_med_map<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, out: &mut Av<MedItem>, kb: &mut Buf, vb: &mut Buf) -> R<()> {
-    j.expect(b'{')?;
-    if j.eat(b'}') { return Ok(()); }
-    let mut dk = Buf::new(mem, 32)?;
-    let mut count = 0usize;
-    loop {
-        count += 1;
-        if count > MAX_DAYS { return Err(malformed("medications map has > 10000 dates")); }
-        j.str_into(mem, &mut dk)?;
-        let day = parse_cal_date(dk.as_slice()).ok_or(malformed("invalid med calendar date key"))? as u16;
-        j.expect(b':')?;
-        if j.null() { return Err(malformed("null is not allowed in medications date map")); }
-        j.expect(b'[')?;
-        if !j.eat(b']') {
-            let mut day_mode: i8 = -1;
-            loop {
-                // Could be {code, status, dose?} OR {value: {code, status, dose?}, time?}
-                j.ws();
-                let save = j.p;
-                j.expect(b'{')?;
-                let mut is_wrapped = false;
-                if j.peek() == Some(b'"') {
-                    j.str_into(mem, kb)?;
-                    if kb.as_slice() == b"value" || kb.as_slice() == b"time" { is_wrapped = true; }
-                }
-                j.p = save;
-                let cur_mode = if is_wrapped { 1i8 } else { 0i8 };
-                if day_mode >= 0 && day_mode != cur_mode {
-                    return Err(malformed("medications: day mixes plain values and entries"));
-                }
-                day_mode = cur_mode;
-                if is_wrapped {
-                    j.expect(b'{')?;
-                    let mut tm = TNONE;
-                    let mut val_s = 0usize;
-                    let mut val_e = 0usize;
-                    let mut gv = false;
-                    if !j.eat(b'}') {
-                        loop {
-                            j.str_into(mem, kb)?;
-                            j.expect(b':')?;
-                            match kb.as_slice() {
-                                b"value" => { j.ws(); val_s = j.p; skip_json_val(j)?; val_e = j.p; gv = true; }
-                                b"time" => if !j.null() { j.str_into(mem, vb)?; tm = parse_tod(vb.as_slice()).ok_or(malformed("invalid med time"))?; },
-                                _ => return Err(malformed("unknown med entry field")),
-                            }
-                            if !j.eat(b',') { j.expect(b'}')?; break; }
-                        }
-                    }
-                    if !gv { return Err(malformed("med entry missing value")); }
-                    let mut sub = J::new(j.s.get(val_s..val_e).unwrap_or(&[]));
-                    let it = parse_med_obj(mem, &mut sub, cs, kb, vb, day, tm)?;
-                    out.push(mem, it)?;
-                } else {
-                    let it = parse_med_obj(mem, j, cs, kb, vb, day, TNONE)?;
-                    out.push(mem, it)?;
-                }
-                if !j.eat(b',') { j.expect(b']')?; break; }
-            }
-        }
-        if !j.eat(b',') { j.expect(b'}')?; break; }
-    }
-    Ok(())
-}
-
-fn parse_custom_arr<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, m: &mut Model, kb: &mut Buf, vb: &mut Buf) -> R<()> {
+fn parse_custom_arr<M: Mem>(
+    mem: &mut M,
+    j: &mut J,
+    cs: &mut Concepts,
+    ctx: &mut ParseCtx,
+    m: &mut Model,
+) -> R<()> {
     j.expect(b'[')?;
     if j.eat(b']') { return Ok(()); }
     loop {
@@ -983,22 +1018,32 @@ fn parse_custom_arr<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, m: &mut M
         j.expect(b'{')?;
         let mut ser = CustomSer::empty();
         let (mut gc, mut gs, mut gu, mut gcomp) = (false, false, false, false);
-        let mut val_span: Option<(usize, usize)> = None;
+        let mut code_disp = Sref::default();
+        let mut comp_disp = [Sref::default(); MAX_COMP];
+        let mut ent_span: Option<(usize, usize)> = None;
         if !j.eat(b'}') {
             loop {
-                j.str_into(mem, kb)?;
+                j.str_into(mem, &mut ctx.kb)?;
                 j.expect(b':')?;
-                match kb.as_slice() {
-                    b"code" => { j.str_into(mem, vb)?; ser.code = cs.intern_key(mem, vb.as_slice())?; gc = true; }
+                match ctx.kb.as_slice() {
+                    b"code" => {
+                        let (cid, dsr) = parse_coding(mem, j, cs, ctx, false)?;
+                        ser.code = cid;
+                        code_disp = dsr;
+                        gc = true;
+                    }
                     b"shape" => {
-                        j.str_into(mem, vb)?;
-                        ser.shape = match vb.as_slice() { b"boolean" => 0, b"coded" => 1, b"quantity" => 2, b"components" => 3, _ => return Err(malformed("invalid custom shape")) };
+                        j.str_into(mem, &mut ctx.vb)?;
+                        ser.shape = match ctx.vb.as_slice() {
+                            b"boolean" => 0, b"coded" => 1, b"quantity" => 2, b"components" => 3,
+                            _ => return Err(malformed("invalid custom shape")),
+                        };
                         gs = true;
                     }
                     b"unit" => {
-                        j.str_into(mem, vb)?;
-                        if !is_valid_unit(vb.as_slice()) { return Err(malformed("invalid unit")); }
-                        ser.unit = cs.st.add(mem, vb.as_slice())?;
+                        j.str_into(mem, &mut ctx.vb)?;
+                        if !is_valid_unit(ctx.vb.as_slice()) { return Err(malformed("invalid unit")); }
+                        ser.unit = cs.st.add(mem, ctx.vb.as_slice())?;
                         gu = true;
                     }
                     b"components" => {
@@ -1009,19 +1054,33 @@ fn parse_custom_arr<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, m: &mut M
                                 if ser.ncomp >= MAX_COMP { return Err(malformed("too many components")); }
                                 j.expect(b'{')?;
                                 let mut cd = CompDef::default();
+                                let mut cd_disp = Sref::default();
                                 let (mut kc, mut ks, mut ku) = (false, false, false);
                                 if !j.eat(b'}') {
                                     loop {
-                                        j.str_into(mem, kb)?;
+                                        j.str_into(mem, &mut ctx.kb)?;
                                         j.expect(b':')?;
-                                        match kb.as_slice() {
-                                            b"code" => { j.str_into(mem, vb)?; cd.code = cs.intern_key(mem, vb.as_slice())?; kc = true; }
+                                        match ctx.kb.as_slice() {
+                                            b"code" => {
+                                                let (cid, dsr) = parse_coding(mem, j, cs, ctx, false)?;
+                                                cd.code = cid;
+                                                cd_disp = dsr;
+                                                kc = true;
+                                            }
                                             b"shape" => {
-                                                j.str_into(mem, vb)?;
-                                                cd.shape = match vb.as_slice() { b"boolean" => 0, b"coded" => 1, b"quantity" => 2, _ => return Err(malformed("bad component shape")) };
+                                                j.str_into(mem, &mut ctx.vb)?;
+                                                cd.shape = match ctx.vb.as_slice() {
+                                                    b"boolean" => 0, b"coded" => 1, b"quantity" => 2,
+                                                    _ => return Err(malformed("bad component shape")),
+                                                };
                                                 ks = true;
                                             }
-                                            b"unit" => { j.str_into(mem, vb)?; if !is_valid_unit(vb.as_slice()) { return Err(malformed("bad comp unit")); } cd.unit = cs.st.add(mem, vb.as_slice())?; ku = true; }
+                                            b"unit" => {
+                                                j.str_into(mem, &mut ctx.vb)?;
+                                                if !is_valid_unit(ctx.vb.as_slice()) { return Err(malformed("bad comp unit")); }
+                                                cd.unit = cs.st.add(mem, ctx.vb.as_slice())?;
+                                                ku = true;
+                                            }
                                             _ => return Err(malformed("custom.components: unknown field")),
                                         }
                                         if !j.eat(b',') { j.expect(b'}')?; break; }
@@ -1030,18 +1089,24 @@ fn parse_custom_arr<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, m: &mut M
                                 if !(kc && ks) || (cd.shape == 2 && !ku) { return Err(malformed("custom.components: incomplete component")); }
                                 if cd.shape != 2 && ku { return Err(malformed("custom.components: unit only on quantity component")); }
                                 if cd.shape == 2 { cd.scale = 6; }
+                                for prev in 0..ser.ncomp {
+                                    if at(&ser.comps, prev).code == cd.code {
+                                        return Err(malformed("custom: duplicate component code"));
+                                    }
+                                }
                                 put(&mut ser.comps, ser.ncomp, cd);
+                                put(&mut comp_disp, ser.ncomp, cd_disp);
                                 ser.ncomp += 1;
                                 if !j.eat(b',') { j.expect(b']')?; break; }
                             }
                         }
                     }
-                    b"values" => if !j.null() {
+                    b"entries" => {
                         j.ws();
                         let s0 = j.p;
                         skip_json_val(j)?;
-                        val_span = Some((s0, j.p));
-                    },
+                        ent_span = Some((s0, j.p));
+                    }
                     _ => return Err(malformed("custom: unknown series field")),
                 }
                 if !j.eat(b',') { j.expect(b'}')?; break; }
@@ -1052,16 +1117,43 @@ fn parse_custom_arr<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, m: &mut M
         if ser.shape != 2 && gu { return Err(malformed("custom: unit only on quantity series")); }
         if ser.shape == 3 && ser.ncomp == 0 { return Err(malformed("custom: components series needs >=1 component")); }
         if ser.shape != 3 && gcomp { return Err(malformed("custom: components only on components series")); }
+        let Some((es, ee)) = ent_span else { return Err(malformed("custom: series missing entries")); };
         if ser.shape == 2 { ser.scale = 6; }
-        if let Some((vs, ve)) = val_span {
-            let mut sub = J::new(j.s.get(vs..ve).unwrap_or(&[]));
-            match ser.shape {
-                0 => parse_scalar_map(mem, &mut sub, &mut ser.scalar, vb, |_, j, _| Ok(if j.bool()? { 1 } else { 0 }))?,
-                1 => parse_set_map(mem, &mut sub, cs, &mut ser.set, kb, vb)?,
-                2 => parse_scalar_map(mem, &mut sub, &mut ser.scalar, vb, |_, j, _| parse_qty_e6(j))?,
-                _ => parse_comp_map(mem, &mut sub, cs, &mut ser, kb, vb)?,
-            };
+
+        let mut sub = J::new(j.s.get(es..ee).unwrap_or(&[]));
+        match ser.shape {
+            0 => parse_scalar_obs_arr(mem, &mut sub, cs, ctx, &mut ser.scalar, false, |_, j, _, _| Ok(if j.bool()? { 1 } else { 0 }))?,
+            1 => parse_set_obs_arr(mem, &mut sub, cs, ctx, &mut ser.set)?,
+            2 => parse_scalar_obs_arr(mem, &mut sub, cs, ctx, &mut ser.scalar, false, |_, j, _, _| parse_qty_e6(j))?,
+            _ => parse_comp_entries(mem, &mut sub, cs, ctx, &mut ser)?,
         }
+        sub.finish()?;
+
+        // Apply deferred displays for surviving series & used components
+        let non_empty = match ser.shape {
+            1 => ser.set.n > 0,
+            3 => ser.readings.n > 0,
+            _ => ser.scalar.n > 0,
+        };
+        if non_empty {
+            apply_disp(cs, ser.code, code_disp);
+            if ser.shape == 3 {
+                let nc = ser.ncomp.min(MAX_COMP);
+                for k in 0..nc {
+                    let mut used = false;
+                    for ri in 0..ser.readings.n {
+                        if ser.comp_vals.get(ser.readings.get(ri).vals_off as usize + k) != QNONE {
+                            used = true;
+                            break;
+                        }
+                    }
+                    if used {
+                        apply_disp(cs, at(&ser.comps, k).code, at(&comp_disp, k));
+                    }
+                }
+            }
+        }
+
         let idx = m.ncustom;
         if idx >= MAX_CUSTOM { return Err(malformed("too many custom series")); }
         *m.cust_mut(idx) = ser;
@@ -1071,96 +1163,102 @@ fn parse_custom_arr<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, m: &mut M
     Ok(())
 }
 
-fn parse_reading_arr<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, ser: &mut CustomSer, vb: &mut Buf, day: u16, tm: u32) -> R<()> {
+fn parse_comp_entries<M: Mem>(
+    mem: &mut M,
+    j: &mut J,
+    cs: &mut Concepts,
+    ctx: &mut ParseCtx,
+    ser: &mut CustomSer,
+) -> R<()> {
     j.expect(b'[')?;
-    let off = ser.comp_vals.n as u32;
-    let mut any = false;
-    for k in 0..ser.ncomp.min(MAX_COMP) {
-        if k > 0 { j.expect(b',')?; }
-        if j.null() {
-            ser.comp_vals.push(mem, QNONE)?;
-        } else {
-            any = true;
-            let comp = at(&ser.comps, k);
-            let v = match comp.shape {
-                0 => if j.bool()? { 1 } else { 0 },
-                1 => { j.str_into(mem, vb)?; cs.intern_key(mem, vb.as_slice())? as i64 }
-                _ => parse_qty_e6(j)?,
-            };
-            ser.comp_vals.push(mem, v)?;
-        }
-    }
-    j.expect(b']')?;
-    if !any { return Err(malformed("reading with all null components")); }
-    ser.readings.push(mem, CompReading { day, tm, vals_off: off })?;
-    Ok(())
-}
-
-fn parse_comp_map<M: Mem>(mem: &mut M, j: &mut J, cs: &mut Concepts, ser: &mut CustomSer, kb: &mut Buf, vb: &mut Buf) -> R<()> {
-    j.expect(b'{')?;
-    if j.eat(b'}') { return Ok(()); }
-    let mut dk = Buf::new(mem, 32)?;
-    let mut count = 0usize;
+    if j.eat(b']') { return Ok(()); }
+    let nc = ser.ncomp.min(MAX_COMP);
     loop {
-        count += 1;
-        if count > MAX_DAYS { return Err(malformed("components map has > 10000 dates")); }
-        j.str_into(mem, &mut dk)?;
-        let day = parse_cal_date(dk.as_slice()).ok_or(malformed("invalid components calendar date key"))? as u16;
-        j.expect(b':')?;
-        if j.null() { return Err(malformed("null is not allowed in components date map")); }
-        j.expect(b'[')?;
-        if j.peek() == Some(b'{') {
-            // Entry objects [{value: [...], time?}, ...]
+        j.expect(b'{')?;
+        let mut day = 0u16;
+        let mut tm = TNONE;
+        let (mut gd, mut gc) = (false, false);
+        let mut row = [QNONE; MAX_COMP];
+        let mut seen_col = [false; MAX_COMP];
+        let mut n_vals = 0usize;
+        if !j.eat(b'}') {
             loop {
-                j.expect(b'{')?;
-                let mut tm = TNONE;
-                let mut vs = 0usize;
-                let mut ve = 0usize;
-                let mut gv = false;
-                if !j.eat(b'}') {
-                    loop {
-                        j.str_into(mem, kb)?;
-                        j.expect(b':')?;
-                        match kb.as_slice() {
-                            b"value" => { j.ws(); vs = j.p; skip_json_val(j)?; ve = j.p; gv = true; }
-                            b"time" => if !j.null() { j.str_into(mem, vb)?; tm = parse_tod(vb.as_slice()).ok_or(malformed("invalid reading time"))?; },
-                            _ => return Err(malformed("unknown reading entry field")),
-                        }
-                        if !j.eat(b',') { j.expect(b'}')?; break; }
+                j.str_into(mem, &mut ctx.kb)?;
+                j.expect(b':')?;
+                match ctx.kb.as_slice() {
+                    b"date" => {
+                        j.str_into(mem, &mut ctx.vb)?;
+                        let (d, t) = parse_datetime(ctx.vb.as_slice()).ok_or(malformed("invalid reading date"))?;
+                        day = d;
+                        tm = t;
+                        gd = true;
                     }
+                    b"components" => {
+                        j.expect(b'[')?;
+                        if j.eat(b']') { return Err(malformed("empty reading components")); }
+                        let mut count = 0usize;
+                        loop {
+                            count += 1;
+                            if count > MAX_COMP { return Err(malformed("too many reading components")); }
+                            ctx.add_facts(1)?;
+                            j.expect(b'{')?;
+                            let mut cv_cid = 0u32;
+                            let (mut has_c, mut has_v) = (false, false);
+                            let mut val_span = (0usize, 0usize);
+                            if !j.eat(b'}') {
+                                loop {
+                                    j.str_into(mem, &mut ctx.kb)?;
+                                    j.expect(b':')?;
+                                    match ctx.kb.as_slice() {
+                                        b"code" => {
+                                            cv_cid = parse_coding(mem, j, cs, ctx, true)?.0;
+                                            has_c = true;
+                                        }
+                                        b"value" => {
+                                            j.ws();
+                                            let s0 = j.p;
+                                            skip_json_val(j)?;
+                                            val_span = (s0, j.p);
+                                            has_v = true;
+                                        }
+                                        _ => return Err(malformed("unknown component value field")),
+                                    }
+                                    if !j.eat(b',') { j.expect(b'}')?; break; }
+                                }
+                            }
+                            if !(has_c && has_v) { return Err(malformed("component value missing code or value")); }
+                            let mut col = usize::MAX;
+                            for k in 0..nc {
+                                if at(&ser.comps, k).code == cv_cid { col = k; break; }
+                            }
+                            if col == usize::MAX { return Err(malformed("undeclared component code")); }
+                            if at(&seen_col, col) { return Err(malformed("duplicate component in entry")); }
+                            put(&mut seen_col, col, true);
+                            let mut vsub = J::new(j.s.get(val_span.0..val_span.1).unwrap_or(&[]));
+                            let v = match at(&ser.comps, col).shape {
+                                0 => if vsub.bool()? { 1 } else { 0 },
+                                1 => parse_coding(mem, &mut vsub, cs, ctx, true)?.0 as i64,
+                                _ => parse_qty_e6(&mut vsub)?,
+                            };
+                            vsub.finish()?;
+                            put(&mut row, col, v);
+                            n_vals += 1;
+                            if !j.eat(b',') { j.expect(b']')?; break; }
+                        }
+                        gc = true;
+                    }
+                    _ => return Err(malformed("unknown reading entry field")),
                 }
-                if !gv { return Err(malformed("reading entry missing value")); }
-                let mut sub = J::new(j.s.get(vs..ve).unwrap_or(&[]));
-                parse_reading_arr(mem, &mut sub, cs, ser, vb, day, tm)?;
-                if !j.eat(b',') { j.expect(b']')?; break; }
-            }
-        } else {
-            // Single reading array (we already ate '[')
-            let off = ser.comp_vals.n as u32;
-            let mut any = false;
-            for k in 0..ser.ncomp.min(MAX_COMP) {
-                if k > 0 { j.expect(b',')?; }
-                if j.null() {
-                    ser.comp_vals.push(mem, QNONE)?;
-                } else {
-                    any = true;
-                    let comp = at(&ser.comps, k);
-                    let v = match comp.shape {
-                        0 => if j.bool()? { 1 } else { 0 },
-                        1 => { j.str_into(mem, vb)?; cs.intern_key(mem, vb.as_slice())? as i64 }
-                        _ => parse_qty_e6(j)?,
-                    };
-                    ser.comp_vals.push(mem, v)?;
-                }
-            }
-            j.expect(b']')?;
-            if any {
-                ser.readings.push(mem, CompReading { day, tm: TNONE, vals_off: off })?;
-            } else {
-                ser.comp_vals.n = off as usize;
+                if !j.eat(b',') { j.expect(b'}')?; break; }
             }
         }
-        if !j.eat(b',') { j.expect(b'}')?; break; }
+        if !(gd && gc) || n_vals == 0 { return Err(malformed("incomplete reading entry")); }
+        let off = ser.comp_vals.n as u32;
+        for k in 0..nc {
+            ser.comp_vals.push(mem, at(&row, k))?;
+        }
+        ser.readings.push(mem, CompReading { day, tm, vals_off: off })?;
+        if !j.eat(b',') { j.expect(b']')?; break; }
     }
     Ok(())
 }

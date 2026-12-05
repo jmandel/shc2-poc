@@ -12,7 +12,7 @@
 import { mkdirSync } from "node:fs";
 import { MODULE, TOOLS, encodeModel, load, traceCard } from "../codec-host.ts";
 import { MOOD_MAP } from "../coarsen.ts";
-import { MOOD, addDays, countFacts, datedSpan, dayEntries, normalize, perDaySeries, toHundredths, type CycleLog } from "../model.ts";
+import { MOOD, addDays, codingToKey, countFacts, datePart, datedSpan, normalize, perDaySeries, timePart, toHundredths, type CycleLog } from "../model.ts";
 import { SAMPLES } from "../sample.ts";
 import { CARD_OVERHEAD, apply, capacity, cardBytesWith, greedy, moduleEncoder, versionFor, type Measured } from "./plan.ts";
 import { APPROVED_STEPS, PARENTS, allowed, applyStep, approvalOf, candidates, effectOf, optionKey, roundTime, sameGrid, type RankedStep, type Step } from "./steps.ts";
@@ -51,7 +51,7 @@ function traceBits(m: CycleLog): Map<string, number> {
   const t = JSON.parse(traceCard(tools, e.bytes).text);
   const out = new Map<string, number>();
   const add = (k: string, c: number) => out.set(k, (out.get(k) ?? 0) + c / 256);
-  const customs = (m.custom ?? []).map((c) => c.code);
+  const customs = (m.custom ?? []).map((c) => codingToKey(c.code));
   let current = "custom (header)";
   for (const s of t.symbols) {
     if (s.cat === "times") {
@@ -76,7 +76,7 @@ function entryCounts(m: CycleLog): Map<string, { n: number; timed: number }> {
   const out = new Map<string, { n: number; timed: number }>();
   for (const sr of perDaySeries(m)) {
     let n = 0, timed = 0;
-    for (const slot of Object.values(sr.map)) for (const e of dayEntries(slot, sr.set)) { n++; if (e.time != null) timed++; }
+    for (const e of sr.entries) { n++; if (timePart(e.date) != null) timed++; }
     if (n) out.set(sr.name, { n, timed });
   }
   return out;
@@ -113,12 +113,14 @@ function measuresOf(m: CycleLog): Measure[] {
     out.push({ measure: s, unit, series: s, rungs: [...g.map((c) => ({ label: `${show(c.param)} ${unit}`, steps: [c as Step] })), { label: "omit", steps: [{ kind: "omit", scope: s }] }] });
   }
   for (const c of m.custom ?? []) {
+    const ck = codingToKey(c.code);
     if (c.shape === "quantity") {
-      const g = by((x) => x.kind === "grid" && x.scope === `custom:${c.code}`);
-      out.push({ measure: label(c.code), unit: c.unit, series: c.code, rungs: [...g.map((x) => ({ label: `${x.param} ${c.unit}`, steps: [x as Step] })), { label: "omit", steps: [{ kind: "omit", scope: `custom:${c.code}` }] }] });
+      const g = by((x) => x.kind === "grid" && x.scope === `custom:${ck}`);
+      out.push({ measure: label(ck), unit: c.unit, series: ck, rungs: [...g.map((x) => ({ label: `${x.param} ${c.unit}`, steps: [x as Step] })), { label: "omit", steps: [{ kind: "omit", scope: `custom:${ck}` }] }] });
     } else if (c.shape === "components") for (const k of c.components) if (k.shape === "quantity") {
-      const g = by((x) => x.kind === "grid" && x.scope === `custom:${c.code}` && x.component === k.code);
-      out.push({ measure: `${label(c.code)} > ${label(k.code)}`, unit: k.unit, series: c.code, rungs: [...g.map((x) => ({ label: `${x.param} ${k.unit}`, steps: [x as Step] })), { label: "omit (the whole reading series)", steps: [{ kind: "omit", scope: `custom:${c.code}` }] }] });
+      const kk = codingToKey(k.code);
+      const g = by((x) => x.kind === "grid" && x.scope === `custom:${ck}` && x.component === kk);
+      out.push({ measure: `${label(ck)} > ${label(kk)}`, unit: k.unit, series: ck, rungs: [...g.map((x) => ({ label: `${x.param} ${k.unit}`, steps: [x as Step] })), { label: "omit (the whole reading series)", steps: [{ kind: "omit", scope: `custom:${ck}` }] }] });
     }
   }
   const scale = (series: string, kind: string, f: (c: RankedStep) => string) => {
@@ -132,7 +134,7 @@ function measuresOf(m: CycleLog): Measure[] {
   if (fl.length) out.push({ measure: "bleeding (flow level)", unit: "level", series: "bleeding", rungs: [{ label: "bleeding, amount not recorded", steps: [fl[0] as Step] }] });
   // times of day per timed series
   for (const [series, c] of entryCounts(m)) if (c.timed) {
-    const scope = perDaySeries(m).some((x) => x.name === series && (m.custom ?? []).some((cc) => cc.code === series)) ? `custom:${series}` : series;
+    const scope = perDaySeries(m).some((x) => x.name === series && (m.custom ?? []).some((cc) => codingToKey(cc.code) === series)) ? `custom:${series}` : series;
     const ts = by((x) => x.kind === "times" && x.scope === scope);
     if (!ts.length) continue;
     out.push({ measure: `times of day: ${label(series)}`, unit: "time", series: `times: ${series}`, rungs: ts.map((x) => ({ label: x.param === "drop" ? "none" : `${x.param} min`, steps: [x as Step] })) });
@@ -184,15 +186,16 @@ function changes(m: CycleLog, s: RankedStep): any {
   const diffs: number[] = [];
   const nums = (vals: number[], g: number, k = 1) => { for (const v of vals) diffs.push(Math.abs(Math.floor(v / g + 0.5) * g - v) / k); };
   const series = (name: string) => perDaySeries(m).find((x) => x.name === name)!;
-  const values = (name: string) => Object.values(series(name).map).flatMap((d) => dayEntries(d, series(name).set).map((e) => e.value));
+  const values = (name: string) => series(name).entries.map((e) => e.value);
   if (s.kind === "grid") {
     const g = Number(s.param);
     if (s.scope === "bbt" || s.scope === "skinTemp") nums(values(s.scope).map((v: number) => toHundredths(v)!), g, 100);
     else if (s.scope === "sleep" || s.scope === "volume") nums(values(s.scope), g);
     else {
-      const c: any = m.custom!.find((x) => `custom:${x.code}` === s.scope);
-      if (s.component) { const j = c.components.findIndex((k: any) => k.code === s.component); nums(values(c.code).map((r: any) => r[j]).filter((v: any) => v != null), g, 1); }
-      else nums(values(c.code), g, 1);
+      const c: any = m.custom!.find((x) => `custom:${codingToKey(x.code)}` === s.scope);
+      if (s.component) {
+        nums(c.entries.map((e: any) => e.components.find((cv: any) => codingToKey(cv.code) === s.component)?.value).filter((v: any) => v != null), g, 1);
+      } else nums(values(codingToKey(c.code)), g, 1);
     }
     const changed = diffs.filter((d) => d > 1e-9).length;
     return { values: diffs.length, changed, maxAbs: near(Math.max(0, ...diffs)), meanAbs: near(diffs.reduce((a, b) => a + b, 0) / Math.max(1, diffs.length)) };
@@ -202,8 +205,8 @@ function changes(m: CycleLog, s: RankedStep): any {
     const min = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3, 5) + (t.length === 14 ? +t.slice(6, 8) / 60 : 0);
     const ts: string[] = [];
     const scopes = s.scope === "all" ? null : [s.scope];
-    for (const sr of perDaySeries(m)) { const sc = (m.custom ?? []).some((c) => c.code === sr.name) ? `custom:${sr.name}` : sr.name; if (!scopes || scopes.includes(sc)) for (const d of Object.values(sr.map)) for (const e of dayEntries(d, sr.set)) if (e.time) ts.push(e.time); }
-    if (!scopes || s.scope === "events") for (const a of [...(m.answers ?? []), ...(m.procedures ?? [])] as any[]) if (a.time) ts.push(a.time);
+    for (const sr of perDaySeries(m)) { const sc = (m.custom ?? []).some((c) => codingToKey(c.code) === sr.name) ? `custom:${sr.name}` : sr.name; if (!scopes || scopes.includes(sc)) for (const e of sr.entries) { const t = timePart(e.date); if (t) ts.push(t); } }
+    if (!scopes || s.scope === "events") for (const a of [...(m.answers ?? []), ...(m.procedures ?? [])]) { const t = timePart(a.date); if (t) ts.push(t); }
     for (const t of ts) diffs.push(Math.abs(min(roundTime(t, g)) - min(t)));
     return { values: ts.length, changed: diffs.filter((d) => d > 1e-9).length, maxAbs: near(Math.max(0, ...diffs)), meanAbs: near(diffs.reduce((a, b) => a + b, 0) / Math.max(1, diffs.length)), unit: "min" };
   }
@@ -217,10 +220,10 @@ function changes(m: CycleLog, s: RankedStep): any {
   if (s.kind === "points") { const E: any = { exhausted: "low", low: "low", high: "high", energized: "high" }; return collapse(values("energy"), (v) => E[v] ?? v); }
   if (s.kind === "bands") return collapse(values("pain"), (v) => (v === 0 ? 0 : v <= 3 ? 2 : v <= 6 ? 5 : 8));
   if (s.kind === "flow") return collapse(values("bleeding"), (v) => (["spotting", "light", "moderate", "heavy"].includes(v) ? "bleeding" : v));
-  if (s.kind === "parent") { const p = PARENTS.find((x) => x.scope === s.scope && x.to === s.param)!; return collapse(s.scope === "sex" ? values("sex") : values("symptoms"), (v) => (p.from.includes(v) ? p.to : v)); }
+  if (s.kind === "parent") { const p = PARENTS.find((x) => x.scope === s.scope && x.to === s.param)!; return collapse(s.scope === "sex" ? values("sex") : values("symptoms").map((c: any) => codingToKey(c)), (v) => (p.from.includes(v) ? p.to : v)); }
   if (s.kind === "history") {
     const len = s.param === "year" ? 4 : 7;
-    const ds = [...(m.procedures ?? []).map((p) => p.date), ...(m.conditions ?? []).map((c) => c.onset).filter(Boolean) as string[], ...(m.patient?.birthDate ? [m.patient.birthDate] : [])];
+    const ds = [...(m.procedures ?? []).map((p) => datePart(p.date)), ...(m.conditions ?? []).map((c) => c.onset).filter(Boolean) as string[], ...(m.patient?.birthDate ? [m.patient.birthDate] : [])];
     return { values: ds.length, changed: ds.filter((d) => d.length > len).length };
   }
   const after = applyStep(m, s, exp);

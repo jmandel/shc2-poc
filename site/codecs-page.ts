@@ -149,7 +149,7 @@ export function cycleLogHubPage(opts: {
 
   const relDoc = (outPath: string) => outPath.replace(/^codecs\/cycle-log\//, "");
   const docItems = [
-    { href: "input-model/", label: TERMS.inputModel, line: "The date-keyed JSON model an app writes: inventory diagram, normative TypeScript types, JSON Schema, and built-in vocabulary tables." },
+    { href: "input-model/", label: TERMS.inputModel, line: "The JSON model an app writes: uniform dated entry arrays, FHIR Coding, inventory diagram, normative TypeScript types, JSON Schema, and built-in vocabulary tables." },
     { href: "profiles/", label: PAGE_NAMES.profiles, line: `The cycle-log codec's ${profileCount} closed FHIR R4 profiles and ${valueSetCount} value sets, generated directly from the model.` },
     ...docs.filter((d) => d.group === "codec").map((d) => ({ href: relDoc(d.out), label: d.label, line: d.line })),
   ].map((d) => `<div><dt><a href="${d.href}">${esc(d.label)}</a></dt><dd>${esc(d.line)}</dd></div>`).join("\n");
@@ -199,7 +199,7 @@ export function cycleLogHubPage(opts: {
 
 <section id="sample-files">
 <h2>Sample records (${rows.length})</h2>
-<p class="prose">Each ${TERMS.sample} in three forms: the date-keyed input model an app writes, the encoded card, and the FHIR R4 Bundle the codec expands it to.</p>
+<p class="prose">Each ${TERMS.sample} in three forms: the JSON input model an app writes, the encoded card, and the FHIR R4 Bundle the codec expands it to.</p>
 <div class="tablewrap">
 <table class="samplefiles">
 <thead><tr><th>Record</th><th>Input model</th><th>Card</th><th>FHIR Bundle</th></tr></thead>
@@ -222,7 +222,7 @@ export function cycleLogHubPage(opts: {
 
   return page({
     title: "cycle-log codec: SHC vNext QR proof of concept",
-    description: "Hub for Codec #1 (cycle-log): interactive tools, date-keyed input model, FHIR R4 profiles, wire format, CodeSystem, and sample records.",
+    description: "Hub for Codec #1 (cycle-log): interactive tools, JSON input model, FHIR R4 profiles, wire format, CodeSystem, and sample records.",
     current: "codecs",
     root: "../../",
     body,

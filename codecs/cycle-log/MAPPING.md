@@ -14,7 +14,7 @@ Bundle  type=collection, no id/identifier; optional timestamp (from exportedAt);
                        then one Observation or MedicationStatement per dated fact, in the order of §3
 ```
 
-- **Export timestamp (`exportedAt`)** maps directly to FHIR `Bundle.timestamp` (`YYYY-MM-DDTHH:MM:SS±HH:MM`, seconds always written, never `Z`). When `exportedAt` is omitted, `Bundle.timestamp` is absent. There is no synthetic `tracking-window` Observation.
+- **Export timestamp (`exportedAt`)** maps directly to FHIR `Bundle.timestamp` (`YYYY-MM-DDTHH:MM:SS±HH:MM`, seconds always written, `+00:00` rather than `Z`; input `FhirInstant` accepts both `Z` and omitted `:00` seconds). When `exportedAt` is omitted, `Bundle.timestamp` is absent. There is no synthetic `tracking-window` Observation.
 - **A reduced card** (`reduced: true`) is tagged `"meta":{"tag":[{"system":"http://terminology.hl7.org/CodeSystem/v3-ObservationValue","code":"SUBSETTED","display":"subsetted"}]}` on the Bundle. SUBSETTED is the R4 v3-ObservationValue code for "some information has been removed from the source object when the view this object contains was constructed" (checked in hl7.fhir.r4.core 4.0.1 and on tx.fhir.org, display "subsetted"); FHIR names it for exactly this use on Bundle.meta.tag. An unreduced card has no `meta`. `fromBundle` accepts no other `meta`.
 - **The Patient is always `resource:0`.** Every fact (Observation, MedicationStatement, Procedure, Condition) has `"subject":{"reference":"resource:0"}`.
 - **The source application is one Device** at `resource:1`: `{"resourceType":"Device","deviceName":[{"name":…,"type":"user-friendly-name"}],"version":[{"value":…}]}` (version only if stated). Every Observation then carries `"device":{"reference":"resource:1"}`. MedicationStatement, Procedure and Condition have no element that can reference a Device, so they do not.
@@ -55,8 +55,8 @@ Bundle  type=collection, no id/identifier; optional timestamp (from exportedAt);
 | `medications`, one per (date, code) | **MedicationStatement**: `status` completed (taken) / not-taken; `medicationCodeableConcept` = the product; optional `dosage[0].doseAndRate[0].doseQuantity` (natural decimal UCUM quantity, up to 6 decimal places, when `dose` is recorded) | – | `effectiveDateTime` date |
 | `intervals` contraception | LOINC 8659-5 | LOINC answer from LL4578-2 | `effectivePeriod` `start`..`end` |
 | `intervals` pregnant | LOINC 82810-3 | LOINC LA15173-0 | `effectivePeriod` |
-| `intervals` lactating | LOINC 63895-7 | LOINC LA29252-6 | `effectivePeriod` |
-| `procedures` | **Procedure**: `status` completed; `code` = SNOMED CT procedure (built-in kinds) or any procedure concept | – | `performedDateTime` = the model's `date` (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`), plus `time` when `date` is full and `time` is recorded |
+| `intervals` breastfeeding | LOINC 63895-7 | LOINC LA29252-6 | `effectivePeriod` |
+| `procedures` | **Procedure**: `status` completed; `code` = SNOMED CT procedure (built-in `ProcedureKind`) or any FHIR `Coding` | – | `performedDateTime` = the model's `date` (`FhirDateTime`: `YYYY`, `YYYY-MM`, `YYYY-MM-DD`, or full timestamp with seconds written in FHIR) |
 | `answers` | the question's LOINC code (64700-8, 92656-8, 65930-0, 63889-0, 64701-6, 64702-4, 63888-2) | coded questions: `valueCodeableConcept` LOINC answer (LL1227-9, LL361-7, LL1228-7) or escape; numeric: `valueQuantity` integer with the question's UCUM unit (`/a`, `{#}/(3.mo)`, `a`) | date answered |
 | custom interval `{code, value}` | the given code | `valueCodeableConcept` the given value | `effectivePeriod` |
 | `custom` boolean series | the series code | `valueBoolean` | date |
@@ -68,23 +68,23 @@ Bundle  type=collection, no id/identifier; optional timestamp (from exportedAt);
 
 **Intervals of one state** (the same kind, or the same code and value) that overlap or touch mean the same days in that state as their union; `normalize` merges them, so `toBundle` writes one interval and `fromBundle` accepts several.
 
-**Entries and times of day.** Every entry of a date (MODEL.md §8: several a day, each with an optional time) is its own fact, as above: one Observation, MedicationStatement or reading per entry; a bleeding entry is its bleeding fact and, for a flow state, its flow fact, both with the entry's time. A dated fact is precise to the day unless its entry has a time; then `effectiveDateTime` (or `performedDateTime`) is `YYYY-MM-DDTHH:MM:SS±HH:MM`: the local time with the offset as stored, seconds always written (`:00` when the time has none), never `Z`. Intervals and conditions have no time. `fromBundle` turns every fact into an entry of its series and date (a flow fact joins the bleeding fact of the same date and time), drops `:00` seconds, and writes each date in its canonical spelling; repeats and disagreements are separate facts and stay separate entries, never merged (two identical Observations are two entries).
+**Entries and times of day.** Every entry in a series' `{ date, ... }[]` array is its own fact, as above: one Observation, MedicationStatement or reading per entry; a bleeding entry is its bleeding fact and, for a flow state, its flow fact, both with the entry's `date`. A dated fact is precise to the day (`YYYY-MM-DD`) unless its `DateTime` (or `FhirDateTime` on a procedure) includes a time; then `effectiveDateTime` (or `performedDateTime`) is `YYYY-MM-DDTHH:MM:SS±HH:MM`: the local time with the offset as stored, seconds always written (`:00` when the time has none), `+00:00` rather than `Z` (input accepts `Z` and `:00`). Intervals and conditions have no time. `fromBundle` turns every fact into an entry of its series array (a flow fact joins the bleeding fact of the same date and time), normalizes `Z` to `+00:00`, drops `:00` seconds, and writes each series in canonical order; repeats and disagreements are separate facts and stay separate entries, never merged (two identical Observations are two entries).
 
-### Escapes, labels and custom series
+### Escapes, displays and custom series
 
-- **Concepts.**
-  - Any coding is a concept key: a bare SNOMED CT id, or `"<system>|<code>"` for every other system.
-  - It is emitted as `{"system":…,"code":…}`, plus `"display"` when the model has a label for it.
-  - Escape concepts can appear as symptoms, medications, and values of mucus, tests, sex, mood and energy. They can also be custom-series codes and values, and custom interval and procedure concepts.
+- **Concepts (FHIR `Coding`).**
+  - Every concept in the model is a standard FHIR `Coding` (`{"system":…,"code":…,"display"?:…}`), or a readable built-in keyword shortcut where an enum applies.
+  - It is emitted directly as `{"system":…,"code":…}`, plus `"display"` when the concept is outside the well-known terminologies and carries a `display`.
+  - Any FHIR `Coding` can appear as symptoms, medications, conditions, and escape values of mucus, tests, sex, mood and energy, as well as custom-series codes and values, custom interval concepts, and procedures.
 - **Displays.**
-  - The six fixed displays appear only on `Observation.code` of the built-in bleeding, flow, symptom, pain and BBT facts, and on the BBT `category`.
+  - The six fixed displays appear only on `Observation.code` of the built-in bleeding, flow, symptom, pain and BBT facts, and on the vital-signs `category`.
   - The same concepts used anywhere else carry no display. That covers an escape value, a custom code, a medication or a procedure, e.g. LOINC 8310-5 or the proposed `menstrual-bleeding` logged as a symptom.
   - `fromBundle` checks displays by position, so every model `validate` accepts maps to a Bundle and back.
-  - The vital-signs category concept counts as a built-in and takes no label.
-- **Labels.**
-  - A label is emitted as `Coding.display` on *every* coding of that concept.
-  - Built-in concepts never carry a label. The only displays on built-ins are the six fixed ones.
-  - `fromBundle` rejects a display on a built-in concept, and two different displays for one concept.
+  - The vital-signs category concept counts as a built-in and carries no custom display.
+- **Custom `Coding.display`.**
+  - For code systems outside the well-known terminologies (SNOMED CT, LOINC, RxNorm, UCUM, `cycle-log`, ATC, ICD-10-CM, NDC), `Coding.display` (≤ 128 chars) is carried and emitted as `Coding.display` on *every* coding of that `(system, code)` (and all occurrences in the model must agree on the same display text).
+  - For well-known terminologies, `display` is optional on model input and stripped in canonical form and in the emitted Bundle (apart from the six fixed displays above).
+  - `fromBundle` rejects an unexpected display on a well-known concept, and two different displays for one non-standard concept.
 - **Custom series.**
   - Each has the shape of every built-in fact: `status` final, `effectiveDateTime` (date, or date and time), exactly one value (or, for a components series, `component`s and no value), `subject` resource:0.
   - It may not use a built-in series code. Anything with a built-in code is carried by the built-in, whose coded values accept any concept.
@@ -264,7 +264,7 @@ All are active. `bun verify-codes.ts` repeats the lookups and rewrites `codes-ve
 | LOINC | `93832-4` | Sleep duration | active | Observation.code (sleep); sample power-tracker; sample perimenopause; sample own-vocabulary; sample wellness-diary; sample wearable | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=93832-4) |
 | LOINC | `8659-5` | Birth control method - Reported | active | Observation.code (contraception); sample power-tracker; sample copper-iud; sample combined-pill; sample near-empty; sample own-vocabulary | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=8659-5) |
 | LOINC | `82810-3` | Pregnancy status | active | Observation.code (pregnancy); sample power-tracker | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=82810-3) |
-| LOINC | `63895-7` | Breastfeeding status | active | Observation.code (lactation); sample near-empty | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=63895-7) |
+| LOINC | `63895-7` | Breastfeeding status | active | Observation.code (breastfeeding); sample near-empty | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=63895-7) |
 | SNOMED CT | `260385009` | Negative | active | ovulationTest value; progesteroneTest value; pregnancyTest value; sample power-tracker; sample pcos | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=260385009) |
 | SNOMED CT | `10828004` | Positive | active | ovulationTest value; progesteroneTest value; pregnancyTest value; sample power-tracker; sample copper-iud; sample pcos | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=10828004) |
 | SNOMED CT | `82334004` | Indeterminate | active | ovulationTest value; progesteroneTest value; pregnancyTest value; sample pcos | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=82334004) |
@@ -326,7 +326,7 @@ All are active. `bun verify-codes.ts` repeats the lookups and rewrites `codes-ve
 | LOINC | `LA27918-4` | Fertility awareness-based methods | active | interval value: fertility-awareness; sample power-tracker | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA27918-4) |
 | LOINC | `LA27919-2` | Lactational amenorrhea method | active | interval value: lactational-amenorrhea; sample near-empty | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA27919-2) |
 | LOINC | `LA15173-0` | Pregnant | active | interval value: pregnant; sample power-tracker | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA15173-0) |
-| LOINC | `LA29252-6` | Currently breastfeeding | active | interval value: lactating; sample near-empty | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA29252-6) |
+| LOINC | `LA29252-6` | Currently breastfeeding | active | interval value: breastfeeding; sample near-empty | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=LA29252-6) |
 | SNOMED CT | `65200003` | Insertion of intrauterine contraceptive device | active | procedure: iud-insertion; sample copper-iud | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=65200003) |
 | SNOMED CT | `1263416007` | Removal of intrauterine contraceptive device | active | procedure: iud-removal | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=1263416007) |
 | SNOMED CT | `169553002` | Implantation of subcutaneous contraceptive | active | procedure: implant-insertion | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=169553002) |
@@ -475,7 +475,7 @@ Information-level notes:
 
 **Other runs:**
 
-- **A limits-maximal random model** (every built-in and context field populated, 32 custom series, 64 concepts per day, 255-character `urn:` systems, 128-character codes and 200-character labels containing `"`, `\`, `|`, non-ASCII and an emoji, quantities ±2³¹−1 at scale 6): **0 errors**.
+- **A limits-maximal random model** (every built-in and context field populated, 32 custom series, 64 concepts per day, 255-character `urn:` systems, 128-character codes and 128-character displays containing `"`, `\`, `|`, non-ASCII and an emoji, quantities ±2³¹−1 at scale 6): **0 errors**.
 - **Negative controls** produced the expected errors:
   - an invented SNOMED CT code (unknown code);
   - an invented LOINC answer;

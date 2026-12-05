@@ -24,21 +24,20 @@ The card is the output of one binary range coder (section 2). There is no header
 ### 1.2 The model that is coded
 
 The coded model is always `normalize(m)` of `model.ts`, re-implemented in `check.rs`:
-- daily series are date-keyed sparse maps (`"YYYY-MM-DD": value`), and intervals/answers carry calendar dates (`YYYY-MM-DD`). Internally the codec derives a date span (`start`, `days` in `1..10,000`) from the earliest to latest recorded date across all daily series, intervals and answers (a card with no dated facts at all has `has_span = 0` and omits the span); there is no `start`/`days`/`DayIndex` field in JSON and no `tracking-window` Observation in FHIR;
-- optional `exportedAt` (`IsoInstant`, mapped to FHIR `Bundle.timestamp`), with `:00` seconds omitted in canonical form;
+- daily series are uniform flat arrays of `{ date, ... }` entries using FHIR `DateTime` (`YYYY-MM-DD` or `YYYY-MM-DDTHH:MM(:SS)?(Z|±HH:MM)`), intervals carry `CalendarDate` bounds (`YYYY-MM-DD`), and answers carry `DateTime`. Internally the codec derives a date span (`start`, `days` in `1..10,000`) from the earliest to latest recorded date across all daily series, intervals and answers (a card with no dated facts at all has `has_span = 0` and omits the span); there is no `start`/`days`/`DayIndex` field in JSON and no `tracking-window` Observation in FHIR;
+- concepts use standard FHIR `Coding` objects (`{ system, code, display? }`); for well-known terminologies `display` is stripped canonically, and for other systems `display` (≤ 128 code points) is carried inline and must agree across all occurrences of the same `(system, code)` (internally interned as `(system, code)` + label);
+- optional `exportedAt` (`FhirInstant`, mapped to FHIR `Bundle.timestamp`), with `Z` normalized to `+00:00` and `:00` seconds omitted in canonical form;
 - natural decimals in JSON: `bbt` and `skinTemp` values (up to 2 decimal places) are parsed directly into exact integer hundredths; `MedDose` values and custom quantities (up to 6 decimal places) are parsed directly into exact integers at their smallest exact internal scale (`0..6`), with zero floating-point arithmetic in the WASM codec;
-- sets in canonical concept order;
-- escape values that equal a built-in level written as the level;
-- built-in interval and procedure pairs written as kinds;
-- intervals of one state that overlap or touch merged into one, then sorted by (start, kind, code, value, end), and unified procedures by (date, kind, code, time), where a date of any precision (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`) sorts as its text and optional `time` is allowed on full `YYYY-MM-DD` dates;
+- each series array sorted by date (and within each date in canonical order: date-only entries first, then by UTC instant, then by local time, then by value/concept); for a set series (`symptoms`, `medications`, `custom` coded), each item's first occurrence on a date is in the date's wire set (in canonical concept order) and repeats are further entries;
+- escape `Coding` values that equal a built-in level written as the keyword;
+- built-in interval pairs written as `kind` (including `"breastfeeding"`), and built-in procedure `Coding`s written as `ProcedureKind`;
+- intervals of one state that overlap or touch merged into one, then sorted by (start, kind, code, value, end), and unified procedures (`{ date: FhirDateTime, code: ProcedureKind | Coding }`) sorted by (date, code), where dates of any precision (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, or full timestamp) sort chronologically/canonically;
 - conditions in canonical concept order with the built-in condition table first;
-- answers whose value equals one of the question's answer codes written as the answer name, sorted by (date, question, time);
+- answers whose value equals one of the question's answer codes written as the answer name, sorted by (date, question);
 - empty custom series dropped, custom series sorted by code;
-- in a components series: components recorded on no date dropped, the rest sorted by code (canonical concept order); a reading with no recorded component is no reading;
-- `reduced` false when not true;
-- an empty patient is null, and `bbt` and `skinTemp` are null when they have no readings;
-- entries: each date's entries of a series in canonical order (without a time first, then by instant, then by local time, then by value); the date's first entry is the series' value for that date, the others are its further entries (for a set series: each item's first occurrence is in the date's set, the repeats are further entries);
-- times of day: a time with `:00` seconds written without them; answer and procedure times moved with their entries.
+- in a components series (`entries: [{ date, components: [{ code, value }] }]`): components recorded in no entry dropped, the rest sorted by code (canonical concept order); each entry carries at least one recorded component;
+- absent and empty optional fields omitted in canonical JSON (`reduced` omitted when false; empty `patient`, `bbt`, and `skinTemp` omitted when empty);
+- times of day: `Z` normalized to `+00:00` and `:00` seconds omitted in canonical `DateTime` / `FhirDateTime` / `FhirInstant`.
 
 Concepts are interned (`concepts.rs`). The built-in concepts are interned first, always in the order given by `vocab::all_builtins()`, so their ids are the same on both sides:
 - the 21 `OBS` codes: the 18 of the first version, then volume, skin-temperature deviation and nightly skin temperature;
@@ -229,7 +228,7 @@ The sections come in this order:
 3. source
 4. conditions
 5. intervals
-6. procedures (unified list, full or partial `HistoryDate`)
+6. procedures (unified list, full or partial `FhirDateTime`)
 7. answers
 8. bleeding and flow
 9. measured volume
@@ -260,7 +259,7 @@ The sections come in this order:
   - `uni(36525, start − 2000-01-01)` (days)
   - `uni(10000, days − 1)`
   (When `has_span` is 0, no date span is coded and all per-day series, intervals and answers are empty. No `tracking-window` Observation is emitted in either case.)
-- `has_exported_at`: a present decision; when 1, the `exportedAt` `IsoInstant` (calendar date `2000-01-01..2099-12-31`, minute of day, optional non-zero seconds, and quarter-hour UTC offset) is coded and emitted as FHIR `Bundle.timestamp`.
+- `has_exported_at`: a present decision; when 1, the `exportedAt` `FhirInstant` (calendar date `2000-01-01..2099-12-31`, minute of day, optional non-zero seconds, and quarter-hour UTC offset) is coded and emitted as FHIR `Bundle.timestamp`.
 - the reduced flag: one present decision (1 = the sender left out data to fit a size, `reduced: true`).
 - the flags for times of day and further entries: present decisions indicating whether any fact on the card carries a time of day or any date of any series has more than one entry.
 
@@ -351,10 +350,10 @@ At the maximum length the end is implicit. The decoder checks the result later: 
 - for a custom interval, two concept references (slot kind: interval);
 - a modelled flag "ends on the last date of the span"; if not, `uint(endOffset − startOffset, IC_IV_LEN, 10)`.
 
-**Procedures.** Unified list `count(n, IC_PR_COUNT, 10)` (≤ 512). Each procedure in canonical order `(date, kind, code, time)` carries:
-- its `HistoryDate` (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`) via `pdate`;
+**Procedures.** Unified list `count(n, IC_PR_COUNT, 10)` (≤ 512). Each procedure (`{ date: FhirDateTime, code: ProcedureKind | Coding }`) in canonical order `(date, code)` carries:
+- its date part (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`) via `pdate`;
 - the kind: 14 symbols (13 kinds, 13 = custom), chain root only; a custom kind is followed by a concept reference (slot kind: procedure).
-(Procedures with a full `YYYY-MM-DD` date may carry a `time`, coded in section 4.11.)
+(Procedures whose `FhirDateTime` includes a time of day carry that time in section 4.11.)
 
 **Answers.** `count(n, IC_ANS_COUNT, 15)` (≤ 20,000; a question may be answered more than once a day, at different times). Then, for each in canonical order:
 - `event_day`;
@@ -609,7 +608,7 @@ Components do not move the bounds: each recorded component value counts as one f
 
 **The worst rejected input** is a worst card with one byte appended. It decodes fully, then fails the canonical check: 4.6 G instructions and 0.2 s.
 
-**The largest Bundle** the model allows is 20,000 facts, each with two codings of a 255-character system, a 128-code-point code and a 200-code-point label. That is about 67 MB.
+**The largest Bundle** the model allows is 20,000 facts, each with two codings of a 255-character system, a 128-code-point code and a 128-code-point display (the wire format bounds raw label UTF-8 bytes at 800). That is tens of megabytes.
 
 **Memory.** The module declares a maximum of 1 GiB (16,384 pages). Structures grow with the card. Memory is dominated by the Bundle: 71 MiB for the largest one, under 26 MiB for every other worst card, and 2–7 MiB for the samples.
 

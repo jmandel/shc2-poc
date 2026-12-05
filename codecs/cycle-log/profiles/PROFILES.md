@@ -105,10 +105,10 @@ What the profiles do not state. The model's own list of rules a JSON Schema cann
 |---|---|
 | `date-span` | yes: `cy-b-span` (all daily Observations, MedicationStatements, intervals and answers in `2000-01-01..2099-12-31`, intervals `start <= end`, total span at most 10,000 days) |
 | `calendar-date` | yes: R4 requires valid dates; the checker and the HL7 validator both reject 2026-02-30 |
-| `procedure-time` | yes: `cy-partial-date` (a procedure time suffix is allowed only after a full `YYYY-MM-DD` date) |
 | `decimal-precision` | yes: `cy-hundredths` (temperatures: at most 2 decimals), `cy-med-dose` and `cy-decimals` (doses and custom quantities: at most 6 decimals) |
 | `snomed-check-digit` | no (residual, inherent) |
 | `no-unpaired-surrogates` | not applicable to well-formed UTF-8 JSON |
+| `display-consistency` | yes: `cy-b-labels` (same display across all occurrences of a non-well-known concept) and `cy-b-limits` (at most 512 distinct labelled concepts) |
 | `entries` | yes: a reading records at least one component (component 1..16); `cy-temp-exclude` requires `reading-excluded = true` whenever `reading-exclusion-reason` is present; every flow fact has a bleeding fact of the same day and time (`cy-b-bleeding-flow`), and per day and time there are no more flow-none facts than false bleeding facts and no more levels than true ones (`cy-b-flow-count`). Identical and disagreeing entries are all valid. |
 | `unique-custom-code` | yes, as `cy-b-custom-shape`: facts under one custom code have one shape (and one unit); a Bundle has facts, not series, so two series under one code cannot be told apart |
 | `component-reading` | yes: component 1..16, `cy-component-codes` (distinct codes in a reading), `cy-b-components` (one shape and, as a quantity, one unit per component code on the card) |

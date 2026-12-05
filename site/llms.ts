@@ -44,10 +44,10 @@ function buildFieldCheatSheet(schema: SchemaNode): string {
   const props = (schema.properties ?? {}) as Record<string, SchemaNode>;
   const defs = (schema.$defs ?? {}) as Record<string, SchemaNode>;
   const groups: { title: string; keys: string[] }[] = [
-    { title: "Card frame & metadata (all optional; `{}` is valid)", keys: ["exportedAt", "reduced", "patient", "source", "labels"] },
+    { title: "Card frame & metadata (all optional; `{}` is valid)", keys: ["exportedAt", "reduced", "patient", "source"] },
     { title: "Whole-record context & history", keys: ["conditions", "intervals", "procedures", "answers"] },
     {
-      title: 'Built-in daily series (date-keyed sparse maps: `"YYYY-MM-DD": value`; omitted date = not recorded)',
+      title: 'Built-in daily series (uniform `{ date, ... }[]` arrays using FHIR `DateTime`; omitted date = not recorded)',
       keys: [
         "bleeding", "volume", "pain", "symptoms",
         "bbt", "skinTemp", "mucus", "ovulationTest", "progesteroneTest", "pregnancyTest", "sex",
@@ -70,21 +70,21 @@ function buildFieldCheatSheet(schema: SchemaNode): string {
   }
   lines.push("### Built-in enum values (quick reference)");
   const enums: [string, string][] = [
-    ["Bleeding", "bleeding"],
-    ["ExcludeReason", "bbt/skinTemp excludeReason"],
+    ["Bleeding", "bleeding[].value"],
+    ["ExcludeReason", "bbt/skinTemp entries[].excludeReason"],
     ["TemperatureUnit", "bbt/skinTemp unit"],
     ["SkinTempKind", "skinTemp kind"],
-    ["Mucus", "mucus"],
-    ["OvulationTest", "ovulationTest"],
-    ["TestResult", "progesteroneTest / pregnancyTest"],
-    ["Sex", "sex"],
-    ["Mood", "mood"],
-    ["Energy", "energy"],
-    ["PillLog", "pill"],
+    ["Mucus", "mucus[].value"],
+    ["OvulationTest", "ovulationTest[].value"],
+    ["TestResult", "progesteroneTest[].value / pregnancyTest[].value"],
+    ["Sex", "sex[].value"],
+    ["Mood", "mood[].value"],
+    ["Energy", "energy[].value"],
+    ["PillLog", "pill[].value"],
     ["MedStatus", "medications[].status"],
     ["ConditionStatus", "conditions[].status"],
     ["IntervalKind", "intervals[].kind"],
-    ["ProcedureKind", "procedures[].kind"],
+    ["ProcedureKind", "procedures[].code"],
     ["Question", "answers[].question"],
   ];
   for (const [defName, slot] of enums) {
@@ -95,7 +95,7 @@ function buildFieldCheatSheet(schema: SchemaNode): string {
   const medCount = (defs.BuiltinMedication?.oneOf ?? defs.BuiltinMedication?.anyOf ?? []).length;
   const condCount = (defs.BuiltinCondition?.oneOf ?? defs.BuiltinCondition?.anyOf ?? []).length;
   lines.push(
-    `- **Built-in SNOMED CT shortcuts:** \`BuiltinSymptom\` (${symCount} codes), \`BuiltinMedication\` (${medCount} codes), \`BuiltinCondition\` (${condCount} codes) — see \`model.d.ts\` for full lists. Any coded slot also accepts arbitrary escape concepts (\`"SNOMED_ID"\` or \`"system|code"\`).`,
+    `- **Built-in FHIR \`Coding\` shortcuts:** \`BuiltinSymptom\` (${symCount} codes), \`BuiltinMedication\` (${medCount} codes), \`BuiltinCondition\` (${condCount} codes) — always passed as FHIR \`Coding\` objects \`{ system, code, display? }\` (see \`model.d.ts\` for full lists). Every coded slot also accepts any FHIR \`Coding\` as an escape.`,
   );
   return lines.join("\n");
 }
@@ -131,7 +131,7 @@ export function buildLlms(opts: { published: PublishedCodec[]; rows?: PersonaRow
 
   const llms = `# SHC vNext QR Proof of Concept (\`cycle-log\` Codec)
 
-> Offline, server-free sharing of date-keyed menstrual-cycle and personal health tracking spanning up to \`10,000\` days (~27 years), bounded naturally by QR byte capacity (~250 KB–1+ MB of FHIR R4 JSON inside a single phone-scannable QR code of 300–1,960 bytes). A sparse bleeding calendar fits 10+ years in one QR code, while a dense multi-series log trims smoothly to fit your chosen QR version. A sending app writes a compact typed JSON object (\`CycleLog\`, with date-keyed sparse maps, natural decimals, and optional \`exportedAt\` → \`Bundle.timestamp\`), runs one zero-import WebAssembly codec (\`codecs/1.wasm\`), frames the bytes with a 2-byte SHA-256 check, and renders a numeric-mode QR code. Any receiving app or the browser viewer decodes the QR completely offline back into a canonical FHIR R4 Bundle.
+> Offline, server-free sharing of menstrual-cycle and personal health tracking spanning up to \`10,000\` days (~27 years), bounded naturally by QR byte capacity (~250 KB–1+ MB of FHIR R4 JSON inside a single phone-scannable QR code of 300–1,960 bytes). A sparse bleeding calendar fits 10+ years in one QR code, while a dense multi-series log trims smoothly to fit your chosen QR version. A sending app writes a compact typed JSON object (\`CycleLog\`, using uniform \`{ date, ... }[]\` arrays, standard FHIR \`Coding\`, FHIR \`dateTime\`/\`instant\`, and natural decimals), runs one zero-import WebAssembly codec (\`codecs/1.wasm\`), frames the bytes with a 2-byte SHA-256 check, and renders a numeric-mode QR code. Any receiving app or the browser viewer decodes the QR completely offline back into a canonical FHIR R4 Bundle.
 
 **Full bundled specification (for large-context agents):** ${SITE}llms-full.txt
 
@@ -202,52 +202,69 @@ Bundle \`codecs/1.wasm\` and \`lib/shc2.js\` locally with your app so sharing wo
 \`\`\`ts
 // Example mapping covering bleeding, pain, symptoms, BBT with exclusion,
 // medication with exact dose, contraception interval, and BP/fever vitals.
+const SCT = "http://snomed.info/sct";
+const LOINC = "http://loinc.org";
+
 const model = {
-  exportedAt: "2026-04-01T09:00-05:00", // optional ISO instant -> FHIR Bundle.timestamp
+  exportedAt: "2026-04-01T09:00-05:00", // optional FhirInstant -> FHIR Bundle.timestamp (Z & :00 accepted)
   source: { name: "MyTracker", version: "2.4" }, // optional Device
   patient: { given: ["Alex"], birthDate: "1994-06" }, // optional; omit for anonymous card
   intervals: [{ kind: "combined-pill", start: "2026-01-01", end: "2026-03-31" }],
-  bleeding: {
-    "2026-01-01": "heavy",
-    "2026-01-02": "moderate",
-    "2026-01-03": "light",
-    "2026-01-04": "spotting",
-    "2026-01-05": "no-bleeding", // explicit negative; omitted dates = not recorded
-  },
-  pain: {
-    "2026-01-01": 6,
-    "2026-01-02": 4,
-    "2026-01-03": 2,
-    "2026-01-04": 0, // 0 = explicit no pain; omitted dates = not recorded
-  },
-  symptoms: {
-    "2026-01-01": ["431416001", "25064002"], // SNOMED CT IDs or "system|code"
-    "2026-01-03": ["431416001"],
-  },
+  bleeding: [
+    { date: "2026-01-01", value: "heavy" },
+    { date: "2026-01-02", value: "moderate" },
+    { date: "2026-01-03", value: "light" },
+    { date: "2026-01-04", value: "spotting" },
+    { date: "2026-01-05", value: "no-bleeding" }, // explicit negative; omitted dates = not recorded
+  ],
+  pain: [
+    { date: "2026-01-01", value: 6 },
+    { date: "2026-01-02", value: 4 },
+    { date: "2026-01-03", value: 2 },
+    { date: "2026-01-04", value: 0 }, // 0 = explicit no pain; omitted dates = not recorded
+  ],
+  symptoms: [
+    { date: "2026-01-01", value: { system: SCT, code: "431416001" } }, // Menstrual cramp
+    { date: "2026-01-01", value: { system: SCT, code: "25064002" } },  // Headache
+    { date: "2026-01-03", value: { system: SCT, code: "431416001" } },
+  ],
   bbt: {
     unit: "Cel", // "Cel" or "[degF]" — natural degrees, up to 2 decimal places
-    values: {
-      "2026-01-01": 36.42,
-      "2026-01-02": [{ value: 37.85, excluded: true, excludeReason: "fever" }], // excluded from thermal shift
-      "2026-01-03": [{ value: 36.48, time: "06:45-05:00" }],
-    },
+    entries: [
+      { date: "2026-01-01", value: 36.42 },
+      { date: "2026-01-02", value: 37.85, excluded: true, excludeReason: "fever" }, // excluded from thermal shift
+      { date: "2026-01-03T06:45-05:00", value: 36.48 },
+    ],
   },
-  medications: {
-    "2026-01-01": [{ code: "38268001", status: "taken", dose: { value: 400, unit: "mg" } }],
-    "2026-01-02": [{ code: "38268001", status: "not-taken" }],
-  },
+  medications: [
+    { date: "2026-01-01", code: { system: SCT, code: "38268001" }, status: "taken", dose: { value: 400, unit: "mg" } },
+    { date: "2026-01-02", code: { system: SCT, code: "38268001" }, status: "not-taken" },
+  ],
   custom: [
     // Clinical fever temperature uses LOINC 8310-5 (separate from BBT basal-body-temperature)
-    { code: "http://loinc.org|8310-5", shape: "quantity", unit: "Cel", values: { "2026-01-02": 38.4 } },
+    {
+      code: { system: LOINC, code: "8310-5" },
+      shape: "quantity",
+      unit: "Cel",
+      entries: [{ date: "2026-01-02", value: 38.4 }],
+    },
     // Blood pressure (LOINC 85354-9) with systolic (8480-6) and diastolic (8462-4)
     {
-      code: "http://loinc.org|85354-9",
+      code: { system: LOINC, code: "85354-9" },
       shape: "components",
       components: [
-        { code: "http://loinc.org|8480-6", shape: "quantity", unit: "mm[Hg]" },
-        { code: "http://loinc.org|8462-4", shape: "quantity", unit: "mm[Hg]" },
+        { code: { system: LOINC, code: "8480-6" }, shape: "quantity", unit: "mm[Hg]" },
+        { code: { system: LOINC, code: "8462-4" }, shape: "quantity", unit: "mm[Hg]" },
       ],
-      values: { "2026-01-01": [122, 78] },
+      entries: [
+        {
+          date: "2026-01-01",
+          components: [
+            { code: { system: LOINC, code: "8480-6" }, value: 122 },
+            { code: { system: LOINC, code: "8462-4" }, value: 78 },
+          ],
+        },
+      ],
     },
   ],
 };
@@ -317,9 +334,9 @@ export async function encodeCycleLog(wasmModule: WebAssembly.Module, model: unkn
 | **Version 40-L** | ${cap40Bare.toLocaleString("en-US")} B | ${cap40Viewer.toLocaleString("en-US")} B | Hard QR ceiling |
 
 If \`card.length\` exceeds your chosen target (recommended default: **Version 22-L = ${cap22Viewer} B** with viewer link, or **Version 25-L = ${cap25Viewer} B**), reduce the model using **omission-only** steps and set \`model.reduced = true\`:
-1. Drop redundant labels where \`label\` repeats the code (class 0 — does not require \`reduced: true\`).
-2. Drop \`time\` fields while keeping calendar dates (class 1).
-3. Drop display \`labels\` on human-readable codes (keep labels on opaque UUIDs/numeric IDs and rich multi-word free-text phrases!) and drop \`flow-none\` to \`no-bleeding\` (class 2).
+1. Drop redundant \`Coding.display\` text where \`display\` repeats \`code\` (class 0 — does not require \`reduced: true\`).
+2. Drop time-of-day parts from FHIR \`DateTime\` values while keeping calendar dates (class 1).
+3. Drop \`Coding.display\` on human-readable codes (keep displays on opaque UUIDs/numeric IDs and rich multi-word free-text phrases!) and drop \`flow-none\` to \`no-bleeding\` (class 2).
 4. Thin multi-entry days to one entry per day (**never use \`max\` on multi-component panels like BP**), drop explicit negatives, or omit lower-priority series (**keep \`source\` while \`skinTemp\` stays on the card**; never split BP systolic/diastolic) (class 5).
 5. Trim oldest days in whole cycles from the earliest recorded date (class 6).
 - **NEVER alter recorded values:** do not round \`0.01°\` BBT/skinTemp, sleep minutes, blood pressure, pain scores, or timestamps.
@@ -370,15 +387,15 @@ No JS library is required. Any WebAssembly MVP+bulk-memory runtime (Wasmtime, Wa
 
 ## Critical Data Model Rules (Common Pitfalls)
 
-1. **Date-keyed sparse maps & omission ≠ "no":** Every daily series is a sparse object keyed by calendar date (\`"YYYY-MM-DD"\`, 2000-01-01 to 2099-12-31) — no \`start\`, no \`days\`, no \`DayIndex\`, and no \`null\`-padded arrays (\`null\` is rejected inside date maps). Across all daily series, intervals and answers, earliest to latest recorded date spans at most 10,000 days. Omitting a date or top-level field always means *not recorded*. Use \`"no-bleeding"\`, \`pain: 0\`, \`"not-taken"\`, \`pill: "missed"\` for explicit negatives.
-2. **Natural decimals & integers (no scientific notation, no \`-0\`):** Integer fields (\`pain\`, \`volume\`, \`sleep\`, numeric \`answers\`) use \`-?(0|[1-9][0-9]*)\`. Decimal fields (\`bbt\` and \`skinTemp\` up to 2 decimal places; \`MedDose.value\` and custom quantities up to 6 decimal places) use natural JSON decimals (\`36.42\`, \`-0.31\`, \`12.5\`) — no \`scale\` field, no \`1e2\`, no \`-0\` or \`-0.0\` (the WASM codec remains 100% integer-only internally).
-3. **All fields optional; \`exportedAt\` → \`Bundle.timestamp\`:** \`{}\` is a valid \`CycleLog\`. There is no synthetic \`tracking-window\` Observation in the FHIR Bundle; optional \`exportedAt\` (\`IsoInstant\`, e.g. \`"2026-04-01T09:00-05:00"\`) maps to FHIR \`Bundle.timestamp\`.
-4. **Unified procedures:** \`procedures[]\` accepts a \`HistoryDate\` (\`YYYY\`, \`YYYY-MM\`, or \`YYYY-MM-DD\`) plus optional \`time\` (allowed only on full \`YYYY-MM-DD\` dates) — there is no before-window vs. in-window split.
-5. **No mixing plain and wrapped entries on one date:** On any date in a series, write either the plain value(s) OR wrapped \`[{ value, time? }, ...]\` entries (\`TempEntry[]\` for \`bbt\`/\`skinTemp\`), never mixed in one array.
-6. **\`TimeOfDay\` and \`IsoInstant\` format:** Local time with quarter-hour UTC offset (\`"HH:MM±HH:MM"\` or \`"HH:MM:SS±HH:MM"\`, and \`"YYYY-MM-DDTHH:MM[:SS]±HH:MM"\` for \`exportedAt\` — never \`"Z"\`, never \`"-00:00"\`).
-7. **BBT vs. fever:** Built-in \`bbt\` emits \`basal-body-temperature\`. Clinical body temperature / fever (\`http://loinc.org|8310-5\`) belongs in \`custom[]\` (automatically gets FHIR \`vital-signs\` category).
-8. **Reserved codes:** Built-in series codes (e.g. \`menstrual-bleeding\`, \`72514-3\`, \`basal-body-temperature\`, \`93832-4\`) may not be duplicated in \`custom[]\`; put them in their built-in field.
-9. **Labels:** Only attach \`labels\` to non-standard concepts (outside SNOMED CT, LOINC, RxNorm, UCUM, and built-in \`cycle-log\` codes). Labels on built-ins or well-known systems are rejected.
+1. **Uniform \`{ date, ... }[]\` arrays & omission ≠ "no":** Every observation series is a flat array of dated objects (\`{ date, value }\`, \`TempEntry\`, \`MedEntry\`, or \`CustomComponentsEntry\`) — no date-string map keys, no polymorphic \`T | Entry[]\` unions, and no \`start\`, \`days\`, or \`DayIndex\`. Across all daily series, intervals and answers, earliest to latest recorded date spans at most 10,000 days. Omitting an entry or optional field always means *not recorded* (canonical JSON omits absent and empty optional fields). Use \`"no-bleeding"\`, \`pain\` value \`0\`, \`"not-taken"\`, \`pill\` value \`"missed"\` for explicit negatives.
+2. **Standard FHIR \`Coding\` (no \`ConceptKey\`, no root \`labels\`):** Concepts are standard FHIR \`Coding\` objects \`{ system, code, display? }\` — never bare SNOMED IDs or \`"system|code"\` pipe strings. For well-known terminologies (SNOMED CT, LOINC, RxNorm, UCUM, \`cycle-log\`, ATC, ICD-10-CM, NDC), \`display\` is optional on input and stripped in canonical form. For other code systems, \`display\` (≤ 128 chars) lives inline on \`Coding\` and must agree across all occurrences of the same \`(system, code)\`. Built-in enum slots accept both readable keywords and matching \`Coding\` objects.
+3. **Standard FHIR \`dateTime\` / \`instant\`:** \`DateTime\` (\`YYYY-MM-DD\` or \`YYYY-MM-DDTHH:MM(:SS)?(Z|±HH:MM)\`, 2000–2099), \`FhirDateTime\` (for \`procedures[]\`, year 1900–2150 including \`YYYY\` and \`YYYY-MM\`), and \`FhirInstant\` (for \`exportedAt\`) all accept \`"Z"\` (normalized to \`"+00:00"\`) and \`":00"\` seconds (omitted canonically); \`"-00:00"\` is rejected.
+4. **Natural decimals & integers (no scientific notation, no \`-0\`):** Integer fields (\`pain\`, \`volume\`, \`sleep\`, numeric \`answers\`) use \`-?(0|[1-9][0-9]*)\`. Decimal fields (\`bbt\` and \`skinTemp\` up to 2 decimal places; \`MedDose.value\` and custom quantities up to 6 decimal places) use natural JSON decimals (\`36.42\`, \`-0.31\`, \`12.5\`) — no \`scale\` field, no \`1e2\`, no \`-0\` or \`-0.0\` (the WASM codec remains 100% integer-only internally).
+5. **All fields optional; \`exportedAt\` → \`Bundle.timestamp\`:** \`{}\` is a valid \`CycleLog\`. There is no synthetic \`tracking-window\` Observation in the FHIR Bundle; optional \`exportedAt\` (\`FhirInstant\`, e.g. \`"2026-04-01T09:00-05:00"\`) maps to FHIR \`Bundle.timestamp\`.
+6. **Unified procedures & answers:** \`procedures[]\` holds \`{ date: FhirDateTime, code: ProcedureKind | Coding }\` and \`answers[]\` holds \`{ date: DateTime, question, value }\` — no separate \`time\` property, and \`intervals[]\` uses \`"breastfeeding"\`.
+7. **Multiple entries & disagreements:** Multiple entries on the same date (timed or untimed, identical or disagreeing) are simply additional elements in the array — all carried verbatim, never merged (except overlapping/touching intervals of the same state).
+8. **BBT vs. fever:** Built-in \`bbt\` emits \`basal-body-temperature\`. Clinical body temperature / fever (\`{ system: "http://loinc.org", code: "8310-5" }\`) belongs in \`custom[]\` (automatically gets FHIR \`vital-signs\` category).
+9. **Reserved codes:** Built-in series codes (e.g. \`menstrual-bleeding\`, LOINC \`72514-3\`, \`basal-body-temperature\`, LOINC \`93832-4\`) may not be duplicated in \`custom[]\`; put them in their built-in field.
 10. **R4 vital-sign units:** Profiled LOINC vital signs in \`custom[]\` enforce their R4 UCUM units (e.g., heart rate \`8867-4\` in \`/min\`, BP \`85354-9\` components \`8480-6\`/\`8462-4\` in \`mm[Hg]\`, weight \`29463-7\` in \`kg\`/\`g\`/\`[lb_av]\`).
 11. **Unknown fields rejected:** Every object is closed; extra keys return \`status = 1 (MALFORMED)\`.
 

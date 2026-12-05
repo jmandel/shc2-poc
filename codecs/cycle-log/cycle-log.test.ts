@@ -1,14 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import {
-  BLEEDING, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, ENERGY, INTERVAL_KIND, LIMITS, MAX_DAYS, MED_STATUS, MOOD, MUCUS, OBS, OVULATION_TEST,
-  PILL_LOG, PROCEDURE, SEX, SYS, TEST_RESULT, addDays, conceptKey, datedSpan, dayEntries, emptyModel, perDaySeries, errors, fromDecimalParts, fromHundredths,
-  isConceptId, isDate, normalize, parseConcept, toHundredths, validate, validateJson,
-  type CustomSeries, type CycleLog,
+  BLEEDING, BUILTIN_CONDITIONS, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, ENERGY, INTERVAL_KIND, LIMITS, MAX_DAYS, MED_STATUS, MOOD, MUCUS, OBS, OVULATION_TEST,
+  PILL_LOG, PROCEDURE, QUESTIONS, QUESTION_NAMES, R4_VITAL_SIGN_CODES, SEX, SYS, TEST_RESULT, addDays, answerNames, codingToKey, conceptKey, datePart,
+  datedSpan, emptyModel, errors, fromDecimalParts, fromHundredths, isCodedQuestion, isConceptId, isDate, keyToCoding, normalize, parseConcept,
+  perDaySeries, toHundredths, validate, validateJson,
+  type Coding, type CustomSeries, type CycleLog, type MedEntry, type ObservationEntry, type TempEntry,
 } from "./model.ts";
 import { SUBJECT, SUBSETTED, KEY_ORDER, PROFILE_URL, fromBundle, profileNameOf, stringify, toBundle } from "./to-bundle.ts";
 import { SAMPLES, coarsen, generate, rng, PERSONAS } from "./sample.ts";
-import { BUILTIN_CONDITIONS, QUESTION_NAMES, QUESTIONS, isCodedQuestion, answerNames, R4_VITAL_SIGN_CODES } from "./model.ts";
 import { CALENDAR_YEAR_ICS } from "./calendar-sample.ts";
 import { goldenNow } from "./golden.ts";
 import { checkBundle, loadDefs, DEFAULT_DEF_FILES } from "./r4-structure.ts";
@@ -25,11 +25,12 @@ const verified = JSON.parse(await Bun.file(`${import.meta.dir}/codes-verified.js
 const proposed = JSON.parse(await Bun.file(`${import.meta.dir}/CodeSystem-cycle-log.json`).text());
 const proposedCodes = new Set<string>(proposed.concept.map((c: any) => c.code));
 const key = (c: { system: string; code: string }) => conceptKey(c.system, c.code);
+const sct = (code: string): Coding => ({ system: SYS.sct, code });
 
-const ESC_SCT = ["34363003", "399939002", "57676002", "143661000119109"];
+const ESC_SCT: Coding[] = ["34363003", "399939002", "57676002", "143661000119109"].map((code) => ({ system: SYS.sct, code }));
 const RXN = "http://www.nlm.nih.gov/research/umls/rxnorm";
 
-/** A random valid model exercising every field, general escapes, custom series and labels. */
+/** A random valid model exercising every field, general escapes, custom series and displays. */
 function randomModel(seed: number, atLimits = false): CycleLog {
   const r = rng(seed);
   const days = atLimits ? r.pick([1, 3, 7]) : r.chance(0.15) ? r.pick([1, 2, 400]) : r.int(1, 400);
@@ -39,132 +40,202 @@ function randomModel(seed: number, atLimits = false): CycleLog {
   if (atLimits) m.patient = { family: "F" + "é".repeat(62) + "z", given: ["A", "B😀", '"Q\\'], birthDate: "1900-01-01" };
   else if (r.chance(0.3)) m.patient = r.pick([{ family: "Testperson" }, { given: ["Ana", "María"] }, { birthDate: "1990" }, { birthDate: "1990-07" }, { family: "Example", given: ["Sam"], birthDate: "1994-02-09" }]);
   if (atLimits || r.chance(0.25)) {
-    const off = r.pick(["-05:00", "+00:00", "+05:30", "+12:45", "-08:00"]);
+    const off = r.pick(["-05:00", "+00:00", "Z", "+05:30", "+12:45", "-08:00"]);
     const sec = r.chance(0.3) ? `:${String(r.int(1, 59)).padStart(2, "0")}` : "";
     m.exportedAt = `${dt(days - 1)}T${String(r.int(0, 23)).padStart(2, "0")}:${String(r.int(0, 59)).padStart(2, "0")}${sec}${off}`;
   }
   const longSys = "urn:example:" + "s".repeat(LIMITS.systemMaxChars - 12);
   const weird = 'ü"\\|é 😀'; // non-ASCII, quote, backslash, pipe, space, astral
   const longCode = (i: number) => `${i}-${weird}-`.padEnd(LIMITS.codeMaxChars - 2, "x") + "z" + (i % 10);
-  const appConcept = (i: number) => (atLimits ? `${r.chance(0.5) ? longSys : "https://app.invalid/cs"}|${longCode(i)}` : `https://app.invalid/cs|c${i}`);
-  const anyConcept = () => r.pick([...ESC_SCT, `${RXN}|197805`, "http://loinc.org|LA27913-5", appConcept(r.int(0, 40))]);
+  const appDisplays = new Map<string, string | undefined>();
+  const appConcept = (i: number): Coding => {
+    const system = atLimits && i % 2 === 0 ? longSys : "https://app.invalid/cs";
+    const code = atLimits ? longCode(i) : `c${i}`;
+    const k = `${system}|${code}`;
+    if (!appDisplays.has(k)) {
+      if ((atLimits || r.chance(0.35)) && [...appDisplays.values()].filter((v) => v != null).length < LIMITS.maxLabels) {
+        const d = atLimits ? [...(`Label ${weird} ` + code)].slice(0, LIMITS.labelMaxChars - 1).join("") + "." : `Label for ${code.slice(-6)}`;
+        appDisplays.set(k, d);
+      } else {
+        appDisplays.set(k, undefined);
+      }
+    }
+    const display = appDisplays.get(k);
+    return display != null && (atLimits || r.chance(0.8)) ? { system, code, display } : { system, code };
+  };
+  const anyConcept = (): Coding => r.pick([
+    ...ESC_SCT,
+    { system: RXN, code: "197805" },
+    { system: SYS.loinc, code: "LA27913-5" },
+    appConcept(r.int(0, 40)),
+  ]);
   const dens = () => (atLimits ? 1 : r.chance(0.3) ? 0 : r.next());
   const d = { b: dens(), p: dens(), s: dens(), t: dens(), x: dens(), med: dens(), w: dens() };
   const unit = r.chance(0.5) ? "Cel" : "[degF]";
-  if (d.t > 0) m.bbt = { unit, values: {} };
+  const bbtEntries: TempEntry[] = [];
   const step = r.pick([1, 5, 10]);
-  const setOf = (n: number, gen: () => string) => { const s = new Set<string>(); for (let k = 0; k < n * 2 && s.size < n; k++) s.add(gen()); return [...s]; };
+  const uniqueCodings = (n: number, gen: () => Coding): Coding[] => {
+    const seen = new Map<string, Coding>();
+    for (let k = 0; k < n * 2 && seen.size < n; k++) {
+      const c = gen();
+      const ck = codingToKey(c);
+      if (!seen.has(ck)) seen.set(ck, c);
+    }
+    return [...seen.values()];
+  };
+  const bleeding: ObservationEntry<any>[] = [];
+  const pain: ObservationEntry<number>[] = [];
+  const symptoms: ObservationEntry<Coding>[] = [];
+  const mucus: ObservationEntry<any>[] = [];
+  const ovulationTest: ObservationEntry<any>[] = [];
+  const progesteroneTest: ObservationEntry<any>[] = [];
+  const pregnancyTest: ObservationEntry<any>[] = [];
+  const sex: ObservationEntry<any>[] = [];
+  const mood: ObservationEntry<any>[] = [];
+  const energy: ObservationEntry<any>[] = [];
+  const sleep: ObservationEntry<number>[] = [];
+  const pill: ObservationEntry<any>[] = [];
+  const medications: MedEntry[] = [];
   for (let i = 0; i < days; i++) {
     const date = dt(i);
-    if (r.chance(d.b)) m.bleeding![date] = r.pick(BLEEDING);
-    if (r.chance(d.p)) m.pain![date] = r.int(0, 10);
-    if (r.chance(d.s)) m.symptoms![date] = setOf(atLimits ? 64 : r.int(1, 5), () => (r.chance(0.7) ? r.pick(BUILTIN_SYMPTOMS).id : anyConcept()));
-    if (m.bbt && r.chance(d.t)) m.bbt.values![date] = fromHundredths(Math.round((unit === "Cel" ? r.int(3500, 3800) : r.int(9500, 10000)) / step) * step);
-    const coded = <T extends string>(levels: readonly T[]) => (r.chance(0.85) ? r.pick(levels) : anyConcept());
-    if (r.chance(d.x)) m.mucus![date] = coded(MUCUS);
-    if (r.chance(d.x)) m.ovulationTest![date] = coded(OVULATION_TEST);
-    if (r.chance(d.x / 4)) m.progesteroneTest![date] = coded(TEST_RESULT);
-    if (r.chance(d.x / 4)) m.pregnancyTest![date] = coded(TEST_RESULT);
-    if (r.chance(d.w)) m.sex![date] = coded(SEX);
-    if (r.chance(d.w)) m.mood![date] = coded(MOOD);
-    if (r.chance(d.w)) m.energy![date] = coded(ENERGY);
-    if (r.chance(d.w)) m.sleep![date] = r.int(0, 1440);
-    if (r.chance(d.med)) m.pill![date] = r.pick(PILL_LOG);
-    if (r.chance(d.med)) m.medications![date] = setOf(atLimits ? 64 : r.int(1, 3), () => (r.chance(0.6) ? r.pick(BUILTIN_MEDICATIONS).id : r.chance(0.5) ? `${RXN}|${r.pick(["197805", "849574", "313161"])}` : anyConcept()))
-      .map((code) => ({ code, status: r.pick(MED_STATUS) }));
+    if (r.chance(d.b)) bleeding.push({ date, value: r.pick(BLEEDING) });
+    if (r.chance(d.p)) pain.push({ date, value: r.int(0, 10) });
+    if (r.chance(d.s)) {
+      for (const value of uniqueCodings(atLimits ? 64 : r.int(1, 5), () => (r.chance(0.7) ? keyToCoding(r.pick(BUILTIN_SYMPTOMS).id) : anyConcept())))
+        symptoms.push({ date, value });
+    }
+    if (d.t > 0 && r.chance(d.t)) {
+      bbtEntries.push({ date, value: fromHundredths(Math.round((unit === "Cel" ? r.int(3500, 3800) : r.int(9500, 10000)) / step) * step) });
+    }
+    const coded = <T extends string>(levels: readonly T[]): T | Coding => (r.chance(0.85) ? r.pick(levels) : anyConcept());
+    if (r.chance(d.x)) mucus.push({ date, value: coded(MUCUS) });
+    if (r.chance(d.x)) ovulationTest.push({ date, value: coded(OVULATION_TEST) });
+    if (r.chance(d.x / 4)) progesteroneTest.push({ date, value: coded(TEST_RESULT) });
+    if (r.chance(d.x / 4)) pregnancyTest.push({ date, value: coded(TEST_RESULT) });
+    if (r.chance(d.w)) sex.push({ date, value: coded(SEX) });
+    if (r.chance(d.w)) mood.push({ date, value: coded(MOOD) });
+    if (r.chance(d.w)) energy.push({ date, value: coded(ENERGY) });
+    if (r.chance(d.w)) sleep.push({ date, value: r.int(0, 1440) });
+    if (r.chance(d.med)) pill.push({ date, value: r.pick(PILL_LOG) });
+    if (r.chance(d.med)) {
+      for (const code of uniqueCodings(atLimits ? 64 : r.int(1, 3), () => (r.chance(0.6) ? keyToCoding(r.pick(BUILTIN_MEDICATIONS).id) : r.chance(0.5) ? { system: RXN, code: r.pick(["197805", "849574", "313161"]) } : anyConcept())))
+        medications.push({ date, code, status: r.pick(MED_STATUS) });
+    }
   }
+  if (bleeding.length) m.bleeding = bleeding;
+  if (pain.length) m.pain = pain;
+  if (symptoms.length) m.symptoms = symptoms;
+  if (bbtEntries.length) m.bbt = { unit, entries: bbtEntries };
+  if (mucus.length) m.mucus = mucus;
+  if (ovulationTest.length) m.ovulationTest = ovulationTest;
+  if (progesteroneTest.length) m.progesteroneTest = progesteroneTest;
+  if (pregnancyTest.length) m.pregnancyTest = pregnancyTest;
+  if (sex.length) m.sex = sex;
+  if (mood.length) m.mood = mood;
+  if (energy.length) m.energy = energy;
+  if (sleep.length) m.sleep = sleep;
+  if (pill.length) m.pill = pill;
+  if (medications.length) m.medications = medications;
+
+  const custom: CustomSeries[] = [];
   const nCustom = atLimits ? LIMITS.maxCustomSeries : r.int(0, 6);
   for (let c = 0; c < nCustom; c++) {
-    const code = r.chance(0.3) && !atLimits ? r.pick(["http://loinc.org|41950-7", "http://loinc.org|93831-6", "25064002"]) + "" : appConcept(1000 + c);
-    if (m.custom!.some((x) => x.code === code)) continue;
+    const code: Coding = r.chance(0.3) && !atLimits
+      ? r.pick([{ system: SYS.loinc, code: "41950-7" }, { system: SYS.loinc, code: "93831-6" }, { system: SYS.sct, code: "25064002" }])
+      : appConcept(1000 + c);
+    if (custom.some((x) => codingToKey(x.code) === codingToKey(code))) continue;
     const shape = r.pick(["boolean", "coded", "quantity"] as const);
     const fill = atLimits ? 1 : r.next();
     if (shape === "boolean") {
-      const values: Record<string, boolean> = {};
-      for (let i = 0; i < days; i++) if (r.chance(fill)) values[dt(i)] = r.chance(0.5);
-      m.custom!.push({ code, shape, values });
+      const entries: ObservationEntry<boolean>[] = [];
+      for (let i = 0; i < days; i++) if (r.chance(fill)) entries.push({ date: dt(i), value: r.chance(0.5) });
+      custom.push({ code, shape, entries });
     } else if (shape === "coded") {
-      const values: Record<string, string[]> = {};
-      for (let i = 0; i < days; i++) if (r.chance(fill)) values[dt(i)] = setOf(atLimits ? 64 : r.int(1, 3), anyConcept);
-      m.custom!.push({ code, shape, values });
+      const entries: ObservationEntry<Coding>[] = [];
+      for (let i = 0; i < days; i++) if (r.chance(fill)) {
+        for (const value of uniqueCodings(atLimits ? 64 : r.int(1, 3), anyConcept)) entries.push({ date: dt(i), value });
+      }
+      custom.push({ code, shape, entries });
     } else {
       const scale = r.int(0, LIMITS.quantityMaxScale);
-      const values: Record<string, number> = {};
+      const entries: ObservationEntry<number>[] = [];
       for (let i = 0; i < days; i++) if (r.chance(fill)) {
-        values[dt(i)] = atLimits
-          ? r.pick([999_999_999.999999, -999_999_999.999999, 0, fromDecimalParts(1, scale), fromDecimalParts(-1, scale)])
-          : fromDecimalParts(r.int(-100000, 100000), scale);
+        entries.push({
+          date: dt(i),
+          value: atLimits
+            ? r.pick([999_999_999.999999, -999_999_999.999999, 0, fromDecimalParts(1, scale), fromDecimalParts(-1, scale)])
+            : fromDecimalParts(r.int(-100000, 100000), scale),
+        });
       }
-      m.custom!.push({ code, shape, unit: r.pick(["mg", "/min", "{steps}", "Cel", "kg", "10*3/uL"]), values });
+      custom.push({ code, shape, unit: r.pick(["mg", "/min", "{steps}", "Cel", "kg", "10*3/uL"]), entries });
     }
   }
+  const intervals: any[] = [];
   for (let k = r.int(0, atLimits ? 20 : 4); k > 0; k--) {
     const a = r.int(0, days - 1), b = r.int(a, days - 1);
     const sa = dt(a), sb = dt(b);
-    const iv = r.chance(0.6) ? { kind: r.pick(INTERVAL_KIND), start: sa, end: sb } : { code: "http://loinc.org|8659-5", value: r.pick(["http://loinc.org|LA27913-5", "http://loinc.org|LA27905-1", appConcept(2000 + k)]), start: sa, end: sb };
-    const same = (x: any) => ("kind" in x && "kind" in iv ? x.kind === iv.kind : "code" in x && "code" in iv ? x.value === iv.value : false);
-    if (!m.intervals!.some((x) => same(x) && x.start <= sb && sa <= x.end)) m.intervals!.push(iv as any);
+    const iv = r.chance(0.6)
+      ? { kind: r.pick(INTERVAL_KIND), start: sa, end: sb }
+      : { code: { system: SYS.loinc, code: "8659-5" }, value: r.pick([{ system: SYS.loinc, code: "LA27913-5" }, { system: SYS.loinc, code: "LA27905-1" }, appConcept(2000 + k)]), start: sa, end: sb };
+    const same = (x: any) => ("kind" in x && "kind" in iv ? x.kind === iv.kind : "code" in x && "code" in iv ? codingToKey(x.value) === codingToKey(iv.value) : false);
+    if (!intervals.some((x) => same(x) && x.start <= sb && sa <= x.end)) intervals.push(iv);
   }
+  if (intervals.length) m.intervals = intervals;
+  const procedures: any[] = [];
   for (let k = r.int(0, atLimits ? 20 : 3); k > 0; k--) {
     const y = r.int(1950, +start.slice(0, 4) - 1);
     const date = r.chance(0.5) ? dt(r.int(0, days - 1)) : r.pick([`${y}`, `${y}-0${r.int(1, 9)}`, `${y}-1${r.int(0, 2)}-1${r.int(0, 9)}`]);
-    const p = r.chance(0.6) ? { kind: r.pick(PROCEDURE), date } : { code: r.pick(["176837007", appConcept(3000 + k)]), date };
-    m.procedures!.push(p as any); // the same procedure twice is two procedures
+    const code = r.chance(0.6) ? r.pick(PROCEDURE) : r.pick([{ system: SYS.sct, code: "176837007" }, appConcept(3000 + k)]);
+    procedures.push({ date, code });
   }
-  // source, conditions, answers, volume, wearable temperature
+  if (procedures.length) m.procedures = procedures;
   if (atLimits || r.chance(0.3)) m.source = { name: atLimits ? ("App " + weird).padEnd(64, "x") : "App", ...(atLimits || r.chance(0.5) ? { version: atLimits ? "v".repeat(32) : "1.0" } : {}) };
-  const conds: string[] = []; // a condition may be stated more than once, even differently
-  for (let k = atLimits ? 18 : r.int(0, 4); k > 0; k--) conds.push(r.chance(0.7) ? r.pick(BUILTIN_CONDITIONS).id : r.pick([...ESC_SCT, appConcept(4000 + k)]));
-  m.conditions = conds.map((code) => ({ code, ...(r.chance(0.6) ? { status: r.pick(["active", "resolved"] as const) } : {}), ...(r.chance(0.5) ? { onset: r.pick(["1999", "1990-04", "1985-12-31"]) } : {}) }));
+  const conds: Coding[] = [];
+  for (let k = atLimits ? 18 : r.int(0, 4); k > 0; k--) conds.push(r.chance(0.7) ? keyToCoding(r.pick(BUILTIN_CONDITIONS).id) : r.pick([...ESC_SCT, appConcept(4000 + k)]));
+  if (conds.length) m.conditions = conds.map((code) => ({ code, ...(r.chance(0.6) ? { status: r.pick(["active", "resolved"] as const) } : {}), ...(r.chance(0.5) ? { onset: r.pick(["1999", "1990-04", "1985-12-31"]) } : {}) }));
+  const answers: any[] = [];
   for (let k = atLimits ? 30 : r.int(0, 3); k > 0; k--) {
     const question = r.pick(QUESTION_NAMES), date = dt(r.int(0, days - 1));
-    // a question may be answered more than once on a day, even differently (at the limits, once: the cards are near full)
-    if (atLimits && m.answers!.some((x) => x.question === question && x.date === date)) continue;
+    if (atLimits && answers.some((x) => x.question === question && x.date === date)) continue;
     const range = (QUESTIONS[question] as any).range;
     const value = isCodedQuestion(question) ? (r.chance(0.85) ? r.pick(answerNames(question)) : appConcept(6000 + k)) : r.int(range[0], range[1]);
-    m.answers!.push({ question, date, value });
+    answers.push({ date, question, value });
   }
+  if (answers.length) m.answers = answers;
   if (r.chance(d.b)) {
-    for (let i = 0; i < days; i++) if (r.chance(0.3)) m.volume![dt(i)] = r.int(0, 500);
+    const volume: ObservationEntry<number>[] = [];
+    for (let i = 0; i < days; i++) if (r.chance(0.3)) volume.push({ date: dt(i), value: r.int(0, 500) });
+    if (volume.length) m.volume = volume;
   }
   if (atLimits || r.chance(0.2)) m.reduced = atLimits || r.chance(0.5);
   // a series of readings with components: blood pressure, or an app's own reading with every component shape
   if (atLimits || r.chance(0.3)) {
     const bp = !atLimits && r.chance(0.5);
     const comps: any[] = bp
-      ? [{ code: "http://loinc.org|8480-6", shape: "quantity", unit: "mm[Hg]" }, { code: "http://loinc.org|8462-4", shape: "quantity", unit: "mm[Hg]" }]
+      ? [{ code: { system: SYS.loinc, code: "8480-6" }, shape: "quantity", unit: "mm[Hg]" }, { code: { system: SYS.loinc, code: "8462-4" }, shape: "quantity", unit: "mm[Hg]" }]
       : Array.from({ length: atLimits ? LIMITS.maxComponents : r.int(1, 4) }, (_, j) => (j % 3 === 0 ? { code: appConcept(7000 + j), shape: "quantity", unit: "mg" } : j % 3 === 1 ? { code: appConcept(7000 + j), shape: "boolean" } : { code: appConcept(7000 + j), shape: "coded" }));
     const value = (k: any) => (k.shape === "boolean" ? r.chance(0.5) : k.shape === "coded" ? anyConcept() : bp ? r.int(60, 160) : fromDecimalParts(r.int(-100000, 100000), r.int(0, 2)));
     const fill = atLimits ? 1 : r.next();
-    if (m.custom!.length >= LIMITS.maxCustomSeries) m.custom!.pop();
-    const values: Record<string, any> = {};
-    for (let i = 0; i < days; i++) if (r.chance(fill)) values[dt(i)] = comps.map((k) => (r.chance(0.85) ? value(k) : null));
-    m.custom!.push({ code: bp ? "http://loinc.org|85354-9" : appConcept(7100), shape: "components", components: comps, values } as any);
+    if (custom.length >= LIMITS.maxCustomSeries) custom.pop();
+    const entries: any[] = [];
+    for (let i = 0; i < days; i++) if (r.chance(fill)) {
+      const cvs = comps.filter(() => r.chance(0.85)).map((k) => ({ code: k.code, value: value(k) }));
+      if (cvs.length) entries.push({ date: dt(i), components: cvs });
+    }
+    custom.push({ code: bp ? { system: SYS.loinc, code: "85354-9" } : appConcept(7100), shape: "components", components: comps, entries } as any);
   }
+  if (custom.length) m.custom = custom;
   if (r.chance(d.t)) {
     const kind = r.pick(["deviation", "absolute"] as const), unit = r.pick(["Cel", "[degF]"] as const);
     const range = { deviation: { Cel: [-500, 500], "[degF]": [-900, 900] }, absolute: { Cel: [2500, 4000], "[degF]": [7700, 10400] } }[kind][unit];
-    const values: Record<string, number> = {};
-    for (let i = 0; i < days; i++) if (r.chance(0.7)) values[dt(i)] = fromHundredths(r.int(range[0], range[1]));
-    m.skinTemp = { kind, unit, values };
+    const entries: TempEntry[] = [];
+    for (let i = 0; i < days; i++) if (r.chance(0.7)) entries.push({ date: dt(i), value: fromHundredths(r.int(range[0], range[1])) });
+    if (entries.length) m.skinTemp = { kind, unit, entries };
   }
   addTimes(m, seed, atLimits, start, days);
-  // labels for a random share of the escapes (all of them at limits), with tricky characters
-  const labels: Record<string, string> = {};
-  const norm = normalize(m);
-  const esc = new Set<string>();
-  const items = (map: Record<string, unknown> | null | undefined) => Object.values(map ?? {}).flatMap((x) => dayEntries(x, true).map((e) => e.value));
-  for (const x of [...items(norm.symptoms), ...items(norm.medications).map((e) => e.code), ...(norm.custom ?? []).flatMap((c) => [c.code, ...(c.shape === "coded" ? items(c.values) : [])]),
-    ...(norm.conditions ?? []).map((c) => c.code)]) esc.add(x);
-  for (const k of esc) {
-    if (BUILTIN_SYMPTOMS.some((e) => e.id === k) || BUILTIN_CONDITIONS.some((e) => e.id === k) || /^\d+$/.test(k) || /^(http:\/\/loinc\.org|http:\/\/www\.nlm\.nih\.gov)/.test(k)) continue; // built-ins and standard codes carry no label
-    if (Object.keys(labels).length >= LIMITS.maxLabels) break;
-    if (atLimits || r.chance(0.3)) labels[k] = atLimits ? (`Label ${weird} ` + k).slice(0, LIMITS.labelMaxChars - 1) + "." : `Label for ${k.slice(-6)}`;
-  }
-  m.labels = labels;
-  for (const [k, s] of Object.entries(m.symptoms ?? {})) if (Array.isArray(s)) m.symptoms![k] = [...s].reverse() as any;
-  m.intervals!.reverse();
-  m.custom!.reverse();
+  if (m.symptoms) m.symptoms.reverse();
+  if (m.intervals) m.intervals.reverse();
+  if (m.custom) m.custom.reverse();
   return m;
 }
 
@@ -178,13 +249,12 @@ function addTimes(m: CycleLog, seed: number, atLimits: boolean, start: string, d
   const r = rng(seed * 7919 + 17);
   if (!atLimits && r.chance(0.6)) return; // times or repeats on 40% of cards
   const pad = (x: number) => String(x).padStart(2, "0");
-  const offs = ["-05:00", "-04:00", "+00:00", "+05:30", "+05:45", "+14:00", "-12:00", "-09:30", "+12:45"];
+  const offs = ["-05:00", "-04:00", "+00:00", "Z", "+05:30", "+05:45", "+14:00", "-12:00", "-09:30", "+12:45"];
   const offMode = atLimits ? 2 : r.int(0, 2), o1 = r.pick(offs), o2 = r.pick(offs), cut = addDays(start, r.int(0, days));
   const off = (date: string) => (offMode === 0 ? o1 : offMode === 1 ? (date < cut ? o1 : o2) : r.pick(offs));
   const tod = (min: number, sec: number, date: string) => `${pad(Math.floor(min / 60))}:${pad(min % 60)}${sec || r.chance(0.05) ? ":" + pad(sec) : ""}${off(date)}`;
   for (const sr of perDaySeries(m)) {
-    if (!atLimits && r.chance(0.5)) continue;
-    // 0 one time, 1 habitual, 2 uniform, 3 uniform, 4 habitual with seconds; the costly ones (2-4) are sparse so most cards still fit
+    if (!sr.entries.length || (!atLimits && r.chance(0.5))) continue;
     const mode = atLimits ? r.int(2, 4) : r.pick([0, 0, 1, 1, 1, 2, 3, 4]), mean = r.int(0, 1439), grid = r.pick([1, 1, 5, 15, 60]);
     const fill = mode >= 2 ? r.pick([0.05, 0.2]) : r.pick([1, 1, 0.5, 0.1]);
     const repeat = atLimits ? 0.5 : r.pick([0, 0, 0.05, 0.3]);
@@ -192,26 +262,25 @@ function addTimes(m: CycleLog, seed: number, atLimits: boolean, start: string, d
       const min = mode === 0 ? mean : mode === 1 || mode === 4 ? Math.min(1439, Math.max(0, Math.round((mean + (r.next() - 0.5) * 120) / grid) * grid)) : r.int(0, 1439);
       return tod(min, mode === 4 || (atLimits && r.chance(0.5)) ? r.int(0, 59) : 0, date);
     };
-    const keys = Object.keys(sr.map);
-    keys.forEach((date, idx) => {
-      const slot = sr.map[date];
-      const es = dayEntries(slot, sr.set).filter((e) => !(Array.isArray(e.value) && !sr.set && e.value.every((v: unknown) => v == null))); // a reading records something
-      if (!es.length || (atLimits && idx > 0)) return; // at limits: the first date of each series (the cards are already near full)
-      const out: { value: any; time: string | null }[] = es.map((e, i) => ({ value: e.value, time: (atLimits ? i < 1 : r.chance(fill)) ? time(date) : null }));
-      let extra = false;
+    const origLen = sr.entries.length;
+    const extras: any[] = [];
+    for (let idx = 0; idx < origLen; idx++) {
+      if (atLimits && idx > 0) break;
+      const e = sr.entries[idx];
+      const cal = datePart(e.date);
+      if (atLimits ? idx === 0 : r.chance(fill)) e.date = `${cal}T${time(cal)}`;
       if (r.chance(repeat)) {
-        const e = r.pick(out), k = r.int(0, 3);
-        const other = Object.values(sr.map).flatMap((s) => dayEntries(s, sr.set)).map((x) => x.value).filter((v) => !(Array.isArray(v) && !sr.set && v.every((c: unknown) => c == null)));
-        const value = k === 3 && other.length ? r.pick(other) : e.value;
-        out.push({ value, time: k === 0 ? time(date) : k === 1 ? e.time : k === 2 ? null : r.chance(0.5) ? e.time : null });
-        extra = true;
+        const k = r.int(0, 3);
+        const src = k === 3 ? r.pick(sr.entries) : e;
+        const copy = structuredClone(src);
+        copy.date = k === 0 ? `${cal}T${time(cal)}` : k === 1 ? e.date : k === 2 ? cal : r.chance(0.5) ? e.date : cal;
+        extras.push(copy);
       }
-      if (!extra && out.every((x) => x.time == null)) return;
-      sr.map[date] = out.map((x) => (x.time == null ? { value: x.value } : { value: x.value, time: x.time }));
-    });
+    }
+    sr.entries.push(...extras);
   }
-  for (const a of m.answers ?? []) if (atLimits || r.chance(0.5)) a.time = tod(r.int(0, 1439), r.chance(0.2) ? r.int(1, 59) : 0, a.date);
-  for (const p of m.procedures ?? []) if (p.date.length === 10 && (atLimits || r.chance(0.5))) p.time = tod(r.int(0, 1439), 0, p.date);
+  for (const a of m.answers ?? []) if (atLimits || r.chance(0.5)) a.date = `${datePart(a.date)}T${tod(r.int(0, 1439), r.chance(0.2) ? r.int(1, 59) : 0, datePart(a.date))}`;
+  for (const p of m.procedures ?? []) if (p.date.length === 10 && (atLimits || r.chance(0.5))) p.date = `${p.date}T${tod(r.int(0, 1439), 0, p.date)}`;
 }
 
 /**
@@ -219,140 +288,146 @@ function addTimes(m: CycleLog, seed: number, atLimits: boolean, start: string, d
  * rule it breaks (CROSS_FIELD_RULES in make-schema.ts, MODEL.md §6). Every other case must be rejected by the schema.
  */
 const CROSS_FIELD_CASES: Record<string, string> = {
-  "bad date key": "calendar-date",
+  "bad calendar date": "calendar-date",
   "bad SCTID check digit": "snomed-check-digit",
   "description id, not a concept": "snomed-check-digit",
   "dates span > max": "date-span",
   "interval start after end": "date-span",
-  "procedure time on partial date": "procedure-time",
   "bbt too many decimals": "decimal-precision",
   "custom quantity too many decimals": "decimal-precision",
   "med dose too many decimals": "decimal-precision",
   "two custom series, same code": "unique-custom-code",
   "heart rate in a unit its R4 profile does not allow": "vital-sign-profile",
   "blood pressure in the wrong unit": "vital-sign-profile",
-  "component reading with the wrong number of entries": "component-reading",
+  "component entry with undeclared component": "component-reading",
   "two components with one code": "component-reading",
   "component value of the wrong shape": "component-reading",
+  "duplicate component in one entry": "component-reading",
+  "a reading entry with no component": "component-reading",
   "birth date not a date": "calendar-date",
   "exportedAt not a real calendar date": "calendar-date",
-  "a reading entry with no component": "entries",
   "one component code with two units on the card": "component-reading",
   "excludeReason without excluded": "entries",
+  "conflicting displays for one concept": "display-consistency",
 };
 /** More cases for the schema / cross-field split: [name, mutate(base), rule id or "schema"]. */
 const SCHEMA_PROBES: [string, (m: any) => void, string][] = [
-  ["onset before 1900", (m) => { m.conditions = [{ code: "95315005", onset: "1899" }]; }, "schema"],
-  ["onset after 2150", (m) => { m.conditions = [{ code: "95315005", onset: "2151" }]; }, "schema"],
-  ["date key before 2000", (m) => { m.bleeding["1999-12-31"] = "light"; }, "schema"],
-  ["date key not a date at all", (m) => { m.bleeding["2026-1-1"] = "light"; }, "schema"],
-  ["null value inside date map", (m) => { m.bleeding["2026-01-02"] = null; }, "schema"],
+  ["onset before 1900", (m) => { m.conditions = [{ code: { system: SYS.sct, code: "95315005" }, onset: "1899" }]; }, "schema"],
+  ["onset after 2150", (m) => { m.conditions = [{ code: { system: SYS.sct, code: "95315005" }, onset: "2151" }]; }, "schema"],
+  ["date before 2000", (m) => { m.bleeding = [{ date: "1999-12-31", value: "light" }]; }, "schema"],
+  ["date not a date at all", (m) => { m.bleeding = [{ date: "2026-1-1", value: "light" }]; }, "schema"],
+  ["null entry in bleeding array", (m) => { m.bleeding = [null]; }, "schema"],
   ["unknown top-level field", (m) => { m.note = "hi"; }, "schema"],
+  ["legacy labels field", (m) => { m.labels = { "urn:x|a": "A" }; }, "schema"],
   ["legacy start field", (m) => { m.start = "2026-01-01"; }, "schema"],
   ["legacy days field", (m) => { m.days = 10; }, "schema"],
-  ["unknown field in skinTemp", (m) => { m.skinTemp = { kind: "deviation", unit: "Cel", values: { "2026-01-01": 0.1 }, baseline: 34 }; }, "schema"],
-  ["both interval forms", (m) => { m.intervals = [{ kind: "patch", code: "urn:x|y", value: "urn:x|z", start: "2026-01-01", end: "2026-01-02" }]; }, "schema"],
-  ["procedure with day instead of date", (m) => { m.procedures = [{ kind: "iud-insertion", day: 3 }]; }, "schema"],
-  ["bbt with its own time", (m) => { m.bbt = { unit: "Cel", time: "06:00", values: { "2026-01-01": 36.5 } }; }, "schema"],
-  ["Fahrenheit reading in a Celsius series", (m) => { m.bbt = { unit: "Cel", values: { "2026-01-01": 98 } }; }, "schema"],
-  ["exportedAt with Z", (m) => { m.exportedAt = "2026-01-01T12:00:00Z"; }, "schema"],
+  ["unknown field in skinTemp", (m) => { m.skinTemp = { kind: "deviation", unit: "Cel", entries: [{ date: "2026-01-01", value: 0.1 }], baseline: 34 }; }, "schema"],
+  ["both interval forms", (m) => { m.intervals = [{ kind: "patch", code: { system: "urn:x", code: "y" }, value: { system: "urn:x", code: "z" }, start: "2026-01-01", end: "2026-01-02" }]; }, "schema"],
+  ["legacy lactating interval kind", (m) => { m.intervals = [{ kind: "lactating", start: "2026-01-01", end: "2026-01-02" }]; }, "schema"],
+  ["procedure with day instead of date", (m) => { m.procedures = [{ code: "iud-insertion", day: 3 }]; }, "schema"],
+  ["procedure time on partial date", (m) => { m.procedures = [{ date: "2019-05T07:00+00:00", code: "hysterectomy" }]; }, "schema"],
+  ["bbt with its own time", (m) => { m.bbt = { unit: "Cel", time: "06:00", entries: [{ date: "2026-01-01", value: 36.5 }] }; }, "schema"],
+  ["Fahrenheit reading in a Celsius series", (m) => { m.bbt = { unit: "Cel", entries: [{ date: "2026-01-01", value: 98 }] }; }, "schema"],
   ["exportedAt with -00:00", (m) => { m.exportedAt = "2026-01-01T12:00-00:00"; }, "schema"],
-  ["time 24:00", (m) => { m.pain["2026-01-02"] = [{ value: 3, time: "24:00+00:00" }]; }, "schema"],
-  ["seconds 60", (m) => { m.pain["2026-01-02"] = [{ value: 3, time: "07:00:60+00:00" }]; }, "schema"],
-  ["an entry without a value", (m) => { m.pain["2026-01-02"] = [{ value: 3 }, { time: "07:00+00:00" }]; }, "schema"],
-  ["an entry with another field", (m) => { m.pain["2026-01-02"] = [{ value: 3, note: "x" }]; }, "schema"],
-  ["an entry's value out of range", (m) => { m.pain["2026-01-02"] = [{ value: 11, time: "07:00+00:00" }]; }, "schema"],
-  ["absolute skin temperature as a deviation", (m) => { m.skinTemp = { kind: "deviation", unit: "Cel", values: { "2026-01-01": 33 } }; }, "schema"],
-  ["numeric answer to a coded question", (m) => { m.answers = [{ question: "usual-cycle-length", date: "2026-01-01", value: 28 }]; }, "schema"],
-  ["coded answer to a numeric question", (m) => { m.answers = [{ question: "age-at-menarche", date: "2026-01-01", value: "12" }]; }, "schema"],
-  ["custom series with a long-form reserved SNOMED code", (m) => { m.custom = [{ code: "http://snomed.info/sct|364316005", shape: "boolean", values: { "2026-01-01": true } }]; }, "schema"],
-  ["label on a proposed concept", (m) => { m.mood["2026-01-01"] = "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|x"; m.labels = { "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|x": "X" }; }, "schema"],
-  ["label on the vital-signs category", (m) => { m.symptoms["2026-01-01"] = [`${SYS.obsCat}|vital-signs`]; m.labels = { [`${SYS.obsCat}|vital-signs`]: "VS" }; }, "schema"],
-  ["label with trailing space", (m) => { m.symptoms["2026-01-01"] = ["urn:x|a"]; m.labels = { "urn:x|a": "A " }; }, "schema"],
-  ["system longer than 255", (m) => { m.symptoms["2026-01-01"] = ["urn:" + "s".repeat(252) + "|a"]; }, "schema"],
+  ["time 24:00", (m) => { m.pain = [{ date: "2026-01-02T24:00+00:00", value: 3 }]; }, "schema"],
+  ["seconds 60", (m) => { m.pain = [{ date: "2026-01-02T07:00:60+00:00", value: 3 }]; }, "schema"],
+  ["an entry without a value", (m) => { m.pain = [{ date: "2026-01-02T07:00+00:00" }]; }, "schema"],
+  ["an entry with another field", (m) => { m.pain = [{ date: "2026-01-02", value: 3, note: "x" }]; }, "schema"],
+  ["an entry's value out of range", (m) => { m.pain = [{ date: "2026-01-02T07:00+00:00", value: 11 }]; }, "schema"],
+  ["absolute skin temperature as a deviation", (m) => { m.skinTemp = { kind: "deviation", unit: "Cel", entries: [{ date: "2026-01-01", value: 33 }] }; }, "schema"],
+  ["numeric answer to a coded question", (m) => { m.answers = [{ date: "2026-01-01", question: "usual-cycle-length", value: 28 }]; }, "schema"],
+  ["coded answer to a numeric question", (m) => { m.answers = [{ date: "2026-01-01", question: "age-at-menarche", value: "12" }]; }, "schema"],
+  ["custom series with a reserved SNOMED code", (m) => { m.custom = [{ code: { system: SYS.sct, code: "364316005" }, shape: "boolean", entries: [{ date: "2026-01-01", value: true }] }]; }, "schema"],
+  ["display with trailing space", (m) => { m.symptoms = [{ date: "2026-01-01", value: { system: "urn:x", code: "a", display: "A " } }]; }, "schema"],
+  ["system longer than 255", (m) => { m.symptoms = [{ date: "2026-01-01", value: { system: "urn:" + "s".repeat(252), code: "a" } }]; }, "schema"],
+  ["system containing pipe", (m) => { m.symptoms = [{ date: "2026-01-01", value: { system: "urn:x|y", code: "a" } }]; }, "schema"],
+  ["bare string in symptoms", (m) => { m.symptoms = [{ date: "2026-01-01", value: "25064002" }]; }, "schema"],
   ["more than 20,000 facts", (m) => {
-    const syms = Array.from({ length: 64 }, (_, i) => `urn:x|s${i}`);
-    for (let d = 0; d < 400; d++) m.symptoms[addDays("2026-01-01", d)] = syms;
+    const entries: any[] = [];
+    for (let d = 0; d < 400; d++) {
+      const date = addDays("2026-01-01", d);
+      for (let i = 0; i < 64; i++) entries.push({ date, value: { system: "urn:x", code: `s${i}` } });
+    }
+    m.symptoms = entries;
   }, "fact-limit"],
-  ["unpaired surrogate in a label", (m) => { m.symptoms["2026-01-01"] = ["urn:x|a"]; m.labels = { "urn:x|a": "A\ud800" }; }, "no-unpaired-surrogates"],
-  ["SNOMED long form with a non-id code", (m) => { m.symptoms["2026-01-01"] = ["http://snomed.info/sct|abc"]; }, "snomed-check-digit"],
-  ["leap day in a common year", (m) => { m.procedures = [{ kind: "hysterectomy", date: "2019-02-29" }]; }, "calendar-date"],
+  ["unpaired surrogate in a display", (m) => { m.symptoms = [{ date: "2026-01-01", value: { system: "urn:x", code: "a", display: "A\ud800" } }]; }, "no-unpaired-surrogates"],
+  ["SNOMED Coding with a non-id code", (m) => { m.symptoms = [{ date: "2026-01-01", value: { system: SYS.sct, code: "abc" } }]; }, "snomed-check-digit"],
+  ["leap day in a common year", (m) => { m.procedures = [{ date: "2019-02-29", code: "hysterectomy" }]; }, "calendar-date"],
 ];
 
 describe("model validation", () => {
   test("all samples are valid", () => {
     for (const s of SAMPLES) expect(errors(s.model)).toEqual([]);
   });
-  const base = () => { const m = emptyModel(); m.bleeding!["2026-01-01"] = "light"; return m; };
+  const base = () => { const m = emptyModel(); m.bleeding = [{ date: "2026-01-01", value: "light" }]; return m; };
   const bad: [string, (m: any) => void, string, RegExp][] = [
-    ["bad date key", (m) => { m.bleeding["2026-02-30"] = "light"; }, 'bleeding["2026-02-30"]', /calendar date/],
-    ["null in date map", (m) => { m.bleeding["2026-01-02"] = null; }, 'bleeding["2026-01-02"]', /null is not allowed/],
-    ["dates span > max", (m) => { m.bleeding["2055-01-01"] = "light"; }, "", /span.*limit 10000/],
-    ["bleeding value", (m) => { m.bleeding["2026-01-01"] = "gushing"; }, 'bleeding["2026-01-01"]', /2026-01-01/],
-    ["pain 11", (m) => { m.pain["2026-01-02"] = 11; }, 'pain["2026-01-02"]', /0\.\.10.*custom quantity/],
-    ["pain 2.5", (m) => { m.pain["2026-01-02"] = 2.5; }, 'pain["2026-01-02"]', /integer/],
-    ["bad SCTID check digit", (m) => { m.symptoms["2026-01-03"] = ["431416002"]; }, 'symptoms["2026-01-03"][0]', /Verhoeff.*2026-01-03/],
-    ["description id, not a concept", (m) => { m.symptoms["2026-01-03"] = ["2154741012"]; }, 'symptoms["2026-01-03"][0]', /partition/],
-    ["concept without system", (m) => { m.symptoms["2026-01-03"] = ["headache"]; }, 'symptoms["2026-01-03"][0]', /neither a SNOMED CT id nor/],
-    ["relative system", (m) => { m.symptoms["2026-01-03"] = ["codes|x"]; }, 'symptoms["2026-01-03"][0]', /absolute URI/],
-    ["code too long", (m) => { m.symptoms["2026-01-03"] = ["urn:x|" + "a".repeat(LIMITS.codeMaxChars + 1)]; }, 'symptoms["2026-01-03"][0]', /limit 128/],
-    ["code with control char", (m) => { m.symptoms["2026-01-03"] = ["urn:x|a\nb"]; }, 'symptoms["2026-01-03"][0]', /control/],
-    ["code with double space", (m) => { m.symptoms["2026-01-03"] = ["urn:x|a  b"]; }, 'symptoms["2026-01-03"][0]', /whitespace/],
-    ["bbt out of range", (m) => { m.bbt = { unit: "Cel", values: { "2026-01-01": 45 } }; }, 'bbt.values["2026-01-01"]', /34\.\.42/],
-    ["bbt too many decimals", (m) => { m.bbt = { unit: "Cel", values: { "2026-01-01": 36.523 } }; }, 'bbt.values["2026-01-01"]', /2 decimal/],
-    ["bbt with a time field", (m) => { m.bbt = { unit: "Cel", time: "06:30", values: { "2026-01-01": 36.5 } }; }, "bbt.time", /not carried|unknown|not a field/],
-    ["excludeReason without excluded", (m) => { m.bbt = { unit: "Cel", values: { "2026-01-01": [{ value: 36.5, excludeReason: "fever" }] } }; }, 'bbt.values["2026-01-01"][0].excludeReason', /excluded: true/],
+    ["bad calendar date", (m) => { m.bleeding = [{ date: "2026-02-30", value: "light" }]; }, "bleeding[0].date", /calendar date/],
+    ["dates span > max", (m) => { m.bleeding.push({ date: "2055-01-01", value: "light" }); }, "", /span.*limit 10000/],
+    ["bleeding value", (m) => { m.bleeding = [{ date: "2026-01-01", value: "gushing" }]; }, "bleeding[0].value", /2026-01-01/],
+    ["pain 11", (m) => { m.pain = [{ date: "2026-01-02", value: 11 }]; }, "pain[0].value", /0\.\.10.*custom quantity/],
+    ["pain 2.5", (m) => { m.pain = [{ date: "2026-01-02", value: 2.5 }]; }, "pain[0].value", /integer/],
+    ["bad SCTID check digit", (m) => { m.symptoms = [{ date: "2026-01-03", value: { system: SYS.sct, code: "431416002" } }]; }, "symptoms[0].value.code", /Verhoeff.*2026-01-03/],
+    ["description id, not a concept", (m) => { m.symptoms = [{ date: "2026-01-03", value: { system: SYS.sct, code: "2154741012" } }]; }, "symptoms[0].value.code", /partition/],
+    ["bare string symptom", (m) => { m.symptoms = [{ date: "2026-01-03", value: "headache" }]; }, "symptoms[0].value", /Coding/],
+    ["relative system", (m) => { m.symptoms = [{ date: "2026-01-03", value: { system: "codes", code: "x" } }]; }, "symptoms[0].value.system", /absolute URI/],
+    ["code too long", (m) => { m.symptoms = [{ date: "2026-01-03", value: { system: "urn:x", code: "a".repeat(LIMITS.codeMaxChars + 1) } }]; }, "symptoms[0].value.code", /limit 128/],
+    ["code with control char", (m) => { m.symptoms = [{ date: "2026-01-03", value: { system: "urn:x", code: "a\nb" } }]; }, "symptoms[0].value.code", /control/],
+    ["code with double space", (m) => { m.symptoms = [{ date: "2026-01-03", value: { system: "urn:x", code: "a  b" } }]; }, "symptoms[0].value.code", /whitespace/],
+    ["bbt out of range", (m) => { m.bbt = { unit: "Cel", entries: [{ date: "2026-01-01", value: 45 }] }; }, "bbt.entries[0].value", /34\.\.42/],
+    ["bbt too many decimals", (m) => { m.bbt = { unit: "Cel", entries: [{ date: "2026-01-01", value: 36.523 }] }; }, "bbt.entries[0].value", /2 decimal/],
+    ["bbt with a time field", (m) => { m.bbt = { unit: "Cel", time: "06:30", entries: [{ date: "2026-01-01", value: 36.5 }] }; }, "bbt.time", /unknown field/],
+    ["excludeReason without excluded", (m) => { m.bbt = { unit: "Cel", entries: [{ date: "2026-01-01", value: 36.5, excludeReason: "fever" }] }; }, "bbt.entries[0].excludeReason", /excluded: true/],
     ["exportedAt not a real calendar date", (m) => { m.exportedAt = "2026-02-30T12:00+00:00"; }, "exportedAt", /calendar date/],
-    ["exportedAt with Z", (m) => { m.exportedAt = "2026-01-01T12:00:00Z"; }, "exportedAt", /UTC offset/],
-    ["time without an offset", (m) => { m.pain["2026-01-02"] = [{ value: 3, time: "07:00" }]; }, 'pain["2026-01-02"][0].time', /UTC offset/],
-    ["time with offset -00:00", (m) => { m.pain["2026-01-02"] = [{ value: 3, time: "07:00-00:00" }]; }, 'pain["2026-01-02"][0].time', /not -00:00/],
-    ["time offset not on a quarter hour", (m) => { m.pain["2026-01-02"] = [{ value: 3, time: "07:00+05:20" }]; }, 'pain["2026-01-02"][0].time', /00\/15\/30\/45/],
-    ["an entry's value out of range", (m) => { m.pain["2026-01-02"] = [{ value: 11, time: "07:00+00:00" }]; }, 'pain["2026-01-02"][0].value', /0\.\.10/],
-    ["an entry without a value", (m) => { m.pain["2026-01-02"] = [{ value: 3 }, { time: "07:00+00:00" }]; }, 'pain["2026-01-02"][1]', /must be an entry/],
-    ["an entry with another field", (m) => { m.pain["2026-01-02"] = [{ value: 3, note: "x" }]; }, 'pain["2026-01-02"][0].note', /unknown field/],
-    ["one component code with two units on the card", (m) => { m.custom = [{ code: "urn:x|r", shape: "components", components: [{ code: "urn:x|a", shape: "quantity", unit: "mg" }], values: { "2026-01-01": [1] } }, { code: "urn:x|s", shape: "components", components: [{ code: "urn:x|a", shape: "quantity", unit: "g" }], values: { "2026-01-01": [1] } }]; }, "custom[1].components[0]", /one shape and unit/],
-    ["a reading entry with no component", (m) => { m.custom = [{ code: "urn:x|r", shape: "components", components: [{ code: "urn:x|a", shape: "boolean" }], values: { "2026-01-01": [{ value: [null], time: "07:00+00:00" }] } }]; }, 'custom[0].values["2026-01-01"][0].value', /records no component/],
-    ["procedure time on partial date", (m) => { m.procedures = [{ kind: "hysterectomy", date: "2019-05", time: "07:00+00:00" }]; }, "procedures[0].time", /full YYYY-MM-DD/],
-    ["answer time malformed", (m) => { m.answers = [{ question: "periods-per-year", date: "2026-01-01", value: 12, time: "7:00+00:00" }]; }, "answers[0].time", /not a time of day/],
-    ["sleep > 24 h", (m) => { m.sleep["2026-01-04"] = 1441; }, 'sleep["2026-01-04"]', /0\.\.1440/],
-    ["mood not a level or concept", (m) => { m.mood["2026-01-04"] = "great"; }, 'mood["2026-01-04"]', /neither a level/],
-    ["pill value", (m) => { m.pill["2026-01-04"] = "late"; }, 'pill["2026-01-04"]', /taken, missed/],
-    ["med status", (m) => { m.medications["2026-01-04"] = [{ code: "38268001", status: "maybe" }]; }, 'medications["2026-01-04"][0]', /status/],
-    ["med dose non-positive", (m) => { m.medications["2026-01-04"] = [{ code: "38268001", status: "taken", dose: { value: 0, unit: "mg" } }]; }, 'medications["2026-01-04"][0]', /positive decimal/],
-    ["med dose too many decimals", (m) => { m.medications["2026-01-04"] = [{ code: "38268001", status: "taken", dose: { value: 1.1234567, unit: "mg" } }]; }, 'medications["2026-01-04"][0]', /6 decimal/],
-    ["med dose legacy scale field", (m) => { m.medications["2026-01-04"] = [{ code: "38268001", status: "taken", dose: { value: 400, scale: 0, unit: "mg" } }]; }, 'medications["2026-01-04"][0]', /unknown field/],
+    ["exportedAt with -00:00", (m) => { m.exportedAt = "2026-01-01T12:00-00:00"; }, "exportedAt", /not -00:00/],
+    ["time without an offset", (m) => { m.pain = [{ date: "2026-01-02T07:00", value: 3 }]; }, "pain[0].date", /UTC offset/],
+    ["time with offset -00:00", (m) => { m.pain = [{ date: "2026-01-02T07:00-00:00", value: 3 }]; }, "pain[0].date", /not -00:00/],
+    ["time offset not on a quarter hour", (m) => { m.pain = [{ date: "2026-01-02T07:00+05:20", value: 3 }]; }, "pain[0].date", /00\/15\/30\/45/],
+    ["an entry's value out of range", (m) => { m.pain = [{ date: "2026-01-02T07:00+00:00", value: 11 }]; }, "pain[0].value", /0\.\.10/],
+    ["an entry without a value", (m) => { m.pain = [{ date: "2026-01-02T07:00+00:00" }]; }, "pain[0].value", /required/],
+    ["an entry with another field", (m) => { m.pain = [{ date: "2026-01-02", value: 3, note: "x" }]; }, "pain[0].note", /unknown field/],
+    ["one component code with two units on the card", (m) => { m.custom = [{ code: { system: "urn:x", code: "r" }, shape: "components", components: [{ code: { system: "urn:x", code: "a" }, shape: "quantity", unit: "mg" }], entries: [{ date: "2026-01-01", components: [{ code: { system: "urn:x", code: "a" }, value: 1 }] }] }, { code: { system: "urn:x", code: "s" }, shape: "components", components: [{ code: { system: "urn:x", code: "a" }, shape: "quantity", unit: "g" }], entries: [{ date: "2026-01-01", components: [{ code: { system: "urn:x", code: "a" }, value: 1 }] }] }]; }, "custom[1].components[0]", /one shape and unit/],
+    ["a reading entry with no component", (m) => { m.custom = [{ code: { system: "urn:x", code: "r" }, shape: "components", components: [{ code: { system: "urn:x", code: "a" }, shape: "boolean" }], entries: [{ date: "2026-01-01T07:00+00:00", components: [] }] }]; }, "custom[0].entries[0].components", /1\.\.16/],
+    ["procedure time on partial date", (m) => { m.procedures = [{ date: "2019-05T07:00+00:00", code: "hysterectomy" }]; }, "procedures[0].date", /full YYYY-MM-DD/],
+    ["answer date malformed", (m) => { m.answers = [{ date: "2026-01-01T7:00+00:00", question: "periods-per-year", value: 12 }]; }, "answers[0].date", /not a time/],
+    ["sleep > 24 h", (m) => { m.sleep = [{ date: "2026-01-04", value: 1441 }]; }, "sleep[0].value", /0\.\.1440/],
+    ["mood not a level or Coding", (m) => { m.mood = [{ date: "2026-01-04", value: "great" }]; }, "mood[0].value", /not a level/],
+    ["pill value", (m) => { m.pill = [{ date: "2026-01-04", value: "late" }]; }, "pill[0].value", /taken, missed/],
+    ["med status", (m) => { m.medications = [{ date: "2026-01-04", code: { system: SYS.sct, code: "38268001" }, status: "maybe" }]; }, "medications[0].status", /status/],
+    ["med dose non-positive", (m) => { m.medications = [{ date: "2026-01-04", code: { system: SYS.sct, code: "38268001" }, status: "taken", dose: { value: 0, unit: "mg" } }]; }, "medications[0].dose.value", /positive decimal/],
+    ["med dose too many decimals", (m) => { m.medications = [{ date: "2026-01-04", code: { system: SYS.sct, code: "38268001" }, status: "taken", dose: { value: 1.1234567, unit: "mg" } }]; }, "medications[0].dose.value", /6 decimal/],
+    ["med dose legacy scale field", (m) => { m.medications = [{ date: "2026-01-04", code: { system: SYS.sct, code: "38268001" }, status: "taken", dose: { value: 400, scale: 0, unit: "mg" } }]; }, "medications[0].dose.scale", /unknown field/],
     ["interval start after end", (m) => { m.intervals = [{ kind: "pregnant", start: "2026-01-10", end: "2026-01-05" }]; }, "intervals[0]", /after end/],
-    ["interval with a per-day built-in code", (m) => { m.intervals = [{ code: "http://loinc.org|72514-3", value: "urn:x|y", start: "2026-01-01", end: "2026-01-02" }]; }, "intervals[0].code", /per-day series code/],
-    ["procedure date not a date", (m) => { m.procedures = [{ kind: "hysterectomy", date: "2021-13" }]; }, "procedures[0].date", /FHIR date/],
-    ["volume over 500 mL", (m) => { m.volume["2026-01-01"] = 501; }, 'volume["2026-01-01"]', /0\.\.500/],
-    ["skin temperature outside range", (m) => { m.skinTemp = { kind: "deviation", unit: "Cel", values: { "2026-01-01": 6 } }; }, 'skinTemp.values["2026-01-01"]', /-5\.\.5/],
-    ["skin temperature kind", (m) => { m.skinTemp = { kind: "relative", unit: "Cel", values: { "2026-01-01": 0.1 } }; }, "skinTemp.kind", /deviation or absolute/],
-    ["condition status", (m) => { m.conditions = [{ code: "95315005", status: "confirmed" }]; }, "conditions[0].status", /active or resolved/],
-    ["answer value out of range", (m) => { m.answers = [{ question: "missed-periods-3-months", date: "2026-01-01", value: 4 }]; }, "answers[0].value", /0\.\.3/],
-    ["answer to an unknown question", (m) => { m.answers = [{ question: "favourite-colour", date: "2026-01-01", value: 1 }]; }, "answers[0].question", /not one of/],
-    ["coded answer not an answer", (m) => { m.answers = [{ question: "period-in-last-year", date: "2026-01-01", value: "maybe" }]; }, "answers[0].value", /neither an answer/],
+    ["interval with a per-day built-in code", (m) => { m.intervals = [{ code: { system: SYS.loinc, code: "72514-3" }, value: { system: "urn:x", code: "y" }, start: "2026-01-01", end: "2026-01-02" }]; }, "intervals[0].code", /per-day series code/],
+    ["procedure date not a date", (m) => { m.procedures = [{ date: "2021-13", code: "hysterectomy" }]; }, "procedures[0].date", /FHIR date/],
+    ["volume over 500 mL", (m) => { m.volume = [{ date: "2026-01-01", value: 501 }]; }, "volume[0].value", /0\.\.500/],
+    ["skin temperature outside range", (m) => { m.skinTemp = { kind: "deviation", unit: "Cel", entries: [{ date: "2026-01-01", value: 6 }] }; }, "skinTemp.entries[0].value", /-5\.\.5/],
+    ["skin temperature kind", (m) => { m.skinTemp = { kind: "relative", unit: "Cel", entries: [{ date: "2026-01-01", value: 0.1 }] }; }, "skinTemp.kind", /deviation or absolute/],
+    ["condition status", (m) => { m.conditions = [{ code: { system: SYS.sct, code: "95315005" }, status: "confirmed" }]; }, "conditions[0].status", /active or resolved/],
+    ["answer value out of range", (m) => { m.answers = [{ date: "2026-01-01", question: "missed-periods-3-months", value: 4 }]; }, "answers[0].value", /0\.\.3/],
+    ["answer to an unknown question", (m) => { m.answers = [{ date: "2026-01-01", question: "favourite-colour", value: 1 }]; }, "answers[0].question", /not one of/],
+    ["coded answer not an answer", (m) => { m.answers = [{ date: "2026-01-01", question: "period-in-last-year", value: "maybe" }]; }, "answers[0].value", /neither an answer/],
     ["source name too long", (m) => { m.source = { name: "x".repeat(65) }; }, "source.name", /limit 64/],
-    ["custom uses a built-in code", (m) => { m.custom = [{ code: "http://loinc.org|72514-3", shape: "quantity", unit: "{score}", values: { "2026-01-01": 3 } }]; }, "custom[0].code", /built-in series/],
-    ["heart rate in a unit its R4 profile does not allow", (m) => { m.custom = [{ code: "http://loinc.org|8867-4", shape: "quantity", unit: "{beats}/min", values: { "2026-01-01": 60 } }]; }, "custom[0].unit", /heartrate profile/],
-    ["blood pressure in the wrong unit", (m) => { m.custom = [{ code: "http://loinc.org|85354-9", shape: "components", components: [{ code: "http://loinc.org|8480-6", shape: "quantity", unit: "kPa" }], values: { "2026-01-01": [16] } }]; }, "custom[0].components[0].unit", /mm\[Hg\]/],
-    ["component reading with the wrong number of entries", (m) => { m.custom = [{ code: "urn:x|r", shape: "components", components: [{ code: "urn:x|a", shape: "boolean" }, { code: "urn:x|b", shape: "quantity", unit: "mg" }], values: { "2026-01-01": [true] } }]; }, 'custom[0].values["2026-01-01"]', /one entry per component/],
-    ["two components with one code", (m) => { m.custom = [{ code: "urn:x|r", shape: "components", components: [{ code: "urn:x|a", shape: "boolean" }, { code: "urn:x|a", shape: "coded" }], values: { "2026-01-01": [true, null] } }]; }, "custom[0].components[1].code", /already uses/],
-    ["component value of the wrong shape", (m) => { m.custom = [{ code: "urn:x|r", shape: "components", components: [{ code: "urn:x|a", shape: "boolean" }], values: { "2026-01-01": [1] } }]; }, 'custom[0].values["2026-01-01"][0]', /true, false or null/],
-    ["reduced not a boolean", (m) => { m.reduced = "yes"; }, "reduced", /true, false or null/],
-    ["two custom series, same code", (m) => { m.custom = [{ code: "urn:x|a", shape: "boolean", values: { "2026-01-01": true } }, { code: "urn:x|a", shape: "boolean", values: { "2026-01-01": false } }]; }, "custom[1].code", /one series per code/],
-    ["custom shape", (m) => { m.custom = [{ code: "urn:x|a", shape: "text", values: { "2026-01-01": "hi" } }]; }, "custom[0].shape", /boolean, coded, quantity or components/],
-    ["quantity too big", (m) => { m.custom = [{ code: "urn:x|a", shape: "quantity", unit: "mg", values: { "2026-01-01": 10 ** 9 } }]; }, 'custom[0].values["2026-01-01"]', /1,000,000,000/],
-    ["custom quantity too many decimals", (m) => { m.custom = [{ code: "urn:x|a", shape: "quantity", unit: "mg", values: { "2026-01-01": 1.1234567 } }]; }, 'custom[0].values["2026-01-01"]', /6 decimal/],
-    ["custom quantity legacy scale field", (m) => { m.custom = [{ code: "urn:x|a", shape: "quantity", unit: "mg", scale: 0, values: { "2026-01-01": 1 } }]; }, "custom[0].scale", /unknown field/],
-    ["unit with space", (m) => { m.custom = [{ code: "urn:x|a", shape: "quantity", unit: "m g", values: { "2026-01-01": 1 } }]; }, "custom[0].unit", /UCUM/],
-    ["too many custom series", (m) => { m.custom = Array.from({ length: 33 }, (_, i) => ({ code: `urn:x|s${i}`, shape: "boolean", values: { "2026-01-01": true } })); }, "custom", /limit 32/],
-    ["label on a built-in", (m) => { m.symptoms["2026-01-01"] = ["25064002"]; m.labels = { "25064002": "Headache" }; }, 'labels["25064002"]', /built-in/],
-    ["label on a SNOMED escape", (m) => { m.symptoms["2026-01-01"] = ["399939002"]; m.labels = { "399939002": "Excess hair" }; }, 'labels["399939002"]', /well-known terminology/],
+    ["custom uses a built-in code", (m) => { m.custom = [{ code: { system: SYS.loinc, code: "72514-3" }, shape: "quantity", unit: "{score}", entries: [{ date: "2026-01-01", value: 3 }] }]; }, "custom[0].code", /built-in series/],
+    ["heart rate in a unit its R4 profile does not allow", (m) => { m.custom = [{ code: { system: SYS.loinc, code: "8867-4" }, shape: "quantity", unit: "{beats}/min", entries: [{ date: "2026-01-01", value: 60 }] }]; }, "custom[0].unit", /heartrate profile/],
+    ["blood pressure in the wrong unit", (m) => { m.custom = [{ code: { system: SYS.loinc, code: "85354-9" }, shape: "components", components: [{ code: { system: SYS.loinc, code: "8480-6" }, shape: "quantity", unit: "kPa" }], entries: [{ date: "2026-01-01", components: [{ code: { system: SYS.loinc, code: "8480-6" }, value: 16 }] }] }]; }, "custom[0].components[0].unit", /mm\[Hg\]/],
+    ["component entry with undeclared component", (m) => { m.custom = [{ code: { system: "urn:x", code: "r" }, shape: "components", components: [{ code: { system: "urn:x", code: "a" }, shape: "boolean" }], entries: [{ date: "2026-01-01", components: [{ code: { system: "urn:x", code: "b" }, value: true }] }] }]; }, "custom[0].entries[0].components[0].code", /not a declared component/],
+    ["duplicate component in one entry", (m) => { m.custom = [{ code: { system: "urn:x", code: "r" }, shape: "components", components: [{ code: { system: "urn:x", code: "a" }, shape: "boolean" }], entries: [{ date: "2026-01-01", components: [{ code: { system: "urn:x", code: "a" }, value: true }, { code: { system: "urn:x", code: "a" }, value: false }] }] }]; }, "custom[0].entries[0].components[1].code", /duplicate component/],
+    ["two components with one code", (m) => { m.custom = [{ code: { system: "urn:x", code: "r" }, shape: "components", components: [{ code: { system: "urn:x", code: "a" }, shape: "boolean" }, { code: { system: "urn:x", code: "a" }, shape: "coded" }], entries: [{ date: "2026-01-01", components: [{ code: { system: "urn:x", code: "a" }, value: true }] }] }]; }, "custom[0].components[1].code", /already uses/],
+    ["component value of the wrong shape", (m) => { m.custom = [{ code: { system: "urn:x", code: "r" }, shape: "components", components: [{ code: { system: "urn:x", code: "a" }, shape: "boolean" }], entries: [{ date: "2026-01-01", components: [{ code: { system: "urn:x", code: "a" }, value: 1 }] }] }]; }, "custom[0].entries[0].components[0].value", /true or false/],
+    ["reduced not a boolean", (m) => { m.reduced = "yes"; }, "reduced", /true or false/],
+    ["two custom series, same code", (m) => { m.custom = [{ code: { system: "urn:x", code: "a" }, shape: "boolean", entries: [{ date: "2026-01-01", value: true }] }, { code: { system: "urn:x", code: "a" }, shape: "boolean", entries: [{ date: "2026-01-01", value: false }] }]; }, "custom[1].code", /one series per code/],
+    ["custom shape", (m) => { m.custom = [{ code: { system: "urn:x", code: "a" }, shape: "text", entries: [{ date: "2026-01-01", value: "hi" }] }]; }, "custom[0].shape", /boolean, coded, quantity or components/],
+    ["quantity too big", (m) => { m.custom = [{ code: { system: "urn:x", code: "a" }, shape: "quantity", unit: "mg", entries: [{ date: "2026-01-01", value: 10 ** 9 }] }]; }, "custom[0].entries[0].value", /1,000,000,000/],
+    ["custom quantity too many decimals", (m) => { m.custom = [{ code: { system: "urn:x", code: "a" }, shape: "quantity", unit: "mg", entries: [{ date: "2026-01-01", value: 1.1234567 }] }]; }, "custom[0].entries[0].value", /6 decimal/],
+    ["custom quantity legacy scale field", (m) => { m.custom = [{ code: { system: "urn:x", code: "a" }, shape: "quantity", unit: "mg", scale: 0, entries: [{ date: "2026-01-01", value: 1 }] }]; }, "custom[0].scale", /unknown field/],
+    ["unit with space", (m) => { m.custom = [{ code: { system: "urn:x", code: "a" }, shape: "quantity", unit: "m g", entries: [{ date: "2026-01-01", value: 1 }] }]; }, "custom[0].unit", /UCUM/],
+    ["too many custom series", (m) => { m.custom = Array.from({ length: 33 }, (_, i) => ({ code: { system: "urn:x", code: `s${i}` }, shape: "boolean", entries: [{ date: "2026-01-01", value: true }] })); }, "custom", /limit 32/],
+    ["conflicting displays for one concept", (m) => { m.symptoms = [{ date: "2026-01-01", value: { system: "urn:x", code: "a", display: "Alpha" } }, { date: "2026-01-02", value: { system: "urn:x", code: "a", display: "Beta" } }]; }, "symptoms[1].value.display", /conflicts/],
+    ["display too long", (m) => { m.symptoms = [{ date: "2026-01-01", value: { system: "urn:x", code: "a", display: "x".repeat(LIMITS.labelMaxChars + 1) } }]; }, "symptoms[0].value.display", /limit 128/],
     ["patient extra field", (m) => { m.patient = { family: "X", mrn: "123" }; }, "patient.mrn", /not carried/],
     ["patient name too long", (m) => { m.patient = { family: "x".repeat(65) }; }, "patient.family", /limit 64/],
     ["too many given names", (m) => { m.patient = { given: ["a", "b", "c", "d"] }; }, "patient.given", /limit 3/],
     ["birth date not a date", (m) => { m.patient = { birthDate: "1990-02-30" }; }, "patient.birthDate", /FHIR date/],
-    ["label too long", (m) => { m.symptoms["2026-01-01"] = ["urn:x|a"]; m.labels = { "urn:x|a": "x".repeat(201) }; }, 'labels["urn:x|a"]', /limit 200/],
   ];
   for (const [name, mutate, path, msg] of bad) {
     test(`rejects ${name} with a precise message`, () => {
@@ -378,17 +453,26 @@ describe("model validation", () => {
     // every cross-field rule is exercised (number spelling needs JSON text: see the validateJson test)
     const exercised = new Set(cases.map((c) => c[2]));
     expect(ruleIds.filter((r) => !exercised.has(r) && r !== "number-spelling")).toEqual([]);
-    for (const text of ['{"pain":{"2026-01-01":-0}}', '{"pain":{"2026-01-01":2.0}}', '{"bbt":{"unit":"Cel","values":{"2026-01-01":36.500}}}']) {
+    for (const text of [
+      '{"pain":[{"date":"2026-01-01","value":-0}]}',
+      '{"pain":[{"date":"2026-01-01","value":2.0}]}',
+      '{"bbt":{"unit":"Cel","entries":[{"date":"2026-01-01","value":36.500}]}}',
+    ]) {
       expect(validateJson(text).length).toBeGreaterThan(0);
       expect(schemaCheck(JSON.parse(text))).toEqual([]);
     }
   });
-  test("an empty model {} and emptyModel() are valid, without warnings", () => {
+  test("an empty model {} and emptyModel() are valid, canonical {}, without warnings", () => {
+    expect(emptyModel()).toEqual({});
     expect(validate({})).toEqual([]);
     expect(validate(emptyModel())).toEqual([]);
     expect(datedSpan({})).toBeNull();
     expect(toBundle({}).entry).toEqual([{ fullUrl: "resource:0", resource: { resourceType: "Patient", id: "0" } }]);
-    expect(roundTrip({})).toEqual(emptyModel());
+    expect(roundTrip({})).toEqual({});
+    // Optional null/empty/false fields are accepted on input and omitted by normalize()
+    const messy: any = { patient: {}, reduced: false, bleeding: [], pain: null, intervals: [], bbt: { unit: "Cel", entries: [] }, custom: [{ code: { system: "urn:x", code: "a" }, shape: "boolean", entries: [] }] };
+    expect(errors(messy)).toEqual([]);
+    expect(normalize(messy)).toEqual({});
   });
   test("SNOMED id check accepts every SNOMED code in the tables and the evidence file", () => {
     const ids = [...BUILTIN_SYMPTOMS, ...BUILTIN_MEDICATIONS].map((e) => e.id).filter((id) => /^\d+$/.test(id));
@@ -396,10 +480,10 @@ describe("model validation", () => {
     for (const id of ids) expect(isConceptId(id)).toBe(true);
   });
   test("intervals of one state that overlap or touch are merged by normalize", () => {
-    const m = emptyModel(); m.bleeding!["2026-01-01"] = "light";
+    const m = emptyModel(); m.bleeding = [{ date: "2026-01-01", value: "light" }];
     m.intervals = [
       { kind: "ring", start: "2026-01-01", end: "2026-01-06" },
-      { code: "http://loinc.org|8659-5", value: "http://loinc.org|LA27911-9", start: "2026-01-06", end: "2026-01-09" },
+      { code: { system: SYS.loinc, code: "8659-5" }, value: { system: SYS.loinc, code: "LA27911-9" }, start: "2026-01-06", end: "2026-01-09" },
       { kind: "ring", start: "2026-01-10", end: "2026-01-11" },
       { kind: "patch", start: "2026-01-03", end: "2026-01-04" },
       { kind: "ring", start: "2026-01-16", end: "2026-01-17" },
@@ -412,46 +496,73 @@ describe("model validation", () => {
     ]);
     expect(roundTrip(m)).toEqual(normalize(m));
   });
-  test("normalize writes built-in concepts in their canonical spelling and normalizes exportedAt", () => {
-    const m = emptyModel();
-    m.exportedAt = "2026-01-05T14:30:00-06:00";
-    m.mood!["2026-01-01"] = `${SYS.proposed}|valence-neutral`;
-    m.pregnancyTest!["2026-01-02"] = "http://snomed.info/sct|260385009";
-    m.intervals = [{ code: "http://loinc.org|8659-5", value: "http://loinc.org|LA27903-6", start: "2026-01-01", end: "2026-01-03" }];
-    m.procedures = [{ code: "http://snomed.info/sct|65200003", date: "2026-01-02" }];
+  test("normalize folds built-in Codings, strips well-known displays, propagates app displays, and normalizes Z/:00", () => {
+    const m: CycleLog = {
+      exportedAt: "2026-01-05T14:30:00Z",
+      mood: [{ date: "2026-01-01T08:00:00Z", value: { system: SYS.proposed, code: "valence-neutral", display: "Neutral" } }],
+      pregnancyTest: [{ date: "2026-01-02", value: { system: SYS.sct, code: "260385009", display: "Negative" } }],
+      symptoms: [
+        { date: "2026-01-01", value: { system: SYS.sct, code: "25064002", display: "Headache" } },
+        { date: "2026-01-01", value: { system: "https://app.invalid/cs", code: "fog", display: "Brain fog" } },
+        { date: "2026-01-02", value: { system: "https://app.invalid/cs", code: "fog" } },
+      ],
+      bbt: { unit: "Cel", entries: [{ date: "2026-01-01T06:30:00-05:00", value: 36.5, excluded: true, excludeReason: { system: SYS.proposed, code: "exclude-fever" } }] },
+      intervals: [
+        { code: { system: SYS.loinc, code: "8659-5" }, value: { system: SYS.loinc, code: "LA27903-6" }, start: "2026-01-01", end: "2026-01-03" },
+        { code: { system: SYS.loinc, code: "63895-7" }, value: { system: SYS.loinc, code: "LA29252-6" }, start: "2026-01-01", end: "2026-01-03" },
+      ],
+      procedures: [{ date: "2026-01-02T10:00:00Z", code: { system: SYS.sct, code: "65200003", display: "IUD insertion" } }],
+      answers: [{ date: "2026-01-02", question: "period-in-last-year", value: { system: SYS.loinc, code: "LA33-6", display: "Yes" } }],
+    };
+    expect(errors(m)).toEqual([]);
     const n = normalize(m);
-    expect(n.exportedAt).toBe("2026-01-05T14:30-06:00");
-    expect(toBundle(m).timestamp).toBe("2026-01-05T14:30:00-06:00");
-    expect(n.mood!["2026-01-01"]).toBe("neutral");
-    expect(n.pregnancyTest!["2026-01-02"]).toBe("negative");
-    expect(n.intervals![0]).toEqual({ kind: "copper-iud", start: "2026-01-01", end: "2026-01-03" });
-    expect(n.procedures![0]).toEqual({ kind: "iud-insertion", date: "2026-01-02" });
+    expect(n.exportedAt).toBe("2026-01-05T14:30+00:00");
+    expect(toBundle(m).timestamp).toBe("2026-01-05T14:30:00+00:00");
+    expect(n.mood).toEqual([{ date: "2026-01-01T08:00+00:00", value: "neutral" }]);
+    expect(n.pregnancyTest).toEqual([{ date: "2026-01-02", value: "negative" }]);
+    expect(n.symptoms).toEqual([
+      { date: "2026-01-01", value: { system: SYS.sct, code: "25064002" } },
+      { date: "2026-01-01", value: { system: "https://app.invalid/cs", code: "fog", display: "Brain fog" } },
+      { date: "2026-01-02", value: { system: "https://app.invalid/cs", code: "fog", display: "Brain fog" } },
+    ]);
+    expect(n.bbt!.entries[0]).toEqual({ date: "2026-01-01T06:30-05:00", value: 36.5, excluded: true, excludeReason: "fever" });
+    expect(n.intervals).toEqual([
+      { kind: "copper-iud", start: "2026-01-01", end: "2026-01-03" },
+      { kind: "breastfeeding", start: "2026-01-01", end: "2026-01-03" },
+    ]);
+    expect(n.procedures).toEqual([{ date: "2026-01-02T10:00+00:00", code: "iud-insertion" }]);
+    expect(n.answers).toEqual([{ date: "2026-01-02", question: "period-in-last-year", value: "yes" }]);
     expect(roundTrip(m)).toEqual(n);
   });
 });
 
 describe("validate is total and agrees with normalize and toBundle", () => {
   // 1. concepts with fixed displays (built-in Observation codes) used as values elsewhere
-  test("built-in fact-type codes used as escape values or custom codes round-trip", () => {
-    const m = emptyModel(); m.bleeding!["2026-01-01"] = "light";
-    m.symptoms!["2026-01-02"] = ["http://loinc.org|8310-5", `${SYS.proposed}|menstrual-bleeding`, `${SYS.obsCat}|vital-signs`, "http://loinc.org|72514-3"];
-    m.mood!["2026-01-02"] = `${SYS.proposed}|symptom`;
-    m.medications!["2026-01-03"] = [{ code: "http://loinc.org|8310-5", status: "taken" }];
-    m.procedures = [{ code: `${SYS.proposed}|menstrual-flow`, date: "2026-01-03" }];
-    m.custom = [{ code: `${SYS.obsCat}|vital-signs`, shape: "boolean", values: { "2026-01-01": true, "2026-01-03": false } }];
+  test("built-in fact-type codes used as escape values or custom codes round-trip (and strip display)", () => {
+    const m: CycleLog = {
+      bleeding: [{ date: "2026-01-01", value: "light" }],
+      symptoms: [
+        { date: "2026-01-02", value: { system: SYS.loinc, code: "8310-5" } },
+        { date: "2026-01-02", value: { system: SYS.proposed, code: "menstrual-bleeding" } },
+        { date: "2026-01-02", value: { system: SYS.obsCat, code: "vital-signs", display: "Vital Signs" } },
+        { date: "2026-01-02", value: { system: SYS.loinc, code: "72514-3" } },
+      ],
+      mood: [{ date: "2026-01-02", value: { system: SYS.proposed, code: "symptom" } }],
+      medications: [{ date: "2026-01-03", code: { system: SYS.loinc, code: "8310-5" }, status: "taken" }],
+      procedures: [{ date: "2026-01-03", code: { system: SYS.proposed, code: "menstrual-flow" } }],
+      custom: [{ code: { system: SYS.obsCat, code: "vital-signs" }, shape: "boolean", entries: [{ date: "2026-01-01", value: true }, { date: "2026-01-03", value: false }] }],
+    };
     expect(errors(m)).toEqual([]);
-    expect(roundTrip(m)).toEqual(normalize(m));
-  });
-  test("the vital-signs category concept takes no label", () => {
-    const m = emptyModel(); m.symptoms!["2026-01-01"] = [`${SYS.obsCat}|vital-signs`]; m.labels = { [`${SYS.obsCat}|vital-signs`]: "VS" };
-    expect(errors(m).map((e) => e.message).join()).toMatch(/built-in concept/);
+    const n = normalize(m);
+    expect(n.symptoms!.find((s) => s.value.code === "vital-signs")!.value.display).toBeUndefined();
+    expect(roundTrip(m)).toEqual(n);
   });
   // 2. never throw
   test("non-object entries are problems, not exceptions", () => {
     const cases: any[] = [5, null, [], "x", { bleeding: 5 },
       { intervals: [5, null, "x", []] }, { procedures: [5, null] },
-      { custom: [5, null, { shape: "coded", values: 5 }] }, { bbt: 5 },
-      { medications: { "2026-01-01": [5, null, "x"] } }, { labels: [1] }, { patient: 5 }];
+      { custom: [5, null, { shape: "coded", entries: 5 }] }, { bbt: 5 },
+      { medications: [5, null, "x"] }, { patient: 5 }];
     for (const c of cases) {
       const p = validate(c);
       expect(p.some((x) => x.level === "error")).toBe(true);
@@ -462,9 +573,9 @@ describe("validate is total and agrees with normalize and toBundle", () => {
     const r = rng(4242);
     const junk = (depth: number): any => {
       const k = r.int(0, depth > 2 ? 5 : 8);
-      const alts: (() => any)[] = [() => null, () => true, () => r.int(-5, 500), () => "x", () => "2026-01-01", () => r.pick(["light", "25064002", "urn:x|y", "negative", "taken"]),
+      const alts: (() => any)[] = [() => null, () => true, () => r.int(-5, 500), () => "x", () => "2026-01-01", () => r.pick(["light", "25064002", "negative", "taken"]),
         () => Array.from({ length: r.int(0, 3) }, () => junk(depth + 1)),
-        () => Object.fromEntries(Array.from({ length: r.int(0, 3) }, () => [r.pick(["kind", "code", "start", "end", "day", "date", "shape", "values", "unit", "scale", "series", "status", "question", "value", "onset", "name", "version", "x", "2026-01-01"]), junk(depth + 1)])),
+        () => Object.fromEntries(Array.from({ length: r.int(0, 3) }, () => [r.pick(["kind", "code", "system", "display", "start", "end", "day", "date", "shape", "entries", "components", "unit", "scale", "status", "question", "value", "onset", "name", "version", "x"]), junk(depth + 1)])),
         () => Object.fromEntries([["exportedAt", junk(depth + 1)], ["bleeding", junk(depth + 1)]])];
       return alts[k]();
     };
@@ -491,55 +602,46 @@ describe("validate is total and agrees with normalize and toBundle", () => {
       if (!p.some((x) => x.level === "error")) expect(roundTrip(m)).toEqual(normalize(m)); // accepted ⇒ representable
     }
   }, 120000);
-  // 3. non-canonical spellings are accepted everywhere and normalized
-  test("long-form SNOMED and level concepts are accepted in every coded slot and normalized", () => {
-    const m = emptyModel(); m.bleeding!["2026-01-01"] = "light";
-    m.pregnancyTest!["2026-01-01"] = "http://snomed.info/sct|260385009";
-    m.mood!["2026-01-01"] = "http://snomed.info/sct|84229001";
-    m.symptoms!["2026-01-02"] = ["http://snomed.info/sct|25064002"];
-    expect(errors(m)).toEqual([]);
-    const n = normalize(m);
-    expect([n.pregnancyTest!["2026-01-01"], n.mood!["2026-01-01"], (n.symptoms!["2026-01-02"] as string[])[0]]).toEqual(["negative", "84229001", "25064002"]);
-    m.mood!["2026-01-02"] = "http://snomed.info/sct|84229002"; // invalid check digit stays an error
-    expect(errors(m).map((e) => e.path)).toContain('mood["2026-01-02"]');
-  });
-  // 4. dates in years 0000–0099
+  // 3. dates in years 0000–0099
   test("isDate handles every year 0000–9999", () => {
     expect([isDate("0099-01-01"), isDate("0096-02-29"), isDate("0099-02-29"), isDate("2100-02-29"), isDate("2000-02-29"), isDate("0000-02-29")]).toEqual([true, true, false, false, true, true]);
-    const m = emptyModel(); m.bleeding!["0099-01-01"] = "light";
-    expect(errors(m).find((e) => e.path === 'bleeding["0099-01-01"]')!.message).toMatch(/outside 2000-01-01/);
+    const m: CycleLog = { bleeding: [{ date: "0099-01-01", value: "light" }] };
+    expect(errors(m).find((e) => e.path === "bleeding[0].date")!.message).toMatch(/outside 2000-01-01/);
   });
-  // 5. number spellings
+  // 4. number spellings
   test("number spelling: integers on integer fields, plain decimals on decimal fields, never -0 or scientific notation", () => {
-    for (const bad of ["1e-400", "2.0", "1e1", "-0", "0.5"]) expect(validateJson(`{"pain":{"2026-01-01":${bad}}}`).length).toBeGreaterThan(0);
-    expect(validateJson(`{"pain":{"2026-01-01":3,"2026-01-02":0}}`)).toEqual([]);
-    expect(validateJson(`{"bbt":{"unit":"Cel","values":{"2026-01-01":36.50,"2026-01-02":37}}}`)).toEqual([]);
-    for (const bad of ["36.500", "3.65e1", "-0.0"]) expect(validateJson(`{"bbt":{"unit":"Cel","values":{"2026-01-01":${bad}}}}`).length).toBeGreaterThan(0);
-    expect(validateJson(`{"medications":{"2026-01-01":[{"code":"38268001","status":"taken","dose":{"value":12.50,"unit":"mg"}}]}}`)).toEqual([]);
-    expect(validateJson(`{"medications":{"2026-01-01":[{"code":"38268001","status":"taken","dose":{"value":1e2,"unit":"mg"}}]}}`).length).toBeGreaterThan(0);
-    expect(validateJson(`{"custom":[{"code":"urn:x|q","shape":"quantity","unit":"mg","values":{"2026-01-01":0.000001}}]}`)).toEqual([]);
-    expect(validateJson(`{"custom":[{"code":"urn:x|q","shape":"quantity","unit":"mg","values":{"2026-01-01":0.0000001}}]}`).length).toBeGreaterThan(0);
-    expect(validateJson(`{"labels":{"urn:x|a":"x 1e5 -0 2.0"},"symptoms":{"2026-01-01":["urn:x|a"]}}`)).toEqual([]); // numbers inside strings are text
-    const m = emptyModel(); m.pain!["2026-01-02"] = -0;
+    for (const bad of ["1e-400", "2.0", "1e1", "-0", "0.5"]) expect(validateJson(`{"pain":[{"date":"2026-01-01","value":${bad}}]}`).length).toBeGreaterThan(0);
+    expect(validateJson(`{"pain":[{"date":"2026-01-01","value":3},{"date":"2026-01-02","value":0}]}`)).toEqual([]);
+    expect(validateJson(`{"bbt":{"unit":"Cel","entries":[{"date":"2026-01-01","value":36.50},{"date":"2026-01-02","value":37}]}}`)).toEqual([]);
+    for (const bad of ["36.500", "3.65e1", "-0.0"]) expect(validateJson(`{"bbt":{"unit":"Cel","entries":[{"date":"2026-01-01","value":${bad}}]}}`).length).toBeGreaterThan(0);
+    expect(validateJson(`{"medications":[{"date":"2026-01-01","code":{"system":"http://snomed.info/sct","code":"38268001"},"status":"taken","dose":{"value":12.50,"unit":"mg"}}]}`)).toEqual([]);
+    expect(validateJson(`{"medications":[{"date":"2026-01-01","code":{"system":"http://snomed.info/sct","code":"38268001"},"status":"taken","dose":{"value":1e2,"unit":"mg"}}]}`).length).toBeGreaterThan(0);
+    expect(validateJson(`{"custom":[{"code":{"system":"urn:x","code":"q"},"shape":"quantity","unit":"mg","entries":[{"date":"2026-01-01","value":0.000001}]}]}`)).toEqual([]);
+    expect(validateJson(`{"custom":[{"code":{"system":"urn:x","code":"q"},"shape":"quantity","unit":"mg","entries":[{"date":"2026-01-01","value":0.0000001}]}]}`).length).toBeGreaterThan(0);
+    expect(validateJson(`{"symptoms":[{"date":"2026-01-01","value":{"system":"urn:x","code":"a","display":"x 1e5 -0 2.0"}}]}`)).toEqual([]); // numbers inside strings are text
+    const m: CycleLog = { pain: [{ date: "2026-01-02", value: -0 }] };
     expect(errors(m).map((e) => e.message).join()).toMatch(/-0 is not allowed/);
-    m.pain!["2026-01-02"] = 2 ** 53; expect(errors(m).map((e) => e.path)).toContain('pain["2026-01-02"]');
+    m.pain = [{ date: "2026-01-02", value: 2 ** 53 }];
+    expect(errors(m).map((e) => e.path)).toContain("pain[0].value");
   });
-  // 6. unknown fields
+  // 5. unknown fields
   test("unknown fields are reported at every level", () => {
-    const m: any = emptyModel(); m.bleeding["2026-01-01"] = "light";
-    m.note = "hi";
-    m.bbt = { unit: "Cel", time: null, offset: null, values: { "2026-01-01": 36.5 }, device: "x" };
-    m.medications["2026-01-01"] = [{ code: "38268001", status: "taken", dose: 1 }];
-    m.intervals = [{ kind: "ring", start: "2026-01-01", end: "2026-01-02", note: 1 }, { kind: "patch", code: "urn:x|y", value: "urn:x|z", start: "2026-01-01", end: "2026-01-02" }];
-    m.procedures = [{ kind: "iud-insertion", date: "2026-01-01", by: "x" }];
-    m.source = { name: "A", vendor: "x" };
-    m.conditions = [{ code: "95315005", severity: "mild" }];
-    m.answers = [{ question: "periods-per-year", date: "2026-01-01", value: 12, unit: "/a" }];
-    m.skinTemp = { kind: "deviation", unit: "Cel", values: { "2026-01-01": 0.1 }, baseline: 34 };
-    m.custom = [{ code: "urn:x|b", shape: "boolean", unit: "mg", values: { "2026-01-01": true } }];
-    m.patient = { family: "X", mrn: "1" };
+    const m: any = {
+      bleeding: [{ date: "2026-01-01", value: "light" }],
+      note: "hi",
+      bbt: { unit: "Cel", time: null, offset: null, entries: [{ date: "2026-01-01", value: 36.5 }], device: "x" },
+      medications: [{ date: "2026-01-01", code: sct("38268001"), status: "taken", dose: 1 }],
+      intervals: [{ kind: "ring", start: "2026-01-01", end: "2026-01-02", note: 1 }, { kind: "patch", code: { system: "urn:x", code: "y" }, value: { system: "urn:x", code: "z" }, start: "2026-01-01", end: "2026-01-02" }],
+      procedures: [{ date: "2026-01-01", code: "iud-insertion", by: "x" }],
+      source: { name: "A", vendor: "x" },
+      conditions: [{ code: sct("95315005"), severity: "mild" }],
+      answers: [{ date: "2026-01-01", question: "periods-per-year", value: 12, unit: "/a" }],
+      skinTemp: { kind: "deviation", unit: "Cel", entries: [{ date: "2026-01-01", value: 0.1 }], baseline: 34 },
+      custom: [{ code: { system: "urn:x", code: "b" }, shape: "boolean", unit: "mg", entries: [{ date: "2026-01-01", value: true }] }],
+      patient: { family: "X", mrn: "1" },
+    };
     const paths = errors(m).map((e) => e.path);
-    for (const p of ["note", "bbt.device", 'medications["2026-01-01"][0]', "intervals[0].note", "intervals[1]", "procedures[0].by", "custom[0].unit", "patient.mrn",
+    for (const p of ["note", "bbt.device", "medications[0].dose", "intervals[0].note", "intervals[1]", "procedures[0].by", "custom[0].unit", "patient.mrn",
       "source.vendor", "conditions[0].severity", "answers[0].unit", "skinTemp.baseline"]) expect(paths).toContain(p);
   });
 });
@@ -548,14 +650,14 @@ describe("mapping round trip", () => {
   test("fromBundle(toBundle(m)) = normalize(m) on all samples", () => {
     for (const s of SAMPLES) expect(roundTrip(s.model)).toEqual(normalize(s.model));
   });
-  test("round trip on 300 random models (general escapes, custom series, labels)", () => {
+  test("round trip on 300 random models (general escapes, custom series, displays)", () => {
     for (let seed = 1; seed <= 300; seed++) {
       const m = randomModel(seed);
       expect(errors(m)).toEqual([]);
       expect(roundTrip(m)).toEqual(normalize(m));
     }
   }, 120000);
-  test("round trip at the limits: 32 custom series, 64 concepts per day, longest systems, codes and labels, extreme quantities", () => {
+  test("round trip at the limits: 32 custom series, 64 concepts per day, longest systems, codes and displays, extreme quantities", () => {
     for (let seed = 1; seed <= 6; seed++) {
       const m = randomModel(seed, true);
       expect(errors(m)).toEqual([]);
@@ -565,20 +667,21 @@ describe("mapping round trip", () => {
     }
   }, 120000);
   test("edge cases: 1 day, max span, multi-year, leap day, empty, history dates up to 2150", () => {
-    const one = emptyModel(); one.bleeding!["2028-02-29"] = "heavy";
+    const one: CycleLog = { bleeding: [{ date: "2028-02-29", value: "heavy" }] };
     const maxStart = addDays("2099-12-31", -(MAX_DAYS - 1));
-    const max = emptyModel();
-    max.bleeding![maxStart] = "light";
-    max.bleeding!["2099-12-31"] = "no-bleeding";
-    max.intervals = [{ kind: "pregnant", start: maxStart, end: "2099-12-31" }];
-    max.procedures = [{ kind: "iud-insertion", date: "2150-05-18" }];
-    max.conditions = [{ code: "237055002", status: "active", onset: "2150-05-18" }];
-    max.exportedAt = "2099-12-31T23:59:59+00:00";
+    const max: CycleLog = {
+      bleeding: [{ date: maxStart, value: "light" }, { date: "2099-12-31", value: "no-bleeding" }],
+      intervals: [{ kind: "pregnant", start: maxStart, end: "2099-12-31" }],
+      procedures: [{ date: "2150-05-18", code: "iud-insertion" }],
+      conditions: [{ code: sct("237055002"), status: "active", onset: "2150-05-18" }],
+      exportedAt: "2099-12-31T23:59:59+00:00",
+    };
     expect(datedSpan(max)).toEqual({ start: maxStart, end: "2099-12-31", days: MAX_DAYS });
-    const tenYr = emptyModel();
+    const tenYrBleeding: ObservationEntry<any>[] = [];
     for (let d = 0; d < 3650; d += 28) {
-      for (let k = 0; k < 5 && d + k < 3650; k++) tenYr.bleeding![addDays("2016-01-01", d + k)] = k === 0 ? "light" : k <= 2 ? "moderate" : "spotting";
+      for (let k = 0; k < 5 && d + k < 3650; k++) tenYrBleeding.push({ date: addDays("2016-01-01", d + k), value: k === 0 ? "light" : k <= 2 ? "moderate" : "spotting" });
     }
+    const tenYr: CycleLog = { bleeding: tenYrBleeding };
     const empty = emptyModel();
     for (const m of [one, max, tenYr, empty]) {
       expect(errors(m)).toEqual([]);
@@ -588,14 +691,19 @@ describe("mapping round trip", () => {
     expect(toBundle(max).entry.at(-1).resource.effectiveDateTime).toBe("2099-12-31");
   });
   test("a large Bundle is produced, and only the fact limit refuses a model", () => {
-    const m = emptyModel();
-    const codes = Array.from({ length: 64 }, (_, i) => `urn:example:${"x".repeat(200)}|${"c".repeat(120)}${i}`);
-    const values: Record<string, string[]> = {};
-    for (let d = 0; d < 300; d++) values[addDays("2026-01-01", d)] = codes;
-    m.custom = [{ code: "urn:x|big", shape: "coded", values }];
+    const codes: Coding[] = Array.from({ length: 64 }, (_, i) => ({ system: `urn:example:${"x".repeat(200)}`, code: `${"c".repeat(120)}${i}` }));
+    const entries: ObservationEntry<Coding>[] = [];
+    for (let d = 0; d < 300; d++) {
+      const date = addDays("2026-01-01", d);
+      for (const value of codes) entries.push({ date, value });
+    }
+    const m: CycleLog = { custom: [{ code: { system: "urn:x", code: "big" }, shape: "coded", entries }] };
     expect(validate(m).some((e) => /limit 20000/.test(e.message))).toBe(false);
     expect(stringify(toBundle(m)).length).toBeGreaterThan(4 * 1024 * 1024);
-    for (let d = 300; d < 400; d++) values[addDays("2026-01-01", d)] = codes;
+    for (let d = 300; d < 400; d++) {
+      const date = addDays("2026-01-01", d);
+      for (const value of codes) entries.push({ date, value });
+    }
     expect(validate(m).some((e) => /limit 20000/.test(e.message))).toBe(true);
   });
   test("fromBundle accepts any addressing and order the profiles allow, and nothing else", () => {
@@ -613,7 +721,6 @@ describe("mapping round trip", () => {
           e.fullUrl = kind === "urn:uuid" ? uuid(i) : kind === "rest" ? `https://example.org/fhir/${e.resource.resourceType}/r${i}` : `resource:${i}`;
           e.resource.meta = { profile: [PROFILE_URL(profileNameOf(e.resource)!)] };
         });
-        // relative Type/id only from RESTful fullUrls; urn:uuid and resource:N entries are referenced by fullUrl
         const ref = (e: any) => (kind === "rest" ? `${e.resource.resourceType}/${e.resource.id}` : e.fullUrl);
         for (const e of b.entry) {
           if (e.resource.subject) e.resource.subject = { reference: ref(patient) };
@@ -624,14 +731,12 @@ describe("mapping round trip", () => {
         b.meta = { ...(b.meta ?? {}), profile: [PROFILE_URL("bundle")] };
         shuffle(b.entry);
         expect(fromBundle(b)).toEqual(want);
-        // still refused: a profile that is not the resource's, an unresolved reference, a repeated fullUrl
         const c1 = structuredClone(b); c1.entry.find((e: any) => e.resource.resourceType === "Observation").resource.meta.profile = [PROFILE_URL("pain-x")];
         expect(() => fromBundle(c1)).toThrow();
         const c2 = structuredClone(b); c2.entry.find((e: any) => e.resource.subject).resource.subject = { reference: "Patient/nobody" };
         expect(() => fromBundle(c2)).toThrow();
         const c3 = structuredClone(b); c3.entry[1].fullUrl = c3.entry[0].fullUrl;
         expect(() => fromBundle(c3)).toThrow();
-        // as R4 and the HL7 validator: no Type/id from urn:uuid or resource:N entries, no version-specific references
         const pat = b.entry.find((e: any) => e.resource.resourceType === "Patient");
         const c4 = structuredClone(b); c4.entry.find((e: any) => e.resource.subject).resource.subject = { reference: kind === "rest" ? `Patient/${pat.resource.id}/_history/1` : `Patient/${pat.resource.id}` };
         expect(() => fromBundle(c4)).toThrow();
@@ -639,7 +744,7 @@ describe("mapping round trip", () => {
     }
   });
   test("toBundle writes fresh reference objects into every fact", () => {
-    const m = emptyModel(); m.bleeding!["2026-01-01"] = "light"; m.pain!["2026-01-01"] = 3; m.source = { name: "App" };
+    const m: CycleLog = { bleeding: [{ date: "2026-01-01", value: "light" }], pain: [{ date: "2026-01-01", value: 3 }], source: { name: "App" } };
     const b = toBundle(m);
     b.entry[2].resource.subject.reference = "changed";
     b.entry[2].resource.device.reference = "changed";
@@ -648,7 +753,7 @@ describe("mapping round trip", () => {
     expect(b.entry[3].resource.device).toEqual({ reference: "resource:1" });
   });
   test("fromBundle rejects what the model forbids", () => {
-    const m = emptyModel(); m.bleeding!["2026-01-01"] = "light"; m.bleeding!["2026-01-02"] = "flow-none";
+    const m: CycleLog = { bleeding: [{ date: "2026-01-01", value: "light" }, { date: "2026-01-02", value: "flow-none" }] };
     const b = toBundle(m);
     const find = (b: any, d: string, code: string) => b.entry.find((e: any) => e.resource.effectiveDateTime === d && e.resource.code.coding[0].code === code);
     const variants: ((b: any) => void)[] = [
@@ -666,37 +771,32 @@ describe("mapping round trip", () => {
     ];
     for (const v of variants) { const c = structuredClone(b); v(c); expect(() => fromBundle(c)).toThrow(); }
     expect(fromBundle(structuredClone(b))).toEqual(normalize(m));
-    // a second bleeding fact on a day is a second recorded state (bleeding, no flow level), not an error
     const c = structuredClone(b), dup = structuredClone(find(c, "2026-01-01", "menstrual-bleeding")); dup.fullUrl = "urn:uuid:00000000-0000-4000-8000-000000000001"; c.entry.push(dup);
-    const m2: any = structuredClone(m); m2.bleeding["2026-01-01"] = [{ value: "light" }, { value: "bleeding" }];
+    const m2: CycleLog = { bleeding: [{ date: "2026-01-01", value: "light" }, { date: "2026-01-01", value: "bleeding" }, { date: "2026-01-02", value: "flow-none" }] };
     expect(fromBundle(c)).toEqual(normalize(m2));
   });
 });
 
 describe("built-ins are spellings of custom series", () => {
-  /** Facts of one Observation code, with the code removed, as canonical strings. */
   const factsOf = (b: any, codeKey: string) => b.entry.map((e: any) => e.resource)
     .filter((r: any) => r.resourceType === "Observation" && key(r.code.coding[0]) === codeKey).map((r: any) => stringify({ ...r, code: undefined }));
   const model = SAMPLES.find((s) => s.name === "power-tracker")!.model;
-  const mapEntries = <A, B>(obj: Record<string, A> | null | undefined, f: (v: A) => B): Record<string, B> =>
-    Object.fromEntries(Object.entries(obj ?? {}).map(([k, v]) => [k, f(v)]));
+  const xCode: Coding = { system: "urn:t", code: "x" };
   const cases: [string, (m: CycleLog) => CustomSeries, string][] = [
-    ["pain", (m) => ({ code: "urn:t|x", shape: "quantity", unit: "{score}", values: m.pain }), key(OBS.pain)],
-    ["sleep", (m) => ({ code: "urn:t|x", shape: "quantity", unit: "min", values: m.sleep }), key(OBS.sleep)],
-    ["mood", (m) => ({ code: "urn:t|x", shape: "coded", values: mapEntries(m.mood as any, (v) => [`${SYS.proposed}|valence-${v}`]) }), key(OBS.mood)],
-    ["mucus", (m) => ({ code: "urn:t|x", shape: "coded", values: mapEntries(m.mucus as any, (v) => [`${SYS.proposed}|mucus-${v}`]) }), key(OBS.mucus)],
-    ["symptoms", (m) => ({ code: "urn:t|x", shape: "coded", values: m.symptoms }), key(OBS.symptom)],
-    ["pill", () => ({ code: "urn:t|x", shape: "boolean", values: mapEntries(generate({ persona: "combined-pill" }).pill as any, (v) => v === "taken") }), key(OBS.pill)],
+    ["pain", (m) => ({ code: xCode, shape: "quantity", unit: "{score}", entries: m.pain ?? [] }), key(OBS.pain)],
+    ["sleep", (m) => ({ code: xCode, shape: "quantity", unit: "min", entries: m.sleep ?? [] }), key(OBS.sleep)],
+    ["mood", (m) => ({ code: xCode, shape: "coded", entries: (m.mood ?? []).map((e) => ({ date: e.date, value: { system: SYS.proposed, code: `valence-${e.value}` } })) }), key(OBS.mood)],
+    ["mucus", (m) => ({ code: xCode, shape: "coded", entries: (m.mucus ?? []).map((e) => ({ date: e.date, value: { system: SYS.proposed, code: `mucus-${e.value}` } })) }), key(OBS.mucus)],
+    ["symptoms", (m) => ({ code: xCode, shape: "coded", entries: m.symptoms ?? [] }), key(OBS.symptom)],
+    ["pill", () => ({ code: xCode, shape: "boolean", entries: (generate({ persona: "combined-pill" }).pill ?? []).map((e) => ({ date: e.date, value: e.value === "taken" })) }), key(OBS.pill)],
   ];
   for (const [name, toCustom, builtinCode] of cases) {
     test(`${name}: same facts (apart from Observation.code) as the equivalent custom series`, () => {
       const src = name === "pill" ? generate({ persona: "combined-pill" }) : model;
-      const custom = emptyModel(); custom.bleeding!["2026-01-01"] = "light";
-      custom.source = src.source;
-      custom.custom = [toCustom(src)];
+      const custom: CycleLog = { bleeding: [{ date: "2026-01-01", value: "light" }], source: src.source, custom: [toCustom(src)] };
       const a = factsOf(toBundle(src), builtinCode), b = factsOf(toBundle(custom), "urn:t|x");
       expect(a.length).toBeGreaterThan(10);
-      expect([...b].sort()).toEqual([...a].sort()); // custom sets use generic concept order, built-in symptoms table order
+      expect([...b].sort()).toEqual([...a].sort());
     });
   }
 });
@@ -745,34 +845,36 @@ describe("determinism and canonical form", () => {
     const m = SAMPLES[0].model;
     const c = coarsen(m, { sleepStep: 60, moodPoints: 3, bbtStep: 10 });
     expect(errors(c)).toEqual([]);
-    expect(Object.values(c.sleep!).every((v) => (v as number) % 60 === 0)).toBe(true);
-    const moodVals = Object.values(c.mood!) as string[];
+    expect(c.sleep!.every((e) => e.value % 60 === 0)).toBe(true);
+    const moodVals = c.mood!.map((e) => e.value) as string[];
     expect(new Set(moodVals)).toEqual(new Set(["unpleasant", "neutral", "pleasant"].filter((x) => moodVals.includes(x))));
-    expect(Object.values(c.bbt!.values!).every((v) => toHundredths(v as number)! % 10 === 0)).toBe(true);
+    expect(c.bbt!.entries.every((e) => toHundredths(e.value)! % 10 === 0)).toBe(true);
     expect(c.energy).toEqual(normalize(m).energy);
   });
   test("coarsen grids wearable temperature and volume", () => {
     const m = SAMPLES.find((s) => s.name === "wearable")!.model;
     const c = coarsen(m, { skinTempStep: 5 });
-    expect(Object.values(c.skinTemp!.values!).every((v) => toHundredths(v as number)! % 5 === 0)).toBe(true);
+    expect(c.skinTemp!.entries.every((e) => toHundredths(e.value)! % 5 === 0)).toBe(true);
     const k = coarsen(SAMPLES.find((s) => s.name === "smart-cup-hmb")!.model, { volumeStep: 10 });
-    expect(Object.values(k.volume!).every((v) => (v as number) % 10 === 0)).toBe(true);
+    expect(k.volume!.every((e) => e.value % 10 === 0)).toBe(true);
     expect(errors(c)).toEqual([]); expect(errors(k)).toEqual([]);
   });
-  test("persona (j) is the calendar fixture through import-ics, with no explicit negatives", async () => {
+  test("persona (j) is the calendar fixture with no explicit negatives", async () => {
     expect(await Bun.file(`${import.meta.dir}/fixtures/ics/calendar-year.ics`).text()).toBe(CALENDAR_YEAR_ICS);
     const j = SAMPLES.find((s) => s.name === "calendar-only")!.model;
-    const vals = Object.values(j.bleeding!);
+    const vals = j.bleeding!.map((e) => e.value);
     expect(vals.some((b) => b === "no-bleeding" || b === "flow-none")).toBe(false);
     expect(vals.length).toBeGreaterThan(50);
   });
   test("coarsen rounds sleep at 15 minutes and leaves escape mood values unchanged", () => {
-    const m = emptyModel(); m.bleeding!["2026-01-01"] = "light";
-    m.sleep = { "2026-01-01": 437, "2026-01-02": 444, "2026-01-03": 1438 };
-    m.mood = { "2026-01-01": "slightly-pleasant", "2026-01-02": "urn:x|calm" };
+    const m: CycleLog = {
+      bleeding: [{ date: "2026-01-01", value: "light" }],
+      sleep: [{ date: "2026-01-01", value: 437 }, { date: "2026-01-02", value: 444 }, { date: "2026-01-03", value: 1438 }],
+      mood: [{ date: "2026-01-01", value: "slightly-pleasant" }, { date: "2026-01-02", value: { system: "urn:x", code: "calm" } }],
+    };
     const c = coarsen(m, { sleepStep: 15, moodPoints: 3 });
-    expect(c.sleep).toEqual({ "2026-01-01": 435, "2026-01-02": 450, "2026-01-03": 1440 });
-    expect(c.mood).toEqual({ "2026-01-01": "pleasant", "2026-01-02": "urn:x|calm" });
+    expect(c.sleep).toEqual([{ date: "2026-01-01", value: 435 }, { date: "2026-01-02", value: 450 }, { date: "2026-01-03", value: 1440 }]);
+    expect(c.mood).toEqual([{ date: "2026-01-01", value: "pleasant" }, { date: "2026-01-02", value: { system: "urn:x", code: "calm" } }]);
     expect(errors(c)).toEqual([]);
   });
 });
@@ -785,7 +887,6 @@ describe("Observation shape of the built-in facts", () => {
       expect(r.status).toBe("final");
       expect(r.code.coding).toHaveLength(1);
       const values = Object.keys(r).filter((k) => k.startsWith("value"));
-      // a custom reading with components has no value of its own; temperature exclusion components accompany a value
       const isTemp = is(r, OBS.bbt) || is(r, OBS.skinTempDeviation) || is(r, OBS.skinTempAbsolute);
       if (r.component && !isTemp) { expect(values).toHaveLength(0); expect(r.component.length).toBeGreaterThan(0); }
       else expect(values).toHaveLength(1);
@@ -813,7 +914,6 @@ describe("Observation shape of the built-in facts", () => {
     for (const s of SAMPLES) {
       const facts = obsOf(toBundle(s.model));
       const byDay = new Map<string, any[]>();
-      // one bleeding state per day and time
       for (const r of facts) if (r.effectiveDateTime) byDay.set(r.effectiveDateTime, [...(byDay.get(r.effectiveDateTime) ?? []), r]);
       let falses = 0, trues = 0;
       for (const [, rs] of byDay) {
@@ -824,17 +924,16 @@ describe("Observation shape of the built-in facts", () => {
         if (bl.length) bl[0].valueBoolean ? trues++ : falses++;
       }
       const m = s.model;
-      const ents = (map: Record<string, unknown> | null | undefined, set = false) => Object.values(map ?? {}).flatMap((x) => dayEntries(x, set).map((e) => e.value));
-      expect(falses).toBe(ents(m.bleeding).filter((b) => b === "no-bleeding" || b === "flow-none").length);
-      expect(trues).toBe(ents(m.bleeding).filter((b) => b !== "no-bleeding" && b !== "flow-none").length);
+      expect(falses).toBe((m.bleeding ?? []).filter((e) => e.value === "no-bleeding" || e.value === "flow-none").length);
+      expect(trues).toBe((m.bleeding ?? []).filter((e) => e.value !== "no-bleeding" && e.value !== "flow-none").length);
       const count = (c: any) => facts.filter((r: any) => is(r, c)).length;
-      expect(count(OBS.pain)).toBe(ents(m.pain).length);
-      expect(count(OBS.symptom)).toBe(ents(m.symptoms, true).length);
-      expect(count(OBS.bbt)).toBe(ents(m.bbt?.values).length);
-      expect(count(OBS.mucus)).toBe(ents(m.mucus).length);
-      expect(count(OBS.sex)).toBe(ents(m.sex).length);
-      expect(count(OBS.sleep)).toBe(ents(m.sleep).length);
-      expect(count(OBS.pill)).toBe(ents(m.pill).length);
+      expect(count(OBS.pain)).toBe((m.pain ?? []).length);
+      expect(count(OBS.symptom)).toBe((m.symptoms ?? []).length);
+      expect(count(OBS.bbt)).toBe((m.bbt?.entries ?? []).length);
+      expect(count(OBS.mucus)).toBe((m.mucus ?? []).length);
+      expect(count(OBS.sex)).toBe((m.sex ?? []).length);
+      expect(count(OBS.sleep)).toBe((m.sleep ?? []).length);
+      expect(count(OBS.pill)).toBe((m.pill ?? []).length);
     }
   });
 });
@@ -908,11 +1007,8 @@ describe("JSON Schema (model.schema.json) accepts everything validate accepts", 
       for (let k = r.int(0, 2); k > 0; k--) {
         const f = r.pick(keys);
         const v = m[f];
-        if (v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length) {
-          const dk = r.pick(Object.keys(v));
-          v[dk] = r.pick([null, "x", 5, -3, 2.5, true, [], {}, "25064002", "urn:x|y", "light", { code: "urn:x|y" }]);
-        } else if (Array.isArray(v) && v.length) {
-          v[r.int(0, v.length - 1)] = r.pick([null, "x", 5, -3, 2.5, true, [], {}, "25064002", "urn:x|y", "light", { code: "urn:x|y" }]);
+        if (Array.isArray(v) && v.length) {
+          v[r.int(0, v.length - 1)] = r.pick([null, "x", 5, -3, 2.5, true, [], {}, { date: "2026-01-01", value: "light" }, { system: "urn:x", code: "y" }]);
         } else {
           m[f] = r.pick([null, 0, "x", [], {}, LIMITS.maxDays + 1, "2026-02-30"]);
         }

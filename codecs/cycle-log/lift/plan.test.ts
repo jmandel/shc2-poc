@@ -4,7 +4,7 @@
  *   bun test codecs/cycle-log/lift/plan.test.ts
  */
 import { describe, expect, test } from "bun:test";
-import { datedSpan, dayEntries, errors, normalize, perDaySeries, type CycleLog } from "../model.ts";
+import { codingToKey, collectDisplays, datePart, datedSpan, errors, normalize, perDaySeries, splitDateTime, timePart, type CycleLog } from "../model.ts";
 import { toBundle } from "../to-bundle.ts";
 import { SAMPLES } from "../sample.ts";
 import { randomModel } from "../codec-fixtures.ts";
@@ -59,13 +59,30 @@ describe("steps", () => {
     expect(cs.some((c) => c.kind === "omit" && c.scope === `custom:${BP}` && c.component)).toBe(false);
     expect(cs.some((c) => c.kind === "omit" && c.scope === `custom:${BP}` && !c.component)).toBe(true);
     // an app's own reading with several components may lose one
-    const app: CycleLog = { ...normalize(m), custom: [{ code: "https://app.invalid/cs|check-in", shape: "components",
-      components: [{ code: "https://app.invalid/cs|stress", shape: "quantity", unit: "{score}" }, { code: "https://app.invalid/cs|slept-well", shape: "boolean" }],
-      values: { "2026-01-01": [3, true], "2026-01-02": [5, false], "2026-01-04": [2, null] } }] };
+    const app: CycleLog = {
+      ...normalize(m),
+      custom: [{
+        code: { system: "https://app.invalid/cs", code: "check-in" },
+        shape: "components",
+        components: [
+          { code: { system: "https://app.invalid/cs", code: "stress" }, shape: "quantity", unit: "{score}" },
+          { code: { system: "https://app.invalid/cs", code: "slept-well" }, shape: "boolean" },
+        ],
+        entries: [
+          { date: "2026-01-01", components: [{ code: { system: "https://app.invalid/cs", code: "stress" }, value: 3 }, { code: { system: "https://app.invalid/cs", code: "slept-well" }, value: true }] },
+          { date: "2026-01-02", components: [{ code: { system: "https://app.invalid/cs", code: "stress" }, value: 5 }, { code: { system: "https://app.invalid/cs", code: "slept-well" }, value: false }] },
+          { date: "2026-01-04", components: [{ code: { system: "https://app.invalid/cs", code: "stress" }, value: 2 }] },
+        ],
+      }],
+    };
     const omitOne = candidates(app).find((c) => c.kind === "omit" && c.component === "https://app.invalid/cs|slept-well")!;
     const after = applyStep(app, omitOne).custom![0] as any;
-    expect(after.components.map((k: any) => k.code)).toEqual(["https://app.invalid/cs|stress"]);
-    expect(after.values).toEqual({ "2026-01-01": [3], "2026-01-02": [5], "2026-01-04": [2] });
+    expect(after.components.map((k: any) => codingToKey(k.code))).toEqual(["https://app.invalid/cs|stress"]);
+    expect(after.entries).toEqual([
+      { date: "2026-01-01", components: [{ code: { system: "https://app.invalid/cs", code: "stress" }, value: 3 }] },
+      { date: "2026-01-02", components: [{ code: { system: "https://app.invalid/cs", code: "stress" }, value: 5 }] },
+      { date: "2026-01-04", components: [{ code: { system: "https://app.invalid/cs", code: "stress" }, value: 2 }] },
+    ]);
   });
 
   test("shortening the window clips intervals and answers; procedures are untouched", () => {
@@ -97,10 +114,10 @@ describe("times of day", () => {
     expect(ts.every((c) => c.lossClass === 1 && c.param === "drop")).toBe(true);
     expect(ts.some((c) => c.scope === "all")).toBe(true);
     expect(ts.some((c) => c.scope === "events")).toBe(true);
-    const times = (x: CycleLog) => perDaySeries(x).flatMap((sr) => Object.values(sr.map).flatMap((d) => dayEntries(d, sr.set).map((e) => e.time))).filter((t): t is string => t != null);
+    const times = (x: CycleLog) => perDaySeries(x).flatMap((sr) => sr.entries.map((e) => timePart(e.date))).filter((t): t is string => t != null);
     const none = applyStep(m, { kind: "times", scope: "all", param: "drop" });
     expect(errors(none)).toEqual([]);
-    expect(none.answers!.some((a) => a.time)).toBe(false);
+    expect((none.answers ?? []).some((a) => timePart(a.date) != null)).toBe(false);
     expect(times(none)).toEqual([]);
     const cut = applyStep(m, candidates(m).find((c) => c.kind === "window")!);
     expect(errors(cut)).toEqual([]);
@@ -113,11 +130,12 @@ describe("times of day", () => {
     const first = th.find((c) => c.scope === `custom:${BP}` && c.param === "first")!;
     const r = applyStep(bp, first);
     expect(errors(r)).toEqual([]);
-    const before: any = bp.custom!.find((c) => c.code === BP), after: any = r.custom!.find((c) => c.code === BP);
-    for (const [date, d] of Object.entries(after.values ?? {})) {
-      const es = dayEntries(d, false);
+    const before: any = bp.custom!.find((c) => codingToKey(c.code) === BP), after: any = r.custom!.find((c) => codingToKey(c.code) === BP);
+    const afterByDay = new Map<string, any[]>();
+    for (const e of after.entries) { const d = datePart(e.date); afterByDay.set(d, [...(afterByDay.get(d) ?? []), e]); }
+    for (const [date, es] of afterByDay) {
       expect(es.length).toBeLessThanOrEqual(1);
-      if (es.length) expect(dayEntries(before.values[date], false).some((e) => JSON.stringify(e.value) === JSON.stringify(es[0].value))).toBe(true);
+      expect(before.entries.some((e: any) => datePart(e.date) === date && JSON.stringify(e.components) === JSON.stringify(es[0].components))).toBe(true);
     }
   });
   test("timestamped drops its times first, before any other loss, to reach Version 22-L with the viewer link", async () => {
@@ -149,10 +167,10 @@ describe("plan", () => {
 
   test("class 0 alone does not set the flag; an already reduced model stays reduced", async () => {
     const m = sample("own-vocabulary");
-    expect(apply(m, [{ kind: "labels", scope: "redundant" }]).reduced).toBe(false);
+    expect(apply(m, [{ kind: "labels", scope: "redundant" }]).reduced).toBeUndefined();
     const r = await plan(m, { bytes: 1 }, { maxLossClass: 0, frontier: false });
     expect(r.plan.every((s) => s.lossClass === 0)).toBe(true);
-    expect(r.model.reduced).toBe(false);
+    expect(r.model.reduced).toBeUndefined();
     expect(apply(m, [{ kind: "omit", scope: "source" }]).reduced).toBe(true);
     expect(apply({ ...m, reduced: true }, []).reduced).toBe(true);
     // a model the lift already flagged: planning adds nothing to say, and says so
@@ -296,23 +314,38 @@ const BLEED_FACTS: Record<string, string[]> = { "no-bleeding": ["b:false"], "flo
  */
 function notInOriginal(reduced: CycleLog, original: CycleLog): string[] {
   const r = normalize(reduced), o = normalize(original), out: string[] = [];
+  const stripDisp = (v: any): any => {
+    if (Array.isArray(v)) return v.map(stripDisp);
+    if (v != null && typeof v === "object") {
+      if (typeof v.system === "string" && typeof v.code === "string") return { system: v.system, code: v.code };
+      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, stripDisp(x)]));
+    }
+    return v;
+  };
   type E = { key: string; v: any; time: string | null; num?: number; tol?: number };
   const entriesOf = (m: CycleLog) => {
     const es: E[] = [];
     for (const sr of perDaySeries(m)) {
-      const c: any = (m.custom ?? []).find((x) => x.code === sr.name);
+      const c: any = (m.custom ?? []).find((x) => codingToKey(x.code) === sr.name);
       const unit = sr.name === "bbt" ? m.bbt?.unit : sr.name === "skinTemp" ? `${m.skinTemp?.kind} ${m.skinTemp?.unit}` : c?.shape === "quantity" ? c.unit : "";
-      const val = (v: any): any => {
-        if (sr.name === "bleeding") return BLEED_FACTS[v];
-        if (c?.shape === "quantity") return `${v} ${unit}`;
-        if (c?.shape === "components") return Object.fromEntries(c.components.map((k: any, j: number) => [k.code, v[j] == null ? null : k.shape === "quantity" ? `${v[j]} ${k.unit}` : v[j]]).filter(([, x]: any) => x != null));
-        return `${JSON.stringify(v)} ${unit ?? ""}`;
+      const compUnit = c?.shape === "components" ? new Map(c.components.map((k: any) => [codingToKey(k.code), k.shape === "quantity" ? k.unit : ""])) : null;
+      const val = (e: any): any => {
+        if (sr.name === "bleeding") return BLEED_FACTS[e.value];
+        if (sr.name === "medications") return JSON.stringify(stripDisp({ code: e.code, status: e.status, ...(e.dose ? { dose: e.dose } : {}) }));
+        if (sr.name === "bbt" || sr.name === "skinTemp") return `${e.value} ${unit}${e.excluded ? ` ex:${JSON.stringify(stripDisp(e.excludeReason ?? true))}` : ""}`;
+        if (c?.shape === "quantity") return `${e.value} ${unit}`;
+        if (c?.shape === "components") return Object.fromEntries(e.components.map((cv: any) => {
+          const ck = codingToKey(cv.code), u = compUnit!.get(ck);
+          return [ck, u ? `${cv.value} ${u}` : JSON.stringify(stripDisp(cv.value))];
+        }));
+        return `${JSON.stringify(stripDisp(e.value))} ${unit ?? ""}`;
       };
-      const num = (v: any): { num?: number; tol?: number } =>
-        sr.name === "bbt" || sr.name === "skinTemp" ? { num: v, tol: 0.05 } : sr.name === "sleep" ? { num: v, tol: 2.5 }
-        : c?.shape === "quantity" && TEMPERATURE_CODES.includes(`custom:${c.code}`) ? { num: v, tol: 0.05 } : {};
-      for (const [date, slot] of Object.entries(sr.map)) {
-        for (const e of dayEntries(slot, sr.set)) es.push({ key: `${sr.name}@${date}`, v: val(e.value), time: e.time, ...num(e.value) });
+      const num = (e: any): { num?: number; tol?: number } =>
+        sr.name === "bbt" || sr.name === "skinTemp" ? { num: e.value, tol: 0.05 } : sr.name === "sleep" ? { num: e.value, tol: 2.5 }
+        : c?.shape === "quantity" && TEMPERATURE_CODES.includes(`custom:${codingToKey(c.code)}`) ? { num: e.value, tol: 0.05 } : {};
+      for (const e of sr.entries) {
+        const [date, time] = splitDateTime(e.date);
+        es.push({ key: `${sr.name}@${date}`, v: val(e), time, ...num(e) });
       }
     }
     return es;
@@ -328,7 +361,8 @@ function notInOriginal(reduced: CycleLog, original: CycleLog): string[] {
     const i = pool.findIndex((p, j) => !used.has(j) && p.key === e.key && sameValue(e, p) && sameTime(e.time, p.time));
     if (i < 0) out.push(`entry ${e.key} ${JSON.stringify(e.v)} ${e.time ?? ""}`); else used.add(i);
   }
-  for (const [k, l] of Object.entries(r.labels ?? {})) if (o.labels?.[k] !== l) out.push(`label ${k}`);
+  const rDisp = collectDisplays(r), oDisp = collectDisplays(o);
+  for (const [k, l] of rDisp) if (oDisp.get(k) !== l) out.push(`label ${k}`);
   if (r.patient && JSON.stringify(r.patient) !== JSON.stringify(o.patient)) out.push("patient");
   if (r.source && JSON.stringify(r.source) !== JSON.stringify(o.source)) out.push("source");
   if (r.exportedAt && r.exportedAt !== o.exportedAt) out.push("exportedAt");
@@ -336,11 +370,16 @@ function notInOriginal(reduced: CycleLog, original: CycleLog): string[] {
     const u = new Set<number>();
     for (const x of xs) { const i = ys.findIndex((y, j) => !u.has(j) && same(x, y)); if (i < 0) out.push(`${name} ${JSON.stringify(x)}`); else u.add(i); }
   };
-  multiset("condition", r.conditions ?? [], o.conditions ?? [], (x, y) => JSON.stringify(x) === JSON.stringify(y));
-  const proc = (p: any) => JSON.stringify({ ...p, time: undefined });
-  multiset("procedure", r.procedures ?? [], o.procedures ?? [], (x, y) => proc(x) === proc(y) && sameTime(x.time, y.time));
-  multiset("answer", r.answers ?? [], o.answers ?? [], (x, y) => x.question === y.question && x.date === y.date && JSON.stringify(x.value) === JSON.stringify(y.value) && sameTime(x.time, y.time));
-  const ivKey = (x: any) => ("kind" in x ? x.kind : `${x.code}=${x.value}`);
+  multiset("condition", r.conditions ?? [], o.conditions ?? [], (x, y) => JSON.stringify(stripDisp(x)) === JSON.stringify(stripDisp(y)));
+  multiset("procedure", r.procedures ?? [], o.procedures ?? [], (x, y) => {
+    const [dx, tx] = splitDateTime(x.date), [dy, ty] = splitDateTime(y.date);
+    return dx === dy && JSON.stringify(stripDisp(x.code)) === JSON.stringify(stripDisp(y.code)) && sameTime(tx, ty);
+  });
+  multiset("answer", r.answers ?? [], o.answers ?? [], (x, y) => {
+    const [dx, tx] = splitDateTime(x.date), [dy, ty] = splitDateTime(y.date);
+    return x.question === y.question && dx === dy && JSON.stringify(stripDisp(x.value)) === JSON.stringify(stripDisp(y.value)) && sameTime(tx, ty);
+  });
+  const ivKey = (x: any) => ("kind" in x ? x.kind : `${codingToKey(x.code)}=${codingToKey(x.value)}`);
   for (const iv of r.intervals ?? []) {
     if (!(o.intervals ?? []).some((y) => ivKey(y) === ivKey(iv) && y.start <= iv.start && y.end >= iv.end)) out.push(`interval ${ivKey(iv)} ${iv.start}..${iv.end}`);
   }
@@ -393,9 +432,11 @@ describe("the approval gate: only the owner's approved options", () => {
       await expect(plan(m, V22, { steps: [s] })).rejects.toThrow(/plan refused/);
     }
     const r = apply(m, [altering[0]], { experimental: true });
-    const c: any = r.custom!.find((x) => x.code === BP);
-    const j = c.components.findIndex((k: any) => k.code === "http://loinc.org|8462-4");
-    expect(vals(c.values).every((x: any) => x == null || x[j] == null || x[j] % 5 === 0)).toBe(true);
+    const c: any = r.custom!.find((x) => codingToKey(x.code) === BP);
+    expect(c.entries.every((e: any) => {
+      const cv = e.components.find((k: any) => codingToKey(k.code) === "http://loinc.org|8462-4");
+      return cv == null || cv.value % 5 === 0;
+    })).toBe(true);
   }, 60_000);
 
   test("plan() proposes approved options only, whatever the hints", async () => {
@@ -422,17 +463,15 @@ describe("the approval gate: only the owner's approved options", () => {
     const m = normalize(sample("power-tracker"));
     const twice = apply(m, [{ kind: "grid", scope: "bbt", param: 5 }, { kind: "grid", scope: "bbt", param: 10 }], { experimental: true });
     expect(canon(twice)).toBe(canon(apply(m, [{ kind: "grid", scope: "bbt", param: 10 }], { experimental: true })));
-    const before = vals(m.bbt!.values), after = vals(twice.bbt!.values);
+    const before = vals(m.bbt!.entries), after = vals(twice.bbt!.entries);
     expect(after.length).toBe(before.length);
   });
 
   test("the subset check catches an altered value", () => {
     const m = normalize(sample("bp-twice-daily"));
     const changed: any = structuredClone(m);
-    const c = changed.custom.find((x: any) => x.code === BP);
-    const d = Object.keys(c.values)[0];
-    const es = dayEntries(c.values[d], false);
-    c.values[d] = es.map((e, i) => ({ ...e, value: i === 0 ? e.value.map((v: any) => (v == null ? v : v + 1)) : e.value, ...(e.time == null ? {} : { time: e.time }) }));
+    const c = changed.custom.find((x: any) => codingToKey(x.code) === BP);
+    c.entries[0].components[0].value += 1;
     expect(notInOriginal(changed, m).length).toBeGreaterThan(0);
     expect(notInOriginal(m, m)).toEqual([]);
   });

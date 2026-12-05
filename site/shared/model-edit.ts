@@ -1,13 +1,12 @@
 // Pure model edits for the squeeze lab: take a time span from the end of the dated span, switch categories off,
-// drop times of day, drop app labels, and keep one entry a day. No DOM; tested in shared.test.ts.
-// Every day is read with dayEntries()/tempDayEntries() (plain or entries form alike) and the result always goes
-// through the model's own normalize().
+// drop times of day, drop app displays, and keep one entry a day. No DOM; tested in shared.test.ts.
+// Every per-day series is a uniform `{ date, ... }[]` array and the result always goes through normalize().
 
 import {
-  addDays, datedSpan, dayDiff, dayEntries, normalize, PER_DAY_SERIES, perDaySeries, tempDayEntries, tempDaySlot, timeSecs,
-  type CycleLog, type DayEntry, type NormTempEntry,
+  addDays, codingToKey, compareTime, datedSpan, datePart, dayDiff, normalize, PER_DAY_SERIES, perDaySeries, timePart,
+  type Coding, type CycleLog,
 } from "../../codecs/cycle-log/model.ts";
-import { BLEEDING } from "../../codecs/cycle-log/vocab.ts";
+import { BLEEDING, CODED_SERIES } from "../../codecs/cycle-log/vocab.ts";
 import { TERMS } from "./terms.ts";
 
 /** Categories a reader can switch off, in the order the lab lists them. */
@@ -40,26 +39,21 @@ const DAILY: Partial<Record<ToggleId, (keyof CycleLog)[]>> = {
   sex: ["sex"], mood: ["mood"], energy: ["energy"], sleep: ["sleep"], pill: ["pill"],
 };
 
-const anyInMap = (map: Record<string, unknown> | undefined | null, set = false) =>
-  Object.values(map ?? {}).some((v) => dayEntries(v, set).length > 0);
-const anyInTempMap = (map: Record<string, unknown> | undefined | null) =>
-  Object.values(map ?? {}).some((v) => tempDayEntries(v).length > 0);
-
 /** True when the model records anything in this category. */
 export function hasData(m: CycleLog, id: ToggleId): boolean {
   const daily = DAILY[id];
-  if (daily) return daily.some((k) => anyInMap(m[k] as Record<string, unknown> | null | undefined));
+  if (daily) return daily.some((k) => ((m[k] as unknown[] | undefined)?.length ?? 0) > 0);
   switch (id) {
-    case "symptoms": return anyInMap(m.symptoms, true);
-    case "medications": return anyInMap(m.medications, true);
-    case "bbt": return !!m.bbt && anyInTempMap(m.bbt.values);
-    case "skinTemp": return !!m.skinTemp && anyInTempMap(m.skinTemp.values);
-    case "context": return (m.intervals ?? []).length > 0 || (m.procedures ?? []).length > 0;
-    case "conditions": return (m.conditions ?? []).length > 0;
-    case "answers": return (m.answers ?? []).length > 0;
-    case "custom": return (m.custom ?? []).length > 0;
+    case "symptoms": return (m.symptoms?.length ?? 0) > 0;
+    case "medications": return (m.medications?.length ?? 0) > 0;
+    case "bbt": return (m.bbt?.entries?.length ?? 0) > 0;
+    case "skinTemp": return (m.skinTemp?.entries?.length ?? 0) > 0;
+    case "context": return (m.intervals?.length ?? 0) > 0 || (m.procedures?.length ?? 0) > 0;
+    case "conditions": return (m.conditions?.length ?? 0) > 0;
+    case "answers": return (m.answers?.length ?? 0) > 0;
+    case "custom": return (m.custom ?? []).some((c) => (c.entries?.length ?? 0) > 0);
     case "source": return m.source != null;
-    case "identity": return m.patient != null;
+    case "identity": return !!(m.patient && (m.patient.family || m.patient.given?.length || m.patient.birthDate));
   }
   return false;
 }
@@ -67,18 +61,18 @@ export function hasData(m: CycleLog, id: ToggleId): boolean {
 /** Removes every fact in a category. */
 export function clear(m: CycleLog, id: ToggleId): void {
   const daily = DAILY[id];
-  if (daily) { for (const k of daily) (m as any)[k] = {}; return; }
+  if (daily) { for (const k of daily) delete (m as any)[k]; return; }
   switch (id) {
-    case "symptoms": m.symptoms = {}; break;
-    case "medications": m.medications = {}; break;
-    case "bbt": m.bbt = null; break;
-    case "skinTemp": m.skinTemp = null; break;
-    case "context": m.intervals = []; m.procedures = []; break;
-    case "conditions": m.conditions = []; break;
-    case "answers": m.answers = []; break;
-    case "custom": m.custom = []; break;
-    case "source": m.source = null; break;
-    case "identity": m.patient = null; break;
+    case "symptoms": delete m.symptoms; break;
+    case "medications": delete m.medications; break;
+    case "bbt": delete m.bbt; break;
+    case "skinTemp": delete m.skinTemp; break;
+    case "context": delete m.intervals; delete m.procedures; break;
+    case "conditions": delete m.conditions; break;
+    case "answers": delete m.answers; break;
+    case "custom": delete m.custom; break;
+    case "source": delete m.source; break;
+    case "identity": delete m.patient; break;
   }
 }
 
@@ -122,53 +116,50 @@ export function lastDays(m: CycleLog, days: number): CycleLog {
   const sp = datedSpan(m);
   if (!sp || days >= sp.days) return normalize(m);
   const cutStart = addDays(sp.end, -(days - 1));
-  const cutMap = (map: Record<string, any> | null | undefined): Record<string, any> => {
-    const res: Record<string, any> = {};
-    for (const [date, slot] of Object.entries(map ?? {})) if (date >= cutStart) res[date] = slot;
-    return res;
-  };
+  const cutArr = <T extends { date: string }>(arr: T[] | undefined): T[] | undefined =>
+    arr?.filter((e) => datePart(e.date) >= cutStart);
   const out: CycleLog = {
     ...m,
-    bleeding: cutMap(m.bleeding),
-    volume: cutMap(m.volume),
-    pain: cutMap(m.pain),
-    symptoms: cutMap(m.symptoms),
-    bbt: m.bbt ? { ...m.bbt, values: cutMap(m.bbt.values) } : null,
-    skinTemp: m.skinTemp ? { ...m.skinTemp, values: cutMap(m.skinTemp.values) } : null,
-    answers: (m.answers ?? []).filter((x) => x.date >= cutStart).map((x) => ({ ...x })),
-    mucus: cutMap(m.mucus),
-    ovulationTest: cutMap(m.ovulationTest),
-    progesteroneTest: cutMap(m.progesteroneTest),
-    pregnancyTest: cutMap(m.pregnancyTest),
-    sex: cutMap(m.sex),
-    mood: cutMap(m.mood),
-    energy: cutMap(m.energy),
-    sleep: cutMap(m.sleep),
-    pill: cutMap(m.pill),
-    medications: cutMap(m.medications),
-    intervals: (m.intervals ?? [])
-      .filter((x) => x.end >= cutStart)
+    bleeding: cutArr(m.bleeding),
+    volume: cutArr(m.volume),
+    pain: cutArr(m.pain),
+    symptoms: cutArr(m.symptoms),
+    bbt: m.bbt ? { ...m.bbt, entries: cutArr(m.bbt.entries) ?? [] } : undefined,
+    skinTemp: m.skinTemp ? { ...m.skinTemp, entries: cutArr(m.skinTemp.entries) ?? [] } : undefined,
+    answers: cutArr(m.answers),
+    mucus: cutArr(m.mucus),
+    ovulationTest: cutArr(m.ovulationTest),
+    progesteroneTest: cutArr(m.progesteroneTest),
+    pregnancyTest: cutArr(m.pregnancyTest),
+    sex: cutArr(m.sex),
+    mood: cutArr(m.mood),
+    energy: cutArr(m.energy),
+    sleep: cutArr(m.sleep),
+    pill: cutArr(m.pill),
+    medications: cutArr(m.medications),
+    intervals: m.intervals
+      ?.filter((x) => x.end >= cutStart)
       .map((x) => ({ ...x, start: x.start < cutStart ? cutStart : x.start })),
-    procedures: (m.procedures ?? []).map((x) => ({ ...x })),
-    custom: (m.custom ?? []).map((c) => ({ ...c, values: cutMap(c.values) }) as typeof c),
-    labels: { ...(m.labels ?? {}) },
+    procedures: m.procedures?.map((x) => ({ ...x })),
+    custom: m.custom?.map((c) => ({ ...c, entries: cutArr(c.entries) ?? [] }) as typeof c),
   };
   return normalize(pruneTimes(out));
 }
 
 /**
- * A procedure keeps its time only when its date is full precision (YYYY-MM-DD) and on or after the
- * model's earliest dated entry (if any). Changes `m` and returns it.
+ * A procedure keeps its time only when its date is full precision (YYYY-MM-DD) and within the
+ * model's dated span (if any). Changes `m` and returns it.
  */
 export function pruneTimes(m: CycleLog): CycleLog {
   const sp = datedSpan(m);
-  m.procedures = (m.procedures ?? []).map((p) => {
-    if (p.time == null) return p;
-    const keep = p.date.length === 10 && (!sp || (p.date >= sp.start && p.date <= sp.end));
-    if (keep) return p;
-    const { time: _t, ...rest } = p;
-    return rest;
-  });
+  if (m.procedures?.length) {
+    m.procedures = m.procedures.map((p) => {
+      if (timePart(p.date) == null) return p;
+      const d = datePart(p.date);
+      const keep = d.length === 10 && (!sp || (d >= sp.start && d <= sp.end));
+      return keep ? p : { ...p, date: d };
+    });
+  }
   return m;
 }
 
@@ -177,38 +168,40 @@ export function pruneTimes(m: CycleLog): CycleLog {
 /** The heaviness of a bleeding value (BLEEDING is in rising order: no bleeding, flow none, bleeding of unknown amount, spotting … heavy). */
 const heaviness = (v: unknown) => (BLEEDING as readonly unknown[]).indexOf(v);
 
-/**
- * One day's entries after an edit. Every entry is a fact of its own (MODEL.md §8: repeats are never merged, and
- * entries may disagree), so nothing is merged or chosen here; only a reading left with no component recorded is
- * no entry at all.
- */
-function tidy(es: DayEntry[], reading = false): DayEntry[] {
-  return reading ? es.filter((e) => Array.isArray(e.value) && e.value.some((v) => v != null)) : es;
+const isSetSeries = (m: CycleLog, name: string): boolean =>
+  name === "symptoms" || name === "medications" || (m.custom ?? []).some((c) => codingToKey(c.code) === name && c.shape === "coded");
+
+/** Identity of one item inside a set series (symptoms, medications, custom coded) for deduplication on one day. */
+function setItemKey(name: string, e: Record<string, any>): string {
+  if (name === "medications") return JSON.stringify({ code: codingToKey(e.code), status: e.status, dose: e.dose ?? null });
+  return codingToKey(e.value);
 }
 
 /** Rewrites every per-day series date by date (built-ins and custom series); `f` gets and returns the day's entries. */
-export function eachDay(m: CycleLog, f: (name: string, set: boolean, es: DayEntry[]) => DayEntry[]): void {
+export function eachDay(
+  m: CycleLog,
+  f: (name: string, set: boolean, es: { date: string; [key: string]: any }[]) => { date: string; [key: string]: any }[],
+): void {
   for (const s of perDaySeries(m)) {
     const isTemp = s.name === "bbt" || s.name === "skinTemp";
-    const isReading = (m.custom ?? []).some((c) => c.code === s.name && c.shape === "components");
-    const nextMap: Record<string, any> = {};
-    for (const [date, slot] of Object.entries(s.map)) {
-      if (isTemp) {
-        const es = tempDayEntries(slot);
-        if (!es.length) continue;
-        const next = f(s.name, false, es as unknown as DayEntry[]) as unknown as NormTempEntry[];
-        const nextSlot = tempDaySlot(next);
-        if (nextSlot != null) nextMap[date] = nextSlot;
-      } else {
-        const es = dayEntries(slot, s.set);
-        if (!es.length) continue;
-        const next = tidy(f(s.name, s.set, es), isReading);
-        if (next.length) nextMap[date] = next.map((e) => (e.time == null ? { value: e.value } : { value: e.value, time: e.time }));
+    const set = isSetSeries(m, s.name);
+    const isReading = (m.custom ?? []).some((c) => codingToKey(c.code) === s.name && c.shape === "components");
+    const byDate = new Map<string, { date: string; [key: string]: any }[]>();
+    for (const e of s.entries) {
+      const d = datePart(e.date);
+      (byDate.get(d) ?? byDate.set(d, []).get(d)!).push(e);
+    }
+    const nextEntries: { date: string; [key: string]: any }[] = [];
+    for (const es of byDate.values()) {
+      const next = f(s.name, set, es);
+      for (const e of next) {
+        if (isReading && (!Array.isArray(e.components) || e.components.length === 0)) continue;
+        nextEntries.push(e);
       }
     }
-    if (isTemp) { const x = (m as any)[s.name]; if (x) x.values = nextMap; }
-    else if ((PER_DAY_SERIES as readonly string[]).includes(s.name)) (m as any)[s.name] = nextMap;
-    else { const c = (m.custom ?? []).find((x) => x.code === s.name); if (c) (c as any).values = nextMap; }
+    if (isTemp) { const x = (m as any)[s.name]; if (x) x.entries = nextEntries; }
+    else if ((PER_DAY_SERIES as readonly string[]).includes(s.name)) (m as any)[s.name] = nextEntries;
+    else { const c = (m.custom ?? []).find((x) => codingToKey(x.code) === s.name); if (c) (c as any).entries = nextEntries; }
   }
 }
 
@@ -217,17 +210,36 @@ export type TimesSetting = "keep" | "drop";
 export function applyTimes(model: CycleLog, setting: TimesSetting): CycleLog {
   if (setting === "keep") return model;
   const m = structuredClone(model);
-  eachDay(m, (_n, _s, es) => es.map((e) => ({ ...e, time: null })));
-  m.answers = (m.answers ?? []).map((a) => { const { time: _t, ...rest } = a; return rest; });
-  m.procedures = (m.procedures ?? []).map((p) => { const { time: _t, ...rest } = p; return rest; });
+  eachDay(m, (_n, _s, es) => es.map((e) => ({ ...e, date: datePart(e.date) })));
+  if (m.answers) m.answers = m.answers.map((a) => ({ ...a, date: datePart(a.date) }));
+  if (m.procedures) m.procedures = m.procedures.map((p) => ({ ...p, date: datePart(p.date) }));
   return normalize(m);
 }
 export const dropTimes = (model: CycleLog): CycleLog => applyTimes(model, "drop");
 
-/** Drops all app display labels (codes remain as recorded). */
+const isCodingObj = (v: unknown): v is Coding =>
+  v !== null && typeof v === "object" && !Array.isArray(v) && typeof (v as any).system === "string" && typeof (v as any).code === "string";
+
+/** Drops all custom Coding.display labels (codes remain as recorded). */
 export function dropLabels(model: CycleLog): CycleLog {
   const m = structuredClone(model);
-  m.labels = {};
+  const strip = (c: unknown) => { if (isCodingObj(c)) delete c.display; };
+  for (const e of m.symptoms ?? []) strip(e.value);
+  for (const e of m.medications ?? []) strip(e.code);
+  for (const t of [m.bbt, m.skinTemp]) for (const e of t?.entries ?? []) strip(e.excludeReason);
+  for (const s of CODED_SERIES) for (const e of (m as any)[s] ?? []) strip(e.value);
+  for (const iv of m.intervals ?? []) if ("code" in iv) { strip(iv.code); strip(iv.value); }
+  for (const p of m.procedures ?? []) strip(p.code);
+  for (const c of m.conditions ?? []) strip(c.code);
+  for (const a of m.answers ?? []) strip(a.value);
+  for (const c of m.custom ?? []) {
+    strip(c.code);
+    if (c.shape === "coded") for (const e of c.entries) strip(e.value);
+    else if (c.shape === "components") {
+      for (const k of c.components) strip(k.code);
+      for (const e of c.entries) for (const cv of e.components) { strip(cv.code); strip(cv.value); }
+    }
+  }
   return normalize(m);
 }
 
@@ -238,10 +250,14 @@ export function dropLabels(model: CycleLog): CycleLog {
  */
 export function oneEntryADay(model: CycleLog): CycleLog {
   const m = structuredClone(model);
-  const later = (a: DayEntry, b: DayEntry) => (a.time == null ? -1 : b.time == null ? 1 : timeSecs(a.time) - timeSecs(b.time));
+  const later = (a: { date: string }, b: { date: string }) => compareTime(timePart(a.date), timePart(b.date));
   eachDay(m, (name, set, es) => {
     if (es.length < 2) return es;
-    if (set) { const by = new Map<string, DayEntry>(); for (const e of [...es].sort(later)) by.set(JSON.stringify(e.value), e); return [...by.values()]; }
+    if (set) {
+      const by = new Map<string, { date: string; [key: string]: any }>();
+      for (const e of [...es].sort(later)) by.set(setItemKey(name, e), e);
+      return [...by.values()];
+    }
     if (name === "bleeding") return [es.reduce((a, b) => (heaviness(b.value) > heaviness(a.value) ? b : a))];
     return [[...es].sort(later).at(-1)!];
   });
@@ -252,20 +268,23 @@ export function oneEntryADay(model: CycleLog): CycleLog {
 export function multiEntryDays(m: CycleLog): number {
   let n = 0;
   for (const s of perDaySeries(m)) {
-    const isTemp = s.name === "bbt" || s.name === "skinTemp";
-    for (const slot of Object.values(s.map)) {
-      const es = isTemp ? tempDayEntries(slot) : dayEntries(slot, s.set);
-      if (s.set ? new Set(es.map((e) => JSON.stringify(e.value))).size < es.length : es.length > 1) n++;
+    const set = isSetSeries(m, s.name);
+    const byDate = new Map<string, { date: string; [key: string]: any }[]>();
+    for (const e of s.entries) {
+      const d = datePart(e.date);
+      (byDate.get(d) ?? byDate.set(d, []).get(d)!).push(e);
+    }
+    for (const es of byDate.values()) {
+      if (set ? new Set(es.map((e) => setItemKey(s.name, e))).size < es.length : es.length > 1) n++;
     }
   }
   return n;
 }
 /** Whether any entry, answer or procedure carries a time of day. */
 export function hasTimes(m: CycleLog): boolean {
-  return perDaySeries(m).some((s) => {
-    const isTemp = s.name === "bbt" || s.name === "skinTemp";
-    return Object.values(s.map).some((slot) => (isTemp ? tempDayEntries(slot) : dayEntries(slot, s.set)).some((e) => e.time != null));
-  }) || (m.answers ?? []).some((a) => a.time != null) || (m.procedures ?? []).some((p) => p.time != null);
+  return perDaySeries(m).some((s) => s.entries.some((e) => timePart(e.date) != null))
+    || (m.answers ?? []).some((a) => timePart(a.date) != null)
+    || (m.procedures ?? []).some((p) => timePart(p.date) != null);
 }
 
 export interface LabSettings {

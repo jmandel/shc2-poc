@@ -69,7 +69,7 @@ Built-in tables and scales make expected content cheap; they are not the limit o
 
 ## The cycle-log codec
 
-Codec 1 (`cycle-log`) carries date-keyed menstrual-cycle and health tracking spanning up to 10,000 days (~27 years), bounded naturally by QR capacity. Every daily series is a sparse map keyed by calendar date (`YYYY-MM-DD`) with natural JSON decimals (no `start`/`days`/`DayIndex`, no `scale` field, and no synthetic `tracking-window` Observation):
+Codec 1 (`cycle-log`) carries menstrual-cycle and health tracking spanning up to 10,000 days (~27 years), bounded naturally by QR capacity. Every daily series is a uniform flat array of `{ date, ... }` entries using standard FHIR `DateTime` (`YYYY-MM-DD` or full date with time and UTC offset, accepting `Z` and `:00`), standard FHIR `Coding` (`{ system, code, display? }`), and natural JSON decimals (no date-string map keys, no `start`/`days`/`DayIndex`, no root `labels`, no `scale` field, and no synthetic `tracking-window` Observation):
 
 - bleeding and flow, with "explicitly none" kept distinct from "not recorded";
 - pain score, symptoms, basal body temperature (with optional disturbance/exclusion flags and reasons);
@@ -78,11 +78,11 @@ Codec 1 (`cycle-log`) carries date-keyed menstrual-cycle and health tracking spa
 - pill log, medications taken or missed (with optional exact doses);
 - contraception, pregnancy and breastfeeding intervals; IUD, implant and emergency-contraception procedures;
 - measured menstrual fluid volume, and skin temperature from a wearable (absolute or as a deviation from baseline, with optional exclusion flags);
-- reported conditions, and unified procedures with dates as precise as the person knows them (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD` with optional time of day);
-- answers to seven screening questions, dated on the calendar date answered and kept apart from anything computed from the log;
-- optional export timestamp (`exportedAt`, mapped to FHIR `Bundle.timestamp`);
+- reported conditions, and unified procedures (`{ date: FhirDateTime, code: ProcedureKind | Coding }`) with dates as precise as the person knows them (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, or full timestamp);
+- answers to seven screening questions (`{ date: DateTime, question, value }`), dated when answered and kept apart from anything computed from the log;
+- optional export timestamp (`exportedAt` `FhirInstant`, mapped to FHIR `Bundle.timestamp`);
 - the app or device the data came from;
-- custom series declared by the card, including readings with components and vital signs (heart rate, weight, blood pressure, fever);
+- custom series declared by the card, including readings with components (`{ date, components: [{ code, value }] }`) and vital signs (heart rate, weight, blood pressure, fever);
 - a flag saying the card was reduced to fit a size (`Bundle.meta.tag` `SUBSETTED`);
 - an optional name and birth date.
 

@@ -35,7 +35,7 @@ function reducedPowerTracker() {
     ...presentParts(m).filter((p) => !keep.has(p)).map((p) => ({ kind: "omit", scope: p }) as Step),
   ];
   const r = apply(m, steps);
-  r.bleeding = Object.fromEntries(Object.keys(r.bleeding ?? {}).map((d) => [d, "bleeding"])) as typeof r.bleeding;
+  r.bleeding = (r.bleeding ?? []).map((e) => ({ date: e.date, value: "bleeding" as const }));
   const b = JSON.parse(stringify(toBundle(r)));
   return b;
 }

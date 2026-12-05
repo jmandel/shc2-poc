@@ -6,7 +6,7 @@
 
 import { apply } from "../../codecs/cycle-log/lift/plan.ts";
 import { applyStep, candidates, stepId, windowCut, type Step } from "../../codecs/cycle-log/lift/steps.ts";
-import { datedSpan, dayDiff, dayEntries, perDaySeries, tempDayEntries, type CycleLog } from "../../codecs/cycle-log/model.ts";
+import { collectDisplays, datedSpan, datePart, dayDiff, perDaySeries, timePart, type CycleLog } from "../../codecs/cycle-log/model.ts";
 import { partName } from "./compare.ts";
 import { stepTitle } from "./titles.ts";
 
@@ -125,39 +125,49 @@ export function effectPhrase(before: CycleLog, after: CycleLog): string {
   const cutStart = spA?.start ?? null;
   const dayShift = spB && spA && spA.start > spB.start ? dayDiff(spB.start, spA.start) : 0;
   if (dayShift > 0) out.push(`${dayShift} days`);
+  const groupByDate = (es: { date: string; [key: string]: any }[]) => {
+    const by = new Map<string, { date: string; [key: string]: any }[]>();
+    for (const e of es) {
+      const d = datePart(e.date);
+      (by.get(d) ?? by.set(d, []).get(d)!).push(e);
+    }
+    return by;
+  };
+  const payload = (e: Record<string, any>) => { const { date: _d, ...rest } = e; return rest; };
   const index = (x: CycleLog) => new Map(perDaySeries(x).map((s) => [s.name, s]));
   const a = index(after);
   let entries = 0, times = 0, rounded = 0, changed = 0, seriesGone = 0;
   for (const sb of perDaySeries(before)) {
-    const isTemp = sb.name === "bbt" || sb.name === "skinTemp";
-    const getEs = (slot: unknown) => (isTemp ? tempDayEntries(slot) : dayEntries(slot, sb.set));
-    const datesB = Object.keys(sb.map).filter((d) => getEs(sb.map[d]).length > 0);
-    if (!datesB.length) continue;
+    if (!sb.entries.length) continue;
     const sa = a.get(sb.name);
-    if (!sa || !Object.values(sa.map).some((x) => getEs(x).length > 0)) { seriesGone++; continue; }
-    for (const date of datesB) {
+    if (!sa || !sa.entries.length) { seriesGone++; continue; }
+    const byB = groupByDate(sb.entries), byA = groupByDate(sa.entries);
+    for (const [date, eb] of byB) {
       if (cutStart && date < cutStart) continue;
-      const eb = getEs(sb.map[date]), ea = getEs(sa.map[date]);
+      const ea = byA.get(date) ?? [];
       if (ea.length < eb.length) entries += eb.length - ea.length;
-      const tb = eb.filter((e) => e.time != null).length, ta = ea.filter((e) => e.time != null).length;
+      const tb = eb.filter((e) => timePart(e.date) != null).length, ta = ea.filter((e) => timePart(e.date) != null).length;
       if (ta < tb) times += tb - ta;
       else if (eb.length === ea.length) for (let k = 0; k < eb.length; k++) {
-        if (eb[k]!.time !== ea[k]!.time && ea[k]!.time != null) times++;
-        if (JSON.stringify(eb[k]!.value) !== JSON.stringify(ea[k]!.value)) { if (typeof eb[k]!.value === "number") rounded++; else changed++; }
+        const tB = timePart(eb[k]!.date), tA = timePart(ea[k]!.date);
+        if (tB !== tA && tA != null) times++;
+        if (JSON.stringify(payload(eb[k]!)) !== JSON.stringify(payload(ea[k]!))) {
+          if (typeof eb[k]!.value === "number") rounded++; else changed++;
+        }
       }
     }
   }
   const ansB = before.answers ?? [], ansA = after.answers ?? [];
   if (ansB.length === ansA.length) {
-    const dt = ansB.filter((x) => x.time != null).length - ansA.filter((x) => x.time != null).length;
+    const dt = ansB.filter((x) => timePart(x.date) != null).length - ansA.filter((x) => timePart(x.date) != null).length;
     if (dt > 0) times += dt;
   }
   const procB = before.procedures ?? [], procA = after.procedures ?? [];
   if (procB.length === procA.length) {
-    const dt = procB.filter((x) => x.time != null).length - procA.filter((x) => x.time != null).length;
+    const dt = procB.filter((x) => timePart(x.date) != null).length - procA.filter((x) => timePart(x.date) != null).length;
     if (dt > 0) times += dt;
   }
-  const labels = Object.keys(before.labels ?? {}).length - Object.keys(after.labels ?? {}).length;
+  const labels = collectDisplays(before).size - collectDisplays(after).size;
   if (before.source && !after.source) out.push("the source app");
   const lists: [keyof CycleLog, string, string][] = [["conditions", "condition", "conditions"], ["intervals", "span of contraception, pregnancy or breastfeeding", "spans of contraception, pregnancy or breastfeeding"], ["answers", "answer", "answers"], ["procedures", "procedure", "procedures"]];
   for (const [k, one, many] of lists) { const n = ((before[k] as unknown[]) ?? []).length - ((after[k] as unknown[]) ?? []).length; if (n > 0) out.push(`${n} ${n === 1 ? one : many}`); }

@@ -181,7 +181,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -278,7 +278,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -375,7 +375,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -480,7 +480,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -555,7 +555,7 @@
    },
    {
     "path": "value[x].coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "device",
@@ -585,7 +585,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -712,7 +712,7 @@
    },
    {
     "path": "component.value[x]:valueCodeableConcept.coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "id",
@@ -734,7 +734,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -877,7 +877,7 @@
    },
    {
     "path": "component.value[x]:valueCodeableConcept.coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "id",
@@ -899,7 +899,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -1042,7 +1042,7 @@
    },
    {
     "path": "component.value[x]:valueCodeableConcept.coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "id",
@@ -1064,7 +1064,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -1151,7 +1151,7 @@
    },
    {
     "path": "value[x].coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "device",
@@ -1181,7 +1181,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -1248,7 +1248,7 @@
    },
    {
     "path": "value[x].coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "device",
@@ -1278,7 +1278,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -1345,7 +1345,7 @@
    },
    {
     "path": "value[x].coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "device",
@@ -1375,7 +1375,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -1442,7 +1442,7 @@
    },
    {
     "path": "value[x].coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "device",
@@ -1472,7 +1472,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -1539,7 +1539,7 @@
    },
    {
     "path": "value[x].coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "device",
@@ -1569,7 +1569,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -1636,7 +1636,7 @@
    },
    {
     "path": "value[x].coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "device",
@@ -1666,7 +1666,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -1733,7 +1733,7 @@
    },
    {
     "path": "value[x].coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "device",
@@ -1763,7 +1763,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -1860,7 +1860,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -1945,7 +1945,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -2012,7 +2012,7 @@
    },
    {
     "path": "value[x].coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "device",
@@ -2042,7 +2042,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -2139,7 +2139,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -2240,7 +2240,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -2311,7 +2311,7 @@
    },
    {
     "path": "value[x].coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "device",
@@ -2341,7 +2341,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -2408,7 +2408,7 @@
    },
    {
     "path": "value[x].coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "device",
@@ -2438,7 +2438,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -2535,7 +2535,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -2636,7 +2636,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -2715,7 +2715,7 @@
    },
    {
     "path": "value[x].coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "device",
@@ -2745,7 +2745,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-day",
@@ -2820,7 +2820,7 @@
    },
    {
     "path": "value[x].coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "device",
@@ -2850,7 +2850,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-day",
@@ -2925,7 +2925,7 @@
    },
    {
     "path": "value[x].coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "device",
@@ -2955,7 +2955,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-day",
@@ -2994,7 +2994,7 @@
    },
    {
     "path": "code.coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "subject",
@@ -3034,7 +3034,7 @@
    },
    {
     "path": "value[x].coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "device",
@@ -3064,7 +3064,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-day",
@@ -3111,7 +3111,7 @@
    },
    {
     "path": "code.coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "subject",
@@ -3177,7 +3177,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -3228,7 +3228,7 @@
    },
    {
     "path": "code.coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "subject",
@@ -3260,7 +3260,7 @@
    },
    {
     "path": "value[x].coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "device",
@@ -3310,7 +3310,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -3361,7 +3361,7 @@
    },
    {
     "path": "code.coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "subject",
@@ -3443,7 +3443,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -3502,7 +3502,7 @@
    },
    {
     "path": "code.coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "subject",
@@ -3546,7 +3546,7 @@
    },
    {
     "path": "component.code.coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "component.value[x]",
@@ -3574,7 +3574,7 @@
    },
    {
     "path": "component.value[x]:valueCodeableConcept.coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "component.value[x]:valueQuantity",
@@ -3636,7 +3636,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -3699,7 +3699,7 @@
    },
    {
     "path": "medication[x].coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "subject",
@@ -3761,7 +3761,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -3808,7 +3808,7 @@
    },
    {
     "path": "code.coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "subject",
@@ -3842,7 +3842,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-partial-date",
@@ -3893,7 +3893,7 @@
    },
    {
     "path": "code.coding.display",
-    "text": "optional; at most 200 characters"
+    "text": "optional; at most 128 characters"
    },
    {
     "path": "subject",
@@ -3935,7 +3935,7 @@
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 200 characters."
+    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-partial-date",

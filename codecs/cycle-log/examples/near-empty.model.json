@@ -1,43 +1,11 @@
 {
-  "patient": null,
-  "source": null,
-  "exportedAt": null,
-  "reduced": false,
-  "conditions": [],
-  "bleeding": {
-    "2026-09-16": "light",
-    "2026-09-17": "moderate",
-    "2026-09-18": "light"
-  },
-  "volume": {},
-  "pain": {},
-  "symptoms": {},
-  "bbt": null,
-  "skinTemp": null,
-  "mucus": {},
-  "ovulationTest": {},
-  "progesteroneTest": {},
-  "pregnancyTest": {},
-  "sex": {},
-  "mood": {},
-  "energy": {},
-  "sleep": {},
-  "pill": {},
-  "medications": {},
-  "intervals": [
-    {
-      "kind": "lactational-amenorrhea",
-      "start": "2026-01-01",
-      "end": "2026-06-20"
-    },
-    {
-      "kind": "lactating",
-      "start": "2026-01-01",
-      "end": "2026-10-28"
-    }
+  "bleeding": [
+    { "date": "2026-09-16", "value": "light" },
+    { "date": "2026-09-17", "value": "moderate" },
+    { "date": "2026-09-18", "value": "light" }
   ],
-  "procedures": [],
-  "answers": [],
-  "custom": [],
-  "labels": {}
+  "intervals": [
+    { "kind": "lactational-amenorrhea", "start": "2026-01-01", "end": "2026-06-20" },
+    { "kind": "breastfeeding", "start": "2026-01-01", "end": "2026-10-28" }
+  ]
 }

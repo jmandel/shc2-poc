@@ -46,3 +46,14 @@ export function calendarYearIcs(): string {
 }
 
 export const CALENDAR_YEAR_ICS = calendarYearIcs();
+
+/** Bleeding entries corresponding to CALENDAR_YEAR_ICS (sorted by date). */
+export const CALENDAR_YEAR_BLEEDING: { date: string; value: "bleeding" | "heavy" | "spotting" }[] = (() => {
+  const out: { date: string; value: "bleeding" | "heavy" | "spotting" }[] = [];
+  for (const [start, len, title] of PERIODS) {
+    const value = /heavy/i.test(title) ? "heavy" : "bleeding";
+    for (let i = 0; i < len; i++) out.push({ date: add(start, i), value });
+  }
+  out.push({ date: "2026-02-16", value: "spotting" }, { date: "2026-10-12", value: "spotting" });
+  return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+})();

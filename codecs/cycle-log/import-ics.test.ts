@@ -6,7 +6,7 @@ import { fromBundle, stringify, toBundle } from "./to-bundle.ts";
 const fixture = (name: string) => Bun.file(`${import.meta.dir}/fixtures/ics/${name}.ics`).text();
 /** "YYYY-MM-DD=state" for every recorded day. */
 const days = (m: CycleLog) =>
-  Object.entries(m.bleeding ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([d, b]) => `${d}=${b}`);
+  [...(m.bleeding ?? [])].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).map((e) => `${e.date}=${e.value}`);
 const vevent = (lines: string) => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:t\r\n${lines.trim().split("\n").join("\r\n")}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
 
 describe("ICS import: fixtures", () => {
@@ -59,9 +59,9 @@ describe("ICS import: guarantees", () => {
   test("no explicit negatives, nothing but bleeding, valid, and representable", async () => {
     for (const f of ["google-all-day", "timed-recurring", "apple-folded"]) {
       const { model } = importIcs(await fixture(f));
-      expect(Object.values(model.bleeding ?? {}).every((b) => b !== "no-bleeding" && b !== "flow-none")).toBe(true);
-      expect(model.symptoms).toEqual({});
-      expect(model.intervals).toEqual([]);
+      expect((model.bleeding ?? []).every((e) => e.value !== "no-bleeding" && e.value !== "flow-none")).toBe(true);
+      expect(model.symptoms).toBeUndefined();
+      expect(model.intervals).toBeUndefined();
       expect(errors(model)).toEqual([]);
       expect(fromBundle(JSON.parse(stringify(toBundle(model))))).toEqual(model);
     }
@@ -99,7 +99,7 @@ describe("ICS import: guarantees", () => {
   });
   test("an empty or unrelated calendar gives an empty valid model", () => {
     const { model, report } = importIcs(vevent("DTSTART;VALUE=DATE:20260110\nSUMMARY:Dentist"));
-    expect(model.bleeding).toEqual({});
+    expect(model.bleeding).toBeUndefined();
     expect(report.matchedEvents).toBe(0);
     expect(errors(model)).toEqual([]);
   });

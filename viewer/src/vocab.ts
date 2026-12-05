@@ -158,7 +158,7 @@ export const INTERVAL_OF = new Map<string, IntervalDef>([
     hormonalWithdrawal: kind === "combined-pill" || kind === "patch" || kind === "ring",
   }]),
   [`${OBS.pregnancy}=${loinc("LA15173-0")}`, { kind: "pregnant", group: "pregnancy", label: "Pregnant", hormonalWithdrawal: false }],
-  [`${OBS.lactation}=${loinc("LA29252-6")}`, { kind: "lactating", group: "lactation", label: "Breastfeeding", hormonalWithdrawal: false }],
+  [`${OBS.lactation}=${loinc("LA29252-6")}`, { kind: "breastfeeding", group: "lactation", label: "Breastfeeding", hormonalWithdrawal: false }],
 ]);
 export const INTERVAL_GROUP_OF_CODE = new Map<string, IntervalGroup>([[OBS.contraception, "contraception"], [OBS.pregnancy, "pregnancy"], [OBS.lactation, "lactation"]]);
 

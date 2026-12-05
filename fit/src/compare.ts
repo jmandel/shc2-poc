@@ -2,7 +2,7 @@
 // can check against their own app (days carried, resolution, scale levels used, dropped). No DOM.
 
 import { TERMS } from "../../site/shared/terms.ts";
-import { datedSpan, dayEntries, perDaySeries, tempDayEntries, toHundredths, type CycleLog } from "../../codecs/cycle-log/model.ts";
+import { codingToKey, collectDisplays, datedSpan, datePart, perDaySeries, timePart, toHundredths, type CycleLog } from "../../codecs/cycle-log/model.ts";
 import { partOf, presentParts } from "../../codecs/cycle-log/lift/steps.ts";
 import { labelOf, unitLabel } from "../../viewer/src/vocab.ts";
 
@@ -19,10 +19,13 @@ export const PART_NAMES: Record<string, string> = {
 const num = new Intl.NumberFormat("en-US");
 const plural = (n: number, one: string, many = `${one}s`) => `${num.format(n)} ${n === 1 ? one : many}`;
 
-/** A custom series' name: its label, else the code after the system. */
+/** A custom series' name: its display, else the code after the system. */
 export function customName(m: CycleLog, code: string): string {
+  const d = collectDisplays(m).get(code);
+  if (d) return d;
   const i = code.indexOf("|");
-  return m.labels?.[code] ?? labelOf(code.slice(0, i), code.slice(i + 1)) ?? code.slice(i + 1);
+  if (i < 0) return labelOf("http://snomed.info/sct", code) ?? code;
+  return labelOf(code.slice(0, i), code.slice(i + 1)) ?? code.slice(i + 1);
 }
 /** The display name of a part (custom series by their label; vital signs marked as such). */
 export function partName(m: CycleLog, part: string): string {
@@ -47,19 +50,14 @@ const rank = (code: string) => (code.endsWith("|8480-6") ? 0 : code.endsWith("|8
 export function describePart(m: CycleLog, part: string): string | null {
   if (!presentParts(m).includes(part)) return null;
   const series = (name: string) => perDaySeries(m).find((s) => s.name === name);
-  const entriesOf = (name: string) => {
+  const amount = (name: string, unit = "day") => {
     const s = series(name);
     if (!s) return null;
-    const isTemp = name === "bbt" || name === "skinTemp";
-    return Object.values(s.map).map((x) => (isTemp ? tempDayEntries(x) : dayEntries(x, s.set)));
-  };
-  const amount = (name: string, unit = "day") => {
-    const es = entriesOf(name);
-    if (!es) return null;
-    const days = es.filter((x) => x.length).length, n = es.reduce((a, x) => a + x.length, 0), timed = es.reduce((a, x) => a + x.filter((e) => e.time != null).length, 0);
+    const days = new Set(s.entries.map((e) => datePart(e.date))).size;
+    const n = s.entries.length, timed = s.entries.filter((e) => timePart(e.date) != null).length;
     return `${n > days ? `${plural(n, "entry", "entries")} on ${plural(days, unit)}` : plural(days, unit)}${timed ? `, ${timed === n ? "all" : num.format(timed)} with a time of day` : ""}`;
   };
-  const numbers = (name: string) => (entriesOf(name) ?? []).flatMap((x) => x.map((e) => e.value)).filter((v): v is number => typeof v === "number");
+  const numbers = (name: string) => (series(name)?.entries ?? []).map((e) => e.value).filter((v): v is number => typeof v === "number");
   const tempRes = (xs: number[], unit: string) => {
     const hs = xs.map((v) => toHundredths(v)).filter((h): h is number => h != null);
     if (hs.length === xs.length) return resolution(hs, [5, 10], 100, unit);
@@ -68,11 +66,16 @@ export function describePart(m: CycleLog, part: string): string | null {
   switch (part) {
     case "source": return m.source ? `${m.source.name}${m.source.version ? ` ${m.source.version}` : ""}` : null;
     case "bleeding": {
-      const es = Object.values(m.bleeding ?? {}).map((x) => dayEntries(x, false));
+      const byDay = new Map<string, string[]>();
+      for (const e of m.bleeding ?? []) {
+        const d = datePart(e.date);
+        (byDay.get(d) ?? byDay.set(d, []).get(d)!).push(e.value);
+      }
+      const es = [...byDay.values()];
       const neg = (v: unknown) => v === "no-bleeding" || v === "flow-none";
-      const bleed = es.filter((x) => x.some((e) => !neg(e.value))).length;
-      const no = es.filter((x) => x.length && x.every((e) => neg(e.value))).length;
-      const none = es.filter((x) => x.some((e) => e.value === "flow-none")).length;
+      const bleed = es.filter((x) => x.some((v) => !neg(v))).length;
+      const no = es.filter((x) => x.length && x.every((v) => neg(v))).length;
+      const none = es.filter((x) => x.some((v) => v === "flow-none")).length;
       return `${amount("bleeding")}: ${plural(bleed, "bleeding day")}, ${plural(no, "explicit no-bleeding day")}${none ? ` (${num.format(none)} of them entered as flow “none”)` : ""}`;
     }
     case "answers": return plural((m.answers ?? []).length, "answer");
@@ -84,22 +87,23 @@ export function describePart(m: CycleLog, part: string): string | null {
     case "skinTemp": case "bbt": { const t = m[part]!; return `${amount(part, part === "bbt" ? "day" : "night")}; ${tempRes(numbers(part), t.unit === "[degF]" ? "°F" : "°C")}`; }
     default: {
       if (part.startsWith("custom:")) {
-        const c: any = (m.custom ?? []).find((x) => `custom:${x.code}` === part);
+        const c = (m.custom ?? []).find((x) => `custom:${codingToKey(x.code)}` === part);
         if (!c) return null;
+        const ck = codingToKey(c.code);
         if (c.shape === "components") {
           // a reading of several values: readings, and how often each component is missing
-          const rs = Object.values(c.values ?? {}).flatMap((x: unknown) => dayEntries(x, false)).map((e: any) => e.value as unknown[]);
-          const order = (c.components as any[]).map((k, j) => ({ k, j })).sort((a, b) => rank(a.k.code) - rank(b.k.code));
-          const missing = order.map(({ k, j }) => ({ k, n: rs.filter((r: unknown[]) => r[j] == null).length })).filter((x) => x.n);
-          return `${amount(c.code, "day")?.replace(/entr(y|ies)/g, (w) => (w === "entry" ? "reading" : "readings")) ?? ""}${missing.length ? `; ${missing.map((x) => `${customName(m, x.k.code).replace(/ blood pressure$/, "").toLowerCase()} missing in ${x.n}`).join(", ")}` : ""}`;
+          const rs = c.entries;
+          const order = c.components.map((k) => ({ key: codingToKey(k.code) })).sort((a, b) => rank(a.key) - rank(b.key));
+          const missing = order.map(({ key }) => ({ key, n: rs.filter((r) => !r.components.some((cv) => codingToKey(cv.code) === key)).length })).filter((x) => x.n);
+          return `${amount(ck, "day")?.replace(/entr(y|ies)/g, (w) => (w === "entry" ? "reading" : "readings")) ?? ""}${missing.length ? `; ${missing.map((x) => `${customName(m, x.key).replace(/ blood pressure$/, "").toLowerCase()} missing in ${x.n}`).join(", ")}` : ""}`;
         }
         if (c.shape === "boolean") {
-          const vs = Object.values(c.values ?? {}).flatMap((x: unknown) => dayEntries(x, false)).map((e: any) => e.value);
-          return `${plural(vs.filter((v: unknown) => v === true).length, "yes")}, ${plural(vs.filter((v: unknown) => v === false).length, "explicit no", "explicit noes")}`;
+          const vs = c.entries.map((e) => e.value);
+          return `${plural(vs.filter((v) => v === true).length, "yes")}, ${plural(vs.filter((v) => v === false).length, "explicit no", "explicit noes")}`;
         }
         // a body temperature kept as a custom series may be rounded like basal temperature
-        if (c.shape === "quantity" && (c.unit === "Cel" || c.unit === "[degF]")) return `${amount(c.code)}; ${tempRes(numbers(c.code), c.unit === "[degF]" ? "°F" : "°C")}`;
-        return amount(c.code);
+        if (c.shape === "quantity" && (c.unit === "Cel" || c.unit === "[degF]")) return `${amount(ck)}; ${tempRes(numbers(ck), c.unit === "[degF]" ? "°F" : "°C")}`;
+        return amount(ck);
       }
       return amount(part === "medications" ? "medications" : part) ?? plural(0, "day");
     }
@@ -143,9 +147,9 @@ function compareText(before: CycleLog, after: CycleLog): CompareRow[] {
   const parts = [...presentParts(before), ...presentParts(after).filter((p) => !presentParts(before).includes(p))];
   for (const p of parts) {
     const b = describePart(before, p), a = describePart(after, p);
-    rows.push({ part: p, name: partName(before.custom?.some((c) => `custom:${c.code}` === p) ? before : after, p), before: b, after: a, changed: b !== a });
+    rows.push({ part: p, name: partName(before.custom?.some((c) => `custom:${codingToKey(c.code)}` === p) ? before : after, p), before: b, after: a, changed: b !== a });
   }
-  const labels = (m: CycleLog) => Object.keys(m.labels ?? {}).length;
+  const labels = (m: CycleLog) => collectDisplays(m).size;
   if (labels(before)) rows.push({ part: "labels", name: PART_NAMES.labels, before: plural(labels(before), "label"), after: plural(labels(after), "label"), changed: labels(before) !== labels(after) });
   return rows.map((r) => ({ ...r, by: [] }));
 }

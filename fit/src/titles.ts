@@ -3,7 +3,7 @@
 // only the codes and code-like units in it are replaced. The step's id, such as grid(sleep, 30),
 // stays beside it as the exact reference. No DOM.
 
-import type { CycleLog } from "../../codecs/cycle-log/model.ts";
+import { codingToKey, type CycleLog } from "../../codecs/cycle-log/model.ts";
 import { unitLabel } from "../../viewer/src/vocab.ts";
 import { customName, partName } from "./compare.ts";
 
@@ -29,9 +29,9 @@ export function stepTitle(s: TitledStep, m: CycleLog | null | undefined): string
   if (m && s.scope.startsWith("custom:")) {
     const code = s.scope.slice(7);
     const series = customName(m, code);
-    const c: any = (m.custom ?? []).find((x) => x.code === code);
+    const c: any = (m.custom ?? []).find((x) => codingToKey(x.code) === code);
     if (s.component) {
-      const k = c?.components?.find((x: any) => x.code === s.component);
+      const k = c?.components?.find((x: any) => codingToKey(x.code) === s.component);
       t = t.replace(`component ${s.component} of every ${code} reading`, `the ${lower(customName(m, s.component))} of every ${lower(series)} reading`)
         .replace(`component ${s.component} of ${code}`, `${lower(customName(m, s.component))} of ${lower(series)}`);
       if (k?.unit) t = t.replaceAll(` ${k.unit}`, ` ${unitLabel(k.unit)}`);

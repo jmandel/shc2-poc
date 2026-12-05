@@ -343,14 +343,42 @@ pub fn parse_cal_date(s: &[u8]) -> Option<u32> {
     Some((days_from_civil(y, m, d) - EPOCH2000) as u32)
 }
 
-/// ISO instant YYYY-MM-DDTHH:MM[:SS]±HH:MM in 2000-01-01..2099-12-31 with quarter-hour UTC offset (never Z, never -00:00).
+/// FHIR instant YYYY-MM-DDTHH:MM[:SS](Z|±HH:MM) in 2000-01-01..2099-12-31 with Z or quarter-hour UTC offset (never -00:00).
 pub fn parse_instant(s: &[u8]) -> Option<(u32, u32)> {
-    if s.len() < 22 || at(s, 10) != b'T' {
+    if s.len() < 17 || at(s, 10) != b'T' {
         return None;
     }
     let day = parse_cal_date(s.get(0..10)?)?;
     let tm = parse_tod(s.get(11..)?)?;
     Some((day, tm))
+}
+
+/// FHIR DateTime on the daily timeline (2000-01-01..2099-12-31):
+/// `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM[:SS](Z|±HH:MM)`.
+pub fn parse_datetime(s: &[u8]) -> Option<(u16, u32)> {
+    if s.len() == 10 {
+        return Some((parse_cal_date(s)? as u16, TNONE));
+    }
+    if s.len() >= 17 && at(s, 10) == b'T' {
+        let day = parse_cal_date(s.get(0..10)?)? as u16;
+        let tm = parse_tod(s.get(11..)?)?;
+        return Some((day, tm));
+    }
+    None
+}
+
+/// FHIR dateTime for procedures (1900..2150):
+/// `YYYY`, `YYYY-MM`, `YYYY-MM-DD`, or `YYYY-MM-DDTHH:MM[:SS](Z|±HH:MM)`.
+pub fn parse_fhir_datetime(s: &[u8]) -> Option<(u32, u32)> {
+    if s.len() <= 10 {
+        return Some((parse_pdate(s)?, TNONE));
+    }
+    if s.len() >= 17 && at(s, 10) == b'T' {
+        let pd = parse_pdate(s.get(0..10)?)?;
+        let tm = parse_tod(s.get(11..)?)?;
+        return Some((pd, tm));
+    }
+    None
 }
 
 /// FHIR instant spelling YYYY-MM-DDTHH:MM:SS±HH:MM (always with seconds).
@@ -449,26 +477,31 @@ pub fn toff_min(off_idx: u32) -> i32 {
 }
 
 pub fn parse_tod(s: &[u8]) -> Option<u32> {
-    // HH:MM±HH:MM (11 bytes) or HH:MM:SS±HH:MM (14 bytes)
-    let (hh, mm, ss, tz_pos) = if s.len() == 11 && at(s, 2) == b':' {
+    // HH:MMZ (6), HH:MM:SSZ (9), HH:MM±HH:MM (11), or HH:MM:SS±HH:MM (14)
+    let (hh, mm, ss, tz_pos) = if (s.len() == 6 || s.len() == 11) && at(s, 2) == b':' {
         (parse_u32_ascii(s.get(0..2)?)?, parse_u32_ascii(s.get(3..5)?)?, 0u32, 5usize)
-    } else if s.len() == 14 && at(s, 2) == b':' && at(s, 5) == b':' {
+    } else if (s.len() == 9 || s.len() == 14) && at(s, 2) == b':' && at(s, 5) == b':' {
         (parse_u32_ascii(s.get(0..2)?)?, parse_u32_ascii(s.get(3..5)?)?, parse_u32_ascii(s.get(6..8)?)?, 8usize)
     } else {
         return None;
     };
     if hh > 23 || mm > 59 || ss > 59 { return None; }
-    let sign = match at(s, tz_pos) {
-        b'+' => 0u32,
-        b'-' => 1u32,
-        _ => return None,
+    let off_idx = if s.len() == tz_pos + 1 {
+        if at(s, tz_pos) != b'Z' { return None; }
+        0u32
+    } else {
+        let sign = match at(s, tz_pos) {
+            b'+' => 0u32,
+            b'-' => 1u32,
+            _ => return None,
+        };
+        if at(s, tz_pos + 3) != b':' { return None; }
+        let oh = parse_u32_ascii(s.get(tz_pos + 1..tz_pos + 3)?)?;
+        let om = parse_u32_ascii(s.get(tz_pos + 4..tz_pos + 6)?)?;
+        if oh > 14 || (om != 0 && om != 15 && om != 30 && om != 45) { return None; }
+        if sign == 1 && oh == 0 && om == 0 { return None; }
+        sign * 60 + oh * 4 + om / 15
     };
-    if at(s, tz_pos + 3) != b':' { return None; }
-    let oh = parse_u32_ascii(s.get(tz_pos + 1..tz_pos + 3)?)?;
-    let om = parse_u32_ascii(s.get(tz_pos + 4..tz_pos + 6)?)?;
-    if oh > 14 || (om != 0 && om != 15 && om != 30 && om != 45) { return None; }
-    if sign == 1 && oh == 0 && om == 0 { return None; }
-    let off_idx = sign * 60 + oh * 4 + om / 15;
     Some(tpack(hh * 3600 + mm * 60 + ss, off_idx))
 }
 

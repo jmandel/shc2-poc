@@ -20,7 +20,7 @@
  *   negations ("period due", "no period", "late?") are skipped with a reason.
  * - The result passes validate(); everything skipped is listed in `report`.
  */
-import { MAX_DATE, MAX_DAYS, MIN_DATE, addDays, dayDiff, emptyModel, isDate, validate, type Bleeding, type CycleLog, type Problem } from "./model.ts";
+import { MAX_DATE, MAX_DAYS, MIN_DATE, addDays, dayDiff, emptyModel, isDate, validate, type Bleeding, type CycleLog, type ObservationEntry, type Problem } from "./model.ts";
 
 export type PositiveBleeding = Exclude<Bleeding, "no-bleeding" | "flow-none">;
 /**
@@ -338,6 +338,7 @@ export function importIcs(text: string, options: ImportOptions = {}): { model: C
     }
   }
   const model = emptyModel();
+  const bleeding: ObservationEntry<Bleeding>[] = [];
   for (const date of dates) {
     const states = byDate.get(date)!;
     if (date < MIN_DATE || date > MAX_DATE || (start != null && end != null && (date < start || date > end))) {
@@ -346,9 +347,10 @@ export function importIcs(text: string, options: ImportOptions = {}): { model: C
     }
     const kept = PRECEDENCE.find((p) => states.includes(p))!;
     if (new Set(states).size > 1) report.merged.push({ date, states: [...new Set(states)], kept });
-    model.bleeding![date] = kept;
+    bleeding.push({ date, value: kept });
     report.bleedingDays++;
   }
+  if (bleeding.length) model.bleeding = bleeding;
   report.merged.sort((a, b) => (a.date < b.date ? -1 : 1));
   report.problems = validate(model);
   return { model, report };

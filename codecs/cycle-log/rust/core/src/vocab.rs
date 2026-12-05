@@ -37,7 +37,7 @@ pub const EXCLUDE_REASON_NAMES: [&str; 8] = ["fever", "alcohol", "poor-sleep", "
 pub const INTERVAL_NAMES: [&str; 15] = [
     "none", "combined-pill", "progestin-pill", "patch", "ring", "injection", "implant",
     "hormonal-iud", "copper-iud", "iud-unspecified", "condom", "fertility-awareness", "lactational-amenorrhea",
-    "pregnant", "lactating",
+    "pregnant", "breastfeeding",
 ];
 pub const PROCEDURE_NAMES: [&str; 13] = [
     "iud-insertion", "iud-removal", "implant-insertion", "implant-removal", "emergency-contraception",

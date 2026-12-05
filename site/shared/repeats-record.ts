@@ -2,11 +2,13 @@
 // case the model carries as recorded (MODEL.md §8, "Repeats are separate facts, never merged"). It goes
 // through the codec (model → card → Bundle) in the tests, never as hand-written FHIR. No DOM.
 
-import { addDays, emptyModel, type CycleLog } from "../../codecs/cycle-log/model.ts";
+import { addDays, emptyModel, SYS, type Coding, type CycleLog } from "../../codecs/cycle-log/model.ts";
 
-const T = (hm: string) => `${hm}-05:00`;
 export const REPEAT_START = "2026-03-01";
 const D = (n: number) => addDays(REPEAT_START, n);
+const DT = (n: number, hm: string) => `${D(n)}T${hm}-05:00`;
+const sct = (code: string): Coding => ({ system: SYS.sct, code });
+const loinc = (code: string): Coding => ({ system: SYS.loinc, code });
 
 /** Day offsets from REPEAT_START of the cases, for the tests to find them. */
 export const REPEAT_DAYS = {
@@ -26,52 +28,71 @@ export const REPEAT_DAYS = {
 
 export function repeatsModel(): CycleLog {
   const m = emptyModel();
-  m.conditions = [{ code: "237055002", status: "active" }, { code: "237055002", status: "resolved" }];
-  m.bleeding = {
-    [D(2)]: "light",
-    [D(3)]: [{ value: "no-bleeding" }, { value: "spotting", time: T("08:00") }],
-    [D(4)]: [{ value: "light", time: T("09:00") }, { value: "heavy", time: T("09:00") }],
-    [D(5)]: [{ value: "moderate" }, { value: "moderate" }],
-    [D(6)]: "light",
-    [D(29)]: "spotting",
-  };
-  m.pain = {
-    [D(4)]: [{ value: 5 }, { value: 5 }],
-    [D(5)]: [{ value: 3, time: T("07:30") }, { value: 7, time: T("07:30") }],
-  };
-  m.symptoms = {
-    [D(4)]: [{ value: "43548008" }, { value: "43548008" }],
-  };
+  m.conditions = [{ code: sct("237055002"), status: "active" }, { code: sct("237055002"), status: "resolved" }];
+  m.bleeding = [
+    { date: D(2), value: "light" },
+    { date: D(3), value: "no-bleeding" },
+    { date: DT(3, "08:00"), value: "spotting" },
+    { date: DT(4, "09:00"), value: "light" },
+    { date: DT(4, "09:00"), value: "heavy" },
+    { date: D(5), value: "moderate" },
+    { date: D(5), value: "moderate" },
+    { date: D(6), value: "light" },
+    { date: D(29), value: "spotting" },
+  ];
+  m.pain = [
+    { date: D(4), value: 5 },
+    { date: D(4), value: 5 },
+    { date: DT(5, "07:30"), value: 3 },
+    { date: DT(5, "07:30"), value: 7 },
+  ];
+  m.symptoms = [
+    { date: D(4), value: sct("43548008") },
+    { date: D(4), value: sct("43548008") },
+  ];
   m.bbt = {
     unit: "Cel",
-    values: {
-      [D(9)]: 36.4,
-      [D(10)]: [{ value: 36.45 }, { value: 36.45 }],
-      [D(11)]: [{ value: 36.4 }, { value: 36.55 }],
-      [D(12)]: 36.6,
-    },
+    entries: [
+      { date: D(9), value: 36.4 },
+      { date: D(10), value: 36.45 },
+      { date: D(10), value: 36.45 },
+      { date: D(11), value: 36.4 },
+      { date: D(11), value: 36.55 },
+      { date: D(12), value: 36.6 },
+    ],
   };
-  m.medications = {
-    [D(4)]: [{ value: { code: "38268001", status: "taken" }, time: T("08:00") }, { value: { code: "38268001", status: "not-taken" }, time: T("08:00") }],
-    [D(5)]: [{ value: { code: "38268001", status: "taken" } }, { value: { code: "38268001", status: "taken" } }],
-    [D(6)]: [{ code: "38268001", status: "taken" }],
-  };
+  m.medications = [
+    { date: DT(4, "08:00"), code: sct("38268001"), status: "taken" },
+    { date: DT(4, "08:00"), code: sct("38268001"), status: "not-taken" },
+    { date: D(5), code: sct("38268001"), status: "taken" },
+    { date: D(5), code: sct("38268001"), status: "taken" },
+    { date: D(6), code: sct("38268001"), status: "taken" },
+  ];
   m.answers = [
     { question: "usual-cycle-length", date: D(1), value: "26-32" },
     { question: "usual-cycle-length", date: D(1), value: "33-35" },
   ];
+  const bp = (date: string, dia: number, sys: number) => ({
+    date,
+    components: [
+      { code: loinc("8462-4"), value: dia },
+      { code: loinc("8480-6"), value: sys },
+    ],
+  });
   m.custom = [{
-    code: "http://loinc.org|85354-9",
+    code: loinc("85354-9"),
     shape: "components",
     components: [
-      { code: "http://loinc.org|8462-4", shape: "quantity", unit: "mm[Hg]" },
-      { code: "http://loinc.org|8480-6", shape: "quantity", unit: "mm[Hg]" },
+      { code: loinc("8462-4"), shape: "quantity", unit: "mm[Hg]" },
+      { code: loinc("8480-6"), shape: "quantity", unit: "mm[Hg]" },
     ],
-    values: {
-      [D(4)]: [{ value: [79, 121] }, { value: [84, 128] }],
-      [D(5)]: [{ value: [80, 125], time: T("07:00") }, { value: [82, 131], time: T("07:00") }],
-      [D(7)]: [80, 120],
-    },
+    entries: [
+      bp(D(4), 79, 121),
+      bp(D(4), 84, 128),
+      bp(DT(5, "07:00"), 80, 125),
+      bp(DT(5, "07:00"), 82, 131),
+      bp(D(7), 80, 120),
+    ],
   }];
   return m;
 }

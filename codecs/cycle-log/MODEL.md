@@ -63,57 +63,55 @@ Generated from `model.schema.json`, which is derived from `model.d.ts`; the type
 
 | name | type | meaning |
 |---|---|---|
-| `ConceptKey` | string (SNOMED CT id or system\|code) | A coding from any code system. A SNOMED CT concept is its bare id ("25064002", 6-18 digits with a valid Verhoeff check digit). Any other system is "<system>\|<code>": the system an absolute URI of printable ASCII without spaces or "\|" (at most 255 characters), the code 1-128 characters with no control characters and no leading, trailing or repeated spaces. "http://snomed.info/sct\|<id>" is accepted and means the bare id. |
-| `CalendarDate` | string (pattern) | A calendar date YYYY-MM-DD from 2000-01-01 to 2099-12-31 (real Gregorian date). Used as the key of every per-day series, for interval bounds and for screening answer dates. |
-| `HistoryDate` | string (pattern) | A FHIR date of year, month or day precision: YYYY, YYYY-MM or YYYY-MM-DD, from 1900 to 2150. Used for patient birth date, condition onset and procedure dates. |
-| `TimeOfDay` | string (pattern) | A local time of day with its UTC offset: "HH:MM±HH:MM", or "HH:MM:SS±HH:MM" when the seconds were recorded and are not 00. The offset has hours at most 14 and minutes 00, 15, 30 or 45, and is never "-00:00" (write "+00:00"). |
-| `IsoInstant` | string (pattern) | An ISO-8601 instant with calendar date (2000-01-01 to 2099-12-31), time of day, optional non-zero seconds and quarter-hour UTC offset: "YYYY-MM-DDTHH:MM±HH:MM" or "YYYY-MM-DDTHH:MM:SS±HH:MM". Never "Z" and never "-00:00". Canonical form omits ":00" seconds; FHIR `Bundle.timestamp` writes seconds. |
+| `CalendarDate` | string (pattern) | A calendar date YYYY-MM-DD from 2000-01-01 to 2099-12-31 (real Gregorian date). Used for interval start and end bounds. |
+| `DateTime` | string (pattern) | A FHIR dateTime on the daily tracking timeline (2000-01-01 to 2099-12-31): either a calendar date `YYYY-MM-DD` (day precision) or a date with local time and quarter-hour UTC offset `YYYY-MM-DDTHH:MM(:SS)?(Z\|±HH:MM)`. `"Z"` is accepted and normalized to `"+00:00"`; `":00"` seconds are accepted and omitted canonically; `"-00:00"` is rejected. |
+| `FhirDate` | string (pattern) | A FHIR date of year, month or day precision: YYYY, YYYY-MM or YYYY-MM-DD, from 1900 to 2150. Used for patient birth date and condition onset. |
+| `FhirDateTime` | string (pattern) | A FHIR dateTime for procedures (year 1900 to 2150): `YYYY`, `YYYY-MM`, `YYYY-MM-DD`, or `YYYY-MM-DDTHH:MM(:SS)?(Z\|±HH:MM)`. `"Z"` is accepted and normalized to `"+00:00"`; `":00"` seconds are omitted canonically; `"-00:00"` is rejected. |
+| `FhirInstant` | string (pattern) | A FHIR instant with calendar date (2000-01-01 to 2099-12-31), time of day, optional seconds and quarter-hour UTC offset: `YYYY-MM-DDTHH:MM(:SS)?(Z\|±HH:MM)`. `"Z"` is accepted and normalized to `"+00:00"`; `":00"` seconds are omitted canonically; `"-00:00"` is rejected. FHIR `Bundle.timestamp` always emits seconds. |
 
 ### The model object
 
-One card: consumer cycle tracking keyed by calendar date. An empty object `{}` is valid.
+One card: consumer cycle tracking as uniform dated arrays. An empty object `{}` is valid.
 
 | field | required | type | meaning |
 |---|---|---|---|
-| `patient` |  | [PatientInfo](#patientinfo), or null | Who the card is about, kept deliberately small. Not recorded: null or absent; the card then carries no identity at all. |
-| `source` |  | [Source](#source), or null | The source app: its name and version. Not recorded: null or absent. |
-| `exportedAt` |  | IsoInstant, or null | When the card was exported, as an ISO instant with UTC offset (mapped to FHIR `Bundle.timestamp`). Not recorded: null or absent. |
-| `reduced` |  | boolean, or null | The sender deliberately left out data to fit a size: a series, time of day, or label that is absent may have been tracked; recorded values are never altered. It says nothing about what was left out. Not reduced: false, null or absent (canonical: false). Written as the Bundle tag SUBSETTED. |
+| `patient` |  | [PatientInfo](#patientinfo), or null | Who the card is about, kept deliberately small. Not recorded: absent or empty; the card then carries no identity at all. |
+| `source` |  | [Source](#source), or null | The source app: its name and optional version. Not recorded: absent. |
+| `exportedAt` |  | FhirInstant, or null | When the card was exported, as a FHIR instant with UTC offset (mapped to FHIR `Bundle.timestamp`). Not recorded: absent. |
+| `reduced` |  | boolean, or null | The sender deliberately left out data to fit a size: a series, time of day, or display that is absent may have been tracked; recorded values are never altered. It says nothing about what was left out. Not reduced: false or absent (omitted canonically). Written as the Bundle tag SUBSETTED. |
 | `conditions` |  | array of [ConditionEntry](#conditionentry), or null | Conditions the person reports having (background context such as PCOS or fibroids). Not recorded: [] or absent. Explicit negative: status "resolved". A condition stated more than once (even differently) is carried as stated. |
-| `bleeding` |  | object {CalendarDate: [Bleeding](#bleeding) \| array of object}, ≤ 10000 keys, or null | Menstrual bleeding by date. Omitted date: not recorded. Explicit negative: "no-bleeding" (or "flow-none"). |
-| `volume` |  | object {CalendarDate: integer 0..500 \| array of object}, ≤ 10000 keys, or null | Collected menstrual fluid by date, whole mL (a smart or graduated cup). Fluid, not blood: the blood fraction varies widely between people, so a fluid volume does not establish a blood loss. Independent of `bleeding`: neither implies the other. Omitted date: not recorded. Explicit negative: 0. |
-| `pain` |  | object {CalendarDate: integer 0..10 \| array of object}, ≤ 10000 keys, or null | Pain on a 0-10 numeric rating scale by date (LOINC 72514-3). Omitted date: not recorded. Explicit negative: 0 ("no pain"). Another scale goes in a custom series. |
-| `symptoms` |  | object {CalendarDate: array of ([BuiltinSymptom](#builtinsymptom) \| [concept](#4-concepts-and-escapes)) \| array of object}, ≤ 10000 keys, or null | The symptoms present on each date, as a set of concepts (presence only; for severity use a custom coded series). Built-ins: `BuiltinSymptom`; any other concept is an escape. Omitted date (or []): not recorded. There is no explicit "symptom absent". |
-| `bbt` |  | [Bbt](#bbt), or null | Basal body temperature (waking readings). Not recorded: null or absent. |
-| `skinTemp` |  | [SkinTemp](#skintemp), or null | Nightly skin or wrist temperature from a wearable (one device per card). Never pooled with BBT. Not recorded: null or absent. |
-| `mucus` |  | object {CalendarDate: [Mucus](#mucus) \| [concept](#4-concepts-and-escapes) \| array of object}, ≤ 10000 keys, or null | Cervical mucus by date. Omitted date: not recorded. "dry" is a value. |
-| `ovulationTest` |  | object {CalendarDate: [OvulationTest](#ovulationtest) \| [concept](#4-concepts-and-escapes) \| array of object}, ≤ 10000 keys, or null | LH (ovulation) test result by date. Omitted date: not recorded. Explicit negative: "negative". |
-| `progesteroneTest` |  | object {CalendarDate: [TestResult](#testresult) \| [concept](#4-concepts-and-escapes) \| array of object}, ≤ 10000 keys, or null | Progesterone (PdG) urine test result by date. Omitted date: not recorded. Explicit negative: "negative". |
-| `pregnancyTest` |  | object {CalendarDate: [TestResult](#testresult) \| [concept](#4-concepts-and-escapes) \| array of object}, ≤ 10000 keys, or null | Pregnancy test result by date. Omitted date: not recorded. Explicit negative: "negative". |
-| `sex` |  | object {CalendarDate: [Sex](#sex) \| [concept](#4-concepts-and-escapes) \| array of object}, ≤ 10000 keys, or null | Sexual intercourse by date. Omitted date: not recorded. Explicit negative: "none". |
-| `mood` |  | object {CalendarDate: [Mood](#mood) \| [concept](#4-concepts-and-escapes) \| array of object}, ≤ 10000 keys, or null | Mood by date on a 7-point valence scale. Omitted date: not recorded. Other mood scales or multi-select moods go in a custom series. |
-| `energy` |  | object {CalendarDate: [Energy](#energy) \| [concept](#4-concepts-and-escapes) \| array of object}, ≤ 10000 keys, or null | Energy by date on a 4-point scale. Omitted date: not recorded. |
-| `sleep` |  | object {CalendarDate: integer 0..1440 \| array of object}, ≤ 10000 keys, or null | Minutes of sleep ending on each date (attributed to the wake day). Omitted date: not recorded. 0 is a value (no sleep). |
-| `pill` |  | object {CalendarDate: [PillLog](#pilllog) \| array of object}, ≤ 10000 keys, or null | Contraceptive pill log by date. Which pill is named by the contraception interval covering the date. Omitted date: not recorded. Explicit negative: "missed". |
-| `medications` |  | object {CalendarDate: array of [MedEntry](#medentry) \| array of object}, ≤ 10000 keys, or null | Medications by date (a dose taken twice is two entries with their times). Built-ins: `BuiltinMedication`; any other product (RxNorm, SNOMED CT, ...) is an escape. Omitted date (or []): not recorded. Explicit negative: status "not-taken" (a missed dose). |
+| `bleeding` |  | array of {date: DateTime, value: [Bleeding](#bleeding)}, or null | Menstrual bleeding entries. Omitted dates: not recorded. Explicit negative: "no-bleeding" (or "flow-none"). |
+| `volume` |  | array of {date: DateTime, value: integer 0..500}, or null | Collected menstrual fluid entries, whole mL (a smart or graduated cup). Fluid, not blood: the blood fraction varies widely between people, so a fluid volume does not establish a blood loss. Independent of `bleeding`: neither implies the other. Omitted dates: not recorded. Explicit negative: 0. |
+| `pain` |  | array of {date: DateTime, value: integer 0..10}, or null | Pain entries on a 0-10 numeric rating scale (LOINC 72514-3). Omitted dates: not recorded. Explicit negative: 0 ("no pain"). Another scale goes in a custom series. |
+| `symptoms` |  | array of {date: DateTime, value: [Coding](#coding)}, or null | Symptoms present on each date, as FHIR `Coding` objects (presence only; for severity use a custom coded series). Built-in shortcuts: `BuiltinSymptom`; any other `Coding` is an escape. Omitted dates: not recorded. There is no explicit "symptom absent". |
+| `bbt` |  | [Bbt](#bbt), or null | Basal body temperature (waking readings). Not recorded: absent. |
+| `skinTemp` |  | [SkinTemp](#skintemp), or null | Nightly skin or wrist temperature from a wearable (one device per card). Never pooled with BBT. Not recorded: absent. |
+| `mucus` |  | array of ({date: DateTime, value: [Mucus](#mucus) \| [Coding](#coding)}), or null | Cervical mucus entries. Omitted dates: not recorded. "dry" is a value. |
+| `ovulationTest` |  | array of ({date: DateTime, value: [OvulationTest](#ovulationtest) \| [Coding](#coding)}), or null | LH (ovulation) test result entries. Omitted dates: not recorded. Explicit negative: "negative". |
+| `progesteroneTest` |  | array of ({date: DateTime, value: [TestResult](#testresult) \| [Coding](#coding)}), or null | Progesterone (PdG) urine test result entries. Omitted dates: not recorded. Explicit negative: "negative". |
+| `pregnancyTest` |  | array of ({date: DateTime, value: [TestResult](#testresult) \| [Coding](#coding)}), or null | Pregnancy test result entries. Omitted dates: not recorded. Explicit negative: "negative". |
+| `sex` |  | array of ({date: DateTime, value: [Sex](#sex) \| [Coding](#coding)}), or null | Sexual intercourse entries. Omitted dates: not recorded. Explicit negative: "none". |
+| `mood` |  | array of ({date: DateTime, value: [Mood](#mood) \| [Coding](#coding)}), or null | Mood entries on a 7-point valence scale. Omitted dates: not recorded. Other mood scales or multi-select moods go in a custom series. |
+| `energy` |  | array of ({date: DateTime, value: [Energy](#energy) \| [Coding](#coding)}), or null | Energy entries on a 4-point scale. Omitted dates: not recorded. |
+| `sleep` |  | array of {date: DateTime, value: integer 0..1440}, or null | Minutes of sleep ending on each date (attributed to the wake day). Omitted dates: not recorded. 0 is a value (no sleep). |
+| `pill` |  | array of {date: DateTime, value: [PillLog](#pilllog)}, or null | Contraceptive pill log entries. Which pill is named by the contraception interval covering the date. Omitted dates: not recorded. Explicit negative: "missed". |
+| `medications` |  | array of [MedEntry](#medentry), or null | Medication entries (a dose taken twice is two entries with their timestamps). Built-in shortcuts: `BuiltinMedication`; any other product (RxNorm, SNOMED CT, ...) is an escape `Coding`. Omitted dates: not recorded. Explicit negative: status "not-taken" (a missed dose). |
 | `intervals` |  | array (≤ 256) of ([BuiltinInterval](#builtininterval) \| [CodedInterval](#codedinterval)), or null | States that last over a range of calendar dates: contraception, pregnancy, breastfeeding, or any other coded state. Not recorded: [] or absent. Explicit negative for contraception: kind "none". Intervals of one state that overlap or touch are one interval: normalize merges them. |
-| `procedures` |  | array (≤ 512) of ([BuiltinProcedure](#builtinprocedure) \| [CodedProcedure](#codedprocedure)), or null | Procedures: full date YYYY-MM-DD (with optional time) or partial date YYYY or YYYY-MM for history. Not recorded: [] or absent. A procedure listed twice is two procedures. |
-| `answers` |  | array of [Answer](#answer), or null | Screening questions the person answered, each on the calendar date they answered it. What they said, never a value computed from the log. Not recorded: [] or absent. A question answered more than once (even differently, at one time) is carried as answered. |
-| `custom` |  | array (≤ 32) of ([CustomBooleanSeries](#custombooleanseries) \| [CustomCodedSeries](#customcodedseries) \| [CustomQuantitySeries](#customquantityseries) \| [CustomComponentsSeries](#customcomponentsseries)), or null | Per-day series without a built-in slot, each with its own Observation code and one of three value shapes, or a reading of several components (blood pressure). Not recorded: [] or absent. One series per code. |
-| `labels` |  | object {[concept](#4-concepts-and-escapes) (restricted): string (1–200 chars)}, ≤ 512 keys, or null | Display text for concepts in code systems outside the well-known terminologies (app-specific codes). Keys are concept keys used somewhere on the card; built-ins, SNOMED CT, LOINC, RxNorm and the other well-known systems never take a label (receivers look their displays up). Not recorded: {} or absent. |
+| `procedures` |  | array (≤ 512) of [Procedure](#procedure), or null | Procedures: partial date (`YYYY`, `YYYY-MM`), full date (`YYYY-MM-DD`), or full date with time (`YYYY-MM-DDTHH:MM(:SS)?(Z\|±HH:MM)`), year 1900-2150. Not recorded: [] or absent. A procedure listed twice is two procedures. |
+| `answers` |  | array of [Answer](#answer), or null | Screening questions the person answered, each with the date (and optional time) they answered it. What they said, never a value computed from the log. Not recorded: [] or absent. A question answered more than once (even differently, at one time) is carried as answered. |
+| `custom` |  | array (≤ 32) of ([CustomBooleanSeries](#custombooleanseries) \| [CustomCodedSeries](#customcodedseries) \| [CustomQuantitySeries](#customquantityseries) \| [CustomComponentsSeries](#customcomponentsseries)), or null | Series without a built-in slot, each with its own Observation `Coding` and one of three value shapes, or a reading of several components (blood pressure). Not recorded: [] or absent. One series per `(system, code)`. |
 
 ### Answer
 
-A screening question answered on a calendar date.
+A screening question answered on a date or timestamp.
 
 | field | required | type | meaning |
 |---|---|---|---|
+| `date` | yes | DateTime | When the person answered: calendar date or date with time and UTC offset. |
 | `question` | yes | [Question](#question) | Which question. |
-| `date` | yes | CalendarDate | The calendar date the person answered. |
-| `value` | yes | string \| integer | The answer: for a coded question its answer name (or any concept as an escape), for a numeric question an integer in the question's range. See `Question`. |
-| `time` |  | TimeOfDay, or null | The time of day of the answer. Not recorded: null or absent. |
+| `value` | yes | string \| integer \| [Coding](#coding) | The answer: for a coded question its built-in answer name or any FHIR `Coding` as an escape; for a numeric question an integer in the question's range. See `Question`. |
 
-Exactly one of: usual-cycle-length → [UsualCycleLength](#usualcyclelength) \| [concept](#4-concepts-and-escapes); periods-per-year → integer 0..100; missed-periods-3-months → integer 0..3; period-in-last-year → [YesNo](#yesno) \| [concept](#4-concepts-and-escapes); periods-stopped → [PeriodsStopped](#periodsstopped) \| [concept](#4-concepts-and-escapes); age-periods-stopped → integer 0..100; age-at-menarche → integer 0..100.
+Exactly one of: usual-cycle-length → [UsualCycleLength](#usualcyclelength) \| [Coding](#coding); periods-per-year → integer 0..100; missed-periods-3-months → integer 0..3; period-in-last-year → [YesNo](#yesno) \| [Coding](#coding); periods-stopped → [PeriodsStopped](#periodsstopped) \| [Coding](#coding); age-periods-stopped → integer 0..100; age-at-menarche → integer 0..100.
 
 ### Bbt
 
@@ -122,7 +120,7 @@ Basal body temperature readings (0.01 °C / 0.01 °F precision, distinct from LO
 | field | required | type | meaning |
 |---|---|---|---|
 | `unit` | yes | [TemperatureUnit](#temperatureunit) | Unit of every reading. |
-| `values` |  | object {CalendarDate: number \| array of [TempEntry](#tempentry) (restricted)}, ≤ 10000 keys, or null | Readings by calendar date, in natural degrees of `unit` (at most 2 decimal places, e.g. 36.52). Cel 34-42, [degF] 93-107.6. Omitted dates: not recorded. |
+| `entries` | yes | array of [TempEntry](#tempentry) | Readings in natural degrees of `unit` (at most 2 decimal places, e.g. 36.52). Cel 34-42, [degF] 93-107.6. |
 
 Exactly one of: readings in Cel (34..42); readings in [degF] (93..107.6).
 
@@ -136,36 +134,26 @@ A built-in state over a range of calendar dates.
 | `start` | yes | CalendarDate | First calendar date. |
 | `end` | yes | CalendarDate | Last calendar date (inclusive), not before `start`. |
 
-### BuiltinProcedure
-
-A built-in procedure.
-
-| field | required | type | meaning |
-|---|---|---|---|
-| `kind` | yes | [ProcedureKind](#procedurekind) | Which procedure. |
-| `date` | yes | HistoryDate | When: YYYY, YYYY-MM or YYYY-MM-DD (1900-2150). |
-| `time` |  | TimeOfDay, or null | The time of day, allowed only when `date` is a full YYYY-MM-DD. Not recorded: null or absent. |
-
 ### CodedInterval
 
 Any other state: an observation code and a coded value, over a range of calendar dates.
 
 | field | required | type | meaning |
 |---|---|---|---|
-| `code` | yes | [concept](#4-concepts-and-escapes) (restricted) | What is observed (an Observation code), e.g. LOINC 8659-5 "Birth control method". Not a built-in per-day series code and not an R4 vital-sign code. |
-| `value` | yes | [concept](#4-concepts-and-escapes) | The state, e.g. "http://loinc.org\|LA27913-5" (diaphragm or cervical cap). |
+| `code` | yes | [Coding](#coding) (restricted) | What is observed (an Observation code), e.g. LOINC 8659-5 "Birth control method". Not a built-in per-day series code and not an R4 vital-sign code. |
+| `value` | yes | [Coding](#coding) | The state, e.g. LOINC LA27913-5 (diaphragm or cervical cap). |
 | `start` | yes | CalendarDate | First calendar date. |
 | `end` | yes | CalendarDate | Last calendar date (inclusive), not before `start`. |
 
-### CodedProcedure
+### Coding
 
-Any other procedure.
+A standard FHIR Coding from any code system. For well-known terminologies (SNOMED CT, LOINC, RxNorm, UCUM, cycle-log CodeSystem, ATC, ICD-10-CM, NDC), `display` is optional on input and stripped in canonical form. For other code systems, `display` is carried and all occurrences of the same `(system, code)` must agree on the same display text.
 
 | field | required | type | meaning |
 |---|---|---|---|
-| `code` | yes | [concept](#4-concepts-and-escapes) | The procedure concept. |
-| `date` | yes | HistoryDate | When: YYYY, YYYY-MM or YYYY-MM-DD (1900-2150). |
-| `time` |  | TimeOfDay, or null | The time of day, allowed only when `date` is a full YYYY-MM-DD. Not recorded: null or absent. |
+| `system` | yes | string (1–255 chars) | Code system URI: absolute URI of printable ASCII without spaces or "\|", 1-255 characters. |
+| `code` | yes | string (1–128 chars) | Concept code within `system`: 1-128 characters, no control characters, no leading/trailing/repeated spaces. SNOMED CT codes must be valid 6-18 digit concept ids (Verhoeff check digit, partition 00 or 10). |
+| `display` |  | string (1–128 chars), or null | Optional human-readable display text (1-128 characters, no control characters or leading/trailing whitespace). Carried for non-well-known systems, stripped for well-known systems. |
 
 ### ConditionEntry
 
@@ -173,9 +161,9 @@ A condition the person reports.
 
 | field | required | type | meaning |
 |---|---|---|---|
-| `code` | yes | [BuiltinCondition](#builtincondition) \| [concept](#4-concepts-and-escapes) | The condition. Built-ins: `BuiltinCondition`; any other concept is an escape. |
-| `status` |  | [ConditionStatus](#conditionstatus), or null | What the person says about it now. Not stated: absent or null. |
-| `onset` |  | HistoryDate, or null | When it started, as precisely as the person says (1900-2150). Not stated: absent or null. |
+| `code` | yes | [Coding](#coding) | The condition as a FHIR `Coding`. Built-in shortcuts: `BuiltinCondition`; any other `Coding` is an escape. |
+| `status` |  | [ConditionStatus](#conditionstatus), or null | What the person says about it now. Not stated: absent. |
+| `onset` |  | FhirDate, or null | When it started, as precisely as the person says (1900-2150). Not stated: absent. |
 
 ### CustomBooleanComponent
 
@@ -183,48 +171,66 @@ A yes / no component (valueBoolean).
 
 | field | required | type | meaning |
 |---|---|---|---|
-| `code` | yes | [concept](#4-concepts-and-escapes) | The component code. |
+| `code` | yes | [Coding](#coding) | The component code. |
 | `shape` | yes | `"boolean"` | The value shape. |
 
 ### CustomBooleanSeries
 
-Yes / no by date (also events: only `true`).
+Yes / no entries (also events: only `true`).
 
 | field | required | type | meaning |
 |---|---|---|---|
-| `code` | yes | [concept](#4-concepts-and-escapes) (restricted) | The Observation code. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); a code with its own R4 profile needs that profile's unit (`VITAL_SIGN_PROFILES`). |
+| `code` | yes | [Coding](#coding) (restricted) | The Observation code. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); a code with its own R4 profile needs that profile's unit (`VITAL_SIGN_PROFILES`). |
 | `shape` | yes | `"boolean"` | The value shape. |
-| `values` |  | object {CalendarDate: boolean \| array of object}, ≤ 10000 keys, or null | By calendar date: true or false (explicit negative). Omitted dates: not recorded. |
+| `entries` | yes | array of {date: DateTime, value: boolean} | Entries with boolean values (false is an explicit negative). |
 
 ### CustomCodedComponent
 
-A coded component: one concept per reading (valueCodeableConcept).
+A coded component: one Coding per reading (valueCodeableConcept).
 
 | field | required | type | meaning |
 |---|---|---|---|
-| `code` | yes | [concept](#4-concepts-and-escapes) | The component code. |
+| `code` | yes | [Coding](#coding) | The component code. |
 | `shape` | yes | `"coded"` | The value shape. |
 
 ### CustomCodedSeries
 
-A set of concepts by date: categorical, ordinal or multi-select alike.
+Coded entries: categorical, ordinal or multi-select alike (each entry is one fact).
 
 | field | required | type | meaning |
 |---|---|---|---|
-| `code` | yes | [concept](#4-concepts-and-escapes) (restricted) | The Observation code. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); a code with its own R4 profile needs that profile's unit (`VITAL_SIGN_PROFILES`). |
+| `code` | yes | [Coding](#coding) (restricted) | The Observation code. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); a code with its own R4 profile needs that profile's unit (`VITAL_SIGN_PROFILES`). |
 | `shape` | yes | `"coded"` | The value shape. |
-| `values` |  | object {CalendarDate: array of [concept](#4-concepts-and-escapes) \| array of object}, ≤ 10000 keys, or null | By calendar date, the concepts that apply (each one fact). Omitted dates (or []): not recorded. Level order is not carried, so labels should state the rank ("3 of 5"). |
+| `entries` | yes | array of {date: DateTime, value: [Coding](#coding)} | Entries with FHIR `Coding` values (each one fact). Level order is not carried, so displays should state the rank ("3 of 5"). |
+
+### CustomComponentValue
+
+One recorded component value inside a `CustomComponentsEntry`.
+
+| field | required | type | meaning |
+|---|---|---|---|
+| `code` | yes | [Coding](#coding) | The component code (must match one of `series.components`). |
+| `value` | yes | boolean \| [Coding](#coding) \| number -999999999.999999..999999999.999999 | The component's value: boolean, Coding, or decimal number matching the component's shape. |
+
+### CustomComponentsEntry
+
+One multi-component reading entry on a date or timestamp.
+
+| field | required | type | meaning |
+|---|---|---|---|
+| `date` | yes | DateTime | When the reading was taken: calendar date or date with time and UTC offset. |
+| `components` | yes | array (≤ 16) of [CustomComponentValue](#customcomponentvalue) | Recorded component values (1..16). Each `code` must match a declared component of the series, with no duplicate component code in one entry. |
 
 ### CustomComponentsSeries
 
-A reading of several components by date, written as one Observation with a `component` per recorded value and no value of its own (blood pressure: 85354-9 with 8480-6 and 8462-4 in mm[Hg]). Nothing here is specific to blood pressure: any code may have components.
+A reading of several components, written as one Observation with a `component` per recorded value and no value of its own (blood pressure: LOINC 85354-9 with 8480-6 and 8462-4 in mm[Hg]). Nothing here is specific to blood pressure: any code may have components.
 
 | field | required | type | meaning |
 |---|---|---|---|
-| `code` | yes | [concept](#4-concepts-and-escapes) (restricted) | The Observation code. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); 85354-9 must be a components series whose 8480-6 and 8462-4 components are quantities in mm[Hg]. |
+| `code` | yes | [Coding](#coding) (restricted) | The Observation code. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); 85354-9 must be a components series whose 8480-6 and 8462-4 components are quantities in mm[Hg]. |
 | `shape` | yes | `"components"` | The value shape. |
-| `components` | yes | array (≤ 16) of ([CustomBooleanComponent](#custombooleancomponent) \| [CustomCodedComponent](#customcodedcomponent) \| [CustomQuantityComponent](#customquantitycomponent)) | The components, each with its own code and value shape. Codes differ. The canonical order is the concepts' canonical order (the Bundle carries no order); a component with no value on any date is dropped. |
-| `values` |  | object {CalendarDate: array (≤ 16) of (boolean \| [concept](#4-concepts-and-escapes) \| number -999999999.999999..999999999.999999, or null) \| array of object}, ≤ 10000 keys, or null | By calendar date, the reading: one entry per component, in the order of `components`, each the component's value or null (that component not recorded). Omitted dates: not recorded. A plain reading whose every entry is null is dropped. |
+| `components` | yes | array (≤ 16) of ([CustomBooleanComponent](#custombooleancomponent) \| [CustomCodedComponent](#customcodedcomponent) \| [CustomQuantityComponent](#customquantitycomponent)) | The declared components, each with its own code and value shape. Codes differ. Canonical order is the concepts' canonical order; a component never recorded in any entry is dropped. |
+| `entries` | yes | array of [CustomComponentsEntry](#customcomponentsentry) | The readings, each carrying its date/time and at least one recorded component value. |
 
 ### CustomQuantityComponent
 
@@ -232,20 +238,20 @@ A decimal quantity component in a UCUM unit (valueQuantity, at most 6 decimal pl
 
 | field | required | type | meaning |
 |---|---|---|---|
-| `code` | yes | [concept](#4-concepts-and-escapes) | The component code. |
+| `code` | yes | [Coding](#coding) | The component code. |
 | `shape` | yes | `"quantity"` | The value shape. |
 | `unit` | yes | string (1–64 chars) | UCUM unit code (printable ASCII, no spaces). In a vital-sign series, one of the units the R4 vital-signs profile allows for components (`UCUM_VITALS_COMMON`). |
 
 ### CustomQuantitySeries
 
-A natural decimal quantity by date in a UCUM unit (at most 6 decimal places).
+Natural decimal quantity entries in a UCUM unit (at most 6 decimal places).
 
 | field | required | type | meaning |
 |---|---|---|---|
-| `code` | yes | [concept](#4-concepts-and-escapes) (restricted) | The Observation code. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); a code with its own R4 profile needs that profile's unit (`VITAL_SIGN_PROFILES`). |
+| `code` | yes | [Coding](#coding) (restricted) | The Observation code. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); a code with its own R4 profile needs that profile's unit (`VITAL_SIGN_PROFILES`). |
 | `shape` | yes | `"quantity"` | The value shape. |
 | `unit` | yes | string (1–64 chars) | UCUM unit code (printable ASCII, no spaces). |
-| `values` |  | object {CalendarDate: number -999999999.999999..999999999.999999 \| array of object}, ≤ 10000 keys, or null | By calendar date, a natural decimal number below 1,000,000,000 in magnitude with at most 6 decimal places. Omitted dates: not recorded. 0 is a value. |
+| `entries` | yes | array of {date: DateTime, value: number -999999999.999999..999999999.999999} | Entries with natural decimal numbers below 1,000,000,000 in magnitude and at most 6 decimal places. 0 is a value. |
 
 ### MedDose
 
@@ -258,12 +264,13 @@ Exact positive decimal medication dose in a UCUM unit.
 
 ### MedEntry
 
-One medication on one date.
+One medication entry on a date or timestamp.
 
 | field | required | type | meaning |
 |---|---|---|---|
-| `code` | yes | [BuiltinMedication](#builtinmedication) \| [concept](#4-concepts-and-escapes) | The product. Built-ins: `BuiltinMedication`; any other concept is an escape. |
-| `status` | yes | [MedStatus](#medstatus) | Whether it was taken that day. |
+| `date` | yes | DateTime | When the medication was taken (or missed): calendar date or date with time and UTC offset. |
+| `code` | yes | [Coding](#coding) | The product as a FHIR `Coding`. Built-in shortcuts: `BuiltinMedication`; any other `Coding` is an escape. |
+| `status` | yes | [MedStatus](#medstatus) | Whether it was taken. |
 | `dose` |  | [MedDose](#meddose), or null | Optional exact dose taken (maps to MedicationStatement.dosage[0].doseAndRate[0].doseQuantity). |
 
 ### PatientInfo
@@ -272,9 +279,18 @@ Optional identity: deliberately small. An empty object means no identity.
 
 | field | required | type | meaning |
 |---|---|---|---|
-| `family` |  | string (1–64 chars), or null | Family name. Not recorded: absent or null. |
-| `given` |  | array (≤ 3) of string (1–64 chars), or null | Given names, in order. Not recorded: absent, null or []. Each 1-64 characters. |
-| `birthDate` |  | HistoryDate, or null | Birth date, from 1900 to 2150. A year alone is enough to give age without identity. Not recorded: absent or null. |
+| `family` |  | string (1–64 chars), or null | Family name. Not recorded: absent. |
+| `given` |  | array (≤ 3) of string (1–64 chars), or null | Given names, in order. Not recorded: absent or []. Each 1-64 characters. |
+| `birthDate` |  | FhirDate, or null | Birth date, from 1900 to 2150. A year alone is enough to give age without identity. Not recorded: absent. |
+
+### Procedure
+
+A completed procedure on a date or dateTime.
+
+| field | required | type | meaning |
+|---|---|---|---|
+| `date` | yes | FhirDateTime | When: YYYY, YYYY-MM, YYYY-MM-DD, or YYYY-MM-DDTHH:MM(:SS)?(Z\|±HH:MM) (year 1900-2150). |
+| `code` | yes | [ProcedureKind](#procedurekind) \| [Coding](#coding) | Which procedure: a built-in keyword (`ProcedureKind`) or any FHIR `Coding`. |
 
 ### SkinTemp
 
@@ -284,7 +300,7 @@ Wearable nightly temperature from one device.
 |---|---|---|---|
 | `kind` | yes | [SkinTempKind](#skintempkind) | Whether values are deviations from the device's baseline or absolute temperatures. |
 | `unit` | yes | [TemperatureUnit](#temperatureunit) | Unit of every value. For a deviation, a temperature difference in this unit. |
-| `values` |  | object {CalendarDate: number \| array of [TempEntry](#tempentry) (restricted)}, ≤ 10000 keys, or null | Readings by wake date, in natural degrees of `unit` (at most 2 decimal places, e.g. -0.31). Deviation: Cel -5..5, [degF] -9..9. Absolute: Cel 25..40, [degF] 77..104. Omitted dates: not recorded. |
+| `entries` | yes | array of [TempEntry](#tempentry) | Readings by wake date, in natural degrees of `unit` (at most 2 decimal places, e.g. -0.31). Deviation: Cel -5..5, [degF] -9..9. Absolute: Cel 25..40, [degF] 77..104. |
 
 Exactly one of: deviation in Cel (-5..5); deviation in [degF] (-9..9); absolute in Cel (25..40); absolute in [degF] (77..104).
 
@@ -295,18 +311,18 @@ The exporting app, shown as the source device of every observation.
 | field | required | type | meaning |
 |---|---|---|---|
 | `name` | yes | string (1–64 chars) | The app's name as users know it, 1-64 characters. |
-| `version` |  | string (1–32 chars), or null | The app's version, 1-32 characters. Not recorded: absent or null. |
+| `version` |  | string (1–32 chars), or null | The app's version, 1-32 characters. Not recorded: absent. |
 
 ### TempEntry
 
-One temperature reading with optional time and optional disturbance/exclusion flag.
+One temperature reading with date/time and optional disturbance/exclusion flag.
 
 | field | required | type | meaning |
 |---|---|---|---|
+| `date` | yes | DateTime | When the reading was taken: calendar date or date with time and UTC offset. |
 | `value` | yes | number | Temperature in natural degrees of the series unit, at most 2 decimal places (e.g. 36.52). |
-| `time` |  | TimeOfDay, or null | The time of day of this reading. Not recorded: null or absent. |
 | `excluded` |  | boolean, or null | True when the user or app marked this reading disturbed/excluded from thermal-shift interpretation. |
-| `excludeReason` |  | [ExcludeReason](#excludereason) \| [concept](#4-concepts-and-escapes), or null | Optional coded reason for exclusion (only allowed when excluded is true). |
+| `excludeReason` |  | [ExcludeReason](#excludereason) \| [Coding](#coding), or null | Optional coded reason for exclusion (only allowed when `excluded` is true). |
 
 <!-- /generated:reference -->
 
@@ -332,7 +348,7 @@ Menstrual bleeding on one day: the legal combinations of bleeding and flow.
 
 ### BuiltinCondition
 
-Built-in conditions (SNOMED CT), pending clinical review: the main explanations of a bleeding pattern.
+Built-in condition codes (SNOMED CT; always passed in `conditions` as a FHIR `Coding` with `system: "http://snomed.info/sct"`), pending clinical review: the main explanations of a bleeding pattern.
 
 | value | meaning |
 |---|---|
@@ -354,7 +370,7 @@ Built-in conditions (SNOMED CT), pending clinical review: the main explanations 
 
 ### BuiltinMedication
 
-Built-in medications (SNOMED CT medicinal products).
+Built-in medication codes (SNOMED CT medicinal products; always passed in `medications` as a FHIR `Coding` with `system: "http://snomed.info/sct"`).
 
 | value | meaning |
 |---|---|
@@ -368,7 +384,7 @@ Built-in medications (SNOMED CT medicinal products).
 
 ### BuiltinSymptom
 
-Built-in symptoms (SNOMED CT unless noted); the first 14 are the starter set of the Period Tracking guide the design started from.
+Built-in symptom codes (shortcut table; always passed in `symptoms` as a FHIR `Coding` with `system: "http://snomed.info/sct"`, except `hot-flash` which uses `system: "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log"`). The first 14 are the starter set of the Period Tracking guide the design started from.
 
 | value | meaning |
 |---|---|
@@ -463,7 +479,7 @@ Built-in states over a range of days. Contraception values are LOINC answers to 
 | `fertility-awareness` | Fertility awareness-based method. (http://loinc.org|LA27918-4) |
 | `lactational-amenorrhea` | Lactational amenorrhea method. (http://loinc.org|LA27919-2) |
 | `pregnant` | Pregnant (LOINC 82810-3). (http://loinc.org|LA15173-0) |
-| `lactating` | Breastfeeding (LOINC 63895-7). (http://loinc.org|LA29252-6) |
+| `breastfeeding` | Breastfeeding (LOINC 63895-7). (http://loinc.org|LA29252-6) |
 
 ### MedStatus
 
@@ -553,7 +569,7 @@ Built-in procedures (SNOMED CT).
 
 ### Question
 
-Screening questions (LOINC). A coded question's `value` is one of its answer names (or any concept); a numeric question's `value` is an integer.
+Screening questions (LOINC). A coded question's `value` is one of its answer names (or any `Coding` as an escape); a numeric question's `value` is an integer.
 
 | value | meaning |
 |---|---|
@@ -687,14 +703,14 @@ The JSON Schema is necessary, not sufficient. Any model `validate` accepts satis
 | rule | what to do |
 |---|---|
 | `date-span` | Across all daily series, intervals and answers, recorded dates span at most 10,000 days from earliest to latest, and every interval has `start` ≤ `end`. |
-| `calendar-date` | Every full calendar date (date-map keys, interval bounds, answer dates, `exportedAt` date part, and full dates in `patient.birthDate`, condition `onset` and procedure `date`) is a real Gregorian date (no 2026-02-30; 29 February only in leap years). |
-| `procedure-time` | A procedure's `time` is allowed only when its `date` is a full calendar date YYYY-MM-DD (not a year or month). |
+| `calendar-date` | Every full calendar date (`DateTime`, `CalendarDate`, `FhirInstant`, and full dates in `FhirDate` / `FhirDateTime`) is a real Gregorian date (no 2026-02-30; 29 February only in leap years). |
 | `decimal-precision` | Temperature readings (`bbt`, `skinTemp`) have at most 2 decimal places; medication doses and custom quantities have at most 6 decimal places. |
-| `snomed-check-digit` | A SNOMED CT id, bare or as `http://snomed.info/sct\|<id>`, passes the Verhoeff check digit and is a concept id (partition 00 or 10), not a description or relationship id. |
-| `no-unpaired-surrogates` | Codes, labels and names contain no unpaired UTF-16 surrogate (possible only through a `\ud800`-style escape in JSON text). |
-| `unique-custom-code` | Each custom series has a different code. |
-| `entries` | A reading with components written as an entry records at least one component; a temperature entry's `excludeReason` is allowed only when `excluded` is true (identical entries, and entries that disagree, are all valid: each is its own fact). |
-| `component-reading` | A components series has at least one component, its components have different codes, and each reading has exactly one entry per component, of that component's shape (null: not recorded). A component code has one shape, and as a quantity one unit, on the whole card. |
+| `snomed-check-digit` | A SNOMED CT `Coding` (`system: "http://snomed.info/sct"`) has a 6-18 digit concept id passing the Verhoeff check digit with partition 00 or 10 (not a description or relationship id). |
+| `no-unpaired-surrogates` | Codes, displays and names contain no unpaired UTF-16 surrogate (possible only through a `\ud800`-style escape in JSON text). |
+| `display-consistency` | For concepts outside the well-known terminologies, every occurrence of the same `(system, code)` with a `display` must agree on the same text, and at most 512 distinct concepts may carry a `display`. |
+| `unique-custom-code` | Each custom series has a different `(system, code)`. |
+| `entries` | A temperature entry's `excludeReason` is allowed only when `excluded` is true (identical entries, and entries that disagree, are all valid: each is its own fact). |
+| `component-reading` | A components series declares 1-16 components with distinct `(system, code)`; each entry records at least one component with no duplicate code, matching a declared component and carrying a value of that component's shape. A component code has one shape, and as a quantity one unit, on the whole card. |
 | `vital-sign-profile` | A custom series whose code has its own R4 vital-signs profile has that profile's shape: 8310-5 in Cel or [degF], 8867-4 and 9279-1 in /min, 2708-6 in %, 8302-2 and 9843-4 in cm or [in_i], 29463-7 in kg, g or [lb_av], 39156-5 in kg/m2 (quantity series), and 85354-9 a components series whose 8480-6 and 8462-4 components are quantities in mm[Hg]; in any R4 vital-sign series a quantity component's unit is one of %, cm, [in_i], kg, g, [lb_av], Cel, [degF], mm[Hg], /min, kg/m2, m2. |
 | `fact-limit` | The model has at most 20,000 facts in all (a bound on encoder and decoder work, far above real use). |
 | `number-spelling` | In JSON text, integer fields (`pain`, `volume`, `sleep`, numeric `answers`) are spelled `-?(0\|[1-9][0-9]*)`; decimal fields are spelled `-?(0\|[1-9][0-9]*)(\.[0-9]{1,N})?` (N = 2 for temperatures, N = 6 for doses and custom quantities); never `-0`, `-0.0` or scientific notation. |

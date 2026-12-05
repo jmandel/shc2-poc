@@ -149,29 +149,12 @@ impl Concepts {
         Ok(id)
     }
 
-    pub fn intern_key<M: Mem>(&mut self, m: &mut M, key: &[u8]) -> R<u32> {
-        if key.is_empty() { return Err(malformed("empty concept key")); }
-        if key.iter().all(|b| b.is_ascii_digit()) {
-            if !is_valid_sctid(key) { return Err(malformed("invalid SNOMED CT id")); }
-            return self.intern(m, SYS_SCT.as_bytes(), key);
-        }
-        let mut bar = None;
-        for (i, &b) in key.iter().enumerate() {
-            if b == b'|' { bar = Some(i); break; }
-        }
-        let Some(p) = bar else { return Err(malformed("concept key missing '|'")); };
-        let sys_b = key.get(..p).unwrap_or(&[]);
-        let code_b = key.get(p + 1..).unwrap_or(&[]);
-        if sys_b.is_empty() || sys_b.len() > 255 || !is_valid_uri(sys_b) {
-            return Err(malformed("invalid concept system URI"));
-        }
-        if code_b.is_empty() || !is_valid_fhir_code(code_b) {
-            return Err(malformed("invalid concept code"));
-        }
-        if sys_b == SYS_SCT.as_bytes() && !is_valid_sctid(code_b) {
-            return Err(malformed("invalid SNOMED CT id"));
-        }
-        self.intern(m, sys_b, code_b)
+    pub fn is_no_display(&self, cid: u32) -> bool {
+        let sb = self.sys_bytes(cid);
+        let cb = self.code_bytes(cid);
+        well_known_idx(sb).is_some()
+            || (cid as usize) < self.n_builtins
+            || (sb == SYS_OBS_CAT.as_bytes() && cb == b"vital-signs")
     }
 
     pub fn sys_bytes(&self, id: u32) -> &[u8] {
@@ -1027,6 +1010,14 @@ impl Model {
 
         // Validate custom series codes, uniqueness, and R4 vital-sign profile constraints (on both encode & decode)
         self.validate_custom_defs(cs)?;
+
+        let mut n_lbl = 0usize;
+        for i in 0..cs.list.n {
+            if cs.list.get(i).label.len > 0 { n_lbl += 1; }
+        }
+        if n_lbl > MAX_LABELS {
+            return Err(malformed("exceeds 512 distinct displays"));
+        }
 
         if self.count_facts() > MAX_FACTS {
             return Err(malformed("exceeds 20000 facts"));

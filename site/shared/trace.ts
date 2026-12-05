@@ -1,7 +1,7 @@
 // Byte accounting from the codec's own trace (cy_trace in cycle-log-tools.wasm). No DOM; tested in
 // trace.test.ts. Costs in the trace are in 1/256 bit.
 
-import { BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, datedSpan, dayDiff, dayEntries, type CycleLog } from "../../codecs/cycle-log/model.ts";
+import { BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, collectDisplays, datedSpan, datePart, dayDiff, type CycleLog } from "../../codecs/cycle-log/model.ts";
 import { CHECK_BYTES } from "../../src/card.ts";
 import { TERMS } from "./terms.ts";
 import { knownLabels } from "../../viewer/src/vocab.ts";
@@ -125,15 +125,13 @@ export const EPISODE_GAP = 7;
 export function onsets(m: CycleLog): number[] {
   const sp = datedSpan(m);
   if (!sp) return [];
+  const bleedDates = [...new Set((m.bleeding ?? []).filter((e) => BLEED.has(e.value)).map((e) => datePart(e.date)))].sort();
   const out: number[] = [];
   let lastBleed = -Infinity;
-  for (const date of Object.keys(m.bleeding ?? {}).sort()) {
-    const slot = m.bleeding![date];
-    if (dayEntries(slot, false).some((e) => BLEED.has(e.value))) {
-      const d = dayDiff(sp.start, date);
-      if (d - lastBleed > EPISODE_GAP) out.push(d);
-      lastBleed = d;
-    }
+  for (const date of bleedDates) {
+    const d = dayDiff(sp.start, date);
+    if (d - lastBleed > EPISODE_GAP) out.push(d);
+    lastBleed = d;
   }
   return out;
 }
@@ -193,7 +191,7 @@ export function glossary(m: CycleLog): Map<string, string> {
   for (const e of [...BUILTIN_SYMPTOMS, ...BUILTIN_MEDICATIONS]) g.set(e.id, e.label);
   // the viewer's verified labels (vital signs, escapes the samples use), by bare code as the trace spells them
   for (const [k, label] of knownLabels()) { const code = k.slice(k.indexOf("|") + 1); if (!g.has(code)) g.set(code, label); }
-  for (const [k, v] of Object.entries(m.labels ?? {})) g.set(k, v);
+  for (const [k, v] of collectDisplays(m)) g.set(k, v);
   return g;
 }
 

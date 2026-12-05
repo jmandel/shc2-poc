@@ -218,7 +218,7 @@ Within classes 0–4 the loss of a step is its rung on its ladder times the weig
 | 18 | answers | the person's own summary answers; a few bytes |
 | 19 | conditions | explain a bleeding pattern (PCOS, fibroids, ...); a few bytes |
 | 20 | procedures | change what bleeding means (ablation, hysterectomy, IUD); a few bytes |
-| 21 | intervals | contraception, pregnancy, lactation change what bleeding means |
+| 21 | intervals | contraception, pregnancy, breastfeeding change what bleeding means |
 | 22 | pregnancyTest | a positive test changes everything; a few bytes |
 | 23 | bleeding | the core fact; without it the card is not a period-tracking record |
 
@@ -232,15 +232,13 @@ A step is `{kind, scope, component?, param?}`; `component` names one component o
 
 | kind | scope | parameters | class | status | what the card no longer carries, or what it changes |
 |---|---|---|---|---|---|
-| `labels` | `redundant` | – | 0 | approved | labels equal to their code |
-| `times` | a series name, `custom:<code>`, `events` (answers and procedures), `all` | `drop` | 1 | approved | times of day; the facts keep their day |
-| `times` | same | 1, 5 (minutes) | 1 | approved | times rounded |
-| `times` | same | 15, 60 (minutes) | 1 | rejected | times rounded |
-| `labels` | `custom:<code>`, `other` | – | 2 | approved | display text of a custom series' code, components and values, or of the other app codes |
+| `labels` | `redundant` | – | 0 | approved | `Coding.display` strings equal to their code |
+| `times` | a series name, `custom:<code>`, `events` (answers and procedures), `all` | `drop` | 1 | approved | times of day (strips `T…` from `date`); the facts keep their day |
+| `times` | same | 1, 5, 15, 60 (minutes) | 1 | rejected | times rounded |
+| `labels` | `custom:<code>`, `other` | – | 2 | approved | `Coding.display` text of a custom series' code, components and values, or of the other app codes |
 | `flow-none` | bleeding | – | 2 | approved | the flow fact "none" beside an explicit no-bleeding |
-| `grid` | bbt, skinTemp, body-temperature vital signs (0.05, 0.1 degree); sleep (5 min) | the grid | 3 | approved | values rounded |
-| `grid` | sleep (15, 30, 60 min); volume (5, 10 mL); `custom:<code>` or one quantity component (1, 2, 5 × 10^k above the recorded resolution, at most a tenth of the typical value) | the grid | 3 | rejected | values rounded |
-| `history` | history | month, year | 3 | rejected | day, then month, of dates before the window, condition onsets, the birth date |
+| `grid` | bbt, skinTemp, body-temperature vital signs, sleep, volume, `custom:<code>`, or one quantity component | the grid | 3 | rejected | values rounded |
+| `history` | history | month, year | 3 | rejected | day, then month, of procedure dates, condition onsets, the birth date |
 | `points` | mood (5, 3), energy (2) | the scale | 4 | rejected | levels collapsed |
 | `parent` | symptoms, sex | the parent | 4 | rejected | codes replaced by a verified parent |
 | `bands` | pain | – | 4 | rejected | scores replaced by bands |
