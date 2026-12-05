@@ -8,23 +8,30 @@
  *
  * Design rule: built-in series, tables and scales are SHORTCUTS that make
  * expected content cheap; they are never the limit of what can be said.
- *   - Every coded slot accepts any FHIR `Coding` as an escape.
+ *   - Built-in slots use readable keywords (`SymptomKind`, `MedicationKind`,
+ *     `ConditionKind`, `Mucus`, `Sex`, `Mood`, `Energy`, `ProcedureKind`,
+ *     `IntervalKind`, `ExcludeReason`, coded `Answer` values) and also accept
+ *     any FHIR R4 `CodeableConcept` (`{ coding: [Coding]; text?: string }` or
+ *     text-only `{ text }`) as an escape.
  *   - Anything without a built-in slot goes into a custom series with one of
- *     four shapes (boolean, coded, quantity, components), or a custom interval
- *     or procedure.
- *   - Concepts outside the well-known terminologies may carry a `display` on
- *     their `Coding` (stripped for well-known terminologies).
+ *     four `valueType` kinds (`"boolean"`, `"coded"`, `"quantity"`, `"components"`),
+ *     or a custom interval or procedure.
+ *   - Any non-built-in escape coding may carry `display` and/or `CodeableConcept.text`,
+ *     and text-only `{ text }` concepts require no synthetic code-system URI.
  * What remains unrepresentable is listed in EXPRESSIVENESS.md.
  */
 import {
-  BLEEDING, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, CODED_SERIES, ENERGY, FLOW_VALUE, INTERVAL_CODE, INTERVAL_KIND, LEVELS, LEVEL_NAMES, LIMITS,
-  MED_STATUS, MEDICATION_INDEX, MOOD, MUCUS, OVULATION_TEST, PILL_LOG, PROCEDURE, PROCEDURE_CODE, R4_VITAL_SIGN_CODES,
-  RESERVED_SERIES_CODES, SEX, SYMPTOM_INDEX, TEST_RESULT, compareAnyConcept, compareMedication, compareSymptom,
-  labelProblem, displayProblem, systemProblem, codeProblem, OBS, conceptKey, codingToKey, keyToCoding, parseConcept,
-  WELL_KNOWN_SYSTEMS, isWellKnownSystem, VITAL_SIGNS, type CodedSeries, type ConceptKey,
-  BUILTIN_CONDITIONS, CONDITION_STATUS, SKIN_TEMP_KIND, QUESTIONS, QUESTION_NAMES, CONDITION_INDEX,
-  compareCondition, isCodedQuestion, answerNames, answerKey, VITAL_SIGN_PROFILES, UCUM_VITALS_COMMON,
-  EXCLUDE_REASON, EXCLUDED_COMP, EXCLUDE_REASON_COMP, EXCLUDE_REASON_KEY, EXCLUDE_REASON_BY_KEY,
+  BLEEDING, BUILTIN_CONCEPTS, BUILTIN_CONDITIONS, BUILTIN_DISPLAY_KEYS, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS,
+  CODED_SERIES, CONDITION_INDEX, CONDITION_KEY_BY_KIND, CONDITION_KIND, CONDITION_KIND_BY_KEY, CONDITION_STATUS,
+  ENERGY, EXCLUDE_REASON, EXCLUDE_REASON_BY_KEY, EXCLUDE_REASON_COMP, EXCLUDE_REASON_KEY, EXCLUDED_COMP, FLOW_VALUE,
+  INTERVAL_CODE, INTERVAL_KIND, LEVELS, LEVEL_NAMES, LIMITS, MED_STATUS, MEDICATION_INDEX, MEDICATION_KEY_BY_KIND,
+  MEDICATION_KIND, MEDICATION_KIND_BY_KEY, MOOD, MUCUS, OBS, OVULATION_TEST, PILL_LOG, PROCEDURE, PROCEDURE_CODE,
+  QUESTIONS, QUESTION_NAMES, R4_VITAL_SIGN_CODES, RESERVED_SERIES_CODES, SEX, SKIN_TEMP_KIND, SYMPTOM_INDEX,
+  SYMPTOM_KEY_BY_KIND, SYMPTOM_KIND, SYMPTOM_KIND_BY_KEY, TEST_RESULT, UCUM_VITALS_COMMON, VITAL_SIGN_PROFILES,
+  VITAL_SIGNS, answerKey, answerNames, ccToKey, codeProblem, codingToKey, compareAnyConcept, compareCondition,
+  compareMedication, compareSymptom, conceptKey, displayProblem, isBuiltinDisplayKey, isCodeableConcept,
+  isCodedQuestion, isTextOnlyKey, labelProblem, systemProblem, textOnlyKey,
+  type CodeableConcept, type CodedSeries, type Coding, type ConceptKey,
 } from "./vocab.ts";
 
 export * from "./vocab.ts";
@@ -63,18 +70,20 @@ export const SOURCE_VERSION_MAX = 32;
 
 // The model's types are defined once, in model.d.ts (the normative, published definition).
 import type {
-  Answer, Bbt, BuiltinInterval, CalendarDate, CodedInterval, Coding, ConditionEntry, CustomBooleanSeries, CustomCodedSeries,
-  CustomComponentsEntry, CustomComponentsSeries, CustomComponent, CustomComponentValue, CustomQuantitySeries, CustomSeries,
-  CycleLog, DateTime, ExcludeReason, FhirDate, FhirDateTime, FhirInstant, Interval, IntervalKind, MedDose, MedEntry,
-  ObservationEntry, PatientInfo, Procedure, ProcedureKind, Question, SkinTemp, SkinTempKind, Source, TempEntry,
+  Answer, Bbt, BuiltinInterval, CalendarDate, CodedInterval, ConditionEntry, ConditionKind, CustomBooleanSeries,
+  CustomCodedSeries, CustomComponentsEntry, CustomComponentsSeries, CustomComponent, CustomComponentValue,
+  CustomQuantitySeries, CustomSeries, CycleLog, DateTime, ExcludeReason, FhirDate, FhirDateTime, FhirInstant,
+  Interval, IntervalKind, MedDose, MedEntry, MedicationKind, ObservationEntry, PatientInfo, Procedure, ProcedureKind,
+  Question, SkinTemp, SkinTempKind, Source, SymptomKind, TempEntry,
 } from "./model.d.ts";
 export type {
-  Answer, Bbt, Bleeding, BuiltinCondition, BuiltinInterval, BuiltinMedication, BuiltinSymptom, CalendarDate, Coded, CodedInterval,
-  Coding, ConditionEntry, ConditionStatus, CustomBooleanComponent, CustomBooleanSeries, CustomCodedComponent, CustomCodedSeries,
-  CustomComponent, CustomComponentsEntry, CustomComponentsSeries, CustomComponentValue, CustomQuantityComponent, CustomQuantitySeries,
-  CustomSeries, CycleLog, DateTime, Energy, ExcludeReason, FhirDate, FhirDateTime, FhirInstant, Interval, IntervalKind, MedDose, MedEntry,
-  MedStatus, Mood, Mucus, ObservationEntry, OvulationTest, PatientInfo, PeriodsStopped, PillLog, Procedure, ProcedureKind, Question, Sex,
-  SkinTemp, SkinTempKind, Source, TempEntry, TemperatureUnit, TestResult, UsualCycleLength, YesNo,
+  Answer, Bbt, Bleeding, BuiltinInterval, CalendarDate, CodeableConcept, Coded, CodedInterval, Coding, ConditionEntry,
+  ConditionKind, ConditionStatus, CustomBooleanComponent, CustomBooleanSeries, CustomCodedComponent, CustomCodedSeries,
+  CustomComponent, CustomComponentsEntry, CustomComponentsSeries, CustomComponentValue, CustomQuantityComponent,
+  CustomQuantitySeries, CustomSeries, CycleLog, DateTime, Energy, ExcludeReason, FhirDate, FhirDateTime, FhirInstant,
+  Interval, IntervalKind, MedDose, MedEntry, MedicationKind, MedStatus, Mood, Mucus, ObservationEntry, OvulationTest,
+  PatientInfo, PeriodsStopped, PillLog, Procedure, ProcedureKind, Question, Sex, SkinTemp, SkinTempKind, Source,
+  SymptomKind, TempEntry, TemperatureUnit, TestResult, UsualCycleLength, YesNo,
 } from "./model.d.ts";
 
 /* ------------------------------------------------------------------ */
@@ -297,51 +306,56 @@ export function compareDateTime(a: DateTime, b: DateTime): number {
 /* Built-in concept bookkeeping                                        */
 /* ------------------------------------------------------------------ */
 
-/** Concepts that are part of a built-in vocabulary; they never carry a display on the wire. */
-export const BUILTIN_CONCEPTS: Set<ConceptKey> = new Set([
-  ...BUILTIN_SYMPTOMS.map((e) => e.id), ...BUILTIN_MEDICATIONS.map((e) => e.id),
-  ...Object.values(LEVELS).flat(), ...Object.values(FLOW_VALUE),
-  ...Object.values(INTERVAL_CODE).flatMap((x) => [x.code, x.value]),
-  ...Object.values(PROCEDURE_CODE),
-  ...BUILTIN_CONDITIONS.map((e) => e.id),
-  ...QUESTION_NAMES.flatMap((q) => answerNames(q).map((a) => answerKey(q, a)!)),
-  conceptKey(EXCLUDED_COMP.system, EXCLUDED_COMP.code), conceptKey(EXCLUDE_REASON_COMP.system, EXCLUDE_REASON_COMP.code),
-  ...Object.values(EXCLUDE_REASON_KEY),
-  ...RESERVED_SERIES_CODES,
-  conceptKey(VITAL_SIGNS.system, VITAL_SIGNS.code),
-]);
+void BUILTIN_CONCEPTS; void BUILTIN_DISPLAY_KEYS; void BUILTIN_CONDITIONS; void BUILTIN_MEDICATIONS; void BUILTIN_SYMPTOMS;
+void CONDITION_INDEX; void MEDICATION_INDEX; void SYMPTOM_INDEX; void FLOW_VALUE; void EXCLUDED_COMP; void EXCLUDE_REASON_COMP; void VITAL_SIGNS;
 
 const isLevelName = (series: CodedSeries, v: unknown): v is string => typeof v === "string" && (LEVEL_NAMES[series] as readonly string[]).includes(v);
-const foldLevel = (series: CodedSeries, v: string | Coding): string | Coding => {
-  if (typeof v === "string") return v;
-  const k = codingToKey(v);
+const isCodedOnlyCC = (v: unknown): v is { coding: [Coding] } =>
+  isCodeableConcept(v) && "coding" in v && Array.isArray(v.coding) && v.coding.length === 1 && (v as any).text == null;
+
+const foldSymptom = (v: SymptomKind | CodeableConcept): SymptomKind | CodeableConcept => {
+  if (typeof v === "string" || !isCodedOnlyCC(v)) return v;
+  return SYMPTOM_KIND_BY_KEY.get(codingToKey(v.coding[0])) ?? v;
+};
+const foldMedication = (v: MedicationKind | CodeableConcept): MedicationKind | CodeableConcept => {
+  if (typeof v === "string" || !isCodedOnlyCC(v)) return v;
+  return MEDICATION_KIND_BY_KEY.get(codingToKey(v.coding[0])) ?? v;
+};
+const foldCondition = (v: ConditionKind | CodeableConcept): ConditionKind | CodeableConcept => {
+  if (typeof v === "string" || !isCodedOnlyCC(v)) return v;
+  return CONDITION_KIND_BY_KEY.get(codingToKey(v.coding[0])) ?? v;
+};
+const foldLevel = (series: CodedSeries, v: string | CodeableConcept): string | CodeableConcept => {
+  if (typeof v === "string" || !isCodedOnlyCC(v)) return v;
+  const k = codingToKey(v.coding[0]);
   const i = (LEVELS[series] as readonly string[]).indexOf(k);
   return i >= 0 ? LEVEL_NAMES[series][i] : v;
 };
-const intervalKindOf = (code: Coding, value: Coding): IntervalKind | undefined => {
-  const ck = codingToKey(code), vk = codingToKey(value);
+const intervalKindOf = (code: CodeableConcept, value: CodeableConcept): IntervalKind | undefined => {
+  if (!isCodedOnlyCC(code) || !isCodedOnlyCC(value)) return undefined;
+  const ck = codingToKey(code.coding[0]), vk = codingToKey(value.coding[0]);
   return INTERVAL_KIND.find((k) => INTERVAL_CODE[k].code === ck && INTERVAL_CODE[k].value === vk);
 };
-const procedureKindOf = (code: Coding): ProcedureKind | undefined => {
-  const ck = codingToKey(code);
+const procedureKindOf = (code: CodeableConcept): ProcedureKind | undefined => {
+  if (!isCodedOnlyCC(code)) return undefined;
+  const ck = codingToKey(code.coding[0]);
   return PROCEDURE.find((k) => PROCEDURE_CODE[k] === ck);
 };
-const foldExcludeReason = (r: ExcludeReason | Coding): ExcludeReason | Coding => {
-  if (typeof r === "string") return r;
-  return EXCLUDE_REASON_BY_KEY.get(codingToKey(r)) ?? r;
+const foldExcludeReason = (r: ExcludeReason | CodeableConcept): ExcludeReason | CodeableConcept => {
+  if (typeof r === "string" || !isCodedOnlyCC(r)) return r;
+  return EXCLUDE_REASON_BY_KEY.get(codingToKey(r.coding[0])) ?? r;
 };
-const foldAnswer = (q: Question, v: string | number | Coding): string | number | Coding => {
-  if (!isCodedQuestion(q) || typeof v !== "object" || v == null) return v;
-  const k = codingToKey(v);
+const foldAnswer = (q: Question, v: string | number | CodeableConcept): string | number | CodeableConcept => {
+  if (!isCodedQuestion(q) || !isCodedOnlyCC(v)) return v;
+  const k = codingToKey(v.coding[0]);
   return answerNames(q).find((a) => answerKey(q, a) === k) ?? v;
 };
 
 const isObj = (v: unknown): v is Record<string, any> => v !== null && typeof v === "object" && !Array.isArray(v);
-const isCodingObj = (v: unknown): v is Coding => isObj(v) && typeof v.system === "string" && typeof v.code === "string";
 
-/** Visit every Coding object anywhere in a CycleLog. */
-function visitCodings(m: CycleLog, fn: (c: Coding) => void): void {
-  const visit = (c: unknown) => { if (isCodingObj(c)) fn(c); };
+/** Visit every CodeableConcept object anywhere in a CycleLog. */
+function visitCodeableConcepts(m: CycleLog, fn: (cc: CodeableConcept) => void): void {
+  const visit = (c: unknown) => { if (isCodeableConcept(c)) fn(c); };
   for (const e of Array.isArray(m.symptoms) ? m.symptoms : []) if (isObj(e)) visit(e.value);
   for (const e of Array.isArray(m.medications) ? m.medications : []) if (isObj(e)) visit(e.code);
   for (const t of [m.bbt, m.skinTemp]) {
@@ -368,9 +382,9 @@ function visitCodings(m: CycleLog, fn: (c: Coding) => void): void {
   for (const c of Array.isArray(m.custom) ? m.custom : []) {
     if (!isObj(c)) continue;
     visit(c.code);
-    if (c.shape === "coded" && Array.isArray(c.entries)) {
+    if (c.valueType === "coded" && Array.isArray(c.entries)) {
       for (const e of c.entries) if (isObj(e)) visit(e.value);
-    } else if (c.shape === "components") {
+    } else if (c.valueType === "components") {
       if (Array.isArray(c.components)) for (const k of c.components) if (isObj(k)) visit(k.code);
       if (Array.isArray(c.entries)) {
         for (const e of c.entries) {
@@ -383,25 +397,34 @@ function visitCodings(m: CycleLog, fn: (c: Coding) => void): void {
   }
 }
 
-/** All non-built-in concepts the model mentions (escape Codings, custom codes and values). */
+/** All non-built-in concepts the model mentions (escape coded concepts, text-only concepts, custom codes and values). */
 export function mentionedEscapes(m: CycleLog): Set<ConceptKey> {
   const out = new Set<ConceptKey>();
-  visitCodings(m, (c) => {
-    const k = codingToKey(c);
-    if (!BUILTIN_CONCEPTS.has(k)) out.add(k);
+  visitCodeableConcepts(m, (cc) => {
+    const k = ccToKey(cc);
+    if (!isBuiltinDisplayKey(k)) out.add(k);
   });
   return out;
 }
 
-/** Map from non-well-known, non-built-in concept key to its display text across the model. */
-export function collectDisplays(m: CycleLog): Map<ConceptKey, string> {
-  const out = new Map<ConceptKey, string>();
-  visitCodings(m, (c) => {
-    if (c.display == null) return;
+/** Maps from non-built-in coded concept key to its display text and CodeableConcept.text across the model. */
+export function collectEscapeTexts(m: CycleLog): { displays: Map<ConceptKey, string>; texts: Map<ConceptKey, string> } {
+  const displays = new Map<ConceptKey, string>();
+  const texts = new Map<ConceptKey, string>();
+  visitCodeableConcepts(m, (cc) => {
+    if (!("coding" in cc) || !cc.coding) return;
+    const c = cc.coding[0];
     const k = codingToKey(c);
-    if (!isWellKnownSystem(c.system) && !BUILTIN_CONCEPTS.has(k) && !out.has(k)) out.set(k, c.display);
+    if (isBuiltinDisplayKey(k)) return;
+    if (c.display != null && !displays.has(k)) displays.set(k, c.display);
+    if (cc.text != null && !texts.has(k)) texts.set(k, cc.text);
   });
-  return out;
+  return { displays, texts };
+}
+
+/** Map from non-built-in coded concept key to its display text across the model. */
+export function collectDisplays(m: CycleLog): Map<ConceptKey, string> {
+  return collectEscapeTexts(m).displays;
 }
 
 /* ------------------------------------------------------------------ */
@@ -426,7 +449,7 @@ export function perDaySeries(m: CycleLog): SeriesEntries[] {
   }
   for (const c of Array.isArray(m?.custom) ? m.custom : []) {
     if (isObj(c)) {
-      const name = isCodingObj(c.code) ? codingToKey(c.code) : String(c.code ?? "");
+      const name = isCodeableConcept(c.code) ? ccToKey(c.code) : String(c.code ?? "");
       out.push({ name, entries: Array.isArray(c.entries) ? c.entries : [] });
     }
   }
@@ -476,27 +499,34 @@ function cmpDose(a: MedDose | null | undefined, b: MedDose | null | undefined): 
   return a.value - b.value;
 }
 
-const codedCmp = (s: CodedSeries) => (a: string | Coding, b: string | Coding): number => {
+const symptomKey = (v: SymptomKind | CodeableConcept): ConceptKey =>
+  typeof v === "string" ? SYMPTOM_KEY_BY_KIND[v] : ccToKey(v);
+const medicationKey = (v: MedicationKind | CodeableConcept): ConceptKey =>
+  typeof v === "string" ? MEDICATION_KEY_BY_KIND[v] : ccToKey(v);
+const conditionKey = (v: ConditionKind | CodeableConcept): ConceptKey =>
+  typeof v === "string" ? CONDITION_KEY_BY_KIND[v] : ccToKey(v);
+
+const codedCmp = (s: CodedSeries) => (a: string | CodeableConcept, b: string | CodeableConcept): number => {
   const ia = typeof a === "string" ? (LEVEL_NAMES[s] as readonly string[]).indexOf(a) : -1;
   const ib = typeof b === "string" ? (LEVEL_NAMES[s] as readonly string[]).indexOf(b) : -1;
   if (ia >= 0 || ib >= 0) return ia < 0 ? 1 : ib < 0 ? -1 : ia - ib;
-  return compareAnyConcept(codingToKey(a as Coding), codingToKey(b as Coding));
+  return compareAnyConcept(ccToKey(a as CodeableConcept), ccToKey(b as CodeableConcept));
 };
 
-function compareExcludeReason(a: ExcludeReason | Coding | undefined, b: ExcludeReason | Coding | undefined): number {
+function compareExcludeReason(a: ExcludeReason | CodeableConcept | undefined, b: ExcludeReason | CodeableConcept | undefined): number {
   if ((a == null) !== (b == null)) return a == null ? -1 : 1;
   if (a == null || b == null) return 0;
   const ia = typeof a === "string" ? (EXCLUDE_REASON as readonly string[]).indexOf(a) : -1;
   const ib = typeof b === "string" ? (EXCLUDE_REASON as readonly string[]).indexOf(b) : -1;
   if (ia >= 0 || ib >= 0) return ia < 0 ? 1 : ib < 0 ? -1 : ia - ib;
-  return compareAnyConcept(codingToKey(a as Coding), codingToKey(b as Coding));
+  return compareAnyConcept(ccToKey(a as CodeableConcept), ccToKey(b as CodeableConcept));
 }
 
-function compareProcCode(a: ProcedureKind | Coding, b: ProcedureKind | Coding): number {
+function compareProcCode(a: ProcedureKind | CodeableConcept, b: ProcedureKind | CodeableConcept): number {
   const ia = typeof a === "string" ? (PROCEDURE as readonly string[]).indexOf(a) : -1;
   const ib = typeof b === "string" ? (PROCEDURE as readonly string[]).indexOf(b) : -1;
   if (ia >= 0 || ib >= 0) return ia < 0 ? 1 : ib < 0 ? -1 : ia - ib;
-  return compareAnyConcept(codingToKey(a as Coding), codingToKey(b as Coding));
+  return compareAnyConcept(ccToKey(a as CodeableConcept), ccToKey(b as CodeableConcept));
 }
 
 function compareAnswer(a: Answer, b: Answer): number {
@@ -511,15 +541,15 @@ function compareAnswer(a: Answer, b: Answer): number {
   const ia = typeof a.value === "string" ? names.indexOf(a.value) : -1;
   const ib = typeof b.value === "string" ? names.indexOf(b.value) : -1;
   if (ia >= 0 || ib >= 0) return ia < 0 ? 1 : ib < 0 ? -1 : ia - ib;
-  return compareAnyConcept(codingToKey(a.value as Coding), codingToKey(b.value as Coding));
+  return compareAnyConcept(ccToKey(a.value as CodeableConcept), ccToKey(b.value as CodeableConcept));
 }
 
 function compareComponentEntries(colKeys: ConceptKey[]) {
   return (a: CustomComponentsEntry, b: CustomComponentsEntry): number => {
     const dt = compareDateTime(a.date, b.date);
     if (dt) return dt;
-    const ma = new Map(a.components.map((cv) => [codingToKey(cv.code), cv.value]));
-    const mb = new Map(b.components.map((cv) => [codingToKey(cv.code), cv.value]));
+    const ma = new Map(a.components.map((cv) => [ccToKey(cv.code), cv.value]));
+    const mb = new Map(b.components.map((cv) => [ccToKey(cv.code), cv.value]));
     for (const k of colKeys) {
       const x = ma.get(k), y = mb.get(k);
       if (x === y) continue;
@@ -527,7 +557,7 @@ function compareComponentEntries(colKeys: ConceptKey[]) {
       if (y === undefined) return 1;
       const c = typeof x === "boolean" ? Number(x) - Number(y)
         : typeof x === "number" ? x - (y as number)
-        : compareAnyConcept(codingToKey(x as Coding), codingToKey(y as Coding));
+        : compareAnyConcept(ccToKey(x as CodeableConcept), ccToKey(y as CodeableConcept));
       if (c) return c;
     }
     return 0;
@@ -548,16 +578,24 @@ export function emptyModel(): CycleLog {
  *   empty `patient: {}`, empty arrays, empty `bbt`/`skinTemp`/custom series).
  * - Canonicalizes all `DateTime`/`FhirDateTime`/`FhirInstant` values (`Z` → `+00:00`,
  *   `":00"` seconds omitted) and `-0` → `0`.
- * - Folds `Coding` values that match built-in keywords (`mucus`, `ovulationTest`,
+ * - Folds `CodeableConcept` values (without `text`) that match built-in keywords
+ *   (`symptoms`, `medications`, `conditions`, `mucus`, `ovulationTest`,
  *   `progesteroneTest`, `pregnancyTest`, `sex`, `mood`, `energy`, `TempEntry.excludeReason`,
  *   `Interval`, `Procedure.code`, coded `Answer.value`).
- * - Strips `display` on well-known systems and built-in concepts; propagates `display`
- *   across all occurrences of each non-well-known `(system, code)`.
+ * - Strips `display` on built-in concepts; propagates `display` and `text` across
+ *   all occurrences of each non-built-in coded `(system, code)`.
  * - Sorts every array canonically and merges overlapping/touching intervals of the same state.
  */
 export function normalize(m: CycleLog): CycleLog {
   const noNegZero = (v: any) => (v === 0 ? 0 : v);
-  const copyCoding = (c: Coding): Coding => (c.display != null ? { system: c.system, code: c.code, display: c.display } : { system: c.system, code: c.code });
+  const copyCC = (cc: CodeableConcept): CodeableConcept => {
+    if ("coding" in cc && Array.isArray(cc.coding) && cc.coding.length === 1) {
+      const c = cc.coding[0];
+      const coding: [Coding] = [c.display != null ? { system: c.system, code: c.code, display: c.display } : { system: c.system, code: c.code }];
+      return cc.text != null ? { coding, text: cc.text } : { coding };
+    }
+    return { text: (cc as { text: string }).text };
+  };
 
   const out: CycleLog = {};
 
@@ -581,12 +619,15 @@ export function normalize(m: CycleLog): CycleLog {
 
   // conditions
   if (m.conditions?.length) {
-    out.conditions = m.conditions.map((c): ConditionEntry => ({
-      code: copyCoding(c.code),
-      ...(c.status != null ? { status: c.status } : {}),
-      ...(c.onset != null ? { onset: c.onset } : {}),
-    })).sort((a, b) =>
-      compareCondition(codingToKey(a.code), codingToKey(b.code))
+    out.conditions = m.conditions.map((c): ConditionEntry => {
+      const f = foldCondition(c.code);
+      return {
+        code: typeof f === "string" ? f : copyCC(f),
+        ...(c.status != null ? { status: c.status } : {}),
+        ...(c.onset != null ? { onset: c.onset } : {}),
+      };
+    }).sort((a, b) =>
+      compareCondition(conditionKey(a.code), conditionKey(b.code))
       || (a.status == null ? -1 : CONDITION_STATUS.indexOf(a.status)) - (b.status == null ? -1 : CONDITION_STATUS.indexOf(b.status))
       || (a.onset == null ? (b.onset == null ? 0 : -1) : b.onset == null ? 1 : strCmp(a.onset, b.onset)),
     );
@@ -612,7 +653,14 @@ export function normalize(m: CycleLog): CycleLog {
   if (volume) out.volume = volume;
   const pain = normObs(m.pain, num);
   if (pain) out.pain = pain;
-  const symptoms = normObs(m.symptoms, (a, b) => compareSymptom(codingToKey(a), codingToKey(b)), copyCoding);
+  const symptoms = normObs(
+    m.symptoms,
+    (a, b) => compareSymptom(symptomKey(a), symptomKey(b)),
+    (v) => {
+      const f = foldSymptom(v);
+      return typeof f === "string" ? f : copyCC(f);
+    },
+  );
   if (symptoms) out.symptoms = symptoms;
 
   // bbt & skinTemp
@@ -624,7 +672,7 @@ export function normalize(m: CycleLog): CycleLog {
         o.excluded = true;
         if (e.excludeReason != null) {
           const r = foldExcludeReason(e.excludeReason);
-          o.excludeReason = typeof r === "string" ? r : copyCoding(r);
+          o.excludeReason = typeof r === "string" ? r : copyCC(r);
         }
       }
       return o;
@@ -649,9 +697,9 @@ export function normalize(m: CycleLog): CycleLog {
     const res = normObs<any>(
       (m as any)[s],
       codedCmp(s),
-      (v: string | Coding) => {
+      (v: string | CodeableConcept) => {
         const f = foldLevel(s, v);
-        return typeof f === "string" ? f : copyCoding(f);
+        return typeof f === "string" ? f : copyCC(f);
       },
     );
     if (res) (out as any)[s] = res;
@@ -664,14 +712,17 @@ export function normalize(m: CycleLog): CycleLog {
 
   // medications
   if (m.medications?.length) {
-    out.medications = m.medications.map((e): MedEntry => ({
-      date: canonDateTime(e.date),
-      code: copyCoding(e.code),
-      status: e.status,
-      ...(e.dose != null ? { dose: { value: noNegZero(e.dose.value), unit: e.dose.unit } } : {}),
-    })).sort((a, b) =>
+    out.medications = m.medications.map((e): MedEntry => {
+      const f = foldMedication(e.code);
+      return {
+        date: canonDateTime(e.date),
+        code: typeof f === "string" ? f : copyCC(f),
+        status: e.status,
+        ...(e.dose != null ? { dose: { value: noNegZero(e.dose.value), unit: e.dose.unit } } : {}),
+      };
+    }).sort((a, b) =>
       compareDateTime(a.date, b.date)
-      || compareMedication(codingToKey(a.code), codingToKey(b.code))
+      || compareMedication(medicationKey(a.code), medicationKey(b.code))
       || MED_STATUS_ORDER(a.status) - MED_STATUS_ORDER(b.status)
       || cmpDose(a.dose, b.dose),
     );
@@ -683,18 +734,18 @@ export function normalize(m: CycleLog): CycleLog {
     const sorted = m.intervals.map((x): Interval => {
       if ("kind" in x) return { kind: x.kind, start: x.start, end: x.end };
       const kind = intervalKindOf(x.code, x.value);
-      return kind ? { kind, start: x.start, end: x.end } : { code: copyCoding(x.code), value: copyCoding(x.value), start: x.start, end: x.end };
+      return kind ? { kind, start: x.start, end: x.end } : { code: copyCC(x.code), value: copyCC(x.value), start: x.start, end: x.end };
     }).sort((a, b) =>
       strCmp(a.start, b.start)
       || kIdx(a) - kIdx(b)
-      || ("code" in a && "code" in b ? compareAnyConcept(codingToKey(a.code), codingToKey(b.code)) || compareAnyConcept(codingToKey(a.value), codingToKey(b.value)) : 0)
+      || ("code" in a && "code" in b ? compareAnyConcept(ccToKey(a.code), ccToKey(b.code)) || compareAnyConcept(ccToKey(a.value), ccToKey(b.value)) : 0)
       || strCmp(a.end, b.end),
     );
     const ivSame = (a: Interval, b: Interval) =>
-      ("kind" in a ? "kind" in b && a.kind === b.kind : "code" in b && codingToKey(a.code) === codingToKey(b.code) && codingToKey(a.value) === codingToKey(b.value));
+      ("kind" in a ? "kind" in b && a.kind === b.kind : "code" in b && ccToKey(a.code) === ccToKey(b.code) && ccToKey(a.value) === ccToKey(b.value));
     const merged = sorted.reduce((acc: Interval[], x) => {
       const prev = acc.find((y) => ivSame(y, x) && x.start <= addDays(y.end, 1));
-      if (prev) { if (x.end > prev.end) prev.end = x.end; } else acc.push("kind" in x ? { ...x } : { code: copyCoding(x.code), value: copyCoding(x.value), start: x.start, end: x.end });
+      if (prev) { if (x.end > prev.end) prev.end = x.end; } else acc.push("kind" in x ? { ...x } : { code: copyCC(x.code), value: copyCC(x.value), start: x.start, end: x.end });
       return acc;
     }, []);
     if (merged.length) out.intervals = merged;
@@ -706,7 +757,7 @@ export function normalize(m: CycleLog): CycleLog {
       const date = canonFhirDateTime(x.date);
       if (typeof x.code === "string") return { date, code: x.code };
       const kind = procedureKindOf(x.code);
-      return { date, code: kind ?? copyCoding(x.code) };
+      return { date, code: kind ?? copyCC(x.code) };
     }).sort((a, b) =>
       strCmp(datePart(a.date), datePart(b.date))
       || compareProcCode(a.code, b.code)
@@ -721,7 +772,7 @@ export function normalize(m: CycleLog): CycleLog {
       return {
         date: canonDateTime(a.date),
         question: a.question,
-        value: typeof v === "object" && v !== null ? copyCoding(v) : noNegZero(v),
+        value: typeof v === "object" && v !== null ? copyCC(v) : noNegZero(v),
       };
     }).sort(compareAnswer);
   }
@@ -729,58 +780,62 @@ export function normalize(m: CycleLog): CycleLog {
   // custom
   if (m.custom?.length) {
     const custom = m.custom.map((c): CustomSeries | null => {
-      if (c.shape === "boolean") {
+      if (c.valueType === "boolean") {
         const entries = normObs(c.entries, (x, y) => Number(x) - Number(y));
-        return entries ? { code: copyCoding(c.code), shape: "boolean", entries } : null;
+        return entries ? { code: copyCC(c.code), valueType: "boolean", entries } : null;
       }
-      if (c.shape === "coded") {
-        const entries = normObs(c.entries, (x, y) => compareAnyConcept(codingToKey(x), codingToKey(y)), copyCoding);
-        return entries ? { code: copyCoding(c.code), shape: "coded", entries } : null;
+      if (c.valueType === "coded") {
+        const entries = normObs(c.entries, (x, y) => compareAnyConcept(ccToKey(x), ccToKey(y)), copyCC);
+        return entries ? { code: copyCC(c.code), valueType: "coded", entries } : null;
       }
-      if (c.shape === "quantity") {
+      if (c.valueType === "quantity") {
         const entries = normObs(c.entries, num);
-        return entries ? { code: copyCoding(c.code), shape: "quantity", unit: c.unit, entries } : null;
+        return entries ? { code: copyCC(c.code), valueType: "quantity", unit: c.unit, entries } : null;
       }
       // components
       if (!c.entries?.length) return null;
       const usedKeys = new Set<ConceptKey>();
-      for (const e of c.entries) for (const cv of e.components) usedKeys.add(codingToKey(cv.code));
+      for (const e of c.entries) for (const cv of e.components) usedKeys.add(ccToKey(cv.code));
       const cols: CustomComponent[] = c.components
-        .filter((k) => usedKeys.has(codingToKey(k.code)))
+        .filter((k) => usedKeys.has(ccToKey(k.code)))
         .map((k): CustomComponent =>
-          k.shape === "quantity" ? { code: copyCoding(k.code), shape: "quantity", unit: k.unit } : { code: copyCoding(k.code), shape: k.shape },
+          k.valueType === "quantity" ? { code: copyCC(k.code), valueType: "quantity", unit: k.unit } : { code: copyCC(k.code), valueType: k.valueType },
         )
-        .sort((a, b) => compareAnyConcept(codingToKey(a.code), codingToKey(b.code)));
+        .sort((a, b) => compareAnyConcept(ccToKey(a.code), ccToKey(b.code)));
       if (!cols.length) return null;
-      const colKeys = cols.map((k) => codingToKey(k.code));
+      const colKeys = cols.map((k) => ccToKey(k.code));
       const entries: CustomComponentsEntry[] = c.entries
         .map((e): CustomComponentsEntry => ({
           date: canonDateTime(e.date),
           components: e.components
             .map((cv): CustomComponentValue => ({
-              code: copyCoding(cv.code),
-              value: isCodingObj(cv.value) ? copyCoding(cv.value) : noNegZero(cv.value),
+              code: copyCC(cv.code),
+              value: isCodeableConcept(cv.value) ? copyCC(cv.value) : noNegZero(cv.value),
             }))
-            .sort((a, b) => compareAnyConcept(codingToKey(a.code), codingToKey(b.code))),
+            .sort((a, b) => compareAnyConcept(ccToKey(a.code), ccToKey(b.code))),
         }))
         .filter((e) => e.components.length > 0)
         .sort(compareComponentEntries(colKeys));
       if (!entries.length) return null;
-      return { code: copyCoding(c.code), shape: "components", components: cols, entries };
-    }).filter((c): c is CustomSeries => c != null).sort((a, b) => compareAnyConcept(codingToKey(a.code), codingToKey(b.code)));
+      return { code: copyCC(c.code), valueType: "components", components: cols, entries };
+    }).filter((c): c is CustomSeries => c != null).sort((a, b) => compareAnyConcept(ccToKey(a.code), ccToKey(b.code)));
     if (custom.length) out.custom = custom;
   }
 
-  // Pass 2: strip displays on well-known/built-in concepts, propagate displays on non-well-known concepts
-  const displayMap = collectDisplays(out);
-  visitCodings(out, (c) => {
+  // Pass 2: strip displays on built-in concepts; propagate display & text across non-built-in coded concepts
+  const { displays, texts } = collectEscapeTexts(out);
+  visitCodeableConcepts(out, (cc) => {
+    if (!("coding" in cc) || !cc.coding) return;
+    const c = cc.coding[0];
     const k = codingToKey(c);
-    if (isWellKnownSystem(c.system) || BUILTIN_CONCEPTS.has(k)) {
+    if (isBuiltinDisplayKey(k)) {
       delete c.display;
+      delete (cc as any).text;
     } else {
-      const d = displayMap.get(k);
-      if (d != null) c.display = d;
-      else delete c.display;
+      const d = displays.get(k);
+      if (d != null) c.display = d; else delete c.display;
+      const t = texts.get(k);
+      if (t != null) (cc as any).text = t; else delete (cc as any).text;
     }
   });
 
@@ -839,30 +894,68 @@ function validateUnsafe(m: CycleLog): Problem[] {
   };
   walk(m, "", 0);
 
-  // Track non-well-known displays across the entire card for consistency & count limit
+  // Track non-built-in escape displays, coded texts, and text-only concepts across the card
   const seenDisplays = new Map<ConceptKey, string>();
+  const seenTexts = new Map<ConceptKey, string>();
+  const seenTextOnly = new Set<string>();
 
-  /** Validate a Coding object at `path`; returns its canonical key if valid (system+code valid), else null. */
-  const checkCoding = (v: unknown, path: string, date?: string): ConceptKey | null => {
-    if (!isObj(v)) { err(path, "must be a Coding {system, code, display?}", date); return null; }
-    fields(v, path, ["system", "code", "display"], date);
-    const sp = systemProblem(v.system);
-    if (sp) err(`${path}.system`, sp, date);
-    const cp = typeof v.system === "string" && !sp ? codeProblem(v.system, v.code) : (typeof v.code !== "string" || !v.code ? "code must be a non-empty string" : null);
-    if (cp) err(`${path}.code`, cp, date);
+  /** Validate a CodeableConcept object at `path`; returns its canonical key if valid, else null. */
+  const checkCodeableConcept = (v: unknown, path: string, date?: string): ConceptKey | null => {
+    if (!isObj(v)) { err(path, "must be a CodeableConcept {coding: [Coding], text?} or {text}", date); return null; }
+    fields(v, path, ["coding", "text"], date);
+    const hasCoding = v.coding != null;
+    const hasText = v.text != null;
+    if (!hasCoding && !hasText) {
+      err(path, "CodeableConcept must have coding and/or text", date);
+      return null;
+    }
+    let tp: string | null = null;
+    if (hasText) {
+      tp = labelProblem(v.text);
+      if (tp) err(`${path}.text`, `text ${tp}`, date);
+    }
+    if (!hasCoding) {
+      if (tp) return null;
+      seenTextOnly.add(v.text);
+      return textOnlyKey(v.text);
+    }
+    if (!Array.isArray(v.coding) || v.coding.length !== 1) {
+      err(`${path}.coding`, "coding must be a 1-element array [Coding]", date);
+      return null;
+    }
+    const c = v.coding[0];
+    const cp0 = `${path}.coding[0]`;
+    if (!isObj(c)) { err(cp0, "must be a Coding {system, code, display?}", date); return null; }
+    fields(c, cp0, ["system", "code", "display"], date);
+    const sp = systemProblem(c.system);
+    if (sp) err(`${cp0}.system`, sp, date);
+    const cp = typeof c.system === "string" && !sp ? codeProblem(c.system, c.code) : (typeof c.code !== "string" || !c.code ? "code must be a non-empty string" : null);
+    if (cp) err(`${cp0}.code`, cp, date);
     let dp: string | null = null;
-    if (v.display != null) {
-      dp = displayProblem(v.display);
-      if (dp) err(`${path}.display`, `display ${dp}`, date);
+    if (c.display != null) {
+      dp = displayProblem(c.display);
+      if (dp) err(`${cp0}.display`, `display ${dp}`, date);
     }
     if (sp || cp) return null;
-    const k = codingToKey(v as Coding);
-    if (v.display != null && !dp && !isWellKnownSystem(v.system) && !BUILTIN_CONCEPTS.has(k)) {
-      const prev = seenDisplays.get(k);
-      if (prev != null && prev !== v.display) {
-        err(`${path}.display`, `display ${JSON.stringify(v.display)} conflicts with ${JSON.stringify(prev)} for ${v.system}|${v.code}`, date);
-      } else {
-        seenDisplays.set(k, v.display);
+    const k = codingToKey(c as Coding);
+    if (isBuiltinDisplayKey(k)) {
+      if (hasText) err(`${path}.text`, `text is not allowed on built-in concept ${k}`, date);
+    } else {
+      if (c.display != null && !dp) {
+        const prev = seenDisplays.get(k);
+        if (prev != null && prev !== c.display) {
+          err(`${cp0}.display`, `display ${JSON.stringify(c.display)} conflicts with ${JSON.stringify(prev)} for ${c.system}|${c.code}`, date);
+        } else {
+          seenDisplays.set(k, c.display);
+        }
+      }
+      if (hasText && !tp) {
+        const prev = seenTexts.get(k);
+        if (prev != null && prev !== v.text) {
+          err(`${path}.text`, `text ${JSON.stringify(v.text)} conflicts with ${JSON.stringify(prev)} for ${c.system}|${c.code}`, date);
+        } else {
+          seenTexts.set(k, v.text);
+        }
       }
     }
     return k;
@@ -945,13 +1038,22 @@ function validateUnsafe(m: CycleLog): Problem[] {
   const enumCheck = (vals: readonly string[]) => (v: unknown, vp: string, date?: string) => {
     if (typeof v !== "string" || !vals.includes(v)) err(vp, `${JSON.stringify(v)} is not one of ${vals.join(", ")}`, date);
   };
+  const keywordOrCC = (label: string, vals: readonly string[]) => (v: unknown, vp: string, date?: string) => {
+    if (typeof v === "string") {
+      if (!vals.includes(v)) err(vp, `${JSON.stringify(v)} is not a ${label} (${vals.join(", ")}); use a CodeableConcept for escapes`, date);
+    } else if (isObj(v)) {
+      checkCodeableConcept(v, vp, date);
+    } else {
+      err(vp, `${JSON.stringify(v)} must be a ${label} or a CodeableConcept`, date);
+    }
+  };
   const codedCheck = (series: CodedSeries) => (v: unknown, vp: string, date?: string) => {
     if (typeof v === "string") {
-      if (!isLevelName(series, v)) err(vp, `${JSON.stringify(v)} is not a level (${LEVEL_NAMES[series].join(", ")}); use a Coding {system, code} for escapes`, date);
+      if (!isLevelName(series, v)) err(vp, `${JSON.stringify(v)} is not a level (${LEVEL_NAMES[series].join(", ")}); use a CodeableConcept for escapes`, date);
     } else if (isObj(v)) {
-      checkCoding(v, vp, date);
+      checkCodeableConcept(v, vp, date);
     } else {
-      err(vp, `${JSON.stringify(v)} must be a level name (${LEVEL_NAMES[series].join(", ")}) or a Coding {system, code}`, date);
+      err(vp, `${JSON.stringify(v)} must be a level name (${LEVEL_NAMES[series].join(", ")}) or a CodeableConcept`, date);
     }
   };
 
@@ -962,7 +1064,7 @@ function validateUnsafe(m: CycleLog): Problem[] {
   checkObsSeries("pain", m.pain, (v, vp, d) => {
     if (!isInt(v) || v < 0 || v > 10) err(vp, `${JSON.stringify(v)} is not an integer 0..10 (LOINC 72514-3 is a 0-10 scale; use a custom quantity series for other scales)`, d);
   });
-  checkObsSeries("symptoms", m.symptoms, (v, vp, d) => { checkCoding(v, vp, d); });
+  checkObsSeries("symptoms", m.symptoms, keywordOrCC("SymptomKind", SYMPTOM_KIND));
   for (const s of CODED_SERIES) checkObsSeries(s, (m as any)[s], codedCheck(s));
   checkObsSeries("sleep", m.sleep, (v, vp, d) => {
     if (!isInt(v) || v < 0 || v > SLEEP_MAX_MIN) err(vp, `${JSON.stringify(v)} is not an integer number of minutes 0..${SLEEP_MAX_MIN}`, d);
@@ -971,6 +1073,7 @@ function validateUnsafe(m: CycleLog): Problem[] {
 
   // medications
   const meds = arr("medications", m.medications) ?? [];
+  const checkMedCode = keywordOrCC("MedicationKind", MEDICATION_KIND);
   meds.forEach((e: any, i: number) => {
     const ep = `medications[${i}]`;
     if (!isObj(e)) return err(ep, "must be {date, code, status, dose?}");
@@ -978,7 +1081,7 @@ function validateUnsafe(m: CycleLog): Problem[] {
     const dp = dateTimeProblem(e.date);
     const cal = !dp ? datePart(e.date) : undefined;
     if (dp) err(`${ep}.date`, dp);
-    checkCoding(e.code, `${ep}.code`, cal);
+    checkMedCode(e.code, `${ep}.code`, cal);
     if (typeof e.status !== "string" || !MED_STATUS.includes(e.status as any)) err(`${ep}.status`, `status ${JSON.stringify(e.status)} is not ${MED_STATUS.join(" or ")}`, cal);
     if (e.dose != null) {
       if (!isObj(e.dose)) err(`${ep}.dose`, "dose must be {value, unit}", cal);
@@ -1012,11 +1115,11 @@ function validateUnsafe(m: CycleLog): Problem[] {
         if (e.excluded !== true) err(`${ep}.excludeReason`, "excludeReason requires excluded: true", cal);
         else if (typeof e.excludeReason === "string") {
           if (!(EXCLUDE_REASON as readonly string[]).includes(e.excludeReason))
-            err(`${ep}.excludeReason`, `${JSON.stringify(e.excludeReason)} is not one of ${EXCLUDE_REASON.join(", ")}; use a Coding for escapes`, cal);
+            err(`${ep}.excludeReason`, `${JSON.stringify(e.excludeReason)} is not one of ${EXCLUDE_REASON.join(", ")}; use a CodeableConcept for escapes`, cal);
         } else if (isObj(e.excludeReason)) {
-          checkCoding(e.excludeReason, `${ep}.excludeReason`, cal);
+          checkCodeableConcept(e.excludeReason, `${ep}.excludeReason`, cal);
         } else {
-          err(`${ep}.excludeReason`, "must be a reason name or Coding", cal);
+          err(`${ep}.excludeReason`, "must be a reason name or CodeableConcept", cal);
         }
       }
     });
@@ -1043,11 +1146,12 @@ function validateUnsafe(m: CycleLog): Problem[] {
 
   // conditions
   const conditions = arr("conditions", m.conditions) ?? [];
+  const checkCondCode = keywordOrCC("ConditionKind", CONDITION_KIND);
   conditions.forEach((c: any, i: number) => {
     const p = `conditions[${i}]`;
     if (!isObj(c)) return err(p, "must be {code, status?, onset?}");
     fields(c, p, ["code", "status", "onset"]);
-    checkCoding(c.code, `${p}.code`);
+    checkCondCode(c.code, `${p}.code`);
     if (c.status != null && !CONDITION_STATUS.includes(c.status)) err(`${p}.status`, `${JSON.stringify(c.status)} is not ${CONDITION_STATUS.join(" or ")} (omit when not stated)`);
     if (c.onset != null) { const pd = fhirDateProblem(c.onset, "onset"); if (pd) err(`${p}.onset`, pd); }
   });
@@ -1065,11 +1169,11 @@ function validateUnsafe(m: CycleLog): Problem[] {
     const q = a.question as Question;
     if (isCodedQuestion(q)) {
       if (typeof a.value === "string") {
-        if (!answerNames(q).includes(a.value)) err(`${p}.value`, `${JSON.stringify(a.value)} is neither an answer (${answerNames(q).join(", ")}) nor a Coding`, cal);
+        if (!answerNames(q).includes(a.value)) err(`${p}.value`, `${JSON.stringify(a.value)} is neither an answer (${answerNames(q).join(", ")}) nor a CodeableConcept`, cal);
       } else if (isObj(a.value)) {
-        checkCoding(a.value, `${p}.value`, cal);
+        checkCodeableConcept(a.value, `${p}.value`, cal);
       } else {
-        err(`${p}.value`, `${JSON.stringify(a.value)} is neither an answer (${answerNames(q).join(", ")}) nor a Coding`, cal);
+        err(`${p}.value`, `${JSON.stringify(a.value)} is neither an answer (${answerNames(q).join(", ")}) nor a CodeableConcept`, cal);
       }
     } else {
       const r = (QUESTIONS[q] as any).range as [number, number];
@@ -1088,9 +1192,9 @@ function validateUnsafe(m: CycleLog): Problem[] {
     if ("kind" in x) {
       if (!INTERVAL_KIND.includes(x.kind)) err(`${p}.kind`, `kind ${JSON.stringify(x.kind)} is not one of ${INTERVAL_KIND.join(", ")} (use {code, value} for others)`);
     } else if ("code" in x) {
-      const ck = checkCoding(x.code, `${p}.code`);
-      checkCoding(x.value, `${p}.value`);
-      if (ck) {
+      const ck = checkCodeableConcept(x.code, `${p}.code`);
+      checkCodeableConcept(x.value, `${p}.value`);
+      if (ck && !isTextOnlyKey(ck)) {
         if (RESERVED_SERIES_CODES.has(ck) && ![OBS.contraception, OBS.pregnancy, OBS.lactation].some((o) => conceptKey(o.system, o.code) === ck))
           err(`${p}.code`, `${ck} is a built-in per-day series code and cannot be an interval code`);
         if (R4_VITAL_SIGN_CODES.has(ck))
@@ -1113,11 +1217,11 @@ function validateUnsafe(m: CycleLog): Problem[] {
     const pd = fhirDateTimeProblem(x.date, "date");
     if (pd) err(`${p}.date`, pd);
     if (typeof x.code === "string") {
-      if (!PROCEDURE.includes(x.code as any)) err(`${p}.code`, `${JSON.stringify(x.code)} is not one of ${PROCEDURE.join(", ")}; use a Coding for other procedures`);
+      if (!PROCEDURE.includes(x.code as any)) err(`${p}.code`, `${JSON.stringify(x.code)} is not one of ${PROCEDURE.join(", ")}; use a CodeableConcept for other procedures`);
     } else if (isObj(x.code)) {
-      checkCoding(x.code, `${p}.code`);
+      checkCodeableConcept(x.code, `${p}.code`);
     } else {
-      err(`${p}.code`, "must be a ProcedureKind or a Coding {system, code}");
+      err(`${p}.code`, "must be a ProcedureKind or a CodeableConcept");
     }
   });
 
@@ -1125,6 +1229,7 @@ function validateUnsafe(m: CycleLog): Problem[] {
   const custom = arr("custom", m.custom) ?? [];
   if (custom.length > LIMITS.maxCustomSeries) err("custom", `has ${custom.length} custom series (limit ${LIMITS.maxCustomSeries})`);
   const seenC = new Set<string>();
+  const compDef = new Map<string, string>();
   const qtyCheck = (v: unknown, vp: string, d?: string) => {
     const dp = typeof v === "number" ? decimalParts(v, LIMITS.quantityMaxScale) : null;
     if (!dp || !(Math.abs(v as number) < LIMITS.quantityLimit))
@@ -1135,42 +1240,51 @@ function validateUnsafe(m: CycleLog): Problem[] {
 
   custom.forEach((c: any, i: number) => {
     const p = `custom[${i}]`;
-    if (!isObj(c)) return err(p, "must be {code, shape, entries} (plus unit for quantity, components for components)");
-    fields(c, p, c.shape === "quantity" ? ["code", "shape", "unit", "entries"] : c.shape === "components" ? ["code", "shape", "components", "entries"] : ["code", "shape", "entries"]);
-    const ck = checkCoding(c.code, `${p}.code`);
+    if (!isObj(c)) return err(p, "must be {code, valueType, entries} (plus unit for quantity, components for components)");
+    fields(c, p, c.valueType === "quantity" ? ["code", "valueType", "unit", "entries"] : c.valueType === "components" ? ["code", "valueType", "components", "entries"] : ["code", "valueType", "entries"]);
+    const ck = checkCodeableConcept(c.code, `${p}.code`);
+    const isVital = !!ck && !isTextOnlyKey(ck) && R4_VITAL_SIGN_CODES.has(ck);
     if (ck) {
-      if (RESERVED_SERIES_CODES.has(ck)) err(`${p}.code`, `${ck} is the code of a built-in series; put the values in that built-in (its coded values accept any Coding as an escape)`);
+      if (!isTextOnlyKey(ck) && RESERVED_SERIES_CODES.has(ck)) err(`${p}.code`, `${ck} is the code of a built-in series; put the values in that built-in (its coded values accept any CodeableConcept as an escape)`);
       if (seenC.has(ck)) err(`${p}.code`, `another custom series already uses ${ck}; one series per code`);
       seenC.add(ck);
     }
-    if (c.shape === "boolean") {
+    if (c.valueType === "boolean") {
       checkObsSeries(`${p}.entries`, c.entries, (v, vp, d) => { if (typeof v !== "boolean") err(vp, `${JSON.stringify(v)} is not true or false`, d); }, true);
-    } else if (c.shape === "coded") {
-      checkObsSeries(`${p}.entries`, c.entries, (v, vp, d) => { checkCoding(v, vp, d); }, true);
-    } else if (c.shape === "quantity") {
+    } else if (c.valueType === "coded") {
+      checkObsSeries(`${p}.entries`, c.entries, (v, vp, d) => { checkCodeableConcept(v, vp, d); }, true);
+    } else if (c.valueType === "quantity") {
       if (!unitOk(c.unit)) err(`${p}.unit`, unitMsg(c.unit));
       checkObsSeries(`${p}.entries`, c.entries, qtyCheck, true);
-    } else if (c.shape === "components") {
+    } else if (c.valueType === "components") {
       const comps = Array.isArray(c.components) ? c.components : null;
       if (!comps || comps.length < 1 || comps.length > LIMITS.maxComponents) {
-        err(`${p}.components`, `must be an array of 1..${LIMITS.maxComponents} components {code, shape} (plus unit for quantity)`);
+        err(`${p}.components`, `must be an array of 1..${LIMITS.maxComponents} components {code, valueType} (plus unit for quantity)`);
       }
-      const compMap = new Map<ConceptKey, { shape: string; unit?: string }>();
+      const compMap = new Map<ConceptKey, { valueType: string; unit?: string }>();
+      const validCompKeys: (ConceptKey | null)[] = [];
       (comps ?? []).forEach((k: any, j: number) => {
         const q = `${p}.components[${j}]`;
-        if (!isObj(k)) return err(q, "must be {code, shape} (plus unit for quantity)");
-        fields(k, q, k.shape === "quantity" ? ["code", "shape", "unit"] : ["code", "shape"]);
-        const kc = checkCoding(k.code, `${q}.code`);
+        if (!isObj(k)) { validCompKeys.push(null); return err(q, "must be {code, valueType} (plus unit for quantity)"); }
+        fields(k, q, k.valueType === "quantity" ? ["code", "valueType", "unit"] : ["code", "valueType"]);
+        const kc = checkCodeableConcept(k.code, `${q}.code`);
+        validCompKeys.push(kc);
         if (kc && compMap.has(kc)) err(`${q}.code`, `another component of this series already uses ${kc}`);
-        if (k.shape === "boolean" || k.shape === "coded") {
-          if (kc && !compMap.has(kc)) compMap.set(kc, { shape: k.shape });
-        } else if (k.shape === "quantity") {
+        if (k.valueType === "boolean" || k.valueType === "coded") {
+          if (kc && !compMap.has(kc)) compMap.set(kc, { valueType: k.valueType });
+        } else if (k.valueType === "quantity") {
           if (!unitOk(k.unit)) err(`${q}.unit`, unitMsg(k.unit));
-          else if (ck && R4_VITAL_SIGN_CODES.has(ck) && !UCUM_VITALS_COMMON.includes(k.unit))
+          else if (isVital && !UCUM_VITALS_COMMON.includes(k.unit))
             err(`${q}.unit`, `${JSON.stringify(k.unit)}: a vital sign's quantity components use one of ${UCUM_VITALS_COMMON.join(", ")} (the R4 vital-signs profile binds them)`);
-          if (kc && !compMap.has(kc)) compMap.set(kc, { shape: "quantity", unit: k.unit });
+          if (kc && !compMap.has(kc)) compMap.set(kc, { valueType: "quantity", unit: k.unit });
         } else {
-          err(`${q}.shape`, `${JSON.stringify(k.shape)} is not boolean, coded or quantity`);
+          err(`${q}.valueType`, `${JSON.stringify(k.valueType)} is not boolean, coded or quantity`);
+        }
+        // a component code has one valueType (and for a quantity one unit) on the whole card
+        if (kc && (k.valueType === "boolean" || k.valueType === "coded" || k.valueType === "quantity")) {
+          const def = `${k.valueType}|${k.valueType === "quantity" ? k.unit : ""}`;
+          if (compDef.has(kc) && compDef.get(kc) !== def) err(q, `${kc} is a component of another series with another valueType or unit; a component code has one valueType and unit on the card`);
+          else compDef.set(kc, def);
         }
       });
       const entryList = reqArr(`${p}.entries`, c.entries);
@@ -1190,54 +1304,46 @@ function validateUnsafe(m: CycleLog): Problem[] {
             const cp = `${ep}.components[${ci}]`;
             if (!isObj(cv)) return err(cp, "must be {code, value}", cal);
             fields(cv, cp, ["code", "value"], cal);
-            const cvk = checkCoding(cv.code, `${cp}.code`, cal);
+            const cvk = checkCodeableConcept(cv.code, `${cp}.code`, cal);
             if (!cvk) return;
             if (seenEntryK.has(cvk)) { err(`${cp}.code`, `duplicate component ${cvk} in entry`, cal); return; }
             seenEntryK.add(cvk);
             const def = compMap.get(cvk);
             if (!def) { err(`${cp}.code`, `${cvk} is not a declared component of this series`, cal); return; }
-            if (def.shape === "boolean") {
+            if (def.valueType === "boolean") {
               if (typeof cv.value !== "boolean") err(`${cp}.value`, `${JSON.stringify(cv.value)} is not true or false`, cal);
-            } else if (def.shape === "coded") {
-              checkCoding(cv.value, `${cp}.value`, cal);
-            } else if (def.shape === "quantity") {
+            } else if (def.valueType === "coded") {
+              checkCodeableConcept(cv.value, `${cp}.value`, cal);
+            } else if (def.valueType === "quantity") {
               qtyCheck(cv.value, `${cp}.value`, cal);
             }
           });
         });
       }
-    } else err(`${p}.shape`, `${JSON.stringify(c.shape)} is not boolean, coded, quantity or components`);
+      // R4 vital-signs profile check for components
+      const prof = ck && !isTextOnlyKey(ck) ? VITAL_SIGN_PROFILES[ck] : undefined;
+      if (prof?.components && comps) {
+        comps.forEach((k: any, j: number) => {
+          const kck = validCompKeys[j];
+          const us = kck && !isTextOnlyKey(kck) ? prof.components![kck] : undefined;
+          if (us && !(k.valueType === "quantity" && us.includes(k.unit)))
+            err(k.valueType === "quantity" ? `${p}.components[${j}].unit` : `${p}.components[${j}].valueType`, `${kck} in the R4 ${prof.profile} profile is a quantity in ${us.join(" or ")}`);
+        });
+      }
+    } else err(`${p}.valueType`, `${JSON.stringify(c.valueType)} is not boolean, coded, quantity or components`);
 
     // R4 vital-signs profile check
-    const prof = ck ? VITAL_SIGN_PROFILES[ck] : undefined;
-    if (prof?.units && !(c.shape === "quantity" && prof.units.includes(c.unit)))
-      err(c.shape === "quantity" ? `${p}.unit` : `${p}.shape`, `${ck} is a vital sign with the R4 ${prof.profile} profile: a quantity series in ${prof.units.join(" or ")}`);
-    if (prof?.components) {
-      if (c.shape !== "components") err(`${p}.shape`, `${ck} is a vital sign with the R4 ${prof.profile} profile: a components series (${Object.keys(prof.components).join(", ")})`);
-      else if (Array.isArray(c.components)) c.components.forEach((k: any, j: number) => {
-        const kck = isObj(k) && isCodingObj(k.code) && !systemProblem(k.code.system) && !codeProblem(k.code.system, k.code.code) ? codingToKey(k.code) : null;
-        const us = kck ? prof.components![kck] : undefined;
-        if (us && !(k.shape === "quantity" && us.includes(k.unit)))
-          err(k.shape === "quantity" ? `${p}.components[${j}].unit` : `${p}.components[${j}].shape`, `${kck} in the R4 ${prof.profile} profile is a quantity in ${us.join(" or ")}`);
-      });
-    }
+    const prof = ck && !isTextOnlyKey(ck) ? VITAL_SIGN_PROFILES[ck] : undefined;
+    if (prof?.units && !(c.valueType === "quantity" && prof.units.includes(c.unit)))
+      err(c.valueType === "quantity" ? `${p}.unit` : `${p}.valueType`, `${ck} is a vital sign with the R4 ${prof.profile} profile: a quantity series in ${prof.units.join(" or ")}`);
+    if (prof?.components && c.valueType !== "components")
+      err(`${p}.valueType`, `${ck} is a vital sign with the R4 ${prof.profile} profile: a components series (${Object.keys(prof.components).join(", ")})`);
   });
 
-  // a component code has one shape (and for a quantity one unit) on the whole card
-  const compDef = new Map<string, string>();
-  custom.forEach((c: any, i: number) => {
-    if (!isObj(c) || c.shape !== "components" || !Array.isArray(c.components)) return;
-    c.components.forEach((k: any, j: number) => {
-      if (!isObj(k) || !isCodingObj(k.code) || systemProblem(k.code.system) || codeProblem(k.code.system, k.code.code)) return;
-      const kc = codingToKey(k.code), def = `${k.shape}|${k.shape === "quantity" ? k.unit : ""}`;
-      if (compDef.has(kc) && compDef.get(kc) !== def) err(`custom[${i}].components[${j}]`, `${kc} is a component of another series with another shape or unit; a component code has one shape and unit on the card`);
-      else compDef.set(kc, def);
-    });
-  });
-
-  // max distinct labelled non-well-known concepts
-  if (seenDisplays.size > LIMITS.maxLabels) {
-    err("", `has ${seenDisplays.size} distinct concepts with display text (limit ${LIMITS.maxLabels})`);
+  // max distinct escape labels (displays + coded texts + text-only concepts)
+  const totalLabels = seenDisplays.size + seenTexts.size + seenTextOnly.size;
+  if (totalLabels > LIMITS.maxLabels) {
+    err("", `has ${totalLabels} distinct escape labels (limit ${LIMITS.maxLabels})`);
   }
 
   // span across all daily series, intervals, and answers
@@ -1331,7 +1437,7 @@ export function countFacts(m: CycleLog): number {
   if (isObj(m.skinTemp) && Array.isArray(m.skinTemp.entries)) c += m.skinTemp.entries.length;
   for (const s of Array.isArray(m.custom) ? m.custom : []) {
     if (!isObj(s) || !Array.isArray(s.entries)) continue;
-    if (s.shape === "components") {
+    if (s.valueType === "components") {
       for (const e of s.entries) if (isObj(e) && Array.isArray(e.components)) c += e.components.length;
     } else {
       c += s.entries.length;

@@ -24,7 +24,7 @@ QR numeric mode stores three digits in ten bits, which wastes 0.3% of the symbol
 
 Each 7 bytes become one 17-digit number (10^17 is just above 2^56). This needs only 64-bit arithmetic and keeps leading zero bytes.
 
-| Way of writing bytes into a QR | Payload at Version 22-L | At 22-M |
+| Way of writing bytes into a QR | Payload at Version 22-L | At Version 22-M |
 |---|---|---|
 | SMART Health Cards 1.x: base64url, two digits per character | 895 bytes | 693 |
 | base45, alphanumeric mode (EU COVID certificate) | 965 | 748 |
@@ -69,20 +69,20 @@ Built-in tables and scales make expected content cheap; they are not the limit o
 
 ## The cycle-log codec
 
-Codec 1 (`cycle-log`) carries menstrual-cycle and health tracking spanning up to 10,000 days (~27 years), bounded naturally by QR capacity. Every daily series is a uniform flat array of `{ date, ... }` entries using standard FHIR `DateTime` (`YYYY-MM-DD` or full date with time and UTC offset, accepting `Z` and `:00`), standard FHIR `Coding` (`{ system, code, display? }`), and natural JSON decimals (no date-string map keys, no `start`/`days`/`DayIndex`, no root `labels`, no `scale` field, and no synthetic `tracking-window` Observation):
+Codec 1 (`cycle-log`) carries menstrual-cycle and health tracking spanning up to 10,000 days (~27 years), bounded naturally by QR capacity. Built-in slots use readable string keywords (`SymptomKind`, `MedicationKind`, `ConditionKind`, `Mucus`, `Sex`, `Mood`, `Energy`, `ProcedureKind`, `IntervalKind`, `ExcludeReason`, etc.) expanding on decode to canonical SNOMED CT / LOINC / `cycle-log` codings. Every daily series is a uniform flat array of `{ date, ... }` entries using standard FHIR `DateTime` (`YYYY-MM-DD` or full date with time and UTC offset, accepting `Z` and `:00`), genuine FHIR R4 `CodeableConcept` escapes (`{ coding: [{ system, code, display? }], text? }` or text-only `{ text }` without synthetic app URIs), and natural JSON decimals (no date-string map keys, no `start`/`days`/`DayIndex`, no root `labels`, no `scale` field, and no synthetic `tracking-window` Observation):
 
 - bleeding and flow, with "explicitly none" kept distinct from "not recorded";
-- pain score, symptoms, basal body temperature (with optional disturbance/exclusion flags and reasons);
+- pain score, symptoms (`SymptomKind` + `CodeableConcept` escapes), basal body temperature (with optional disturbance/exclusion flags and reasons);
 - cervical mucus, ovulation, progesterone (PdG) and pregnancy tests;
 - sexual activity, mood, energy, sleep;
-- pill log, medications taken or missed (with optional exact doses);
+- pill log, medications taken or missed (`MedicationKind` + `CodeableConcept` escapes, with optional exact doses);
 - contraception, pregnancy and breastfeeding intervals; IUD, implant and emergency-contraception procedures;
 - measured menstrual fluid volume, and skin temperature from a wearable (absolute or as a deviation from baseline, with optional exclusion flags);
-- reported conditions, and unified procedures (`{ date: FhirDateTime, code: ProcedureKind | Coding }`) with dates as precise as the person knows them (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, or full timestamp);
+- reported conditions (`ConditionKind` + `CodeableConcept` escapes), and unified procedures (`{ date: FhirDateTime, code: ProcedureKind | CodeableConcept }`) with dates as precise as the person knows them (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, or full timestamp);
 - answers to seven screening questions (`{ date: DateTime, question, value }`), dated when answered and kept apart from anything computed from the log;
 - optional export timestamp (`exportedAt` `FhirInstant`, mapped to FHIR `Bundle.timestamp`);
 - the app or device the data came from;
-- custom series declared by the card, including readings with components (`{ date, components: [{ code, value }] }`) and vital signs (heart rate, weight, blood pressure, fever);
+- custom series declared by the card via `valueType` (`"boolean"` → `valueBoolean`, `"coded"` → `valueCodeableConcept`, `"quantity"` → `valueQuantity`, `"components"` → `component[]`), including multi-component readings (`{ date, components: [{ code, value }] }`) and vital signs (heart rate, weight, blood pressure, fever);
 - a flag saying the card was reduced to fit a size (`Bundle.meta.tag` `SUBSETTED`);
 - an optional name and birth date.
 
@@ -94,7 +94,7 @@ Every card emits a Patient as the first entry, and every fact refers to it. With
 
 ### Sizes
 
-| Synthetic persona | FHIR Bundle | DEFLATE of the Bundle | Card | QR version at level L |
+| Sample record | FHIR Bundle | DEFLATE of the Bundle | Card | QR version at level L |
 |---|---|---|---|---|
 | near-empty | 3 KB | 503 bytes | 18 bytes | 2 |
 | bleeding only | 19 KB | 786 | 34 | 3 |
@@ -113,9 +113,9 @@ Every card emits a Patient as the first entry, and every fact refers to it. With
 
 Card sizes include the one-byte codec reference and the 2-byte check. QR versions are for the bare `shc2:/` form; with the site's link in front, a code is about one version larger. DEFLATE is the browser's default level. `bun demo.ts` reproduces the card sizes end to end: encode, draw, scan with `zbarimg`, decode, compare. The site's home page shows the same records with the link in front.
 
-- The codec's constants were tuned on three personas. Three were tuned on and eleven held out. Held-out cards came to 84% of an independent per-category entropy estimate, tuned ones to 91%. One held-out persona is 2% over its estimate.
+- The codec's constants were tuned on three sample records. Three were tuned on and the rest held out (20 sample records total, including text-only tags and offline displays on standard escape codes). Held-out cards came to 84% of an independent per-category entropy estimate, tuned ones to 91%. One held-out sample record is 2% over its estimate.
 - Removing the cycle-phase modelling costs about 7%. Most of a heavy tracker's bytes are day-to-day variation in numeric series, which no model removes.
-- Leaving the built-in vocabulary costs text. The own-vocabulary persona spends about 300 bytes declaring codes and labels.
+- Leaving the built-in vocabulary costs text. The own-vocabulary sample record spends about 300 bytes declaring codes and labels.
 - A card is never larger than a plain fixed-width coding of the same model.
 
 ## Fitting an existing Bundle
@@ -185,5 +185,5 @@ Out of scope. The experiment is unsigned, which fits patient-reported data. No a
 2. **Finding an unregistered codec.** A hash names a module but does not say where to get it.
 3. **Registry admission.** Who reviews a codec, and what is checked: determinism, one encoding per dataset, and the quality of the FHIR it emits.
 4. **Clinical review** of the cycle-log model and of the viewer's derived summaries.
-5. **Real data.** Every measurement here is on synthetic personas.
+5. **Real data.** Every measurement here is on synthetic sample records.
 6. **Proposed codes.** About 25 concepts have no standard code and live in an experimental code system.

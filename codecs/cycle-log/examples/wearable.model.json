@@ -1,4 +1,9 @@
 {
+  "patient": {
+    "family": "Lindqvist",
+    "given": ["Astrid"],
+    "birthDate": "1996-01-28"
+  },
   "source": { "name": "RingApp (synthetic)", "version": "5.1" },
   "bleeding": [
     { "date": "2026-03-17", "value": "bleeding" },
@@ -57,15 +62,15 @@
     { "date": "2027-02-19", "value": "bleeding" }
   ],
   "symptoms": [
-    { "date": "2026-03-17", "value": { "system": "http://snomed.info/sct", "code": "431416001" } },
-    { "date": "2026-04-11", "value": { "system": "http://snomed.info/sct", "code": "431416001" } },
-    { "date": "2026-06-13", "value": { "system": "http://snomed.info/sct", "code": "431416001" } },
-    { "date": "2026-07-12", "value": { "system": "http://snomed.info/sct", "code": "431416001" } },
-    { "date": "2026-07-13", "value": { "system": "http://snomed.info/sct", "code": "431416001" } },
-    { "date": "2026-08-15", "value": { "system": "http://snomed.info/sct", "code": "431416001" } },
-    { "date": "2026-11-13", "value": { "system": "http://snomed.info/sct", "code": "431416001" } },
-    { "date": "2026-12-14", "value": { "system": "http://snomed.info/sct", "code": "431416001" } },
-    { "date": "2027-02-14", "value": { "system": "http://snomed.info/sct", "code": "431416001" } }
+    { "date": "2026-03-17", "value": "menstrual-cramp" },
+    { "date": "2026-04-11", "value": "menstrual-cramp" },
+    { "date": "2026-06-13", "value": "menstrual-cramp" },
+    { "date": "2026-07-12", "value": "menstrual-cramp" },
+    { "date": "2026-07-13", "value": "menstrual-cramp" },
+    { "date": "2026-08-15", "value": "menstrual-cramp" },
+    { "date": "2026-11-13", "value": "menstrual-cramp" },
+    { "date": "2026-12-14", "value": "menstrual-cramp" },
+    { "date": "2027-02-14", "value": "menstrual-cramp" }
   ],
   "skinTemp": {
     "kind": "deviation",

@@ -11,7 +11,8 @@ const num = new Intl.NumberFormat("en-US");
 
 /** The plain-language text of a lift reason code (reasons.ts; lift's own text if the page does not know it yet). */
 export const reasonText = (r: string) => REASON_TEXT[r] ?? REASONS[r]?.text ?? r;
-export const codeText = (c?: { system?: string; code?: string; display?: string; text?: string }) => (c ? c.display ? `${c.display} (${c.code})` : c.code ?? c.text ?? "" : "");
+export const codeText = (c?: { system?: string; code?: string; display?: string; text?: string }) =>
+  !c ? "" : (c.display ?? c.text) ? (c.code ? `${c.display ?? c.text} (${c.code})` : (c.display ?? c.text)!) : c.code ?? "";
 
 /** What allowing each blocking group does, in words. */
 export const ALLOW_MEANS: Record<AllowGroup, string> = {

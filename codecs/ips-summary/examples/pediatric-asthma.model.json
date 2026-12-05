@@ -1,0 +1,296 @@
+{
+  "patient": {
+    "family": "Chen",
+    "given": [
+      "Maya"
+    ],
+    "birthDate": "2017-04-09",
+    "gender": "female"
+  },
+  "author": {
+    "name": "Harborview Pediatrics Clinic",
+    "country": "CA"
+  },
+  "date": "2026-06-10",
+  "problems": [
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "195967001"
+          }
+        ]
+      },
+      "clinicalStatus": "active",
+      "verificationStatus": "confirmed",
+      "severity": "mild",
+      "onset": "2021-03"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "24079001"
+          }
+        ]
+      },
+      "clinicalStatus": "active",
+      "verificationStatus": "confirmed",
+      "severity": "mild",
+      "onset": "2018-09"
+    }
+  ],
+  "allergies": [
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "762952008"
+          }
+        ]
+      },
+      "clinicalStatus": "active",
+      "category": "food",
+      "criticality": "high",
+      "reaction": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "39579001"
+          }
+        ]
+      },
+      "severity": "severe",
+      "onset": "2019-06"
+    }
+  ],
+  "medications": [
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "777483005"
+          }
+        ]
+      },
+      "status": "active",
+      "dose": {
+        "value": 180,
+        "unit": "ug"
+      },
+      "route": {
+        "coding": [
+          {
+            "system": "http://standardterms.edqm.eu",
+            "code": "20020000"
+          }
+        ]
+      },
+      "doseForm": {
+        "coding": [
+          {
+            "system": "http://standardterms.edqm.eu",
+            "code": "11107000"
+          }
+        ]
+      },
+      "frequency": "as needed",
+      "start": "2021-03-15"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "776016008"
+          }
+        ]
+      },
+      "status": "active",
+      "dose": {
+        "value": 88,
+        "unit": "ug"
+      },
+      "route": {
+        "coding": [
+          {
+            "system": "http://standardterms.edqm.eu",
+            "code": "20020000"
+          }
+        ]
+      },
+      "doseForm": {
+        "coding": [
+          {
+            "system": "http://standardterms.edqm.eu",
+            "code": "11107000"
+          }
+        ]
+      },
+      "frequency": "twice daily",
+      "start": "2022-10-01"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "775784001"
+          }
+        ]
+      },
+      "status": "active",
+      "dose": {
+        "value": 0.15,
+        "unit": "mg"
+      },
+      "route": {
+        "coding": [
+          {
+            "system": "http://standardterms.edqm.eu",
+            "code": "20035000"
+          }
+        ]
+      },
+      "doseForm": {
+        "coding": [
+          {
+            "system": "http://standardterms.edqm.eu",
+            "code": "11201000"
+          }
+        ]
+      },
+      "frequency": "as needed",
+      "start": "2019-06-20",
+      "note": "Carry auto-injector at all times"
+    }
+  ],
+  "immunizations": [
+    {
+      "vaccine": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "871831003"
+          }
+        ]
+      },
+      "date": "2021-04-12",
+      "status": "completed"
+    },
+    {
+      "vaccine": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "1297217008"
+          }
+        ]
+      },
+      "date": "2021-04-12",
+      "status": "completed"
+    },
+    {
+      "vaccine": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "871740006"
+          }
+        ]
+      },
+      "date": "2021-04-12",
+      "status": "completed"
+    },
+    {
+      "vaccine": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "836374004"
+          }
+        ]
+      },
+      "date": "2017-10-15",
+      "status": "completed"
+    },
+    {
+      "vaccine": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "2221000221107"
+          }
+        ]
+      },
+      "date": "2021-04-12",
+      "status": "completed"
+    },
+    {
+      "vaccine": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "836377006"
+          }
+        ]
+      },
+      "date": "2025-11-02",
+      "status": "completed"
+    }
+  ],
+  "results": [
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://loinc.org",
+            "code": "33452-4"
+          }
+        ]
+      },
+      "date": "2026-05-18",
+      "valueQuantity": {
+        "value": 265,
+        "unit": "L/min"
+      },
+      "interpretation": "N"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://loinc.org",
+            "code": "8302-2"
+          }
+        ]
+      },
+      "date": "2026-05-18",
+      "valueQuantity": {
+        "value": 134,
+        "unit": "cm"
+      },
+      "interpretation": "N"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://loinc.org",
+            "code": "29463-7"
+          }
+        ]
+      },
+      "date": "2026-05-18",
+      "valueQuantity": {
+        "value": 29.4,
+        "unit": "kg"
+      },
+      "interpretation": "N"
+    }
+  ]
+}

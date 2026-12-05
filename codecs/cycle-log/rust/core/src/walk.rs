@@ -108,6 +108,7 @@ pub struct Walk<'a, M: Mem, I: Io> {
     c_form: Chain,
     c_luhn: Chain,
     c_has_lbl: Chain,
+    c_has_text: Chain,
     day_act: &'static mut [u8],
     // Dose state
     dose_seen: Av<DoseRec>,
@@ -140,11 +141,12 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
             c_choice4: Chain::new(mem, pl, 12, tree_nodes(4))?,
             c_choice3: Chain::new(mem, pl, 12, tree_nodes(3))?,
             c_sys: Chain::new(mem, pl, 12, tree_nodes(4))?,
-            c_wk: Chain::new(mem, pl, 0, tree_nodes(7))?,
+            c_wk: Chain::new(mem, pl, 0, tree_nodes(8))?,
             c_sct_part: Chain::new(mem, pl, 0, 1)?,
             c_form: Chain::new(mem, pl, 4, tree_nodes(3))?,
             c_luhn: Chain::new(mem, pl, 0, 1)?,
             c_has_lbl: Chain::new(mem, pl, 12, 1)?,
+            c_has_text: Chain::new(mem, pl, 12, 1)?,
             day_act: &mut [],
             dose_seen: Av::empty(),
             med_last_cid: Av::empty(),
@@ -215,7 +217,7 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
             if self.c.tracer.is_some() {
                 let mut tb = Buf::new(self.mem, 64)?;
                 tb.s(self.mem, b"new concept ")?;
-                tb.s(self.mem, self.cs.code_bytes(r))?;
+                tb.s(self.mem, self.cs.trace_bytes(r))?;
                 self.c.tr_end(self.mem, tb.as_slice(), false)?;
             }
             self.c.cat = prev_cat;
@@ -232,19 +234,37 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
         let mut wk_idx = 0usize;
         let mut dec_idx = 0usize;
         if I::ENC {
-            let sid = self.cs.list.get(val as usize).sys;
-            if sid == 0 { sys_choice = 0; }
-            else if (sid as usize) < WELL_KNOWN_SYSTEMS.len() { sys_choice = 1; wk_idx = sid as usize - 1; }
-            else if let Some(i) = self.decl_sys.as_slice().iter().position(|&x| x == sid) { sys_choice = 2; dec_idx = i; }
-            else { sys_choice = 3; }
+            let c = self.cs.list.get(val as usize);
+            if c.is_text_only {
+                sys_choice = 3;
+            } else {
+                let sid = c.sys;
+                if (sid as usize) < WELL_KNOWN_SYSTEMS.len() {
+                    sys_choice = 0;
+                    wk_idx = sid as usize;
+                } else if let Some(i) = self.decl_sys.as_slice().iter().position(|&x| x == sid) {
+                    sys_choice = 1;
+                    dec_idx = i;
+                } else {
+                    sys_choice = 2;
+                }
+            }
         }
         sys_choice = self.c.sym(&mut self.c_sys, slot_kind, 4, sys_choice)?;
+        if sys_choice == 3 {
+            let src = if I::ENC { self.cs.text_bytes(val) } else { &[] };
+            let mut tb = Buf::new(self.mem, 128)?;
+            self.text.code(self.mem, &mut self.c, src, &mut tb, 800, true)?;
+            if !I::ENC && !is_valid_text(tb.as_slice(), 128) {
+                return Err(malformed("invalid decoded text-only concept"));
+            }
+            let cid = self.cs.intern_text_only(self.mem, tb.as_slice())?;
+            return Ok(cid);
+        }
         let sid: u16 = if sys_choice == 0 {
-            0
+            wk_idx = self.c.sym(&mut self.c_wk, 0, WELL_KNOWN_SYSTEMS.len(), wk_idx)?;
+            wk_idx as u16
         } else if sys_choice == 1 {
-            wk_idx = self.c.sym(&mut self.c_wk, 0, 7, wk_idx)?;
-            (wk_idx + 1) as u16
-        } else if sys_choice == 2 {
             if self.decl_sys.n == 0 { return Err(malformed("declared system when none")); }
             let i = self.c.uni(self.decl_sys.n as u64, dec_idx as u64)? as usize;
             self.decl_sys.get(i)
@@ -252,8 +272,14 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
             let src = if I::ENC { self.cs.sys_bytes(val) } else { &[] };
             let mut sb = Buf::new(self.mem, 128)?;
             self.text.code(self.mem, &mut self.c, src, &mut sb, 255, true)?;
-            if !I::ENC && !is_valid_uri(sb.as_slice()) { return Err(malformed("invalid decoded URI")); }
+            if !I::ENC {
+                if !is_valid_uri(sb.as_slice()) { return Err(malformed("invalid decoded URI")); }
+                if well_known_idx(sb.as_slice()).is_some() { return Err(malformed("well-known system spelled as custom")); }
+            }
             let id = self.cs.intern_sys(self.mem, sb.as_slice())?;
+            if !I::ENC && self.decl_sys.as_slice().contains(&id) {
+                return Err(malformed("duplicate custom system declaration"));
+            }
             if !self.decl_sys.as_slice().contains(&id) {
                 self.decl_sys.push(self.mem, id)?;
             }
@@ -272,6 +298,9 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
             cbuf.s(self.mem, if part10 { b"10" } else { b"00" })?;
             let chk = verhoeff_check(cbuf.as_slice());
             cbuf.byte(self.mem, b'0' + chk)?;
+            if !I::ENC && !is_valid_sctid(cbuf.as_slice()) {
+                return Err(malformed("invalid decoded SNOMED CT id"));
+            }
         } else {
             let sys_class = if sid == 1 { 0 } else if sid == 2 { 1 } else if (sid as usize) < WELL_KNOWN_SYSTEMS.len() { 2 } else { 3 };
             let code_b = if I::ENC { self.cs.code_bytes(val) } else { &[] };
@@ -313,16 +342,33 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
         sys_copy.s(self.mem, sys_slice)?;
         let cid = self.cs.intern(self.mem, sys_copy.as_slice(), cbuf.as_slice())?;
 
-        if (sid as usize) >= WELL_KNOWN_SYSTEMS.len() {
+        if !self.cs.is_builtin_display(cid) {
             let lbl_enc = if I::ENC { self.cs.label_bytes(val) } else { &[] };
             let has_lbl = self.c.bit(&mut self.c_has_lbl, slot_kind, !lbl_enc.is_empty(), 0)?;
             if has_lbl {
                 let mut lb = Buf::new(self.mem, 128)?;
                 self.text.code(self.mem, &mut self.c, lbl_enc, &mut lb, 800, true)?;
                 if !I::ENC {
-                    if self.cs.is_no_display(cid) { return Err(malformed("label forbidden on builtin")); }
-                    if !is_valid_text(lb.as_slice(), 128) { return Err(malformed("invalid decoded label")); }
+                    if !is_valid_text(lb.as_slice(), 128) { return Err(malformed("invalid decoded display")); }
+                    let prev = self.cs.label_bytes(cid);
+                    if !prev.is_empty() && prev != lb.as_slice() {
+                        return Err(malformed("conflicting decoded display"));
+                    }
                     self.cs.set_label(self.mem, cid, lb.as_slice())?;
+                }
+            }
+            let txt_enc = if I::ENC { self.cs.text_bytes(val) } else { &[] };
+            let has_txt = self.c.bit(&mut self.c_has_text, slot_kind, !txt_enc.is_empty(), 0)?;
+            if has_txt {
+                let mut tb = Buf::new(self.mem, 128)?;
+                self.text.code(self.mem, &mut self.c, txt_enc, &mut tb, 800, true)?;
+                if !I::ENC {
+                    if !is_valid_text(tb.as_slice(), 128) { return Err(malformed("invalid decoded text")); }
+                    let prev = self.cs.text_bytes(cid);
+                    if !prev.is_empty() && prev != tb.as_slice() {
+                        return Err(malformed("conflicting decoded text"));
+                    }
+                    self.cs.set_text(self.mem, cid, tb.as_slice())?;
                 }
             }
         }
@@ -764,7 +810,7 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
                     tb.s(self.mem, db.get(..dl).unwrap_or(&[]))?;
                     tb.s(self.mem, b" procedure: ")?;
                     if kind >= 0 { tb.s(self.mem, at(&PROCEDURE_NAMES, kind as usize).as_bytes())?; }
-                    else { tb.s(self.mem, self.cs.code_bytes(code))?; }
+                    else { tb.s(self.mem, self.cs.trace_bytes(code))?; }
                     self.c.tr_end(self.mem, tb.as_slice(), false)?;
                 }
             }
@@ -814,7 +860,7 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
                         tb.s(self.mem, b" = ")?;
                         if let Some((_, _, u)) = q_range(q) { tb.i(self.mem, val)?; tb.byte(self.mem, b' ')?; tb.s(self.mem, u.as_bytes())?; }
                         else if !is_esc { tb.s(self.mem, at(q_answers(q), val as usize).0.as_bytes())?; }
-                        else { tb.s(self.mem, self.cs.code_bytes(val as u32))?; }
+                        else { tb.s(self.mem, self.cs.trace_bytes(val as u32))?; }
                         self.c.tr_end(self.mem, tb.as_slice(), false)?;
                     }
                     prev_d = d; prev_q = q;

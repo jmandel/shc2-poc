@@ -20,8 +20,8 @@ import { sampleTitle } from "./terms.ts";
 const here = import.meta.dir;
 const repo = join(here, "../..");
 
-/** Personas whose data lie mostly outside the built-in vocabularies (MODEL.md 7.2 h and i). */
-export const OUT_OF_VOCABULARY = ["own-vocabulary", "wellness-diary"];
+/** Personas whose data lie mostly outside the built-in vocabularies (MODEL.md 7.2 h, i, s). */
+export const OUT_OF_VOCABULARY = ["own-vocabulary", "wellness-diary", "text-tags"];
 
 export async function writeData(): Promise<void> {
   const gz = (b: Uint8Array | string) => Buffer.from(Bun.gzipSync(b, { level: 9 })).toString("base64");

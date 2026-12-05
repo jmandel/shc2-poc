@@ -9,7 +9,7 @@
  *   blocked   refused until `allow` is given; then the same model
  * All inputs are synthetic; app code systems use the reserved .invalid TLD.
  */
-import { OBS, SYS, conceptKey, datePart, normalize, perDaySeries, type CycleLog } from "../model.ts";
+import { OBS, SYS, conceptKey, datePart, isBuiltinDisplayKey, normalize, perDaySeries, type CycleLog } from "../model.ts";
 import { rng } from "../sample.ts";
 import type { AllowGroup } from "./lift.ts";
 import { PROFILE_URL, fromBundle, profileNameOf } from "../to-bundle.ts";
@@ -133,14 +133,28 @@ export const VARIANTS: Variant[] = [
     for (const r of facts(x)) for (const c of r.code?.coding ?? []) if (c.display && fixed.has(conceptKey(c.system, c.code))) { delete c.display; n++; }
     return n ? x : null;
   } },
-  { name: "the app's own displays on standard codes, userSelected, unit text", expect: "changed", reasons: ["element-dropped"], make: (b) => {
+  { name: "the app's own displays on built-in codes, userSelected, unit text", expect: "changed", reasons: ["element-dropped"], make: (b) => {
     const x = clone(b);
+    let n = 0;
     for (const r of facts(x)) {
-      for (const c of r.code?.coding ?? []) if (c.system !== SYS.proposed && !/invalid/.test(c.system)) { if (c.display) delete c.display; else if (c.system === SYS.sct || c.system === SYS.loinc) c.display = "Looked up"; }
-      for (const c of r.valueCodeableConcept?.coding ?? []) if (c.system === SYS.sct || c.system === SYS.loinc) { c.display = "Looked up"; c.userSelected = true; }
-      if (r.valueQuantity) r.valueQuantity.unit = `${r.valueQuantity.code} (as shown)`;
+      for (const c of r.code?.coding ?? []) {
+        const k = conceptKey(c.system, c.code);
+        if (c.system !== SYS.proposed && isBuiltinDisplayKey(k)) {
+          if (c.display) { delete c.display; n++; }
+          else if (c.system === SYS.sct || c.system === SYS.loinc) { c.display = "Looked up"; n++; }
+        }
+      }
+      for (const c of r.valueCodeableConcept?.coding ?? []) {
+        const k = conceptKey(c.system, c.code);
+        if (c.system === SYS.sct || c.system === SYS.loinc) {
+          if (isBuiltinDisplayKey(k)) c.display = "Looked up";
+          c.userSelected = true;
+          n++;
+        }
+      }
+      if (r.valueQuantity) { r.valueQuantity.unit = `${r.valueQuantity.code} (as shown)`; n++; }
     }
-    return x;
+    return n ? x : null;
   } },
   { name: "sleep in hours, volume in L where exact", expect: "spelling", make: (b) => {
     const x = clone(b);

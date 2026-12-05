@@ -52,7 +52,9 @@ pub struct Concept {
     pub sys: u16,
     pub code: Sref,
     pub label: Sref,
+    pub text: Sref,
     pub is_sct: bool,
+    pub is_text_only: bool,
 }
 impl Pod for Concept {}
 
@@ -139,35 +141,75 @@ impl Concepts {
         let sid = self.intern_sys(m, sys_b)?;
         for i in 0..self.list.n {
             let c = self.list.get(i);
-            if c.sys == sid && self.st.get(c.code) == code_b {
+            if !c.is_text_only && c.sys == sid && self.st.get(c.code) == code_b {
                 return Ok(i as u32);
             }
         }
         let cr = self.st.add(m, code_b)?;
         let id = self.list.n as u32;
-        self.list.push(m, Concept { sys: sid, code: cr, label: Sref::default(), is_sct })?;
+        self.list.push(m, Concept {
+            sys: sid,
+            code: cr,
+            label: Sref::default(),
+            text: Sref::default(),
+            is_sct,
+            is_text_only: false,
+        })?;
         Ok(id)
     }
 
-    pub fn is_no_display(&self, cid: u32) -> bool {
-        let sb = self.sys_bytes(cid);
-        let cb = self.code_bytes(cid);
-        well_known_idx(sb).is_some()
-            || (cid as usize) < self.n_builtins
-            || (sb == SYS_OBS_CAT.as_bytes() && cb == b"vital-signs")
+    pub fn intern_text_only<M: Mem>(&mut self, m: &mut M, text_b: &[u8]) -> R<u32> {
+        for i in 0..self.list.n {
+            let c = self.list.get(i);
+            if c.is_text_only && self.st.get(c.text) == text_b {
+                return Ok(i as u32);
+            }
+        }
+        let tr = self.st.add(m, text_b)?;
+        let id = self.list.n as u32;
+        self.list.push(m, Concept {
+            sys: 0,
+            code: Sref::default(),
+            label: Sref::default(),
+            text: tr,
+            is_sct: false,
+            is_text_only: true,
+        })?;
+        Ok(id)
+    }
+
+    pub fn is_text_only(&self, id: u32) -> bool {
+        self.list.get(id as usize).is_text_only
+    }
+
+    pub fn is_builtin_display(&self, cid: u32) -> bool {
+        let c = self.list.get(cid as usize);
+        if c.is_text_only { return false; }
+        (cid as usize) < self.n_builtins
+            || (self.sys_bytes(cid) == SYS_OBS_CAT.as_bytes() && self.code_bytes(cid) == b"vital-signs")
     }
 
     pub fn sys_bytes(&self, id: u32) -> &[u8] {
         let c = self.list.get(id as usize);
+        if c.is_text_only { return b""; }
         self.st.get(self.sys.get(c.sys as usize))
     }
     pub fn code_bytes(&self, id: u32) -> &[u8] {
         let c = self.list.get(id as usize);
+        if c.is_text_only { return b""; }
         self.st.get(c.code)
     }
     pub fn label_bytes(&self, id: u32) -> &[u8] {
         let c = self.list.get(id as usize);
         self.st.get(c.label)
+    }
+    pub fn text_bytes(&self, id: u32) -> &[u8] {
+        let c = self.list.get(id as usize);
+        self.st.get(c.text)
+    }
+    pub fn trace_bytes(&self, id: u32) -> &[u8] {
+        let c = self.list.get(id as usize);
+        if c.is_text_only { self.st.get(c.text) } else { self.st.get(c.code) }
     }
     pub fn set_label<M: Mem>(&mut self, m: &mut M, id: u32, lbl: &[u8]) -> R<()> {
         let sr = self.st.add(m, lbl)?;
@@ -176,11 +218,24 @@ impl Concepts {
         self.list.set(id as usize, c);
         Ok(())
     }
+    pub fn set_text<M: Mem>(&mut self, m: &mut M, id: u32, txt: &[u8]) -> R<()> {
+        let sr = self.st.add(m, txt)?;
+        let mut c = self.list.get(id as usize);
+        c.text = sr;
+        self.list.set(id as usize, c);
+        Ok(())
+    }
 
     pub fn cmp_any(&self, a: u32, b: u32) -> Ordering {
         if a == b { return Ordering::Equal; }
         let ca = self.list.get(a as usize);
         let cb = self.list.get(b as usize);
+        if ca.is_text_only != cb.is_text_only {
+            return if ca.is_text_only { Ordering::Greater } else { Ordering::Less };
+        }
+        if ca.is_text_only && cb.is_text_only {
+            return self.st.get(ca.text).cmp(self.st.get(cb.text));
+        }
         if ca.is_sct && cb.is_sct {
             let ba = self.st.get(ca.code);
             let bb = self.st.get(cb.code);
@@ -557,7 +612,7 @@ impl Model {
             }
             if let Some(allowed_u) = vital_profile_units(s_b, c_b) {
                 if c.shape != 2 {
-                    return Err(malformed("custom: R4 vital-sign profile requires quantity shape"));
+                    return Err(malformed("custom: R4 vital-sign profile requires quantity valueType"));
                 }
                 let u_b = cs.st.get(c.unit);
                 if !allowed_u.iter().any(|&au| au.as_bytes() == u_b) {
@@ -566,7 +621,7 @@ impl Model {
             }
             if is_bp_panel(s_b, c_b) {
                 if c.shape != 3 {
-                    return Err(malformed("custom: 85354-9 blood pressure requires components shape"));
+                    return Err(malformed("custom: 85354-9 blood pressure requires components valueType"));
                 }
                 for j in 0..c.ncomp.min(MAX_COMP) {
                     let cd = at(&c.comps, j);
@@ -599,7 +654,7 @@ impl Model {
                             let db = at(&cb.comps, jb);
                             if da.code == db.code {
                                 if ci == cj { return Err(malformed("custom: duplicate component code")); }
-                                if da.shape != db.shape { return Err(malformed("custom: component code has two shapes")); }
+                                if da.shape != db.shape { return Err(malformed("custom: component code has two valueTypes")); }
                                 if da.shape == 2 && cs.st.get(da.unit) != cs.st.get(db.unit) {
                                     return Err(malformed("custom: component code has two units"));
                                 }
@@ -1013,10 +1068,16 @@ impl Model {
 
         let mut n_lbl = 0usize;
         for i in 0..cs.list.n {
-            if cs.list.get(i).label.len > 0 { n_lbl += 1; }
+            let c = cs.list.get(i);
+            if c.is_text_only {
+                n_lbl += 1;
+            } else {
+                if c.label.len > 0 { n_lbl += 1; }
+                if c.text.len > 0 { n_lbl += 1; }
+            }
         }
         if n_lbl > MAX_LABELS {
-            return Err(malformed("exceeds 512 distinct displays"));
+            return Err(malformed("exceeds 512 distinct escape labels"));
         }
 
         if self.count_facts() > MAX_FACTS {

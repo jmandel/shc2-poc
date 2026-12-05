@@ -11,7 +11,7 @@
  * compares through it checks the lifter against an independent statement of the rules.
  */
 import { PROFILE_URL, profileNameOf } from "../to-bundle.ts";
-import { OBS, R4_VITAL_SIGN_CODES, RESERVED_SERIES_CODES, SYS, VITAL_SIGNS, WELL_KNOWN_SYSTEMS, BUILTIN_CONCEPTS, conceptKey, addDays } from "../model.ts";
+import { OBS, R4_VITAL_SIGN_CODES, RESERVED_SERIES_CODES, SYS, VITAL_SIGNS, BUILTIN_CONCEPTS, conceptKey, addDays } from "../model.ts";
 
 type Json = any;
 
@@ -35,7 +35,7 @@ export const SPELLING = [
   { id: "S8", reason: "category-added / fixed-display-added", text: "The vital-signs category absent on a vital-sign code; a fixed display absent." },
   { id: "S10", reason: "wrapped", text: "A single resource versus a collection Bundle holding only it." },
   { id: "S12", reason: "state-merged", text: "A state over days (contraception, pregnancy, lactation, or a coded Period) as daily facts or as Periods that overlap or touch, versus their union." },
-  { id: "S13", reason: "label-added", text: "A concept's label on some of its codings versus on all of them." },
+  { id: "S13", reason: "label-added", text: "A non-built-in concept's display or text on some of its occurrences versus on all of them." },
   { id: "S14", reason: "medication-inlined / medication-resource", text: "medicationReference to a Medication that has only a code, versus that code." },
   { id: "S15", reason: "layer0-added / device-attributed / asserter-added", text: "Additions the card makes without losing anything: the bleeding fact a flow fact implies; the card's one source Device on a fact that named none; the person as asserter of a Condition that named none." },
   { id: "S16", reason: "reference-spelling", text: "A reference R4 does not resolve in a Bundle but that names exactly one entry by type and id: a relative Type/id from an entry without a RESTful base (urn:uuid, resource:N), a version-specific Type/id/_history/n, or an absolute URL that is no entry's fullUrl." },
@@ -170,12 +170,29 @@ export function canonicalBundle(input: Json): { bundle: string; entries: string[
       else if (c.category.length === 1 && c.category[0].coding?.length === 1 && c.category[0].coding[0].key === VITAL && c.category[0].coding[0].display == null) c.category[0].coding[0].display = VITAL_SIGNS.display;
     }
   }
-  // S13: a concept's label on every coding of it
-  const labels = new Map<string, Set<string>>();
-  const codings = (v: Json, f: (c: Json) => void) => { if (Array.isArray(v)) v.forEach((x) => codings(x, f)); else if (v && typeof v === "object") { if (typeof v.key === "string") f(v); for (const x of Object.values(v)) codings(x, f); } };
-  const eligible = (k: string) => !BUILTIN_CONCEPTS.has(k) && !WELL_KNOWN_SYSTEMS.includes(k.includes("|") ? k.slice(0, k.indexOf("|")) : SYS.sct);
-  for (const i of kept) codings(i.c, (c) => { if (eligible(c.key) && typeof c.display === "string") labels.set(c.key, (labels.get(c.key) ?? new Set()).add(c.display)); });
-  for (const i of kept) codings(i.c, (c) => { const l = labels.get(c.key); if (eligible(c.key) && c.display == null && l?.size === 1) c.display = [...l][0]; });
+  // S13: a non-built-in coded concept's display and text on every occurrence of it
+  const displays = new Map<string, Set<string>>();
+  const texts = new Map<string, Set<string>>();
+  const visitCC = (v: Json, f: (cc: Json, c: Json) => void) => {
+    if (Array.isArray(v)) v.forEach((x) => visitCC(x, f));
+    else if (v && typeof v === "object") {
+      if (Array.isArray(v.coding) && v.coding.length === 1 && typeof v.coding[0]?.key === "string") f(v, v.coding[0]);
+      for (const x of Object.values(v)) visitCC(x, f);
+    }
+  };
+  const eligible = (k: string) => !BUILTIN_CONCEPTS.has(k);
+  for (const i of kept) visitCC(i.c, (cc, c) => {
+    if (!eligible(c.key)) return;
+    if (typeof c.display === "string") displays.set(c.key, (displays.get(c.key) ?? new Set()).add(c.display));
+    if (typeof cc.text === "string") texts.set(c.key, (texts.get(c.key) ?? new Set()).add(cc.text));
+  });
+  for (const i of kept) visitCC(i.c, (cc, c) => {
+    if (!eligible(c.key)) return;
+    const d = displays.get(c.key);
+    if (c.display == null && d?.size === 1) c.display = [...d][0];
+    const t = texts.get(c.key);
+    if (cc.text == null && t?.size === 1) cc.text = [...t][0];
+  });
   // references: a Patient or Device by its rank among its type's canonical forms, anything else by its canonical content
   const stable = (v: Json): string => JSON.stringify(sortKeys(v));
   const rankOf = new Map<R, string>();

@@ -1,0 +1,18 @@
+{
+  "patient": {
+    "family": "Vance",
+    "given": ["Elena", "M."],
+    "birthDate": "1974-08-19"
+  },
+  "lab": {
+    "name": "Meridian Clinical Genomics Lab"
+  },
+  "testDate": "2026-04-12",
+  "results": [
+    { "gene": "CYP2C19", "diplotype": "*2/*2" },
+    { "gene": "CYP2D6", "diplotype": "*4/*4" },
+    { "gene": "SLCO1B1", "diplotype": "*5/*5" },
+    { "gene": "DPYD", "diplotype": "*1/*2A" },
+    { "gene": "HLA-B*57:01", "diplotype": "positive" }
+  ]
+}

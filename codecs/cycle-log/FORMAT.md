@@ -25,13 +25,13 @@ The card is the output of one binary range coder (section 2). There is no header
 
 The coded model is always `normalize(m)` of `model.ts`, re-implemented in `check.rs`:
 - daily series are uniform flat arrays of `{ date, ... }` entries using FHIR `DateTime` (`YYYY-MM-DD` or `YYYY-MM-DDTHH:MM(:SS)?(Z|±HH:MM)`), intervals carry `CalendarDate` bounds (`YYYY-MM-DD`), and answers carry `DateTime`. Internally the codec derives a date span (`start`, `days` in `1..10,000`) from the earliest to latest recorded date across all daily series, intervals and answers (a card with no dated facts at all has `has_span = 0` and omits the span); there is no `start`/`days`/`DayIndex` field in JSON and no `tracking-window` Observation in FHIR;
-- concepts use standard FHIR `Coding` objects (`{ system, code, display? }`); for well-known terminologies `display` is stripped canonically, and for other systems `display` (≤ 128 code points) is carried inline and must agree across all occurrences of the same `(system, code)` (internally interned as `(system, code)` + label);
+- concepts use readable built-in keywords (`SymptomKind`, `MedicationKind`, `ConditionKind`, `Mucus`, `Sex`, `Mood`, `Energy`, `ProcedureKind`, `IntervalKind`, `ExcludeReason`, coded `Answer` values) in built-in slots, and standard FHIR R4 `CodeableConcept` objects (`{ coding: [{ system, code, display? }], text? }` or text-only `{ text }`) everywhere else and as escapes. For built-in concepts, `coding[0].display` is stripped canonically and `text` is forbidden. For any non-built-in escape concept (including SNOMED CT, LOINC, RxNorm, ICD-10-CM, ATC, NDC, or app URIs), both `coding[0].display` and `text` (≤ 128 code points each) are preserved and must agree across all occurrences of the same `(system, code)`. Text-only `{ text }` concepts carry plain text directly without requiring a synthetic system URI;
 - optional `exportedAt` (`FhirInstant`, mapped to FHIR `Bundle.timestamp`), with `Z` normalized to `+00:00` and `:00` seconds omitted in canonical form;
 - natural decimals in JSON: `bbt` and `skinTemp` values (up to 2 decimal places) are parsed directly into exact integer hundredths; `MedDose` values and custom quantities (up to 6 decimal places) are parsed directly into exact integers at their smallest exact internal scale (`0..6`), with zero floating-point arithmetic in the WASM codec;
 - each series array sorted by date (and within each date in canonical order: date-only entries first, then by UTC instant, then by local time, then by value/concept); for a set series (`symptoms`, `medications`, `custom` coded), each item's first occurrence on a date is in the date's wire set (in canonical concept order) and repeats are further entries;
-- escape `Coding` values that equal a built-in level written as the keyword;
-- built-in interval pairs written as `kind` (including `"breastfeeding"`), and built-in procedure `Coding`s written as `ProcedureKind`;
-- intervals of one state that overlap or touch merged into one, then sorted by (start, kind, code, value, end), and unified procedures (`{ date: FhirDateTime, code: ProcedureKind | Coding }`) sorted by (date, code), where dates of any precision (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, or full timestamp) sort chronologically/canonically;
+- escape `CodeableConcept` values that equal a built-in keyword (`SymptomKind`, `MedicationKind`, `ConditionKind`, `ProcedureKind`, `IntervalKind`, `ExcludeReason`, coded series levels, coded answers) written as the readable keyword;
+- built-in interval pairs written as `kind` (including `"breastfeeding"`), and built-in procedure concepts written as `ProcedureKind`;
+- intervals of one state that overlap or touch merged into one, then sorted by (start, kind, code, value, end), and unified procedures (`{ date: FhirDateTime, code: ProcedureKind | CodeableConcept }`) sorted by (date, code), where dates of any precision (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, or full timestamp) sort chronologically/canonically;
 - conditions in canonical concept order with the built-in condition table first;
 - answers whose value equals one of the question's answer codes written as the answer name, sorted by (date, question);
 - empty custom series dropped, custom series sorted by code;
@@ -53,8 +53,10 @@ Duplicates keep their first id. Call their number `NB`. (The observation-categor
 
 **Canonical concept order** (`compareAnyConcept`):
 1. built-in table position, where a table applies (symptoms, medications, conditions);
-2. then SNOMED CT ids numerically (by length, then digits);
-3. then the key `system|code` in UTF-8 byte order.
+2. then coded concepts before text-only `{ text }` concepts:
+   - SNOMED CT ids numerically (by length, then digits);
+   - then other coded concepts by `system|code` in UTF-8 byte order;
+3. then text-only `{ text }` concepts by their `text` in UTF-8 byte order.
 
 The decoder computes it once per card as a rank (`Concepts::ranks`): one merge sort, with the systems ranked first by `uri|`. Every later comparison is then an integer comparison.
 
@@ -305,7 +307,7 @@ The encoder takes the first choice that applies, in this order: table, seen, bui
 
 After any reference the concept counts as seen.
 
-**Spelling.** First the system choice: 4 symbols, chain (root, slot kind):
+**Spelling.** First the system choice (for a coded concept) or text-only form (`{ text }`):
 
 | choice | meaning | what follows |
 |---|---|---|
@@ -313,8 +315,9 @@ After any reference the concept counts as seen.
 | 1 | another well-known system | its index among the 7 others (LOINC, RxNorm, UCUM, cycle-log, ATC, ICD-10-CM, NDC), as a 7-symbol tree |
 | 2 | a system declared earlier on this card | `uni(count, index)` |
 | 3 | a new system | its URI as text: URI family, front-coded against the previous URI, ≤ 255 bytes |
+| text-only | no `coding`, plain `{ text }` only | the `text` string in the label family (≤ 128 code points) |
 
-Then the code:
+Then, for coded concepts, the code:
 - **SNOMED CT.** A partition flag (modelled, root only: 0 = "00", 1 = "10"), then `uint(item − 100, IC_SNOMED, 50 bits)`. The id is item ‖ partition ‖ Verhoeff check digit.
 - **Other systems.** First the code form: 3 symbols, chain (root, system class: LOINC, RxNorm, other well-known, declared).
   - **number** if the code matches `0|[1-9][0-9]{0,17}`: `uint(value, IC_NUM, 60)`.
@@ -324,7 +327,7 @@ Then the code:
     - if not, `uni(9, (check − luhn − 1) mod 10)`.
   - **text** otherwise: front-coded against the previous text code of the same system, ≤ 512 bytes.
 
-For a concept outside the well-known systems, a has-label flag follows (chain: root, slot kind). When set, the label follows as text, front-coded against the previous label, ≤ 800 bytes.
+For any non-built-in coded escape concept (regardless of whether its system is well-known or an app URI), optional `coding[0].display` and optional `CodeableConcept.text` flags follow; when set, each string is coded in the label family (≤ 128 code points, up to 512 distinct escape labels per card). Built-in concepts carry neither `display` nor `text` on the wire.
 
 ### 4.3 Text
 
@@ -350,7 +353,7 @@ At the maximum length the end is implicit. The decoder checks the result later: 
 - for a custom interval, two concept references (slot kind: interval);
 - a modelled flag "ends on the last date of the span"; if not, `uint(endOffset − startOffset, IC_IV_LEN, 10)`.
 
-**Procedures.** Unified list `count(n, IC_PR_COUNT, 10)` (≤ 512). Each procedure (`{ date: FhirDateTime, code: ProcedureKind | Coding }`) in canonical order `(date, code)` carries:
+**Procedures.** Unified list `count(n, IC_PR_COUNT, 10)` (≤ 512). Each procedure (`{ date: FhirDateTime, code: ProcedureKind | CodeableConcept }`) in canonical order `(date, code)` carries:
 - its date part (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`) via `pdate`;
 - the kind: 14 symbols (13 kinds, 13 = custom), chain root only; a custom kind is followed by a concept reference (slot kind: procedure).
 (Procedures whose `FhirDateTime` includes a time of day carry that time in section 4.11.)
@@ -362,7 +365,7 @@ At the maximum length the end is implicit. The decoder checks the result later: 
   - a coded question: (answers + 1) symbols, the last one an escape, chain (root, question); an escape is followed by a concept reference (slot kind: answer);
   - an integer question: `uni(hi − lo + 1, value − lo)` over its range.
 
-### 4.5 Bleeding and cycles
+### 4.5 Bleeding and flow
 
 **Onsets.**
 - A bleed day has a value in {bleeding, light, moderate, heavy}.
@@ -475,10 +478,10 @@ A day holds any number of items (the 20,000-fact limit bounds them). The decoder
 
 `count(n, IC_CUSTOM_COUNT, 6)` (≤ 32). Then, for each series in canonical order:
 1. the code (concept reference, slot kind: custom code);
-2. the shape: 4 symbols (boolean, coded, quantity, components), chain root only;
-3. for quantity: the unit as text (code family, front-coded against the previous unit, ≤ 64 bytes), then `uni(7, scale)` where `scale ∈ 0..6` is the smallest internal scale derived from the natural JSON decimal values (no `scale` field appears in JSON);
-4. for components: `uni(16, count − 1)`, then for each component in canonical order its code (concept reference, slot kind: component code), its shape (3 symbols: boolean, coded, quantity; chain root only, shared by the card's components series) and, for a quantity, its unit and derived internal scale as in 3;
-5. the values: section 4.7 (boolean), 4.9 (coded), 4.8 (quantity) or below (components), without a used flag.
+2. the `valueType`: 4 symbols (`"boolean"`, `"coded"`, `"quantity"`, `"components"`), chain root only;
+3. for `"quantity"`: the unit as text (code family, front-coded against the previous unit, ≤ 64 bytes), then `uni(7, scale)` where `scale ∈ 0..6` is the smallest internal scale derived from the natural JSON decimal values (no `scale` field appears in JSON);
+4. for `"components"`: `uni(16, count − 1)`, then for each component in canonical order its code (concept reference, slot kind: component code), its `valueType` (3 symbols: `"boolean"`, `"coded"`, `"quantity"`; chain root only, shared by the card's components series) and, for a `"quantity"`, its unit and derived internal scale as in 3;
+5. the values: section 4.7 (`"boolean"`), 4.9 (`"coded"`), 4.8 (`"quantity"`) or below (`"components"`), without a used flag.
 
 **Readings with components.** For every day:
 - a recorded flag, mixture `REC` (section 4.7);
@@ -516,7 +519,7 @@ Each fact has a **class**: 0 for the first fact of its day in the block, 1 for a
 
 A block adds its day's minutes to the day's references once it has coded all of that day's facts (a shared block: its one time to every day it covers); every coded time sets its day's offset.
 
-**Cost.** A card with neither times nor further entries pays the flag only: about 0.42 bits on every persona (a presence decision late in the shared chain). Measured on synthetic times added to the tuning persona power-tracker (2,525 timed facts in 14 series; each symptom and medication is a fact):
+**Cost.** A card with neither times nor further entries pays the flag only: about 0.42 bits on every sample record (a presence decision late in the shared chain). Measured on synthetic times added to the tuning sample `power-tracker` (2,525 timed facts in 14 series; each symptom and medication is a fact):
 
 | times | bits per timed fact | card |
 |---|---:|---:|
@@ -544,7 +547,7 @@ Only when the card has further entries (section 4.1). For each series in the ord
 
 The first entry of each day is the one the per-day sections code (sections 4.5 to 4.10), so every per-day prediction (bleeding today, cycle day, the previous value) uses it, and a card whose days have one entry each is coded exactly as before. The further entries of a day are in canonical order (MODEL.md §8): the decoder checks this by re-encoding (section 2.5). Repeats are separate facts and never merged: an entry identical to another (same value, same time or both untimed) is coded as a further entry like any other, and entries that disagree (two bleeding states at one time, a medication taken and not taken) are coded as recorded; no further entry changes the day's predictions, which use the first. Measured on `bp-twice-daily`: one untimed reading repeated adds 2 bytes; the same reading repeated at its own time 14 bytes; an untimed pain score, symptom or bleeding state repeated 1–2 bytes. Dropping every blood-pressure time from `bp-twice-daily` (547 readings on 306 days, now valid without times) takes the card from 1,798 to 1,522 bytes.
 
-**Cost**, on synthetic blood pressure added to power-tracker: a second reading costs about 10 bits (count and value) against 10.8 bits for a first; when every day has two, the count costs 0.13 bits a day; when a random 30% of days have two, about 1 bit a day. The held-out personas: `bp-twice-daily` pays 10.4 bits per second reading (241 of them), `timestamped` 5.5 bits per further entry (43: second pain scores, evening flow, repeated cramps and ibuprofen).
+**Cost**, on synthetic blood pressure added to `power-tracker`: a second reading costs about 10 bits (count and value) against 10.8 bits for a first; when every day has two, the count costs 0.13 bits a day; when a random 30% of days have two, about 1 bit a day. The held-out sample records: `bp-twice-daily` pays 10.4 bits per second reading (241 of them), `timestamped` 5.5 bits per further entry (43: second pain scores, evening flow, repeated cramps and ibuprofen).
 
 ## 5. Limits, modes and bounds
 
@@ -667,7 +670,7 @@ A five-day date span starting 2026-03-01 (`2026-03-01`..`2026-03-05`): bleeding 
   1.00 bits  card not marked as reduced
   0.42 bits  no times of day and one entry per series per day on this card
   0.27 bits  no patient identity
-  0.20 bits  no source application
+  0.20 bits  no source app
   0.15 bits  number of reported conditions: 0
   0.11 bits  number of intervals: 0
   0.18 bits  number of procedures: 0

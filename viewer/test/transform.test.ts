@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { SAMPLES } from "../../codecs/cycle-log/sample.ts";
 import { DEVICE_REF, KEY_ORDER, stringify, SUBJECT, toBundle } from "../../codecs/cycle-log/to-bundle.ts";
-import { addDays as addModelDays, codingToKey, datedSpan, datePart, normalize, PER_DAY_SERIES, perDaySeries, validate } from "../../codecs/cycle-log/model.ts";
+import { addDays as addModelDays, ccToKey, datedSpan, datePart, normalize, PER_DAY_SERIES, perDaySeries, validate } from "../../codecs/cycle-log/model.ts";
 import { CODEC_KEYS, DEVICE_REF as DEVICE_REF_C, SUBJECT as SUBJECT_C } from "../src/contract.ts";
 import { stampOf, transformBundle } from "../src/transform.ts";
 import { dayBody, rowsFor } from "../src/daypanel.ts";
@@ -36,9 +36,9 @@ const bundle = (...resources: any[]) => ({ resourceType: "Bundle", type: "collec
 const bundleAt = (timestamp: string, ...resources: any[]) => ({ ...bundle(...resources), timestamp });
 
 describe("sample Bundles", () => {
-  test("all eighteen samples are present", () => {
+  test("all twenty samples are present", () => {
     expect(SAMPLES.map((s) => s.name)).toEqual(["power-tracker", "copper-iud", "pcos", "minimal", "perimenopause", "combined-pill", "near-empty", "own-vocabulary", "wellness-diary",
-      "calendar-only", "smart-cup-hmb", "wearable", "post-ablation", "vitals-follow-up", "timestamped", "bp-twice-daily", "med-doses", "bbt-exclusions-and-fever"]);
+      "calendar-only", "smart-cup-hmb", "wearable", "post-ablation", "vitals-follow-up", "timestamped", "bp-twice-daily", "med-doses", "bbt-exclusions-and-fever", "text-tags", "offline-displays"]);
   });
 
   test("v2 clinical semantics: medication doses, temperature exclusions, and LOINC 8310-5 separation", () => {
@@ -95,7 +95,7 @@ describe("sample Bundles", () => {
   });
 
   test("a Bundle with zero dated entries renders cleanly without throwing", () => {
-    for (const m of [{}, { conditions: [{ code: { system: SCT, code: "237055002" }, status: "active" as const }] }]) {
+    for (const m of [{}, { conditions: [{ code: "pcos" as const, status: "active" as const }] }]) {
       const b = JSON.parse(stringify(toBundle(m)));
       const { vm, a } = view(b);
       expect(vm.window).toEqual({ start: "", end: "", days: 0, declared: false });
@@ -114,12 +114,94 @@ describe("sample Bundles", () => {
     expect(vm.intervals.map((i) => i.label)).toEqual(["Diaphragm or cervical cap"]);
   });
 
-  test("identity: two samples carry a name and birth date, two a birth year only; the others have an identity-free Patient", () => {
+  test("text-tags: text-only custom series, symptoms and escapes stay distinct and render cleanly", () => {
+    const { vm, a } = view(sample("text-tags"));
+    expect(vm.otherSeries.map((s) => s.label).sort()).toEqual(["Cervix position", "Emotions", "Energy (5-point)"]);
+    expect(vm.otherSeries.every((s) => s.labelled)).toBe(true);
+    expect([...vm.labels.values()].some((l) => l.label === "Brain fog" && l.known)).toBe(true);
+    expect(new Set(vm.otherEntries.map((e) => e.text))).toEqual(new Set(["Sexual activity: Solo sex / masturbation"]));
+    const { html, charts } = renderRecord(vm, a, "test");
+    expect(html).toContain("Brain fog");
+    expect(html).toContain("Energy (5-point)");
+    expect(html).toContain("Emotions");
+    expect(html).toContain("Cervix position");
+    expect(html).toContain("Solo sex / masturbation");
+    expect(html).not.toMatch(/NaN|undefined|Unrecognised code/);
+    for (const c of charts) expect(c.draw(600, 16)).not.toMatch(/NaN|undefined|="null"/);
+  });
+
+  test("offline-displays: standard escape codes carry offline display and plain-text labels cleanly", () => {
+    const { vm, a } = view(sample("offline-displays"));
+    expect(vm.otherEntries).toEqual([]);
+    expect(vm.conditions.map((c) => c.label)).toEqual(["Endometriosis", "High blood pressure"]);
+    expect(vm.otherSeries.map((s) => [s.label, s.vital]).sort()).toEqual([["Blood pressure", true], ["Oral fever check", true]]);
+    const medLabels = new Set(vm.days.flatMap((d) => d.meds.map((m) => m.label)));
+    expect(medLabels).toContain("Blood pressure pill");
+    expect(medLabels).toContain("Migraine rescue");
+    expect(medLabels).toContain("Magnesium oxide 400 mg tablet");
+    const symLabels = new Set([...vm.labels.values()].map((l) => l.label));
+    expect(symLabels).toContain("Vomiting");
+    const { html, charts } = renderRecord(vm, a, "test");
+    for (const t of ["High blood pressure", "Oral fever check", "Blood pressure pill", "Migraine rescue", "Vomiting"]) expect(html).toContain(t);
+    expect(html).not.toMatch(/NaN|undefined/);
+    for (const c of charts) expect(c.draw(600, 16)).not.toMatch(/NaN|undefined|="null"/);
+  });
+
+  test("text-only CodeableConcepts work in every slot without coding arrays", () => {
+    const txt = (text: string) => ({ text });
+    const b = bundle(
+      bleed("2026-01-01", true),
+      obs(cc(CYC, "symptom"), "2026-01-01", { valueCodeableConcept: txt("Brain fog") }),
+      obs(cc(CYC, "symptom"), "2026-01-01", { valueCodeableConcept: txt("Jaw clenching") }),
+      { resourceType: "MedicationStatement", status: "completed", medicationCodeableConcept: txt("Evening primrose oil"), effectiveDateTime: "2026-01-02" },
+      { resourceType: "Condition", clinicalStatus: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-clinical", code: "active" }] }, code: txt("Suspected adenomyosis") },
+      { resourceType: "Procedure", status: "completed", code: txt("Diagnostic laparoscopy"), performedDateTime: "2026-01-03" },
+      obs(txt("Supplement"), "2026-01-01", { effectivePeriod: { start: "2026-01-01", end: "2026-01-05" }, valueCodeableConcept: txt("CoQ10") }),
+      obs(txt("Mood tag"), "2026-01-04", { valueCodeableConcept: txt("Calm") }),
+      obs(cc(PROP, "cervical-mucus"), "2026-01-04", { valueCodeableConcept: txt("Unusual texture") }),
+    );
+    const { vm, a } = view(b);
+    expect(vm.days[0]!.symptoms).toHaveLength(2);
+    expect(vm.days[1]!.meds[0]).toMatchObject({ label: "Evening primrose oil", known: true, taken: true });
+    expect(vm.conditions[0]).toMatchObject({ label: "Suspected adenomyosis", known: true, status: "active" });
+    expect(vm.procedures[0]).toMatchObject({ kind: "other", label: "Diagnostic laparoscopy", date: "2026-01-03" });
+    expect(vm.intervals[0]).toMatchObject({ group: "other", label: "Supplement: CoQ10" });
+    expect(vm.otherSeries.map((s) => s.label)).toEqual(["Mood tag"]);
+    expect(vm.otherEntries.map((e) => e.text)).toContain("Cervical mucus: Unusual texture");
+    const { html } = renderRecord(vm, a, "test");
+    for (const t of ["Brain fog", "Jaw clenching", "Evening primrose oil", "Suspected adenomyosis", "Diagnostic laparoscopy", "Supplement: CoQ10", "Mood tag", "Calm", "Unusual texture"]) {
+      expect(html).toContain(t);
+    }
+    expect(html).not.toMatch(/NaN|undefined|Unrecognised code/);
+  });
+
+  test("identity: 17 named samples, calendar-only birth year, and minimal/near-empty identity-free Patients", () => {
+    const expected: Record<string, [string | null, string | null]> = {
+      "power-tracker": ["Elena Mercer", "1993-04-17"],
+      "copper-iud": ["Sam Rivera", "1994-02-09"],
+      pcos: ["Priya Patel", "1999-08-22"],
+      minimal: [null, null],
+      perimenopause: ["Hannah Kowalski", "1976-03"],
+      "combined-pill": ["Maya Chen", "2001-11-05"],
+      "near-empty": [null, null],
+      "own-vocabulary": ["Jordan Lee Testperson", "1988-11"],
+      "wellness-diary": ["Nadia Okafor", "1990-09"],
+      "calendar-only": [null, "1995"],
+      "smart-cup-hmb": ["Camila Alvarez", "1986-05-14"],
+      wearable: ["Astrid Lindqvist", "1996-01-28"],
+      "post-ablation": ["Claire Bennett", "1984"],
+      "vitals-follow-up": ["Tessa Brooks", "1981-07-19"],
+      timestamped: ["Mei Sato", "1992-10-03"],
+      "bp-twice-daily": ["Sofia Morales", "1979-12"],
+      "med-doses": ["Layla Haddad", "1991-06-11"],
+      "bbt-exclusions-and-fever": ["Fiona Gallagher", "1995-02-24"],
+      "text-tags": ["Alex Testperson", "1994-06"],
+      "offline-displays": ["Morgan Testperson", "1982-09-14"],
+    };
     for (const s of SAMPLES) {
       const { vm } = view(sample(s.name));
       expect(vm.patient.present).toBe(true);
-      const exp = ({ "copper-iud": ["Sam Rivera", "1994-02-09"], "own-vocabulary": ["Jordan Lee Testperson", "1988-11"], "calendar-only": [null, "1995"], "post-ablation": [null, "1984"] } as Record<string, [string | null, string | null]>)[s.name] ?? [null, null];
-      expect([vm.patient.name, vm.patient.birthDate]).toEqual(exp);
+      expect([vm.patient.name, vm.patient.birthDate], s.name).toEqual(expected[s.name]!);
     }
   });
 
@@ -577,7 +659,7 @@ describe("one, two and five entries a day, for every kind of series", () => {
       if (!template) continue;
       const target: any[] = s.name === "bbt" || s.name === "skinTemp" ? m[s.name].entries
         : (PER_DAY_SERIES as readonly string[]).includes(s.name) ? m[s.name]
-        : m.custom.find((c: any) => codingToKey(c.code) === s.name).entries;
+        : m.custom.find((c: any) => ccToKey(c.code) === s.name).entries;
       const kept = target.filter((e: any) => !dates.has(datePart(e.date)));
       [1, 2, 5].forEach((k, j) => {
         const d = addModelDays(baseDate, j);
@@ -587,7 +669,7 @@ describe("one, two and five entries a day, for every kind of series", () => {
       });
       if (s.name === "bbt" || s.name === "skinTemp") m[s.name].entries = kept;
       else if ((PER_DAY_SERIES as readonly string[]).includes(s.name)) m[s.name] = kept;
-      else m.custom.find((c: any) => codingToKey(c.code) === s.name).entries = kept;
+      else m.custom.find((c: any) => ccToKey(c.code) === s.name).entries = kept;
     }
     return { m: normalize(m), baseDate };
   };

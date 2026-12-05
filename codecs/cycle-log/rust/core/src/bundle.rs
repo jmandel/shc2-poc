@@ -456,8 +456,27 @@ fn emit_pair_cc<M: Mem>(mem: &mut M, b: &mut Buf, sys: &[u8], code: &[u8], disp:
 }
 
 fn emit_cc<M: Mem>(mem: &mut M, b: &mut Buf, cs: &Concepts, id: u32) -> R<()> {
+    if cs.is_text_only(id) {
+        b.s(mem, b"{\"text\":")?;
+        b.json_str(mem, cs.text_bytes(id))?;
+        return b.byte(mem, b'}');
+    }
     let lbl = cs.label_bytes(id);
-    emit_pair_cc(mem, b, cs.sys_bytes(id), cs.code_bytes(id), if lbl.is_empty() { None } else { Some(lbl) })
+    let txt = cs.text_bytes(id);
+    b.s(mem, b"{\"coding\":[{\"system\":")?;
+    b.json_str(mem, cs.sys_bytes(id))?;
+    b.s(mem, b",\"code\":")?;
+    b.json_str(mem, cs.code_bytes(id))?;
+    if !lbl.is_empty() {
+        b.s(mem, b",\"display\":")?;
+        b.json_str(mem, lbl)?;
+    }
+    b.s(mem, b"}]")?;
+    if !txt.is_empty() {
+        b.s(mem, b",\"text\":")?;
+        b.json_str(mem, txt)?;
+    }
+    b.byte(mem, b'}')
 }
 
 fn emit_vital_cat<M: Mem>(mem: &mut M, b: &mut Buf) -> R<()> {

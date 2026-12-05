@@ -87,20 +87,22 @@ describe("a Bundle that is not carried exactly", () => {
     expect(t).not.toContain("1990");
   });
 
-  test("allowing the group lists what is left out (the Immunization and the uncoded Condition), and Continue gives a reduced record", async () => {
+  test("allowing the group lists what is left out (the Immunization and the retracted Observation), carries the text-only Condition, and Continue gives a reduced record", async () => {
     const r = lift(MY_BUNDLE, { allow: ["retracted"] });
     expect(r.ok).toBe(true);
     const page = reportPage(r, ["retracted"], new Set(["retracted"]), { offered: true, on: false });
     expect(page).not.toMatch(/id="paste-continue" disabled/);
     const left = r.report.resources.filter((x) => x.outcome === "excluded").map((x) => x.resourceType);
-    expect(left).toEqual(expect.arrayContaining(["Immunization", "Condition", "Observation"]));
+    expect(left).toEqual(expect.arrayContaining(["Immunization", "Observation"]));
+    expect(left).not.toContain("Condition"); // text-only CodeableConcept ("Migraine") is now carried
     expect(strip(page)).toContain("Not carried (the card is marked reduced)");
     expect(strip(page)).toContain("Nearly any Bundle not written by this project's decoder shows differences here");
     const w = await written(mod, r, false);
     expect(w.info).toMatchObject({ exact: false, resources: 9 });
-    expect(w.info.excluded).toBeGreaterThanOrEqual(3);
+    expect(w.info.excluded).toBeGreaterThanOrEqual(2);
     const vm = transformBundle(w.bundle);
     expect(vm.reduced).toBe(true);
+    expect(vm.conditions.some((c) => c.label === "Migraine")).toBe(true);
     const html = renderRecord(vm, analyse(vm), "pasted", { origin: "pasted", pasted: w.info }).html;
     expect(html).toContain('id="reduced-note"');
     expect(strip(html)).toMatch(/This record came from a pasted Bundle that holds more than a card can: of its 9 resources, \d+ carried as written, \d+ written differently \(nothing lost\) and \d+ not carried in full/);

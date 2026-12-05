@@ -1,6 +1,6 @@
 # cycle-log: FHIR representation
 
-`toBundle(model)` in `to-bundle.ts` returns the exact Bundle a cycle-log codec must emit, and `stringify(bundle)` returns its exact bytes. `fromBundle(bundle)` inverts it. The tests check `fromBundle(JSON.parse(stringify(toBundle(m))))` equals `normalize(m)` on all eighteen samples and on 300 random models that exercise every field, so the mapping is lossless for the model. Each sample's Bundle hash is pinned in `golden.json`.
+`toBundle(model)` in `to-bundle.ts` returns the exact Bundle a cycle-log codec must emit, and `stringify(bundle)` returns its exact bytes. `fromBundle(bundle)` inverts it. The tests check `fromBundle(JSON.parse(stringify(toBundle(m))))` equals `normalize(m)` on all twenty samples and on 300 random models that exercise every field, so the mapping is lossless for the model. Each sample's Bundle hash is pinned in `golden.json`.
 
 Model semantics are in `MODEL.md`. This file covers the wire shape, the codes and the canonical form.
 
@@ -17,7 +17,7 @@ Bundle  type=collection, no id/identifier; optional timestamp (from exportedAt);
 - **Export timestamp (`exportedAt`)** maps directly to FHIR `Bundle.timestamp` (`YYYY-MM-DDTHH:MM:SS±HH:MM`, seconds always written, `+00:00` rather than `Z`; input `FhirInstant` accepts both `Z` and omitted `:00` seconds). When `exportedAt` is omitted, `Bundle.timestamp` is absent. There is no synthetic `tracking-window` Observation.
 - **A reduced card** (`reduced: true`) is tagged `"meta":{"tag":[{"system":"http://terminology.hl7.org/CodeSystem/v3-ObservationValue","code":"SUBSETTED","display":"subsetted"}]}` on the Bundle. SUBSETTED is the R4 v3-ObservationValue code for "some information has been removed from the source object when the view this object contains was constructed" (checked in hl7.fhir.r4.core 4.0.1 and on tx.fhir.org, display "subsetted"); FHIR names it for exactly this use on Bundle.meta.tag. An unreduced card has no `meta`. `fromBundle` accepts no other `meta`.
 - **The Patient is always `resource:0`.** Every fact (Observation, MedicationStatement, Procedure, Condition) has `"subject":{"reference":"resource:0"}`.
-- **The source application is one Device** at `resource:1`: `{"resourceType":"Device","deviceName":[{"name":…,"type":"user-friendly-name"}],"version":[{"value":…}]}` (version only if stated). Every Observation then carries `"device":{"reference":"resource:1"}`. MedicationStatement, Procedure and Condition have no element that can reference a Device, so they do not.
+- **The source app is one Device** at `resource:1`: `{"resourceType":"Device","deviceName":[{"name":…,"type":"user-friendly-name"}],"version":[{"value":…}]}` (version only if stated). Every Observation then carries `"device":{"reference":"resource:1"}`. MedicationStatement, Procedure and Condition have no element that can reference a Device, so they do not.
 - **Identity is optional and small.** The model's `patient` carries at most a family name, up to three given names and a birth date.
   - With identity, the Patient is `{"resourceType":"Patient","name":[{"family":…,"given":[…]}],"birthDate":…}`, with each part present only if the model has it, and **no `id`**.
   - Without identity, it is exactly **`{"resourceType":"Patient","id":"0"}`**.
@@ -28,19 +28,19 @@ Bundle  type=collection, no id/identifier; optional timestamp (from exportedAt);
   - The id `"0"` matches the `0` of `fullUrl` `resource:0`. `resource:N` is not a RESTful URL, so R4 imposes no fullUrl/id consistency rule, and none is assumed. References always use the fullUrl.
   - A host that knows the person may replace the whole Patient.
 - **No `id`, `meta`, `text`, `identifier`, `performer`, `issued` or `note`** anywhere, except the Patient's `id` and a reduced card's Bundle tag above.
-- `display` appears only on the codes of the built-in fact types and vital-signs `category` (§4.1), and on labelled non-standard concepts.
+- `display` appears on the codes of the built-in fact types and vital-signs `category` (§4.1), and on any non-built-in escape concept that carries `coding[0].display`; `CodeableConcept.text` appears on any non-built-in escape concept that carries `text` and on text-only `{ text }` concepts.
 
 ### Resources by model field
 
 | Model field | `code` | value | effective |
 |---|---|---|---|
 | `exportedAt` | **Bundle.timestamp** (not a separate resource) | `YYYY-MM-DDTHH:MM:SS±HH:MM` (seconds always written) | – |
-| `conditions` | **Condition**: optional `clinicalStatus` (condition-clinical `active` / `resolved`), `code` = the condition, `subject`, optional `onsetDateTime` (the onset date as given), `asserter` = the Patient | – | – |
+| `conditions` | **Condition**: optional `clinicalStatus` (condition-clinical `active` / `resolved`), `code` = the condition (`ConditionKind` → SNOMED CT, or any FHIR `CodeableConcept`), `subject`, optional `onsetDateTime` (the onset date as given), `asserter` = the Patient | – | – |
 | `bleeding` | proposed `menstrual-bleeding` + display | `valueBoolean` | `effectiveDateTime` date, or date and time (below) |
 | `bleeding` flow states, **in addition** | proposed `menstrual-flow` + display | `valueCodeableConcept` proposed `flow-*` | date (the bleeding fact's time) |
 | `volume` | proposed `menstrual-fluid-volume` | `valueQuantity` integer `mL` | date |
 | `pain` | LOINC 72514-3 + display | `valueQuantity` integer `{score}` | date |
-| `symptoms`, one fact per symptom | proposed `symptom` + display | `valueCodeableConcept` SNOMED CT (or proposed `hot-flash`) | date |
+| `symptoms`, one fact per symptom | proposed `symptom` + display | `valueCodeableConcept` (`SymptomKind` → SNOMED CT or proposed `hot-flash`, or any escape `CodeableConcept` including text-only `{ text }`) | date |
 | `bbt` | proposed `basal-body-temperature` + display (distinct from LOINC 8310-5 Body temperature, which stays a vital-sign custom series) | `valueQuantity` `Cel` or `[degF]` (natural decimal, up to 2 decimal places); optional `component`s `reading-excluded` (`valueBoolean: true`) and `reading-exclusion-reason` (`valueCodeableConcept`) | date |
 | `skinTemp` | proposed `skin-temperature-deviation` (kind deviation) or `nightly-skin-temperature` (kind absolute); no category | `valueQuantity` `Cel` or `[degF]` (natural decimal, up to 2 decimal places); optional `component`s `reading-excluded` and `reading-exclusion-reason` | date (the wake day) |
 | `mucus` | proposed `cervical-mucus` | proposed `mucus-*` | date |
@@ -52,17 +52,17 @@ Bundle  type=collection, no id/identifier; optional timestamp (from exportedAt);
 | `energy` | proposed `energy-level` | proposed `energy-*` (4) | date |
 | `sleep` | LOINC 93832-4 | `valueQuantity` integer `min` | date (the wake day) |
 | `pill` | proposed `contraceptive-pill-taken` | `valueBoolean` (true = taken, false = explicitly missed) | date |
-| `medications`, one per (date, code) | **MedicationStatement**: `status` completed (taken) / not-taken; `medicationCodeableConcept` = the product; optional `dosage[0].doseAndRate[0].doseQuantity` (natural decimal UCUM quantity, up to 6 decimal places, when `dose` is recorded) | – | `effectiveDateTime` date |
+| `medications`, one per (date, code) | **MedicationStatement**: `status` completed (taken) / not-taken; `medicationCodeableConcept` = the product (`MedicationKind` → SNOMED CT, or any escape `CodeableConcept` including RxNorm with `display`/`text` or text-only `{ text }`); optional `dosage[0].doseAndRate[0].doseQuantity` (natural decimal UCUM quantity, up to 6 decimal places, when `dose` is recorded) | – | `effectiveDateTime` date |
 | `intervals` contraception | LOINC 8659-5 | LOINC answer from LL4578-2 | `effectivePeriod` `start`..`end` |
 | `intervals` pregnant | LOINC 82810-3 | LOINC LA15173-0 | `effectivePeriod` |
 | `intervals` breastfeeding | LOINC 63895-7 | LOINC LA29252-6 | `effectivePeriod` |
-| `procedures` | **Procedure**: `status` completed; `code` = SNOMED CT procedure (built-in `ProcedureKind`) or any FHIR `Coding` | – | `performedDateTime` = the model's `date` (`FhirDateTime`: `YYYY`, `YYYY-MM`, `YYYY-MM-DD`, or full timestamp with seconds written in FHIR) |
-| `answers` | the question's LOINC code (64700-8, 92656-8, 65930-0, 63889-0, 64701-6, 64702-4, 63888-2) | coded questions: `valueCodeableConcept` LOINC answer (LL1227-9, LL361-7, LL1228-7) or escape; numeric: `valueQuantity` integer with the question's UCUM unit (`/a`, `{#}/(3.mo)`, `a`) | date answered |
-| custom interval `{code, value}` | the given code | `valueCodeableConcept` the given value | `effectivePeriod` |
-| `custom` boolean series | the series code | `valueBoolean` | date |
-| `custom` coded series, one fact per concept | the series code | `valueCodeableConcept` | date |
-| `custom` quantity series | the series code | `valueQuantity` {value = natural decimal (≤ 6 decimal places), unit = code = the UCUM unit} | date |
-| `custom` components series, one fact per reading | the series code | no value; `component` [{`code`: the component code, `valueBoolean` / `valueCodeableConcept` / `valueQuantity`}], one per recorded component, in the components' canonical order | date |
+| `procedures` | **Procedure**: `status` completed; `code` = SNOMED CT procedure (built-in `ProcedureKind`) or any FHIR `CodeableConcept` | – | `performedDateTime` = the model's `date` (`FhirDateTime`: `YYYY`, `YYYY-MM`, `YYYY-MM-DD`, or full timestamp with seconds written in FHIR) |
+| `answers` | the question's LOINC code (64700-8, 92656-8, 65930-0, 63889-0, 64701-6, 64702-4, 63888-2) | coded questions: `valueCodeableConcept` LOINC answer (LL1227-9, LL361-7, LL1228-7) or escape `CodeableConcept`; numeric: `valueQuantity` integer with the question's UCUM unit (`/a`, `{#}/(3.mo)`, `a`) | date answered |
+| custom interval `{code, value}` | the given `CodeableConcept` | `valueCodeableConcept` the given `CodeableConcept` | `effectivePeriod` |
+| `custom` `valueType: "boolean"` | the series `CodeableConcept` | `valueBoolean` | date |
+| `custom` `valueType: "coded"`, one fact per entry | the series `CodeableConcept` | `valueCodeableConcept` | date |
+| `custom` `valueType: "quantity"` | the series `CodeableConcept` | `valueQuantity` {value = natural decimal (≤ 6 decimal places), unit = code = the UCUM unit} | date |
+| `custom` `valueType: "components"`, one fact per reading | the series `CodeableConcept` | no value; `component` [{`code`: the component `CodeableConcept`, `valueBoolean` / `valueCodeableConcept` / `valueQuantity`}], one per recorded component, in the components' canonical order | date |
 
 **Addressing.** `toBundle` writes `resource:N` fullUrls and references, no `meta.profile`, and the identity-free Patient's id `"0"`. `fromBundle` accepts exactly the addressing and order the project's profiles allow: entries in any order, any distinct fullUrls (`urn:uuid`, RESTful, `resource:N`), any `Resource.id`, `subject` / `asserter` / `device` references in any form that resolves within the Bundle to the Patient or the Device (an exact fullUrl, or `Type/id` against the referring entry's RESTful fullUrl base; as in R4 and the HL7 validator, a `Type/id` from a `urn:uuid` or `resource:N` entry and a version-specific `_history` reference do not resolve and are refused), `meta.profile` naming the resource's own profile (`PROFILE_URL(profileNameOf(resource))`, and `cycle-log-bundle` on the Bundle), and the SUBSETTED tag with or without its display. An identity-free Patient carries some id. It refuses anything else, and on content it is the exact inverse of `toBundle`.
 
@@ -72,24 +72,21 @@ Bundle  type=collection, no id/identifier; optional timestamp (from exportedAt);
 
 ### Escapes, displays and custom series
 
-- **Concepts (FHIR `Coding`).**
-  - Every concept in the model is a standard FHIR `Coding` (`{"system":…,"code":…,"display"?:…}`), or a readable built-in keyword shortcut where an enum applies.
-  - It is emitted directly as `{"system":…,"code":…}`, plus `"display"` when the concept is outside the well-known terminologies and carries a `display`.
-  - Any FHIR `Coding` can appear as symptoms, medications, conditions, and escape values of mucus, tests, sex, mood and energy, as well as custom-series codes and values, custom interval concepts, and procedures.
-- **Displays.**
+- **Concepts (readable keywords & FHIR R4 `CodeableConcept`).**
+  - Built-in slots accept readable string keywords (`SymptomKind`, `MedicationKind`, `ConditionKind`, `Mucus`, `Sex`, `Mood`, `Energy`, `ProcedureKind`, `IntervalKind`, `ExcludeReason`, coded `Answer` values) that expand on decode to canonical SNOMED CT, LOINC, or `cycle-log` codings.
+  - Escapes and `custom[]` use genuine FHIR R4 `CodeableConcept` objects: either `{"coding":[{"system":…,"code":…,"display"?:…}],"text"?:…}` or text-only `{"text":…}` (requiring no synthetic code-system URI).
+  - Any `CodeableConcept` can appear as symptoms, medications, conditions, and escape values of mucus, tests, sex, mood, energy, exclusion reasons and coded answers, as well as custom-series codes and values, custom interval concepts, and procedures.
+- **Built-in vs. escape `display` and `text`.**
   - The six fixed displays appear only on `Observation.code` of the built-in bleeding, flow, symptom, pain and BBT facts, and on the vital-signs `category`.
-  - The same concepts used anywhere else carry no display. That covers an escape value, a custom code, a medication or a procedure, e.g. LOINC 8310-5 or the proposed `menstrual-bleeding` logged as a symptom.
-  - `fromBundle` checks displays by position, so every model `validate` accepts maps to a Bundle and back.
-  - The vital-signs category concept counts as a built-in and carries no custom display.
-- **Custom `Coding.display`.**
-  - For code systems outside the well-known terminologies (SNOMED CT, LOINC, RxNorm, UCUM, `cycle-log`, ATC, ICD-10-CM, NDC), `Coding.display` (≤ 128 chars) is carried and emitted as `Coding.display` on *every* coding of that `(system, code)` (and all occurrences in the model must agree on the same display text).
-  - For well-known terminologies, `display` is optional on model input and stripped in canonical form and in the emitted Bundle (apart from the six fixed displays above).
-  - `fromBundle` rejects an unexpected display on a well-known concept, and two different displays for one non-standard concept.
-- **Custom series.**
-  - Each has the shape of every built-in fact: `status` final, `effectiveDateTime` (date, or date and time), exactly one value (or, for a components series, `component`s and no value), `subject` resource:0.
-  - It may not use a built-in series code. Anything with a built-in code is carried by the built-in, whose coded values accept any concept.
-  - **Vital signs.** A series whose code is one of the LOINC codes for which the HL7 validator applies an R4 vital-signs profile (the R4 ValueSet observation-vitalsignresult plus the related codes the validator maps, `R4_VITAL_SIGN_CODES` in `vocab.ts`) is a vital sign: every fact carries `"category":[{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/observation-category","code":"vital-signs","display":"Vital Signs"}]}]`, as BBT does. Any other series has no category.
-  - **Components.** A reading is one Observation with no value of its own and a `component` per recorded value. A component not recorded that day is absent from the list; a day with no recorded component has no Observation. `fromBundle` rebuilds the components from the codes and value types it finds; their order is the canonical concept order, because a Bundle carries none.
+  - For any built-in concept (`BUILTIN_CONCEPTS`), `coding[0].display` is optional on model input and stripped in canonical form and in the emitted Bundle (apart from the six fixed displays above), and `CodeableConcept.text` is not allowed.
+  - For **any non-built-in escape concept** — whether in SNOMED CT, LOINC, RxNorm, ICD-10-CM, ATC, NDC, or an app-defined system URI — both `coding[0].display` and `CodeableConcept.text` (≤ 128 chars each) are preserved verbatim and emitted on every occurrence of that `(system, code)` (and all occurrences in the model must agree on the same `display` and the same `text`). This enables offline human readability even for standard escape codes (as in `offline-displays`).
+  - Text-only concepts (`{"text":…}`) emit `{"text":…}` directly as FHIR `CodeableConcept` (as in `text-tags`).
+  - `fromBundle` checks displays and text by position, rejecting unexpected displays/text on built-in concepts or conflicting displays/text for one `(system, code)`.
+- **Custom series (`valueType`).**
+  - Each declares its FHIR `Observation.value[x]` via `valueType` (`"boolean"` → `valueBoolean`, `"coded"` → `valueCodeableConcept`, `"quantity"` → `valueQuantity` decimal in UCUM `unit`, `"components"` → `component[]` with no top-level value) and has the shape of every built-in fact: `status` final, `effectiveDateTime` (date, or date and time), `subject` resource:0.
+  - It may not use a built-in series code. Anything with a built-in code is carried by the built-in, whose coded values accept any `CodeableConcept`.
+  - **Vital signs.** A series whose code is one of the LOINC codes for which the HL7 validator applies an R4 vital-signs profile (the R4 ValueSet observation-vitalsignresult plus the related codes the validator maps, `R4_VITAL_SIGN_CODES` in `vocab.ts`) is a vital sign: every fact carries `"category":[{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/observation-category","code":"vital-signs","display":"Vital Signs"}]}]`. Any other series has no category.
+  - **Components.** A reading (`valueType: "components"`) is one Observation with no value of its own and a `component` per recorded value (each component declares its own `valueType`: `"boolean"`, `"coded"`, or `"quantity"`). A component not recorded that day is absent from the list; a day with no recorded component has no Observation. `fromBundle` rebuilds the components from the codes and value types it finds; their order is the canonical concept order, because a Bundle carries none.
 - **Quantity values.** Custom quantity values are natural JSON decimals (up to 6 decimal places), printed in shortest form (`valueQuantity.value`). Internally, the codec chooses the smallest exact scale (0..6) that keeps every value an integer.
 - **Equivalence.** Built-in pain and sleep (quantity), symptoms, mucus, tests, sex, mood and energy (coded), and the pill log (boolean) are produced by the same three renderers as custom series. For each, the facts are identical to the equivalent custom series apart from `Observation.code`. A test checks this for six of them. Bleeding/flow, BBT, built-in intervals, and medications and procedures (MedicationStatement and Procedure resources) are special (EXPRESSIVENESS.md §1).
 
@@ -169,7 +166,7 @@ These are all the combinations for one bleeding entry. A bleeding fact is writte
 - **Key order.** Every object's keys follow this single global order, which is FHIR's element order for every object type that occurs (Bundle and its meta, entry, Patient, HumanName, Device and its deviceName and version, Observation and its component, MedicationStatement, Procedure, Condition, CodeableConcept, Coding, Quantity, Period, Reference) merged without conflict. Any other key is an error.
   ```
   resourceType id meta tag name type timestamp entry fullUrl resource deviceName version status clinicalStatus
-  category coding value unit system code display medicationCodeableConcept subject reference effectiveDateTime
+  category coding text value unit system code display medicationCodeableConcept subject reference effectiveDateTime
   effectivePeriod start end dosage doseAndRate doseQuantity performedDateTime onsetDateTime valueBoolean
   valueCodeableConcept valueQuantity device component asserter family given birthDate
   ```
@@ -214,7 +211,7 @@ The order is a pure function of the normalized model:
 | 19 | MedicationStatement (taken or not-taken) | the entry's position on the date: plain dates in canonical medication order (built-in table index, then SNOMED CT ids ascending numerically, then other keys in code-point order) |
 | 20 | custom series | 100,000 × (position of the series in the canonical custom list, which is sorted by code) + the entry's position on the date |
 
-Concept order everywhere is: built-in table index (where a table exists), then SNOMED CT ids ascending numerically, then other concept keys in Unicode code-point order (equal to UTF-8 byte order). Custom intervals sort after built-in kinds that start the same date, by (code, value, end). Procedures sort by date string, then built-in kind index, then custom procedures by code, then time. Every per-day series not listed with a sub-rank above has, for its entries on one date, the entry's position on that date.
+Concept order everywhere is: built-in table index (where a table exists), then coded concepts before text-only concepts (SNOMED CT ids ascending numerically, then other coded keys in Unicode code-point order, equal to UTF-8 byte order), then text-only `{ text }` concepts in Unicode code-point order of their `text`. Custom intervals sort after built-in kinds that start the same date, by (code, value, end). Procedures sort by date string, then built-in kind index, then custom procedures by code, then time. Every per-day series not listed with a sub-rank above has, for its entries on one date, the entry's position on that date.
 
 `fullUrl` is `resource:<position>`.
 
@@ -438,7 +435,7 @@ The URL is the constant `CYCLE_LOG_CS` in `vocab.ts`. The CodeSystem is `experim
 | `reading-excluded`, `reading-exclusion-reason`, `exclude-fever`, `exclude-alcohol`, `exclude-poor-sleep`, `exclude-late-wake`, `exclude-travel`, `exclude-stress`, `exclude-medication`, `exclude-other` | optional disturbance/exclusion components on `bbt` and `skinTemp` | No standard LOINC or SNOMED CT observation component codes distinguish a disturbed fertility-tracking temperature reading excluded from thermal-shift interpretation and its coded reason. |
 | `cervical-mucus` + `mucus-dry/-sticky/-creamy/-watery/-egg-white` | self-observed mucus | LOINC 10570-0 "Consistency of Cervical mucus" and 79333-1 "Viscosity … Qualitative" are laboratory specimen properties. Their answer list LL2446-4 (viscous, mildly viscous, slightly viscous, watery, liquified) cannot say "dry" or "egg white". SNOMED CT has vaginal-discharge findings (289553007 creamy, 289549005 watery) but no fertility-awareness mucus categories. Those would be close but wrong. |
 | `ovulation-test` (+ value `estrogen-surge`) | home LH test | LOINC has only quantitative lutropin in urine (15079-7 [Units/volume], 111244-0 [Measurement]). "Lutropin [Presence] in Urine" does not exist. The negative, positive and indeterminate values are SNOMED CT. Only the HealthKit `estrogenSurge` result ("high fertility" on combined monitors) needed a proposed value. |
-| `pdg-test` | home PdG test | LOINC has only quantitative pregnanediol (2833-2, 110593-1, 15091-2), with no presence test for pregnanediol glucuronide. |
+| `pdg-test` | home progesterone (PdG) test | LOINC has only quantitative pregnanediol (2833-2, 110593-1, 15091-2), with no presence test for pregnanediol glucuronide. |
 | `no-sexual-intercourse` | explicit "didn't have sex" | Searches found only 102956007 "Non-consummation of sexual intercourse" (a marital/diagnostic concept), 162171002 "Currently not sexually active" (a status, not a day) and the LOINC PhenX survey answer LA14635-9. None means "no intercourse on this day". |
 | `mood-valence` + 7 `valence-*` | daily mood | LOINC has instrument-specific mood items (MDQ, MFQ, CMS assessments). Nothing is a generic daily valence rating. HealthKit's 7-point valence is the model's source. |
 | `energy-level` + 4 `energy-*` | daily energy | LOINC 65515-9 (QIDS, past 7 days) and 69731-8 (PHQ, past 4 weeks) are instrument items with other time frames and answer lists. |
@@ -491,7 +488,7 @@ Information-level notes:
    - The proposed concepts are therefore at **`https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log`**, where the CodeSystem JSON is served.
    - Validated *without* `CodeSystem-cycle-log.json` loaded (a receiver that has never seen it), the combined-pill sample gives **0 errors** and 541 warnings "A definition for CodeSystem 'https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log' could not be found, so the code cannot be validated". The near-empty sample gives 0 errors and 1 such warning.
    - With the CodeSystem loaded, all sixteen samples give 0 errors.
-5. **A label on a SNOMED CT, LOINC or RxNorm concept that is not an official display is a "Wrong Display Name" error.** Labels are therefore allowed only for concepts outside the well-known terminologies; receivers look those displays up.
+5. **A `Coding.display` on a SNOMED CT, LOINC or RxNorm concept that does not match an official display is a "Wrong Display Name" error.** Built-in concepts therefore omit custom displays and `text` (their displays are canonical); non-built-in escape concepts *may* carry `coding[0].display` (which must be an official display for standard terminologies) and/or plain-text `CodeableConcept.text` for offline readability (demonstrated in `offline-displays`).
 
 ### 6.2 Offline structural checker
 

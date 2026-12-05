@@ -1,0 +1,650 @@
+{
+  "patient": {
+    "family": "Bauer-Fictional",
+    "given": [
+      "Devon"
+    ],
+    "birthDate": "2001-08-22"
+  },
+  "examDate": "2026-04-20",
+  "teeth": [
+    {
+      "tooth": 1,
+      "status": "missing"
+    },
+    {
+      "tooth": 2,
+      "status": "present",
+      "probingMm": [
+        4,
+        3,
+        4,
+        4,
+        3,
+        4
+      ],
+      "bop": [
+        true,
+        false,
+        true,
+        false,
+        false,
+        true
+      ],
+      "restorations": [
+        {
+          "kind": "sealant",
+          "surfaces": [
+            "O"
+          ]
+        }
+      ]
+    },
+    {
+      "tooth": 3,
+      "status": "present",
+      "probingMm": [
+        4,
+        3,
+        4,
+        4,
+        3,
+        4
+      ],
+      "bop": [
+        true,
+        false,
+        true,
+        true,
+        false,
+        false
+      ],
+      "restorations": [
+        {
+          "kind": "composite",
+          "surfaces": [
+            "O"
+          ]
+        }
+      ]
+    },
+    {
+      "tooth": 4,
+      "status": "present",
+      "probingMm": [
+        4,
+        3,
+        4,
+        4,
+        3,
+        3
+      ],
+      "bop": [
+        true,
+        false,
+        false,
+        false,
+        false,
+        true
+      ],
+      "caries": [
+        "M",
+        "O"
+      ]
+    },
+    {
+      "tooth": 5,
+      "status": "present",
+      "probingMm": [
+        3,
+        3,
+        4,
+        3,
+        3,
+        3
+      ],
+      "bop": [
+        false,
+        false,
+        true,
+        false,
+        false,
+        false
+      ],
+      "caries": [
+        "D"
+      ]
+    },
+    {
+      "tooth": 6,
+      "status": "present",
+      "probingMm": [
+        3,
+        2,
+        3,
+        3,
+        2,
+        3
+      ],
+      "bop": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "tooth": 7,
+      "status": "present",
+      "probingMm": [
+        3,
+        2,
+        3,
+        3,
+        2,
+        3
+      ],
+      "bop": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "tooth": 8,
+      "status": "present",
+      "probingMm": [
+        3,
+        2,
+        3,
+        3,
+        2,
+        3
+      ],
+      "bop": [
+        true,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "tooth": 9,
+      "status": "present",
+      "probingMm": [
+        3,
+        2,
+        3,
+        3,
+        2,
+        3
+      ],
+      "bop": [
+        true,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "tooth": 10,
+      "status": "present",
+      "probingMm": [
+        3,
+        2,
+        3,
+        3,
+        2,
+        3
+      ],
+      "bop": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "tooth": 11,
+      "status": "present",
+      "probingMm": [
+        3,
+        2,
+        3,
+        3,
+        2,
+        3
+      ],
+      "bop": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "tooth": 12,
+      "status": "present",
+      "probingMm": [
+        4,
+        3,
+        3,
+        3,
+        3,
+        3
+      ],
+      "bop": [
+        true,
+        false,
+        false,
+        false,
+        false,
+        true
+      ],
+      "caries": [
+        "M",
+        "O"
+      ]
+    },
+    {
+      "tooth": 13,
+      "status": "present",
+      "probingMm": [
+        4,
+        3,
+        4,
+        4,
+        3,
+        4
+      ],
+      "bop": [
+        false,
+        false,
+        true,
+        false,
+        false,
+        true
+      ],
+      "caries": [
+        "D"
+      ]
+    },
+    {
+      "tooth": 14,
+      "status": "present",
+      "probingMm": [
+        4,
+        3,
+        4,
+        4,
+        3,
+        4
+      ],
+      "bop": [
+        true,
+        false,
+        true,
+        true,
+        false,
+        false
+      ],
+      "restorations": [
+        {
+          "kind": "composite",
+          "surfaces": [
+            "O"
+          ]
+        }
+      ]
+    },
+    {
+      "tooth": 15,
+      "status": "present",
+      "probingMm": [
+        4,
+        3,
+        4,
+        4,
+        3,
+        4
+      ],
+      "bop": [
+        true,
+        false,
+        true,
+        false,
+        false,
+        true
+      ],
+      "restorations": [
+        {
+          "kind": "sealant",
+          "surfaces": [
+            "O"
+          ]
+        }
+      ]
+    },
+    {
+      "tooth": 16,
+      "status": "missing"
+    },
+    {
+      "tooth": 17,
+      "status": "missing"
+    },
+    {
+      "tooth": 18,
+      "status": "present",
+      "probingMm": [
+        4,
+        3,
+        4,
+        4,
+        3,
+        4
+      ],
+      "bop": [
+        true,
+        false,
+        true,
+        false,
+        false,
+        true
+      ]
+    },
+    {
+      "tooth": 19,
+      "status": "present",
+      "probingMm": [
+        4,
+        3,
+        4,
+        4,
+        3,
+        4
+      ],
+      "bop": [
+        true,
+        false,
+        true,
+        true,
+        false,
+        false
+      ],
+      "caries": [
+        "M",
+        "O"
+      ]
+    },
+    {
+      "tooth": 20,
+      "status": "present",
+      "probingMm": [
+        4,
+        3,
+        4,
+        4,
+        3,
+        3
+      ],
+      "bop": [
+        false,
+        false,
+        true,
+        false,
+        false,
+        true
+      ],
+      "caries": [
+        "D"
+      ]
+    },
+    {
+      "tooth": 21,
+      "status": "present",
+      "probingMm": [
+        3,
+        3,
+        3,
+        3,
+        2,
+        3
+      ],
+      "bop": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "tooth": 22,
+      "status": "present",
+      "probingMm": [
+        3,
+        2,
+        3,
+        3,
+        2,
+        3
+      ],
+      "bop": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "tooth": 23,
+      "status": "present",
+      "probingMm": [
+        3,
+        2,
+        3,
+        3,
+        2,
+        3
+      ],
+      "bop": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "tooth": 24,
+      "status": "present",
+      "probingMm": [
+        3,
+        2,
+        3,
+        3,
+        3,
+        3
+      ],
+      "bop": [
+        false,
+        false,
+        false,
+        true,
+        false,
+        false
+      ]
+    },
+    {
+      "tooth": 25,
+      "status": "present",
+      "probingMm": [
+        3,
+        2,
+        3,
+        3,
+        3,
+        3
+      ],
+      "bop": [
+        false,
+        false,
+        false,
+        true,
+        false,
+        false
+      ]
+    },
+    {
+      "tooth": 26,
+      "status": "present",
+      "probingMm": [
+        3,
+        2,
+        3,
+        3,
+        2,
+        3
+      ],
+      "bop": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "tooth": 27,
+      "status": "present",
+      "probingMm": [
+        3,
+        2,
+        3,
+        3,
+        2,
+        3
+      ],
+      "bop": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "tooth": 28,
+      "status": "present",
+      "probingMm": [
+        3,
+        3,
+        3,
+        3,
+        2,
+        3
+      ],
+      "bop": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "tooth": 29,
+      "status": "present",
+      "probingMm": [
+        4,
+        3,
+        3,
+        3,
+        3,
+        3
+      ],
+      "bop": [
+        true,
+        false,
+        true,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "tooth": 30,
+      "status": "present",
+      "probingMm": [
+        4,
+        3,
+        4,
+        4,
+        3,
+        4
+      ],
+      "bop": [
+        true,
+        false,
+        true,
+        true,
+        false,
+        true
+      ],
+      "caries": [
+        "M",
+        "O",
+        "D"
+      ]
+    },
+    {
+      "tooth": 31,
+      "status": "present",
+      "probingMm": [
+        4,
+        3,
+        4,
+        4,
+        3,
+        4
+      ],
+      "bop": [
+        true,
+        false,
+        true,
+        false,
+        false,
+        true
+      ]
+    },
+    {
+      "tooth": 32,
+      "status": "missing"
+    }
+  ],
+  "provider": {
+    "name": "Dr. Rachel Morales, DDS"
+  },
+  "note": "High caries risk: 7 interproximal lesions; Rx 5000 ppm NaF paste and restorative tx."
+}

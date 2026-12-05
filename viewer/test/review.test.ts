@@ -8,7 +8,7 @@ import { SAMPLES } from "../../codecs/cycle-log/sample.ts";
 import { stringify, toBundle } from "../../codecs/cycle-log/to-bundle.ts";
 import { apply } from "../../codecs/cycle-log/lift/plan.ts";
 import { presentParts, type Step } from "../../codecs/cycle-log/lift/steps.ts";
-import { OBS as VOBS, key as vkey, SYS as VSYS } from "../src/vocab.ts";
+import { OBS as VOBS, key as vkey, SYS as VSYS, textOnlyKey } from "../src/vocab.ts";
 import { transformBundle } from "../src/transform.ts";
 import { analyse } from "../src/derive.ts";
 import { renderRecord, endContext } from "../src/render.ts";
@@ -142,10 +142,11 @@ describe("V5: 'What was recorded' lists every series in the Bundle", () => {
         if (r.resourceType === "Procedure") { if (!/Procedures|Surgery before the window/.test(rec)) missing.push("procedures"); continue; }
         if (r.resourceType === "Condition") { if (!rec.includes("Reported conditions")) missing.push("conditions"); continue; }
         if (r.resourceType !== "Observation") continue;
-        const c = r.code.coding[0], k = vkey(c.system, c.code);
+        const c = r.code?.coding?.[0];
+        const k = c ? vkey(c.system, c.code) : textOnlyKey(r.code?.text ?? "");
         if (SKIP.has(k)) continue;
         const series = vm.otherSeries.find((x) => x.key === k);
-        const label = BUILTIN[k] ?? series?.label ?? (vm.answers.some((x) => x.code === c.code) ? "Screening answers" : null);
+        const label = BUILTIN[k] ?? series?.label ?? (c && vm.answers.some((x) => x.code === c.code) ? "Screening answers" : null);
         if (!label || !rec.includes(label)) missing.push(`${k} (${label ?? "no label"})`);
       }
       expect([...new Set(missing)]).toEqual([]);

@@ -44,6 +44,21 @@ pub const PROCEDURE_NAMES: [&str; 13] = [
     "hysterectomy", "endometrial-ablation", "oophorectomy", "bilateral-oophorectomy", "myomectomy",
     "d-and-c", "polypectomy", "uterine-artery-embolization",
 ];
+pub const SYMPTOM_NAMES: [&str; 35] = [
+    "menstrual-cramp", "backache", "headache", "migraine", "stomach-ache", "nausea", "breast-tenderness", "ovulation-pain", "fatigue", "bloating",
+    "depressed-mood", "irritable", "stress", "dyspareunia", "acne", "pelvic-pain", "low-back-pain", "breast-pain", "mood-swings", "anxiety",
+    "diarrhea", "constipation", "dizziness", "food-craving", "vaginal-clots", "hot-flash", "night-sweats", "insomnia", "vaginal-dryness", "palpitations",
+    "urinary-incontinence", "memory-lapses", "hair-loss", "increased-libido", "reduced-libido",
+];
+pub const MED_NAMES: [&str; 7] = [
+    "ibuprofen", "naproxen", "acetaminophen", "mefenamic-acid", "tranexamic-acid", "iron", "folic-acid",
+];
+pub const COND_NAMES: [&str; 15] = [
+    "pcos", "uterine-fibroids", "adenomyosis", "endometrial-polyp", "endometriosis",
+    "von-willebrand-disorder", "coagulation-disorder", "iron-deficiency-anemia",
+    "hypothyroidism", "hyperthyroidism", "hyperprolactinemia", "premature-ovarian-insufficiency",
+    "hypothalamic-amenorrhea", "perimenopause", "postmenopause",
+];
 pub const QUESTION_NAMES: [&str; 7] = [
     "usual-cycle-length", "periods-per-year", "missed-periods-3-months", "period-in-last-year",
     "periods-stopped", "age-periods-stopped", "age-at-menarche",

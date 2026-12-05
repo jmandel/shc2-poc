@@ -1,13 +1,17 @@
 /**
  * codecs-page.ts — builds the platform Codec Directory (/codecs/) and per-codec hub pages
- * (starting with /codecs/cycle-log/). Designed to scale cleanly to 10–100 independent domain
- * codecs without hardcoding domain-specific tools into the global site navigation.
+ * (/codecs/cycle-log/ and the six SHA-256 extension codecs). Designed to scale cleanly to
+ * 10–100 independent domain codecs without hardcoding domain-specific tools into the global
+ * site navigation.
  */
 import { esc, num, page } from "./layout.ts";
-import { PAGE_NAMES, TERMS } from "./shared/terms.ts";
+import { REPO } from "./nav.ts";
+import { PAGE_NAMES, qrVersionText, TERMS } from "./shared/terms.ts";
 import { toLinkText } from "../src/transport.ts";
+import { slugify } from "./docs.ts";
 import type { PersonaRow } from "./home.ts";
 import type { Doc } from "./docs.ts";
+import type { MeasuredExtensionCodec } from "./extensions.ts";
 
 export interface PublishedCodecEntry {
   id: number;
@@ -21,12 +25,94 @@ export interface PublishedCodecEntry {
   canonical: boolean;
 }
 
+const decodeEntities = (s: string) =>
+  s
+    .replace(/<[^>]+>/g, "")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&");
+
+/**
+ * Render an extension codec's README.md for embedding inside its hub page (/codecs/<name>/).
+ * Reuses Bun.markdown.html (same engine as site/docs.ts), strips the leading h1, shifts remaining
+ * headings down by one level (h2 -> h3, etc.) to fit under the hub page's section h2, rewrites
+ * relative links so zero broken links remain, and wraps tables in accessible scrolling containers.
+ */
+export function renderExtensionReadme(md: string, ext: MeasuredExtensionCodec): string {
+  let html: string = Bun.markdown.html(md);
+
+  // Strip the document's leading h1 (the hub page already renders the page h1).
+  html = html.replace(/<h1(?:\s[^>]*)?>[\s\S]*?<\/h1>\s*/, "");
+
+  // Shift h2..h5 down by one level (h6 stays h6) and assign unique spec-prefixed heading ids.
+  const seenIds = new Map<string, number>();
+  html = html.replace(/<h([2-6])>([\s\S]*?)<\/h\1>/g, (_m, lvlStr: string, inner: string) => {
+    const lvl = Math.min(6, Number(lvlStr) + 1);
+    const base = `spec-${slugify(decodeEntities(inner)) || "section"}`;
+    const n = seenIds.get(base) ?? 0;
+    seenIds.set(base, n + 1);
+    const id = n ? `${base}-${n}` : base;
+    return `<h${lvl} id="${id}">${inner}</h${lvl}>`;
+  });
+
+  // Set code blocks aside before rewriting links.
+  const blocks: string[] = [];
+  html = html.replace(/<pre>[\s\S]*?<\/pre>/g, (m) => `\u0000${blocks.push(m) - 1}\u0000`);
+
+  // Rewrite relative links so every link resolves cleanly on the static site or on GitHub.
+  html = html.replace(/<a href="([^"]+)"/g, (m, href: string) => {
+    if (/^[a-z]+:|^#|^\//i.test(href)) return m;
+    const [rawPath, frag] = href.split("#") as [string, string | undefined];
+    const clean = rawPath.replace(/^\.\//, "");
+    const suffix = frag ? `#${frag}` : "";
+    if (!clean) return m;
+    if (clean === "model.d.ts") return `<a href="model.d.ts.txt${suffix}"`;
+    if (clean === `${ext.name}.wasm`) return `<a href="${esc(ext.name)}.wasm${suffix}"`;
+    if (clean === "CODEC-ABI.md" || clean.endsWith("/CODEC-ABI.md")) {
+      return `<a href="../../reference/codec-abi/${suffix}"`;
+    }
+    return `<a href="${REPO}/blob/main/codecs/${esc(ext.name)}/${clean}${suffix}"`;
+  });
+
+  // Restore code blocks and make them keyboard-scrollable.
+  html = html.replace(/\u0000(\d+)\u0000/g, (_m, n) => blocks[Number(n)]!);
+  html = html.replace(/<pre>/g, `<pre tabindex="0">`);
+
+  // Wrap tables in scrolling regions with unique aria-labels derived from the nearest heading.
+  let heading = `${ext.name} specification`;
+  const seenTables = new Map<string, number>();
+  html = html
+    .replace(/<h[2-6] id="[^"]*">([\s\S]*?)<\/h[2-6]>|<table>/g, (m, inner: string | undefined) => {
+      if (inner !== undefined) {
+        heading = decodeEntities(inner).trim();
+        return m;
+      }
+      const n = (seenTables.get(heading) ?? 0) + 1;
+      seenTables.set(heading, n);
+      return `<div class="tablewrap" tabindex="0" role="region" aria-label="${esc(`Table: ${heading}${n > 1 ? ` (${n})` : ""}`)}">\n<table>`;
+    })
+    .replace(/<\/table>/g, "</table>\n</div>");
+
+  return html;
+}
+
+function qrRangeText(samples: { qrL: number | null }[]): string {
+  const qs = samples.map((s) => s.qrL).filter((v): v is number => v != null);
+  if (!qs.length) return "—";
+  const lo = Math.min(...qs);
+  const hi = Math.max(...qs);
+  return lo === hi ? qrVersionText(lo, "L") : `Version ${lo}–${hi} (L)`;
+}
+
 /** The platform Codec Directory & Registry (/codecs/). */
 export function codecsDirectoryPage(opts: {
   note: string;
   published: PublishedCodecEntry[];
+  extensions?: MeasuredExtensionCodec[];
 }): string {
-  const { note, published } = opts;
+  const { note, published, extensions = [] } = opts;
   const cards = published.map((c) => {
     const idHex = `0x${c.id.toString(16).padStart(2, "0")}`;
     return `<article class="card-tile" id="codec-${c.id}">
@@ -43,12 +129,65 @@ export function codecsDirectoryPage(opts: {
 
   const tableRows = published.map((c) => `<tr>
 <th scope="row"><a href="${esc(c.name)}/"><code>${esc(c.name)}</code></a></th>
-<td class="n" data-label="ID">${c.id} (<code>0x${c.id.toString(16).padStart(2, "0")}</code>)</td>
+<td class="n" data-label="Registry ID">${c.id} (<code>0x${c.id.toString(16).padStart(2, "0")}</code>)</td>
 <td data-label="Canonical">${c.canonical ? "Yes" : "No"}</td>
-<td class="n" data-label="WASM">${num.format(c.bytes)} B</td>
+<td class="n" data-label="Module size">${num.format(c.bytes)} B</td>
 <td data-label="SHA-256"><a href="../${c.moduleBySha256}"><code>${c.sha256.slice(0, 16)}…</code></a></td>
-<td data-label="Downloads"><a href="../${c.module}">by id</a> · <a href="../${c.moduleBySha256}">by hash</a></td>
+<td data-label="Module"><a href="../${c.module}">by id</a> · <a href="../${c.moduleBySha256}">by hash</a></td>
 </tr>`).join("\n");
+
+  const extensionSection = extensions.length
+    ? (() => {
+        const extCards = extensions.map((ext) => {
+          const featured = ext.samples.find((s) => s.name === ext.featuredSample) ?? ext.samples[0]!;
+          const minCard = Math.min(...ext.samples.map((s) => s.cardBytes));
+          const maxCard = Math.max(...ext.samples.map((s) => s.cardBytes));
+          const maxRatio = Math.max(...ext.samples.map((s) => Math.round(s.bundleBytes / s.cardBytes)));
+          return `<article class="card-tile" id="ext-${esc(ext.name)}">
+<h3><a href="${esc(ext.name)}/">${esc(ext.title)}</a> <span class="tag">SHA-256 · <code>0x00</code></span></h3>
+<p class="note"><code>${esc(ext.name)}</code> · ${esc(ext.paradigm)}</p>
+<p>${esc(ext.summary)}</p>
+<div class="tile-meta">
+<span><b>WASM:</b> ${num.format(ext.wasmBytes)} B</span>
+<span><b>Card:</b> ${num.format(minCard)}–${num.format(maxCard)} B</span>
+<span><b>Max FHIR ÷ card:</b> ${num.format(maxRatio)}×</span>
+<span><b>SHA-256:</b> <code>${ext.sha256.slice(0, 12)}…</code></span>
+</div>
+<p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="../view/#shc2:/${featured.digits}">Live viewer demo</a> <a class="button small" href="${esc(ext.name)}/">Codec hub</a> <a class="button small" href="../${ext.moduleBySha256}" download>WASM</a></p>
+</article>`;
+        }).join("\n");
+
+        const extRows = extensions.map((ext) => {
+          const minCard = Math.min(...ext.samples.map((s) => s.cardBytes));
+          const maxCard = Math.max(...ext.samples.map((s) => s.cardBytes));
+          const maxRatio = Math.max(...ext.samples.map((s) => Math.round(s.bundleBytes / s.cardBytes)));
+          return `<tr>
+<th scope="row"><a href="${esc(ext.name)}/"><code>${esc(ext.name)}</code></a><span class="note" style="display:block;font-weight:400">${esc(ext.title)}</span></th>
+<td data-label="Paradigm">${esc(ext.paradigm)}</td>
+<td class="n" data-label="WASM size">${num.format(ext.wasmBytes)} B</td>
+<td class="n" data-label="Samples">${ext.samples.length}</td>
+<td class="n" data-label="Card bytes">${num.format(minCard)}–${num.format(maxCard)} B</td>
+<td class="n" data-label="QR L range">${esc(qrRangeText(ext.samples))}</td>
+<td class="n" data-label="Max FHIR ÷ card">${num.format(maxRatio)}×</td>
+<td data-label="SHA-256"><a href="../${ext.moduleBySha256}" download><code>${ext.sha256.slice(0, 16)}…</code></a></td>
+</tr>`;
+        }).join("\n");
+
+        return `<section id="extensions">
+<h2>SHA-256 Extension Codecs (${extensions.length})</h2>
+<div class="prose">
+<p>Any clinical domain can ship a portable codec without central registry approval by using content-addressed framing: a leading <code>0x00</code> byte followed by the 32-byte <code>sha256(wasm)</code> digest. When a card opens, any viewer can fetch the module by hash and cryptographically verify its exact bytes before running it inside the zero-import WebAssembly sandbox.</p>
+</div>
+<div class="card-grid">${extCards}</div>
+<div class="tablewrap stacks" tabindex="0" role="region" aria-label="SHA-256 extension codecs comparison table">
+<table>
+<thead><tr><th>Codec</th><th>Paradigm</th><th class="n">WASM size</th><th class="n">Samples</th><th class="n">Card bytes</th><th class="n">QR L range</th><th class="n">Max FHIR ÷ card</th><th>SHA-256</th></tr></thead>
+<tbody>${extRows}</tbody>
+</table>
+</div>
+</section>`;
+      })()
+    : "";
 
   const body = `<div class="pagehead">
 <p class="eyebrow">SHC vNext QR · Codec Registry</p>
@@ -68,27 +207,121 @@ export function codecsDirectoryPage(opts: {
 </div>
 </section>
 
+${extensionSection}
+
 <section id="viewer-dispatch">
 <h2>How codecs plug into viewers</h2>
 <div class="prose">
 <p>Every QR card starts with its codec reference (a registry ID byte or a 32-byte SHA-256 hash), followed by the codec's binary payload and a 2-byte check. The <a href="../view/">universal viewer</a> unpacks the reference, runs the matching WebAssembly module in a sandbox with zero imports, and receives a standard FHIR R4 Bundle.</p>
-<p>Because the right clinical visualization differs completely across domains — a menstrual-cycle calendar looks nothing like a vaccination card, medication list, or lab panel — each codec can register its own specialized viewer plugin. Any codec without a custom UI still opens in the universal viewer's generic FHIR Bundle view.</p>
+<p>Because the right clinical visualization differs completely across domains — a menstrual-cycle calendar looks nothing like an ECG waveform, CGM glucose profile, dental chart, or pharmacogenomics alert panel — each codec can register its own specialized viewer plugin. Any codec without a custom UI still opens in the universal viewer's generic FHIR Bundle view.</p>
 </div>
 </section>
 
 <section id="authoring">
 <h2>Adding a new codec</h2>
 <div class="prose">
-<p>The platform is built for dozens of independent domain codecs. To add one, implement the <a href="../reference/codec-abi/">Codec interface (ABI)</a> (<code>shc_decode</code>, optional <code>shc_encode</code>, zero WASI/host imports, deterministic output, bounded memory), publish its schemas and profiles under <code>codecs/&lt;name&gt;/</code>, and register its module in <a href="../registry.json"><code>registry.json</code></a>.</p>
+<p>The platform is built for dozens of independent domain codecs. To add one, implement the <a href="../reference/codec-abi/">Codec interface (ABI)</a> (<code>shc_decode</code>, optional <code>shc_encode</code>, zero WASI/host imports, deterministic output, bounded memory), publish its schemas and profiles under <code>codecs/&lt;name&gt;/</code>, and either reference it directly via <code>0x00 || sha256(wasm)</code> or register its module in <a href="../registry.json"><code>registry.json</code></a>.</p>
 <p class="actions"><a class="button" href="../reference/codec-abi/">Read the Codec ABI</a> <a class="button" href="../developers/">Developer guide</a></p>
 </div>
 </section>`;
 
   return page({
     title: `${PAGE_NAMES.codecs}: SHC vNext QR proof of concept`,
-    description: "Directory and registry of portable WebAssembly codecs for SMART Health Cards vNext QR codes.",
+    description: "Directory and registry of portable WebAssembly codecs (registered and SHA-256 content-addressed extensions) for SMART Health Cards vNext QR codes.",
     current: "codecs",
     root: "../",
+    body,
+    mainClass: "docpage",
+  });
+}
+
+/** Per-codec hub page for a SHA-256 content-addressed extension codec (/codecs/<name>/). */
+export function extensionCodecHubPage(opts: {
+  ext: MeasuredExtensionCodec;
+  readmeHtml: string;
+}): string {
+  const { ext, readmeHtml } = opts;
+  const featured = ext.samples.find((s) => s.name === ext.featuredSample) ?? ext.samples[0]!;
+  const minCard = Math.min(...ext.samples.map((s) => s.cardBytes));
+  const maxCard = Math.max(...ext.samples.map((s) => s.cardBytes));
+  const maxRatio = Math.max(...ext.samples.map((s) => Math.round(s.bundleBytes / s.cardBytes)));
+  const qrLs = ext.samples.map((s) => s.qrL).filter((v): v is number => v != null);
+  const bestQrL = qrLs.length ? Math.min(...qrLs) : null;
+  const worstQrL = qrLs.length ? Math.max(...qrLs) : null;
+
+  const sampleRows = ext.samples.map((s) => {
+    const ratio = Math.round(s.bundleBytes / s.cardBytes);
+    const qrCell = `${s.qrL ? qrVersionText(s.qrL, "L") : "—"} / ${s.qrM ? qrVersionText(s.qrM, "M") : "—"}`;
+    const deflateQrCell = s.deflateQr ? qrVersionText(s.deflateQr, "L") : "fits none";
+    return `<tr>
+<th scope="row"><a href="../../view/#shc2:/${s.digits}">${esc(s.name)}</a><span class="note" style="display:block;font-weight:400">${esc(s.title)}</span></th>
+<td class="n">${num.format(s.cardBytes)} B<span class="note" style="display:block">${esc(qrCell)}</span></td>
+<td class="n">${num.format(s.bundleBytes)} B<span class="note" style="display:block">${num.format(s.entries)} entries</span></td>
+<td class="n">${num.format(s.deflateBytes)} B<span class="note" style="display:block">${esc(deflateQrCell)}</span></td>
+<td class="n"><b>${num.format(ratio)}×</b></td>
+<td><a href="examples/${esc(s.name)}.model.json">model.json</a> · <a href="examples/${esc(s.name)}.card.txt">card.txt</a> · <a href="examples/${esc(s.name)}.fhir.json">fhir.json</a></td>
+</tr>`;
+  }).join("\n");
+
+  const quickLaunch = ext.samples
+    .map((s) => `<a class="button small${s.name === featured.name ? " primary" : ""}" href="../../view/#shc2:/${s.digits}">${esc(s.name)}</a>`)
+    .join(" ");
+
+  const body = `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../">${PAGE_NAMES.codecs}</a></li><li aria-current="page">${esc(ext.name)}</li></ol></nav>
+
+<div class="pagehead">
+<div class="codec-head-tags">
+<span class="tag">SHA-256 Extension · <code>0x00</code></span>
+<span class="tag">${ext.imports} WASM imports · 0 floats</span>
+<span class="tag">${esc(ext.paradigm)}</span>
+</div>
+<h1>${esc(ext.title)}</h1>
+<p class="lede">${esc(ext.summary)}</p>
+<div class="kpi-strip">
+<div class="kpi-tile"><span class="k">WASM module</span><span class="v">${num.format(ext.wasmBytes)} B</span><span class="d"><a href="${esc(ext.name)}.wasm" download>${esc(ext.name)}.wasm</a></span></div>
+<div class="kpi-tile"><span class="k">Card sizes</span><span class="v">${num.format(minCard)}–${num.format(maxCard)} B</span><span class="d">across ${ext.samples.length} ${TERMS.samples}</span></div>
+<div class="kpi-tile"><span class="k">Max FHIR ÷ card</span><span class="v">${num.format(maxRatio)}×</span><span class="d">deterministic FHIR R4 output</span></div>
+<div class="kpi-tile"><span class="k">Best QR version</span><span class="v">${bestQrL != null ? esc(qrVersionText(bestQrL, "L")) : "—"}</span><span class="d">${worstQrL != null && worstQrL !== bestQrL ? `up to ${esc(qrVersionText(worstQrL, "L"))}` : "error correction level L"}</span></div>
+</div>
+<p class="actions">
+<a class="button primary" href="../../view/#shc2:/${featured.digits}">Try live in Viewer (${esc(featured.name)})</a>
+<a class="button" href="../../${ext.moduleBySha256}" download>Download WASM (by hash)</a>
+<a class="button" href="model.d.ts.txt">View model.d.ts</a>
+</p>
+<p class="note">Quick launch any ${TERMS.sample} in the universal viewer:</p>
+<p class="actions" style="margin-top:var(--space-2)">${quickLaunch}</p>
+<dl class="facts">
+<div><dt>Card header</dt><dd><code>0x00</code> followed by the 32-byte SHA-256 digest of the WebAssembly module (35 bytes total card framing including the 2-byte SHA-256 check)</dd></div>
+<div><dt>SHA-256</dt><dd><code>${ext.sha256}</code> (<a href="../../${ext.moduleBySha256}" download>download by hash</a>)</dd></div>
+<div><dt>WASM exports</dt><dd>${ext.exports.map((e) => `<code>${esc(e)}</code>`).join(", ")} (${ext.imports} host imports)</dd></div>
+<div><dt>Machine-readable files</dt><dd><a href="model.d.ts.txt"><code>model.d.ts</code></a> · <a href="${esc(ext.name)}.wasm" download><code>codecs/${esc(ext.name)}/${esc(ext.name)}.wasm</code></a> · <a href="${REPO}/tree/main/codecs/${esc(ext.name)}">Source on GitHub</a></dd></div>
+</dl>
+</div>
+
+<section id="samples">
+<h2>Sample records &amp; benchmarks (${ext.samples.length})</h2>
+<p class="prose">Each ${TERMS.sample} below was encoded at build time by <code>${esc(ext.name)}.wasm</code>, wrapped in a SHA-256 content-addressed card (<code>0x00 || sha256</code>), and decoded back into a FHIR R4 Bundle. Click any record name to open its live QR card in the universal viewer.</p>
+<div class="tablewrap" tabindex="0" role="region" aria-label="${esc(`${ext.name} sample records and benchmarks`)}">
+<table class="samplefiles">
+<thead><tr><th>Record</th><th class="n">Card &amp; QR (L / M)</th><th class="n">FHIR JSON</th><th class="n">DEFLATE (L9)</th><th class="n">FHIR ÷ card</th><th>Downloads</th></tr></thead>
+<tbody>${sampleRows}</tbody>
+</table>
+</div>
+</section>
+
+<section id="spec">
+<h2>Technical specification &amp; format</h2>
+<p class="meta">Rendered from <a href="${REPO}/blob/main/${ext.readmePath}"><code>${esc(ext.readmePath)}</code></a> in the repository.</p>
+<article class="doc-body" data-source="markdown">
+${readmeHtml}
+</article>
+</section>`;
+
+  return page({
+    title: `${ext.name} (${ext.title}): SHC vNext QR proof of concept`,
+    description: ext.summary,
+    current: "codecs",
+    root: "../../",
     body,
     mainClass: "docpage",
   });

@@ -21,10 +21,10 @@
  */
 import {
   BBT_RANGE, BLEEDING, BUILTIN_CONCEPTS, CODED_SERIES, EXCLUDE_REASON, EXCLUDED_COMP, EXCLUDE_REASON_BY_KEY, EXCLUDE_REASON_COMP, FLOW_VALUE, LIMITS, MAX_DATE, MAX_DAYS, MAX_FACTS,
-  MIN_DATE, OBS, QUESTIONS, QUESTION_NAMES, R4_VITAL_SIGN_CODES, RESERVED_SERIES_CODES, SKIN_TEMP_RANGE, SYS, UCUM_VITALS_COMMON, VITAL_SIGNS, VITAL_SIGN_PROFILES, WELL_KNOWN_SYSTEMS,
-  addDays, answerKey, answerNames, codingToKey, conceptKey, countFacts, conceptProblem, dayDiff, decimalParts, emptyModel, errors, fromDecimalParts, fromHundredths, isCodedQuestion, isDate,
-  isHistoryDate, isPartialDate, keyToCoding, labelProblem, normalize, toHundredths,
-  type Answer, type Bleeding, type CodedSeries, type Coding, type ConceptKey, type ConditionEntry, type CustomComponent, type CustomComponentsEntry, type CustomComponentValue, type CustomSeries, type CycleLog, type DateTime, type ExcludeReason, type Interval, type MedDose, type MedEntry, type ObservationEntry, type Procedure, type Question, type TempEntry,
+  MIN_DATE, OBS, QUESTIONS, QUESTION_NAMES, R4_VITAL_SIGN_CODES, RESERVED_SERIES_CODES, SKIN_TEMP_RANGE, SYS, UCUM_VITALS_COMMON, VITAL_SIGNS, VITAL_SIGN_PROFILES,
+  addDays, answerKey, answerNames, ccToKey, codingToKey, conceptKey, countFacts, conceptProblem, dayDiff, decimalParts, emptyModel, errors, fromDecimalParts, fromHundredths, isBuiltinDisplayKey, isCodeableConcept, isCodedQuestion, isDate,
+  isHistoryDate, isPartialDate, isTextOnlyKey, keyToCC, labelProblem, normalize, textOnlyKey, toHundredths,
+  type Answer, type Bleeding, type CodeableConcept, type CodedSeries, type ConceptKey, type ConditionEntry, type CustomComponent, type CustomComponentsEntry, type CustomComponentValue, type CustomSeries, type CycleLog, type DateTime, type ExcludeReason, type Interval, type MedDose, type MedEntry, type ObservationEntry, type Procedure, type Question, type TempEntry,
 } from "../model.ts";
 import { PROFILE_URL, profileNameOf } from "../to-bundle.ts";
 
@@ -80,7 +80,7 @@ export const REASONS: Record<string, { text: string; group?: AllowGroup }> = {
   "spans-days": { text: "a Period over several days for a per-day fact" },
   "no-value": { text: "no value[x]" },
   "value-type": { text: "a value type the model lacks (string, Range, Ratio, SampledData, time, dateTime, Period)" },
-  "bad-code": { text: "no coding the model can carry (no system, invalid code, text only)" },
+  "bad-code": { text: "no coding or valid text the model can carry" },
   "vital-sign-code": { text: "an R4 vital-sign LOINC code used as a state over days: intervals may not use them" },
   "vital-sign-profile": { text: "a vital sign whose R4 profile fixes a shape this resource does not have (a quantity for heart rate, weight, ...; components for blood pressure)" },
   "value-and-components": { text: "a reading with a value of its own and components, for a code whose profile has components only (blood pressure)" },
@@ -111,8 +111,8 @@ export const REASONS: Record<string, { text: string; group?: AllowGroup }> = {
   "device-attributed": { text: "attributed to the card's source application, which the resource did not name" },
   "asserter": { text: "Condition.asserter, someone other than the person, replaced by the person (the model's conditions are what the person reports)" },
   "asserter-added": { text: "Condition.asserter, absent, set to the person (the model's conditions are what the person reports)" },
-  "label-conflict": { text: "a concept with several displays; the most frequent is kept" },
-  "label-dropped": { text: "a display the model cannot carry as a label (too long or badly formed)" },
+  "label-conflict": { text: "a concept with several displays or text labels; the most frequent is kept" },
+  "label-dropped": { text: "a display or text the model cannot carry as a label (too long or badly formed)" },
   "name-reduced": { text: "patient name reduced to one family name and up to three given names" },
   "birthdate-dropped": { text: "a birth date outside 1900..2150 or not a FHIR date" },
   "onset-dropped": { text: "a condition onset the model cannot carry" },
@@ -125,7 +125,7 @@ export const REASONS: Record<string, { text: string; group?: AllowGroup }> = {
   "time-spelling": { text: "a time of day spelled another way: Z for +00:00, or zero fractional seconds" },
   "unit-converted": { text: "a quantity in another UCUM unit that converts exactly into the one the card uses" },
   "fixed-display-added": { text: "the fixed display of a built-in Observation code (or the vital-signs category) absent; the card writes it" },
-  "label-added": { text: "a concept labelled on some of its codings but not this one; the card writes the label on every coding" },
+  "label-added": { text: "a concept labelled on some of its occurrences but not this one; the card writes the label on every occurrence" },
   "subject-added": { text: "a fact without a subject in a Bundle about one person; the card names the person" },
   "patient-added": { text: "no Patient in the Bundle, or an empty one (not valid R4: bdl-5); the card writes the identity-free Patient" },
   "category-added": { text: "the vital-signs category absent on a vital-sign code; the card writes it" },
@@ -439,7 +439,7 @@ type Cand =
   | { t: "bbt"; date: string; time: string; unit: string; v: number; excluded?: boolean; excludeReason?: ExcludeReason | ConceptKey }
   | { t: "skinTemp"; kind: "deviation" | "absolute"; date: string; time: string; unit: string; v: number; excluded?: boolean; excludeReason?: ExcludeReason | ConceptKey }
   | { t: "med"; date: string; time: string; code: ConceptKey; status: "taken" | "not-taken"; dose?: MedDose }
-  | { t: "custom"; code: ConceptKey; shape: "boolean" | "coded" | "quantity" | "components"; date: string; time: string; v: any; unit?: string }
+  | { t: "custom"; code: ConceptKey; valueType: "boolean" | "coded" | "quantity" | "components"; date: string; time: string; v: any; unit?: string }
   | { t: "interval"; code: ConceptKey; value: ConceptKey; start: string; end: string | null; day: boolean }
   | { t: "procedure"; code: ConceptKey; date: string; time: string }
   | { t: "condition"; code: ConceptKey; status: "active" | "resolved" | null; onset: string | null }
@@ -449,14 +449,18 @@ interface Item {
   res: Res;
   report: ResourceReport;
   cand?: Cand;
-  /** Labels this resource's codings offer: concept → display. */
+  /** Displays this resource's non-built-in codings offer: concept → display. */
   labels: [ConceptKey, string][];
+  /** CodeableConcept.text labels this resource's non-built-in coded concepts offer: concept → text. */
+  texts: [ConceptKey, string][];
   /** The resource carries the SUBSETTED tag. */
   subsetted?: boolean;
   /** JSON paths ("Observation.code.coding[0].system") the card carries; every other key must be covered by a note. */
   taken: Set<string>;
-  /** Codings of label-eligible concepts that had no display (label-added if the concept is labelled). */
+  /** Non-built-in codings that had no display (label-added if the concept has a display elsewhere). */
   unlabeled: { path: string; k: ConceptKey }[];
+  /** Non-built-in coded CodeableConcepts that had no text (label-added if the concept has text elsewhere). */
+  untexted: { path: string; k: ConceptKey }[];
 }
 
 const key = (c: { system: string; code: string }) => conceptKey(c.system, c.code);
@@ -530,7 +534,7 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     (Array.isArray(e.resource.contained) ? e.resource.contained : []).forEach((c: Json, j: number) => list.push({ at: `${i}.contained[${j}]`, r: c, parent: top }));
   });
   const rs = new Resolver(list);
-  const items: Item[] = list.map((res) => ({ res, labels: [], report: { at: res.at, resourceType: String(res.r?.resourceType), ...(typeof res.r?.id === "string" ? { id: res.r.id } : {}), outcome: "exact", loss: false, notes: [] }, taken: new Set<string>(), unlabeled: [] }));
+  const items: Item[] = list.map((res) => ({ res, labels: [], texts: [], report: { at: res.at, resourceType: String(res.r?.resourceType), ...(typeof res.r?.id === "string" ? { id: res.r.id } : {}), outcome: "exact", loss: false, notes: [] }, taken: new Set<string>(), unlabeled: [], untexted: [] }));
   for (const it of items) it.report.notes.push(...(entryNotes.get(it.res.at) ?? []));
 
   // the person: the Patient (or unresolved subject) most facts are about
@@ -636,9 +640,10 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     if (vs.length > 1 || vs.some((v) => Object.keys(v).some((k) => k !== "value"))) notes.push({ path: "Device.version", reason: "element-dropped" });
   }
 
-  /** Concept from a CodeableConcept: the first coding `prefer` likes, else the first valid one. Records the display for labels. */
+  /** Concept from a CodeableConcept: the first coding `prefer` likes, else the first valid one, else text-only `{ text }`. Records display and text for non-built-in escapes. */
   function concept(it: Item, cc: Json, path: string, prefer: (k: ConceptKey) => boolean = (k) => BUILTIN_CONCEPTS.has(k) || k in OBS_KEY): ConceptKey | null {
-    const codings: Json[] = Array.isArray(cc?.coding) ? cc.coding : [];
+    if (!cc || typeof cc !== "object" || Array.isArray(cc)) return null;
+    const codings: Json[] = Array.isArray(cc.coding) ? cc.coding : [];
     const valid: { k: ConceptKey; c: Json; raw: Json }[] = [];
     for (const raw of codings) {
       let c = raw;
@@ -651,11 +656,21 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
       }
       if (!conceptProblem(k)) valid.push({ k, c, raw });
     }
-    if (!valid.length) return null;
+    if (!valid.length) {
+      // Text-only CodeableConcept: { text }
+      if (typeof cc.text === "string" && !labelProblem(cc.text)) {
+        if (codings.length) {
+          codings.forEach((_c, i) => it.report.notes.push({ path: `${path}.coding[${i}]`, reason: "coding-dropped", detail: "unusable coding" }));
+        }
+        for (const k of Object.keys(cc)) if (k !== "coding" && k !== "text" && k !== "extension") it.report.notes.push({ path: `${path}.${k}`, reason: "element-dropped" });
+        take(it, `${path}.text`);
+        return textOnlyKey(cc.text);
+      }
+      return null;
+    }
     const pick = valid.find((v) => prefer(v.k)) ?? valid[0];
     const j = codings.indexOf(pick.raw);
-    codings.forEach((c, i) => { if (i !== j) it.report.notes.push({ path: `${path}.coding[${i}]`, reason: "coding-dropped", detail: `${codings.length - 1} of ${codings.length} codings` }); });
-    if (cc.text != null) it.report.notes.push({ path: `${path}.text`, reason: "text-dropped" });
+    codings.forEach((_c, i) => { if (i !== j) it.report.notes.push({ path: `${path}.coding[${i}]`, reason: "coding-dropped", detail: `${codings.length - 1} of ${codings.length} codings` }); });
     for (const k of Object.keys(cc)) if (k !== "coding" && k !== "text" && k !== "extension") it.report.notes.push({ path: `${path}.${k}`, reason: "element-dropped" });
     const cp = `${path}.coding[${j}]`;
     take(it, `${cp}.system`, `${cp}.code`);
@@ -665,11 +680,26 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
       // the decoder writes this display: identical is nothing, absent is spelling, anything else is the sender's wording (a loss)
       if (d === fixed) take(it, `${cp}.display`);
       else if (d == null) it.report.notes.push({ path: `${cp}.display`, reason: "fixed-display-added" });
-    } else if (!WELL_KNOWN_SYSTEMS.includes(pick.c.system) && !BUILTIN_CONCEPTS.has(pick.k)) {
+      if (cc.text != null) it.report.notes.push({ path: `${path}.text`, reason: "text-dropped" });
+    } else if (isBuiltinDisplayKey(pick.k)) {
+      if (cc.text != null) it.report.notes.push({ path: `${path}.text`, reason: "text-dropped" });
+    } else {
       if (typeof d === "string") {
         if (labelProblem(d)) it.report.notes.push({ path: `${cp}.display`, reason: "label-dropped" });
         else { it.labels.push([pick.k, d]); take(it, `${cp}.display`); }
-      } else if (d == null) it.unlabeled.push({ path: cp, k: pick.k });
+      } else if (d != null) {
+        it.report.notes.push({ path: `${cp}.display`, reason: "label-dropped" });
+      } else {
+        it.unlabeled.push({ path: cp, k: pick.k });
+      }
+      if (typeof cc.text === "string") {
+        if (labelProblem(cc.text)) it.report.notes.push({ path: `${path}.text`, reason: "text-dropped" });
+        else { it.texts.push([pick.k, cc.text]); take(it, `${path}.text`); }
+      } else if (cc.text != null) {
+        it.report.notes.push({ path: `${path}.text`, reason: "text-dropped" });
+      } else {
+        it.untexted.push({ path, k: pick.k });
+      }
     }
     return pick.k;
   }
@@ -755,7 +785,7 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
       if (prof?.units) return exclude("vital-sign-profile", `${code} is a quantity in ${prof.units.join(" or ")}`);
       const w = when(it, r, "effective", "Observation.effective");
       if (!w) return exclude("no-date");
-      const comps: { code: ConceptKey; shape: "boolean" | "coded" | "quantity"; v: any; unit?: string }[] = [];
+      const comps: { code: ConceptKey; valueType: "boolean" | "coded" | "quantity"; v: any; unit?: string }[] = [];
       let lost = false;
       for (const [j, c] of (r.component as Json[]).entries()) {
         const path = `Observation.component[${j}]`;
@@ -769,11 +799,11 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
         if (c.dataAbsentReason) continue; // blocking (data-absent); when allowed the reading is left out
         take(it, `${path}.valueBoolean`, `${path}.valueInteger`, `${path}.valueQuantity.value`, `${path}.valueQuantity.system`, `${path}.valueQuantity.code`);
         if (c.valueQuantity && c.valueQuantity.unit === c.valueQuantity.code) take(it, `${path}.valueQuantity.unit`);
-        if (typeof c.valueBoolean === "boolean") comps.push({ code: kc, shape: "boolean", v: c.valueBoolean });
+        if (typeof c.valueBoolean === "boolean") comps.push({ code: kc, valueType: "boolean", v: c.valueBoolean });
         else if (c.valueCodeableConcept) {
           const v = concept(it, c.valueCodeableConcept, `${path}.valueCodeableConcept`, (k) => BUILTIN_CONCEPTS.has(k));
           if (!v) { drop("a coded value without a carried coding"); continue; }
-          comps.push({ code: kc, shape: "coded", v });
+          comps.push({ code: kc, valueType: "coded", v });
         } else if (c.valueQuantity || Number.isInteger(c.valueInteger)) {
           const q = c.valueQuantity ?? { value: c.valueInteger, system: SYS.ucum, code: "1" };
           if (c.valueInteger != null) note(`${path}.valueInteger`, "value-as-quantity");
@@ -784,14 +814,14 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
           if (!into) { drop(`${unit} is not a unit the vital-signs profile allows here and does not convert exactly`); continue; }
           if (into.unit !== unit) note(`${path}.valueQuantity`, "unit-converted", `${unit} → ${into.unit}`);
           if (decimals(into.v) > LIMITS.quantityMaxScale) { drop(`${into.v} has more than ${LIMITS.quantityMaxScale} decimals`); continue; }
-          comps.push({ code: kc, shape: "quantity", v: into.v, unit: into.unit });
+          comps.push({ code: kc, valueType: "quantity", v: into.v, unit: into.unit });
         } else drop(Object.keys(c).find((k) => k.startsWith("value")) ?? "no value");
       }
       if (lost) return exclude("profile-component", "a profiled component could not be carried");
       if (new Set(comps.map((c) => c.code)).size !== comps.length) return exclude("malformed", "the same component twice in one reading");
       if (comps.length > LIMITS.maxComponents) return exclude("limit", `${comps.length} components (the model holds ${LIMITS.maxComponents})`);
       if (!comps.length) return exclude("no-value", "no component the model can carry");
-      it.cand = { t: "custom", code, shape: "components", date: w.date, time: w.time, v: comps, ord: w.ord } as any;
+      it.cand = { t: "custom", code, valueType: "components", date: w.date, time: w.time, v: comps, ord: w.ord } as any;
       it.report.carried = `custom ${code}`;
       return;
     }
@@ -961,7 +991,7 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
         if (into.unit !== value.unit) note("Observation.valueQuantity", "unit-converted", `${value.unit} → ${into.unit}`);
         value = { kind: "quantity", v: into.v, unit: into.unit };
       }
-      it.cand = { t: "custom", code, shape: value.kind, ...base, v: value.v, ...(value.kind === "quantity" ? { unit: value.unit } : {}) };
+      it.cand = { t: "custom", code, valueType: value.kind, ...base, v: value.v, ...(value.kind === "quantity" ? { unit: value.unit } : {}) };
     }
     timeNote();
     it.report.carried ??= name ?? `custom ${code}`;
@@ -1232,12 +1262,12 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
   // single-valued series: several entries a day are carried, each with its own date/time
   for (const it of live().filter((x) => x.cand!.t === "one")) {
     const c = cv(it);
-    const val = (CODED_SERIES as readonly string[]).includes(c.series) ? keyToCoding(c.v) : c.v;
+    const val = (CODED_SERIES as readonly string[]).includes(c.series) ? keyToCC(c.v) : c.v;
     ((m as any)[c.series] ??= []).push({ date: dt(c.date, c.time), value: val });
   }
-  const symptomEntries: ObservationEntry<Coding>[] = live()
+  const symptomEntries: ObservationEntry<CodeableConcept>[] = live()
     .filter((it) => it.cand!.t === "set")
-    .map((it) => ({ date: dt(cv(it).date, cv(it).time), value: keyToCoding(cv(it).v) }));
+    .map((it) => ({ date: dt(cv(it).date, cv(it).time), value: keyToCC(cv(it).v) }));
   if (symptomEntries.length) m.symptoms = symptomEntries;
 
   // medications: one entry per statement (its status and optional dose are part of the entry)
@@ -1245,7 +1275,7 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     .filter((it) => it.cand!.t === "med")
     .map((it) => ({
       date: dt(cv(it).date, cv(it).time),
-      code: keyToCoding(cv(it).code),
+      code: keyToCC(cv(it).code),
       status: cv(it).status,
       ...(cv(it).dose ? { dose: cv(it).dose } : {}),
     }));
@@ -1259,7 +1289,7 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
       if (c.excludeReason != null) {
         e.excludeReason = (EXCLUDE_REASON as readonly string[]).includes(c.excludeReason)
           ? c.excludeReason
-          : keyToCoding(c.excludeReason);
+          : keyToCC(c.excludeReason);
       }
     }
     return e;
@@ -1298,7 +1328,7 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     .map((w) => {
       const c = cv(w);
       const val = isCodedQuestion(c.question) && typeof c.v === "string" && !answerNames(c.question).includes(c.v)
-        ? keyToCoding(c.v)
+        ? keyToCC(c.v)
         : c.v;
       return { date: dt(c.date, c.time), question: c.question, value: val };
     });
@@ -1308,7 +1338,7 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
   {
     const all = live().filter((it) => it.cand!.t === "interval");
     const intervalEntries: Interval[] = [];
-    for (const [, group] of byKey(all, (it) => `${cv(it).code} ${cv(it).value}`)) {
+    for (const [, group] of byKey(all, (it) => JSON.stringify([cv(it).code, cv(it).value]))) {
       // Periods (and daily facts) of one state that overlap or touch mean their union, as normalize() writes it
       const spans = group.map((it) => {
         const rawS = cv(it).start as string;
@@ -1321,7 +1351,7 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
         if (last && x.s <= addDays(last.e, 1)) { if (x.e > last.e) last.e = x.e; last.day = last.day || x.day; }
         else merged.push({ ...x });
       }
-      for (const x of merged) intervalEntries.push({ code: keyToCoding(cv(group[0]).code), value: keyToCoding(cv(group[0]).value), start: x.s, end: x.e });
+      for (const x of merged) intervalEntries.push({ code: keyToCC(cv(group[0]).code), value: keyToCC(cv(group[0]).value), start: x.s, end: x.e });
       // Periods (or daily facts) of one state that overlap or touch: the card writes their union, a spelling change (the profiles' cy-b-interval-merge)
       if (merged.length < spans.length || spans.some((x) => x.day)) for (const it of group) if (it.report.outcome !== "excluded") it.report.notes.push({ path: "", reason: "state-merged" });
     }
@@ -1338,7 +1368,7 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     .map((g) => {
       const date: string = cv(g).date;
       const time: string = date.length === 10 ? cv(g).time : "";
-      return { date: dt(date, time), code: keyToCoding(cv(g).code) };
+      return { date: dt(date, time), code: keyToCC(cv(g).code) };
     });
   if (procEntries.length > LIMITS.maxProcedures) {
     procEntries.length = LIMITS.maxProcedures;
@@ -1352,22 +1382,22 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     .map((w) => {
       let onset: string | null = cv(w).onset;
       if (onset && !isHistoryDate(onset)) { w.report.notes.push({ path: "Condition.onset", reason: "onset-dropped", detail: onset }); onset = null; }
-      return { code: keyToCoding(cv(w).code), ...(cv(w).status ? { status: cv(w).status } : {}), ...(onset ? { onset } : {}) };
+      return { code: keyToCC(cv(w).code), ...(cv(w).status ? { status: cv(w).status } : {}), ...(onset ? { onset } : {}) };
     });
   if (condEntries.length) m.conditions = condEntries;
 
   /**
-   * One shape (and for a quantity one unit) per component code on the whole card, the most common
+   * One valueType (and for a quantity one unit) per component code on the whole card, the most common
    * over every reading of every components series: a component in another unit is converted when
    * the conversion is exact (a spelling change) and left out of its reading otherwise.
    */
-  const compDefs = new Map<ConceptKey, { shape: "boolean" | "coded" | "quantity"; unit?: string }>();
+  const compDefs = new Map<ConceptKey, { valueType: "boolean" | "coded" | "quantity"; unit?: string }>();
   {
-    const byComp = new Map<ConceptKey, { shape: string; unit?: string }[]>();
-    for (const it of live()) if (it.cand!.t === "custom" && cv(it).shape === "components") for (const c of cv(it).v) { const l = byComp.get(c.code) ?? []; l.push({ shape: c.shape, unit: c.unit }); byComp.set(c.code, l); }
+    const byComp = new Map<ConceptKey, { valueType: string; unit?: string }[]>();
+    for (const it of live()) if (it.cand!.t === "custom" && cv(it).valueType === "components") for (const c of cv(it).v) { const l = byComp.get(c.code) ?? []; l.push({ valueType: c.valueType, unit: c.unit }); byComp.set(c.code, l); }
     for (const [kc, l] of byComp) {
-      const sh = majority(l.map((x) => x.shape)) as "boolean" | "coded" | "quantity";
-      compDefs.set(kc, sh === "quantity" ? { shape: sh, unit: majority(l.filter((x) => x.shape === "quantity").map((x) => x.unit!))! } : { shape: sh });
+      const vt = majority(l.map((x) => x.valueType)) as "boolean" | "coded" | "quantity";
+      compDefs.set(kc, vt === "quantity" ? { valueType: vt, unit: majority(l.filter((x) => x.valueType === "quantity").map((x) => x.unit!))! } : { valueType: vt });
     }
   }
   /**
@@ -1381,7 +1411,7 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     if (codes.length > LIMITS.maxComponents) codes = codes.sort((a, b) => count.get(b)! - count.get(a)!).slice(0, LIMITS.maxComponents);
     const defs: CustomComponent[] = codes.map((kc) => {
       const d = compDefs.get(kc)!;
-      return d.shape === "quantity" ? { code: keyToCoding(kc), shape: "quantity", unit: d.unit! } : { code: keyToCoding(kc), shape: d.shape };
+      return d.valueType === "quantity" ? { code: keyToCC(kc), valueType: "quantity", unit: d.unit! } : { code: keyToCC(kc), valueType: d.valueType };
     });
     const defByKey = new Map(codes.map((kc, j) => [kc, defs[j]]));
     const drop = (it: Item, detail: string) => it.report.notes.push({ path: "Observation.component", reason: "component-dropped", detail });
@@ -1391,9 +1421,9 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
       for (const c of cv(it).v) {
         const d = defByKey.get(c.code);
         if (!d) { it.report.notes.push({ path: "Observation.component", reason: "limit", detail: `component ${c.code}: over ${LIMITS.maxComponents} components in the series` }); continue; }
-        if (d.shape !== c.shape) { drop(it, `${c.code}: ${c.shape}, while the card holds it as ${d.shape}`); continue; }
+        if (d.valueType !== c.valueType) { drop(it, `${c.code}: ${c.valueType}, while the card holds it as ${d.valueType}`); continue; }
         let v = c.v;
-        if (d.shape === "quantity") {
+        if (d.valueType === "quantity") {
           if (c.unit !== d.unit) {
             v = convertExact(c.v, c.unit, d.unit);
             if (v == null) { drop(it, `${c.code}: ${c.unit}, while the card holds it in ${d.unit}`); continue; }
@@ -1403,35 +1433,35 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
           const dp = decimalParts(v, LIMITS.quantityMaxScale);
           if (!dp) { drop(it, `${c.code}: ${v} has more than ${LIMITS.quantityMaxScale} decimals`); continue; }
           v = fromDecimalParts(dp.int, dp.scale);
-        } else if (d.shape === "coded") {
-          v = keyToCoding(v);
+        } else if (d.valueType === "coded") {
+          v = keyToCC(v);
         }
-        comps.push({ code: keyToCoding(c.code), value: v });
+        comps.push({ code: keyToCC(c.code), value: v });
       }
       if (comps.length) entries.push({ date: dt(cv(it).date, cv(it).time), components: comps });
       else { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason: "component-dropped", detail: "no component left" }); }
     }
-    return entries.length ? { code: keyToCoding(code), shape: "components", components: defs, entries } : null;
+    return entries.length ? { code: keyToCC(code), valueType: "components", components: defs, entries } : null;
   }
 
-  // custom series: one shape (the most common) and one unit per code
+  // custom series: one valueType (the most common) and one unit per code
   {
     const all = live().filter((it) => it.cand!.t === "custom");
     const series: CustomSeries[] = [];
     for (const [code, group] of byKey(all, (it) => cv(it).code)) {
-      const shape = majority(group.map((it) => cv(it).shape)) as "boolean" | "coded" | "quantity" | "components";
-      const unit = shape === "quantity" ? majority(group.filter((it) => cv(it).shape === "quantity").map((it) => cv(it).unit)) : undefined;
+      const valueType = majority(group.map((it) => cv(it).valueType)) as "boolean" | "coded" | "quantity" | "components";
+      const unit = valueType === "quantity" ? majority(group.filter((it) => cv(it).valueType === "quantity").map((it) => cv(it).unit)) : undefined;
       const kept: Item[] = [];
       for (const it of group) {
-        if (cv(it).shape !== shape) { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason: "value-type", detail: `${cv(it).shape} among ${shape} facts of ${code}` }); continue; }
-        if (shape === "quantity" && cv(it).unit !== unit) {
+        if (cv(it).valueType !== valueType) { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason: "value-type", detail: `${cv(it).valueType} among ${valueType} facts of ${code}` }); continue; }
+        if (valueType === "quantity" && cv(it).unit !== unit) {
           const v = convertExact(cv(it).v, cv(it).unit, unit!);
           if (v == null) { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason: "unit", detail: `${cv(it).unit} among ${unit} facts of ${code}` }); continue; }
           it.report.notes.push({ path: "Observation.valueQuantity", reason: "unit-converted", detail: `${cv(it).unit} → ${unit}` });
           cv(it).v = v;
         }
-        if (shape === "quantity" && !(Math.abs(cv(it).v) < LIMITS.quantityLimit)) { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason: "out-of-range", detail: `${cv(it).v}: the model holds magnitudes below ${LIMITS.quantityLimit}` }); continue; }
-        if (shape === "quantity") {
+        if (valueType === "quantity" && !(Math.abs(cv(it).v) < LIMITS.quantityLimit)) { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason: "out-of-range", detail: `${cv(it).v}: the model holds magnitudes below ${LIMITS.quantityLimit}` }); continue; }
+        if (valueType === "quantity") {
           const dp = decimalParts(cv(it).v, LIMITS.quantityMaxScale);
           if (!dp) { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason: "precision", detail: String(cv(it).v) }); continue; }
           cv(it).v = fromDecimalParts(dp.int, dp.scale);
@@ -1439,19 +1469,19 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
         kept.push(it);
       }
       if (!kept.length) continue;
-      if (shape === "components") { const s = componentsSeries(code, kept); if (s) series.push(s); continue; }
+      if (valueType === "components") { const s = componentsSeries(code, kept); if (s) series.push(s); continue; }
       const entries = kept.map((it) => ({
         date: dt(cv(it).date, cv(it).time),
-        value: shape === "coded" ? keyToCoding(cv(it).v) : cv(it).v,
+        value: valueType === "coded" ? keyToCC(cv(it).v) : cv(it).v,
       }));
-      series.push(shape === "quantity"
-        ? { code: keyToCoding(code), shape, unit: unit!, entries }
-        : { code: keyToCoding(code), shape, entries } as any);
+      series.push(valueType === "quantity"
+        ? { code: keyToCC(code), valueType, unit: unit!, entries }
+        : { code: keyToCC(code), valueType, entries } as any);
     }
     // at most 32 series: keep those with the most facts
     series.sort((a, b) => b.entries.length - a.entries.length);
     for (const s of series.slice(LIMITS.maxCustomSeries)) {
-      const sk = codingToKey(s.code);
+      const sk = ccToKey(s.code);
       for (const it of all) if (cv(it)?.code === sk) { it.report.outcome = "excluded"; it.report.notes.push({ path: "", reason: "limit", detail: "over 32 custom series" }); }
     }
     if (series.length) m.custom = series.slice(0, LIMITS.maxCustomSeries);
@@ -1491,20 +1521,28 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
     sourceDevice.report.carried = "source";
   }
 
-  /* ---- displays on non-well-known Codings ---- */
+  /* ---- displays and text labels on non-built-in coded CodeableConcepts ---- */
   {
-    const votes = new Map<ConceptKey, Map<string, number>>();
-    for (const it of items) if (it.report.outcome !== "excluded") for (const [k, d] of it.labels) {
-      const v = votes.get(k) ?? new Map(); v.set(d, (v.get(d) ?? 0) + 1); votes.set(k, v);
+    const voteMap = (pairs: (it: Item) => [ConceptKey, string][]) => {
+      const votes = new Map<ConceptKey, Map<string, number>>();
+      for (const it of items) if (it.report.outcome !== "excluded") for (const [k, d] of pairs(it)) {
+        const v = votes.get(k) ?? new Map(); v.set(d, (v.get(d) ?? 0) + 1); votes.set(k, v);
+      }
+      const winners: Record<string, string> = {};
+      for (const [k, v] of votes) {
+        const sorted = [...v.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+        winners[k] = sorted[0][0];
+        if (sorted.length > 1) for (const it of items) if (pairs(it).some(([kk, d]) => kk === k && d !== sorted[0][0])) it.report.notes.push({ path: "", reason: "label-conflict", detail: k });
+      }
+      return winners;
+    };
+    const displays = voteMap((it) => it.labels);
+    const texts = voteMap((it) => it.texts);
+    attachEscapeTexts(m, displays, texts);
+    for (const it of items) if (it.report.outcome !== "excluded") {
+      for (const u of it.unlabeled) if (displays[u.k] != null) it.report.notes.push({ path: `${u.path}.display`, reason: "label-added", detail: u.k });
+      for (const u of it.untexted) if (texts[u.k] != null) it.report.notes.push({ path: `${u.path}.text`, reason: "label-added", detail: u.k });
     }
-    const labels: Record<string, string> = {};
-    for (const [k, v] of votes) {
-      const sorted = [...v.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
-      labels[k] = sorted[0][0];
-      if (sorted.length > 1) for (const it of items) if (it.labels.some(([kk, d]) => kk === k && d !== sorted[0][0])) it.report.notes.push({ path: "", reason: "label-conflict", detail: k });
-    }
-    attachDisplays(m, labels);
-    for (const it of items) if (it.report.outcome !== "excluded") for (const u of it.unlabeled) if (labels[u.k] != null) it.report.notes.push({ path: `${u.path}.display`, reason: "label-added", detail: u.k });
   }
 
   /* ---- every key accounted for: carried (taken), named by a note, or reported here as dropped ---- */
@@ -1542,14 +1580,16 @@ export function lift(input: Json, opt: LiftOptions = {}): LiftResult {
 /* helpers                                                             */
 /* ------------------------------------------------------------------ */
 
-/** Attach winning display strings to every Coding in `m` whose concept key is in `labels`. */
-function attachDisplays(m: CycleLog, labels: Record<string, string>) {
-  if (!Object.keys(labels).length) return;
-  const set = (c: unknown) => {
-    if (c != null && typeof c === "object" && !Array.isArray(c) && typeof (c as any).system === "string" && typeof (c as any).code === "string") {
-      const d = labels[codingToKey(c as Coding)];
-      if (d != null) (c as Coding).display = d;
-    }
+/** Attach winning display and text strings to every non-built-in coded CodeableConcept in `m`. */
+function attachEscapeTexts(m: CycleLog, displays: Record<string, string>, texts: Record<string, string>) {
+  if (!Object.keys(displays).length && !Object.keys(texts).length) return;
+  const set = (cc: unknown) => {
+    if (!isCodeableConcept(cc) || !("coding" in cc) || !Array.isArray(cc.coding) || cc.coding.length !== 1) return;
+    const c = cc.coding[0];
+    const k = codingToKey(c);
+    if (isBuiltinDisplayKey(k)) return;
+    if (displays[k] != null) c.display = displays[k];
+    if (texts[k] != null) (cc as any).text = texts[k];
   };
   for (const e of m.symptoms ?? []) set(e.value);
   for (const e of m.medications ?? []) set(e.code);
@@ -1561,8 +1601,8 @@ function attachDisplays(m: CycleLog, labels: Record<string, string>) {
   for (const a of m.answers ?? []) set(a.value);
   for (const c of m.custom ?? []) {
     set(c.code);
-    if (c.shape === "coded") for (const e of c.entries) set(e.value);
-    else if (c.shape === "components") {
+    if (c.valueType === "coded") for (const e of c.entries) set(e.value);
+    else if (c.valueType === "components") {
       for (const k of c.components) set(k.code);
       for (const e of c.entries) for (const cv of e.components) { set(cv.code); set(cv.value); }
     }

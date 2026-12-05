@@ -134,8 +134,8 @@ describe.skipIf(!R4_DEFINITIONS)("closed profiles", () => {
       m.sleep = [{ date: "2025-01-01", value: 420 }];
       m.volume = [{ date: "2025-01-01", value: 20 }];
       m.medications = [
-        { date: "2025-01-01", code: { system: "http://snomed.info/sct", code: "38268001" }, status: "taken" },
-        { date: "2025-01-01", code: { system: "http://snomed.info/sct", code: "90332006" }, status: "not-taken" },
+        { date: "2025-01-01", code: "ibuprofen", status: "taken" },
+        { date: "2025-01-01", code: "acetaminophen", status: "not-taken" },
       ];
       m.procedures = [{ date: "2025-01-02", code: "iud-insertion" }];
       const b = toBundle(m);

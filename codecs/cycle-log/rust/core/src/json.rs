@@ -199,11 +199,15 @@ impl<'a> J<'a> {
 struct ParseCtx {
     kb: Buf,
     vb: Buf,
+    cckb: Buf,
     ckb: Buf,
     sb: Buf,
     cb: Buf,
     db: Buf,
+    tb: Buf,
     seen_disp: Av<(u32, Sref)>,
+    seen_text: Av<(u32, Sref)>,
+    seen_text_only: Av<u32>,
     facts: usize,
 }
 
@@ -212,13 +216,20 @@ impl ParseCtx {
         Ok(Self {
             kb: Buf::new(mem, 64)?,
             vb: Buf::new(mem, 256)?,
+            cckb: Buf::new(mem, 32)?,
             ckb: Buf::new(mem, 32)?,
             sb: Buf::new(mem, 256)?,
             cb: Buf::new(mem, 256)?,
             db: Buf::new(mem, 256)?,
+            tb: Buf::new(mem, 256)?,
             seen_disp: Av::empty(),
+            seen_text: Av::empty(),
+            seen_text_only: Av::empty(),
             facts: 0,
         })
+    }
+    fn total_labels(&self) -> usize {
+        self.seen_disp.n + self.seen_text.n + self.seen_text_only.n
     }
     fn add_facts(&mut self, n: usize) -> R<()> {
         self.facts = self.facts.saturating_add(n);
@@ -237,36 +248,95 @@ fn apply_disp(cs: &mut Concepts, cid: u32, sr: Sref) {
     }
 }
 
-/// Parse a FHIR `Coding { system, code, display? }`, validate it, check display consistency
-/// across the card, intern it, and optionally attach its display immediately to `cs`.
-fn parse_coding<M: Mem>(
+fn apply_text(cs: &mut Concepts, cid: u32, sr: Sref) {
+    if sr.len > 0 && cs.list.get(cid as usize).text.len == 0 {
+        let mut c = cs.list.get(cid as usize);
+        c.text = sr;
+        cs.list.set(cid as usize, c);
+    }
+}
+
+/// Parse a FHIR R4 `CodeableConcept` (`{ coding: [Coding], text? }` or `{ text }`),
+/// validate it, check display & text consistency across the card, intern it,
+/// and optionally attach its display & text immediately to `cs`.
+fn parse_cc<M: Mem>(
     mem: &mut M,
     j: &mut J,
     cs: &mut Concepts,
     ctx: &mut ParseCtx,
     apply_now: bool,
-) -> R<(u32, Sref)> {
+) -> R<(u32, Sref, Sref)> {
     j.expect(b'{')?;
-    let (mut gs, mut gc, mut gd) = (false, false, false);
+    let (mut has_coding, mut gs, mut gc, mut gd, mut gt) = (false, false, false, false, false);
     if !j.eat(b'}') {
         loop {
-            j.str_into(mem, &mut ctx.ckb)?;
+            j.str_into(mem, &mut ctx.cckb)?;
             j.expect(b':')?;
-            match ctx.ckb.as_slice() {
-                b"system" => { j.str_into(mem, &mut ctx.sb)?; gs = true; }
-                b"code" => { j.str_into(mem, &mut ctx.cb)?; gc = true; }
-                b"display" => {
+            match ctx.cckb.as_slice() {
+                b"coding" => {
                     if !j.null() {
-                        j.str_into(mem, &mut ctx.db)?;
-                        gd = true;
-                    } else {
+                        j.expect(b'[')?;
+                        if j.eat(b']') {
+                            return Err(malformed("CodeableConcept.coding must be a 1-element array"));
+                        }
+                        j.expect(b'{')?;
+                        gs = false;
+                        gc = false;
                         gd = false;
+                        if !j.eat(b'}') {
+                            loop {
+                                j.str_into(mem, &mut ctx.ckb)?;
+                                j.expect(b':')?;
+                                match ctx.ckb.as_slice() {
+                                    b"system" => { j.str_into(mem, &mut ctx.sb)?; gs = true; }
+                                    b"code" => { j.str_into(mem, &mut ctx.cb)?; gc = true; }
+                                    b"display" => {
+                                        if !j.null() {
+                                            j.str_into(mem, &mut ctx.db)?;
+                                            gd = true;
+                                        } else {
+                                            gd = false;
+                                        }
+                                    }
+                                    _ => return Err(malformed("Coding: unknown field")),
+                                }
+                                if !j.eat(b',') { j.expect(b'}')?; break; }
+                            }
+                        }
+                        j.expect(b']')?;
+                        has_coding = true;
+                    } else {
+                        has_coding = false;
                     }
                 }
-                _ => return Err(malformed("Coding: unknown field")),
+                b"text" => {
+                    if !j.null() {
+                        j.str_into(mem, &mut ctx.tb)?;
+                        gt = true;
+                    } else {
+                        gt = false;
+                    }
+                }
+                _ => return Err(malformed("CodeableConcept: unknown field")),
             }
             if !j.eat(b',') { j.expect(b'}')?; break; }
         }
+    }
+    if !has_coding && !gt {
+        return Err(malformed("CodeableConcept must have coding and/or text"));
+    }
+    if gt && !is_valid_text(ctx.tb.as_slice(), 128) {
+        return Err(malformed("invalid CodeableConcept.text"));
+    }
+    if !has_coding {
+        let cid = cs.intern_text_only(mem, ctx.tb.as_slice())?;
+        if !ctx.seen_text_only.as_slice().contains(&cid) {
+            if ctx.total_labels() >= MAX_LABELS {
+                return Err(malformed("exceeds 512 distinct escape labels"));
+            }
+            ctx.seen_text_only.push(mem, cid)?;
+        }
+        return Ok((cid, Sref::default(), Sref::default()));
     }
     if !(gs && gc) { return Err(malformed("Coding missing system or code")); }
     let sys_b = ctx.sb.as_slice();
@@ -281,7 +351,14 @@ fn parse_coding<M: Mem>(
         return Err(malformed("invalid Coding.display"));
     }
     let cid = cs.intern(mem, sys_b, code_b)?;
-    if gd && !cs.is_no_display(cid) {
+    if cs.is_builtin_display(cid) {
+        if gt {
+            return Err(malformed("text forbidden on built-in concept"));
+        }
+        return Ok((cid, Sref::default(), Sref::default()));
+    }
+    let mut disp_sr = Sref::default();
+    if gd {
         let mut found_sr: Option<Sref> = None;
         for i in 0..ctx.seen_disp.n {
             let (id, sr) = ctx.seen_disp.get(i);
@@ -293,23 +370,48 @@ fn parse_coding<M: Mem>(
                 break;
             }
         }
-        let disp_sr = match found_sr {
+        disp_sr = match found_sr {
             Some(sr) => sr,
             None => {
-                if ctx.seen_disp.n >= MAX_LABELS {
-                    return Err(malformed("exceeds 512 distinct displays"));
+                if ctx.total_labels() >= MAX_LABELS {
+                    return Err(malformed("exceeds 512 distinct escape labels"));
                 }
                 let sr = cs.st.add(mem, ctx.db.as_slice())?;
                 ctx.seen_disp.push(mem, (cid, sr))?;
                 sr
             }
         };
-        if apply_now {
-            apply_disp(cs, cid, disp_sr);
-        }
-        return Ok((cid, disp_sr));
     }
-    Ok((cid, Sref::default()))
+    let mut text_sr = Sref::default();
+    if gt {
+        let mut found_sr: Option<Sref> = None;
+        for i in 0..ctx.seen_text.n {
+            let (id, sr) = ctx.seen_text.get(i);
+            if id == cid {
+                if cs.st.get(sr) != ctx.tb.as_slice() {
+                    return Err(malformed("conflicting CodeableConcept.text"));
+                }
+                found_sr = Some(sr);
+                break;
+            }
+        }
+        text_sr = match found_sr {
+            Some(sr) => sr,
+            None => {
+                if ctx.total_labels() >= MAX_LABELS {
+                    return Err(malformed("exceeds 512 distinct escape labels"));
+                }
+                let sr = cs.st.add(mem, ctx.tb.as_slice())?;
+                ctx.seen_text.push(mem, (cid, sr))?;
+                sr
+            }
+        };
+    }
+    if apply_now {
+        apply_disp(cs, cid, disp_sr);
+        apply_text(cs, cid, text_sr);
+    }
+    Ok((cid, disp_sr, text_sr))
 }
 
 fn parse_temp_hundredths(j: &mut J, lo: i64, hi: i64) -> R<i64> {
@@ -435,7 +537,16 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
                                     j.str_into(mem, &mut ctx.kb)?;
                                     j.expect(b':')?;
                                     match ctx.kb.as_slice() {
-                                        b"code" => { co.code = parse_coding(mem, &mut j, &mut cs, &mut ctx, true)?.0; got_code = true; }
+                                        b"code" => {
+                                            if j.peek() == Some(b'"') {
+                                                j.str_into(mem, &mut ctx.vb)?;
+                                                let idx = find_str(&COND_NAMES, ctx.vb.as_slice()).ok_or(malformed("invalid ConditionKind"))?;
+                                                co.code = at(&cs.cond_tab, idx);
+                                            } else {
+                                                co.code = parse_cc(mem, &mut j, &mut cs, &mut ctx, true)?.0;
+                                            }
+                                            got_code = true;
+                                        }
                                         b"status" => if !j.null() {
                                             j.str_into(mem, &mut ctx.vb)?;
                                             co.status = match ctx.vb.as_slice() { b"active" => 1, b"resolved" => 2, _ => return Err(malformed("invalid condition status")) };
@@ -474,8 +585,8 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
                                             iv.kind = find_str(&INTERVAL_NAMES, ctx.vb.as_slice()).ok_or(malformed("invalid interval kind"))? as i8;
                                             gk = true;
                                         }
-                                        b"code" => { iv.code = parse_coding(mem, &mut j, &mut cs, &mut ctx, true)?.0; gc = true; }
-                                        b"value" => { iv.val = parse_coding(mem, &mut j, &mut cs, &mut ctx, true)?.0; gv = true; }
+                                        b"code" => { iv.code = parse_cc(mem, &mut j, &mut cs, &mut ctx, true)?.0; gc = true; }
+                                        b"value" => { iv.val = parse_cc(mem, &mut j, &mut cs, &mut ctx, true)?.0; gv = true; }
                                         b"start" => {
                                             j.str_into(mem, &mut ctx.vb)?;
                                             iv.start = parse_cal_date(ctx.vb.as_slice()).ok_or(malformed("invalid interval start date"))? as u16;
@@ -539,7 +650,7 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
                                                 pr.kind = find_str(&PROCEDURE_NAMES, ctx.vb.as_slice()).ok_or(malformed("invalid procedure kind"))? as i8;
                                                 pr.code = 0;
                                             } else {
-                                                pr.code = parse_coding(mem, &mut j, &mut cs, &mut ctx, true)?.0;
+                                                pr.code = parse_cc(mem, &mut j, &mut cs, &mut ctx, true)?.0;
                                                 pr.kind = -1;
                                                 if cs.list.get(pr.code as usize).is_sct {
                                                     for (ki, &pc) in PROCEDURE_CODES.iter().enumerate() {
@@ -616,7 +727,7 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
                                         .ok_or(malformed("invalid coded answer"))?;
                                     an.val = idx as i64;
                                 } else {
-                                    let ck = parse_coding(mem, &mut sub, &mut cs, &mut ctx, true)?.0;
+                                    let ck = parse_cc(mem, &mut sub, &mut cs, &mut ctx, true)?.0;
                                     sub.finish()?;
                                     if cs.sys_bytes(ck) == SYS_LOINC.as_bytes() {
                                         if let Some(idx) = ans_list.iter().position(|&(_, lc)| lc.as_bytes() == cs.code_bytes(ck)) {
@@ -679,7 +790,7 @@ pub fn parse_model<M: Mem>(mem: &mut M, input: &[u8]) -> R<(Model, Concepts)> {
                     parse_temp_obj(mem, &mut j, &mut cs, &mut ctx, 1, &mut m.skin_on, &mut m.skin_degf, &mut m.skin_abs, &mut m.skin)?;
                 },
                 b"symptoms" => if !j.null() {
-                    parse_set_obs_arr(mem, &mut j, &mut cs, &mut ctx, &mut m.symptoms)?;
+                    parse_set_obs_arr(mem, &mut j, &mut cs, &mut ctx, &mut m.symptoms, true)?;
                 },
                 b"medications" => if !j.null() {
                     parse_med_arr(mem, &mut j, &mut cs, &mut ctx, &mut m.meds)?;
@@ -778,7 +889,7 @@ fn parse_coded_obs_arr<M: Mem>(
             }
             return Err(malformed("invalid coded level name"));
         }
-        let cid = parse_coding(mem, j, cs, ctx, true)?.0;
+        let cid = parse_cc(mem, j, cs, ctx, true)?.0;
         let sb = cs.sys_bytes(cid);
         let cb = cs.code_bytes(cid);
         for i in 0..k {
@@ -795,6 +906,7 @@ fn parse_set_obs_arr<M: Mem>(
     cs: &mut Concepts,
     ctx: &mut ParseCtx,
     out: &mut Av<SetItem>,
+    allow_symptom_kw: bool,
 ) -> R<()> {
     j.expect(b'[')?;
     if j.eat(b']') { return Ok(()); }
@@ -817,7 +929,16 @@ fn parse_set_obs_arr<M: Mem>(
                         tm = t;
                         gd = true;
                     }
-                    b"value" => { cid = parse_coding(mem, j, cs, ctx, true)?.0; gv = true; }
+                    b"value" => {
+                        if allow_symptom_kw && j.peek() == Some(b'"') {
+                            j.str_into(mem, &mut ctx.vb)?;
+                            let idx = find_str(&SYMPTOM_NAMES, ctx.vb.as_slice()).ok_or(malformed("invalid SymptomKind"))?;
+                            cid = at(&cs.sym_tab, idx);
+                        } else {
+                            cid = parse_cc(mem, j, cs, ctx, true)?.0;
+                        }
+                        gv = true;
+                    }
                     _ => return Err(malformed("unknown observation entry field")),
                 }
                 if !j.eat(b',') { j.expect(b'}')?; break; }
@@ -903,7 +1024,7 @@ fn parse_temp_obj<M: Mem>(
                                 it.reason = find_str(&EXCLUDE_REASON_NAMES, ctx.vb.as_slice())
                                     .ok_or(malformed("invalid excludeReason"))? as i32;
                             } else {
-                                let cid = parse_coding(mem, &mut sub, cs, ctx, true)?.0;
+                                let cid = parse_cc(mem, &mut sub, cs, ctx, true)?.0;
                                 let mut found = -1i32;
                                 for (ri, &(es, ec)) in EXCLUDE_REASON_CODES.iter().enumerate() {
                                     if cs.sys_bytes(cid) == es.as_bytes() && cs.code_bytes(cid) == ec.as_bytes() {
@@ -956,7 +1077,16 @@ fn parse_med_arr<M: Mem>(
                         it.tm = t;
                         gd = true;
                     }
-                    b"code" => { it.concept = parse_coding(mem, j, cs, ctx, true)?.0; gc = true; }
+                    b"code" => {
+                        if j.peek() == Some(b'"') {
+                            j.str_into(mem, &mut ctx.vb)?;
+                            let idx = find_str(&MED_NAMES, ctx.vb.as_slice()).ok_or(malformed("invalid MedicationKind"))?;
+                            it.concept = at(&cs.med_tab, idx);
+                        } else {
+                            it.concept = parse_cc(mem, j, cs, ctx, true)?.0;
+                        }
+                        gc = true;
+                    }
                     b"status" => {
                         j.str_into(mem, &mut ctx.vb)?;
                         it.missed = match ctx.vb.as_slice() { b"taken" => 0, b"not-taken" => 1, _ => return Err(malformed("invalid med status")) };
@@ -1019,7 +1149,9 @@ fn parse_custom_arr<M: Mem>(
         let mut ser = CustomSer::empty();
         let (mut gc, mut gs, mut gu, mut gcomp) = (false, false, false, false);
         let mut code_disp = Sref::default();
+        let mut code_text = Sref::default();
         let mut comp_disp = [Sref::default(); MAX_COMP];
+        let mut comp_text = [Sref::default(); MAX_COMP];
         let mut ent_span: Option<(usize, usize)> = None;
         if !j.eat(b'}') {
             loop {
@@ -1027,16 +1159,17 @@ fn parse_custom_arr<M: Mem>(
                 j.expect(b':')?;
                 match ctx.kb.as_slice() {
                     b"code" => {
-                        let (cid, dsr) = parse_coding(mem, j, cs, ctx, false)?;
+                        let (cid, dsr, tsr) = parse_cc(mem, j, cs, ctx, false)?;
                         ser.code = cid;
                         code_disp = dsr;
+                        code_text = tsr;
                         gc = true;
                     }
-                    b"shape" => {
+                    b"valueType" => {
                         j.str_into(mem, &mut ctx.vb)?;
                         ser.shape = match ctx.vb.as_slice() {
                             b"boolean" => 0, b"coded" => 1, b"quantity" => 2, b"components" => 3,
-                            _ => return Err(malformed("invalid custom shape")),
+                            _ => return Err(malformed("invalid custom valueType")),
                         };
                         gs = true;
                     }
@@ -1055,6 +1188,7 @@ fn parse_custom_arr<M: Mem>(
                                 j.expect(b'{')?;
                                 let mut cd = CompDef::default();
                                 let mut cd_disp = Sref::default();
+                                let mut cd_text = Sref::default();
                                 let (mut kc, mut ks, mut ku) = (false, false, false);
                                 if !j.eat(b'}') {
                                     loop {
@@ -1062,16 +1196,17 @@ fn parse_custom_arr<M: Mem>(
                                         j.expect(b':')?;
                                         match ctx.kb.as_slice() {
                                             b"code" => {
-                                                let (cid, dsr) = parse_coding(mem, j, cs, ctx, false)?;
+                                                let (cid, dsr, tsr) = parse_cc(mem, j, cs, ctx, false)?;
                                                 cd.code = cid;
                                                 cd_disp = dsr;
+                                                cd_text = tsr;
                                                 kc = true;
                                             }
-                                            b"shape" => {
+                                            b"valueType" => {
                                                 j.str_into(mem, &mut ctx.vb)?;
                                                 cd.shape = match ctx.vb.as_slice() {
                                                     b"boolean" => 0, b"coded" => 1, b"quantity" => 2,
-                                                    _ => return Err(malformed("bad component shape")),
+                                                    _ => return Err(malformed("bad component valueType")),
                                                 };
                                                 ks = true;
                                             }
@@ -1096,6 +1231,7 @@ fn parse_custom_arr<M: Mem>(
                                 }
                                 put(&mut ser.comps, ser.ncomp, cd);
                                 put(&mut comp_disp, ser.ncomp, cd_disp);
+                                put(&mut comp_text, ser.ncomp, cd_text);
                                 ser.ncomp += 1;
                                 if !j.eat(b',') { j.expect(b']')?; break; }
                             }
@@ -1112,7 +1248,7 @@ fn parse_custom_arr<M: Mem>(
                 if !j.eat(b',') { j.expect(b'}')?; break; }
             }
         }
-        if !(gc && gs) { return Err(malformed("custom: series missing code or shape")); }
+        if !(gc && gs) { return Err(malformed("custom: series missing code or valueType")); }
         if ser.shape == 2 && !gu { return Err(malformed("custom: quantity series missing unit")); }
         if ser.shape != 2 && gu { return Err(malformed("custom: unit only on quantity series")); }
         if ser.shape == 3 && ser.ncomp == 0 { return Err(malformed("custom: components series needs >=1 component")); }
@@ -1123,13 +1259,13 @@ fn parse_custom_arr<M: Mem>(
         let mut sub = J::new(j.s.get(es..ee).unwrap_or(&[]));
         match ser.shape {
             0 => parse_scalar_obs_arr(mem, &mut sub, cs, ctx, &mut ser.scalar, false, |_, j, _, _| Ok(if j.bool()? { 1 } else { 0 }))?,
-            1 => parse_set_obs_arr(mem, &mut sub, cs, ctx, &mut ser.set)?,
+            1 => parse_set_obs_arr(mem, &mut sub, cs, ctx, &mut ser.set, false)?,
             2 => parse_scalar_obs_arr(mem, &mut sub, cs, ctx, &mut ser.scalar, false, |_, j, _, _| parse_qty_e6(j))?,
             _ => parse_comp_entries(mem, &mut sub, cs, ctx, &mut ser)?,
         }
         sub.finish()?;
 
-        // Apply deferred displays for surviving series & used components
+        // Apply deferred displays & texts for surviving series & used components
         let non_empty = match ser.shape {
             1 => ser.set.n > 0,
             3 => ser.readings.n > 0,
@@ -1137,6 +1273,7 @@ fn parse_custom_arr<M: Mem>(
         };
         if non_empty {
             apply_disp(cs, ser.code, code_disp);
+            apply_text(cs, ser.code, code_text);
             if ser.shape == 3 {
                 let nc = ser.ncomp.min(MAX_COMP);
                 for k in 0..nc {
@@ -1149,6 +1286,7 @@ fn parse_custom_arr<M: Mem>(
                     }
                     if used {
                         apply_disp(cs, at(&ser.comps, k).code, at(&comp_disp, k));
+                        apply_text(cs, at(&ser.comps, k).code, at(&comp_text, k));
                     }
                 }
             }
@@ -1211,7 +1349,7 @@ fn parse_comp_entries<M: Mem>(
                                     j.expect(b':')?;
                                     match ctx.kb.as_slice() {
                                         b"code" => {
-                                            cv_cid = parse_coding(mem, j, cs, ctx, true)?.0;
+                                            cv_cid = parse_cc(mem, j, cs, ctx, true)?.0;
                                             has_c = true;
                                         }
                                         b"value" => {
@@ -1237,7 +1375,7 @@ fn parse_comp_entries<M: Mem>(
                             let mut vsub = J::new(j.s.get(val_span.0..val_span.1).unwrap_or(&[]));
                             let v = match at(&ser.comps, col).shape {
                                 0 => if vsub.bool()? { 1 } else { 0 },
-                                1 => parse_coding(mem, &mut vsub, cs, ctx, true)?.0 as i64,
+                                1 => parse_cc(mem, &mut vsub, cs, ctx, true)?.0 as i64,
                                 _ => parse_qty_e6(&mut vsub)?,
                             };
                             vsub.finish()?;

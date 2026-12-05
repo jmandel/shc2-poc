@@ -1,7 +1,10 @@
 // Byte accounting from the codec's own trace (cy_trace in cycle-log-tools.wasm). No DOM; tested in
 // trace.test.ts. Costs in the trace are in 1/256 bit.
 
-import { BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, collectDisplays, datedSpan, datePart, dayDiff, type CycleLog } from "../../codecs/cycle-log/model.ts";
+import {
+  BUILTIN_CONDITIONS, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, CONDITION_KIND, MEDICATION_KIND, SYMPTOM_KIND,
+  collectEscapeTexts, datedSpan, datePart, dayDiff, type CycleLog,
+} from "../../codecs/cycle-log/model.ts";
 import { CHECK_BYTES } from "../../src/card.ts";
 import { TERMS } from "./terms.ts";
 import { knownLabels } from "../../viewer/src/vocab.ts";
@@ -185,13 +188,34 @@ export function symbolsForDay(t: Trace, day: number): { s: TraceSymbol; i: numbe
   return out;
 }
 
-/** Concept glosses for trace text: built-in symptom and medication names, and the card's own labels. */
+/** Concept glosses for trace text: built-in symptom, medication and condition names, and the card's own labels. */
 export function glossary(m: CycleLog): Map<string, string> {
   const g = new Map<string, string>();
-  for (const e of [...BUILTIN_SYMPTOMS, ...BUILTIN_MEDICATIONS]) g.set(e.id, e.label);
+  for (let i = 0; i < BUILTIN_SYMPTOMS.length; i++) {
+    g.set(BUILTIN_SYMPTOMS[i]!.id, BUILTIN_SYMPTOMS[i]!.label);
+    g.set(SYMPTOM_KIND[i]!, BUILTIN_SYMPTOMS[i]!.label);
+  }
+  for (let i = 0; i < BUILTIN_MEDICATIONS.length; i++) {
+    g.set(BUILTIN_MEDICATIONS[i]!.id, BUILTIN_MEDICATIONS[i]!.label);
+    g.set(MEDICATION_KIND[i]!, BUILTIN_MEDICATIONS[i]!.label);
+  }
+  for (let i = 0; i < BUILTIN_CONDITIONS.length; i++) {
+    g.set(BUILTIN_CONDITIONS[i]!.id, BUILTIN_CONDITIONS[i]!.label);
+    g.set(CONDITION_KIND[i]!, BUILTIN_CONDITIONS[i]!.label);
+  }
   // the viewer's verified labels (vital signs, escapes the samples use), by bare code as the trace spells them
   for (const [k, label] of knownLabels()) { const code = k.slice(k.indexOf("|") + 1); if (!g.has(code)) g.set(code, label); }
-  for (const [k, v] of collectDisplays(m)) g.set(k, v);
+  const { displays, texts } = collectEscapeTexts(m);
+  for (const [k, v] of displays) {
+    g.set(k, v);
+    const code = k.slice(k.indexOf("|") + 1);
+    if (!g.has(code)) g.set(code, v);
+  }
+  for (const [k, v] of texts) {
+    g.set(k, v);
+    const code = k.slice(k.indexOf("|") + 1);
+    if (!g.has(code)) g.set(code, v);
+  }
   return g;
 }
 

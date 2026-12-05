@@ -16,11 +16,12 @@
  *   bun make-schema.ts            reports whether the files are current
  */
 import {
-  BLEEDING, BUILTIN_CONDITIONS, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, CONDITION_STATUS,
-  ENERGY, EXCLUDE_REASON, INTERVAL_CODE, INTERVAL_KIND, LIMITS, MAX_DATE, MAX_DAYS, MAX_FACTS, MED_STATUS, MIN_DATE, MOOD, MUCUS, OBS, OVULATION_TEST,
-  PILL_LOG, PROCEDURE, PROCEDURE_CODE, QUESTIONS, QUESTION_NAMES, R4_VITAL_SIGN_CODES, RESERVED_SERIES_CODES, SEX, SKIN_TEMP_KIND,
-  SKIN_TEMP_RANGE, BBT_RANGE, SLEEP_MAX_MIN, SOURCE_NAME_MAX, SOURCE_VERSION_MAX, TEST_RESULT, VOLUME_MAX_ML,
-  answerKey, answerNames, conceptKey, isCodedQuestion, normalize, parseConcept, type CycleLog,
+  BBT_RANGE, BLEEDING, BUILTIN_CONDITIONS, BUILTIN_MEDICATIONS, BUILTIN_SYMPTOMS, CONDITION_KEY_BY_KIND, CONDITION_KIND,
+  CONDITION_STATUS, ENERGY, EXCLUDE_REASON, INTERVAL_CODE, INTERVAL_KIND, LIMITS, MAX_DATE, MAX_DAYS, MAX_FACTS,
+  MED_STATUS, MEDICATION_KEY_BY_KIND, MEDICATION_KIND, MIN_DATE, MOOD, MUCUS, OBS, OVULATION_TEST, PILL_LOG, PROCEDURE,
+  PROCEDURE_CODE, QUESTIONS, QUESTION_NAMES, R4_VITAL_SIGN_CODES, RESERVED_SERIES_CODES, SEX, SKIN_TEMP_KIND,
+  SKIN_TEMP_RANGE, SLEEP_MAX_MIN, SOURCE_NAME_MAX, SOURCE_VERSION_MAX, SYMPTOM_KEY_BY_KIND, SYMPTOM_KIND, TEST_RESULT,
+  VOLUME_MAX_ML, answerKey, answerNames, conceptKey, isCodedQuestion, normalize, parseConcept, type CycleLog,
 } from "./model.ts";
 
 export const SCHEMA_ID = "https://joshuamandel.com/shc2-poc/codecs/cycle-log/model.schema.json";
@@ -60,7 +61,7 @@ export function readTypes(src: string): Map<string, Decl> {
         fields.push({ name: f[2], optional: !!f[3], type: f[4].replace(/\s+/g, " ").trim(), doc: parseDoc(f[1]) });
       out.set(name, { kind: "interface", name, doc, fields });
     } else {
-      const body = /^((?:\/\*\*(?:(?!\*\/)[\s\S])*\*\/|[^;])*);/.exec(rest)![1];
+      const body = /^((?:\/\*\*(?:(?!\*\/)[\s\S])*\*\/|\{[^}]*\}|[^;])*);/.exec(rest)![1];
       const members: Member[] = [];
       for (const x of body.matchAll(/(?:\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*)?\|\s*"([^"]*)"/g)) members.push({ value: x[2], doc: parseDoc(x[1] ?? "") });
       out.set(name, { kind: "type", name, doc, ...(members.length ? { members } : { expr: body.replace(/\s+/g, " ").trim() }) });
@@ -143,15 +144,17 @@ function enumDef(alias: string, values: readonly string[], codeOf?: (v: string) 
   return { ...annotate(d.doc), type: "string", oneOf: d.members!.map((m) => ({ const: m.value, description: m.doc.text, ...(tag(m.doc, "code")[0] ? { $comment: `concept ${tag(m.doc, "code")[0]}` } : {}) })) };
 }
 
-/** A built-in concept table: members must equal the table ids, and each description must start with the table label. */
-function tableDef(alias: string, table: readonly { id: string; label: string }[]): S {
-  const s = enumDef(alias, table.map((e) => e.id));
-  table.forEach((e, i) => { if (!s.oneOf[i].description.startsWith(e.label)) fail(`${alias} "${e.id}" says "${s.oneOf[i].description}", vocab.ts says "${e.label}"`); });
+/** A built-in keyword enum backed by a vocab table: members match `kinds` in order, `@code` matches `keyByKind`, and each description starts with `table[i].label`. */
+function tableKindDef(alias: string, kinds: readonly string[], keyByKind: Record<string, string>, table: readonly { id: string; label: string }[]): S {
+  const s = enumDef(alias, kinds, (k) => keyByKind[k]);
+  table.forEach((e, i) => {
+    if (!s.oneOf[i].description.startsWith(e.label)) fail(`${alias} "${kinds[i]}" says "${s.oneOf[i].description}", vocab.ts says "${e.label}"`);
+  });
   return s;
 }
 
-/** Build a schema matching any Coding whose (system, code) is in `keys`. */
-function codingSetSchema(keys: Iterable<string>): S {
+/** Build a schema matching any CodeableConcept whose coding[0] has (system, code) in `keys`. */
+function codeableConceptSetSchema(keys: Iterable<string>): S {
   const bySys = new Map<string, string[]>();
   for (const k of keys) {
     const { system, code } = parseConcept(k);
@@ -160,8 +163,17 @@ function codingSetSchema(keys: Iterable<string>): S {
   const branches = [...bySys.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([system, codes]) => ({
-      properties: { system: { const: system }, code: { enum: [...new Set(codes)].sort() } },
-      required: ["system", "code"],
+      properties: {
+        coding: {
+          type: "array",
+          minItems: 1,
+          items: {
+            properties: { system: { const: system }, code: { enum: [...new Set(codes)].sort() } },
+            required: ["system", "code"],
+          },
+        },
+      },
+      required: ["coding"],
     }));
   return branches.length === 1 ? branches[0] : { anyOf: branches };
 }
@@ -176,12 +188,12 @@ export const CROSS_FIELD_RULES: { id: string; rule: string }[] = [
   { id: "calendar-date", rule: "Every full calendar date (`DateTime`, `CalendarDate`, `FhirInstant`, and full dates in `FhirDate` / `FhirDateTime`) is a real Gregorian date (no 2026-02-30; 29 February only in leap years)." },
   { id: "decimal-precision", rule: `Temperature readings (\`bbt\`, \`skinTemp\`) have at most 2 decimal places; medication doses and custom quantities have at most ${LIMITS.quantityMaxScale} decimal places.` },
   { id: "snomed-check-digit", rule: "A SNOMED CT `Coding` (`system: \"http://snomed.info/sct\"`) has a 6-18 digit concept id passing the Verhoeff check digit with partition 00 or 10 (not a description or relationship id)." },
-  { id: "no-unpaired-surrogates", rule: "Codes, displays and names contain no unpaired UTF-16 surrogate (possible only through a `\\ud800`-style escape in JSON text)." },
-  { id: "display-consistency", rule: `For concepts outside the well-known terminologies, every occurrence of the same \`(system, code)\` with a \`display\` must agree on the same text, and at most ${LIMITS.maxLabels} distinct concepts may carry a \`display\`.` },
-  { id: "unique-custom-code", rule: "Each custom series has a different `(system, code)`." },
+  { id: "no-unpaired-surrogates", rule: "Codes, displays, texts and names contain no unpaired UTF-16 surrogate (possible only through a `\\ud800`-style escape in JSON text)." },
+  { id: "display-consistency", rule: `For non-built-in coded concepts, every occurrence of the same \`(system, code)\` with a \`display\` must agree on the same display, and every occurrence with \`text\` must agree on the same text; \`text\` is not allowed on built-in concepts; at most ${LIMITS.maxLabels} distinct escape labels (displays, coded texts, and text-only concepts) may appear on a card.` },
+  { id: "unique-custom-code", rule: "Each custom series has a different `code` (distinct `(system, code)` or distinct text-only `text`)." },
   { id: "entries", rule: "A temperature entry's `excludeReason` is allowed only when `excluded` is true (identical entries, and entries that disagree, are all valid: each is its own fact)." },
-  { id: "component-reading", rule: `A components series declares 1-${LIMITS.maxComponents} components with distinct \`(system, code)\`; each entry records at least one component with no duplicate code, matching a declared component and carrying a value of that component's shape. A component code has one shape, and as a quantity one unit, on the whole card.` },
-  { id: "vital-sign-profile", rule: "A custom series whose code has its own R4 vital-signs profile has that profile's shape: 8310-5 in Cel or [degF], 8867-4 and 9279-1 in /min, 2708-6 in %, 8302-2 and 9843-4 in cm or [in_i], 29463-7 in kg, g or [lb_av], 39156-5 in kg/m2 (quantity series), and 85354-9 a components series whose 8480-6 and 8462-4 components are quantities in mm[Hg]; in any R4 vital-sign series a quantity component's unit is one of %, cm, [in_i], kg, g, [lb_av], Cel, [degF], mm[Hg], /min, kg/m2, m2." },
+  { id: "component-reading", rule: `A components series declares 1-${LIMITS.maxComponents} components with distinct codes; each entry records at least one component with no duplicate code, matching a declared component and carrying a value of that component's \`valueType\`. A component code has one \`valueType\`, and as a quantity one unit, on the whole card.` },
+  { id: "vital-sign-profile", rule: "A custom series whose code has its own R4 vital-signs profile has that profile's valueType and unit: 8310-5 in Cel or [degF], 8867-4 and 9279-1 in /min, 2708-6 in %, 8302-2 and 9843-4 in cm or [in_i], 29463-7 in kg, g or [lb_av], 39156-5 in kg/m2 (quantity series), and 85354-9 a components series whose 8480-6 and 8462-4 components are quantities in mm[Hg]; in any R4 vital-sign series a quantity component's unit is one of %, cm, [in_i], kg, g, [lb_av], Cel, [degF], mm[Hg], /min, kg/m2, m2." },
   { id: "fact-limit", rule: `The model has at most ${MAX_FACTS.toLocaleString("en-US")} facts in all (a bound on encoder and decoder work, far above real use).` },
   { id: "number-spelling", rule: "In JSON text, integer fields (`pain`, `volume`, `sleep`, numeric `answers`) are spelled `-?(0|[1-9][0-9]*)`; decimal fields are spelled `-?(0|[1-9][0-9]*)(\\.[0-9]{1,N})?` (N = 2 for temperatures, N = 6 for doses and custom quantities); never `-0`, `-0.0` or scientific notation." },
 ];
@@ -202,6 +214,27 @@ export function buildSchema(typesSrc?: string): S {
     code: { type: "string", minLength: 1, maxLength: LIMITS.codeMaxChars, pattern: `^${codeChar}+(?: ${codeChar}+)*$` },
     display: text(LIMITS.labelMaxChars),
   }, defs);
+  defs.CodeableConcept = {
+    ...annotate(decl("CodeableConcept").doc),
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      coding: {
+        title: "Single-element Coding array",
+        description: "At most one standard FHIR Coding `{ system, code, display? }`. Required unless `text` is given.",
+        ...withNull({ type: "array", minItems: 1, maxItems: 1, items: ref("Coding") }),
+      },
+      text: {
+        title: "Plain-text representation",
+        description: `Plain-text label (1-${LIMITS.labelMaxChars} characters, no control characters or leading/trailing whitespace). Required when \`coding\` is absent; optional on non-built-in escape codings; not allowed on built-in concepts.`,
+        ...withNull(text(LIMITS.labelMaxChars)),
+      },
+    },
+    anyOf: [
+      { required: ["coding"], properties: { coding: { type: "array", minItems: 1, maxItems: 1, items: ref("Coding") } } },
+      { required: ["text"], properties: { text: text(LIMITS.labelMaxChars) } },
+    ],
+  };
 
   if (MIN_DATE !== "2000-01-01" || MAX_DATE !== "2099-12-31") fail("MIN_DATE/MAX_DATE changed; update CalendarDate pattern");
   const CAL_DATE = "20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])";
@@ -231,7 +264,7 @@ export function buildSchema(typesSrc?: string): S {
   });
   const int = (min: number, max: number): S => ({ type: "integer", minimum: min, maximum: max });
   const numRange = (min: number, max: number): S => ({ type: "number", minimum: min, maximum: max });
-  const codedSeries = (alias: string): S => obsSeries({ anyOf: [ref(alias), ref("Coding")] });
+  const codedSeries = (alias: string): S => obsSeries({ anyOf: [ref(alias), ref("CodeableConcept")] });
   const MAX_QTY = 999_999_999.999999;
   const MIN_POS_QTY = 0.000001;
 
@@ -252,6 +285,9 @@ export function buildSchema(typesSrc?: string): S {
   defs.IntervalKind = enumDef("IntervalKind", INTERVAL_KIND, (k) => INTERVAL_CODE[k as keyof typeof INTERVAL_CODE].value);
   defs.ProcedureKind = enumDef("ProcedureKind", PROCEDURE, (k) => PROCEDURE_CODE[k as keyof typeof PROCEDURE_CODE]);
   defs.ConditionStatus = enumDef("ConditionStatus", CONDITION_STATUS);
+  defs.SymptomKind = tableKindDef("SymptomKind", SYMPTOM_KIND, SYMPTOM_KEY_BY_KIND, BUILTIN_SYMPTOMS);
+  defs.MedicationKind = tableKindDef("MedicationKind", MEDICATION_KIND, MEDICATION_KEY_BY_KIND, BUILTIN_MEDICATIONS);
+  defs.ConditionKind = tableKindDef("ConditionKind", CONDITION_KIND, CONDITION_KEY_BY_KIND, BUILTIN_CONDITIONS);
   defs.Question = enumDef("Question", QUESTION_NAMES, (q) => QUESTIONS[q as keyof typeof QUESTIONS].code);
   const answerAlias: Record<string, string> = {};
   for (const m of decl("Question").members!) {
@@ -264,29 +300,25 @@ export function buildSchema(typesSrc?: string): S {
       else enumDef(alias, answerNames(q), (a) => answerKey(q, a));
     } else if (`${tag(m.doc, "minimum")[0]}..${tag(m.doc, "maximum")[0]}` !== `${range![0]}..${range![1]}`) fail(`Question "${q}" range differs from QUESTIONS`);
   }
-  // Built-in concept shortcut tables (documented in $defs; in the model always passed as Coding objects)
-  defs.BuiltinSymptom = tableDef("BuiltinSymptom", BUILTIN_SYMPTOMS);
-  defs.BuiltinMedication = tableDef("BuiltinMedication", BUILTIN_MEDICATIONS);
-  defs.BuiltinCondition = tableDef("BuiltinCondition", BUILTIN_CONDITIONS);
 
-  // --- reserved codes (matching Coding objects by system + code)
+  // --- reserved codes (matching CodeableConcept objects by coding[0] system + code)
   defs.ReservedSeriesCode = {
     title: "Built-in series code",
-    description: "The Observation codes of the built-in series and screening questions. A custom series may not use them: put the values in the built-in instead (its coded values accept any Coding).",
-    ...codingSetSchema(RESERVED_SERIES_CODES),
+    description: "The Observation codes of the built-in series and screening questions. A custom series may not use them: put the values in the built-in instead (its coded values accept any CodeableConcept).",
+    ...codeableConceptSetSchema(RESERVED_SERIES_CODES),
   };
   defs.R4VitalSignCode = {
     title: "R4 vital-sign code",
     description: "LOINC codes for which the HL7 validator applies an R4 vital-signs profile (requiring category vital-signs). Custom intervals may not use them; a custom series with one is a vital sign, written with category vital-signs.",
-    ...codingSetSchema(R4_VITAL_SIGN_CODES),
+    ...codeableConceptSetSchema(R4_VITAL_SIGN_CODES),
   };
   const intervalOk = new Set([OBS.contraception, OBS.pregnancy, OBS.lactation].map((o) => conceptKey(o.system, o.code)));
   defs.IntervalReservedCode = {
     title: "Per-day series code",
     description: "Built-in per-day series codes, which an interval may not use (the contraception, pregnancy and breastfeeding codes are allowed).",
-    ...codingSetSchema([...RESERVED_SERIES_CODES].filter((c) => !intervalOk.has(c))),
+    ...codeableConceptSetSchema([...RESERVED_SERIES_CODES].filter((c) => !intervalOk.has(c))),
   };
-  const customCode: S = { allOf: [ref("Coding"), { not: ref("ReservedSeriesCode") }] };
+  const customCode: S = { allOf: [ref("CodeableConcept"), { not: ref("ReservedSeriesCode") }] };
 
   // --- objects
   defs.PatientInfo = obj("PatientInfo", {
@@ -296,14 +328,14 @@ export function buildSchema(typesSrc?: string): S {
   }, defs);
   defs.Source = obj("Source", { name: text(SOURCE_NAME_MAX), version: text(SOURCE_VERSION_MAX) }, defs);
   defs.ConditionEntry = obj("ConditionEntry", {
-    code: ref("Coding"), status: ref("ConditionStatus"), onset: ref("FhirDate"),
+    code: { anyOf: [ref("ConditionKind"), ref("CodeableConcept")] }, status: ref("ConditionStatus"), onset: ref("FhirDate"),
   }, defs);
   const units = Object.keys(BBT_RANGE) as (keyof typeof BBT_RANGE)[];
   defs.TempEntry = obj("TempEntry", {
     date: ref("DateTime"),
     value: { type: "number" },
     excluded: { type: "boolean" },
-    excludeReason: { anyOf: [ref("ExcludeReason"), ref("Coding")] },
+    excludeReason: { anyOf: [ref("ExcludeReason"), ref("CodeableConcept")] },
   }, defs);
   defs.Bbt = obj("Bbt", {
     unit: ref("TemperatureUnit"),
@@ -329,23 +361,23 @@ export function buildSchema(typesSrc?: string): S {
     unit: { type: "string", minLength: 1, maxLength: LIMITS.unitMaxChars, pattern: "^[\\x21-\\x7e]+$" },
   }, defs);
   defs.MedEntry = obj("MedEntry", {
-    date: ref("DateTime"), code: ref("Coding"), status: ref("MedStatus"), dose: ref("MedDose"),
+    date: ref("DateTime"), code: { anyOf: [ref("MedicationKind"), ref("CodeableConcept")] }, status: ref("MedStatus"), dose: ref("MedDose"),
   }, defs);
   defs.BuiltinInterval = obj("BuiltinInterval", { kind: ref("IntervalKind"), start: ref("CalendarDate"), end: ref("CalendarDate") }, defs);
   defs.CodedInterval = obj("CodedInterval", {
-    code: { allOf: [ref("Coding"), { not: ref("IntervalReservedCode") }, { not: ref("R4VitalSignCode") }] },
-    value: ref("Coding"),
+    code: { allOf: [ref("CodeableConcept"), { not: ref("IntervalReservedCode") }, { not: ref("R4VitalSignCode") }] },
+    value: ref("CodeableConcept"),
     start: ref("CalendarDate"),
     end: ref("CalendarDate"),
   }, defs);
   defs.Procedure = obj("Procedure", {
     date: ref("FhirDateTime"),
-    code: { anyOf: [ref("ProcedureKind"), ref("Coding")] },
+    code: { anyOf: [ref("ProcedureKind"), ref("CodeableConcept")] },
   }, defs);
   defs.Answer = obj("Answer", {
     date: ref("DateTime"),
     question: ref("Question"),
-    value: { anyOf: [{ type: "string" }, { type: "integer" }, ref("Coding")] },
+    value: { anyOf: [{ type: "string" }, { type: "integer" }, ref("CodeableConcept")] },
   }, defs, {
     oneOf: QUESTION_NAMES.map((q) => {
       const range = (QUESTIONS[q] as any).range as [number, number] | undefined;
@@ -353,34 +385,34 @@ export function buildSchema(typesSrc?: string): S {
         title: q,
         properties: {
           question: { const: q },
-          value: isCodedQuestion(q) ? { anyOf: [ref(answerAlias[q]), ref("Coding")] } : int(range![0], range![1]),
+          value: isCodedQuestion(q) ? { anyOf: [ref(answerAlias[q]), ref("CodeableConcept")] } : int(range![0], range![1]),
         },
       };
     }),
   });
-  defs.CustomBooleanSeries = obj("CustomBooleanSeries", { code: customCode, shape: { const: "boolean" }, entries: obsSeries({ type: "boolean" }) }, defs);
-  defs.CustomCodedSeries = obj("CustomCodedSeries", { code: customCode, shape: { const: "coded" }, entries: obsSeries(ref("Coding")) }, defs);
+  defs.CustomBooleanSeries = obj("CustomBooleanSeries", { code: customCode, valueType: { const: "boolean" }, entries: obsSeries({ type: "boolean" }) }, defs);
+  defs.CustomCodedSeries = obj("CustomCodedSeries", { code: customCode, valueType: { const: "coded" }, entries: obsSeries(ref("CodeableConcept")) }, defs);
   defs.CustomQuantitySeries = obj("CustomQuantitySeries", {
-    code: customCode, shape: { const: "quantity" },
+    code: customCode, valueType: { const: "quantity" },
     unit: { type: "string", minLength: 1, maxLength: LIMITS.unitMaxChars, pattern: "^[\\x21-\\x7e]+$" },
     entries: obsSeries(numRange(-MAX_QTY, MAX_QTY)),
   }, defs);
-  defs.CustomBooleanComponent = obj("CustomBooleanComponent", { code: ref("Coding"), shape: { const: "boolean" } }, defs);
-  defs.CustomCodedComponent = obj("CustomCodedComponent", { code: ref("Coding"), shape: { const: "coded" } }, defs);
+  defs.CustomBooleanComponent = obj("CustomBooleanComponent", { code: ref("CodeableConcept"), valueType: { const: "boolean" } }, defs);
+  defs.CustomCodedComponent = obj("CustomCodedComponent", { code: ref("CodeableConcept"), valueType: { const: "coded" } }, defs);
   defs.CustomQuantityComponent = obj("CustomQuantityComponent", {
-    code: ref("Coding"), shape: { const: "quantity" },
+    code: ref("CodeableConcept"), valueType: { const: "quantity" },
     unit: { type: "string", minLength: 1, maxLength: LIMITS.unitMaxChars, pattern: "^[\\x21-\\x7e]+$" },
   }, defs);
   defs.CustomComponentValue = obj("CustomComponentValue", {
-    code: ref("Coding"),
-    value: { anyOf: [{ type: "boolean" }, ref("Coding"), numRange(-MAX_QTY, MAX_QTY)] },
+    code: ref("CodeableConcept"),
+    value: { anyOf: [{ type: "boolean" }, ref("CodeableConcept"), numRange(-MAX_QTY, MAX_QTY)] },
   }, defs);
   defs.CustomComponentsEntry = obj("CustomComponentsEntry", {
     date: ref("DateTime"),
     components: { type: "array", maxItems: LIMITS.maxComponents, items: ref("CustomComponentValue") },
   }, defs);
   defs.CustomComponentsSeries = obj("CustomComponentsSeries", {
-    code: customCode, shape: { const: "components" },
+    code: customCode, valueType: { const: "components" },
     components: { type: "array", maxItems: LIMITS.maxComponents, items: { oneOf: [ref("CustomBooleanComponent"), ref("CustomCodedComponent"), ref("CustomQuantityComponent")] } },
     entries: { type: "array", items: ref("CustomComponentsEntry") },
   }, defs);
@@ -395,7 +427,7 @@ export function buildSchema(typesSrc?: string): S {
     bleeding: obsSeries(ref("Bleeding")),
     volume: obsSeries(int(0, VOLUME_MAX_ML)),
     pain: obsSeries(int(0, 10)),
-    symptoms: obsSeries(ref("Coding")),
+    symptoms: codedSeries("SymptomKind"),
     bbt: ref("Bbt"),
     skinTemp: ref("SkinTemp"),
     mucus: codedSeries("Mucus"),
@@ -415,10 +447,10 @@ export function buildSchema(typesSrc?: string): S {
   }, defs);
 
   const description = [
-    `The input of the cycle-log codec: consumer menstrual-cycle tracking as uniform dated arrays with FHIR Coding and FHIR dateTime, as JSON. Derived from the TypeScript types in model.d.ts (${TYPES_URL}), which are the normative definition; where this schema and the types or validate() in model.ts differ, the types and validate() win.`,
+    `The input of the cycle-log codec: consumer menstrual-cycle tracking as uniform dated arrays with readable built-in keywords, FHIR R4 CodeableConcept escapes, and FHIR dateTime, as JSON. Derived from the TypeScript types in model.d.ts (${TYPES_URL}), which are the normative definition; where this schema and the types or validate() in model.ts differ, the types and validate() win.`,
     "This schema is necessary, not sufficient. A model that validate() accepts always satisfies it, but these cross-field rules are checked only by validate() / validateJson() and the codec's encoder:",
     ...CROSS_FIELD_RULES.map((r) => `- ${r.id}: ${r.rule}`),
-    "Order inside arrays is free, and non-canonical spellings (a Coding equal to a built-in keyword, Z offset, ':00' seconds, display on a well-known terminology) are accepted: the encoder normalizes.",
+    "Order inside arrays is free, and non-canonical spellings (a CodeableConcept equal to a built-in keyword, Z offset, ':00' seconds, display on a built-in concept) are accepted: the encoder normalizes.",
     "Patterns are ECMA-262 regular expressions with Unicode (u flag) semantics.",
   ].join("\n");
   return {
@@ -472,7 +504,7 @@ export function referenceMd(schema: S): string {
   const out: string[] = [];
   const table = (o: S, prefix: string) => {
     out.push("| field | required | type | meaning |", "|---|---|---|---|");
-    for (const [k, p] of Object.entries<S>(o.properties)) out.push(`| \`${prefix}${k}\` | ${o.required.includes(k) ? "yes" : ""} | ${typeStr(stripAnn(p), defs)} | ${cell(p.description ?? "")} |`);
+    for (const [k, p] of Object.entries<S>(o.properties)) out.push(`| \`${prefix}${k}\` | ${(o.required ?? []).includes(k) ? "yes" : ""} | ${typeStr(stripAnn(p), defs)} | ${cell(p.description ?? "")} |`);
   };
   out.push("### Shared shapes", "", "| name | type | meaning |", "|---|---|---|");
   for (const n of ["CalendarDate", "DateTime", "FhirDate", "FhirDateTime", "FhirInstant"])

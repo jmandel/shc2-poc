@@ -101,7 +101,7 @@ function personaTable(): string {
   return `<h2>The ${PERSONA_LIST.length} ${TERMS.samples}, unedited</h2>
 <p>All synthetic. Card bytes (B) include the 1-byte codec reference and the ${CHECK_BYTES}-byte check; the QR version is at error correction L with ${state.form === "viewer" ? "the viewer link" : "the bare <code>shc2:/</code> prefix"} in front. “Declared” is the bytes spent spelling out concepts, code systems and labels that are not built into the codec.</p>
 <ul class="personas">${rows}</ul>
-<p><b>Outside the built-in vocabulary.</b> ${oov.join("; ")}. Their apps use their own scales, codes and labels, which a card can carry but must declare once.${PERSONA_LIST.filter((p) => p.outOfVocabulary).every((p) => (versionFor(cardLength(reference.get(p.name)!.input), state.form) ?? 41) > 22) ? " With their custom daily series, neither fits Version 22." : ""}</p>`;
+<p><b>Outside the built-in vocabulary.</b> ${oov.join("; ")}. Their apps use their own scales, codes and labels, which a card can carry but must declare once.${PERSONA_LIST.filter((p) => p.outOfVocabulary).every((p) => (versionFor(cardLength(reference.get(p.name)!.input), state.form) ?? 41) > 22) ? ` With their custom daily series, ${oov.length === 2 ? "neither" : "none"} fits Version 22.` : ""}</p>`;
 }
 
 /* ------------------------------------------------------------------ */

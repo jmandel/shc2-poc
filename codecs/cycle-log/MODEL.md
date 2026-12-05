@@ -83,23 +83,23 @@ One card: consumer cycle tracking as uniform dated arrays. An empty object `{}` 
 | `bleeding` |  | array of {date: DateTime, value: [Bleeding](#bleeding)}, or null | Menstrual bleeding entries. Omitted dates: not recorded. Explicit negative: "no-bleeding" (or "flow-none"). |
 | `volume` |  | array of {date: DateTime, value: integer 0..500}, or null | Collected menstrual fluid entries, whole mL (a smart or graduated cup). Fluid, not blood: the blood fraction varies widely between people, so a fluid volume does not establish a blood loss. Independent of `bleeding`: neither implies the other. Omitted dates: not recorded. Explicit negative: 0. |
 | `pain` |  | array of {date: DateTime, value: integer 0..10}, or null | Pain entries on a 0-10 numeric rating scale (LOINC 72514-3). Omitted dates: not recorded. Explicit negative: 0 ("no pain"). Another scale goes in a custom series. |
-| `symptoms` |  | array of {date: DateTime, value: [Coding](#coding)}, or null | Symptoms present on each date, as FHIR `Coding` objects (presence only; for severity use a custom coded series). Built-in shortcuts: `BuiltinSymptom`; any other `Coding` is an escape. Omitted dates: not recorded. There is no explicit "symptom absent". |
+| `symptoms` |  | array of ({date: DateTime, value: [SymptomKind](#symptomkind) \| [CodeableConcept](#codeableconcept)}), or null | Symptoms present on each date: a built-in keyword (`SymptomKind`) or any FHIR `CodeableConcept` as an escape (presence only; for severity use a custom coded series). Omitted dates: not recorded. There is no explicit "symptom absent". |
 | `bbt` |  | [Bbt](#bbt), or null | Basal body temperature (waking readings). Not recorded: absent. |
 | `skinTemp` |  | [SkinTemp](#skintemp), or null | Nightly skin or wrist temperature from a wearable (one device per card). Never pooled with BBT. Not recorded: absent. |
-| `mucus` |  | array of ({date: DateTime, value: [Mucus](#mucus) \| [Coding](#coding)}), or null | Cervical mucus entries. Omitted dates: not recorded. "dry" is a value. |
-| `ovulationTest` |  | array of ({date: DateTime, value: [OvulationTest](#ovulationtest) \| [Coding](#coding)}), or null | LH (ovulation) test result entries. Omitted dates: not recorded. Explicit negative: "negative". |
-| `progesteroneTest` |  | array of ({date: DateTime, value: [TestResult](#testresult) \| [Coding](#coding)}), or null | Progesterone (PdG) urine test result entries. Omitted dates: not recorded. Explicit negative: "negative". |
-| `pregnancyTest` |  | array of ({date: DateTime, value: [TestResult](#testresult) \| [Coding](#coding)}), or null | Pregnancy test result entries. Omitted dates: not recorded. Explicit negative: "negative". |
-| `sex` |  | array of ({date: DateTime, value: [Sex](#sex) \| [Coding](#coding)}), or null | Sexual intercourse entries. Omitted dates: not recorded. Explicit negative: "none". |
-| `mood` |  | array of ({date: DateTime, value: [Mood](#mood) \| [Coding](#coding)}), or null | Mood entries on a 7-point valence scale. Omitted dates: not recorded. Other mood scales or multi-select moods go in a custom series. |
-| `energy` |  | array of ({date: DateTime, value: [Energy](#energy) \| [Coding](#coding)}), or null | Energy entries on a 4-point scale. Omitted dates: not recorded. |
+| `mucus` |  | array of ({date: DateTime, value: [Mucus](#mucus) \| [CodeableConcept](#codeableconcept)}), or null | Cervical mucus entries. Omitted dates: not recorded. "dry" is a value. |
+| `ovulationTest` |  | array of ({date: DateTime, value: [OvulationTest](#ovulationtest) \| [CodeableConcept](#codeableconcept)}), or null | LH (ovulation) test result entries. Omitted dates: not recorded. Explicit negative: "negative". |
+| `progesteroneTest` |  | array of ({date: DateTime, value: [TestResult](#testresult) \| [CodeableConcept](#codeableconcept)}), or null | Progesterone (PdG) urine test result entries. Omitted dates: not recorded. Explicit negative: "negative". |
+| `pregnancyTest` |  | array of ({date: DateTime, value: [TestResult](#testresult) \| [CodeableConcept](#codeableconcept)}), or null | Pregnancy test result entries. Omitted dates: not recorded. Explicit negative: "negative". |
+| `sex` |  | array of ({date: DateTime, value: [Sex](#sex) \| [CodeableConcept](#codeableconcept)}), or null | Sexual intercourse entries. Omitted dates: not recorded. Explicit negative: "none". |
+| `mood` |  | array of ({date: DateTime, value: [Mood](#mood) \| [CodeableConcept](#codeableconcept)}), or null | Mood entries on a 7-point valence scale. Omitted dates: not recorded. Other mood scales or multi-select moods go in a custom series. |
+| `energy` |  | array of ({date: DateTime, value: [Energy](#energy) \| [CodeableConcept](#codeableconcept)}), or null | Energy entries on a 4-point scale. Omitted dates: not recorded. |
 | `sleep` |  | array of {date: DateTime, value: integer 0..1440}, or null | Minutes of sleep ending on each date (attributed to the wake day). Omitted dates: not recorded. 0 is a value (no sleep). |
 | `pill` |  | array of {date: DateTime, value: [PillLog](#pilllog)}, or null | Contraceptive pill log entries. Which pill is named by the contraception interval covering the date. Omitted dates: not recorded. Explicit negative: "missed". |
-| `medications` |  | array of [MedEntry](#medentry), or null | Medication entries (a dose taken twice is two entries with their timestamps). Built-in shortcuts: `BuiltinMedication`; any other product (RxNorm, SNOMED CT, ...) is an escape `Coding`. Omitted dates: not recorded. Explicit negative: status "not-taken" (a missed dose). |
-| `intervals` |  | array (≤ 256) of ([BuiltinInterval](#builtininterval) \| [CodedInterval](#codedinterval)), or null | States that last over a range of calendar dates: contraception, pregnancy, breastfeeding, or any other coded state. Not recorded: [] or absent. Explicit negative for contraception: kind "none". Intervals of one state that overlap or touch are one interval: normalize merges them. |
+| `medications` |  | array of [MedEntry](#medentry), or null | Medication entries (a dose taken twice is two entries with their timestamps). Built-in keywords: `MedicationKind`; any other product (RxNorm, SNOMED CT, text-only, ...) is an escape `CodeableConcept`. Omitted dates: not recorded. Explicit negative: status "not-taken" (a missed dose). |
+| `intervals` |  | array (≤ 256) of ([BuiltinInterval](#builtininterval) \| [CodedInterval](#codedinterval)), or null | States that last over a range of calendar dates: contraception, pregnancy, breastfeeding, or any other coded or text-only state. Not recorded: [] or absent. Explicit negative for contraception: kind "none". Intervals of one state that overlap or touch are one interval: normalize merges them. |
 | `procedures` |  | array (≤ 512) of [Procedure](#procedure), or null | Procedures: partial date (`YYYY`, `YYYY-MM`), full date (`YYYY-MM-DD`), or full date with time (`YYYY-MM-DDTHH:MM(:SS)?(Z\|±HH:MM)`), year 1900-2150. Not recorded: [] or absent. A procedure listed twice is two procedures. |
 | `answers` |  | array of [Answer](#answer), or null | Screening questions the person answered, each with the date (and optional time) they answered it. What they said, never a value computed from the log. Not recorded: [] or absent. A question answered more than once (even differently, at one time) is carried as answered. |
-| `custom` |  | array (≤ 32) of ([CustomBooleanSeries](#custombooleanseries) \| [CustomCodedSeries](#customcodedseries) \| [CustomQuantitySeries](#customquantityseries) \| [CustomComponentsSeries](#customcomponentsseries)), or null | Series without a built-in slot, each with its own Observation `Coding` and one of three value shapes, or a reading of several components (blood pressure). Not recorded: [] or absent. One series per `(system, code)`. |
+| `custom` |  | array (≤ 32) of ([CustomBooleanSeries](#custombooleanseries) \| [CustomCodedSeries](#customcodedseries) \| [CustomQuantitySeries](#customquantityseries) \| [CustomComponentsSeries](#customcomponentsseries)), or null | Series without a built-in slot, each with its own Observation `CodeableConcept` and one of four `valueType` kinds (`"boolean"`, `"coded"`, `"quantity"`, or `"components"` for multi-component readings like blood pressure). Not recorded: [] or absent. One series per distinct `code`. |
 
 ### Answer
 
@@ -109,9 +109,9 @@ A screening question answered on a date or timestamp.
 |---|---|---|---|
 | `date` | yes | DateTime | When the person answered: calendar date or date with time and UTC offset. |
 | `question` | yes | [Question](#question) | Which question. |
-| `value` | yes | string \| integer \| [Coding](#coding) | The answer: for a coded question its built-in answer name or any FHIR `Coding` as an escape; for a numeric question an integer in the question's range. See `Question`. |
+| `value` | yes | string \| integer \| [CodeableConcept](#codeableconcept) | The answer: for a coded question its built-in answer name or any FHIR `CodeableConcept` as an escape; for a numeric question an integer in the question's range. See `Question`. |
 
-Exactly one of: usual-cycle-length → [UsualCycleLength](#usualcyclelength) \| [Coding](#coding); periods-per-year → integer 0..100; missed-periods-3-months → integer 0..3; period-in-last-year → [YesNo](#yesno) \| [Coding](#coding); periods-stopped → [PeriodsStopped](#periodsstopped) \| [Coding](#coding); age-periods-stopped → integer 0..100; age-at-menarche → integer 0..100.
+Exactly one of: usual-cycle-length → [UsualCycleLength](#usualcyclelength) \| [CodeableConcept](#codeableconcept); periods-per-year → integer 0..100; missed-periods-3-months → integer 0..3; period-in-last-year → [YesNo](#yesno) \| [CodeableConcept](#codeableconcept); periods-stopped → [PeriodsStopped](#periodsstopped) \| [CodeableConcept](#codeableconcept); age-periods-stopped → integer 0..100; age-at-menarche → integer 0..100.
 
 ### Bbt
 
@@ -134,26 +134,35 @@ A built-in state over a range of calendar dates.
 | `start` | yes | CalendarDate | First calendar date. |
 | `end` | yes | CalendarDate | Last calendar date (inclusive), not before `start`. |
 
-### CodedInterval
+### CodeableConcept
 
-Any other state: an observation code and a coded value, over a range of calendar dates.
+A FHIR R4 CodeableConcept: either a single `Coding` with optional plain-text `text`, or a text-only concept `{ text }` with no `coding` (no synthetic URI required). For built-in concepts, `coding[0].display` is optional on input and stripped in canonical form, and `text` is not allowed. For any non-built-in escape coding, both `coding[0].display` and `text` are preserved and must agree across all occurrences of the same `(system, code)`.
 
 | field | required | type | meaning |
 |---|---|---|---|
-| `code` | yes | [Coding](#coding) (restricted) | What is observed (an Observation code), e.g. LOINC 8659-5 "Birth control method". Not a built-in per-day series code and not an R4 vital-sign code. |
-| `value` | yes | [Coding](#coding) | The state, e.g. LOINC LA27913-5 (diaphragm or cervical cap). |
+| `coding` |  | array (≤ 1) of [Coding](#coding), or null | At most one standard FHIR Coding `{ system, code, display? }`. Required unless `text` is given. |
+| `text` |  | string (1–128 chars), or null | Plain-text label (1-128 characters, no control characters or leading/trailing whitespace). Required when `coding` is absent; optional on non-built-in escape codings; not allowed on built-in concepts. |
+
+### CodedInterval
+
+Any other state: an observation code and a coded or text-only value, over a range of calendar dates.
+
+| field | required | type | meaning |
+|---|---|---|---|
+| `code` | yes | [CodeableConcept](#codeableconcept) (restricted) | What is observed (an Observation `CodeableConcept`), e.g. LOINC 8659-5 "Birth control method". Not a built-in per-day series code and not an R4 vital-sign code. |
+| `value` | yes | [CodeableConcept](#codeableconcept) | The state, e.g. LOINC LA27913-5 (diaphragm or cervical cap) or a text-only concept. |
 | `start` | yes | CalendarDate | First calendar date. |
 | `end` | yes | CalendarDate | Last calendar date (inclusive), not before `start`. |
 
 ### Coding
 
-A standard FHIR Coding from any code system. For well-known terminologies (SNOMED CT, LOINC, RxNorm, UCUM, cycle-log CodeSystem, ATC, ICD-10-CM, NDC), `display` is optional on input and stripped in canonical form. For other code systems, `display` is carried and all occurrences of the same `(system, code)` must agree on the same display text.
+A standard FHIR Coding from any code system. For built-in concepts, `display` is optional on input and stripped in canonical form. For any non-built-in escape concept (including SNOMED CT, LOINC, RxNorm, ICD-10-CM, ATC, NDC, or app URIs), `display` is carried and all occurrences of the same `(system, code)` must agree on the same display text.
 
 | field | required | type | meaning |
 |---|---|---|---|
 | `system` | yes | string (1–255 chars) | Code system URI: absolute URI of printable ASCII without spaces or "\|", 1-255 characters. |
 | `code` | yes | string (1–128 chars) | Concept code within `system`: 1-128 characters, no control characters, no leading/trailing/repeated spaces. SNOMED CT codes must be valid 6-18 digit concept ids (Verhoeff check digit, partition 00 or 10). |
-| `display` |  | string (1–128 chars), or null | Optional human-readable display text (1-128 characters, no control characters or leading/trailing whitespace). Carried for non-well-known systems, stripped for well-known systems. |
+| `display` |  | string (1–128 chars), or null | Optional human-readable display text (1-128 characters, no control characters or leading/trailing whitespace). Carried for any non-built-in escape concept; optional on input and stripped in canonical form for built-in concepts. |
 
 ### ConditionEntry
 
@@ -161,18 +170,18 @@ A condition the person reports.
 
 | field | required | type | meaning |
 |---|---|---|---|
-| `code` | yes | [Coding](#coding) | The condition as a FHIR `Coding`. Built-in shortcuts: `BuiltinCondition`; any other `Coding` is an escape. |
+| `code` | yes | [ConditionKind](#conditionkind) \| [CodeableConcept](#codeableconcept) | The condition: a built-in keyword (`ConditionKind`) or any FHIR `CodeableConcept` as an escape. |
 | `status` |  | [ConditionStatus](#conditionstatus), or null | What the person says about it now. Not stated: absent. |
 | `onset` |  | FhirDate, or null | When it started, as precisely as the person says (1900-2150). Not stated: absent. |
 
 ### CustomBooleanComponent
 
-A yes / no component (valueBoolean).
+A yes / no component (`component.valueBoolean`).
 
 | field | required | type | meaning |
 |---|---|---|---|
-| `code` | yes | [Coding](#coding) | The component code. |
-| `shape` | yes | `"boolean"` | The value shape. |
+| `code` | yes | [CodeableConcept](#codeableconcept) | The component `CodeableConcept`. |
+| `valueType` | yes | `"boolean"` | FHIR Observation component value type: boolean (`component.valueBoolean`). |
 
 ### CustomBooleanSeries
 
@@ -180,28 +189,28 @@ Yes / no entries (also events: only `true`).
 
 | field | required | type | meaning |
 |---|---|---|---|
-| `code` | yes | [Coding](#coding) (restricted) | The Observation code. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); a code with its own R4 profile needs that profile's unit (`VITAL_SIGN_PROFILES`). |
-| `shape` | yes | `"boolean"` | The value shape. |
+| `code` | yes | [CodeableConcept](#codeableconcept) (restricted) | The Observation `CodeableConcept`. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); a code with its own R4 profile needs that profile's valueType and unit (`VITAL_SIGN_PROFILES`). |
+| `valueType` | yes | `"boolean"` | FHIR Observation value type: boolean (`Observation.valueBoolean`). |
 | `entries` | yes | array of {date: DateTime, value: boolean} | Entries with boolean values (false is an explicit negative). |
 
 ### CustomCodedComponent
 
-A coded component: one Coding per reading (valueCodeableConcept).
+A coded or text-only component: one `CodeableConcept` per reading (`component.valueCodeableConcept`).
 
 | field | required | type | meaning |
 |---|---|---|---|
-| `code` | yes | [Coding](#coding) | The component code. |
-| `shape` | yes | `"coded"` | The value shape. |
+| `code` | yes | [CodeableConcept](#codeableconcept) | The component `CodeableConcept`. |
+| `valueType` | yes | `"coded"` | FHIR Observation component value type: coded or text-only (`component.valueCodeableConcept`). |
 
 ### CustomCodedSeries
 
-Coded entries: categorical, ordinal or multi-select alike (each entry is one fact).
+Coded or text-only entries: categorical, ordinal or multi-select alike (each entry is one fact).
 
 | field | required | type | meaning |
 |---|---|---|---|
-| `code` | yes | [Coding](#coding) (restricted) | The Observation code. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); a code with its own R4 profile needs that profile's unit (`VITAL_SIGN_PROFILES`). |
-| `shape` | yes | `"coded"` | The value shape. |
-| `entries` | yes | array of {date: DateTime, value: [Coding](#coding)} | Entries with FHIR `Coding` values (each one fact). Level order is not carried, so displays should state the rank ("3 of 5"). |
+| `code` | yes | [CodeableConcept](#codeableconcept) (restricted) | The Observation `CodeableConcept`. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); a code with its own R4 profile needs that profile's valueType and unit (`VITAL_SIGN_PROFILES`). |
+| `valueType` | yes | `"coded"` | FHIR Observation value type: coded or text-only (`Observation.valueCodeableConcept`). |
+| `entries` | yes | array of {date: DateTime, value: [CodeableConcept](#codeableconcept)} | Entries with FHIR `CodeableConcept` values (each one fact). Level order is not carried, so displays or text should state the rank ("3 of 5"). |
 
 ### CustomComponentValue
 
@@ -209,8 +218,8 @@ One recorded component value inside a `CustomComponentsEntry`.
 
 | field | required | type | meaning |
 |---|---|---|---|
-| `code` | yes | [Coding](#coding) | The component code (must match one of `series.components`). |
-| `value` | yes | boolean \| [Coding](#coding) \| number -999999999.999999..999999999.999999 | The component's value: boolean, Coding, or decimal number matching the component's shape. |
+| `code` | yes | [CodeableConcept](#codeableconcept) | The component `CodeableConcept` (must match one of `series.components`). |
+| `value` | yes | boolean \| [CodeableConcept](#codeableconcept) \| number -999999999.999999..999999999.999999 | The component's value: boolean, `CodeableConcept`, or decimal number matching the component's `valueType`. |
 
 ### CustomComponentsEntry
 
@@ -223,23 +232,23 @@ One multi-component reading entry on a date or timestamp.
 
 ### CustomComponentsSeries
 
-A reading of several components, written as one Observation with a `component` per recorded value and no value of its own (blood pressure: LOINC 85354-9 with 8480-6 and 8462-4 in mm[Hg]). Nothing here is specific to blood pressure: any code may have components.
+A reading of several components, written as one Observation with a `component` per recorded value and no top-level value (blood pressure: LOINC 85354-9 with 8480-6 and 8462-4 in mm[Hg]). Nothing here is specific to blood pressure: any code may have components.
 
 | field | required | type | meaning |
 |---|---|---|---|
-| `code` | yes | [Coding](#coding) (restricted) | The Observation code. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); 85354-9 must be a components series whose 8480-6 and 8462-4 components are quantities in mm[Hg]. |
-| `shape` | yes | `"components"` | The value shape. |
-| `components` | yes | array (≤ 16) of ([CustomBooleanComponent](#custombooleancomponent) \| [CustomCodedComponent](#customcodedcomponent) \| [CustomQuantityComponent](#customquantitycomponent)) | The declared components, each with its own code and value shape. Codes differ. Canonical order is the concepts' canonical order; a component never recorded in any entry is dropped. |
+| `code` | yes | [CodeableConcept](#codeableconcept) (restricted) | The Observation `CodeableConcept`. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); 85354-9 must be a components series whose 8480-6 and 8462-4 components are quantities in mm[Hg]. |
+| `valueType` | yes | `"components"` | FHIR Observation value type: multi-component reading with no top-level value (`Observation.component[]`). |
+| `components` | yes | array (≤ 16) of ([CustomBooleanComponent](#custombooleancomponent) \| [CustomCodedComponent](#customcodedcomponent) \| [CustomQuantityComponent](#customquantitycomponent)) | The declared components, each with its own code and `valueType`. Codes differ. Canonical order is the concepts' canonical order; a component never recorded in any entry is dropped. |
 | `entries` | yes | array of [CustomComponentsEntry](#customcomponentsentry) | The readings, each carrying its date/time and at least one recorded component value. |
 
 ### CustomQuantityComponent
 
-A decimal quantity component in a UCUM unit (valueQuantity, at most 6 decimal places).
+A decimal quantity component in a UCUM unit (`component.valueQuantity`, at most 6 decimal places).
 
 | field | required | type | meaning |
 |---|---|---|---|
-| `code` | yes | [Coding](#coding) | The component code. |
-| `shape` | yes | `"quantity"` | The value shape. |
+| `code` | yes | [CodeableConcept](#codeableconcept) | The component `CodeableConcept`. |
+| `valueType` | yes | `"quantity"` | FHIR Observation component value type: decimal quantity in UCUM `unit` (`component.valueQuantity`). |
 | `unit` | yes | string (1–64 chars) | UCUM unit code (printable ASCII, no spaces). In a vital-sign series, one of the units the R4 vital-signs profile allows for components (`UCUM_VITALS_COMMON`). |
 
 ### CustomQuantitySeries
@@ -248,8 +257,8 @@ Natural decimal quantity entries in a UCUM unit (at most 6 decimal places).
 
 | field | required | type | meaning |
 |---|---|---|---|
-| `code` | yes | [Coding](#coding) (restricted) | The Observation code. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); a code with its own R4 profile needs that profile's unit (`VITAL_SIGN_PROFILES`). |
-| `shape` | yes | `"quantity"` | The value shape. |
+| `code` | yes | [CodeableConcept](#codeableconcept) (restricted) | The Observation `CodeableConcept`. Not a built-in series code. An R4 vital-sign code makes the series a vital sign (category vital-signs); a code with its own R4 profile needs that profile's valueType and unit (`VITAL_SIGN_PROFILES`). |
+| `valueType` | yes | `"quantity"` | FHIR Observation value type: decimal quantity in UCUM `unit` (`Observation.valueQuantity`). |
 | `unit` | yes | string (1–64 chars) | UCUM unit code (printable ASCII, no spaces). |
 | `entries` | yes | array of {date: DateTime, value: number -999999999.999999..999999999.999999} | Entries with natural decimal numbers below 1,000,000,000 in magnitude and at most 6 decimal places. 0 is a value. |
 
@@ -269,7 +278,7 @@ One medication entry on a date or timestamp.
 | field | required | type | meaning |
 |---|---|---|---|
 | `date` | yes | DateTime | When the medication was taken (or missed): calendar date or date with time and UTC offset. |
-| `code` | yes | [Coding](#coding) | The product as a FHIR `Coding`. Built-in shortcuts: `BuiltinMedication`; any other `Coding` is an escape. |
+| `code` | yes | [MedicationKind](#medicationkind) \| [CodeableConcept](#codeableconcept) | The product: a built-in keyword (`MedicationKind`) or any FHIR `CodeableConcept` as an escape. |
 | `status` | yes | [MedStatus](#medstatus) | Whether it was taken. |
 | `dose` |  | [MedDose](#meddose), or null | Optional exact dose taken (maps to MedicationStatement.dosage[0].doseAndRate[0].doseQuantity). |
 
@@ -290,7 +299,7 @@ A completed procedure on a date or dateTime.
 | field | required | type | meaning |
 |---|---|---|---|
 | `date` | yes | FhirDateTime | When: YYYY, YYYY-MM, YYYY-MM-DD, or YYYY-MM-DDTHH:MM(:SS)?(Z\|±HH:MM) (year 1900-2150). |
-| `code` | yes | [ProcedureKind](#procedurekind) \| [Coding](#coding) | Which procedure: a built-in keyword (`ProcedureKind`) or any FHIR `Coding`. |
+| `code` | yes | [ProcedureKind](#procedurekind) \| [CodeableConcept](#codeableconcept) | Which procedure: a built-in keyword (`ProcedureKind`) or any FHIR `CodeableConcept`. |
 
 ### SkinTemp
 
@@ -322,7 +331,7 @@ One temperature reading with date/time and optional disturbance/exclusion flag.
 | `date` | yes | DateTime | When the reading was taken: calendar date or date with time and UTC offset. |
 | `value` | yes | number | Temperature in natural degrees of the series unit, at most 2 decimal places (e.g. 36.52). |
 | `excluded` |  | boolean, or null | True when the user or app marked this reading disturbed/excluded from thermal-shift interpretation. |
-| `excludeReason` |  | [ExcludeReason](#excludereason) \| [Coding](#coding), or null | Optional coded reason for exclusion (only allowed when `excluded` is true). |
+| `excludeReason` |  | [ExcludeReason](#excludereason) \| [CodeableConcept](#codeableconcept), or null | Optional coded or text-only reason for exclusion (only allowed when `excluded` is true). |
 
 <!-- /generated:reference -->
 
@@ -346,83 +355,27 @@ Menstrual bleeding on one day: the legal combinations of bleeding and flow.
 | `moderate` | Bleeding, flow category moderate (medium). |
 | `heavy` | Bleeding, flow category heavy. |
 
-### BuiltinCondition
+### ConditionKind
 
-Built-in condition codes (SNOMED CT; always passed in `conditions` as a FHIR `Coding` with `system: "http://snomed.info/sct"`), pending clinical review: the main explanations of a bleeding pattern.
-
-| value | meaning |
-|---|---|
-| `237055002` | Polycystic ovary syndrome. |
-| `95315005` | Uterine leiomyoma (fibroids). |
-| `784314006` | Uterine adenomyosis. |
-| `1237359009` | Endometrial polyp. |
-| `129103003` | Endometriosis. |
-| `128105004` | von Willebrand disorder. |
-| `64779008` | Blood coagulation disorder. |
-| `87522002` | Iron deficiency anemia. |
-| `40930008` | Hypothyroidism. |
-| `34486009` | Hyperthyroidism. |
-| `237662005` | Hyperprolactinemia. |
-| `237788002` | Premature ovarian insufficiency. |
-| `237120002` | Hypothalamic amenorrhea. |
-| `161541000119104` | Perimenopausal state. |
-| `76498008` | Postmenopausal state. |
-
-### BuiltinMedication
-
-Built-in medication codes (SNOMED CT medicinal products; always passed in `medications` as a FHIR `Coding` with `system: "http://snomed.info/sct"`).
+Built-in condition keywords (SNOMED CT), pending clinical review: the main explanations of a bleeding pattern. Any other condition is passed as a FHIR `CodeableConcept`.
 
 | value | meaning |
 |---|---|
-| `38268001` | Ibuprofen-containing product. |
-| `11847009` | Naproxen-containing product. |
-| `90332006` | Acetaminophen-containing product. |
-| `34364009` | Mefenamic acid-containing product. |
-| `109006003` | Tranexamic acid-containing product. |
-| `30729008` | Iron-containing product. |
-| `6247001` | Folic acid-containing product. |
-
-### BuiltinSymptom
-
-Built-in symptom codes (shortcut table; always passed in `symptoms` as a FHIR `Coding` with `system: "http://snomed.info/sct"`, except `hot-flash` which uses `system: "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log"`). The first 14 are the starter set of the Period Tracking guide the design started from.
-
-| value | meaning |
-|---|---|
-| `431416001` | Menstrual cramp. |
-| `161891005` | Backache. |
-| `25064002` | Headache. |
-| `37796009` | Migraine. |
-| `271681002` | Stomach ache. |
-| `422587007` | Nausea. |
-| `55222007` | Breast tenderness. |
-| `43548008` | Ovulation pain. |
-| `84229001` | Fatigue. |
-| `116289008` | Abdominal bloating. |
-| `366979004` | Depressed mood. |
-| `55929007` | Feeling irritable. |
-| `73595000` | Stress. |
-| `71315007` | Dyspareunia. |
-| `11381005` | Acne. |
-| `30473006` | Pain in pelvis. |
-| `279039007` | Low back pain. |
-| `53430007` | Pain of breast. |
-| `18963009` | Mood swings. |
-| `48694002` | Anxiety. |
-| `62315008` | Diarrhea. |
-| `14760008` | Constipation. |
-| `404640003` | Dizziness. |
-| `248132003` | Craving for food or drink. |
-| `289532003` | Passing clots vaginally. |
-| `https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|hot-flash` | Hot flash (cause not stated); a proposed code. |
-| `42984000` | Night sweats. |
-| `193462001` | Insomnia. |
-| `31908003` | Vaginal dryness. |
-| `80313002` | Palpitations. |
-| `165232002` | Urinary incontinence. |
-| `225038006` | Memory lapses. |
-| `56317004` | Alopecia (hair loss). |
-| `58436003` | Increased libido. |
-| `8357008` | Reduced libido. |
+| `pcos` | Polycystic ovary syndrome. (237055002) |
+| `uterine-fibroids` | Uterine leiomyoma (fibroids). (95315005) |
+| `adenomyosis` | Uterine adenomyosis. (784314006) |
+| `endometrial-polyp` | Endometrial polyp. (1237359009) |
+| `endometriosis` | Endometriosis. (129103003) |
+| `von-willebrand-disorder` | von Willebrand disorder. (128105004) |
+| `coagulation-disorder` | Blood coagulation disorder. (64779008) |
+| `iron-deficiency-anemia` | Iron deficiency anemia. (87522002) |
+| `hypothyroidism` | Hypothyroidism. (40930008) |
+| `hyperthyroidism` | Hyperthyroidism. (34486009) |
+| `hyperprolactinemia` | Hyperprolactinemia. (237662005) |
+| `premature-ovarian-insufficiency` | Premature ovarian insufficiency. (237788002) |
+| `hypothalamic-amenorrhea` | Hypothalamic amenorrhea. (237120002) |
+| `perimenopause` | Perimenopausal state. (161541000119104) |
+| `postmenopause` | Postmenopausal state. (76498008) |
 
 ### ConditionStatus
 
@@ -489,6 +442,20 @@ Whether a medication was taken on a day.
 |---|---|
 | `taken` | Taken. |
 | `not-taken` | Explicitly not taken (a missed dose). |
+
+### MedicationKind
+
+Built-in medication keywords (SNOMED CT medicinal products). Any other product (RxNorm, SNOMED CT, text-only, ...) is passed as a FHIR `CodeableConcept`.
+
+| value | meaning |
+|---|---|
+| `ibuprofen` | Ibuprofen-containing product. (38268001) |
+| `naproxen` | Naproxen-containing product. (11847009) |
+| `acetaminophen` | Acetaminophen-containing product. (90332006) |
+| `mefenamic-acid` | Mefenamic acid-containing product. (34364009) |
+| `tranexamic-acid` | Tranexamic acid-containing product. (109006003) |
+| `iron` | Iron-containing product. (30729008) |
+| `folic-acid` | Folic acid-containing product. (6247001) |
 
 ### Mood
 
@@ -569,7 +536,7 @@ Built-in procedures (SNOMED CT).
 
 ### Question
 
-Screening questions (LOINC). A coded question's `value` is one of its answer names (or any `Coding` as an escape); a numeric question's `value` is an integer.
+Screening questions (LOINC). A coded question's `value` is one of its answer names (or any `CodeableConcept` as an escape); a numeric question's `value` is an integer.
 
 | value | meaning |
 |---|---|
@@ -600,6 +567,48 @@ What a wearable temperature value means.
 |---|---|
 | `deviation` | Difference from the device's own baseline (Oura, Fitbit, Garmin); signed. |
 | `absolute` | Absolute nightly skin or wrist temperature (Apple Watch, Google, Whoop). |
+
+### SymptomKind
+
+Built-in symptom keywords (SNOMED CT, plus `hot-flash` in `cycle-log`). The first 14 are the starter set of the Period Tracking guide the design started from. Any other symptom is passed as a FHIR `CodeableConcept`.
+
+| value | meaning |
+|---|---|
+| `menstrual-cramp` | Menstrual cramp. (431416001) |
+| `backache` | Backache. (161891005) |
+| `headache` | Headache. (25064002) |
+| `migraine` | Migraine. (37796009) |
+| `stomach-ache` | Stomach ache. (271681002) |
+| `nausea` | Nausea. (422587007) |
+| `breast-tenderness` | Breast tenderness. (55222007) |
+| `ovulation-pain` | Ovulation pain. (43548008) |
+| `fatigue` | Fatigue. (84229001) |
+| `bloating` | Abdominal bloating. (116289008) |
+| `depressed-mood` | Depressed mood. (366979004) |
+| `irritable` | Feeling irritable. (55929007) |
+| `stress` | Stress. (73595000) |
+| `dyspareunia` | Dyspareunia. (71315007) |
+| `acne` | Acne. (11381005) |
+| `pelvic-pain` | Pain in pelvis. (30473006) |
+| `low-back-pain` | Low back pain. (279039007) |
+| `breast-pain` | Pain of breast. (53430007) |
+| `mood-swings` | Mood swings. (18963009) |
+| `anxiety` | Anxiety. (48694002) |
+| `diarrhea` | Diarrhea. (62315008) |
+| `constipation` | Constipation. (14760008) |
+| `dizziness` | Dizziness. (404640003) |
+| `food-craving` | Craving for food or drink. (248132003) |
+| `vaginal-clots` | Passing clots vaginally. (289532003) |
+| `hot-flash` | Hot flash (cause not stated); a proposed code. (https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|hot-flash) |
+| `night-sweats` | Night sweats. (42984000) |
+| `insomnia` | Insomnia. (193462001) |
+| `vaginal-dryness` | Vaginal dryness. (31908003) |
+| `palpitations` | Palpitations. (80313002) |
+| `urinary-incontinence` | Urinary incontinence. (165232002) |
+| `memory-lapses` | Memory lapses. (225038006) |
+| `hair-loss` | Alopecia (hair loss). (56317004) |
+| `increased-libido` | Increased libido. (58436003) |
+| `reduced-libido` | Reduced libido. (8357008) |
 
 ### TemperatureUnit
 
@@ -706,12 +715,12 @@ The JSON Schema is necessary, not sufficient. Any model `validate` accepts satis
 | `calendar-date` | Every full calendar date (`DateTime`, `CalendarDate`, `FhirInstant`, and full dates in `FhirDate` / `FhirDateTime`) is a real Gregorian date (no 2026-02-30; 29 February only in leap years). |
 | `decimal-precision` | Temperature readings (`bbt`, `skinTemp`) have at most 2 decimal places; medication doses and custom quantities have at most 6 decimal places. |
 | `snomed-check-digit` | A SNOMED CT `Coding` (`system: "http://snomed.info/sct"`) has a 6-18 digit concept id passing the Verhoeff check digit with partition 00 or 10 (not a description or relationship id). |
-| `no-unpaired-surrogates` | Codes, displays and names contain no unpaired UTF-16 surrogate (possible only through a `\ud800`-style escape in JSON text). |
-| `display-consistency` | For concepts outside the well-known terminologies, every occurrence of the same `(system, code)` with a `display` must agree on the same text, and at most 512 distinct concepts may carry a `display`. |
-| `unique-custom-code` | Each custom series has a different `(system, code)`. |
+| `no-unpaired-surrogates` | Codes, displays, texts and names contain no unpaired UTF-16 surrogate (possible only through a `\ud800`-style escape in JSON text). |
+| `display-consistency` | For non-built-in coded concepts, every occurrence of the same `(system, code)` with a `display` must agree on the same display, and every occurrence with `text` must agree on the same text; `text` is not allowed on built-in concepts; at most 512 distinct escape labels (displays, coded texts, and text-only concepts) may appear on a card. |
+| `unique-custom-code` | Each custom series has a different `code` (distinct `(system, code)` or distinct text-only `text`). |
 | `entries` | A temperature entry's `excludeReason` is allowed only when `excluded` is true (identical entries, and entries that disagree, are all valid: each is its own fact). |
-| `component-reading` | A components series declares 1-16 components with distinct `(system, code)`; each entry records at least one component with no duplicate code, matching a declared component and carrying a value of that component's shape. A component code has one shape, and as a quantity one unit, on the whole card. |
-| `vital-sign-profile` | A custom series whose code has its own R4 vital-signs profile has that profile's shape: 8310-5 in Cel or [degF], 8867-4 and 9279-1 in /min, 2708-6 in %, 8302-2 and 9843-4 in cm or [in_i], 29463-7 in kg, g or [lb_av], 39156-5 in kg/m2 (quantity series), and 85354-9 a components series whose 8480-6 and 8462-4 components are quantities in mm[Hg]; in any R4 vital-sign series a quantity component's unit is one of %, cm, [in_i], kg, g, [lb_av], Cel, [degF], mm[Hg], /min, kg/m2, m2. |
+| `component-reading` | A components series declares 1-16 components with distinct codes; each entry records at least one component with no duplicate code, matching a declared component and carrying a value of that component's `valueType`. A component code has one `valueType`, and as a quantity one unit, on the whole card. |
+| `vital-sign-profile` | A custom series whose code has its own R4 vital-signs profile has that profile's valueType and unit: 8310-5 in Cel or [degF], 8867-4 and 9279-1 in /min, 2708-6 in %, 8302-2 and 9843-4 in cm or [in_i], 29463-7 in kg, g or [lb_av], 39156-5 in kg/m2 (quantity series), and 85354-9 a components series whose 8480-6 and 8462-4 components are quantities in mm[Hg]; in any R4 vital-sign series a quantity component's unit is one of %, cm, [in_i], kg, g, [lb_av], Cel, [degF], mm[Hg], /min, kg/m2, m2. |
 | `fact-limit` | The model has at most 20,000 facts in all (a bound on encoder and decoder work, far above real use). |
 | `number-spelling` | In JSON text, integer fields (`pain`, `volume`, `sleep`, numeric `answers`) are spelled `-?(0\|[1-9][0-9]*)`; decimal fields are spelled `-?(0\|[1-9][0-9]*)(\.[0-9]{1,N})?` (N = 2 for temperatures, N = 6 for doses and custom quantities); never `-0`, `-0.0` or scientific notation. |
 

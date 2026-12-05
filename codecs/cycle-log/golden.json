@@ -1,18 +1,18 @@
 {
  "power-tracker": {
-  "modelSha256": "1f1e04b3e1974dd15de68b71e424d1dede8d12cb24e2c588132b5ce992da67d9",
-  "bundleSha256": "9aa1d3c739ffbabc4702fe7f75dc05cd2ee185e8a526a865a80f3375725fd49c",
-  "bundleBytes": 1146587
+  "modelSha256": "bfccb4849478f0ae5e2a595b243f9a4e1fda509da97d0a51c3a154a0da92e07a",
+  "bundleSha256": "eaf965779765de0803c903b8e329cdf0c50fdfb45d5053d4d4189c5276dcb560",
+  "bundleBytes": 1146650
  },
  "copper-iud": {
-  "modelSha256": "2a36a0f179131d497200c4f117b36e52161b323d8519a410efbe991a92430e46",
+  "modelSha256": "e58a9572b8c8ff69ca8f960f3a1e476eb0bf24f9186719a745a600c250586b25",
   "bundleSha256": "5101110aa04517be10fd0ff70f2a8b5c94fa594fd233219342aae1015a316fe5",
   "bundleBytes": 254126
  },
  "pcos": {
-  "modelSha256": "1e13016af66f01397c6170e722f6e1e9c257b416e2ec76fbcba762573373c2d0",
-  "bundleSha256": "1aa735602e8b68de8e121a4b8ce509f12d9783964ce42ef17b9875c89a2738e1",
-  "bundleBytes": 161645
+  "modelSha256": "212d6864626779d31b5f6ebd0180978a824a369b736134d86beaeaf9b293a682",
+  "bundleSha256": "2ac0f06e1b357730e9e8b8c4deffefc57319c947455e3d5cec5c282b7017493a",
+  "bundleBytes": 161707
  },
  "minimal": {
   "modelSha256": "af315b5b8b4afd7a876c9f12d5bf894c2031a9409100a76ea0956fdd8f1a0a94",
@@ -20,14 +20,14 @@
   "bundleBytes": 19448
  },
  "perimenopause": {
-  "modelSha256": "8bdc21dc89062b3a743a267ffa0823c9b95b6de02246814ed953f76be943ea2e",
-  "bundleSha256": "066935e2c3b9bd3246fed7b565be004551bd51abfe66c8eddd19204117ef36df",
-  "bundleBytes": 499186
+  "modelSha256": "540cbbe46e7e268007c3666c611b2f74f9a4d3e893deb075f647ce199155f723",
+  "bundleSha256": "ad2d743c4cb19ffeca8002d93effe6c1b5b248eda08c97b2ac2fc6dd1de43aeb",
+  "bundleBytes": 499249
  },
  "combined-pill": {
-  "modelSha256": "cbe554b7b0710c9e6a054b4bccea26116a546ca1566ead24df8756078e6609d9",
-  "bundleSha256": "5c28a1de7cf360ef9a0ec02598a71194d6010548e80ab4811c7a88a2d211ead8",
-  "bundleBytes": 216282
+  "modelSha256": "07c66dbbba6975f3c682599af42cfaf3a6b6a1cf4baab09e9cbc0eadb40cee51",
+  "bundleSha256": "0faf9817cd28cd6ef6574f7d267793fc606d4fb49d79776d7ee97beb381ff85c",
+  "bundleBytes": 216342
  },
  "near-empty": {
   "modelSha256": "1d41dd1a8678e46cee4d708adc6f6045cb9e562590fc5c12208c7240fb6abfbc",
@@ -35,14 +35,14 @@
   "bundleBytes": 3087
  },
  "own-vocabulary": {
-  "modelSha256": "ae04b1ccfe3f920e448a8377ff99b9f9b4621605380b18f878b9e32f784b4e9e",
+  "modelSha256": "4fb9c2b5952dde356e9813b453de3f733c366a57bb58e9c20d39028639810400",
   "bundleSha256": "291330b4dfdae5a40d40f08a7582bd25d0a7ed7e3ab82f8a1ae0e97840be62e6",
   "bundleBytes": 849078
  },
  "wellness-diary": {
-  "modelSha256": "bc6de5032cfd97a7d437c06f87ff48de4fef4612c2d56081a46c09808c901b13",
-  "bundleSha256": "c608a5a482a6dd76b0e5f0e739affa12ed667206ce99f56c74f7fcf07e90f2fd",
-  "bundleBytes": 762772
+  "modelSha256": "6a5b8d8bfc65487acc10ec81801741d929cf57f01cac567341b2ff56cd82a9f8",
+  "bundleSha256": "30dab737e6576315a476f36cc24353087f0db3f812ed2a4b5916bd6eb66cd282",
+  "bundleBytes": 762832
  },
  "calendar-only": {
   "modelSha256": "65abec9b5dcf85105564bd89ed1813623bc1d513b273667f9161bc9c061ee9b3",
@@ -50,43 +50,53 @@
   "bundleBytes": 25122
  },
  "smart-cup-hmb": {
-  "modelSha256": "12a157ca063ed94ee36934394f1c59b8c0bcfa171c1e1cc9ad6b11aa132225de",
-  "bundleSha256": "6d8f984b11c8bebd3d1ae83473da9ee9d373c073ea2ee2cb5558d600fa91c907",
-  "bundleBytes": 284347
+  "modelSha256": "0ac9dfc5d91cc5ad04ed3b0d0eb3e6268878f271e2efa152f36af4bca1175acc",
+  "bundleSha256": "3106149f16e6e8c2658878b8d0368284df6912ddc005b35811181b1a45c5d3e0",
+  "bundleBytes": 284412
  },
  "wearable": {
-  "modelSha256": "86089d9b616bc9cff079f9723a8eae4a09268046f3e949d30173d04fd663b150",
-  "bundleSha256": "815775cc608027be9f0b033cffb2ccd25d060f5940b9d0427656cba403ee5ec6",
-  "bundleBytes": 282059
+  "modelSha256": "36714eb7fc5462cb9810cbd0ff279aba599174dd939c181857e5c2c51aaa59a4",
+  "bundleSha256": "ced4c580ecde69efb50166a14a7b92daa0277a50061d226ef52fa5407634b66e",
+  "bundleBytes": 282126
  },
  "post-ablation": {
-  "modelSha256": "f6f570c2d54aa6b34efac296e1f0242c9612d165cf7336f459d12c9ce6607faf",
-  "bundleSha256": "227367f42fc9ca1780126b6ce088a019bd65ac6469a8049f5344b693d4614a8d",
-  "bundleBytes": 238782
+  "modelSha256": "d22a9167e4e5e3ecb4bd7579a7c85c005717bf21a4594dc312c3df2aedaabfa5",
+  "bundleSha256": "a5d558424dac107dba3903760dd109839190f24333943ed50af9f7c4fd4cc057",
+  "bundleBytes": 238831
  },
  "vitals-follow-up": {
-  "modelSha256": "3a90eb81ecf21cfb43fa18ba647d453e6cae8648b489bdbbdb0c958d2fdbbd11",
-  "bundleSha256": "9542fd159817016cd90131836f564d944f36ec8e9c3c84d84a0893a6aa8ae6c5",
-  "bundleBytes": 486651
+  "modelSha256": "6b0c571c220d8f1f536aee0b3c1c1d5b078b8c639f15fb66c3434239414b9ec3",
+  "bundleSha256": "ccb503c0b0052d018ec0344c9ad799a1d3e9dc24487779d4603dabd7ffd00992",
+  "bundleBytes": 486714
  },
  "timestamped": {
-  "modelSha256": "17105c970a75d08d49f3f2dd4eefb7e05fc0c38970af4f3770d040f473b18e37",
-  "bundleSha256": "167e05d95db9acb9c2a228e2ab2fc5fa15a54994bd4901aa2d5c552575ff7f3b",
-  "bundleBytes": 560213
+  "modelSha256": "e8bdadb0d59e9b4ac7d29021f19a6aacb99ccd9bf81dddeaec60edbc8ee9095a",
+  "bundleSha256": "95ba950dc9934eb84a165b4f3543dc8a8ed73cd9a017c4b9d58dc2443ad5349e",
+  "bundleBytes": 560272
  },
  "bp-twice-daily": {
-  "modelSha256": "128ec932f25125a1b736247a14fa699f7413eb0f26d15928767cca488ed55b33",
-  "bundleSha256": "aeff43b812c75cf62c52ee145be26845bbe220804e61e8127401532cfbb06497",
-  "bundleBytes": 729694
+  "modelSha256": "88fb039f5fa0fadaba58563e091a2baa287410595d2286fbac1b646029fbdada",
+  "bundleSha256": "2d208bbbe53341a8771ef29c9eb7c6a8a1072bd5235e83c121b04455c708993c",
+  "bundleBytes": 729755
  },
  "med-doses": {
-  "modelSha256": "25d32cda2ba79664a61e6eb778505f2e0da912ab5e151d10627b710c9c5e1334",
-  "bundleSha256": "8620b4006f41b06eb2cdaab74baa1f13d2f0b1fdcf5728714848435df15b49ea",
-  "bundleBytes": 499623
+  "modelSha256": "81b43e8b3d1f675eef633ada703d9e3e145f82981b12c6675504d4a46d8d2aad",
+  "bundleSha256": "516c242f6f64ae2fca024c5b84b4dbf462b2be0ad1d9fc38744bdad8d678709b",
+  "bundleBytes": 499686
  },
  "bbt-exclusions-and-fever": {
-  "modelSha256": "2da2fc0bc6c4c2211fc8db14aa21d5b711389e6b4056a4259626ea32aa18db54",
-  "bundleSha256": "c8237a1c6e7b8df83d5e3df4850736da3a0c0ae38c53cbfddf42075bc6f177e5",
-  "bundleBytes": 304977
+  "modelSha256": "5997441ef4959e5ceef5087b0fb9495659403c3b75d689c6a2c216cf63c5a3dc",
+  "bundleSha256": "b90ddba628e53e919e7c060064f9687647615c021da4c7e58f5f85ab5308e6e2",
+  "bundleBytes": 305043
+ },
+ "text-tags": {
+  "modelSha256": "c6f7ab185799ee6523da72ba6dd513e6ae04d5e869a03bc2100d3711d440661f",
+  "bundleSha256": "f0ae80748a2e873f64a2c6c88f2ee5ca093cc2dbb9ee9b813dfe5c2c81e63e16",
+  "bundleBytes": 743351
+ },
+ "offline-displays": {
+  "modelSha256": "ba73967f93f3bcdf3bd7984182fcb50e97a101fa43508f35fbba5d73a4dda6fd",
+  "bundleSha256": "65da841d3b70142a4ccd2a5473899f28ce1724e053d44b7ab40ff58daddf8e4f",
+  "bundleBytes": 491511
  }
 }

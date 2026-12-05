@@ -8,27 +8,27 @@ The design rule is that **built-in tables and scales are shortcuts that make exp
 
 There are four mechanisms, all defined in `model.ts` and `vocab.ts`.
 
-1. **Standard FHIR `Coding` escapes for any code system.** Every concept is a standard FHIR `Coding` (`{ system, code, display? }`), e.g. `{ "system": "http://snomed.info/sct", "code": "25064002" }` or `{ "system": "http://www.nlm.nih.gov/research/umls/rxnorm", "code": "197805" }`.
-   - Any `Coding` is accepted wherever the model takes a concept: symptoms, medications, conditions, the value of every built-in coded series (mucus, tests, sex, mood, energy), custom series, custom intervals and procedures (built-in enum slots also accept readable keywords).
-   - Eight well-known systems can be named in a few bits: SNOMED CT, LOINC, RxNorm, UCUM, cycle-log (this codec's proposed concepts), ATC, ICD-10-CM and NDC. Any other absolute URI is spelled out once per card.
+1. **Readable built-in keywords + FHIR R4 `CodeableConcept` escapes.** Built-in slots accept readable string keywords (`SymptomKind` 35, `MedicationKind` 7, `ConditionKind` 15, plus `Mucus`, `Sex`, `Mood`, `Energy`, `ProcedureKind`, `IntervalKind`, `ExcludeReason`, coded `Answer` values) that expand on decode to canonical SNOMED CT / LOINC / `cycle-log` codings. Any escape or custom concept is a standard FHIR R4 `CodeableConcept`: either `{ coding: [{ system, code, display? }], text? }` (e.g. `{ "coding": [{ "system": "http://www.nlm.nih.gov/research/umls/rxnorm", "code": "314076", "display": "Lisinopril 10 MG Oral Tablet" }], "text": "Blood pressure pill" }`) or text-only `{ text }` (e.g. `{ "text": "Brain fog" }`).
+   - Any `CodeableConcept` is accepted wherever the model takes a concept: symptoms, medications, conditions, the value of every built-in coded series (mucus, tests, sex, mood, energy), temperature exclusion reasons, coded screening answers, custom series, custom state intervals, and procedures.
+   - Eight well-known systems can be named in a few bits: SNOMED CT, LOINC, RxNorm, UCUM, cycle-log (this codec's proposed concepts), ATC, ICD-10-CM and NDC. Any other absolute URI is spelled out once per card, and text-only `{ text }` concepts require no system URI at all.
    - Bounds:
      - system: absolute URI, printable ASCII without spaces or `|`, at most 255 characters;
      - code: FHIR `code` syntax, 1–128 characters, any Unicode except control characters and unpaired surrogates;
      - SNOMED CT: 6–18 digits, valid Verhoeff check digit, concept partition.
-2. **Inline `Coding.display`.** Any concept in a code system outside the well-known terminologies (so an app's own codes, not SNOMED CT, LOINC or RxNorm, whose official displays receivers look up and check) may carry `display` directly on the `Coding`, at most 128 characters and at most 512 distinct concepts per card (all occurrences of the same `(system, code)` must agree on the same display text). On well-known terminologies, `display` is optional on input and stripped canonically. This is what makes an app's own code system readable to a receiver without a separate root `labels` map.
-3. **Custom series.** Up to 32 per card. Each has an Observation `code: Coding` (not a built-in series code), one of four value shapes, and a flat `entries` array of `{ date, ... }` objects. A code that is an R4 vital-sign LOINC code (heart rate, weight, blood pressure, …) makes the series a vital sign, written with the vital-signs category (MAPPING.md §1):
+2. **Inline `Coding.display`, `CodeableConcept.text`, and text-only `{ text }`.** For *any* non-built-in escape concept — whether in SNOMED CT, LOINC, RxNorm, ICD-10-CM, ATC, NDC, or an app URI — both `coding[0].display` and `text` (at most 128 characters each) are preserved on the card and emitted verbatim in the FHIR Bundle (all occurrences of the same `(system, code)` must agree on the same `display` and the same `text`). Text-only `{ text }` concepts carry user or app tags without inventing a synthetic code-system URI (demonstrated in `text-tags`), and offline displays on standard escape codes keep records human-readable without a terminology server (demonstrated in `offline-displays`). Up to 512 distinct escape labels (displays, coded texts, and text-only concepts) may appear on a card. On built-in concepts, `display` is optional on input and stripped canonically, and `text` is forbidden.
+3. **Custom series (`valueType`).** Up to 32 per card. Each has an Observation `code: CodeableConcept` (not a built-in series code), one of four FHIR `Observation.value[x]` `valueType` kinds, and a flat `entries` array of `{ date, ... }` objects. A code that is an R4 vital-sign LOINC code (heart rate, weight, blood pressure, fever, …) makes the series a vital sign, written with the vital-signs category (MAPPING.md §1):
 
-| shape | value[x] | per entry / day | limits | covers |
+| `valueType` | FHIR `Observation.value[x]` | per entry / day | limits | covers |
 |---|---|---|---|---|
-| `boolean` | `valueBoolean` | `{ date, value: true \| false }` | – | yes/no logs; *events* (true only) |
-| `coded` | `valueCodeableConcept`, one fact per entry | `{ date, value: Coding }` (up to 64 distinct concepts per day) | any `Coding`, optionally with inline `display` | categorical and ordinal scales, multi-select tags, per-symptom severity |
-| `quantity` | `valueQuantity` {value, unit = code, UCUM system} | `{ date, value: number }` | natural decimal below 10^9 in magnitude with up to 6 decimal places, UCUM unit ≤ 64 chars | any measured or counted daily value |
-| `components` | `component` [{code, value[x]}], no value of its own | `{ date, components: [{ code, value }] }` | 1–16 components, each boolean, `Coding` or quantity | readings of several parts: blood pressure (systolic, diastolic) |
+| `"boolean"` | `valueBoolean` | `{ date, value: true \| false }` | – | yes/no logs; *events* (true only) |
+| `"coded"` | `valueCodeableConcept`, one fact per entry | `{ date, value: CodeableConcept }` (up to 64 distinct concepts per day) | any `CodeableConcept` (coded with optional `display`/`text`, or text-only `{ text }`) | categorical and ordinal scales, multi-select tags, per-symptom severity |
+| `"quantity"` | `valueQuantity` {value, unit = code, UCUM system} | `{ date, value: number }` | natural decimal below 10^9 in magnitude with up to 6 decimal places, UCUM unit ≤ 64 chars | any measured or counted daily value |
+| `"components"` | `component[]` [{code, value[x]}], no top-level value | `{ date, components: [{ code, value }] }` | 1–16 components, each declaring `valueType`: `"boolean"`, `"coded"`, or `"quantity"` | readings of several parts: blood pressure (systolic, diastolic) |
 
-   Every fact has the shape of the built-in facts: `status` final, `effectiveDateTime` from the entry's FHIR `DateTime` (`YYYY-MM-DD` or full timestamp; multiple entries on the same date are simply more array elements), exactly one value (a reading: its components). The custom code becomes `Observation.code`, carrying its `display` if it has one.
-4. **Custom intervals and procedures.**
-   - An interval is `{ code: Coding, value: Coding, start, end }`, emitted as an Observation with `effectivePeriod`. Example: contraception LOINC 8659-5 = "Diaphragm or cervical cap", which is not a built-in kind.
-   - A procedure is `{ date: FhirDateTime, code: ProcedureKind | Coding }`, emitted as a Procedure resource with any procedure concept as `code`, dated with a partial date (`YYYY`, `YYYY-MM`), full calendar date (`YYYY-MM-DD`), or full timestamp. Any medication `Coding` goes into a MedicationStatement; any condition `Coding` into a Condition.
+   Every fact has the shape of the built-in facts: `status` final, `effectiveDateTime` from the entry's FHIR `DateTime` (`YYYY-MM-DD` or full timestamp; multiple entries on the same date are simply more array elements), exactly one value (a reading: its components). The custom code becomes `Observation.code`, carrying its `display` and/or `text` if present.
+4. **Custom states and procedures.**
+   - A custom state span is `{ code: CodeableConcept, value: CodeableConcept, start, end }`, emitted as an Observation with `effectivePeriod`. Example: contraception LOINC 8659-5 = "Diaphragm or cervical cap", which is not a built-in kind.
+   - A procedure is `{ date: FhirDateTime, code: ProcedureKind | CodeableConcept }`, emitted as a Procedure resource with any procedure concept as `code`, dated with a partial date (`YYYY`, `YYYY-MM`), full calendar date (`YYYY-MM-DD`), or full timestamp. Any medication `CodeableConcept` goes into a MedicationStatement; any condition `CodeableConcept` into a Condition.
 
 **Built-ins are cheaper spellings of the same thing.** Pain, sleep and measured volume are quantity series. Symptoms, mucus, the tests, sex, mood and energy are coded series. The pill log is a boolean series. Each is rendered by the same three renderers as a custom series, so its facts are identical apart from `Observation.code`. A test checks this for pain, sleep, mood, mucus, symptoms and the pill log.
 
@@ -57,7 +57,7 @@ These are estimates from `conceptsBits` in `report.ts`, the same coder model as 
 | an app's own code system: first concept, including the 46-character system URI | ≈ 57 |
 | each further concept in that system | ≈ 10 |
 | a label | 1 + its UTF-8 length |
-| a custom series header (shape, plus unit for quantity) | < 1, or ≈ 2–4 with a unit |
+| a custom series header (`valueType`, plus unit for `"quantity"`) | < 1, or ≈ 2–4 with a unit |
 
 ## 2. Field-by-field audit
 
@@ -83,16 +83,16 @@ Source: Apple's HealthKit documentation (`developer.apple.com/documentation/heal
 | `progesteroneTestResult`, `pregnancyTestResult`: positive / negative / indeterminate | B | |
 | `sexualActivity` + `HKMetadataKeySexualActivityProtectionUsed` (true / false / absent) | B | `protected` / `unprotected` / `unspecified`. |
 | `contraceptive`: implant / injection / intrauterineDevice / intravaginalRing / oral / patch / unspecified | B, E | `implant`, `injection`, `iud-unspecified`, `ring`, `combined-pill` or `progestin-pill`, `patch`. `oral` without the pill type → custom interval 8659-5 = LA6524-8 "Oral contraceptive pill" (≈ 9 B). `unspecified` → SNOMED 13197004 "Uses contraception" as a custom interval value (≈ 4.5 B). |
-| `pregnancy`, `lactation` (intervals) | B | `pregnant`, `breastfeeding` intervals. |
-| `menopausalState`: none / perimenopause / menopause | B | Built-in conditions 161541000119104 Perimenopausal state and 76498008 Postmenopausal state (about 2 B each). `none` is not stated. |
-| `bleedingDuringPregnancy`, `bleedingAfterPregnancy`, `bleedingAfterMenopause` (unspecified / none / light / medium / heavy) | B or C | Normally reported as ordinary bleeding facts. To keep the distinction, use a custom coded series with an app code (≈ 60 B). |
+| `pregnancy`, breastfeeding intervals | B | `pregnant`, `breastfeeding` intervals. |
+| `menopausalState`: none / perimenopause / menopause | B | Built-in conditions `"perimenopause"` (`161541000119104`) and `"postmenopause"` (`76498008`, about 2 B each). `none` is not stated. |
+| `bleedingDuringPregnancy`, `bleedingAfterPregnancy`, `bleedingAfterMenopause` (unspecified / none / light / medium / heavy) | B or C | Normally reported as ordinary bleeding facts. To keep the distinction, use a custom coded series with an app code or text-only `{ text }` (≈ 20–60 B). |
 | `basalBodyTemperature` (timestamped) | B | Each reading as a `TempEntry` in `bbt.entries` with its FHIR `DateTime`; several readings a day are simply several entries. |
 | `appleSleepingWristTemperature` | B | Built-in `skinTemp`, kind `absolute`, Cel. Oura `temperature_deviation` and Fitbit `nightlyRelative` are kind `deviation`. |
-| 40 symptom types with `HKCategoryValueSeverity` (notPresent / mild / moderate / severe / unspecified) | B or E for presence; C for severity | Presence: 18 of the 40 are built-in symptoms, the others are SNOMED escapes (≈ 4.5 B each). Severity: one custom coded series per symptom, with the symptom as code and SNOMED Mild / Moderate / Severe as values (persona h). Explicit `notPresent`: a custom boolean series per symptom (`false`), ≈ 1 B each plus data. |
-| `moodChanges`, `sleepChanges` (present / notPresent) | B or C | Present → Mood swings / Insomnia (or an escape). notPresent → custom boolean. |
-| `appetiteChanges`: noChange / decreased / increased | C | Custom coded series with SNOMED values (increased appetite 72405004; decreased 64379006 or app codes). |
+| 40 symptom types with `HKCategoryValueSeverity` (notPresent / mild / moderate / severe / unspecified) | B or E for presence; C for severity | Presence: 18 of the 40 are built-in `SymptomKind` keywords, the others are SNOMED escapes (≈ 4.5 B each). Severity: one custom coded series per symptom, with the symptom as code and SNOMED Mild / Moderate / Severe as values (sample h). Explicit `notPresent`: a custom boolean series per symptom (`false`), ≈ 1 B each plus data. |
+| `moodChanges`, `sleepChanges` (present / notPresent) | B or C | Present → `"mood-swings"` / `"insomnia"` (or an escape). notPresent → custom boolean. |
+| `appetiteChanges`: noChange / decreased / increased | C | Custom coded series with SNOMED values (increased appetite 72405004; decreased 64379006 or app/text-only concepts). |
 | `sleepAnalysis` stages (inBed / awake / core / deep / REM) | B (total) / C | Total sleep → `sleep`. Per-stage minutes → custom quantity series (LOINC 93831-6 deep, 93829-0 REM, 93830-8 light). Stage *intervals* within the night: X. |
-| `HKStateOfMind`: valence −1…+1, 7-class valence, 38 labels, 18 associations, kind daily / momentary | B, C | Daily valence class → `mood`. Labels → custom coded set (persona h). Associations → custom coded set. Continuous valence → custom quantity (up to 2 decimal places). Several momentary entries per day: X (§3). |
+| `HKStateOfMind`: valence −1…+1, 7-class valence, 38 labels, 18 associations, kind daily / momentary | B, C | Daily valence class → `mood`. Labels → custom coded set (sample h). Associations → custom coded set. Continuous valence → custom quantity (up to 2 decimal places). Several momentary entries per day: X (§3). |
 | Cycle-deviation types (irregular, infrequent, prolonged, persistent intermenstrual bleeding) | X (derived) | Apple computes these. A viewer recomputes from the facts. |
 
 ### 2.2 Clue (`measurements.json`)
@@ -117,7 +117,7 @@ Source: Clue help article 17320910724125, and the open-source converters forcegk
 | `sleep_duration` {minutes} | B | |
 | `sleep_quality` | C | |
 | `notes` {text} | X | Free text (§3). |
-| `tags` (user-typed strings) | C | Custom coded set with app codes. Each tag's text is its label. Costs about the tag length per distinct tag. |
+| `tags` (user-typed strings) | C | Custom coded set (or symptom/sex escapes) using text-only `CodeableConcept` `{ text }` — no fake app URI needed (see `text-tags`). Costs about the tag length per distinct tag. |
 | `profile.json` (cycle_length, period_length, predictions) | X | Settings and predictions. |
 
 ### 2.3 Flo (JSON export on request)
@@ -177,7 +177,7 @@ Sources: the README inside Fitbit's export (copy at github.com/vic-goncalves/t1d
 |---|---|
 | bleeding 0–3, temperature (value, time, exclude) | B (time, `excluded`, and optional `excludeReason` per reading) |
 | mucus feeling × texture | C, or collapse to B |
-| cervix opening / firmness / position | C (persona h has cervix position) |
+| cervix opening / firmness / position | C (sample h has cervix position) |
 | desire low / medium / high | E / C |
 | sex flags incl. contraceptive flags, pain flags, mood flags | B, E, C |
 | note | X |
@@ -188,16 +188,16 @@ These are the only things a card cannot say. For each, the table gives what an e
 
 | what | why | what the app should do |
 |---|---|---|
-| **Free text** (notes, free-text medication or symptom names, "other" with a typed explanation) | Privacy: free text from the source app can say anything. Also size, and a receiver cannot interpret it. | Drop it, with the user's knowledge, or map typed items to coded concepts with labels. A user-defined *tag* is fine as a labelled app concept; a sentence is not. If the text must travel, use a SMART Health Link with the full record. |
+| **Free text** (diary notes, long narrative sentences) | Privacy: free text from the source app can say anything. Also size, and a receiver cannot interpret it. | Drop diary notes with the user's knowledge; short user-defined *tags* or plain-text labels work cleanly as text-only `CodeableConcept` `{ text }` (up to 128 chars, see `text-tags`), without fake app URIs. If long narrative notes must travel, use a SMART Health Link with the full record. |
 | **Streams of many values a day** (thousands of readings of one series on one day) | Nothing in the model limits entries per day (the 20,000-fact limit is the only bound), but every entry costs card bytes, so a dense stream does not fit a QR code. | Send the readings that matter, or an aggregate per day; the full stream: SMART Health Link. |
 | **Sub-daily streams** (per-minute skin temperature, heart rate, sleep stages as intervals) | They are timestamped series, not day facts. | Send nightly or daily aggregates: `skinTemp` for skin temperature, custom quantity series for the rest. |
 | **Predictions and derived values** (fertile window, predicted period, cycle-deviation flags, "cycle start" marks the app inferred) | They are not things the person observed; exported as facts they would read as observations. | Omit them. Viewers recompute. |
 | **Attributes attached to one fact** (per-reading device or source, a note on a reading) | A fact is one value (except built-in `TempEntry` `excluded`/`excludeReason` and `MedEntry` `dose`). Adding arbitrary per-fact modifiers would turn the model into a second FHIR. | Drop them, or carry a parallel custom series. |
 | **Values outside a built-in's definition** (pain on a 0–5 or 0–100 scale under LOINC 72514-3, which is 0–10; flow levels beyond the five, e.g. Clue very_heavy) | The built-in codes have fixed definitions. | Use a custom series with a different code (e.g. a 0–5 pain score as a custom quantity, or "very heavy" as a custom coded series). Never rescale silently. |
-| **The order of an ordinal scale** | FHIR has no element for the order of codes in a value without a CodeSystem or an extension. The card carries the levels, not their ranking. | Choose codes and labels that state the rank ("3 of 5"), as persona h does. |
-| **More than 32 custom series, 64 distinct concepts per day per coded series, 512 labelled concepts, 256 intervals, 512 procedures, 20,000 facts (a bound on work)**; and finally the QR | These are limits of the format. The QR itself holds at most about 2.9 KB at version 40-L. | Coarsen or drop low-value series. Persona (h) needs about 2 KB (QR 33-L) and (i) about 2.5 KB (QR 37-L, does not fit at M). |
+| **The order of an ordinal scale** | FHIR has no element for the order of codes in a value without a CodeSystem or an extension. The card carries the levels, not their ranking. | Choose codes and labels that state the rank ("3 of 5"), as sample (h) does. |
+| **More than 32 custom series, 64 distinct concepts per day per coded series, 512 escape labels, 256 intervals, 512 procedures, 20,000 facts (a bound on work)**; and finally the QR | These are limits of the format. The QR itself holds at most about 2.9 KB at Version 40-L. | Coarsen or drop low-value series. Sample (h) needs about 2 KB (QR Version 33-L) and (i) about 2.5 KB (QR Version 37-L, does not fit at M). |
 | **Codes in a system with `|` in its URI, or with control characters or non-FHIR whitespace** | Syntax. | Percent-encode the URI or fix the code. |
-| **Patient identifiers, address, contact and gender; more than one source device** | Only a name and a birth date are carried (optional), and one source application (Device). | The host supplies further identity. With several apps, name the exporting one. |
+| **Patient identifiers, address, contact and gender; more than one source device** | Only a name and a birth date are carried (optional), and one source app (Device). | The host supplies further identity. With several apps, name the exporting one. |
 | **Dates outside 2000–2099 or spanning more than 10,000 days** | Date-span limit of the codec. | Trim older cycles or split across cards / use a SMART Health Link. |
 
 ## 4. The cost of leaving the built-ins

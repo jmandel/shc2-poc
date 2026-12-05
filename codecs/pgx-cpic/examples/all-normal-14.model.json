@@ -1,0 +1,27 @@
+{
+  "patient": {
+    "family": "Lindqvist",
+    "given": ["Soren"],
+    "birthDate": "1991-07-14"
+  },
+  "lab": {
+    "name": "Northstar Preemptive PGx"
+  },
+  "testDate": "2026-07-20",
+  "results": [
+    { "gene": "CYP2C19", "diplotype": "*1/*1" },
+    { "gene": "CYP2D6", "diplotype": "*1/*1" },
+    { "gene": "CYP2C9", "diplotype": "*1/*1" },
+    { "gene": "VKORC1", "diplotype": "G/G" },
+    { "gene": "SLCO1B1", "diplotype": "*1/*1" },
+    { "gene": "DPYD", "diplotype": "*1/*1" },
+    { "gene": "TPMT", "diplotype": "*1/*1" },
+    { "gene": "NUDT15", "diplotype": "*1/*1" },
+    { "gene": "UGT1A1", "diplotype": "*1/*1" },
+    { "gene": "CYP3A5", "diplotype": "*3/*3" },
+    { "gene": "HLA-B*57:01", "diplotype": "negative" },
+    { "gene": "HLA-B*58:01", "diplotype": "negative" },
+    { "gene": "HLA-B*15:02", "diplotype": "negative" },
+    { "gene": "G6PD", "diplotype": "normal" }
+  ]
+}

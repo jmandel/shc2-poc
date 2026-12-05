@@ -6,7 +6,7 @@
  *
  *   #p=<persona>&day=<n>
  */
-import { addDays, codingToKey, datedSpan, datePart, perDaySeries, timePart, type Coding, type CycleLog } from "../../codecs/cycle-log/model.ts";
+import { addDays, ccToKey, datedSpan, datePart, isTextOnlyKey, perDaySeries, textFromKey, timePart, type CodeableConcept, type CycleLog } from "../../codecs/cycle-log/model.ts";
 import { CHECK_BYTES, pack, parse } from "../../src/card.ts";
 import { bytesToDigits, SCHEME, VIEWER } from "../../src/transport.ts";
 import { readingText, type ReadingPart } from "../../viewer/src/transform.ts";
@@ -268,14 +268,22 @@ function dayFacts(d: number): [string, string][] {
   const m = cur.model;
   const date = dateOf(d);
   const out: [string, string][] = [];
-  const nameKey = (k: string) => cur.gloss.get(k) ?? cur.gloss.get(k.slice(k.indexOf("|") + 1)) ?? k;
-  const name = (c: string | Coding) => (typeof c === "string" ? nameKey(c) : c.display ?? nameKey(codingToKey(c)));
+  const nameKey = (k: string) => {
+    if (isTextOnlyKey(k)) return textFromKey(k)!;
+    return cur.gloss.get(k) ?? cur.gloss.get(k.slice(k.indexOf("|") + 1)) ?? k;
+  };
+  const name = (c: string | CodeableConcept): string => {
+    if (typeof c === "string") return nameKey(c);
+    if (c.text) return c.text;
+    if ("coding" in c && c.coding?.[0]) return c.coding[0].display ?? nameKey(ccToKey(c));
+    return nameKey(ccToKey(c));
+  };
   const onDay = <T extends { date: string }>(arr: T[] | undefined) => (arr ?? []).filter((e) => datePart(e.date) === date);
   const fmtAt = (dt: string) => { const t = timePart(dt); return t ? ` at ${t}` : ""; };
   // a day of a series: its entries, each with its time of day as the card holds it (local time and offset)
   const entries = <T extends { date: string; value: any }>(arr: T[] | undefined, f: (v: any) => string) =>
     onDay(arr).map((e) => `${f(e.value)}${fmtAt(e.date)}`).join("; ");
-  const tempEntries = (arr: { date: string; value: number; excluded?: boolean; excludeReason?: string | Coding }[] | undefined, unit: string) =>
+  const tempEntries = (arr: { date: string; value: number; excluded?: boolean; excludeReason?: string | CodeableConcept }[] | undefined, unit: string) =>
     onDay(arr).map((e) => `${e.value.toFixed(2)} ${unit === "Cel" ? "°C" : "°F"}${fmtAt(e.date)}${e.excluded ? ` (excluded${e.excludeReason ? `: ${name(e.excludeReason)}` : ""})` : ""}`).join("; ");
   for (const [k, label] of SERIES_LABELS) {
     const v = entries(m[k] as { date: string; value: any }[] | undefined, (x) => (k === "sleep" ? `${x} min` : typeof x === "object" && x !== null ? name(x) : String(x)));
@@ -291,22 +299,22 @@ function dayFacts(d: number): [string, string][] {
   for (const iv of m.intervals ?? []) if (date >= iv.start && date <= iv.end) out.push([TERMS.intervals, `${"kind" in iv ? iv.kind : `${name(iv.code)}: ${name(iv.value)}`}, ${iv.start}–${iv.end}`]);
   for (const p of onDay(m.procedures)) out.push(["Procedure", name(p.code)]);
   for (const c of m.custom ?? []) {
-    if (c.shape === "components") {
-      const compDef = new Map(c.components.map((k) => [codingToKey(k.code), k]));
+    if (c.valueType === "components") {
+      const compDef = new Map(c.components.map((k) => [ccToKey(k.code), k]));
       const val = onDay(c.entries).map((e) => {
         const parts: ReadingPart[] = e.components.map((cv) => {
-          const k = compDef.get(codingToKey(cv.code));
-          const key = codingToKey(cv.code);
-          const text = k?.shape === "quantity" ? `${cv.value} ${unitLabel(k.unit)}`.trim()
+          const k = compDef.get(ccToKey(cv.code));
+          const key = ccToKey(cv.code);
+          const text = k?.valueType === "quantity" ? `${cv.value} ${unitLabel(k.unit)}`.trim()
             : typeof cv.value === "object" && cv.value !== null ? name(cv.value) : String(cv.value);
-          return { key, label: name(cv.code), text, num: k?.shape === "quantity" ? (cv.value as number) : undefined, unit: k?.shape === "quantity" ? k.unit : undefined };
+          return { key, label: name(cv.code), text, num: k?.valueType === "quantity" ? (cv.value as number) : undefined, unit: k?.valueType === "quantity" ? k.unit : undefined };
         });
         return `${readingText(parts)}${fmtAt(e.date)}`;
       }).join("; ");
       if (val) out.push([`Custom: ${name(c.code)}`, val]);
     } else {
       const val = entries(c.entries as { date: string; value: any }[], (v) =>
-        c.shape === "coded" ? name(v) : c.shape === "quantity" ? `${v} ${unitLabel(c.unit)}`.trim() : String(v),
+        c.valueType === "coded" ? name(v) : c.valueType === "quantity" ? `${v} ${unitLabel(c.unit)}`.trim() : String(v),
       );
       if (val) out.push([`Custom: ${name(c.code)}`, val]);
     }
@@ -338,7 +346,7 @@ ${runs.length ? `<p class="note">Also covered by ${runs.length} run${runs.length
 function blocksFor(d: number): string {
   const date = dateOf(d);
   const multi: string[] = [], timed: string[] = [];
-  const isSet = (name: string) => name === "symptoms" || name === "medications" || (cur.model.custom ?? []).some((c) => codingToKey(c.code) === name && c.shape === "coded");
+  const isSet = (name: string) => name === "symptoms" || name === "medications" || (cur.model.custom ?? []).some((c) => ccToKey(c.code) === name && c.valueType === "coded");
   for (const s of perDaySeries(cur.model)) {
     const es = s.entries.filter((e) => datePart(e.date) === date);
     if (es.length > 1 && !(isSet(s.name) && es.every((e) => timePart(e.date) == null))) multi.push(s.name);
@@ -349,12 +357,12 @@ function blocksFor(d: number): string {
   if (!multi.length && !timed.length) return "";
   const block = (re: (n: string) => RegExp, names: string[]) => cur.trace.symbols.filter((x) => x.day < 0 && names.some((n) => re(n).test(x.what)));
   const esc2 = (n: string) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  // the trace names a custom series "custom <system name> <code>"
-  const pat = (n: string) => (n.includes("|") ? `custom [^:]*\\b${esc2(n.slice(n.indexOf("|") + 1))}` : esc2(n));
+  // the trace names a custom series "custom <system name> <code>" or text-only custom series
+  const pat = (n: string) => (isTextOnlyKey(n) ? `custom [^:]*${esc2(textFromKey(n)!)}` : n.includes("|") ? `custom [^:]*\\b${esc2(n.slice(n.indexOf("|") + 1))}` : esc2(n));
   const further = block((n) => new RegExp(`^${pat(n)}: \\d+ further entr`), multi);
   const times = block((n) => new RegExp(`^${pat(n)} times of day:`), timed);
   const head = cur.trace.symbols.filter((x) => x.day < 0 && x.cat === "times" && /^times of day and days with several entries/.test(x.what));
-  const label = (n: string) => (n.includes("|") ? cur.gloss.get(n) ?? cur.gloss.get(n.slice(n.indexOf("|") + 1)) ?? n : categoryName(n)).toLowerCase();
+  const label = (n: string) => (isTextOnlyKey(n) ? textFromKey(n)! : n.includes("|") ? cur.gloss.get(n) ?? cur.gloss.get(n.slice(n.indexOf("|") + 1)) ?? n : categoryName(n)).toLowerCase();
   return `<p class="note">${multi.length ? `This day holds more than one entry of ${esc(multi.map(label).join(", "))}. ` : ""}${timed.length ? "Its entries carry times of day. " : ""}Further entries and times of day are coded in blocks for the whole card, series by series, not with the day; the blocks this day draws on:</p>${symList([...head, ...further, ...times], false)}`;
 }
 
@@ -374,7 +382,7 @@ function secNumbers(): string {
     const total = facts.reduce((a, s) => a + s.cost, 0);
     return `<li>${esc(categoryName(cat))}: ${num.format(facts.length)} values, ${fmtBytes(total)} bytes, ${(total / 256 / facts.length).toFixed(1)} bits per value on average.</li>`;
   });
-  const custom = (cur.model.custom ?? []).filter((c) => c.shape === "quantity" || (c.shape === "components" && c.components.some((k) => k.shape === "quantity"))).length;
+  const custom = (cur.model.custom ?? []).filter((c) => c.valueType === "quantity" || (c.valueType === "components" && c.components.some((k) => k.valueType === "quantity"))).length;
   return `<h2>9. Daily numbers</h2>
 <p>Temperature, sleep and other daily measurements are where most of a heavy tracker's bytes go. Each value is coded as its difference from a prediction (yesterday's value, a running level, the level for this part of the cycle, or for this weekday, whichever has been closest lately), on the coarsest grid all the values share. The prediction removes the trend, but not the day-to-day noise: a thermometer that reads to 0.01 °C with noise of several hundredths needs a few bits for every reading, however good the model.</p>
 ${rows.length ? `<ul class="dense">${rows.join("")}</ul>` : `<p>This card has no basal temperature or sleep series${custom ? "; its custom quantity series are coded the same way, in the custom category" : ""}. The power-tracker ${TERMS.sample} has both.</p>`}`;

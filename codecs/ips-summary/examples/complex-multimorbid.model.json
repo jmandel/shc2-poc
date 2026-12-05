@@ -1,0 +1,698 @@
+{
+  "patient": {
+    "family": "Mercer",
+    "given": [
+      "Arthur",
+      "James"
+    ],
+    "birthDate": "1958-03-14",
+    "gender": "male",
+    "identifier": "IPS-DEMO-6801"
+  },
+  "author": {
+    "name": "Northbridge General Hospital",
+    "country": "US"
+  },
+  "custodian": {
+    "name": "Northbridge Health Network",
+    "country": "US"
+  },
+  "date": "2026-06-15",
+  "problems": [
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "44054006"
+          }
+        ]
+      },
+      "clinicalStatus": "active",
+      "verificationStatus": "confirmed",
+      "severity": "moderate",
+      "onset": "2014-05"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "59621000"
+          }
+        ]
+      },
+      "clinicalStatus": "active",
+      "verificationStatus": "confirmed",
+      "onset": "2011"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "49436004"
+          }
+        ]
+      },
+      "clinicalStatus": "active",
+      "verificationStatus": "confirmed",
+      "severity": "moderate",
+      "onset": "2020-09-12"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "443502000"
+          }
+        ]
+      },
+      "clinicalStatus": "active",
+      "verificationStatus": "confirmed",
+      "severity": "moderate",
+      "onset": "2019-02"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "433144002"
+          }
+        ]
+      },
+      "clinicalStatus": "active",
+      "verificationStatus": "confirmed",
+      "onset": "2022-11"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "396275006"
+          }
+        ]
+      },
+      "clinicalStatus": "active",
+      "verificationStatus": "confirmed",
+      "severity": "mild",
+      "onset": "2017"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "428251008"
+          }
+        ]
+      },
+      "clinicalStatus": "resolved",
+      "verificationStatus": "confirmed",
+      "onset": "1986"
+    }
+  ],
+  "allergies": [
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "764146007"
+          }
+        ]
+      },
+      "clinicalStatus": "active",
+      "category": "medication",
+      "criticality": "high",
+      "reaction": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "39579001"
+          }
+        ]
+      },
+      "severity": "severe",
+      "onset": "1994"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "387406002"
+          }
+        ]
+      },
+      "clinicalStatus": "active",
+      "category": "medication",
+      "criticality": "high",
+      "reaction": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "827160004"
+          }
+        ]
+      },
+      "severity": "moderate",
+      "onset": "2008"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "426722004"
+          }
+        ]
+      },
+      "clinicalStatus": "active",
+      "category": "medication",
+      "criticality": "high",
+      "reaction": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "126485001"
+          }
+        ]
+      },
+      "severity": "moderate",
+      "onset": "2019-02-04"
+    }
+  ],
+  "medications": [
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "774624002"
+          }
+        ]
+      },
+      "status": "active",
+      "dose": {
+        "value": 5,
+        "unit": "mg"
+      },
+      "route": {
+        "coding": [
+          {
+            "system": "http://standardterms.edqm.eu",
+            "code": "20053000"
+          }
+        ]
+      },
+      "doseForm": {
+        "coding": [
+          {
+            "system": "http://standardterms.edqm.eu",
+            "code": "10221000"
+          }
+        ]
+      },
+      "frequency": "twice daily",
+      "start": "2020-09-12"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "776713006"
+          }
+        ]
+      },
+      "status": "active",
+      "dose": {
+        "value": 500,
+        "unit": "mg"
+      },
+      "route": {
+        "coding": [
+          {
+            "system": "http://standardterms.edqm.eu",
+            "code": "20053000"
+          }
+        ]
+      },
+      "doseForm": {
+        "coding": [
+          {
+            "system": "http://standardterms.edqm.eu",
+            "code": "10219000"
+          }
+        ]
+      },
+      "frequency": "twice daily",
+      "start": "2014-05-20"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "776550005"
+          }
+        ]
+      },
+      "status": "active",
+      "dose": {
+        "value": 20,
+        "unit": "mg"
+      },
+      "route": {
+        "coding": [
+          {
+            "system": "http://standardterms.edqm.eu",
+            "code": "20053000"
+          }
+        ]
+      },
+      "doseForm": {
+        "coding": [
+          {
+            "system": "http://standardterms.edqm.eu",
+            "code": "10219000"
+          }
+        ]
+      },
+      "frequency": "once daily",
+      "start": "2011-08-01"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "773455007"
+          }
+        ]
+      },
+      "status": "active",
+      "dose": {
+        "value": 40,
+        "unit": "mg"
+      },
+      "route": {
+        "coding": [
+          {
+            "system": "http://standardterms.edqm.eu",
+            "code": "20053000"
+          }
+        ]
+      },
+      "doseForm": {
+        "coding": [
+          {
+            "system": "http://standardterms.edqm.eu",
+            "code": "10221000"
+          }
+        ]
+      },
+      "frequency": "at bedtime",
+      "start": "2019-02-10"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "776770001"
+          }
+        ]
+      },
+      "status": "active",
+      "dose": {
+        "value": 50,
+        "unit": "mg"
+      },
+      "route": {
+        "coding": [
+          {
+            "system": "http://standardterms.edqm.eu",
+            "code": "20053000"
+          }
+        ]
+      },
+      "doseForm": {
+        "coding": [
+          {
+            "system": "http://standardterms.edqm.eu",
+            "code": "10219000"
+          }
+        ]
+      },
+      "frequency": "twice daily",
+      "start": "2020-09-12"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "776052007"
+          }
+        ]
+      },
+      "status": "active",
+      "dose": {
+        "value": 20,
+        "unit": "mg"
+      },
+      "route": {
+        "coding": [
+          {
+            "system": "http://standardterms.edqm.eu",
+            "code": "20053000"
+          }
+        ]
+      },
+      "doseForm": {
+        "coding": [
+          {
+            "system": "http://standardterms.edqm.eu",
+            "code": "10219000"
+          }
+        ]
+      },
+      "frequency": "every morning",
+      "start": "2023-01-15"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "774656009"
+          }
+        ]
+      },
+      "status": "active",
+      "dose": {
+        "value": 81,
+        "unit": "mg"
+      },
+      "route": {
+        "coding": [
+          {
+            "system": "http://standardterms.edqm.eu",
+            "code": "20053000"
+          }
+        ]
+      },
+      "doseForm": {
+        "coding": [
+          {
+            "system": "http://standardterms.edqm.eu",
+            "code": "10219000"
+          }
+        ]
+      },
+      "frequency": "once daily",
+      "start": "2019-02-10"
+    }
+  ],
+  "immunizations": [
+    {
+      "vaccine": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "1119349007"
+          }
+        ]
+      },
+      "date": "2025-10-18",
+      "status": "completed"
+    },
+    {
+      "vaccine": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "836377006"
+          }
+        ]
+      },
+      "date": "2025-10-18",
+      "status": "completed"
+    },
+    {
+      "vaccine": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "1156183006"
+          }
+        ]
+      },
+      "date": "2023-04-11",
+      "status": "completed"
+    },
+    {
+      "vaccine": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "836398006"
+          }
+        ]
+      },
+      "date": "2024-03-22",
+      "status": "completed"
+    },
+    {
+      "vaccine": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "2051000221107"
+          }
+        ]
+      },
+      "date": "2021-06-05",
+      "status": "completed"
+    }
+  ],
+  "procedures": [
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "429639007"
+          }
+        ]
+      },
+      "date": "2019-02-06",
+      "status": "completed"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "45595009"
+          }
+        ]
+      },
+      "date": "2016-11-14",
+      "status": "completed"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "860934001"
+          }
+        ]
+      },
+      "date": "2024-08-20",
+      "status": "completed"
+    }
+  ],
+  "results": [
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://loinc.org",
+            "code": "4548-4"
+          }
+        ]
+      },
+      "date": "2026-05-20",
+      "valueQuantity": {
+        "value": 7.2,
+        "unit": "%"
+      },
+      "interpretation": "H"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://loinc.org",
+            "code": "62238-1"
+          }
+        ]
+      },
+      "date": "2026-05-20",
+      "valueQuantity": {
+        "value": 52,
+        "unit": "mL/min/{1.73_m2}"
+      },
+      "interpretation": "L"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://loinc.org",
+            "code": "2160-0"
+          }
+        ]
+      },
+      "date": "2026-05-20",
+      "valueQuantity": {
+        "value": 1.42,
+        "unit": "mg/dL"
+      },
+      "interpretation": "H"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://loinc.org",
+            "code": "2823-3"
+          }
+        ]
+      },
+      "date": "2026-05-20",
+      "valueQuantity": {
+        "value": 4.5,
+        "unit": "mmol/L"
+      },
+      "interpretation": "N"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://loinc.org",
+            "code": "2951-2"
+          }
+        ]
+      },
+      "date": "2026-05-20",
+      "valueQuantity": {
+        "value": 139,
+        "unit": "mmol/L"
+      },
+      "interpretation": "N"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://loinc.org",
+            "code": "718-7"
+          }
+        ]
+      },
+      "date": "2026-05-20",
+      "valueQuantity": {
+        "value": 13.4,
+        "unit": "g/dL"
+      },
+      "interpretation": "N"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://loinc.org",
+            "code": "6301-6"
+          }
+        ]
+      },
+      "date": "2026-05-20",
+      "valueQuantity": {
+        "value": 1.1,
+        "unit": "{INR}"
+      },
+      "interpretation": "N"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://loinc.org",
+            "code": "13457-7"
+          }
+        ]
+      },
+      "date": "2026-05-20",
+      "valueQuantity": {
+        "value": 74,
+        "unit": "mg/dL"
+      },
+      "interpretation": "N"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://loinc.org",
+            "code": "8480-6"
+          }
+        ]
+      },
+      "date": "2026-05-20",
+      "valueQuantity": {
+        "value": 134,
+        "unit": "mm[Hg]"
+      },
+      "interpretation": "H"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://loinc.org",
+            "code": "8462-4"
+          }
+        ]
+      },
+      "date": "2026-05-20",
+      "valueQuantity": {
+        "value": 78,
+        "unit": "mm[Hg]"
+      },
+      "interpretation": "N"
+    }
+  ],
+  "devices": [
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "424921004"
+          }
+        ]
+      },
+      "status": "active",
+      "start": "2021-03-10"
+    }
+  ]
+}

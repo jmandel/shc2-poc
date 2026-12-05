@@ -220,16 +220,16 @@ export function architecturePage(opts: { wasmBytes: number }): { body: string } 
     <text x="392" y="180" font-size="10" fill="#475569">all fields optional ({} valid); no root labels or window.</text>
 
     <rect x="380" y="206" width="300" height="122" rx="8" fill="#ffffff" stroke="#bfdbfe" stroke-width="1.4"/>
-    <text x="392" y="226" font-size="11.5" font-weight="700" fill="#1d4ed8">FHIR Coding, dateTime &amp; Decimals</text>
+    <text x="392" y="226" font-size="11.5" font-weight="700" fill="#1d4ed8">Keywords, CodeableConcept &amp; Decimals</text>
     <text x="392" y="244" font-size="10.5" fill="#334155">&bull; FHIR DateTime (&le;10,000d span; Z &amp; :00 accepted)</text>
-    <text x="392" y="260" font-size="10.5" fill="#334155">&bull; Standard FHIR Coding {system, code, display?}</text>
+    <text x="392" y="260" font-size="10.5" fill="#334155">&bull; Readable keywords + FHIR CodeableConcept ({text} ok)</text>
     <text x="392" y="276" font-size="10.5" fill="#334155">&bull; Natural decimals (36.52 &deg;C, 12.5 mg); 0 floats in WASM</text>
     <text x="392" y="292" font-size="10.5" fill="#334155">&bull; Unified procedures, meds w/ dose, opt Patient/Source</text>
-    <text x="392" y="308" font-size="10.5" fill="#334155">&bull; Up to 32 custom series (bool/coded/qty/comp)</text>
+    <text x="392" y="308" font-size="10.5" fill="#334155">&bull; Up to 32 custom series (valueType: bool/coded/qty/comp)</text>
 
     <rect x="380" y="340" width="300" height="102" rx="8" fill="#ffffff" stroke="#bfdbfe" stroke-width="1.4"/>
     <text x="392" y="360" font-size="11.5" font-weight="700" fill="#1d4ed8">Canonical Normalization</text>
-    <text x="392" y="378" font-size="10.5" fill="#334155">&bull; Canonical Coding &amp; date order; exact decimal parsing</text>
+    <text x="392" y="378" font-size="10.5" fill="#334155">&bull; Canonical keyword, CodeableConcept &amp; date order</text>
     <text x="392" y="394" font-size="10.5" fill="#334155">&bull; Touching/overlapping identical intervals merged</text>
     <text x="392" y="410" font-size="10.5" fill="#334155">&bull; Entries sorted: date-only first, then UTC instant</text>
     <text x="392" y="426" font-size="10" fill="#475569">Guarantees: same clinical facts &rArr; identical bytes.</text>
@@ -332,7 +332,7 @@ export function architecturePage(opts: { wasmBytes: number }): { body: string } 
     <text x="877.1" y="476" text-anchor="middle" font-size="10.5" font-weight="700" fill="#d97706">1,703 B (Version 30-L)</text>
     <text x="990" y="476" text-anchor="middle" font-size="10.5" fill="#64748b">2,000 B</text>
 
-    <text x="16" y="54" font-size="11" font-weight="700" fill="#475569">REPRESENTATIVE SAMPLE RECORDS (ALL 18 MEASURED)</text>
+    <text x="16" y="54" font-size="11" font-weight="700" fill="#475569">REPRESENTATIVE SAMPLE RECORDS (OUT OF 20 MEASURED)</text>
 
     <text x="220" y="77" text-anchor="end" font-size="11.5" fill="#0f172a">copper-iud (365d)</text>
     <rect x="230" y="66" width="122" height="13" rx="2" fill="#0d9488"/>

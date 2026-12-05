@@ -1,0 +1,929 @@
+{
+  "patient": {
+    "family": "Alvarez-Test",
+    "given": [
+      "Mateo",
+      "R."
+    ],
+    "birthDate": "1968-11-03"
+  },
+  "examDate": "2026-04-15",
+  "teeth": [
+    {
+      "tooth": 1,
+      "status": "missing"
+    },
+    {
+      "tooth": 2,
+      "status": "present",
+      "probingMm": [
+        6,
+        5,
+        7,
+        6,
+        5,
+        7
+      ],
+      "marginMm": [
+        -2,
+        -3,
+        -3,
+        -2,
+        -2,
+        -2
+      ],
+      "bop": [
+        true,
+        true,
+        true,
+        true,
+        false,
+        true
+      ],
+      "mobility": 1,
+      "furcation": 1,
+      "restorations": [
+        {
+          "kind": "amalgam",
+          "surfaces": [
+            "O"
+          ]
+        }
+      ]
+    },
+    {
+      "tooth": 3,
+      "status": "present",
+      "probingMm": [
+        7,
+        5,
+        8,
+        7,
+        6,
+        8
+      ],
+      "marginMm": [
+        -3,
+        -4,
+        -3,
+        -2,
+        -3,
+        -3
+      ],
+      "bop": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "mobility": 2,
+      "furcation": 2,
+      "caries": [
+        "M",
+        "B"
+      ]
+    },
+    {
+      "tooth": 4,
+      "status": "present",
+      "probingMm": [
+        6,
+        4,
+        6,
+        5,
+        4,
+        6
+      ],
+      "marginMm": [
+        -2,
+        -3,
+        -2,
+        -2,
+        -2,
+        -2
+      ],
+      "bop": [
+        true,
+        false,
+        true,
+        true,
+        false,
+        true
+      ]
+    },
+    {
+      "tooth": 5,
+      "status": "present",
+      "probingMm": [
+        5,
+        3,
+        5,
+        5,
+        4,
+        5
+      ],
+      "marginMm": [
+        -2,
+        -2,
+        -2,
+        -1,
+        -2,
+        -1
+      ],
+      "bop": [
+        true,
+        false,
+        true,
+        true,
+        false,
+        true
+      ]
+    },
+    {
+      "tooth": 6,
+      "status": "present",
+      "probingMm": [
+        4,
+        3,
+        4,
+        4,
+        3,
+        4
+      ],
+      "marginMm": [
+        -2,
+        -3,
+        -2,
+        -1,
+        -1,
+        -1
+      ],
+      "bop": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "tooth": 7,
+      "status": "present",
+      "probingMm": [
+        4,
+        3,
+        4,
+        4,
+        3,
+        4
+      ],
+      "marginMm": [
+        -1,
+        -2,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "bop": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "tooth": 8,
+      "status": "present",
+      "probingMm": [
+        4,
+        3,
+        3,
+        4,
+        3,
+        4
+      ],
+      "marginMm": [
+        -1,
+        -2,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "bop": [
+        false,
+        false,
+        false,
+        true,
+        false,
+        false
+      ]
+    },
+    {
+      "tooth": 9,
+      "status": "present",
+      "probingMm": [
+        4,
+        3,
+        4,
+        4,
+        3,
+        4
+      ],
+      "marginMm": [
+        -1,
+        -2,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "bop": [
+        false,
+        false,
+        false,
+        true,
+        false,
+        false
+      ]
+    },
+    {
+      "tooth": 10,
+      "status": "present",
+      "probingMm": [
+        4,
+        3,
+        4,
+        4,
+        3,
+        4
+      ],
+      "marginMm": [
+        -1,
+        -2,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "bop": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "tooth": 11,
+      "status": "present",
+      "probingMm": [
+        4,
+        3,
+        5,
+        4,
+        3,
+        5
+      ],
+      "marginMm": [
+        -2,
+        -3,
+        -2,
+        -1,
+        -2,
+        -1
+      ],
+      "bop": [
+        false,
+        false,
+        true,
+        false,
+        false,
+        true
+      ]
+    },
+    {
+      "tooth": 12,
+      "status": "present",
+      "probingMm": [
+        5,
+        4,
+        5,
+        5,
+        4,
+        5
+      ],
+      "marginMm": [
+        -2,
+        -2,
+        -2,
+        -1,
+        -2,
+        -2
+      ],
+      "bop": [
+        true,
+        false,
+        true,
+        true,
+        false,
+        true
+      ]
+    },
+    {
+      "tooth": 13,
+      "status": "present",
+      "probingMm": [
+        6,
+        4,
+        6,
+        6,
+        4,
+        6
+      ],
+      "marginMm": [
+        -2,
+        -3,
+        -2,
+        -2,
+        -2,
+        -2
+      ],
+      "bop": [
+        true,
+        false,
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    {
+      "tooth": 14,
+      "status": "present",
+      "probingMm": [
+        7,
+        5,
+        8,
+        7,
+        6,
+        8
+      ],
+      "marginMm": [
+        -3,
+        -4,
+        -3,
+        -3,
+        -3,
+        -3
+      ],
+      "bop": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "mobility": 2,
+      "furcation": 2,
+      "restorations": [
+        {
+          "kind": "amalgam",
+          "surfaces": [
+            "M",
+            "O"
+          ]
+        }
+      ]
+    },
+    {
+      "tooth": 15,
+      "status": "present",
+      "probingMm": [
+        6,
+        5,
+        7,
+        6,
+        5,
+        7
+      ],
+      "marginMm": [
+        -2,
+        -3,
+        -3,
+        -2,
+        -2,
+        -3
+      ],
+      "bop": [
+        true,
+        true,
+        true,
+        true,
+        false,
+        true
+      ],
+      "mobility": 1,
+      "furcation": 1
+    },
+    {
+      "tooth": 16,
+      "status": "missing"
+    },
+    {
+      "tooth": 17,
+      "status": "present",
+      "probingMm": [
+        6,
+        4,
+        6,
+        6,
+        5,
+        6
+      ],
+      "marginMm": [
+        -2,
+        -2,
+        -2,
+        -2,
+        -2,
+        -2
+      ],
+      "bop": [
+        true,
+        false,
+        true,
+        true,
+        false,
+        true
+      ]
+    },
+    {
+      "tooth": 18,
+      "status": "present",
+      "probingMm": [
+        7,
+        5,
+        7,
+        7,
+        5,
+        7
+      ],
+      "marginMm": [
+        -2,
+        -3,
+        -3,
+        -2,
+        -3,
+        -2
+      ],
+      "bop": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "mobility": 1,
+      "furcation": 1
+    },
+    {
+      "tooth": 19,
+      "status": "present",
+      "probingMm": [
+        7,
+        5,
+        8,
+        7,
+        6,
+        8
+      ],
+      "marginMm": [
+        -3,
+        -4,
+        -3,
+        -3,
+        -3,
+        -3
+      ],
+      "bop": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "mobility": 2,
+      "furcation": 2,
+      "caries": [
+        "D"
+      ],
+      "restorations": [
+        {
+          "kind": "amalgam",
+          "surfaces": [
+            "M",
+            "O",
+            "D"
+          ]
+        }
+      ]
+    },
+    {
+      "tooth": 20,
+      "status": "present",
+      "probingMm": [
+        5,
+        4,
+        6,
+        5,
+        4,
+        6
+      ],
+      "marginMm": [
+        -2,
+        -3,
+        -2,
+        -2,
+        -2,
+        -2
+      ],
+      "bop": [
+        true,
+        false,
+        true,
+        true,
+        false,
+        true
+      ]
+    },
+    {
+      "tooth": 21,
+      "status": "present",
+      "probingMm": [
+        5,
+        3,
+        5,
+        5,
+        3,
+        5
+      ],
+      "marginMm": [
+        -2,
+        -2,
+        -2,
+        -1,
+        -2,
+        -1
+      ],
+      "bop": [
+        false,
+        false,
+        true,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "tooth": 22,
+      "status": "present",
+      "probingMm": [
+        4,
+        3,
+        4,
+        4,
+        3,
+        4
+      ],
+      "marginMm": [
+        -2,
+        -3,
+        -2,
+        -1,
+        -2,
+        -1
+      ],
+      "bop": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "tooth": 23,
+      "status": "present",
+      "probingMm": [
+        4,
+        3,
+        4,
+        4,
+        3,
+        4
+      ],
+      "marginMm": [
+        -2,
+        -2,
+        -2,
+        -2,
+        -2,
+        -2
+      ],
+      "bop": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "tooth": 24,
+      "status": "present",
+      "probingMm": [
+        4,
+        3,
+        4,
+        5,
+        4,
+        4
+      ],
+      "marginMm": [
+        -2,
+        -3,
+        -2,
+        -2,
+        -3,
+        -2
+      ],
+      "bop": [
+        false,
+        false,
+        false,
+        true,
+        true,
+        false
+      ],
+      "mobility": 1
+    },
+    {
+      "tooth": 25,
+      "status": "present",
+      "probingMm": [
+        4,
+        3,
+        4,
+        5,
+        4,
+        4
+      ],
+      "marginMm": [
+        -2,
+        -3,
+        -2,
+        -2,
+        -3,
+        -2
+      ],
+      "bop": [
+        false,
+        false,
+        false,
+        true,
+        true,
+        false
+      ],
+      "mobility": 1
+    },
+    {
+      "tooth": 26,
+      "status": "present",
+      "probingMm": [
+        4,
+        3,
+        4,
+        4,
+        3,
+        4
+      ],
+      "marginMm": [
+        -2,
+        -2,
+        -2,
+        -2,
+        -2,
+        -2
+      ],
+      "bop": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "tooth": 27,
+      "status": "present",
+      "probingMm": [
+        4,
+        3,
+        4,
+        4,
+        3,
+        4
+      ],
+      "marginMm": [
+        -2,
+        -3,
+        -2,
+        -1,
+        -2,
+        -1
+      ],
+      "bop": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "tooth": 28,
+      "status": "present",
+      "probingMm": [
+        5,
+        3,
+        5,
+        5,
+        4,
+        5
+      ],
+      "marginMm": [
+        -2,
+        -2,
+        -2,
+        -1,
+        -2,
+        -1
+      ],
+      "bop": [
+        true,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "tooth": 29,
+      "status": "present",
+      "probingMm": [
+        6,
+        4,
+        5,
+        6,
+        4,
+        5
+      ],
+      "marginMm": [
+        -2,
+        -3,
+        -2,
+        -2,
+        -2,
+        -2
+      ],
+      "bop": [
+        true,
+        false,
+        true,
+        true,
+        false,
+        false
+      ]
+    },
+    {
+      "tooth": 30,
+      "status": "present",
+      "probingMm": [
+        8,
+        6,
+        7,
+        8,
+        6,
+        7
+      ],
+      "marginMm": [
+        -3,
+        -4,
+        -3,
+        -3,
+        -3,
+        -3
+      ],
+      "bop": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "mobility": 2,
+      "furcation": 2,
+      "caries": [
+        "B"
+      ],
+      "restorations": [
+        {
+          "kind": "composite",
+          "surfaces": [
+            "O",
+            "D"
+          ]
+        }
+      ]
+    },
+    {
+      "tooth": 31,
+      "status": "present",
+      "probingMm": [
+        7,
+        5,
+        7,
+        7,
+        5,
+        7
+      ],
+      "marginMm": [
+        -3,
+        -3,
+        -2,
+        -2,
+        -3,
+        -2
+      ],
+      "bop": [
+        true,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      "mobility": 1,
+      "furcation": 1
+    },
+    {
+      "tooth": 32,
+      "status": "present",
+      "probingMm": [
+        6,
+        4,
+        6,
+        6,
+        4,
+        6
+      ],
+      "marginMm": [
+        -2,
+        -2,
+        -2,
+        -2,
+        -2,
+        -2
+      ],
+      "bop": [
+        true,
+        false,
+        true,
+        true,
+        false,
+        false
+      ]
+    }
+  ],
+  "provider": {
+    "name": "Dr. Priya Subramanian, DMD, MS"
+  },
+  "note": "Stage III Grade B generalized periodontitis; 4-quadrant SRP and periodontist referral."
+}

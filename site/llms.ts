@@ -13,6 +13,7 @@ import { capacity } from "../codecs/cycle-log/lift/plan.ts";
 import { VIEWER, SCHEME } from "../src/transport.ts";
 import { docList } from "./docs.ts";
 import { REPO } from "./nav.ts";
+import { measureExtensions, type MeasuredExtensionCodec } from "./extensions.ts";
 import type { PersonaRow } from "./home.ts";
 
 const root = join(import.meta.dir, "..");
@@ -71,6 +72,9 @@ function buildFieldCheatSheet(schema: SchemaNode): string {
   lines.push("### Built-in enum values (quick reference)");
   const enums: [string, string][] = [
     ["Bleeding", "bleeding[].value"],
+    ["SymptomKind", "symptoms[].value"],
+    ["MedicationKind", "medications[].code"],
+    ["ConditionKind", "conditions[].code"],
     ["ExcludeReason", "bbt/skinTemp entries[].excludeReason"],
     ["TemperatureUnit", "bbt/skinTemp unit"],
     ["SkinTempKind", "skinTemp kind"],
@@ -91,16 +95,46 @@ function buildFieldCheatSheet(schema: SchemaNode): string {
     const vals = enumValues(defs, defName);
     if (vals) lines.push(`- **${defName}** (${slot}): ${vals}`);
   }
-  const symCount = (defs.BuiltinSymptom?.oneOf ?? defs.BuiltinSymptom?.anyOf ?? []).length;
-  const medCount = (defs.BuiltinMedication?.oneOf ?? defs.BuiltinMedication?.anyOf ?? []).length;
-  const condCount = (defs.BuiltinCondition?.oneOf ?? defs.BuiltinCondition?.anyOf ?? []).length;
   lines.push(
-    `- **Built-in FHIR \`Coding\` shortcuts:** \`BuiltinSymptom\` (${symCount} codes), \`BuiltinMedication\` (${medCount} codes), \`BuiltinCondition\` (${condCount} codes) — always passed as FHIR \`Coding\` objects \`{ system, code, display? }\` (see \`model.d.ts\` for full lists). Every coded slot also accepts any FHIR \`Coding\` as an escape.`,
+    `- **Escapes & \`CodeableConcept\`:** Every coded slot accepts either its readable built-in keyword or any FHIR R4 \`CodeableConcept\` (\`{ coding: [{ system, code, display? }], text? }\` or text-only \`{ text }\`). Built-in keywords expand on decode to canonical SNOMED CT / LOINC / \`cycle-log\` codings; for any non-built-in escape concept (including SNOMED CT, LOINC, RxNorm, ICD-10-CM, ATC, NDC, or app URIs), \`display\` and \`text\` are preserved for offline readability.`,
+  );
+  lines.push(
+    `- **\`CustomSeries.valueType\` & \`CustomComponent.valueType\`:** \`"boolean"\` (\`Observation.valueBoolean\`), \`"coded"\` (\`Observation.valueCodeableConcept\`), \`"quantity"\` (\`Observation.valueQuantity\` decimal in UCUM \`unit\`, ≤ 6 decimals), or \`"components"\` (\`Observation.component[]\`, series-level only; each component has \`"boolean"\`, \`"coded"\`, or \`"quantity"\`).`,
   );
   return lines.join("\n");
 }
 
-export function buildLlms(opts: { published: PublishedCodec[]; rows?: PersonaRow[] }): { llms: string; llmsFull: string } {
+function buildExtensionsSection(extensions: MeasuredExtensionCodec[]): string {
+  if (!extensions.length) return "";
+  const rows = extensions.map((ext) => {
+    const minCard = Math.min(...ext.samples.map((s) => s.cardBytes));
+    const maxCard = Math.max(...ext.samples.map((s) => s.cardBytes));
+    const sampleNames = ext.samples.map((s) => `\`${s.name}\``).join(", ");
+    return `| \`${ext.name}\` | ${ext.wasmBytes.toLocaleString("en-US")} B | ${minCard.toLocaleString("en-US")}–${maxCard.toLocaleString("en-US")} B | \`${ext.sha256}\` | ${SITE}codecs/${ext.name}/ | ${sampleNames} |`;
+  });
+  const bullets = extensions.map(
+    (ext) =>
+      `- **\`${ext.name}\` (${ext.title})** — ${ext.paradigm}. WASM (${ext.wasmBytes.toLocaleString("en-US")} B): ${SITE}${ext.moduleBySha256} · Hub: ${SITE}codecs/${ext.name}/ · Model: ${SITE}codecs/${ext.name}/model.d.ts.txt`,
+  );
+  return `---
+
+## SHA-256 Extension Codecs (\`0x00 || sha256(wasm)\`)
+
+Any unregistered clinical domain can ship a zero-import WebAssembly codec addressed directly by SHA-256 (\`pack({ codec: { sha256 }, input })\`, 33-byte header + 2-byte SHA-256 check). Viewers fetch the module from \`${SITE}codecs/sha256/<hex>.wasm\`, verify its SHA-256 digest, and run it in the same sandbox:
+
+| Codec | WASM Size | Card Size Range | SHA-256 | Hub URL | Samples |
+|---|---:|---:|---|---|---|
+${rows.join("\n")}
+
+${bullets.join("\n")}
+`;
+}
+
+export function buildLlms(opts: {
+  published: PublishedCodec[];
+  rows?: PersonaRow[];
+  extensions?: MeasuredExtensionCodec[];
+}): { llms: string; llmsFull: string } {
   const codec = opts.published.find((c) => c.name === "cycle-log") ?? opts.published[0]!;
   const schema = JSON.parse(readFileSync(join(root, "codecs/cycle-log/model.schema.json"), "utf8")) as SchemaNode;
   const modelDts = readFileSync(join(root, "codecs/cycle-log/model.d.ts"), "utf8");
@@ -131,7 +165,7 @@ export function buildLlms(opts: { published: PublishedCodec[]; rows?: PersonaRow
 
   const llms = `# SHC vNext QR Proof of Concept (\`cycle-log\` Codec)
 
-> Offline, server-free sharing of menstrual-cycle and personal health tracking spanning up to \`10,000\` days (~27 years), bounded naturally by QR byte capacity (~250 KB–1+ MB of FHIR R4 JSON inside a single phone-scannable QR code of 300–1,960 bytes). A sparse bleeding calendar fits 10+ years in one QR code, while a dense multi-series log trims smoothly to fit your chosen QR version. A sending app writes a compact typed JSON object (\`CycleLog\`, using uniform \`{ date, ... }[]\` arrays, standard FHIR \`Coding\`, FHIR \`dateTime\`/\`instant\`, and natural decimals), runs one zero-import WebAssembly codec (\`codecs/1.wasm\`), frames the bytes with a 2-byte SHA-256 check, and renders a numeric-mode QR code. Any receiving app or the browser viewer decodes the QR completely offline back into a canonical FHIR R4 Bundle.
+> Offline, server-free sharing of menstrual-cycle and personal health tracking spanning up to \`10,000\` days (~27 years), bounded naturally by QR byte capacity (~250 KB–1+ MB of FHIR R4 JSON inside a single phone-scannable QR code of 300–1,960 bytes). A sparse bleeding calendar fits 10+ years in one QR code, while a dense multi-series log trims smoothly to fit your chosen QR version. A sending app writes a compact typed JSON object (\`CycleLog\`, using readable built-in keywords, uniform \`{ date, ... }[]\` arrays, standard FHIR R4 \`CodeableConcept\` escapes, FHIR \`dateTime\`/\`instant\`, and natural decimals), runs one zero-import WebAssembly codec (\`codecs/1.wasm\`), frames the bytes with a 2-byte SHA-256 check, and renders a numeric-mode QR code. Any receiving app or the browser viewer decodes the QR completely offline back into a canonical FHIR R4 Bundle.
 
 **Full bundled specification (for large-context agents):** ${SITE}llms-full.txt
 
@@ -200,15 +234,16 @@ Bundle \`codecs/1.wasm\` and \`lib/shc2.js\` locally with your app so sharing wo
 #### Step 1: Map your app's data into a \`CycleLog\` object
 
 \`\`\`ts
-// Example mapping covering bleeding, pain, symptoms, BBT with exclusion,
-// medication with exact dose, contraception interval, and BP/fever vitals.
-const SCT = "http://snomed.info/sct";
+// Example mapping covering readable keywords, text-only tags, offline displays on
+// standard escapes, BBT with exclusion, medication doses, contraception, and vitals.
 const LOINC = "http://loinc.org";
+const RXNORM = "http://www.nlm.nih.gov/research/umls/rxnorm";
 
 const model = {
   exportedAt: "2026-04-01T09:00-05:00", // optional FhirInstant -> FHIR Bundle.timestamp (Z & :00 accepted)
   source: { name: "MyTracker", version: "2.4" }, // optional Device
-  patient: { given: ["Alex"], birthDate: "1994-06" }, // optional; omit for anonymous card
+  patient: { family: "Testperson", given: ["Alex"], birthDate: "1994-06" }, // optional; omit for anonymous card
+  conditions: [{ code: "endometriosis", status: "active", onset: "2021" }],
   intervals: [{ kind: "combined-pill", start: "2026-01-01", end: "2026-03-31" }],
   bleeding: [
     { date: "2026-01-01", value: "heavy" },
@@ -224,9 +259,10 @@ const model = {
     { date: "2026-01-04", value: 0 }, // 0 = explicit no pain; omitted dates = not recorded
   ],
   symptoms: [
-    { date: "2026-01-01", value: { system: SCT, code: "431416001" } }, // Menstrual cramp
-    { date: "2026-01-01", value: { system: SCT, code: "25064002" } },  // Headache
-    { date: "2026-01-03", value: { system: SCT, code: "431416001" } },
+    { date: "2026-01-01", value: "menstrual-cramp" },       // built-in SymptomKind -> SNOMED CT 431416001
+    { date: "2026-01-01", value: "headache" },              // built-in SymptomKind -> SNOMED CT 25064002
+    { date: "2026-01-02", value: { text: "Brain fog" } },   // text-only CodeableConcept (no fake app URI needed)
+    { date: "2026-01-03", value: "menstrual-cramp" },
   ],
   bbt: {
     unit: "Cel", // "Cel" or "[degF]" — natural degrees, up to 2 decimal places
@@ -237,31 +273,39 @@ const model = {
     ],
   },
   medications: [
-    { date: "2026-01-01", code: { system: SCT, code: "38268001" }, status: "taken", dose: { value: 400, unit: "mg" } },
-    { date: "2026-01-02", code: { system: SCT, code: "38268001" }, status: "not-taken" },
+    { date: "2026-01-01", code: "ibuprofen", status: "taken", dose: { value: 400, unit: "mg" } },
+    {
+      date: "2026-01-01",
+      code: {
+        coding: [{ system: RXNORM, code: "314076", display: "Lisinopril 10 MG Oral Tablet" }],
+        text: "Blood pressure pill", // display & text preserved on any non-built-in escape!
+      },
+      status: "taken",
+    },
+    { date: "2026-01-02", code: "ibuprofen", status: "not-taken" },
   ],
   custom: [
     // Clinical fever temperature uses LOINC 8310-5 (separate from BBT basal-body-temperature)
     {
-      code: { system: LOINC, code: "8310-5" },
-      shape: "quantity",
+      code: { coding: [{ system: LOINC, code: "8310-5" }] },
+      valueType: "quantity", // -> Observation.valueQuantity
       unit: "Cel",
       entries: [{ date: "2026-01-02", value: 38.4 }],
     },
     // Blood pressure (LOINC 85354-9) with systolic (8480-6) and diastolic (8462-4)
     {
-      code: { system: LOINC, code: "85354-9" },
-      shape: "components",
+      code: { coding: [{ system: LOINC, code: "85354-9" }] },
+      valueType: "components", // -> Observation.component[]
       components: [
-        { code: { system: LOINC, code: "8480-6" }, shape: "quantity", unit: "mm[Hg]" },
-        { code: { system: LOINC, code: "8462-4" }, shape: "quantity", unit: "mm[Hg]" },
+        { code: { coding: [{ system: LOINC, code: "8480-6" }] }, valueType: "quantity", unit: "mm[Hg]" },
+        { code: { coding: [{ system: LOINC, code: "8462-4" }] }, valueType: "quantity", unit: "mm[Hg]" },
       ],
       entries: [
         {
           date: "2026-01-01",
           components: [
-            { code: { system: LOINC, code: "8480-6" }, value: 122 },
-            { code: { system: LOINC, code: "8462-4" }, value: 78 },
+            { code: { coding: [{ system: LOINC, code: "8480-6" }] }, value: 122 },
+            { code: { coding: [{ system: LOINC, code: "8462-4" }] }, value: 78 },
           ],
         },
       ],
@@ -388,13 +432,13 @@ No JS library is required. Any WebAssembly MVP+bulk-memory runtime (Wasmtime, Wa
 ## Critical Data Model Rules (Common Pitfalls)
 
 1. **Uniform \`{ date, ... }[]\` arrays & omission ≠ "no":** Every observation series is a flat array of dated objects (\`{ date, value }\`, \`TempEntry\`, \`MedEntry\`, or \`CustomComponentsEntry\`) — no date-string map keys, no polymorphic \`T | Entry[]\` unions, and no \`start\`, \`days\`, or \`DayIndex\`. Across all daily series, intervals and answers, earliest to latest recorded date spans at most 10,000 days. Omitting an entry or optional field always means *not recorded* (canonical JSON omits absent and empty optional fields). Use \`"no-bleeding"\`, \`pain\` value \`0\`, \`"not-taken"\`, \`pill\` value \`"missed"\` for explicit negatives.
-2. **Standard FHIR \`Coding\` (no \`ConceptKey\`, no root \`labels\`):** Concepts are standard FHIR \`Coding\` objects \`{ system, code, display? }\` — never bare SNOMED IDs or \`"system|code"\` pipe strings. For well-known terminologies (SNOMED CT, LOINC, RxNorm, UCUM, \`cycle-log\`, ATC, ICD-10-CM, NDC), \`display\` is optional on input and stripped in canonical form. For other code systems, \`display\` (≤ 128 chars) lives inline on \`Coding\` and must agree across all occurrences of the same \`(system, code)\`. Built-in enum slots accept both readable keywords and matching \`Coding\` objects.
+2. **Readable keywords + FHIR R4 \`CodeableConcept\` (no \`ConceptKey\`, no root \`labels\`):** Built-in slots use readable string keywords (\`SymptomKind\` 35, \`MedicationKind\` 7, \`ConditionKind\` 15, plus \`Mucus\`, \`Sex\`, \`Mood\`, \`Energy\`, \`ProcedureKind\`, \`IntervalKind\`, \`ExcludeReason\`, etc.) that expand on decode to canonical SNOMED CT / LOINC / \`cycle-log\` codings. Escapes and \`custom[]\` use standard FHIR R4 \`CodeableConcept\` objects (\`{ coding: [{ system, code, display? }], text? }\` or text-only \`{ text }\`). For built-in concepts, \`coding[0].display\` is optional on input and stripped canonically, and \`text\` is not allowed. For *any* non-built-in escape concept (SNOMED CT, LOINC, RxNorm, ICD-10-CM, ATC, NDC, or app URIs), both \`coding[0].display\` and \`text\` (≤ 128 chars) are preserved and must agree across all occurrences of the same \`(system, code)\`. Text-only \`{ text }\` concepts carry user or app tags without synthetic code-system URIs.
 3. **Standard FHIR \`dateTime\` / \`instant\`:** \`DateTime\` (\`YYYY-MM-DD\` or \`YYYY-MM-DDTHH:MM(:SS)?(Z|±HH:MM)\`, 2000–2099), \`FhirDateTime\` (for \`procedures[]\`, year 1900–2150 including \`YYYY\` and \`YYYY-MM\`), and \`FhirInstant\` (for \`exportedAt\`) all accept \`"Z"\` (normalized to \`"+00:00"\`) and \`":00"\` seconds (omitted canonically); \`"-00:00"\` is rejected.
 4. **Natural decimals & integers (no scientific notation, no \`-0\`):** Integer fields (\`pain\`, \`volume\`, \`sleep\`, numeric \`answers\`) use \`-?(0|[1-9][0-9]*)\`. Decimal fields (\`bbt\` and \`skinTemp\` up to 2 decimal places; \`MedDose.value\` and custom quantities up to 6 decimal places) use natural JSON decimals (\`36.42\`, \`-0.31\`, \`12.5\`) — no \`scale\` field, no \`1e2\`, no \`-0\` or \`-0.0\` (the WASM codec remains 100% integer-only internally).
 5. **All fields optional; \`exportedAt\` → \`Bundle.timestamp\`:** \`{}\` is a valid \`CycleLog\`. There is no synthetic \`tracking-window\` Observation in the FHIR Bundle; optional \`exportedAt\` (\`FhirInstant\`, e.g. \`"2026-04-01T09:00-05:00"\`) maps to FHIR \`Bundle.timestamp\`.
-6. **Unified procedures & answers:** \`procedures[]\` holds \`{ date: FhirDateTime, code: ProcedureKind | Coding }\` and \`answers[]\` holds \`{ date: DateTime, question, value }\` — no separate \`time\` property, and \`intervals[]\` uses \`"breastfeeding"\`.
+6. **Unified procedures & answers:** \`procedures[]\` holds \`{ date: FhirDateTime, code: ProcedureKind | CodeableConcept }\` and \`answers[]\` holds \`{ date: DateTime, question, value }\` — no separate \`time\` property, and \`intervals[]\` uses \`"breastfeeding"\`.
 7. **Multiple entries & disagreements:** Multiple entries on the same date (timed or untimed, identical or disagreeing) are simply additional elements in the array — all carried verbatim, never merged (except overlapping/touching intervals of the same state).
-8. **BBT vs. fever:** Built-in \`bbt\` emits \`basal-body-temperature\`. Clinical body temperature / fever (\`{ system: "http://loinc.org", code: "8310-5" }\`) belongs in \`custom[]\` (automatically gets FHIR \`vital-signs\` category).
+8. **BBT vs. fever & \`custom[].valueType\`:** Built-in \`bbt\` emits \`basal-body-temperature\`. Clinical body temperature / fever (\`{ coding: [{ system: "http://loinc.org", code: "8310-5" }] }\`) belongs in \`custom[]\` with \`valueType: "quantity"\` (automatically gets FHIR \`vital-signs\` category). Every \`CustomSeries\` declares \`valueType\` (\`"boolean"\` → \`valueBoolean\`, \`"coded"\` → \`valueCodeableConcept\`, \`"quantity"\` → \`valueQuantity\`, \`"components"\` → \`component[]\`), and each \`CustomComponent\` declares \`valueType\` (\`"boolean"\`, \`"coded"\`, or \`"quantity"\`).
 9. **Reserved codes:** Built-in series codes (e.g. \`menstrual-bleeding\`, LOINC \`72514-3\`, \`basal-body-temperature\`, LOINC \`93832-4\`) may not be duplicated in \`custom[]\`; put them in their built-in field.
 10. **R4 vital-sign units:** Profiled LOINC vital signs in \`custom[]\` enforce their R4 UCUM units (e.g., heart rate \`8867-4\` in \`/min\`, BP \`85354-9\` components \`8480-6\`/\`8462-4\` in \`mm[Hg]\`, weight \`29463-7\` in \`kg\`/\`g\`/\`[lb_av]\`).
 11. **Unknown fields rejected:** Every object is closed; extra keys return \`status = 1 (MALFORMED)\`.
@@ -422,7 +466,7 @@ ${sampleTable ? `---
 
 ${sampleTable}
 ` : ""}
----
+${buildExtensionsSection(opts.extensions ?? [])}---
 
 ## Docs
 
@@ -502,7 +546,8 @@ if (import.meta.main) {
       moduleBySha256: `codecs/sha256/${digest}.wasm`,
     });
   }
-  const { llms, llmsFull } = buildLlms({ published });
+  const extensions = await measureExtensions();
+  const { llms, llmsFull } = buildLlms({ published, extensions });
   const outDir = join(import.meta.dir, "dist");
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, "llms.txt"), llms);

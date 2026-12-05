@@ -25,9 +25,9 @@
  *   6 window        the tracking window shortened from the oldest end
  */
 import {
-  BUILTIN_CONCEPTS, CODED_SERIES, MOOD, PER_DAY_SERIES, R4_VITAL_SIGN_CODES, SKIN_TEMP_RANGE, VITAL_SIGN_PROFILES, WELL_KNOWN_SYSTEMS,
-  addDays, codingToKey, collectDisplays, datePart, datedSpan, decimalParts, fromHundredths, isCalendarDate, keyToCoding, normalize, parseConcept, perDaySeries, splitDateTime, timePart, toHundredths,
-  type Coding, type ConceptKey, type CustomComponentsSeries, type CycleLog, type DateTime,
+  CODED_SERIES, MOOD, PER_DAY_SERIES, R4_VITAL_SIGN_CODES, SKIN_TEMP_RANGE, SYMPTOM_KEY_BY_KIND, SYMPTOM_KIND_BY_KEY, VITAL_SIGN_PROFILES,
+  addDays, ccToKey, codingToKey, collectEscapeTexts, datePart, datedSpan, decimalParts, fromHundredths, isBuiltinDisplayKey, isCalendarDate, isCodeableConcept, isTextOnlyKey, keyToCC, normalize, parseConcept, perDaySeries, splitDateTime, timePart, toHundredths,
+  type ConceptKey, type CustomComponentsSeries, type CycleLog, type DateTime, type SymptomKind,
 } from "../model.ts";
 import { MOOD_MAP } from "../coarsen.ts";
 
@@ -205,7 +205,7 @@ export function presentParts(m: CycleLog): string[] {
   for (const p of BUILTIN_PARTS) if (some((m as any)[p])) out.push(p);
   if (m.bbt && some(m.bbt.entries)) out.push("bbt");
   if (m.skinTemp && some(m.skinTemp.entries)) out.push("skinTemp");
-  for (const c of m.custom ?? []) if (some(c.entries)) out.push(`custom:${codingToKey(c.code)}`);
+  for (const c of m.custom ?? []) if (some(c.entries)) out.push(`custom:${ccToKey(c.code)}`);
   for (const k of ["answers", "conditions", "procedures", "intervals"] as const) if ((m[k] ?? []).length) out.push(k);
   return out;
 }
@@ -216,13 +216,13 @@ export const vals = (entries: { value: any }[] | null | undefined): any[] => (en
 const customConcepts = (c: any): ConceptKey[] => {
   if (!c) return [];
   return [
-    codingToKey(c.code),
-    ...(c.shape === "coded" ? (c.entries ?? []).map((e: any) => codingToKey(e.value)) : []),
-    ...(c.shape === "components" ? [
-      ...(c.components ?? []).map((k: any) => codingToKey(k.code)),
+    ccToKey(c.code),
+    ...(c.valueType === "coded" ? (c.entries ?? []).map((e: any) => ccToKey(e.value)) : []),
+    ...(c.valueType === "components" ? [
+      ...(c.components ?? []).map((k: any) => ccToKey(k.code)),
       ...(c.entries ?? []).flatMap((e: any) => (e.components ?? []).flatMap((cv: any) => {
-        const ks: ConceptKey[] = [codingToKey(cv.code)];
-        if (cv.value && typeof cv.value === "object" && typeof cv.value.system === "string") ks.push(codingToKey(cv.value));
+        const ks: ConceptKey[] = [ccToKey(cv.code)];
+        if (isCodeableConcept(cv.value)) ks.push(ccToKey(cv.value));
         return ks;
       })),
     ] : []),
@@ -231,10 +231,10 @@ const customConcepts = (c: any): ConceptKey[] => {
 /** One quantity column of a components series (for the rung ladder). */
 const columnVals = (c: CustomComponentsSeries, compKey: ConceptKey): (number | null)[] =>
   c.entries.map((e) => {
-    const cv = e.components.find((x) => codingToKey(x.code) === compKey);
+    const cv = e.components.find((x) => ccToKey(x.code) === compKey);
     return cv && typeof cv.value === "number" ? cv.value : null;
   });
-const labelsOf = (displays: Map<ConceptKey, string>, keys: Iterable<ConceptKey>) => [...new Set(keys)].filter((k) => displays.has(k));
+const labelsOf = (labelKeys: ReadonlySet<ConceptKey>, keys: Iterable<ConceptKey>) => [...new Set(keys)].filter((k) => labelKeys.has(k));
 
 /** Ladder rungs for a quantity grid, in the series' unit (hundredths for temperatures). */
 const LADDERS: Record<string, number[]> = { bbt: [5, 10], skinTemp: [5, 10], sleep: [5, 15, 30, 60], volume: [5, 10] };
@@ -301,20 +301,27 @@ export function candidates(m: CycleLog, h: StepHints = {}, opts: { unapproved?: 
     TIME_GRID.forEach((g) => { if (ts.some((t) => !onGrid(t, g))) add({ kind: "times", scope: sc, param: g }, 1, g === 1 ? 0.1 : Math.log2(g), g === 1 ? `${name} to the minute (seconds dropped)` : `${name} to the nearest ${g} minutes (seconds dropped)`); });
     add({ kind: "times", scope: sc, param: "drop" }, 1, Math.log2(1440), `${name}: the facts keep their day`);
   }
-  // 0 none: labels that only repeat their own code
-  const displays = collectDisplays(m);
-  const redundant = [...displays.entries()].filter(([k, l]) => redundantLabel(k, l));
-  if (redundant.length) add({ kind: "labels", scope: "redundant" }, 0, 1, `${redundant.length} display text(s) that only repeat their code`);
-  // 2 presentation (or 5 omission if any code is opaque or carries a rich free-text label)
-  const labelLossClass = (keys: ConceptKey[]): LossClass => keys.some((k) => displays.has(k) && isProtectedLabel(k, displays.get(k)!)) ? 5 : 2;
+  // 0 none: display/text labels on coded escapes that only repeat their own code
+  const { displays, texts } = collectEscapeTexts(m);
+  const labelKeys = new Set<ConceptKey>([...displays.keys(), ...texts.keys()]);
+  const redundant = [...labelKeys].filter((k) => {
+    const d = displays.get(k), t = texts.get(k);
+    return (d != null && redundantLabel(k, d)) || (t != null && redundantLabel(k, t));
+  });
+  if (redundant.length) add({ kind: "labels", scope: "redundant" }, 0, 1, `${redundant.length} display/text label(s) that only repeat their code`);
+  // 2 presentation (or 5 omission if any code is opaque or carries a rich free-text label); text-only { text } concepts are never stripped
+  const labelLossClass = (keys: ConceptKey[]): LossClass => keys.some((k) => {
+    const d = displays.get(k), t = texts.get(k);
+    return (d != null && isProtectedLabel(k, d)) || (t != null && isProtectedLabel(k, t));
+  }) ? 5 : 2;
   for (const c of m.custom ?? []) {
-    const ck = codingToKey(c.code);
-    const ls = labelsOf(displays, customConcepts(c));
-    if (ls.length) add({ kind: "labels", scope: `custom:${ck}` }, labelLossClass(ls), 1, `${ls.length} display text(s) of custom series ${ck}; the codes stay`);
+    const ck = ccToKey(c.code);
+    const ls = labelsOf(labelKeys, customConcepts(c));
+    if (ls.length) add({ kind: "labels", scope: `custom:${ck}` }, labelLossClass(ls), 1, `${ls.length} display/text label(s) of custom series ${ck}; the codes stay`);
   }
   const inCustom = new Set((m.custom ?? []).flatMap(customConcepts));
-  const other = [...displays.keys()].filter((k) => !inCustom.has(k));
-  if (other.length) add({ kind: "labels", scope: "other" }, labelLossClass(other), 1, `${other.length} display text(s) of app codes outside custom series (symptoms, values, ...); the codes stay`);
+  const other = [...labelKeys].filter((k) => !inCustom.has(k));
+  if (other.length) add({ kind: "labels", scope: "other" }, labelLossClass(other), 1, `${other.length} display/text label(s) of escape codes outside custom series (symptoms, medications, ...); the codes stay`);
   if (vals(m.bleeding).includes("flow-none")) add({ kind: "flow-none", scope: "bleeding" }, 2, 1, `that an explicit "no bleeding" was entered on the flow scale's "none" option (it stays an explicit "no bleeding")`);
   // 3 precision (unapproved until the owner decides)
   for (const s of ["bbt", "skinTemp", "sleep", "volume"] as const) {
@@ -325,13 +332,13 @@ export function candidates(m: CycleLog, h: StepHints = {}, opts: { unapproved?: 
     LADDERS[s].filter((g) => g > cur).forEach((g, i) => add({ kind: "grid", scope: s, param: g }, 3, i + 1, `${UNIT_TEXT[s](g, m)} (was ${s === "bbt" || s === "skinTemp" ? cur / 100 : cur})`));
   }
   for (const c of m.custom ?? []) {
-    const ck = codingToKey(c.code);
-    if (c.shape === "quantity") {
+    const ck = ccToKey(c.code);
+    if (c.valueType === "quantity") {
       const { rungs, scale } = customRungs(vals(c.entries));
       rungs.forEach((g, i) => add({ kind: "grid", scope: `custom:${ck}`, param: g }, 3, i + 1, `custom series ${ck} to steps of ${g} ${c.unit} (was ${10 ** -scale})`));
-    } else if (c.shape === "components") c.components.forEach((k) => {
-      if (k.shape === "quantity") {
-        const kk = codingToKey(k.code);
+    } else if (c.valueType === "components") c.components.forEach((k) => {
+      if (k.valueType === "quantity") {
+        const kk = ccToKey(k.code);
         const { rungs, scale } = customRungs(columnVals(c, kk));
         rungs.forEach((g, i) => add({ kind: "grid", scope: `custom:${ck}`, component: kk, param: g }, 3, i + 1,
           `component ${kk} of ${ck} to steps of ${g} ${k.unit} (was ${10 ** -scale})`));
@@ -349,7 +356,7 @@ export function candidates(m: CycleLog, h: StepHints = {}, opts: { unapproved?: 
   for (const p of PARENTS) {
     const hit = p.scope === "sex"
       ? vals(m.sex).some((v) => typeof v === "string" && p.from.includes(v))
-      : vals(m.symptoms).some((c: Coding) => p.from.includes(codingToKey(c)));
+      : vals(m.symptoms).some((v: any) => p.from.includes(typeof v === "string" ? SYMPTOM_KEY_BY_KIND[v as SymptomKind] : ccToKey(v)));
     if (hit) add({ kind: "parent", scope: p.scope, param: p.to }, 4, 1, p.lost);
   }
   if (vals(m.pain).some((v) => v != null && ![0, 2, 5, 8].includes(v))) add({ kind: "bands", scope: "pain" }, 4, 1, "pain as none / mild / moderate / severe (0, 1–3 → 2, 4–6 → 5, 7–10 → 8)");
@@ -358,7 +365,7 @@ export function candidates(m: CycleLog, h: StepHints = {}, opts: { unapproved?: 
   if (vals(m.bleeding).some((v) => v === "no-bleeding" || v === "flow-none")) add({ kind: "negatives", scope: "bleeding" }, 5, 1, "explicit no-bleeding days (they become not recorded)");
   if (vals(m.pain).some((v) => v === 0)) add({ kind: "negatives", scope: "pain" }, 5, 1, "explicit pain 0 days");
   if (vals(m.sex).some((v) => v === "none")) add({ kind: "negatives", scope: "sex" }, 5, 1, "explicit no-intercourse days");
-  for (const c of m.custom ?? []) if (c.shape === "boolean" && vals(c.entries).includes(false) && vals(c.entries).includes(true)) add({ kind: "negatives", scope: `custom:${codingToKey(c.code)}` }, 5, 1, `explicit "no" days of custom series ${codingToKey(c.code)}`);
+  for (const c of m.custom ?? []) if (c.valueType === "boolean" && vals(c.entries).includes(false) && vals(c.entries).includes(true)) add({ kind: "negatives", scope: `custom:${ccToKey(c.code)}` }, 5, 1, `explicit "no" days of custom series ${ccToKey(c.code)}`);
   // several entries a day thinned to one (a set series: each item once)
   for (const sr of perDaySeries(m)) {
     const byDay = groupByDay(sr.entries);
@@ -376,9 +383,9 @@ export function candidates(m: CycleLog, h: StepHints = {}, opts: { unapproved?: 
   }
   // one component of a reading, only where no R4 profile fixes the components: a blood pressure without its diastolic no longer conforms and misleads
   for (const c of m.custom ?? []) {
-    const ck = codingToKey(c.code);
-    if (c.shape === "components" && c.components.length > 1 && !VITAL_SIGN_PROFILES[ck]?.components)
-      for (const k of c.components) add({ kind: "omit", scope: `custom:${ck}`, component: codingToKey(k.code) }, 5, 1, `component ${codingToKey(k.code)} of every ${ck} reading`);
+    const ck = ccToKey(c.code);
+    if (c.valueType === "components" && c.components.length > 1 && !VITAL_SIGN_PROFILES[ck]?.components)
+      for (const k of c.components) add({ kind: "omit", scope: `custom:${ck}`, component: ccToKey(k.code) }, 5, 1, `component ${ccToKey(k.code)} of every ${ck} reading`);
   }
   for (const part of presentParts(m)) add({ kind: "omit", scope: part }, 5, 1, `the whole ${part.startsWith("custom:") ? `custom series ${part.slice(7)}` : part === "source" ? "source application" : `${part} series`}`);
   // 6 window: start at the next bleeding onset (whole cycles), else 30 days later
@@ -474,13 +481,19 @@ export function applyStep(model: CycleLog, s: Step, opts: { experimental?: boole
       break;
     }
     case "labels": {
-      const displays = collectDisplays(m);
+      const { displays, texts } = collectEscapeTexts(m);
+      const labelKeys = new Set<ConceptKey>([...displays.keys(), ...texts.keys()]);
       const keys = new Set<ConceptKey>(
-        s.scope === "redundant" ? [...displays.entries()].filter(([k, l]) => redundantLabel(k, l)).map(([k]) => k)
-        : s.scope === "other" ? [...displays.keys()].filter((k) => !new Set((m.custom ?? []).flatMap(customConcepts)).has(k))
-        : customConcepts((m.custom ?? []).find((c) => `custom:${codingToKey(c.code)}` === s.scope)),
+        s.scope === "redundant"
+          ? [...labelKeys].filter((k) => {
+            const d = displays.get(k), t = texts.get(k);
+            return (d != null && redundantLabel(k, d)) || (t != null && redundantLabel(k, t));
+          })
+          : s.scope === "other"
+            ? [...labelKeys].filter((k) => !new Set((m.custom ?? []).flatMap(customConcepts)).has(k))
+            : customConcepts((m.custom ?? []).find((c) => `custom:${ccToKey(c.code)}` === s.scope)),
       );
-      stripDisplays(m, keys);
+      stripLabels(m, keys, s.scope === "redundant");
       break;
     }
     case "flow-none":
@@ -498,13 +511,13 @@ export function applyStep(model: CycleLog, s: Step, opts: { experimental?: boole
       } else if (s.scope === "sleep" && m.sleep) m.sleep = m.sleep.map((e) => ({ ...e, value: Math.min(1440, round(e.value, g)) }));
       else if (s.scope === "volume" && m.volume) m.volume = m.volume.map((e) => ({ ...e, value: Math.min(500, round(e.value, g)) }));
       else if (s.component) {
-        const c = (m.custom ?? []).find((x) => `custom:${codingToKey(x.code)}` === s.scope) as CustomComponentsSeries;
+        const c = (m.custom ?? []).find((x) => `custom:${ccToKey(x.code)}` === s.scope) as CustomComponentsSeries;
         c.entries = c.entries.map((e) => ({
           ...e,
-          components: e.components.map((cv) => (codingToKey(cv.code) === s.component ? { ...cv, value: roundDec(cv.value as number, g) } : cv)),
+          components: e.components.map((cv) => (ccToKey(cv.code) === s.component ? { ...cv, value: roundDec(cv.value as number, g) } : cv)),
         }));
       } else {
-        const c: any = (m.custom ?? []).find((x) => `custom:${codingToKey(x.code)}` === s.scope);
+        const c: any = (m.custom ?? []).find((x) => `custom:${ccToKey(x.code)}` === s.scope);
         c.entries = c.entries.map((e: any) => ({ ...e, value: roundDec(e.value, g) }));
       }
       break;
@@ -524,7 +537,10 @@ export function applyStep(model: CycleLog, s: Step, opts: { experimental?: boole
     case "parent": {
       const p = PARENTS.find((x) => x.scope === s.scope && x.to === s.param)!;
       if (s.scope === "sex" && m.sex) m.sex = m.sex.map((e) => (typeof e.value === "string" && p.from.includes(e.value) ? { ...e, value: p.to as any } : e));
-      else if (m.symptoms) m.symptoms = m.symptoms.map((e) => (p.from.includes(codingToKey(e.value)) ? { ...e, value: keyToCoding(p.to) } : e));
+      else if (m.symptoms) m.symptoms = m.symptoms.map((e) => {
+        const k = typeof e.value === "string" ? SYMPTOM_KEY_BY_KIND[e.value as SymptomKind] : ccToKey(e.value);
+        return p.from.includes(k) ? { ...e, value: SYMPTOM_KIND_BY_KEY.get(p.to) ?? keyToCC(p.to) } : e;
+      });
       break;
     }
     case "bands":
@@ -538,7 +554,7 @@ export function applyStep(model: CycleLog, s: Step, opts: { experimental?: boole
       else if (s.scope === "pain" && m.pain) m.pain = m.pain.filter((e) => e.value !== 0);
       else if (s.scope === "sex" && m.sex) m.sex = m.sex.filter((e) => e.value !== "none");
       else {
-        const c: any = (m.custom ?? []).find((x) => `custom:${codingToKey(x.code)}` === s.scope);
+        const c: any = (m.custom ?? []).find((x) => `custom:${ccToKey(x.code)}` === s.scope);
         if (c) c.entries = c.entries.filter((e: any) => e.value !== false);
       }
       break;
@@ -549,13 +565,13 @@ export function applyStep(model: CycleLog, s: Step, opts: { experimental?: boole
       else if (p === "bbt") delete m.bbt;
       else if (p === "skinTemp") delete m.skinTemp;
       else if (p.startsWith("custom:") && s.component) {
-        const c = (m.custom ?? []).find((x) => `custom:${codingToKey(x.code)}` === p) as CustomComponentsSeries;
-        c.components = c.components.filter((k) => codingToKey(k.code) !== s.component);
+        const c = (m.custom ?? []).find((x) => `custom:${ccToKey(x.code)}` === p) as CustomComponentsSeries;
+        c.components = c.components.filter((k) => ccToKey(k.code) !== s.component);
         c.entries = c.entries
-          .map((e) => ({ ...e, components: e.components.filter((cv) => codingToKey(cv.code) !== s.component) }))
+          .map((e) => ({ ...e, components: e.components.filter((cv) => ccToKey(cv.code) !== s.component) }))
           .filter((e) => e.components.length > 0);
       }
-      else if (p.startsWith("custom:")) m.custom = (m.custom ?? []).filter((c) => `custom:${codingToKey(c.code)}` !== p);
+      else if (p.startsWith("custom:")) m.custom = (m.custom ?? []).filter((c) => `custom:${ccToKey(c.code)}` !== p);
       else delete (m as any)[p];
       break;
     }
@@ -581,13 +597,16 @@ export function applyStep(model: CycleLog, s: Step, opts: { experimental?: boole
 
 /* ---- entries, displays, and times of day ---- */
 
-/** Strip display text from every Coding in `m` whose concept key is in `keys`. */
-function stripDisplays(m: CycleLog, keys: Set<ConceptKey>) {
+/** Strip optional display and/or text from coded CodeableConcepts in `m` whose concept key is in `keys`. Never strips `text` on text-only `{ text }` concepts. */
+function stripLabels(m: CycleLog, keys: Set<ConceptKey>, redundantOnly = false) {
   if (!keys.size) return;
-  const strip = (c: unknown) => {
-    if (c != null && typeof c === "object" && !Array.isArray(c) && typeof (c as any).system === "string" && typeof (c as any).code === "string") {
-      if (keys.has(codingToKey(c as Coding))) delete (c as Coding).display;
-    }
+  const strip = (cc: unknown) => {
+    if (!isCodeableConcept(cc) || !("coding" in cc) || !Array.isArray(cc.coding) || cc.coding.length !== 1) return;
+    const c = cc.coding[0];
+    const k = codingToKey(c);
+    if (!keys.has(k)) return;
+    if (c.display != null && (!redundantOnly || redundantLabel(k, c.display))) delete c.display;
+    if (cc.text != null && (!redundantOnly || redundantLabel(k, cc.text))) delete (cc as any).text;
   };
   for (const e of m.symptoms ?? []) strip(e.value);
   for (const e of m.medications ?? []) strip(e.code);
@@ -599,8 +618,8 @@ function stripDisplays(m: CycleLog, keys: Set<ConceptKey>) {
   for (const a of m.answers ?? []) strip(a.value);
   for (const c of m.custom ?? []) {
     strip(c.code);
-    if (c.shape === "coded") for (const e of c.entries) strip(e.value);
-    else if (c.shape === "components") {
+    if (c.valueType === "coded") for (const e of c.entries) strip(e.value);
+    else if (c.valueType === "components") {
       for (const k of c.components) strip(k.code);
       for (const e of c.entries) for (const cv of e.components) { strip(cv.code); strip(cv.value); }
     }
@@ -620,12 +639,15 @@ function groupByDay<T extends { date: DateTime }>(entries: T[]): Map<string, T[]
 
 /** Series where multiple distinct items on one day are normal (thin deduplicates repeated items rather than picking one). */
 const isSetSeries = (m: CycleLog, name: string): boolean =>
-  name === "symptoms" || name === "medications" || (m.custom ?? []).some((c) => codingToKey(c.code) === name && c.shape === "coded");
+  name === "symptoms" || name === "medications" || (m.custom ?? []).some((c) => ccToKey(c.code) === name && c.valueType === "coded");
 
 /** The identity of a set-series entry's value (a medication's status and dose are part of it). */
 function entryValueKey(e: any, seriesName: string): string {
-  if (seriesName === "medications") return JSON.stringify({ code: codingToKey(e.code), status: e.status, ...(e.dose ? { dose: e.dose } : {}) });
-  if (e.value && typeof e.value === "object" && typeof e.value.system === "string") return codingToKey(e.value);
+  if (seriesName === "medications") {
+    const code = typeof e.code === "string" ? e.code : ccToKey(e.code);
+    return JSON.stringify({ code, status: e.status, ...(e.dose ? { dose: e.dose } : {}) });
+  }
+  if (isCodeableConcept(e.value)) return ccToKey(e.value);
   return JSON.stringify(e.value);
 }
 
@@ -638,17 +660,17 @@ function seriesIn(m: CycleLog, scope: string): { name: string; isSet: boolean; g
     const isSet = isSetSeries(m, sr.name);
     if (sr.name === "bbt" || sr.name === "skinTemp") { const o: any = (m as any)[sr.name]; if (o) out.push({ name: sr.name, isSet: false, get: () => o.entries ?? [], set: (v) => { o.entries = v; } }); }
     else if ((PER_DAY_SERIES as readonly string[]).includes(sr.name)) out.push({ name: sr.name, isSet, get: () => (m as any)[sr.name] ?? [], set: (v) => { (m as any)[sr.name] = v; } });
-    else { const c: any = (m.custom ?? []).find((x) => codingToKey(x.code) === sr.name); if (c) out.push({ name: sr.name, isSet, get: () => c.entries ?? [], set: (v) => { c.entries = v; } }); }
+    else { const c: any = (m.custom ?? []).find((x) => ccToKey(x.code) === sr.name); if (c) out.push({ name: sr.name, isSet, get: () => c.entries ?? [], set: (v) => { c.entries = v; } }); }
   }
   return out;
 }
 /** Whether a series holds single scalar numbers (never multi-component readings like BP), for "keep the highest". */
 function numeric(m: CycleLog, name: string): boolean {
   if (["pain", "sleep", "volume", "bbt", "skinTemp"].includes(name)) return true;
-  const c: any = (m.custom ?? []).find((x) => codingToKey(x.code) === name);
-  return !!c && c.shape === "quantity";
+  const c: any = (m.custom ?? []).find((x) => ccToKey(x.code) === name);
+  return !!c && c.valueType === "quantity";
 }
-const isReading = (m: CycleLog, name: string) => (m.custom ?? []).some((c) => codingToKey(c.code) === name && c.shape === "components");
+const isReading = (m: CycleLog, name: string) => (m.custom ?? []).some((c) => ccToKey(c.code) === name && c.valueType === "components");
 
 /**
  * The rungs of the time-of-day ladder, in minutes; "drop" follows them. A rung's loss is the information it removes
@@ -686,8 +708,9 @@ export const isReadableCode = (code: string): boolean => {
   const words = code.split(/[-_\s/]+/).filter((w) => /[a-z]{3,}/i.test(w));
   return words.length > 0;
 };
-/** Whether stripping a label would drop clinical meaning (opaque code or rich free-text label). */
+/** Whether stripping a label would drop clinical meaning (text-only concept, opaque code, or rich free-text label). */
 export const isProtectedLabel = (k: ConceptKey, label: string): boolean => {
+  if (isTextOnlyKey(k)) return true;
   const { code } = parseConcept(k);
   if (!isReadableCode(code)) return true;
   if (redundantLabel(k, label)) return false;
@@ -696,7 +719,8 @@ export const isProtectedLabel = (k: ConceptKey, label: string): boolean => {
 };
 /** Labels that equal their own code, ignoring case, hyphens and underscores: representation only (class 0). */
 export const redundantLabel = (k: ConceptKey, label: string) => {
-  const { code, system } = parseConcept(k);
+  if (isTextOnlyKey(k) || isBuiltinDisplayKey(k)) return false;
+  const { code } = parseConcept(k);
   const norm = (x: string) => x.toLowerCase().replace(/[-_\s]+/g, " ").trim();
-  return !WELL_KNOWN_SYSTEMS.includes(system) && !BUILTIN_CONCEPTS.has(k) && isReadableCode(code) && norm(code) === norm(label);
+  return isReadableCode(code) && norm(code) === norm(label);
 };

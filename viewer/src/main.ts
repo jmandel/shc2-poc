@@ -1,7 +1,7 @@
 /** main.ts — boot: loadBundle() -> transformBundle() -> analyse() -> render. A pasted Bundle goes through the lifter first (paste.ts, loaded on first use). */
 import { sampleTitle as cleanTitle, TERMS } from "../../site/shared/terms.ts";
 import { analyse, type Analysis } from "./derive.ts";
-import { CardError, codecModule, lastCard, lastText, loadBundle, NoSource, SAMPLE_CARDS, SAMPLE_LIST, sourceFromLocation, UnknownLink, type Source } from "./load.ts";
+import { CardError, codecModule, EXTENSIONS, lastCard, lastText, loadBundle, NoSource, SAMPLE_CARDS, SAMPLE_LIST, sourceFromLocation, UnknownLink, type Source } from "./load.ts";
 import { bindFhirJson, fhirJsonActions } from "../../site/shared/fhir-json.ts";
 import { encodeQr, qrToSvg } from "../../src/qr.ts";
 import { bytesToDigits, digitsToBytes, SCHEME, toLinkText } from "../../src/transport.ts";
@@ -12,6 +12,12 @@ import { esc, renderRecord, type Chart, type PastedInfo } from "./render.ts";
 import { attachDayPanel, detachDayPanel, endPreview, isPinned, pin, pinnedDay, preview, remark, stepKey, unpin } from "./daypanel.ts";
 import { transformBundle, type ViewModel } from "./transform.ts";
 import { registerRenderer, resolveRenderer, type RenderContext, type RenderedView } from "./renderers.ts";
+import { renderEcgStrip } from "./plugins/ecg-strip.ts";
+import { renderCgmAgp } from "./plugins/cgm-agp.ts";
+import { renderVisionRx } from "./plugins/vision-rx.ts";
+import { renderDentalChart } from "./plugins/dental-chart.ts";
+import { renderPgxCpic } from "./plugins/pgx-cpic.ts";
+import { renderIpsSummary } from "./plugins/ips-summary.ts";
 
 /** The paste path (the lifter and its report), loaded on the first paste or drop. */
 type PasteModule = typeof import("./paste.ts");
@@ -31,7 +37,20 @@ const sampleTitle = (name: string) => cleanTitle(SAMPLE_LIST.find((s) => s.name 
  *  the root's address, "#", the scheme and the digits; the root sends the browser on to this page. */
 const siteRoot = () => new URL("../", location.href).href.replace(/#.*$/, "");
 
-function sampleNav(active?: string): string {
+const fmtWasmSize = (bytes: number) => `${(bytes / 1000).toFixed(bytes >= 100_000 ? 0 : 1)} KB`;
+
+function sampleNav(active?: string, codecName?: string, activeDigits?: string): string {
+  const ext = codecName ? EXTENSIONS.find((e) => e.name === codecName) : undefined;
+  if (ext) {
+    const links = ext.samples.map((s) => {
+      const qr = s.qrL != null ? ` · V${s.qrL}-L` : "";
+      const meta = ` (${count.format(s.cardBytes)} B${qr})`;
+      return activeDigits === s.card
+        ? `<li><b aria-current="page">${esc(s.name)}</b><span class="nav-meta">${esc(meta)}</span></li>`
+        : `<li><a href="#${SCHEME}${s.card}">${esc(s.name)}</a><span class="nav-meta">${esc(meta)}</span></li>`;
+    }).join("");
+    return `<nav class="samples" aria-labelledby="samples-h"><h2 id="samples-h">Other sample records (${esc(ext.title)})</h2><ul class="inline">${links}</ul><p class="samples-hub-links"><a href="#">Browse all 7 codecs</a> · <a href="../codecs/${encodeURIComponent(ext.name)}/">${esc(ext.name)} codec hub</a></p></nav>`;
+  }
   const links = SAMPLE_LIST.map((s) => s.name === active ? `<li><b aria-current="page">${esc(s.name)}</b></li>` : `<li><a href="#sample=${encodeURIComponent(s.name)}">${esc(s.name)}</a></li>`).join("");
   return `<nav class="samples" aria-labelledby="samples-h"><h2 id="samples-h">Other sample records</h2><ul class="inline">${links}</ul></nav>`;
 }
@@ -68,20 +87,39 @@ function qrDialog(): string {
 
 function openForm(): string {
   return `<section id="open"><h2>Open a card or FHIR Bundle</h2>
-<p>Paste a card's link or <code>${SCHEME}</code> text (for any registered codec), or paste / drop a FHIR R4 Bundle JSON file anywhere on this page. Everything runs locally in this browser.</p>
+<p>Paste a card's link or <code>${SCHEME}</code> text (for any registered or SHA-256 extension codec), or paste / drop a FHIR R4 Bundle JSON file anywhere on this page. Everything runs locally in this browser.</p>
 <textarea id="paste" rows="5" spellcheck="false" aria-label="Bundle JSON, or a card's link"></textarea>
 <p class="actions"><button type="button" id="show">Show</button></p>
 <p class="note">Using Codec #1 (<code>cycle-log</code>) with a calendar export? <a href="../codecs/cycle-log/import/">Import a calendar file (.ics)</a>.</p></section>`;
 }
 
 function landing(): string {
+  const extCards = EXTENSIONS.map((ext) => {
+    const sampleItems = ext.samples.map((s) => {
+      const qr = s.qrL != null ? ` · V${s.qrL}-L` : "";
+      const featured = s.name === ext.featuredSample ? " is-featured" : "";
+      return `<li><a class="ext-sample-link${featured}" href="#${SCHEME}${s.card}"><span class="ext-sample-main"><strong class="ext-sample-name">${esc(s.name)}</strong><span class="ext-sample-title">${esc(s.title)}</span></span><span class="ext-sample-meta">${count.format(s.cardBytes)} B${qr}</span></a></li>`;
+    }).join("");
+    return `<article class="ext-card">
+<div class="ext-card-head">
+  <div class="ext-card-title-row"><h3>${esc(ext.title)}</h3><a class="ext-hub-link" href="../codecs/${encodeURIComponent(ext.name)}/">Codec hub</a></div>
+  <div class="ext-card-badges"><span class="tag ext-paradigm">${esc(ext.paradigm)}</span><span class="tag ext-wasm">${esc(fmtWasmSize(ext.wasmBytes))} WASM</span></div>
+  <p class="ext-summary">${esc(ext.summary)}</p>
+</div>
+<ul class="ext-samples">${sampleItems}</ul>
+</article>`;
+  }).join("");
+
   const rows = SAMPLE_LIST.map((s) => {
     const c = SAMPLE_CARDS.get(s.name)!;
     return `<tr><th scope="row"><a href="#sample=${encodeURIComponent(s.name)}">${esc(s.name)}</a></th><td>${esc(sampleTitle(s.name))}</td><td class="n">${count.format(c.cardBytes)}</td><td class="n">${count.format(c.bundleBytes)}</td></tr>`;
   }).join("");
   return `<div class="pagehead"><h1 tabindex="-1">Viewer</h1>
-<p class="lede">Universal SMART Health Cards vNext QR viewer. Decodes any registered WebAssembly codec on this device, then renders the codec's specialized clinical view—or a universal FHIR R4 Bundle view when a codec has no custom visualization yet.</p>
-<p>Open a record from a scanned QR code (the part of the link after <code>#${SCHEME}</code>), from a sample card below, or by pasting a FHIR Bundle. Everything is decoded and drawn in this browser. Browse all registered codecs in the <a href="../codecs/">Codec directory</a>.</p></div>
+<p class="lede">Universal SMART Health Cards vNext QR viewer. Decodes Registered Codec #1 (<code>cycle-log</code>) offline and 6 SHA-256 content-addressed extension codecs (<code>0x00 || sha256(wasm)</code>) on demand—fetching each extension WASM module by hash, verifying its digest locally, and rendering its clinical viewer plugin.</p>
+<p>Open any sample card below, scan a QR code (the part of the link after <code>#${SCHEME}</code>), or paste a FHIR Bundle. Everything is decoded and drawn in this browser. Browse all 7 codecs in the <a href="../codecs/">Codec directory</a>.</p></div>
+<section id="extensions"><h2>SHA-256 Extension Codecs (6 domains)</h2>
+<p class="note">Each link below opens a real <code>#${SCHEME}</code> QR card whose header names its codec by SHA-256 hash. The viewer fetches <code>../codecs/sha256/&lt;hex&gt;.wasm</code> on first use, verifies its SHA-256 digest before execution, and renders the domain's clinical plugin.</p>
+<div class="ext-grid">${extCards}</div></section>
 <section id="samples"><h2>Codec #1 (cycle-log): synthetic sample records</h2>
 <div class="tablewrap"><table><thead><tr><th>Record</th><th>What it is</th><th class="n">Card, bytes</th><th class="n">FHIR JSON, bytes</th></tr></thead><tbody>${rows}</tbody></table></div>
 <p class="note">Each record page shows its QR code and can reopen itself from that code. Each record's input model, card and FHIR Bundle are published on the <a href="../codecs/cycle-log/#sample-files">cycle-log codec hub</a>.</p></section>${openForm()}`;
@@ -183,16 +221,27 @@ registerRenderer("cycle-log", (ctx: RenderContext): RenderedView => {
   };
 });
 
+/** Register all 6 SHA-256 content-addressed extension clinical visualization plugins. */
+registerRenderer("ecg-strip", renderEcgStrip);
+registerRenderer("cgm-agp", renderCgmAgp);
+registerRenderer("vision-rx", renderVisionRx);
+registerRenderer("dental-chart", renderDentalChart);
+registerRenderer("pgx-cpic", renderPgxCpic);
+registerRenderer("ips-summary", renderIpsSummary);
+
 /** Draw a decoded Bundle by dispatching to its codec's visualization plugin (or generic FHIR view). */
 function drawRecord(source: Source, bundle: any, text: string, pasted: PastedInfo | undefined, focusResult: boolean, restoreY: number | null) {
   try {
     current = null;
     const codecName = source.kind === "shc2" && lastCard ? lastCard.codecName : "cycle-log";
-    const codecId = source.kind === "shc2" && lastCard ? lastCard.codecId : undefined;
+    const codecId = source.kind === "shc2" && lastCard ? lastCard.codecId ?? undefined : undefined;
     const codecSha256 = source.kind === "shc2" && lastCard ? lastCard.codecSha256 : undefined;
     const title = source.kind === "sample" ? sampleTitle(source.name) : "";
     const label = source.kind === "sample" ? `synthetic sample "${source.name}"${title ? `: ${title}` : ""}`
-      : source.kind === "shc2" && lastCard ? `QR card of ${count.format(lastCard.cardBytes)} bytes, decoded on this device by registered codec ${lastCard.codecId} (${lastCard.codecName}) in ${Math.max(1, Math.round(lastCard.milliseconds))} ms`
+      : source.kind === "shc2" && lastCard
+        ? lastCard.codecId != null
+          ? `QR card of ${count.format(lastCard.cardBytes)} bytes, decoded on this device by registered codec ${lastCard.codecId} (${lastCard.codecName}) in ${Math.max(1, Math.round(lastCard.milliseconds))} ms`
+          : `QR card of ${count.format(lastCard.cardBytes)} bytes, decoded on this device by SHA-256 extension codec ${lastCard.codecName} (${lastCard.codecSha256.slice(0, 12)}…) in ${Math.max(1, Math.round(lastCard.milliseconds))} ms`
       : pasted?.exact ? "pasted or dropped Bundle, carried exactly" : "pasted or dropped Bundle, reduced to what a card holds";
     const sampleCard = source.kind === "sample" ? SAMPLE_CARDS.get(source.name) : undefined;
     const card = sampleCard ? cardSection(digitsToBytes(sampleCard.digits), sampleCard.bundleBytes, "")
@@ -217,16 +266,20 @@ function drawRecord(source: Source, bundle: any, text: string, pasted: PastedInf
     });
     const json = fhirJsonActions("fhir-json", (bundle.entry ?? []).length, bundleBytes);
     const qrButton = shownQr ? `<p class="qr-open"><button type="button" class="small" data-qr-open aria-haspopup="dialog">Show QR code</button></p>` : "";
-    const headerWithActions = view.html.replace("</header>", json + qrButton + "</header>");
+    const headerWithActions = view.html.replace("</header>", `<div class="rec-actions">${json}${qrButton}</div></header>`);
+    const activeDigits = source.kind === "shc2"
+      ? (source.digits.startsWith("b/") && lastCard ? bytesToDigits(lastCard.bytes) : source.digits)
+      : undefined;
+    const nav = sampleNav(source.kind === "sample" ? source.name : undefined, codecName, activeDigits);
     app.classList.remove("opening");
     if (view.hasDayPanel) {
       app.innerHTML = `<div class="vw"><div class="rec">${headerWithActions}` +
-        `<div class="after">${card}${sampleNav(source.kind === "sample" ? source.name : undefined)}${openForm()}</div></div>` +
+        `<div class="after">${card}${nav}${openForm()}</div></div>` +
         `<aside id="day" class="daypanel" aria-label="One day" hidden></aside></div>${qrDialog()}`;
       document.body.classList.add("has-day");
     } else {
       app.innerHTML = `<div class="rec">${headerWithActions}` +
-        `<div class="after">${card}${sampleNav()}${openForm()}</div></div>${qrDialog()}`;
+        `<div class="after">${card}${nav}${openForm()}</div></div>${qrDialog()}`;
       document.body.classList.remove("has-day");
     }
     if (card && view.shareCaption) {
@@ -286,6 +339,22 @@ document.addEventListener("click", (ev) => {
       h.focus({ preventScroll: true });
     }
     return;
+  }
+  // plugin in-page section anchors (e.g. IPS section jump links): scroll without clobbering the #shc2:/ fragment
+  const hashAnchor = t.closest<HTMLAnchorElement>('a[href^="#"]');
+  if (hashAnchor) {
+    const frag = hashAnchor.getAttribute("href")!.slice(1);
+    if (frag && !frag.startsWith(SCHEME) && !frag.startsWith("sample=")) {
+      const target = document.getElementById(frag);
+      if (target) {
+        ev.preventDefault();
+        target.scrollIntoView({ block: "start" });
+        const h = target.querySelector<HTMLElement>("h2") ?? target;
+        h.setAttribute("tabindex", "-1");
+        h.focus({ preventScroll: true });
+        return;
+      }
+    }
   }
   // the fit page, with the same pasted Bundle: handed over by message to the window it opens, never stored or put in an address
   const fitLink = t.closest<HTMLAnchorElement>("a[data-fit-open]");

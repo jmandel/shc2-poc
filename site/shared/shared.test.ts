@@ -1,11 +1,11 @@
 // bun test site/shared — the non-DOM logic behind the lab and the explainer.
 import { describe, expect, test } from "bun:test";
-import { addDays, codingToKey, collectDisplays, datedSpan, datePart, normalize, validate, type CycleLog } from "../../codecs/cycle-log/model.ts";
+import { addDays, ccToKey, collectDisplays, collectEscapeTexts, datedSpan, datePart, normalize, validate, type CycleLog } from "../../codecs/cycle-log/model.ts";
 import { repeatsModel } from "./repeats-record.ts";
 import { SAMPLES } from "../../codecs/cycle-log/sample.ts";
 import { stringify, toBundle } from "../../codecs/cycle-log/to-bundle.ts";
 import { compile, decodeInput, encodeModelJson, traceInput } from "./codec.ts";
-import { applyTimes, editModel, hasData, hasTimes, lastDays, multiEntryDays, oneEntryADay, spans, TOGGLES, type TimesSetting, type ToggleId } from "./model-edit.ts";
+import { applyTimes, dropLabels, editModel, hasData, hasTimes, lastDays, multiEntryDays, oneEntryADay, spans, TOGGLES, type TimesSetting, type ToggleId } from "./model-edit.ts";
 import { capacity, digitCount, qrFor, versionFor } from "./qrfit.ts";
 import { categoryName, categoryRows, cycleRows, cycleSpans, moments, onsets, parseTrace, reconcile, symbolsForDay } from "./trace.ts";
 import { PAGE_NAMES, retiredTerms, sampleTitle, TERMS } from "./terms.ts";
@@ -119,6 +119,23 @@ describe("strictly omission-only edits: recorded values are never altered", () =
     const exclBefore = m.bbt!.entries.filter((y) => y.excluded).length;
     const exclAfter = e.bbt!.entries.filter((y) => y.excluded).length;
     expect(exclAfter).toBe(exclBefore);
+  });
+
+  test("dropLabels strips display and text on coded escapes, never on text-only concepts", () => {
+    const off = normalize(sample("offline-displays"));
+    const beforeOff = collectEscapeTexts(off);
+    expect(beforeOff.displays.size).toBeGreaterThan(0);
+    expect(beforeOff.texts.size).toBeGreaterThan(0);
+    const strippedOff = dropLabels(off);
+    valid(strippedOff);
+    const afterOff = collectEscapeTexts(strippedOff);
+    expect(afterOff.displays.size).toBe(0);
+    expect(afterOff.texts.size).toBe(0);
+
+    const tags = normalize(sample("text-tags"));
+    const strippedTags = dropLabels(tags);
+    valid(strippedTags);
+    expect(strippedTags).toEqual(tags);
   });
 });
 
@@ -276,7 +293,7 @@ describe("times of day and several entries a day in the lab's edits", () => {
   }
   test("dropping times keeps every entry: twice-daily blood pressure stays two readings a day, untimed; repeats and disagreements stay", () => {
     const m = named("bp-twice-daily");
-    const bp = (x: CycleLog) => x.custom!.find((c) => codingToKey(c.code) === "http://loinc.org|85354-9")!.entries;
+    const bp = (x: CycleLog) => x.custom!.find((c) => ccToKey(c.code) === "http://loinc.org|85354-9")!.entries;
     const count = (x: CycleLog) => bp(x).length;
     const dropped = applyTimes(m, "drop");
     expect(count(dropped)).toBe(count(m));

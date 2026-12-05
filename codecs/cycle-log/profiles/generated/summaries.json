@@ -176,12 +176,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -273,12 +277,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -370,12 +378,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -475,12 +487,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -543,7 +559,7 @@
    },
    {
     "path": "value[x].coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "value[x].coding.system",
@@ -555,6 +571,10 @@
    },
    {
     "path": "value[x].coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "value[x].text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -580,12 +600,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -700,7 +724,7 @@
    },
    {
     "path": "component.value[x]:valueCodeableConcept.coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "component.value[x]:valueCodeableConcept.coding.system",
@@ -712,6 +736,10 @@
    },
    {
     "path": "component.value[x]:valueCodeableConcept.coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "component.value[x]:valueCodeableConcept.text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -729,12 +757,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -865,7 +897,7 @@
    },
    {
     "path": "component.value[x]:valueCodeableConcept.coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "component.value[x]:valueCodeableConcept.coding.system",
@@ -877,6 +909,10 @@
    },
    {
     "path": "component.value[x]:valueCodeableConcept.coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "component.value[x]:valueCodeableConcept.text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -894,12 +930,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -1030,7 +1070,7 @@
    },
    {
     "path": "component.value[x]:valueCodeableConcept.coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "component.value[x]:valueCodeableConcept.coding.system",
@@ -1042,6 +1082,10 @@
    },
    {
     "path": "component.value[x]:valueCodeableConcept.coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "component.value[x]:valueCodeableConcept.text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -1059,12 +1103,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -1139,7 +1187,7 @@
    },
    {
     "path": "value[x].coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "value[x].coding.system",
@@ -1151,6 +1199,10 @@
    },
    {
     "path": "value[x].coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "value[x].text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -1176,12 +1228,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -1236,7 +1292,7 @@
    },
    {
     "path": "value[x].coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "value[x].coding.system",
@@ -1248,6 +1304,10 @@
    },
    {
     "path": "value[x].coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "value[x].text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -1273,12 +1333,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -1333,7 +1397,7 @@
    },
    {
     "path": "value[x].coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "value[x].coding.system",
@@ -1345,6 +1409,10 @@
    },
    {
     "path": "value[x].coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "value[x].text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -1370,12 +1438,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -1430,7 +1502,7 @@
    },
    {
     "path": "value[x].coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "value[x].coding.system",
@@ -1442,6 +1514,10 @@
    },
    {
     "path": "value[x].coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "value[x].text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -1467,12 +1543,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -1527,7 +1607,7 @@
    },
    {
     "path": "value[x].coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "value[x].coding.system",
@@ -1539,6 +1619,10 @@
    },
    {
     "path": "value[x].coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "value[x].text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -1564,12 +1648,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -1624,7 +1712,7 @@
    },
    {
     "path": "value[x].coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "value[x].coding.system",
@@ -1636,6 +1724,10 @@
    },
    {
     "path": "value[x].coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "value[x].text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -1661,12 +1753,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -1721,7 +1817,7 @@
    },
    {
     "path": "value[x].coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "value[x].coding.system",
@@ -1733,6 +1829,10 @@
    },
    {
     "path": "value[x].coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "value[x].text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -1758,12 +1858,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -1855,12 +1959,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -1940,12 +2048,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -2000,7 +2112,7 @@
    },
    {
     "path": "value[x].coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "value[x].coding.system",
@@ -2012,6 +2124,10 @@
    },
    {
     "path": "value[x].coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "value[x].text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -2037,12 +2153,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -2134,12 +2254,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -2235,12 +2359,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -2299,7 +2427,7 @@
    },
    {
     "path": "value[x].coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "value[x].coding.system",
@@ -2311,6 +2439,10 @@
    },
    {
     "path": "value[x].coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "value[x].text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -2336,12 +2468,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -2396,7 +2532,7 @@
    },
    {
     "path": "value[x].coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "value[x].coding.system",
@@ -2408,6 +2544,10 @@
    },
    {
     "path": "value[x].coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "value[x].text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -2433,12 +2573,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -2530,12 +2674,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -2631,12 +2779,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -2703,7 +2855,7 @@
    },
    {
     "path": "value[x].coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "value[x].coding.system",
@@ -2715,6 +2867,10 @@
    },
    {
     "path": "value[x].coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "value[x].text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -2740,12 +2896,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-day",
@@ -2808,7 +2968,7 @@
    },
    {
     "path": "value[x].coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "value[x].coding.system",
@@ -2820,6 +2980,10 @@
    },
    {
     "path": "value[x].coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "value[x].text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -2845,12 +3009,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-day",
@@ -2913,7 +3081,7 @@
    },
    {
     "path": "value[x].coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "value[x].coding.system",
@@ -2925,6 +3093,10 @@
    },
    {
     "path": "value[x].coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "value[x].text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -2950,12 +3122,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-day",
@@ -2982,7 +3158,7 @@
    },
    {
     "path": "code.coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "code.coding.system",
@@ -2994,6 +3170,10 @@
    },
    {
     "path": "code.coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "code.text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -3022,7 +3202,7 @@
    },
    {
     "path": "value[x].coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "value[x].coding.system",
@@ -3034,6 +3214,10 @@
    },
    {
     "path": "value[x].coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "value[x].text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -3059,12 +3243,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-day",
@@ -3099,7 +3287,7 @@
    },
    {
     "path": "code.coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "code.coding.system",
@@ -3111,6 +3299,10 @@
    },
    {
     "path": "code.coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "code.text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -3172,12 +3364,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -3216,7 +3412,7 @@
    },
    {
     "path": "code.coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "code.coding.system",
@@ -3228,6 +3424,10 @@
    },
    {
     "path": "code.coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "code.text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -3248,7 +3448,7 @@
    },
    {
     "path": "value[x].coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "value[x].coding.system",
@@ -3260,6 +3460,10 @@
    },
    {
     "path": "value[x].coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "value[x].text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -3305,12 +3509,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -3349,7 +3557,7 @@
    },
    {
     "path": "code.coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "code.coding.system",
@@ -3361,6 +3569,10 @@
    },
    {
     "path": "code.coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "code.text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -3438,12 +3650,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -3490,7 +3706,7 @@
    },
    {
     "path": "code.coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "code.coding.system",
@@ -3502,6 +3718,10 @@
    },
    {
     "path": "code.coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "code.text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -3534,7 +3754,7 @@
    },
    {
     "path": "component.code.coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "component.code.coding.system",
@@ -3546,6 +3766,10 @@
    },
    {
     "path": "component.code.coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "component.code.text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -3562,7 +3786,7 @@
    },
    {
     "path": "component.value[x]:valueCodeableConcept.coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "component.value[x]:valueCodeableConcept.coding.system",
@@ -3574,6 +3798,10 @@
    },
    {
     "path": "component.value[x]:valueCodeableConcept.coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "component.value[x]:valueCodeableConcept.text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -3631,12 +3859,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -3687,7 +3919,7 @@
    },
    {
     "path": "medication[x].coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "medication[x].coding.system",
@@ -3699,6 +3931,10 @@
    },
    {
     "path": "medication[x].coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "medication[x].text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -3756,12 +3992,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-time",
@@ -3796,7 +4036,7 @@
    },
    {
     "path": "code.coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "code.coding.system",
@@ -3808,6 +4048,10 @@
    },
    {
     "path": "code.coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "code.text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -3837,12 +4081,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-partial-date",
@@ -3881,7 +4129,7 @@
    },
    {
     "path": "code.coding",
-    "text": "required"
+    "text": "optional"
    },
    {
     "path": "code.coding.system",
@@ -3893,6 +4141,10 @@
    },
    {
     "path": "code.coding.display",
+    "text": "optional; at most 128 characters"
+   },
+   {
+    "path": "code.text",
     "text": "optional; at most 128 characters"
    },
    {
@@ -3930,12 +4182,16 @@
   ],
   "invariants": [
    {
+    "key": "cy-cc",
+    "text": "Every CodeableConcept carries a coding, text, or both."
+   },
+   {
     "key": "cy-coding",
     "text": "Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without \"|\" (at most 255 characters), a code of at most 128 characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested)."
    },
    {
     "key": "cy-label",
-    "text": "A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (http://snomed.info/sct, http://loinc.org, http://www.nlm.nih.gov/research/umls/rxnorm, http://unitsofmeasure.org, https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log, http://www.whocc.no/atc, http://hl7.org/fhir/sid/icd-10-cm, http://hl7.org/fhir/sid/ndc), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most 128 characters."
+    "text": "An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most 128 characters."
    },
    {
     "key": "cy-partial-date",
@@ -4048,11 +4304,11 @@
    },
    {
     "key": "cy-b-labels",
-    "text": "A concept outside the well-known terminologies carries the same display on every coding of it, or none on any (the model holds one label per concept)."
+    "text": "A non-built-in coded concept carries the same coding display on every occurrence (or none), and the same CodeableConcept text on every occurrence (or none)."
    },
    {
     "key": "cy-b-limits",
-    "text": "At most 32 custom series, 256 intervals, 512 procedures, 512 labelled concepts and 20000 facts (a reading with components counts one fact per component)."
+    "text": "At most 32 custom series, 256 intervals, 512 procedures, 512 escape text/display strings and 20000 facts (a reading with components counts one fact per component)."
    }
   ],
   "closed": "Every other element, every extension and modifierExtension, and every other type of a choice element is not allowed (max 0)."

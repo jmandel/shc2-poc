@@ -12,8 +12,8 @@
  * Bundle carries, or as "Unrecognised code <system> <code>".
  */
 
-import { CYCLE_LOG_CS, R4_VITAL_SIGN_CODES, SYS } from "../../codecs/cycle-log/vocab.ts";
-export { CYCLE_LOG_CS, SYS };
+import { CYCLE_LOG_CS, R4_VITAL_SIGN_CODES, SYS, TEXT_KEY_PREFIX, isTextOnlyKey, textFromKey, textOnlyKey } from "../../codecs/cycle-log/vocab.ts";
+export { CYCLE_LOG_CS, SYS, TEXT_KEY_PREFIX, isTextOnlyKey, textFromKey, textOnlyKey };
 
 export const key = (system: string | undefined, code: string | undefined) => `${system ?? ""}|${code ?? ""}`;
 const sct = (c: string) => key(SYS.sct, c);

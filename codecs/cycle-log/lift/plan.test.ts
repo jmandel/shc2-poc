@@ -4,7 +4,7 @@
  *   bun test codecs/cycle-log/lift/plan.test.ts
  */
 import { describe, expect, test } from "bun:test";
-import { codingToKey, collectDisplays, datePart, datedSpan, errors, normalize, perDaySeries, splitDateTime, timePart, type CycleLog } from "../model.ts";
+import { ccToKey, collectEscapeTexts, datePart, datedSpan, errors, normalize, perDaySeries, splitDateTime, timePart, type CycleLog } from "../model.ts";
 import { toBundle } from "../to-bundle.ts";
 import { SAMPLES } from "../sample.ts";
 import { randomModel } from "../codec-fixtures.ts";
@@ -62,27 +62,68 @@ describe("steps", () => {
     const app: CycleLog = {
       ...normalize(m),
       custom: [{
-        code: { system: "https://app.invalid/cs", code: "check-in" },
-        shape: "components",
+        code: { coding: [{ system: "https://app.invalid/cs", code: "check-in" }] },
+        valueType: "components",
         components: [
-          { code: { system: "https://app.invalid/cs", code: "stress" }, shape: "quantity", unit: "{score}" },
-          { code: { system: "https://app.invalid/cs", code: "slept-well" }, shape: "boolean" },
+          { code: { coding: [{ system: "https://app.invalid/cs", code: "stress" }] }, valueType: "quantity", unit: "{score}" },
+          { code: { coding: [{ system: "https://app.invalid/cs", code: "slept-well" }] }, valueType: "boolean" },
         ],
         entries: [
-          { date: "2026-01-01", components: [{ code: { system: "https://app.invalid/cs", code: "stress" }, value: 3 }, { code: { system: "https://app.invalid/cs", code: "slept-well" }, value: true }] },
-          { date: "2026-01-02", components: [{ code: { system: "https://app.invalid/cs", code: "stress" }, value: 5 }, { code: { system: "https://app.invalid/cs", code: "slept-well" }, value: false }] },
-          { date: "2026-01-04", components: [{ code: { system: "https://app.invalid/cs", code: "stress" }, value: 2 }] },
+          { date: "2026-01-01", components: [{ code: { coding: [{ system: "https://app.invalid/cs", code: "stress" }] }, value: 3 }, { code: { coding: [{ system: "https://app.invalid/cs", code: "slept-well" }] }, value: true }] },
+          { date: "2026-01-02", components: [{ code: { coding: [{ system: "https://app.invalid/cs", code: "stress" }] }, value: 5 }, { code: { coding: [{ system: "https://app.invalid/cs", code: "slept-well" }] }, value: false }] },
+          { date: "2026-01-04", components: [{ code: { coding: [{ system: "https://app.invalid/cs", code: "stress" }] }, value: 2 }] },
         ],
       }],
     };
     const omitOne = candidates(app).find((c) => c.kind === "omit" && c.component === "https://app.invalid/cs|slept-well")!;
     const after = applyStep(app, omitOne).custom![0] as any;
-    expect(after.components.map((k: any) => codingToKey(k.code))).toEqual(["https://app.invalid/cs|stress"]);
+    expect(after.components.map((k: any) => ccToKey(k.code))).toEqual(["https://app.invalid/cs|stress"]);
     expect(after.entries).toEqual([
-      { date: "2026-01-01", components: [{ code: { system: "https://app.invalid/cs", code: "stress" }, value: 3 }] },
-      { date: "2026-01-02", components: [{ code: { system: "https://app.invalid/cs", code: "stress" }, value: 5 }] },
-      { date: "2026-01-04", components: [{ code: { system: "https://app.invalid/cs", code: "stress" }, value: 2 }] },
+      { date: "2026-01-01", components: [{ code: { coding: [{ system: "https://app.invalid/cs", code: "stress" }] }, value: 3 }] },
+      { date: "2026-01-02", components: [{ code: { coding: [{ system: "https://app.invalid/cs", code: "stress" }] }, value: 5 }] },
+      { date: "2026-01-04", components: [{ code: { coding: [{ system: "https://app.invalid/cs", code: "stress" }] }, value: 2 }] },
     ]);
+  });
+
+  test("labels step strips optional display and text on coded escapes, never text on text-only concepts", () => {
+    const m: CycleLog = {
+      symptoms: [
+        { date: "2026-01-01", value: { coding: [{ system: "http://snomed.info/sct", code: "409668002", display: "Photophobia" }], text: "Light sensitivity" } },
+        { date: "2026-01-01", value: { text: "Brain fog" } },
+      ],
+      custom: [{
+        code: { coding: [{ system: "https://app.invalid/cs", code: "water-intake", display: "Water intake" }], text: "Daily water" },
+        valueType: "coded",
+        entries: [
+          { date: "2026-01-01", value: { coding: [{ system: "https://app.invalid/cs", code: "good", display: "Good" }], text: "Plenty" } },
+          { date: "2026-01-02", value: { text: "Electrolytes" } },
+        ],
+      }],
+    };
+    const redStep = candidates(m).find((c) => c.kind === "labels" && c.scope === "redundant")!;
+    expect(redStep).toBeDefined();
+    const afterRed = applyStep(m, redStep);
+    const cRed = afterRed.custom![0] as any;
+    // redundant display ("Water intake" == water-intake, "Good" == good) stripped, non-redundant text kept
+    expect(cRed.code).toEqual({ coding: [{ system: "https://app.invalid/cs", code: "water-intake" }], text: "Daily water" });
+    expect(cRed.entries[0].value).toEqual({ coding: [{ system: "https://app.invalid/cs", code: "good" }], text: "Plenty" });
+    expect(cRed.entries[1].value).toEqual({ text: "Electrolytes" });
+    // custom labels step strips remaining display + text on coded escapes, keeps text-only
+    const customStep = candidates(afterRed).find((c) => c.kind === "labels" && c.scope === "custom:https://app.invalid/cs|water-intake")!;
+    const afterCustom = applyStep(afterRed, customStep);
+    const cCust = afterCustom.custom![0] as any;
+    expect(cCust.code).toEqual({ coding: [{ system: "https://app.invalid/cs", code: "water-intake" }] });
+    expect(cCust.entries[0].value).toEqual({ coding: [{ system: "https://app.invalid/cs", code: "good" }] });
+    expect(cCust.entries[1].value).toEqual({ text: "Electrolytes" });
+    // other labels step strips display + text on coded escape SNOMED symptom, preserves text-only symptom
+    const otherStep = candidates(afterCustom).find((c) => c.kind === "labels" && c.scope === "other")!;
+    expect(otherStep.lossClass).toBe(5); // numeric SNOMED code is protected (class 5)
+    const afterOther = applyStep(afterCustom, otherStep);
+    expect(afterOther.symptoms).toEqual([
+      { date: "2026-01-01", value: { coding: [{ system: "http://snomed.info/sct", code: "409668002" }] } },
+      { date: "2026-01-01", value: { text: "Brain fog" } },
+    ]);
+    expect(errors(afterOther)).toEqual([]);
   });
 
   test("shortening the window clips intervals and answers; procedures are untouched", () => {
@@ -130,7 +171,7 @@ describe("times of day", () => {
     const first = th.find((c) => c.scope === `custom:${BP}` && c.param === "first")!;
     const r = applyStep(bp, first);
     expect(errors(r)).toEqual([]);
-    const before: any = bp.custom!.find((c) => codingToKey(c.code) === BP), after: any = r.custom!.find((c) => codingToKey(c.code) === BP);
+    const before: any = bp.custom!.find((c) => ccToKey(c.code) === BP), after: any = r.custom!.find((c) => ccToKey(c.code) === BP);
     const afterByDay = new Map<string, any[]>();
     for (const e of after.entries) { const d = datePart(e.date); afterByDay.set(d, [...(afterByDay.get(d) ?? []), e]); }
     for (const [date, es] of afterByDay) {
@@ -317,7 +358,9 @@ function notInOriginal(reduced: CycleLog, original: CycleLog): string[] {
   const stripDisp = (v: any): any => {
     if (Array.isArray(v)) return v.map(stripDisp);
     if (v != null && typeof v === "object") {
-      if (typeof v.system === "string" && typeof v.code === "string") return { system: v.system, code: v.code };
+      if (Array.isArray(v.coding) && v.coding.length === 1 && typeof v.coding[0]?.system === "string" && typeof v.coding[0]?.code === "string") {
+        return { coding: [{ system: v.coding[0].system, code: v.coding[0].code }] };
+      }
       return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, stripDisp(x)]));
     }
     return v;
@@ -326,23 +369,23 @@ function notInOriginal(reduced: CycleLog, original: CycleLog): string[] {
   const entriesOf = (m: CycleLog) => {
     const es: E[] = [];
     for (const sr of perDaySeries(m)) {
-      const c: any = (m.custom ?? []).find((x) => codingToKey(x.code) === sr.name);
-      const unit = sr.name === "bbt" ? m.bbt?.unit : sr.name === "skinTemp" ? `${m.skinTemp?.kind} ${m.skinTemp?.unit}` : c?.shape === "quantity" ? c.unit : "";
-      const compUnit = c?.shape === "components" ? new Map(c.components.map((k: any) => [codingToKey(k.code), k.shape === "quantity" ? k.unit : ""])) : null;
+      const c: any = (m.custom ?? []).find((x) => ccToKey(x.code) === sr.name);
+      const unit = sr.name === "bbt" ? m.bbt?.unit : sr.name === "skinTemp" ? `${m.skinTemp?.kind} ${m.skinTemp?.unit}` : c?.valueType === "quantity" ? c.unit : "";
+      const compUnit = c?.valueType === "components" ? new Map(c.components.map((k: any) => [ccToKey(k.code), k.valueType === "quantity" ? k.unit : ""])) : null;
       const val = (e: any): any => {
         if (sr.name === "bleeding") return BLEED_FACTS[e.value];
         if (sr.name === "medications") return JSON.stringify(stripDisp({ code: e.code, status: e.status, ...(e.dose ? { dose: e.dose } : {}) }));
         if (sr.name === "bbt" || sr.name === "skinTemp") return `${e.value} ${unit}${e.excluded ? ` ex:${JSON.stringify(stripDisp(e.excludeReason ?? true))}` : ""}`;
-        if (c?.shape === "quantity") return `${e.value} ${unit}`;
-        if (c?.shape === "components") return Object.fromEntries(e.components.map((cv: any) => {
-          const ck = codingToKey(cv.code), u = compUnit!.get(ck);
+        if (c?.valueType === "quantity") return `${e.value} ${unit}`;
+        if (c?.valueType === "components") return Object.fromEntries(e.components.map((cv: any) => {
+          const ck = ccToKey(cv.code), u = compUnit!.get(ck);
           return [ck, u ? `${cv.value} ${u}` : JSON.stringify(stripDisp(cv.value))];
         }));
         return `${JSON.stringify(stripDisp(e.value))} ${unit ?? ""}`;
       };
       const num = (e: any): { num?: number; tol?: number } =>
         sr.name === "bbt" || sr.name === "skinTemp" ? { num: e.value, tol: 0.05 } : sr.name === "sleep" ? { num: e.value, tol: 2.5 }
-        : c?.shape === "quantity" && TEMPERATURE_CODES.includes(`custom:${codingToKey(c.code)}`) ? { num: e.value, tol: 0.05 } : {};
+        : c?.valueType === "quantity" && TEMPERATURE_CODES.includes(`custom:${ccToKey(c.code)}`) ? { num: e.value, tol: 0.05 } : {};
       for (const e of sr.entries) {
         const [date, time] = splitDateTime(e.date);
         es.push({ key: `${sr.name}@${date}`, v: val(e), time, ...num(e) });
@@ -361,8 +404,9 @@ function notInOriginal(reduced: CycleLog, original: CycleLog): string[] {
     const i = pool.findIndex((p, j) => !used.has(j) && p.key === e.key && sameValue(e, p) && sameTime(e.time, p.time));
     if (i < 0) out.push(`entry ${e.key} ${JSON.stringify(e.v)} ${e.time ?? ""}`); else used.add(i);
   }
-  const rDisp = collectDisplays(r), oDisp = collectDisplays(o);
-  for (const [k, l] of rDisp) if (oDisp.get(k) !== l) out.push(`label ${k}`);
+  const rEsc = collectEscapeTexts(r), oEsc = collectEscapeTexts(o);
+  for (const [k, l] of rEsc.displays) if (oEsc.displays.get(k) !== l) out.push(`display ${k}`);
+  for (const [k, t] of rEsc.texts) if (oEsc.texts.get(k) !== t) out.push(`text ${k}`);
   if (r.patient && JSON.stringify(r.patient) !== JSON.stringify(o.patient)) out.push("patient");
   if (r.source && JSON.stringify(r.source) !== JSON.stringify(o.source)) out.push("source");
   if (r.exportedAt && r.exportedAt !== o.exportedAt) out.push("exportedAt");
@@ -379,7 +423,7 @@ function notInOriginal(reduced: CycleLog, original: CycleLog): string[] {
     const [dx, tx] = splitDateTime(x.date), [dy, ty] = splitDateTime(y.date);
     return x.question === y.question && dx === dy && JSON.stringify(stripDisp(x.value)) === JSON.stringify(stripDisp(y.value)) && sameTime(tx, ty);
   });
-  const ivKey = (x: any) => ("kind" in x ? x.kind : `${codingToKey(x.code)}=${codingToKey(x.value)}`);
+  const ivKey = (x: any) => ("kind" in x ? x.kind : `${ccToKey(x.code)}=${ccToKey(x.value)}`);
   for (const iv of r.intervals ?? []) {
     if (!(o.intervals ?? []).some((y) => ivKey(y) === ivKey(iv) && y.start <= iv.start && y.end >= iv.end)) out.push(`interval ${ivKey(iv)} ${iv.start}..${iv.end}`);
   }
@@ -432,9 +476,9 @@ describe("the approval gate: only the owner's approved options", () => {
       await expect(plan(m, V22, { steps: [s] })).rejects.toThrow(/plan refused/);
     }
     const r = apply(m, [altering[0]], { experimental: true });
-    const c: any = r.custom!.find((x) => codingToKey(x.code) === BP);
+    const c: any = r.custom!.find((x) => ccToKey(x.code) === BP);
     expect(c.entries.every((e: any) => {
-      const cv = e.components.find((k: any) => codingToKey(k.code) === "http://loinc.org|8462-4");
+      const cv = e.components.find((k: any) => ccToKey(k.code) === "http://loinc.org|8462-4");
       return cv == null || cv.value % 5 === 0;
     })).toBe(true);
   }, 60_000);
@@ -470,7 +514,7 @@ describe("the approval gate: only the owner's approved options", () => {
   test("the subset check catches an altered value", () => {
     const m = normalize(sample("bp-twice-daily"));
     const changed: any = structuredClone(m);
-    const c = changed.custom.find((x: any) => codingToKey(x.code) === BP);
+    const c = changed.custom.find((x: any) => ccToKey(x.code) === BP);
     c.entries[0].components[0].value += 1;
     expect(notInOriginal(changed, m).length).toBeGreaterThan(0);
     expect(notInOriginal(m, m)).toEqual([]);

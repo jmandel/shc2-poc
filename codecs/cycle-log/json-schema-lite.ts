@@ -3,7 +3,7 @@
  * the keywords model.schema.json uses. No dependencies.
  *
  * Assertions: $ref (local "#/$defs/..." only), type, const, enum, oneOf, anyOf,
- * allOf, not, properties, additionalProperties, required, items, maxItems,
+ * allOf, not, properties, additionalProperties, required, items, minItems, maxItems,
  * minLength, maxLength (Unicode code points), pattern (ECMA-262, u flag),
  * minimum, maximum, propertyNames, maxProperties.
  * Annotations (ignored): $schema, $id, $defs, $comment, title, description, examples.
@@ -15,7 +15,7 @@ export interface SchemaError { path: string; message: string }
 
 const ANNOTATIONS = new Set(["$schema", "$id", "$defs", "$comment", "title", "description", "examples"]);
 const ASSERTIONS = new Set(["$ref", "type", "const", "enum", "oneOf", "anyOf", "allOf", "not", "properties", "additionalProperties", "required",
-  "items", "maxItems", "minLength", "maxLength", "pattern", "minimum", "maximum", "propertyNames", "maxProperties"]);
+  "items", "minItems", "maxItems", "minLength", "maxLength", "pattern", "minimum", "maximum", "propertyNames", "maxProperties"]);
 export const KEYWORDS = [...ASSERTIONS, ...ANNOTATIONS];
 
 const typeOf = (v: unknown): string =>
@@ -73,6 +73,7 @@ export function compile(root: Record<string, any>) {
       if (s.maximum != null && v > s.maximum && err(() => `greater than ${s.maximum}`)) return false;
     }
     if (Array.isArray(v)) {
+      if (s.minItems != null && v.length < s.minItems && err(() => `fewer than ${s.minItems} items`)) return false;
       if (s.maxItems != null && v.length > s.maxItems && err(() => `more than ${s.maxItems} items`)) return false;
       if (s.items !== undefined) for (let i = 0; i < v.length; i++) if (!check(s.items, v[i], out ? `${path}[${i}]` : "", out) && (ok = false, !out)) return false;
     }

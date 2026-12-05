@@ -1,0 +1,106 @@
+{
+  "patient": {
+    "family": "Lindqvist",
+    "given": [
+      "David"
+    ],
+    "birthDate": "1992-01-30",
+    "gender": "male"
+  },
+  "author": {
+    "name": "Nordic Primary Care",
+    "country": "SE"
+  },
+  "date": "2026-06-15",
+  "immunizations": [
+    {
+      "vaccine": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "2051000221107"
+          }
+        ]
+      },
+      "date": "2022-05-14",
+      "status": "completed"
+    },
+    {
+      "vaccine": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "836377006"
+          }
+        ]
+      },
+      "date": "2025-10-20",
+      "status": "completed"
+    },
+    {
+      "vaccine": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "1119349007"
+          }
+        ]
+      },
+      "date": "2024-11-03",
+      "status": "completed"
+    }
+  ],
+  "results": [
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://loinc.org",
+            "code": "882-1"
+          }
+        ]
+      },
+      "date": "2024-03-10",
+      "valueCodeableConcept": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "278149003"
+          }
+        ]
+      }
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://loinc.org",
+            "code": "4548-4"
+          }
+        ]
+      },
+      "date": "2026-04-02",
+      "valueQuantity": {
+        "value": 5.1,
+        "unit": "%"
+      },
+      "interpretation": "N"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://loinc.org",
+            "code": "8480-6"
+          }
+        ]
+      },
+      "date": "2026-04-02",
+      "valueQuantity": {
+        "value": 118,
+        "unit": "mm[Hg]"
+      },
+      "interpretation": "N"
+    }
+  ]
+}

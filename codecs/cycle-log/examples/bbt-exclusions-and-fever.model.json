@@ -1,4 +1,9 @@
 {
+  "patient": {
+    "family": "Gallagher",
+    "given": ["Fiona"],
+    "birthDate": "1995-02-24"
+  },
   "source": { "name": "BbtChart (synthetic)", "version": "3.1" },
   "bleeding": [
     { "date": "2026-01-15", "value": "light" },
@@ -140,14 +145,14 @@
     { "date": "2027-01-13", "value": "no-bleeding" }
   ],
   "symptoms": [
-    { "date": "2026-05-13", "value": { "system": "http://snomed.info/sct", "code": "25064002" } },
-    { "date": "2026-05-13", "value": { "system": "http://snomed.info/sct", "code": "84229001" } },
-    { "date": "2026-05-14", "value": { "system": "http://snomed.info/sct", "code": "25064002" } },
-    { "date": "2026-05-14", "value": { "system": "http://snomed.info/sct", "code": "84229001" } },
-    { "date": "2026-05-15", "value": { "system": "http://snomed.info/sct", "code": "25064002" } },
-    { "date": "2026-05-15", "value": { "system": "http://snomed.info/sct", "code": "84229001" } },
-    { "date": "2026-05-16", "value": { "system": "http://snomed.info/sct", "code": "25064002" } },
-    { "date": "2026-05-16", "value": { "system": "http://snomed.info/sct", "code": "84229001" } }
+    { "date": "2026-05-13", "value": "headache" },
+    { "date": "2026-05-13", "value": "fatigue" },
+    { "date": "2026-05-14", "value": "headache" },
+    { "date": "2026-05-14", "value": "fatigue" },
+    { "date": "2026-05-15", "value": "headache" },
+    { "date": "2026-05-15", "value": "fatigue" },
+    { "date": "2026-05-16", "value": "headache" },
+    { "date": "2026-05-16", "value": "fatigue" }
   ],
   "bbt": {
     "unit": "Cel",
@@ -362,7 +367,11 @@
         "date": "2026-09-03",
         "value": 36.97,
         "excluded": true,
-        "excludeReason": { "system": "https://flowly.invalid/fhir/CodeSystem/flowly", "code": "electric-blanket", "display": "Electric blanket left on" }
+        "excludeReason": {
+          "coding": [
+            { "system": "https://flowly.invalid/fhir/CodeSystem/flowly", "code": "electric-blanket", "display": "Electric blanket left on" }
+          ]
+        }
       },
       { "date": "2026-09-04", "value": 36.29 },
       { "date": "2026-09-05", "value": 36.46 },
@@ -655,35 +664,19 @@
     { "date": "2027-01-04", "value": "negative" }
   ],
   "medications": [
-    {
-      "date": "2026-05-13T10:10-05:00",
-      "code": { "system": "http://snomed.info/sct", "code": "90332006" },
-      "status": "taken",
-      "dose": { "value": 500, "unit": "mg" }
-    },
-    {
-      "date": "2026-05-14T10:10-05:00",
-      "code": { "system": "http://snomed.info/sct", "code": "90332006" },
-      "status": "taken",
-      "dose": { "value": 500, "unit": "mg" }
-    },
-    {
-      "date": "2026-05-15T10:10-05:00",
-      "code": { "system": "http://snomed.info/sct", "code": "90332006" },
-      "status": "taken",
-      "dose": { "value": 500, "unit": "mg" }
-    },
-    {
-      "date": "2026-05-16T10:10-05:00",
-      "code": { "system": "http://snomed.info/sct", "code": "90332006" },
-      "status": "taken",
-      "dose": { "value": 500, "unit": "mg" }
-    }
+    { "date": "2026-05-13T10:10-05:00", "code": "acetaminophen", "status": "taken", "dose": { "value": 500, "unit": "mg" } },
+    { "date": "2026-05-14T10:10-05:00", "code": "acetaminophen", "status": "taken", "dose": { "value": 500, "unit": "mg" } },
+    { "date": "2026-05-15T10:10-05:00", "code": "acetaminophen", "status": "taken", "dose": { "value": 500, "unit": "mg" } },
+    { "date": "2026-05-16T10:10-05:00", "code": "acetaminophen", "status": "taken", "dose": { "value": 500, "unit": "mg" } }
   ],
   "custom": [
     {
-      "code": { "system": "http://loinc.org", "code": "8310-5" },
-      "shape": "quantity",
+      "code": {
+        "coding": [
+          { "system": "http://loinc.org", "code": "8310-5" }
+        ]
+      },
+      "valueType": "quantity",
       "unit": "Cel",
       "entries": [
         { "date": "2026-05-13T10:00-05:00", "value": 38.12 },

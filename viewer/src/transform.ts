@@ -18,7 +18,7 @@
 import {
   COMPONENT_EXCLUSION_REASON, COMPONENT_READING_EXCLUDED, CONDITION_LABELS, ENERGY_OF, FLOW_LEVEL, INTERVAL_GROUP_OF_CODE, INTERVAL_OF,
   MOOD_OF, MUCUS_OF, OBS, OVTEST_OF, PROCEDURE_OF, QUESTION_OF, SEX_OF, TEST_OF,
-  key, labelOf, systemName, unknownLabel, unitLabel, VITAL_SIGN_CODES, BP_SYSTOLIC, BP_DIASTOLIC,
+  key, labelOf, systemName, textOnlyKey, unknownLabel, unitLabel, VITAL_SIGN_CODES, BP_SYSTOLIC, BP_DIASTOLIC,
   type IntervalGroup, type Mucus, type OvTest, type Sex, type TestResult,
 } from "./vocab.ts";
 import { addDays, dayDiff } from "./dates.ts";
@@ -176,12 +176,13 @@ const codings = (cc: any): any[] => (Array.isArray(cc?.coding) ? cc.coding : [])
 const numberOf = (r: any): number | null =>
   typeof r.valueQuantity?.value === "number" ? r.valueQuantity.value : null;
 
-/** Label of a CodeableConcept: viewer table, then the Bundle's display/text, then "Unrecognised code …". */
+/** Label of a CodeableConcept: explicit plain text (`cc.text`), else viewer table, else `coding[0].display`, else "Unrecognised code …". */
 function ccLabel(cc: any): { key: string; label: string; known: boolean } {
+  const txt = typeof cc?.text === "string" && cc.text ? cc.text : null;
   const c = codings(cc)[0];
-  if (!c) return { key: "|", label: cc?.text ?? "(no code)", known: !!cc?.text };
+  if (!c) return { key: txt ? textOnlyKey(txt) : "|", label: txt ?? "(no code)", known: !!txt };
   const k = key(c.system, c.code);
-  const l = labelOf(c.system, c.code, c.display ?? cc?.text);
+  const l = txt ?? labelOf(c.system, c.code, c.display);
   return { key: k, label: l ?? unknownLabel(c.system, c.code), known: !!l };
 }
 function valueText(r: any): string {
@@ -323,7 +324,8 @@ export function transformBundle(bundle: any): ViewModel {
     if (typeof devRef === "string" && !deviceRefs.has(devRef)) issues.push(`An entry refers to a device (${devRef}) that is not in the record.`);
     if (rt === "Condition") {
       const l = ccLabel(r.code);
-      const cl = CONDITION_LABELS.get(l.key);
+      const hasText = typeof r.code?.text === "string" && r.code.text.length > 0;
+      const cl = hasText ? null : CONDITION_LABELS.get(l.key);
       const status = codings(r.clinicalStatus)[0]?.code ?? null;
       const onset = typeof r.onsetDateTime === "string" ? r.onsetDateTime : null;
       remember({ key: l.key, label: cl ?? l.label, known: !!cl || l.known });

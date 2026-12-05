@@ -92,9 +92,9 @@ const vs = (name: string, strength: "required" | "preferred" = "preferred") => (
 type Rules = Record<string, Rule>;
 const one = { min: 1, max: "1" };
 const fix = (v: string | boolean): Rule => ({ min: 1, max: "1", fixed: v });
-/** A CodeableConcept with one coding: fixed (with its display or none), or any concept with an optional label. */
+/** A CodeableConcept: fixed coding (with its display or none), or an extensible concept (one coding with optional display, optional text, or text alone). */
 function cc(p: string, o: { fixed?: Code; label?: boolean; binding?: Rule["binding"]; min?: number; max?: string } = {}): Rules {
-  const r: Rules = { [p]: { min: o.min ?? 1, max: o.max ?? "1", ...(o.binding ? { binding: o.binding } : {}) }, [`${p}.coding`]: { ...one } };
+  const r: Rules = { [p]: { min: o.min ?? 1, max: o.max ?? "1", ...(o.binding ? { binding: o.binding } : {}) }, [`${p}.coding`]: { min: !o.fixed && o.label ? 0 : 1, max: "1" } };
   if (o.fixed) {
     r[`${p}.coding.system`] = fix(o.fixed.system);
     r[`${p}.coding.code`] = fix(o.fixed.code);
@@ -102,7 +102,10 @@ function cc(p: string, o: { fixed?: Code; label?: boolean; binding?: Rule["bindi
   } else {
     r[`${p}.coding.system`] = { ...one, maxLength: LIMITS.systemMaxChars };
     r[`${p}.coding.code`] = { ...one, maxLength: LIMITS.codeMaxChars };
-    if (o.label) r[`${p}.coding.display`] = { min: 0, max: "1", maxLength: LIMITS.labelMaxChars };
+    if (o.label) {
+      r[`${p}.coding.display`] = { min: 0, max: "1", maxLength: LIMITS.labelMaxChars };
+      r[`${p}.text`] = { min: 0, max: "1", maxLength: LIMITS.labelMaxChars };
+    }
   }
   return r;
 }
@@ -138,7 +141,7 @@ function observation(o: { code: Rules; effective: "dateTime" | "Period"; value?:
     ...(o.component ?? {}),
   };
   if (o.category) Object.assign(rules, cc("Observation.category", { fixed: VITAL_SIGNS, min: o.category === "fixed" ? 1 : 0 }));
-  const invariants = ["cy-coding", "cy-label", o.effective === "dateTime" ? DATE_RULE.dated : DATE_RULE.period];
+  const invariants = ["cy-cc", "cy-coding", "cy-label", o.effective === "dateTime" ? DATE_RULE.dated : DATE_RULE.period];
   return { rules, invariants };
 }
 const obsCode = (c: Code) => cc("Observation.code", { fixed: c });
@@ -259,7 +262,7 @@ add({
     "MedicationStatement.dosage.doseAndRate": { ...one },
     ...qty("MedicationStatement.dosage.doseAndRate.dose[x]", {}),
   },
-  invariants: ["cy-coding", "cy-label", DATE_RULE.dated, "cy-quantity-unit", "cy-med-dose"],
+  invariants: ["cy-cc", "cy-coding", "cy-label", DATE_RULE.dated, "cy-quantity-unit", "cy-med-dose"],
 });
 add({
   name: "procedure", title: "Procedure", type: "Procedure", model: "procedures",
@@ -270,7 +273,7 @@ add({
     ...ref("Procedure.subject", SUBJECT.reference),
     "Procedure.performed[x]": { ...one, types: ["dateTime"] },
   },
-  invariants: ["cy-coding", "cy-label", "cy-partial-date"],
+  invariants: ["cy-cc", "cy-coding", "cy-label", "cy-partial-date"],
 });
 add({
   name: "condition", title: "Reported condition", type: "Condition", model: "conditions",
@@ -283,7 +286,7 @@ add({
     "Condition.onset[x]": { min: 0, max: "1", types: ["dateTime"] },
     ...ref("Condition.asserter", SUBJECT.reference),
   },
-  invariants: ["cy-coding", "cy-label", "cy-partial-date"],
+  invariants: ["cy-cc", "cy-coding", "cy-label", "cy-partial-date"],
 });
 
 /** Entry slices: how many of each profile a Bundle may hold. */

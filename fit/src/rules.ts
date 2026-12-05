@@ -6,7 +6,7 @@
 
 import { apply } from "../../codecs/cycle-log/lift/plan.ts";
 import { applyStep, candidates, stepId, windowCut, type Step } from "../../codecs/cycle-log/lift/steps.ts";
-import { collectDisplays, datedSpan, datePart, dayDiff, perDaySeries, timePart, type CycleLog } from "../../codecs/cycle-log/model.ts";
+import { collectEscapeTexts, datedSpan, datePart, dayDiff, perDaySeries, timePart, type CycleLog } from "../../codecs/cycle-log/model.ts";
 import { partName } from "./compare.ts";
 import { stepTitle } from "./titles.ts";
 
@@ -167,7 +167,11 @@ export function effectPhrase(before: CycleLog, after: CycleLog): string {
     const dt = procB.filter((x) => timePart(x.date) != null).length - procA.filter((x) => timePart(x.date) != null).length;
     if (dt > 0) times += dt;
   }
-  const labels = collectDisplays(before).size - collectDisplays(after).size;
+  const labelCount = (m: CycleLog) => {
+    const { displays, texts } = collectEscapeTexts(m);
+    return new Set([...displays.keys(), ...texts.keys()]).size;
+  };
+  const labels = labelCount(before) - labelCount(after);
   if (before.source && !after.source) out.push("the source app");
   const lists: [keyof CycleLog, string, string][] = [["conditions", "condition", "conditions"], ["intervals", "span of contraception, pregnancy or breastfeeding", "spans of contraception, pregnancy or breastfeeding"], ["answers", "answer", "answers"], ["procedures", "procedure", "procedures"]];
   for (const [k, one, many] of lists) { const n = ((before[k] as unknown[]) ?? []).length - ((after[k] as unknown[]) ?? []).length; if (n > 0) out.push(`${n} ${n === 1 ? one : many}`); }

@@ -95,14 +95,14 @@ if (import.meta.main && !Bun.argv.includes("--rules") && !Bun.argv.includes("--v
 /* Rule-level mutations: values the structure allows but the model's rules do not */
 /* ------------------------------------------------------------------ */
 
-import { OBS, SYS, addDays } from "../model.ts";
+import { BUILTIN_SYMPTOMS, OBS, SYS, addDays } from "../model.ts";
 /** `means`: the canonical Bundle the mutated one says the same as, when the mutation adds something the model holds (a time spelled another way): the lift is compared with its model. */
 type Mut = { name: string; needs: (b: Json) => boolean; apply: (b: Json) => void; means?: (b: Json) => Json };
 const facts = (b: Json) => b.entry.map((e: Json) => e.resource);
 const isCode = (r: Json, c: { system: string; code: string }) => r?.code?.coding?.[0]?.system === c.system && r.code.coding[0].code === c.code;
 const first = (b: Json, c: { system: string; code: string }) => facts(b).find((r: Json) => isCode(r, c));
-const custom = (b: Json, pred: (r: Json) => boolean) => facts(b).find((r: Json) => r.resourceType === "Observation" && r.effectiveDateTime && pred(r) && !Object.values(OBS).some((c) => isCode(r, c)) && !/loinc/.test(r.code.coding[0].system));
-const sctSymptom = (b: Json) => facts(b).find((r: Json) => isCode(r, OBS.symptom) && r.valueCodeableConcept.coding[0].system === SYS.sct);
+const custom = (b: Json, pred: (r: Json) => boolean) => facts(b).find((r: Json) => r.resourceType === "Observation" && r.effectiveDateTime && pred(r) && !Object.values(OBS).some((c) => isCode(r, c)) && !/loinc/.test(r.code?.coding?.[0]?.system ?? ""));
+const sctSymptom = (b: Json) => facts(b).find((r: Json) => isCode(r, OBS.symptom) && r.valueCodeableConcept?.coding?.[0]?.system === SYS.sct && BUILTIN_SYMPTOMS.some((s) => s.id === r.valueCodeableConcept.coding[0].code));
 /** A fact whose labelled code (outside the well-known systems) appears on another fact too. */
 const labelled = (b: Json) => { const fs = facts(b).filter((r: Json) => r.code?.coding?.[0]?.display && !isCode(r, OBS.bbt) && !Object.values(OBS).some((c) => isCode(r, c))); return fs.find((r: Json) => fs.filter((x: Json) => x.code.coding[0].code === r.code.coding[0].code && x.code.coding[0].system === r.code.coding[0].system).length > 1); };
 const untimedBleeding = (b: Json) => facts(b).find((r: Json) => isCode(r, OBS.bleeding) && r.effectiveDateTime.length === 10);

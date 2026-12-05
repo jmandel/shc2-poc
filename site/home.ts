@@ -15,7 +15,8 @@ import { bytesToDigits, SCHEME, toLinkText, toViewerQr, VIEWER } from "../src/tr
 import { capacity, versionFor } from "./shared/qrfit.ts";
 import { OUT_OF_VOCABULARY } from "./shared/build-page.ts";
 import { esc, num, page } from "./layout.ts";
-import { PAGE_NAMES, sampleTitle, TERMS } from "./shared/terms.ts";
+import { PAGE_NAMES, qrVersionText, sampleTitle, TERMS } from "./shared/terms.ts";
+import type { MeasuredExtensionCodec } from "./extensions.ts";
 
 const repo = join(import.meta.dir, "..");
 const utf8 = new TextEncoder();
@@ -80,7 +81,7 @@ export async function measure(): Promise<{ rows: PersonaRow[]; codecId: number; 
 
 /* ---------------------------------------------------------------- */
 
-const WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen"];
+const WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen", "Twenty"];
 const words = (n: number) => WORDS[n] ?? String(n);
 const listJoin = (xs: string[]) => (xs.length <= 2 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 const kb = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)} MB` : n >= 10_000 ? `${Math.round(n / 1000)} kB` : `${num.format(n)} bytes`);
@@ -117,7 +118,67 @@ ${sorted.map((r) => `<div class="prow"><span class="pl">${esc(r.name)}</span><di
 </figure>`;
 }
 
-export async function homePage(): Promise<{ html: string; rows: PersonaRow[]; summary: Record<string, unknown> }> {
+function extensionHeadline(ext: MeasuredExtensionCodec): string {
+  const featured = ext.samples.find((s) => s.name === ext.featuredSample) ?? ext.samples[0]!;
+  const ratio = Math.round(featured.bundleBytes / featured.cardBytes);
+  const minCard = Math.min(...ext.samples.map((s) => s.cardBytes));
+  const maxCard = Math.max(...ext.samples.map((s) => s.cardBytes));
+  const qrLs = ext.samples.map((s) => s.qrL).filter((v): v is number => v != null);
+  const minQrL = qrLs.length ? Math.min(...qrLs) : null;
+  const featuredQr = featured.qrL ? qrVersionText(featured.qrL, "L") : "one QR";
+
+  switch (ext.name) {
+    case "ecg-strip": {
+      const m = JSON.parse(featured.modelText) as { sampleRateHz?: number; leads?: { samples: number[] }[] };
+      const smpCount = m.leads?.[0]?.samples?.length ?? 3600;
+      const hz = m.sampleRateHz ?? 360;
+      return `10-second PhysioNet ECG (${num.format(smpCount)} samples at ${hz} Hz) → ${num.format(featured.cardBytes)} B (${featuredQr}), lossless FHIR SampledData where DEFLATE exceeds QR capacity.`;
+    }
+    case "cgm-agp": {
+      const m = JSON.parse(featured.modelText) as { readings?: unknown[] };
+      const readings = m.readings?.length ?? featured.entries;
+      return `14-day CGM (${num.format(readings)} readings, ${kb(featured.bundleBytes)} FHIR) → ${num.format(featured.cardBytes)} B (${num.format(ratio)}×) with deterministic AGP summary metrics.`;
+    }
+    case "ips-summary":
+      return `8,207 SNOMED CT IPS, EDQM & LOINC terms in WASM → ${num.format(featured.cardBytes)} B (${featuredQr}, ${num.format(featured.entries)} FHIR resources).`;
+    case "dental-chart":
+      return `32-tooth periodontal & restorative exam (${num.format(featured.entries)} FHIR resources, ${kb(featured.bundleBytes)}) → ${num.format(featured.cardBytes)} B (${featuredQr}, ${num.format(ratio)}×).`;
+    case "pgx-cpic":
+      return `14-gene CPIC diplotype panel & CDS alerts (${kb(featured.bundleBytes)} FHIR) → ${num.format(featured.cardBytes)} B (${featuredQr}, ${num.format(ratio)}×).`;
+    case "vision-rx":
+      return `Bit-packed eyeglasses & contact lens Rx (${num.format(minCard)}–${num.format(maxCard)} B, down to ${minQrL ? qrVersionText(minQrL, "L") : featuredQr}) → FHIR VisionPrescription.`;
+    default:
+      return `${num.format(minCard)}–${num.format(maxCard)} B across ${ext.samples.length} ${TERMS.samples} (up to ${num.format(ratio)}× vs FHIR JSON).`;
+  }
+}
+
+function extensionsSection(extensions: MeasuredExtensionCodec[]): string {
+  if (!extensions.length) return "";
+  const cards = extensions.map((ext) => {
+    const featured = ext.samples.find((s) => s.name === ext.featuredSample) ?? ext.samples[0]!;
+    return `<article class="card-tile">
+<h3><a href="codecs/${esc(ext.name)}/">${esc(ext.title)}</a> <span class="tag">SHA-256 · <code>0x00</code></span></h3>
+<p class="note"><code>${esc(ext.name)}</code> · ${esc(ext.paradigm)}</p>
+<p>${esc(extensionHeadline(ext))}</p>
+<div class="tile-meta">
+<span><b>WASM:</b> ${num.format(ext.wasmBytes)} B</span>
+<span><b>Samples:</b> ${ext.samples.length}</span>
+<span><b>SHA-256:</b> <code>${ext.sha256.slice(0, 10)}…</code></span>
+</div>
+<p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="view/#shc2:/${featured.digits}">Open live demo</a> <a class="button small" href="codecs/${esc(ext.name)}/">Codec hub</a></p>
+</article>`;
+  }).join("\n");
+
+  return `<section id="extensions">
+<h2>SHA-256 extension codecs: ${words(extensions.length).toLowerCase()} domains in one QR</h2>
+<p class="prose">Beyond registered Codec #1, any clinical domain can publish a zero-import WebAssembly codec addressed directly by <code>0x00 || sha256(wasm)</code> — no central registry approval required. Each codec below opens directly in the universal viewer from its real QR card.</p>
+<div class="card-grid">${cards}</div>
+<p class="actions"><a class="button" href="codecs/#extensions">Compare all ${extensions.length} extension codecs</a></p>
+</section>`;
+}
+
+export async function homePage(opts?: { extensions?: MeasuredExtensionCodec[] }): Promise<{ html: string; rows: PersonaRow[]; summary: Record<string, unknown> }> {
+  const extensions = opts?.extensions ?? [];
   const { rows, codecId, moduleBytes, exports, imports } = await measure();
   const hero = rows.find((r) => r.name === HERO)!;
   const prefix = VIEWER + SCHEME;
@@ -219,7 +280,7 @@ ${[
 <h2>Explore the platform</h2>
 <dl class="facts todo">
 <div><dt><a href="view/">${PAGE_NAMES.viewer}</a></dt><dd>Universal <code>${SCHEME}</code> card decoder with codec-specific visualization plugins. Open a scanned card, paste a FHIR Bundle, or inspect any of Codec #1's ${words(rows.length).toLowerCase()} ${TERMS.samples}: ${rows.map((r) => `<a href="view/#sample=${r.name}">${esc(r.name)}</a>`).join(", ")}.</dd></div>
-<div><dt><a href="codecs/">${PAGE_NAMES.codecs}</a></dt><dd>Directory and registry of WebAssembly codecs. Today it publishes <a href="codecs/cycle-log/">Codec #1 (cycle-log)</a>; the same interface supports 10–100 domain-specific codecs without changing the transport.</dd></div>
+<div><dt><a href="codecs/">${PAGE_NAMES.codecs}</a></dt><dd>Directory and registry of WebAssembly codecs: registered <a href="codecs/cycle-log/">Codec #1 (cycle-log)</a> plus ${extensions.length ? `${extensions.length} SHA-256 extension codecs (${extensions.map((e) => `<a href="codecs/${esc(e.name)}/">${esc(e.name)}</a>`).join(", ")})` : "content-addressed SHA-256 extension codecs"}.</dd></div>
 <div><dt><a href="scan-test/">${PAGE_NAMES.scan}</a></dt><dd>Test what your phone can scan: codes from Version 15 to 40 that link back to a page which checks every digit arrived.</dd></div>
 <div><dt><a href="developers/">${PAGE_NAMES.developers}</a></dt><dd>Build SHC vNext QR into an app: encode an input model, pack a card, draw the QR code, and decode any registered codec. Includes a runnable browser example.</dd></div>
 <div><dt><a href="reference/">${PAGE_NAMES.reference}</a></dt><dd><a href="reference/architecture/">Architecture &amp; data flow</a>, <a href="reference/principles/">Principles</a>, <a href="reference/design/">Design</a>, <a href="reference/codec-abi/">Codec interface (ABI)</a>, <a href="llms.txt">llms.txt</a>, and research notes.</dd></div>
@@ -235,6 +296,8 @@ ${[
 <div><dt><a href="codecs/cycle-log/fit/">${PAGE_NAMES.fit}</a></dt><dd>Lift any FHIR Bundle into <code>CycleLog</code> with a per-resource report, and reduce it step by step to fit a chosen QR version. Experimental.</dd></div>
 </dl>
 </section>
+
+${extensionsSection(extensions)}
 
 <section id="results">
 <h2>Codec #1 (cycle-log): ${words(rows.length).toLowerCase()} ${TERMS.samples}, measured</h2>

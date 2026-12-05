@@ -1,0 +1,17 @@
+{
+  "patient": {
+    "family": "Okafor",
+    "given": ["Marcus"],
+    "birthDate": "1959-11-03"
+  },
+  "lab": {
+    "name": "Heartland Precision Diagnostics"
+  },
+  "testDate": "2026-05-01",
+  "results": [
+    { "gene": "CYP2C19", "diplotype": "*1/*17" },
+    { "gene": "CYP2C9", "diplotype": "*1/*3" },
+    { "gene": "VKORC1", "diplotype": "A/A" },
+    { "gene": "SLCO1B1", "diplotype": "*1/*5" }
+  ]
+}

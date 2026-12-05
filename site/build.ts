@@ -27,7 +27,8 @@ import { encodeModel, load } from "../codecs/cycle-log/codec-host.ts";
 import { pack } from "../src/card.ts";
 import { profilesPage } from "./profiles-page.ts";
 import { architecturePage } from "./architecture-page.ts";
-import { codecsDirectoryPage, cycleLogHubPage } from "./codecs-page.ts";
+import { codecsDirectoryPage, cycleLogHubPage, extensionCodecHubPage, renderExtensionReadme } from "./codecs-page.ts";
+import { measureExtensions } from "./extensions.ts";
 import { buildLlms } from "./llms.ts";
 import { PAGE_NAMES } from "./shared/terms.ts";
 
@@ -102,13 +103,31 @@ write("scan-test/app.js", await scanTest.outputs[0]!.text());
 write("scan-test/index.html", fillChrome(readFileSync(join(root, "scan-test/index.html"), "utf8"), "scan", "../"));
 cpSync(join(root, "scan-test/style.css"), join(out, "scan-test/style.css"));
 
+/* ---- SHA-256 content-addressed extension codecs (0x00 || sha256(wasm)) ---- */
+const extensions = await measureExtensions();
+for (const ext of extensions) {
+  write(ext.moduleBySha256, ext.wasmRaw);
+  write(ext.moduleLocal, ext.wasmRaw);
+  const modelDts = readFileSync(join(root, ext.modelDtsPath), "utf8");
+  write(`codecs/${ext.name}/model.d.ts`, modelDts);
+  write(`codecs/${ext.name}/model.d.ts.txt`, modelDts);
+  for (const s of ext.samples) {
+    write(`codecs/${ext.name}/examples/${s.name}.model.json`, s.modelText);
+    write(`codecs/${ext.name}/examples/${s.name}.card.txt`, `shc2:/${s.digits}\n`);
+    write(`codecs/${ext.name}/examples/${s.name}.fhir.json`, s.bundleText);
+  }
+  const readmeMd = readFileSync(join(root, ext.readmePath), "utf8");
+  const readmeHtml = renderExtensionReadme(readmeMd, ext);
+  write(`codecs/${ext.name}/index.html`, extensionCodecHubPage({ ext, readmeHtml }));
+}
+
 /* ---- home ---- */
-const home = await homePage();
+const home = await homePage({ extensions });
 write("index.html", home.html);
 
 /* ---- llms.txt & llms-full.txt ---- */
 {
-  const { llms, llmsFull } = buildLlms({ published, rows: home.rows });
+  const { llms, llmsFull } = buildLlms({ published, rows: home.rows, extensions });
   write("llms.txt", llms);
   write("llms-full.txt", llmsFull);
 }
@@ -164,7 +183,7 @@ ${r.body}
 
 /* ---- codec directory (/codecs/) and cycle-log hub (/codecs/cycle-log/) ---- */
 const codeSystem = JSON.parse(codeSystemText);
-write("codecs/index.html", codecsDirectoryPage({ note: registry.note, published }));
+write("codecs/index.html", codecsDirectoryPage({ note: registry.note, published, extensions }));
 const cycleLogPublished = published.find((c) => c.name === "cycle-log")!;
 write(
   "codecs/cycle-log/index.html",
@@ -186,16 +205,17 @@ write(
   const fontBytes = fontFiles.reduce((a, f) => a + statSync(join(import.meta.dir, "fonts", f)).size, 0);
   const body = `<div class="pagehead"><h1>${PAGE_NAMES.reference}</h1>
 <p class="lede">Platform-level design documents, architecture diagrams, WebAssembly codec interface, research notes, and machine-readable files.</p></div>
-<section id="design"><h2>Platform specification</h2><dl class="facts">${item("architecture/", "Architecture & data flow", "Four diagrams explaining the input model, lifting, omission-only planning, and how a codec packs a dense record into a QR code.")}${group("project")}${item("../codecs/", "Codec directory & registry", `The registered WebAssembly codecs (${published.length} published), their module hashes, and per-codec hubs for models, profiles, and tools.`)}</dl></section>
+<section id="design"><h2>Platform specification</h2><dl class="facts">${item("architecture/", "Architecture & data flow", "Four diagrams explaining the input model, lifting, omission-only planning, and how a codec packs a dense record into a QR code.")}${group("project")}${item("../codecs/", "Codec directory & registry", `Published WebAssembly codecs (${published.length} registered and ${extensions.length} SHA-256 content-addressed extensions), their module hashes, and per-codec hubs.`)}</dl></section>
 <section id="codecs"><h2>Per-codec documentation</h2>
-<p class="prose">Each codec keeps its own input model, FHIR profiles, CodeSystem, wire format, interactive tools, and sample files under its hub in the <a href="../codecs/">Codec directory</a>:</p>
-<dl class="facts">${published.map((c) => item(`../codecs/${c.name}/`, `Codec #${c.id}: ${c.name}`, `${c.summary} Includes input model, FHIR profiles, wire format, tools, and sample files.`)).join("")}</dl></section>
+<p class="prose">Each codec keeps its own input model, wire format, sample files, and documentation under its hub in the <a href="../codecs/">Codec directory</a>:</p>
+<dl class="facts">${published.map((c) => item(`../codecs/${c.name}/`, `Codec #${c.id}: ${c.name}`, `${c.summary} Includes input model, FHIR profiles, wire format, tools, and sample files.`)).join("")}${extensions.map((e) => item(`../codecs/${e.name}/`, `SHA-256 extension: ${e.name} (${e.title})`, `${e.paradigm}. ${e.summary}`)).join("")}</dl></section>
 <section id="research"><h2>Research</h2><dl class="facts">${group("research")}</dl></section>
 <section id="files"><h2>Platform files</h2><dl class="facts">
-${item("../llms.txt", "llms.txt", "Concise coding-agent integration guide: architecture, WASM ABI, TypeScript snippets, QR budgets, and field cheat sheet.")}
+${item("../llms.txt", "llms.txt", "Concise coding-agent integration guide: architecture, WASM ABI, TypeScript snippets, QR budgets, SHA-256 extension codecs, and field cheat sheet.")}
 ${item("../llms-full.txt", "llms-full.txt", "Single-file bundle of llms.txt plus verbatim model.d.ts, CODEC-ABI.md, PRINCIPLES.md, and LIFT.md for large-context LLMs.")}
 ${item("../registry.json", "registry.json", "The codec registry as JSON: id, name, SHA-256, size, summary and where to get each module.")}
 ${published.map((c) => item(`../${c.module}`, c.module, `The ${c.name} module by registry id, ${num.format(c.bytes)} bytes. The same bytes are at ${c.moduleBySha256}.`)).join("")}
+${extensions.map((e) => item(`../${e.moduleBySha256}`, `${e.name}.wasm (by SHA-256)`, `${e.title} WebAssembly extension module, ${num.format(e.wasmBytes)} bytes (SHA-256 ${e.sha256}). Also served at ${e.moduleLocal}.`)).join("")}
 ${item("../lib/shc2.js", "lib/shc2.js", "A JavaScript module with digits and bytes, card framing, a codec host and a QR encoder, used by the developer example.")}
 ${item(REPO, "Source on GitHub", "Everything on this site, the codec's Rust source and the tests, under the MIT licence.")}
 </dl></section>
@@ -206,9 +226,9 @@ ${item(REPO, "Source on GitHub", "Everything on this site, the codec's Rust sour
 }
 
 /* ---- every page has its header and footer ---- */
-for (const f of ["index.html", "view/index.html", "codecs/index.html", "codecs/cycle-log/index.html", "codecs/cycle-log/import/index.html", "codecs/cycle-log/fit/index.html", "codecs/cycle-log/input-model/index.html", "codecs/cycle-log/profiles/index.html", "codecs/cycle-log/lab/index.html", "codecs/cycle-log/explain/index.html", "scan-test/index.html", "developers/index.html", "reference/index.html", "reference/architecture/index.html"]) {
+for (const f of ["index.html", "view/index.html", "codecs/index.html", "codecs/cycle-log/index.html", ...extensions.map((e) => `codecs/${e.name}/index.html`), "codecs/cycle-log/import/index.html", "codecs/cycle-log/fit/index.html", "codecs/cycle-log/input-model/index.html", "codecs/cycle-log/profiles/index.html", "codecs/cycle-log/lab/index.html", "codecs/cycle-log/explain/index.html", "scan-test/index.html", "developers/index.html", "reference/index.html", "reference/architecture/index.html"]) {
   const html = readFileSync(join(out, f), "utf8");
   if (html.includes("<!--site-")) throw new Error(`${f}: an unfilled header or footer marker`);
 }
 if (process.env.SITE_SUMMARY) console.log(JSON.stringify({ home: home.summary, developers: { ...dev.facts, digits: dev.facts.digits.length } }, null, 1));
-console.log(`site/dist: home, view/, codecs/, codecs/cycle-log/ (+import, lab, explain, fit, profiles, input-model), scan-test/, developers/, ${rendered.length} documents, registry (${published.map((c) => `${c.id} ${c.name}`).join(", ")})`);
+console.log(`site/dist: home, view/, codecs/, codecs/cycle-log/ (+import, lab, explain, fit, profiles, input-model), ${extensions.length} SHA-256 extensions (${extensions.map((e) => e.name).join(", ")}), scan-test/, developers/, ${rendered.length} documents, registry (${published.map((c) => `${c.id} ${c.name}`).join(", ")})`);

@@ -1,0 +1,328 @@
+{
+  "patient": {
+    "family": "Okafor",
+    "given": [
+      "Elena"
+    ],
+    "birthDate": "1995-07-22",
+    "gender": "female"
+  },
+  "author": {
+    "name": "St. Clare Maternal Health Center",
+    "country": "GB"
+  },
+  "date": "2026-06-12",
+  "problems": [
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "72892002"
+          }
+        ]
+      },
+      "clinicalStatus": "active",
+      "verificationStatus": "confirmed",
+      "onset": "2025-11-10"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "11687002"
+          }
+        ]
+      },
+      "clinicalStatus": "active",
+      "verificationStatus": "confirmed",
+      "severity": "mild",
+      "onset": "2026-04-28"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "87522002"
+          }
+        ]
+      },
+      "clinicalStatus": "active",
+      "verificationStatus": "confirmed",
+      "severity": "mild",
+      "onset": "2026-03-15"
+    }
+  ],
+  "allergies": [
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "111088007"
+          }
+        ]
+      },
+      "clinicalStatus": "active",
+      "category": "environment",
+      "criticality": "high",
+      "reaction": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "126485001"
+          }
+        ]
+      },
+      "severity": "moderate",
+      "onset": "2018"
+    }
+  ],
+  "medications": [
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "776022004"
+          }
+        ]
+      },
+      "status": "active",
+      "dose": {
+        "value": 400,
+        "unit": "ug"
+      },
+      "route": {
+        "coding": [
+          {
+            "system": "http://standardterms.edqm.eu",
+            "code": "20053000"
+          }
+        ]
+      },
+      "doseForm": {
+        "coding": [
+          {
+            "system": "http://standardterms.edqm.eu",
+            "code": "10219000"
+          }
+        ]
+      },
+      "frequency": "once daily",
+      "start": "2025-10-01"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "775951009"
+          }
+        ]
+      },
+      "status": "active",
+      "dose": {
+        "value": 325,
+        "unit": "mg"
+      },
+      "route": {
+        "coding": [
+          {
+            "system": "http://standardterms.edqm.eu",
+            "code": "20053000"
+          }
+        ]
+      },
+      "doseForm": {
+        "coding": [
+          {
+            "system": "http://standardterms.edqm.eu",
+            "code": "10219000"
+          }
+        ]
+      },
+      "frequency": "once daily",
+      "start": "2026-03-16"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "776343005"
+          }
+        ]
+      },
+      "status": "active",
+      "dose": {
+        "value": 12,
+        "unit": "U"
+      },
+      "route": {
+        "coding": [
+          {
+            "system": "http://standardterms.edqm.eu",
+            "code": "20066000"
+          }
+        ]
+      },
+      "doseForm": {
+        "coding": [
+          {
+            "system": "http://standardterms.edqm.eu",
+            "code": "11201000"
+          }
+        ]
+      },
+      "frequency": "at bedtime",
+      "start": "2026-05-04"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "776454004"
+          }
+        ]
+      },
+      "status": "active",
+      "dose": {
+        "value": 100,
+        "unit": "mg"
+      },
+      "route": {
+        "coding": [
+          {
+            "system": "http://standardterms.edqm.eu",
+            "code": "20053000"
+          }
+        ]
+      },
+      "doseForm": {
+        "coding": [
+          {
+            "system": "http://standardterms.edqm.eu",
+            "code": "10221000"
+          }
+        ]
+      },
+      "frequency": "twice daily",
+      "start": "2026-05-19"
+    }
+  ],
+  "immunizations": [
+    {
+      "vaccine": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "2051000221107"
+          }
+        ]
+      },
+      "date": "2026-05-22",
+      "status": "completed"
+    },
+    {
+      "vaccine": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "51311000087100"
+          }
+        ]
+      },
+      "date": "2026-06-05",
+      "status": "completed"
+    }
+  ],
+  "results": [
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://loinc.org",
+            "code": "882-1"
+          }
+        ]
+      },
+      "date": "2026-01-12",
+      "valueCodeableConcept": {
+        "coding": [
+          {
+            "system": "http://snomed.info/sct",
+            "code": "278148006"
+          }
+        ]
+      }
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://loinc.org",
+            "code": "718-7"
+          }
+        ]
+      },
+      "date": "2026-06-05",
+      "valueQuantity": {
+        "value": 10.6,
+        "unit": "g/dL"
+      },
+      "interpretation": "L"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://loinc.org",
+            "code": "2345-7"
+          }
+        ]
+      },
+      "date": "2026-06-05",
+      "valueQuantity": {
+        "value": 94,
+        "unit": "mg/dL"
+      },
+      "interpretation": "N"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://loinc.org",
+            "code": "8480-6"
+          }
+        ]
+      },
+      "date": "2026-06-05",
+      "valueQuantity": {
+        "value": 126,
+        "unit": "mm[Hg]"
+      },
+      "interpretation": "N"
+    },
+    {
+      "code": {
+        "coding": [
+          {
+            "system": "http://loinc.org",
+            "code": "8462-4"
+          }
+        ]
+      },
+      "date": "2026-06-05",
+      "valueQuantity": {
+        "value": 76,
+        "unit": "mm[Hg]"
+      },
+      "interpretation": "N"
+    }
+  ]
+}

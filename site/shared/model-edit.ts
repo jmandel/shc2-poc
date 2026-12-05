@@ -3,8 +3,8 @@
 // Every per-day series is a uniform `{ date, ... }[]` array and the result always goes through normalize().
 
 import {
-  addDays, codingToKey, compareTime, datedSpan, datePart, dayDiff, normalize, PER_DAY_SERIES, perDaySeries, timePart,
-  type Coding, type CycleLog,
+  addDays, ccToKey, compareTime, datedSpan, datePart, dayDiff, isCodeableConcept, MEDICATION_KEY_BY_KIND, normalize, PER_DAY_SERIES, perDaySeries, SYMPTOM_KEY_BY_KIND, timePart,
+  type CodeableConcept, type CycleLog,
 } from "../../codecs/cycle-log/model.ts";
 import { BLEEDING, CODED_SERIES } from "../../codecs/cycle-log/vocab.ts";
 import { TERMS } from "./terms.ts";
@@ -169,12 +169,17 @@ export function pruneTimes(m: CycleLog): CycleLog {
 const heaviness = (v: unknown) => (BLEEDING as readonly unknown[]).indexOf(v);
 
 const isSetSeries = (m: CycleLog, name: string): boolean =>
-  name === "symptoms" || name === "medications" || (m.custom ?? []).some((c) => codingToKey(c.code) === name && c.shape === "coded");
+  name === "symptoms" || name === "medications" || (m.custom ?? []).some((c) => ccToKey(c.code) === name && c.valueType === "coded");
+
+const medConceptKey = (v: string | CodeableConcept): string =>
+  typeof v === "string" ? (MEDICATION_KEY_BY_KIND as Record<string, string>)[v] ?? v : ccToKey(v);
+const symOrCodedKey = (v: string | CodeableConcept): string =>
+  typeof v === "string" ? (SYMPTOM_KEY_BY_KIND as Record<string, string>)[v] ?? v : ccToKey(v);
 
 /** Identity of one item inside a set series (symptoms, medications, custom coded) for deduplication on one day. */
 function setItemKey(name: string, e: Record<string, any>): string {
-  if (name === "medications") return JSON.stringify({ code: codingToKey(e.code), status: e.status, dose: e.dose ?? null });
-  return codingToKey(e.value);
+  if (name === "medications") return JSON.stringify({ code: medConceptKey(e.code), status: e.status, dose: e.dose ?? null });
+  return symOrCodedKey(e.value);
 }
 
 /** Rewrites every per-day series date by date (built-ins and custom series); `f` gets and returns the day's entries. */
@@ -185,7 +190,7 @@ export function eachDay(
   for (const s of perDaySeries(m)) {
     const isTemp = s.name === "bbt" || s.name === "skinTemp";
     const set = isSetSeries(m, s.name);
-    const isReading = (m.custom ?? []).some((c) => codingToKey(c.code) === s.name && c.shape === "components");
+    const isReading = (m.custom ?? []).some((c) => ccToKey(c.code) === s.name && c.valueType === "components");
     const byDate = new Map<string, { date: string; [key: string]: any }[]>();
     for (const e of s.entries) {
       const d = datePart(e.date);
@@ -201,7 +206,7 @@ export function eachDay(
     }
     if (isTemp) { const x = (m as any)[s.name]; if (x) x.entries = nextEntries; }
     else if ((PER_DAY_SERIES as readonly string[]).includes(s.name)) (m as any)[s.name] = nextEntries;
-    else { const c = (m.custom ?? []).find((x) => codingToKey(x.code) === s.name); if (c) (c as any).entries = nextEntries; }
+    else { const c = (m.custom ?? []).find((x) => ccToKey(x.code) === s.name); if (c) (c as any).entries = nextEntries; }
   }
 }
 
@@ -217,13 +222,15 @@ export function applyTimes(model: CycleLog, setting: TimesSetting): CycleLog {
 }
 export const dropTimes = (model: CycleLog): CycleLog => applyTimes(model, "drop");
 
-const isCodingObj = (v: unknown): v is Coding =>
-  v !== null && typeof v === "object" && !Array.isArray(v) && typeof (v as any).system === "string" && typeof (v as any).code === "string";
-
-/** Drops all custom Coding.display labels (codes remain as recorded). */
+/** Drops optional `display` and `text` on coded escapes (codes remain as recorded; text-only `{ text }` concepts are kept intact). */
 export function dropLabels(model: CycleLog): CycleLog {
   const m = structuredClone(model);
-  const strip = (c: unknown) => { if (isCodingObj(c)) delete c.display; };
+  const strip = (v: unknown) => {
+    if (isCodeableConcept(v) && "coding" in v && Array.isArray(v.coding) && v.coding.length === 1) {
+      delete v.coding[0].display;
+      delete v.text;
+    }
+  };
   for (const e of m.symptoms ?? []) strip(e.value);
   for (const e of m.medications ?? []) strip(e.code);
   for (const t of [m.bbt, m.skinTemp]) for (const e of t?.entries ?? []) strip(e.excludeReason);
@@ -234,8 +241,8 @@ export function dropLabels(model: CycleLog): CycleLog {
   for (const a of m.answers ?? []) strip(a.value);
   for (const c of m.custom ?? []) {
     strip(c.code);
-    if (c.shape === "coded") for (const e of c.entries) strip(e.value);
-    else if (c.shape === "components") {
+    if (c.valueType === "coded") for (const e of c.entries) strip(e.value);
+    else if (c.valueType === "components") {
       for (const k of c.components) strip(k.code);
       for (const e of c.entries) for (const cv of e.components) { strip(cv.code); strip(cv.value); }
     }

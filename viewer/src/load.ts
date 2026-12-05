@@ -14,19 +14,60 @@
 import { SAMPLES } from "./generated/samples.ts";
 import { CODECS } from "./generated/codecs.ts";
 import { CARDS } from "./generated/cards.ts";
+import { EXTENSIONS, type ExtensionCodecEntry, type ExtensionSampleEntry } from "./generated/extensions.ts";
 import { cardBytesFromText, digitsToBytes, SCHEME } from "../../src/transport.ts";
 import { parse } from "../../src/card.ts";
-import { CodecError, hex, runCodec } from "../../src/host.ts";
+import { CodecError, hex, runCodec, sha256 } from "../../src/host.ts";
 import { compile, decodeInput } from "../../site/shared/codec.ts";
 
+export { EXTENSIONS, type ExtensionCodecEntry, type ExtensionSampleEntry };
+
 /** What is known about the card most recently decoded, for the page to state. */
-export interface CardInfo { bytes: Uint8Array; cardBytes: number; digits: number; codecId: number; codecName: string; codecSha256: string; bundleBytes: number; milliseconds: number }
+export interface CardInfo { bytes: Uint8Array; cardBytes: number; digits: number; codecId: number | null; codecName: string; codecSha256: string; bundleBytes: number; milliseconds: number }
 export let lastCard: CardInfo | null = null;
 /** The exact minified JSON text of the Bundle most recently loaded: for a card, the codec's own output byte for byte;
  *  for a sample, the build's Bundle (which the build checks equals the codec's output). Empty for a pasted Bundle (see paste.ts). */
 export let lastText = "";
 
 export const SAMPLE_CARDS = new Map(CARDS.map((c) => [c.name, { digits: c.card, cardBytes: c.cardBytes, bundleBytes: SAMPLES.find((s) => s.name === c.name)!.bytes }]));
+
+/** In-memory cache of SHA-256 verified extension codec WASM binaries, keyed by lowercase hex digest. */
+const extensionWasmCache = new Map<string, Uint8Array>();
+
+async function loadExtensionWasm(ext: ExtensionCodecEntry): Promise<Uint8Array> {
+  const cached = extensionWasmCache.get(ext.sha256);
+  if (cached) return cached;
+
+  let wasm: Uint8Array;
+  if (typeof location !== "undefined" && /^https?:/.test(location.href)) {
+    const url = new URL(`../codecs/sha256/${ext.sha256}.wasm`, location.href);
+    let res: Response;
+    try {
+      res = await fetch(url);
+    } catch (e) {
+      throw new CardError(`Could not fetch the ${ext.name} extension codec (${ext.sha256.slice(0, 12)}…): ${(e as Error).message}`);
+    }
+    if (!res.ok) {
+      throw new CardError(`Could not load the ${ext.name} extension codec (${ext.sha256.slice(0, 12)}…): server returned HTTP ${res.status}.`);
+    }
+    wasm = new Uint8Array(await res.arrayBuffer());
+  } else {
+    const bunRuntime = (globalThis as { Bun?: { file: (path: URL) => { arrayBuffer: () => Promise<ArrayBuffer> } } }).Bun;
+    if (!bunRuntime) {
+      throw new CardError(`Cannot load extension codec ${ext.name} (${ext.sha256.slice(0, 12)}…) in this environment.`);
+    }
+    const fileUrl = new URL(`../../codecs/${ext.name}/${ext.name}.wasm`, import.meta.url);
+    wasm = new Uint8Array(await bunRuntime.file(fileUrl).arrayBuffer());
+  }
+
+  const actual = hex(await sha256(wasm));
+  if (actual !== ext.sha256) {
+    throw new CardError(`The ${ext.name} extension codec failed SHA-256 verification (expected ${ext.sha256.slice(0, 12)}…, got ${actual.slice(0, 12)}…). Refusing to run it.`);
+  }
+
+  extensionWasmCache.set(ext.sha256, wasm);
+  return wasm;
+}
 
 async function gunzipBytes(b64: string): Promise<Uint8Array> {
   const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -150,25 +191,45 @@ export async function loadBundle(source: Source = sourceFromLocation(location)):
     }
     case "shc2": {
       const card = readCard(source.digits);
-      let codec: (typeof CODECS)[number] | undefined;
+      let codecId: number | null;
+      let codecName: string;
+      let codecSha256: string;
+      let wasm: Uint8Array;
       if ("id" in card.codec) {
         const id = card.codec.id;
-        codec = CODECS.find((c) => c.id === id);
+        const codec = CODECS.find((c) => c.id === id);
         if (!codec) throw new CardError(`This card needs codec number ${id}, which is not registered with this viewer (it has ${CODECS.map((c) => `number ${c.id}, ${c.name}`).join("; ")}).`);
+        codecId = codec.id;
+        codecName = codec.name;
+        codecSha256 = codec.sha256;
+        wasm = await gunzipBytes(codec.gz);
       } else {
         const digest = hex(card.codec.sha256);
-        codec = CODECS.find((c) => c.sha256 === digest);
-        if (!codec) throw new CardError(`This card names its codec by a SHA-256 hash (${digest.slice(0, 12)}…) instead of a registered number. This viewer runs only the codecs registered with it, so it cannot open the card.`);
+        const codec = CODECS.find((c) => c.sha256 === digest);
+        if (codec) {
+          codecId = codec.id;
+          codecName = codec.name;
+          codecSha256 = codec.sha256;
+          wasm = await gunzipBytes(codec.gz);
+        } else {
+          const ext = EXTENSIONS.find((e) => e.sha256 === digest);
+          if (!ext) {
+            throw new CardError(`This card names its codec by a SHA-256 hash (${digest.slice(0, 12)}…) instead of a registered number. This viewer runs only its registered codecs and published extension codecs, so it cannot open this card.`);
+          }
+          codecId = null;
+          codecName = ext.name;
+          codecSha256 = digest;
+          wasm = await loadExtensionWasm(ext);
+        }
       }
       let run;
-      const wasm = await gunzipBytes(codec.gz);
       try { run = await runCodec(wasm, card.input); }
-      catch (e) { throw new CardError(codecFailure(codec.name, e)); }
+      catch (e) { throw new CardError(codecFailure(codecName, e)); }
       // runCodec checked the module and the output and parsed it; keep the codec's own text as well, from a second fresh instance.
       const again = await decodeInput(await compile(wasm), card.input);
-      if (again.status !== 0 || again.bytes.length !== run.outputBytes) throw new CardError(codecFailure(codec.name, new Error("the codec gave different output on a second run")));
+      if (again.status !== 0 || again.bytes.length !== run.outputBytes) throw new CardError(codecFailure(codecName, new Error("the codec gave different output on a second run")));
       lastText = again.text;
-      lastCard = { bytes: card.bytes, cardBytes: card.bytes.length, digits: source.digits.length, codecId: codec.id, codecName: codec.name, codecSha256: codec.sha256, bundleBytes: run.outputBytes, milliseconds: run.milliseconds };
+      lastCard = { bytes: card.bytes, cardBytes: card.bytes.length, digits: source.digits.length, codecId, codecName, codecSha256, bundleBytes: run.outputBytes, milliseconds: run.milliseconds };
       return run.bundle;
     }
     case "unknown":

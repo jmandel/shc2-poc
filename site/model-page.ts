@@ -13,19 +13,23 @@ import { esc, page } from "./layout.ts";
 import { tocHtml } from "./docs.ts";
 import { PAGE_NAMES } from "./shared/terms.ts";
 import { MAX_DAYS } from "../codecs/cycle-log/model.ts";
+import { SAMPLES } from "../codecs/cycle-log/sample.ts";
 import {
   BUILTIN_CONDITIONS,
   BUILTIN_MEDICATIONS,
   BUILTIN_SYMPTOMS,
+  CONDITION_KEY_BY_KIND,
   EXCLUDE_REASON_KEY,
   FLOW_VALUE,
   INTERVAL_CODE,
   LEVEL_NAMES,
   LEVELS,
+  MEDICATION_KEY_BY_KIND,
   OBS,
   parseConcept,
   PROCEDURE_CODE,
   QUESTIONS,
+  SYMPTOM_KEY_BY_KIND,
   SYS,
 } from "../codecs/cycle-log/vocab.ts";
 
@@ -195,19 +199,22 @@ function resolveVocabCoding(
   fallbackDesc: string,
 ): { system: string; code: string; display: string; note?: string } {
   const desc = fallbackDesc.replace(/\.$/, "");
-  if (defName === "BuiltinSymptom") {
-    const c = parseConcept(val);
-    const entry = BUILTIN_SYMPTOMS.find((e) => e.id === val);
+  if (defName === "SymptomKind") {
+    const key = (SYMPTOM_KEY_BY_KIND as Record<string, string>)[val] ?? val;
+    const c = parseConcept(key);
+    const entry = BUILTIN_SYMPTOMS.find((e) => e.id === key);
     return { system: c.system, code: c.code, display: entry?.label ?? desc };
   }
-  if (defName === "BuiltinMedication") {
-    const c = parseConcept(val);
-    const entry = BUILTIN_MEDICATIONS.find((e) => e.id === val);
+  if (defName === "MedicationKind") {
+    const key = (MEDICATION_KEY_BY_KIND as Record<string, string>)[val] ?? val;
+    const c = parseConcept(key);
+    const entry = BUILTIN_MEDICATIONS.find((e) => e.id === key);
     return { system: c.system, code: c.code, display: entry?.label ?? desc };
   }
-  if (defName === "BuiltinCondition") {
-    const c = parseConcept(val);
-    const entry = BUILTIN_CONDITIONS.find((e) => e.id === val);
+  if (defName === "ConditionKind") {
+    const key = (CONDITION_KEY_BY_KIND as Record<string, string>)[val] ?? val;
+    const c = parseConcept(key);
+    const entry = BUILTIN_CONDITIONS.find((e) => e.id === key);
     return { system: c.system, code: c.code, display: entry?.label ?? desc };
   }
   if (defName === "Bleeding") {
@@ -311,18 +318,14 @@ function constListDisclosure(name: string, n: Node): string {
   const opts = ((n.oneOf ?? n.anyOf ?? []) as Node[]).filter((o) => o.const !== undefined);
   const title = cleanVocabDesc(String(n.title ?? ""));
   const desc = cleanVocabDesc(String(n.description ?? ""));
-  const isCodingShortcut = name === "BuiltinSymptom" || name === "BuiltinMedication" || name === "BuiltinCondition";
   const rows = opts
     .map((o) => {
       const val = String(o.const);
       const r = resolveVocabCoding(name, val, String(o.description ?? ""));
       const sysShort = systemShortName(r.system);
       const note = r.note ? `<span class="m-code-note">${esc(r.note)}</span>` : "";
-      const modelCell = isCodingShortcut
-        ? `<code>{"system":"${esc(r.system)}","code":"${esc(r.code)}"}</code>`
-        : `<code>${esc(val)}</code>`;
       return `<tr>`
-        + `<td data-label="Model value">${modelCell}</td>`
+        + `<td data-label="Model value"><code>${esc(val)}</code></td>`
         + `<td data-label="System"><span class="m-sys-name">${esc(sysShort)}</span><span class="m-sys-code"><code>${esc(r.system)}</code></span></td>`
         + `<td data-label="Code"><code>${esc(r.code)}</code></td>`
         + `<td data-label="Display">${inline(r.display)}${note}</td>`
@@ -338,9 +341,20 @@ function constListDisclosure(name: string, n: Node): string {
 </details>`;
 }
 
+function extractCodingPair(branch: Node): { system: string; codes: string[] } | null {
+  if (branch.properties?.system?.const && Array.isArray(branch.properties?.code?.enum)) {
+    return { system: String(branch.properties.system.const), codes: (branch.properties.code.enum as unknown[]).map(String) };
+  }
+  const itemProps = branch.properties?.coding?.items?.properties as Record<string, Node> | undefined;
+  if (itemProps?.system?.const && Array.isArray(itemProps?.code?.enum)) {
+    return { system: String(itemProps.system.const), codes: (itemProps.code.enum as unknown[]).map(String) };
+  }
+  return null;
+}
+
 function isCodingCodeSet(n: Node): boolean {
-  if (n.properties?.system?.const && Array.isArray(n.properties?.code?.enum)) return true;
-  if (Array.isArray(n.anyOf) && n.anyOf.length > 0 && n.anyOf.every((b: Node) => b.properties?.system?.const && Array.isArray(b.properties?.code?.enum))) {
+  if (extractCodingPair(n)) return true;
+  if (Array.isArray(n.anyOf) && n.anyOf.length > 0 && n.anyOf.every((b: Node) => extractCodingPair(b) !== null)) {
     return true;
   }
   return Array.isArray(n.enum) && n.enum.length > 0;
@@ -357,13 +371,13 @@ function codeSetDisclosure(name: string, n: Node): string {
     groups.set(uri, existing);
     total += codes.length;
   };
-  if (n.properties?.system?.const && Array.isArray(n.properties?.code?.enum)) {
-    addGroup(String(n.properties.system.const), (n.properties.code.enum as unknown[]).map(String));
+  const direct = extractCodingPair(n);
+  if (direct) {
+    addGroup(direct.system, direct.codes);
   } else if (Array.isArray(n.anyOf)) {
     for (const b of n.anyOf as Node[]) {
-      if (b.properties?.system?.const && Array.isArray(b.properties?.code?.enum)) {
-        addGroup(String(b.properties.system.const), (b.properties.code.enum as unknown[]).map(String));
-      }
+      const pair = extractCodingPair(b);
+      if (pair) addGroup(pair.system, pair.codes);
     }
   } else if (Array.isArray(n.enum)) {
     for (const v of n.enum as string[]) {
@@ -385,7 +399,7 @@ function codeSetDisclosure(name: string, n: Node): string {
     })
     .join("");
   return `<details class="m-disclosure" id="def-${esc(name)}">
-  <summary><code>${esc(name)}</code> <span class="m-sum-title">${esc(n.title ?? "")}</span> <span class="m-pill">${total} codes</span></summary>
+  <summary><code>${esc(name)}</code> <span class="m-sum-title">${inline(String(n.title ?? ""))}</span> <span class="m-pill">${total} codes</span></summary>
   <div class="m-disc-body">
     ${n.description ? `<p class="prose">${inline(n.description)}</p>` : ""}
     ${body}
@@ -399,7 +413,7 @@ function inventoryDiagram(): string {
   return `<div class="m-inv-wrap">
 <svg viewBox="0 0 1040 536" width="1040" height="536" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="inv-title inv-desc" font-family="Inter, system-ui, -apple-system, sans-serif">
   <title id="inv-title">CycleLog input model inventory</title>
-  <desc id="inv-desc">Visual inventory of the five sections of a CycleLog JSON object: card frame and metadata, whole-record context and history, built-in daily series as uniform dated arrays, custom series and FHIR Coding extensibility, and FHIR dateTime, repeats and absence rules.</desc>
+  <desc id="inv-desc">Visual inventory of the five sections of a CycleLog JSON object: card frame and metadata, whole-record context and history, built-in daily series as uniform dated arrays with readable keywords, custom series with valueType and FHIR R4 CodeableConcept extensibility, and FHIR dateTime, repeats and absence rules.</desc>
 
   <!-- 1. Card frame & metadata -->
   <rect x="8" y="8" width="1024" height="100" rx="11" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
@@ -418,7 +432,7 @@ function inventoryDiagram(): string {
   <rect x="694" y="39" width="326" height="58" rx="7" fill="#ffffff" stroke="#cbd5e1"/>
   <text x="706" y="57" font-size="11.5" font-weight="700" fill="#0f172a">source (optional)</text>
   <text x="706" y="73" font-size="10.5" fill="#475569">name &bull; version (exporting app / wearable Device)</text>
-  <text x="706" y="88" font-size="10.5" fill="#475569">Custom displays live inline on FHIR Coding.display</text>
+  <text x="706" y="88" font-size="10.5" fill="#475569">Displays &amp; text live inline on FHIR CodeableConcept</text>
 
   <!-- 2. Whole-record context & history -->
   <rect x="8" y="120" width="356" height="252" rx="11" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.6"/>
@@ -426,8 +440,8 @@ function inventoryDiagram(): string {
 
   <rect x="20" y="152" width="332" height="46" rx="6" fill="#ffffff" stroke="#99f6e4"/>
   <text x="30" y="171" font-size="11" font-weight="700" fill="#115e59">conditions[]</text>
-  <text x="108" y="171" font-size="10.5" fill="#334155">15 built-ins + any Coding</text>
-  <text x="30" y="188" font-size="10" fill="#475569">code: Coding, opt status (active/resolved), onset: FhirDate</text>
+  <text x="108" y="171" font-size="10.5" fill="#334155">15 ConditionKind + escape</text>
+  <text x="30" y="188" font-size="10" fill="#475569">code: ConditionKind | CodeableConcept, opt status, onset</text>
 
   <rect x="20" y="206" width="332" height="46" rx="6" fill="#ffffff" stroke="#99f6e4"/>
   <text x="30" y="225" font-size="11" font-weight="700" fill="#115e59">intervals[]</text>
@@ -436,8 +450,8 @@ function inventoryDiagram(): string {
 
   <rect x="20" y="260" width="332" height="46" rx="6" fill="#ffffff" stroke="#99f6e4"/>
   <text x="30" y="279" font-size="11" font-weight="700" fill="#115e59">procedures[]</text>
-  <text x="108" y="279" font-size="10.5" fill="#334155">13 built-ins + any Coding</text>
-  <text x="30" y="296" font-size="10" fill="#475569">unified Procedure: {date: FhirDateTime, code: keyword | Coding}</text>
+  <text x="108" y="279" font-size="10.5" fill="#334155">13 ProcedureKind + escape</text>
+  <text x="30" y="296" font-size="10" fill="#475569">{date: FhirDateTime, code: ProcedureKind | CodeableConcept}</text>
 
   <rect x="20" y="314" width="332" height="46" rx="6" fill="#ffffff" stroke="#99f6e4"/>
   <text x="30" y="333" font-size="11" font-weight="700" fill="#115e59">answers[]</text>
@@ -446,34 +460,34 @@ function inventoryDiagram(): string {
 
   <!-- 3. Daily tracking series -->
   <rect x="378" y="120" width="654" height="252" rx="11" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
-  <text x="392" y="142" font-size="11.5" font-weight="700" fill="#1d4ed8" letter-spacing="0.04em">3. BUILT-IN DAILY SERIES (UNIFORM { date, ... }[] ARRAYS &mdash; FHIR DateTime)</text>
+  <text x="392" y="142" font-size="11.5" font-weight="700" fill="#1d4ed8" letter-spacing="0.04em">3. BUILT-IN DAILY SERIES (READABLE KEYWORDS &amp; UNIFORM { date, ... }[] ARRAYS)</text>
 
   <rect x="390" y="152" width="630" height="66" rx="7" fill="#ffffff" stroke="#bfdbfe"/>
   <text x="402" y="170" font-size="11" font-weight="700" fill="#1e3a8a">Menstruation &amp; pain</text>
   <text x="402" y="187" font-size="10.5" fill="#334155"><tspan font-weight="700">bleeding</tspan>: {date, value} flow (spotting / light / moderate / heavy) + explicit no-bleeding / flow-none</text>
-  <text x="402" y="205" font-size="10.5" fill="#334155"><tspan font-weight="700">volume</tspan>: 0..500 mL (cup) &nbsp;&bull;&nbsp; <tspan font-weight="700">pain</tspan>: 0..10 score &nbsp;&bull;&nbsp; <tspan font-weight="700">symptoms</tspan>: {date, value: Coding}[] (35 shortcuts + any)</text>
+  <text x="402" y="205" font-size="10.5" fill="#334155"><tspan font-weight="700">volume</tspan>: 0..500 mL &bull; <tspan font-weight="700">pain</tspan>: 0..10 &bull; <tspan font-weight="700">symptoms</tspan>: SymptomKind (35) | CodeableConcept</text>
 
   <rect x="390" y="226" width="630" height="72" rx="7" fill="#ffffff" stroke="#bfdbfe"/>
   <text x="402" y="244" font-size="11" font-weight="700" fill="#1e3a8a">Fertility &amp; temperature (natural decimals, &le; 2 places)</text>
   <text x="402" y="261" font-size="10.5" fill="#334155"><tspan font-weight="700">bbt</tspan>: {unit, entries: [{date, value, excluded?, excludeReason?}]} (distinct from LOINC 8310-5 fever)</text>
   <text x="402" y="277" font-size="10.5" fill="#334155"><tspan font-weight="700">skinTemp</tspan>: {kind, unit, entries: TempEntry[]} (wearable deviation or absolute)</text>
-  <text x="402" y="292" font-size="10.5" fill="#334155"><tspan font-weight="700">mucus</tspan> &bull; <tspan font-weight="700">ovulationTest</tspan> &bull; <tspan font-weight="700">progesteroneTest</tspan> &bull; <tspan font-weight="700">pregnancyTest</tspan> &bull; <tspan font-weight="700">sex</tspan> (keywords or Coding)</text>
+  <text x="402" y="292" font-size="10.5" fill="#334155"><tspan font-weight="700">mucus</tspan> &bull; <tspan font-weight="700">ovulationTest</tspan> &bull; <tspan font-weight="700">progesteroneTest</tspan> &bull; <tspan font-weight="700">pregnancyTest</tspan> &bull; <tspan font-weight="700">sex</tspan> (keywords | CodeableConcept)</text>
 
   <rect x="390" y="306" width="630" height="56" rx="7" fill="#ffffff" stroke="#bfdbfe"/>
   <text x="402" y="324" font-size="11" font-weight="700" fill="#1e3a8a">Wellbeing &amp; medications</text>
   <text x="402" y="340" font-size="10.5" fill="#334155"><tspan font-weight="700">mood</tspan> (7-pt) &bull; <tspan font-weight="700">energy</tspan> (4-pt) &bull; <tspan font-weight="700">sleep</tspan> (0..1440 min) &bull; <tspan font-weight="700">pill</tspan> (taken / missed)</text>
-  <text x="402" y="355" font-size="10.5" fill="#334155"><tspan font-weight="700">medications</tspan>: {date, code: Coding, status, dose?: {value: 12.5, unit: "mg"}}[] (7 shortcuts + any)</text>
+  <text x="402" y="355" font-size="10.5" fill="#334155"><tspan font-weight="700">medications</tspan>: {date, code: MedicationKind (7) | CodeableConcept, status, dose?: {value, unit}}[]</text>
 
   <!-- 4. Custom series & extensibility -->
   <rect x="8" y="384" width="510" height="144" rx="11" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.6"/>
-  <text x="22" y="406" font-size="11.5" font-weight="700" fill="#6d28d9" letter-spacing="0.04em">4. EXTENSIBILITY: custom[] (UP TO 32 SERIES) &amp; FHIR Coding</text>
+  <text x="22" y="406" font-size="11.5" font-weight="700" fill="#6d28d9" letter-spacing="0.04em">4. EXTENSIBILITY: custom[] (UP TO 32 SERIES) &amp; CodeableConcept</text>
 
   <rect x="20" y="416" width="486" height="100" rx="7" fill="#ffffff" stroke="#ddd6fe"/>
-  <text x="32" y="435" font-size="10.5" fill="#334155">&bull; <tspan font-weight="700">Four shapes:</tspan> boolean, coded, quantity (UCUM, &le; 6 dp), components (&le;16 via {code, value}[])</text>
+  <text x="32" y="435" font-size="10.5" fill="#334155">&bull; <tspan font-weight="700">valueType:</tspan> "boolean", "coded", "quantity" (UCUM, &le; 6 dp), "components" (&le;16)</text>
   <text x="32" y="454" font-size="10.5" fill="#334155">&bull; <tspan font-weight="700">R4 vital signs:</tspan> BP (85354-9), HR (8867-4), weight (29463-7), fever (8310-5)</text>
   <text x="42" y="469" font-size="10" fill="#475569">automatically emit FHIR vital-signs category and enforce R4 profile units</text>
-  <text x="32" y="488" font-size="10.5" fill="#334155">&bull; <tspan font-weight="700">Standard FHIR Coding:</tspan> {system, code, display?} in every coded slot (no pipe strings)</text>
-  <text x="32" y="506" font-size="10.5" fill="#334155">&bull; <tspan font-weight="700">Inline display:</tspan> carried (&le;128 chars) for non-standard systems; stripped on standard ones</text>
+  <text x="32" y="488" font-size="10.5" fill="#334155">&bull; <tspan font-weight="700">FHIR CodeableConcept:</tspan> {coding: [{system, code, display?}], text?} or text-only {text}</text>
+  <text x="32" y="506" font-size="10.5" fill="#334155">&bull; <tspan font-weight="700">Offline displays &amp; text:</tspan> preserved on ANY non-built-in escape (SNOMED, RxNorm, tags)</text>
 
   <!-- 5. Entries, FHIR dateTime & absence rules -->
   <rect x="532" y="384" width="500" height="144" rx="11" fill="#fffbeb" stroke="#d97706" stroke-width="1.6"/>
@@ -600,19 +614,19 @@ export function inputModelPage(): string {
     {
       id: "fields-frame",
       title: "Card frame & metadata",
-      lead: "Every field is optional ({} is a valid CycleLog). Export timestamp, reduction flag, patient identity and source device are all optional; display text for non-standard codes lives inline on each FHIR Coding.",
+      lead: "Every field is optional ({} is a valid CycleLog). Export timestamp, reduction flag, patient identity and source device are all optional; display text and plain-text labels live inline on FHIR CodeableConcept / Coding (and text-only { text } tags need no synthetic URI).",
       keys: ["exportedAt", "reduced", "patient", "source"],
     },
     {
       id: "fields-context",
       title: "Whole-record context & history",
-      lead: "Diagnoses, multi-day date spans, unified procedures (full or partial FHIR dateTime) and screening questions.",
+      lead: "Diagnoses (ConditionKind or CodeableConcept), multi-day date spans, unified procedures (ProcedureKind or CodeableConcept with full or partial FHIR dateTime) and screening questions.",
       keys: ["conditions", "intervals", "procedures", "answers"],
     },
     {
       id: "fields-daily",
       title: "Built-in daily series",
-      lead: "Uniform { date, ... }[] arrays using FHIR DateTime (YYYY-MM-DD or full date with time and UTC offset). Omitted dates mean not recorded; repeats and disagreements on the same date are just additional array elements.",
+      lead: "Uniform { date, ... }[] arrays using readable built-in keywords (SymptomKind, MedicationKind, Mucus, Sex, Mood, Energy, ExcludeReason, …), FHIR CodeableConcept escapes, and FHIR DateTime. Omitted dates mean not recorded; repeats and disagreements are just additional array elements.",
       keys: [
         "bleeding", "volume", "pain", "symptoms",
         "bbt", "skinTemp", "mucus", "ovulationTest", "progesteroneTest", "pregnancyTest", "sex",
@@ -622,7 +636,7 @@ export function inputModelPage(): string {
     {
       id: "fields-custom",
       title: "Custom series",
-      lead: "Up to 32 extra dated series (boolean, coded, UCUM quantity, or multi-component readings such as blood pressure), each using standard FHIR Coding and { date, ... }[] entries.",
+      lead: "Up to 32 extra dated series with FHIR Observation valueType (\"boolean\" → valueBoolean, \"coded\" → valueCodeableConcept, \"quantity\" → valueQuantity in UCUM unit, or \"components\" → component[]), each using FHIR R4 CodeableConcept and { date, ... }[] entries.",
       keys: ["custom"],
     },
   ];
@@ -660,7 +674,7 @@ export function inputModelPage(): string {
   const objectGroups: { title: string; names: string[] }[] = [
     {
       title: "Shared building blocks",
-      names: ["Coding", "ObservationEntry"],
+      names: ["CodeableConcept", "Coding", "ObservationEntry"],
     },
     {
       title: "Header & context objects",
@@ -712,12 +726,12 @@ export function inputModelPage(): string {
 
 <div class="pagehead">
 <h1>Input model</h1>
-<p class="lede">The JSON an app writes to build a cycle-log card: uniform <code>{ date, ... }[]</code> arrays using standard FHIR <code>Coding</code> and <code>dateTime</code>, with zero FHIR Bundle boilerplate.</p>
+<p class="lede">The JSON an app writes to build a cycle-log card: readable built-in keywords, uniform <code>{ date, ... }[]</code> arrays, standard FHIR R4 <code>CodeableConcept</code> escapes, and FHIR <code>dateTime</code>, with zero FHIR Bundle boilerplate.</p>
 <p>The TypeScript types in <code>model.d.ts</code> are normative; <code>model.schema.json</code> is derived from them. Where the two differ, the TypeScript definition and the codec's validator win.</p>
 <ul class="downloads">
 <li><a class="button primary" href="../model.d.ts" download>model.d.ts</a> <span class="note">normative TypeScript (<a href="../model.d.ts.txt">view raw</a>)</span></li>
 <li><a class="button" href="../model.schema.json">model.schema.json</a> <span class="note">derived JSON Schema 2020-12</span></li>
-<li><a class="button" href="../#sample-files">18 sample models</a> <span class="note">realistic JSON records with cards &amp; FHIR</span></li>
+<li><a class="button" href="../#sample-files">${SAMPLES.length} sample models</a> <span class="note">realistic JSON records with cards &amp; FHIR</span></li>
 </ul>
 </div>
 
@@ -754,12 +768,12 @@ ${inventoryDiagram()}
     <p>An omitted entry, <code>[]</code>, or an absent / <code>null</code> optional field always means <em>not recorded</em>&mdash;never "no". Explicit negatives use their own values (<code>"no-bleeding"</code>, pain <code>0</code>, sex <code>"none"</code>, <code>"not-taken"</code>, <code>false</code>); canonical JSON omits absent and empty optional fields.</p>
   </div>
   <div class="m-rule-card purple">
-    <h3>3. Standard FHIR <code>Coding</code> + shortcuts</h3>
-    <p>Concepts use standard FHIR <a href="#def-Coding"><code>Coding</code></a> (<code>{ system, code, display? }</code>)&mdash;no bare-SNOMED magic, no <code>"system|code"</code> pipe strings, and no detached root <code>labels</code>. Custom <code>display</code> (&le; 128 chars) lives inline on <code>Coding</code>; built-in enum slots accept both readable keywords and matching <code>Coding</code> objects.</p>
+    <h3>3. Readable keywords + FHIR <code>CodeableConcept</code></h3>
+    <p>Built-in slots use readable string keywords (<a href="#def-SymptomKind"><code>SymptomKind</code></a>, <a href="#def-MedicationKind"><code>MedicationKind</code></a>, <a href="#def-ConditionKind"><code>ConditionKind</code></a>, etc.) that expand to canonical SNOMED CT / LOINC / <code>cycle-log</code> codings. Escapes and <code>custom[]</code> use FHIR R4 <a href="#def-CodeableConcept"><code>CodeableConcept</code></a> (<code>{ coding: [{ system, code, display? }], text? }</code> or text-only <code>{ text }</code>), preserving <code>display</code> and <code>text</code> on any non-built-in escape concept without fake app URIs.</p>
   </div>
   <div class="m-rule-card amber">
-    <h3>4. FHIR <code>dateTime</code> &amp; natural decimals</h3>
-    <p>Every dated entry uses standard FHIR <a href="#def-DateTime"><code>DateTime</code></a> / <a href="#def-FhirDateTime"><code>FhirDateTime</code></a> / <a href="#def-FhirInstant"><code>FhirInstant</code></a> (<code>"Z"</code> and <code>":00"</code> seconds accepted and normalized). Numbers are natural JSON integers or exact decimals (&le; 2 decimal places for temperatures, &le; 6 for doses and quantities; zero floats in WASM).</p>
+    <h3>4. FHIR <code>dateTime</code>, decimals &amp; <code>valueType</code></h3>
+    <p>Entries use FHIR <a href="#def-DateTime"><code>DateTime</code></a> / <a href="#def-FhirDateTime"><code>FhirDateTime</code></a> / <a href="#def-FhirInstant"><code>FhirInstant</code></a> (<code>"Z"</code> and <code>":00"</code> accepted) and natural JSON decimals (&le; 2 dp for temperatures, &le; 6 for doses and quantities). Custom series declare FHIR <code>Observation.value[x]</code> via <code>valueType</code>: <code>"boolean"</code> (<code>valueBoolean</code>), <code>"coded"</code> (<code>valueCodeableConcept</code>), <code>"quantity"</code> (<code>valueQuantity</code>), or <code>"components"</code> (<code>component[]</code>).</p>
   </div>
 </div>
 <p class="prose">In FHIR, a valid model corresponds one-to-one with the <a href="../profiles/">${PAGE_NAMES.profiles}</a>: any Bundle conforming to those profiles lifts into this model with nothing lost.</p>
@@ -791,7 +805,7 @@ ${objectGroups
 
 <section id="values">
 <h2>Built-in vocabularies &amp; code lists</h2>
-<p class="prose">Expand any table below to inspect its exact model values and FHIR mappings. Built-in tables compress to a few bits; every coded slot also accepts any FHIR <a href="#def-Coding"><code>Coding</code></a>.</p>
+<p class="prose">Expand any table below to inspect its exact model values and FHIR mappings. Built-in keywords compress to a few bits and expand on decode to canonical SNOMED CT, LOINC, or <code>cycle-log</code> codings; every coded slot also accepts any FHIR R4 <a href="#def-CodeableConcept"><code>CodeableConcept</code></a> (coded with optional <code>display</code>/<code>text</code>, or text-only <code>{ text }</code>).</p>
 ${constLists.map(([k, n]) => constListDisclosure(k, n)).join("\n")}
 
 <h3 class="m-group-h" id="code-lists">Profile &amp; reservation code lists</h3>
@@ -830,6 +844,8 @@ ${after ? `<p class="prose note">${inline(after)}</p>` : ""}
   <a href="../examples/bp-twice-daily.model.json">bp-twice-daily</a>
   <a href="../examples/own-vocabulary.model.json">own-vocabulary</a>
   <a href="../examples/timestamped.model.json">timestamped</a>
+  <a href="../examples/text-tags.model.json">text-tags</a>
+  <a href="../examples/offline-displays.model.json">offline-displays</a>
 </div>
 
 <details class="m-disclosure">

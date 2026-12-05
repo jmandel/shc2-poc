@@ -28,14 +28,14 @@ export interface Invariant { key: string; human: string; expression: string; che
 export const lit = (s: string) => `'${s.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
 const list = (xs: string[]) => `(${xs.map(lit).join(" | ")})`;
 const sysCode = (k: string) => { const { system, code } = parseConcept(k); return `${system}|${code}`; };
-/** "system|code" of a CodeableConcept's coding at `p` (a FHIRPath path), for `in` tests. */
-const keyOf = (p: string) => `(${p}.coding.system & '|' & ${p}.coding.code)`;
+/** "system|code" of a CodeableConcept's coding at `p` (a FHIRPath path), or "|text" when text-only, for `in` and equality tests. */
+const keyOf = (p: string) => `iif(${p}.coding.exists(), ${p}.coding.system & '|' & ${p}.coding.code, '|' & ${p}.text)`;
 const codeIs = (c: { system: string; code: string }, p = "code") => `${p}.coding.where(system = ${lit(c.system)} and code = ${lit(c.code)}).exists()`;
 const isObs = (c: { system: string; code: string }) => `ofType(Observation).where(${codeIs(c)})`;
 
 /* ---- TypeScript helpers ---- */
 const k = (c: Json) => `${c?.system}|${c?.code}`;
-const ccKey = (cc: Json) => (cc?.coding?.length === 1 ? k(cc.coding[0]) : null);
+const ccKey = (cc: Json) => (cc?.coding?.length === 1 ? k(cc.coding[0]) : typeof cc?.text === "string" ? `|${cc.text}` : null);
 const is = (r: Json, c: { system: string; code: string }) => r?.resourceType === "Observation" && ccKey(r.code) === k(c);
 const resources = (b: Json): Json[] => (b?.entry ?? []).map((e: Json) => e?.resource).filter(Boolean);
 const obsOf = (b: Json) => resources(b).filter((r) => r.resourceType === "Observation");
@@ -50,12 +50,28 @@ function codings(v: Json, out: Json[] = []): Json[] {
   }
   return out;
 }
+const CC_KEYS = new Set(["code", "valueCodeableConcept", "medicationCodeableConcept", "clinicalStatus", "category"]);
+/** Every CodeableConcept in a JSON tree (not `Bundle.meta.tag`, which is a Coding[]). */
+function codeableConcepts(v: Json, out: Json[] = []): Json[] {
+  if (Array.isArray(v)) v.forEach((x) => codeableConcepts(x, out));
+  else if (v && typeof v === "object") for (const [key, x] of Object.entries(v)) {
+    if (CC_KEYS.has(key) && x && typeof x === "object") {
+      if (Array.isArray(x)) x.forEach((y) => { if (y && typeof y === "object") out.push(y); });
+      else out.push(x);
+    }
+    codeableConcepts(x, out);
+  }
+  return out;
+}
 
 /* ---- shared value sets of strings ---- */
 const SYS_KEYS = (keys: Iterable<string>) => [...keys].map(sysCode).sort();
 export const RESERVED = SYS_KEYS(RESERVED_SERIES_CODES);
 export const VITAL = SYS_KEYS(R4_VITAL_SIGN_CODES);
-/** Built-in concepts outside the well-known terminologies: they never carry a label. */
+/** Built-in concepts: they never carry an escape display or text (only fixed displays where positioned). */
+export const BUILTIN_KEYS = SYS_KEYS(BUILTIN_CONCEPTS);
+const BUILTIN_KEY_SET = new Set(BUILTIN_KEYS);
+/** Built-in concepts outside the well-known terminologies (kept for compatibility). */
 export const BUILTIN_NON_WK = SYS_KEYS([...BUILTIN_CONCEPTS].filter((c) => !WELL_KNOWN_SYSTEMS.includes(parseConcept(c).system)));
 const INTERVAL_OBS = [OBS.contraception, OBS.pregnancy, OBS.lactation];
 /** Built-in per-day series with at most one fact a day, and the screening questions (one answer a day). */
@@ -94,13 +110,10 @@ const decimalsRe = (n: number) => `^-?[0-9]+(\\.[0-9]{0,${n}}0*)?$`;
 const num = (x: number) => (x < 0 ? `(0 - ${-x})` : String(x));
 const decimalsOk = (v: unknown, n: number) => typeof v === "number" && Number.isFinite(v) && Math.abs(v * 10 ** n - Math.round(v * 10 ** n)) < 1e-6;
 
-/** Displays fixed by position (the displays OBS fixes on Observation.code, the vital-signs category, temperature exclusion components, the SUBSETTED tag): never labels. */
+/** Displays fixed by position (the displays OBS fixes on Observation.code, the vital-signs category, the SUBSETTED tag): never labels. */
 export const FIXED_DISPLAY = new Set([
   ...Object.values(OBS).filter((c: Json) => c.display).map((c: Json) => `${c.system}|${c.code}|${c.display}`),
-  `${EXCLUDED_COMP.system}|${EXCLUDED_COMP.code}|${EXCLUDED_COMP.display}`,
-  `${EXCLUDE_REASON_COMP.system}|${EXCLUDE_REASON_COMP.code}|${EXCLUDE_REASON_COMP.display}`,
-  `${VITAL_SIGNS.system}|${VITAL_SIGNS.code}|${VITAL_SIGNS.display}`,
-  `${SUBSETTED.system}|${SUBSETTED.code}|${SUBSETTED.display}`,
+  ...[EXCLUDED_COMP, EXCLUDE_REASON_COMP, VITAL_SIGNS, SUBSETTED].filter((c: Json) => c.display).map((c: Json) => `${c.system}|${c.code}|${c.display}`),
 ]);
 
 export const WK = WELL_KNOWN_SYSTEMS;
@@ -133,6 +146,12 @@ const codingOk = (c: Json) => typeof c.system === "string" && typeof c.code === 
 
 export const RESOURCE_INVARIANTS: Invariant[] = [
   {
+    key: "cy-cc",
+    human: "Every CodeableConcept carries a coding, text, or both.",
+    expression: "descendants().ofType(CodeableConcept).all(coding.exists() or text.exists())",
+    check: ({ res }) => codeableConcepts(res).every((cc) => (Array.isArray(cc.coding) && cc.coding.length > 0) || typeof cc.text === "string"),
+  },
+  {
     key: "cy-coding",
     human: `Every coding is a concept key the model can hold: an absolute URI system of printable ASCII without "|" (at most ${LIMITS.systemMaxChars} characters), a code of at most ${LIMITS.codeMaxChars} characters with single spaces only between non-space characters and no control characters, and for SNOMED CT a concept-id shaped code (6-18 digits, partition 00 or 10; the check digit is not tested).`,
     expression: `descendants().ofType(Coding).all(system.matches(${lit(SYSTEM_RE)}) and system.matches('^.{1,${LIMITS.systemMaxChars}}$') and code.matches(${lit(CODE_RE)}) and code.matches('^.{1,${LIMITS.codeMaxChars}}$') and (system != ${lit(SYS.sct)} or code.matches(${lit(SCTID_RE)})))`,
@@ -140,10 +159,13 @@ export const RESOURCE_INVARIANTS: Invariant[] = [
   },
   {
     key: "cy-label",
-    human: `A display that is not fixed by its position (the displays fixed on Observation.code, the vital-signs category, the SUBSETTED tag) is a label: the coding's system is not one of the well-known terminologies (${WK.join(", ")}), the concept is not built in, and the text has no leading or trailing whitespace, no control characters and at most ${LIMITS.labelMaxChars} characters.`,
-    expression: `descendants().ofType(Coding).where(display.exists() and ((system & '|' & code & '|' & display) in ${list([...FIXED_DISPLAY])}).not()).all((system in ${list(WK)}).not() and ((system & '|' & code) in ${list(BUILTIN_NON_WK)}).not() and display.matches(${lit(LABEL_RE)}))`,
+    human: `An escape coding display (not fixed by its position) or CodeableConcept text is allowed only on non-built-in concepts (or text-only concepts), with no leading or trailing whitespace, no control characters and at most ${LIMITS.labelMaxChars} characters.`,
+    expression: `descendants().ofType(Coding).where(display.exists() and ((system & '|' & code & '|' & display) in ${list([...FIXED_DISPLAY])}).not()).all(((system & '|' & code) in ${list(BUILTIN_KEYS)}).not() and display.matches(${lit(LABEL_RE)})) and descendants().ofType(CodeableConcept).where(text.exists()).all(text.matches(${lit(LABEL_RE)}) and (coding.empty() or ((coding.system & '|' & coding.code) in ${list(BUILTIN_KEYS)}).not()))`,
     check: ({ res }) => codings(res).every((c) => c.display == null || FIXED_DISPLAY.has(`${c.system}|${c.code}|${c.display}`)
-      || (!WK.includes(c.system) && !BUILTIN_NON_WK.includes(`${c.system}|${c.code}`) && typeof c.display === "string" && re(LABEL_RE).test(c.display) && cp(c.display) <= LIMITS.labelMaxChars)),
+      || (!BUILTIN_KEY_SET.has(`${c.system}|${c.code}`) && typeof c.display === "string" && re(LABEL_RE).test(c.display) && cp(c.display) <= LIMITS.labelMaxChars))
+      && codeableConcepts(res).every((cc) => cc.text == null
+        || (typeof cc.text === "string" && re(LABEL_RE).test(cc.text) && cp(cc.text) <= LIMITS.labelMaxChars
+          && (!cc.coding?.length || !BUILTIN_KEY_SET.has(`${cc.coding[0].system}|${cc.coding[0].code}`)))),
   },
   {
     key: "cy-day",
@@ -261,7 +283,7 @@ export const RESOURCE_INVARIANTS: Invariant[] = [
   {
     key: "cy-component-codes",
     human: "The components of one reading have different codes.",
-    expression: "component.code.coding.select(system & '|' & code).isDistinct()",
+    expression: `component.select(${keyOf("code")}).isDistinct()`,
     check: ({ res }) => distinct((res.component ?? []).map((c: Json) => ccKey(c.code) ?? "?")),
   },
   {
@@ -461,28 +483,43 @@ export const BUNDLE_INVARIANTS: Invariant[] = [
   },
   {
     key: "cy-b-labels",
-    human: "A concept outside the well-known terminologies carries the same display on every coding of it, or none on any (the model holds one label per concept).",
-    expression: `descendants().ofType(Coding).where((system in ${list(WK)}).not()).select(system & '|' & code).distinct().count() = descendants().ofType(Coding).where((system in ${list(WK)}).not()).select(system & '|' & code & '|' & display).distinct().count()`,
+    human: "A non-built-in coded concept carries the same coding display on every occurrence (or none), and the same CodeableConcept text on every occurrence (or none).",
+    expression: (() => {
+      const esc = `entry.resource.descendants().ofType(CodeableConcept).where(coding.exists() and ((coding.system & '|' & coding.code) in ${list(BUILTIN_KEYS)}).not())`;
+      return `${esc}.select(coding.system & '|' & coding.code).distinct().count() = ${esc}.select(coding.system & '|' & coding.code & '|' & coding.display).distinct().count() and ${esc}.select(coding.system & '|' & coding.code).distinct().count() = ${esc}.select(coding.system & '|' & coding.code & '|' & text).distinct().count()`;
+    })(),
     check: ({ res }) => {
-      const c = codings(res).filter((x) => !WK.includes(x.system));
-      return new Set(c.map((x) => `${x.system}|${x.code}`)).size === new Set(c.map((x) => `${x.system}|${x.code}|${x.display ?? ""}`)).size;
+      const ccs = resources(res).flatMap((r) => codeableConcepts(r)).filter((cc) => cc.coding?.length === 1 && !BUILTIN_KEY_SET.has(k(cc.coding[0])));
+      const keys = new Set(ccs.map((cc) => k(cc.coding[0]))).size;
+      return keys === new Set(ccs.map((cc) => `${k(cc.coding[0])}|${cc.coding[0].display ?? ""}`)).size
+        && keys === new Set(ccs.map((cc) => `${k(cc.coding[0])}|${cc.text ?? ""}`)).size;
     },
   },
   {
     key: "cy-b-limits",
-    human: `At most ${LIMITS.maxCustomSeries} custom series, ${LIMITS.maxIntervals} intervals, ${LIMITS.maxProcedures} procedures, ${LIMITS.maxLabels} labelled concepts and ${MAX_FACTS} facts (a reading with components counts one fact per component).`,
-    expression: [
-      `${CUSTOM_FP}.select(${keyOf("code")}).distinct().count() <= ${LIMITS.maxCustomSeries}`,
-      `${INTERVALS_FP}.count() <= ${LIMITS.maxIntervals}`,
-      `entry.resource.ofType(Procedure).count() <= ${LIMITS.maxProcedures}`,
-      `(entry.resource.ofType(Observation).count() + entry.resource.ofType(MedicationStatement).count() + entry.resource.ofType(Procedure).count() + entry.resource.ofType(Condition).count() + ${READINGS_FP}.component.count() - ${READINGS_FP}.count()) <= ${MAX_FACTS}`,
-      `descendants().ofType(Coding).where(display.exists() and (system in ${list([...WK, VITAL_SIGNS.system, SUBSETTED.system])}).not()).select(system & '|' & code).distinct().count() <= ${LIMITS.maxLabels}`,
-    ].join(" and "),
-    check: ({ res }) => new Set(custom(res).map((r) => ccKey(r.code))).size <= LIMITS.maxCustomSeries
-      && obsOf(res).filter((r) => r.effectivePeriod).length <= LIMITS.maxIntervals
-      && resources(res).filter((r) => r.resourceType === "Procedure").length <= LIMITS.maxProcedures
-      && factCount(res) <= MAX_FACTS
-      && new Set(codings(res).filter((x) => x.display != null && ![...WK, VITAL_SIGNS.system, SUBSETTED.system].includes(x.system)).map((x) => `${x.system}|${x.code}`)).size <= LIMITS.maxLabels,
+    human: `At most ${LIMITS.maxCustomSeries} custom series, ${LIMITS.maxIntervals} intervals, ${LIMITS.maxProcedures} procedures, ${LIMITS.maxLabels} escape text/display strings and ${MAX_FACTS} facts (a reading with components counts one fact per component).`,
+    expression: (() => {
+      const esc = `entry.resource.descendants().ofType(CodeableConcept).where(coding.exists() and ((coding.system & '|' & coding.code) in ${list(BUILTIN_KEYS)}).not())`;
+      return [
+        `${CUSTOM_FP}.select(${keyOf("code")}).distinct().count() <= ${LIMITS.maxCustomSeries}`,
+        `${INTERVALS_FP}.count() <= ${LIMITS.maxIntervals}`,
+        `entry.resource.ofType(Procedure).count() <= ${LIMITS.maxProcedures}`,
+        `(entry.resource.ofType(Observation).count() + entry.resource.ofType(MedicationStatement).count() + entry.resource.ofType(Procedure).count() + entry.resource.ofType(Condition).count() + ${READINGS_FP}.component.count() - ${READINGS_FP}.count()) <= ${MAX_FACTS}`,
+        `(${esc}.where(coding.display.exists()).select(coding.system & '|' & coding.code).distinct().count() + ${esc}.where(text.exists()).select(coding.system & '|' & coding.code).distinct().count() + entry.resource.descendants().ofType(CodeableConcept).where(coding.empty() and text.exists()).select(text).distinct().count()) <= ${LIMITS.maxLabels}`,
+      ].join(" and ");
+    })(),
+    check: ({ res }) => {
+      const ccs = resources(res).flatMap((r) => codeableConcepts(r));
+      const esc = ccs.filter((cc) => cc.coding?.length === 1 && !BUILTIN_KEY_SET.has(k(cc.coding[0])));
+      const nLabels = new Set(esc.filter((cc) => cc.coding[0].display != null).map((cc) => k(cc.coding[0]))).size
+        + new Set(esc.filter((cc) => cc.text != null).map((cc) => k(cc.coding[0]))).size
+        + new Set(ccs.filter((cc) => !cc.coding?.length && cc.text != null).map((cc) => cc.text)).size;
+      return new Set(custom(res).map((r) => ccKey(r.code))).size <= LIMITS.maxCustomSeries
+        && obsOf(res).filter((r) => r.effectivePeriod).length <= LIMITS.maxIntervals
+        && resources(res).filter((r) => r.resourceType === "Procedure").length <= LIMITS.maxProcedures
+        && factCount(res) <= MAX_FACTS
+        && nLabels <= LIMITS.maxLabels;
+    },
   },
 ];
 

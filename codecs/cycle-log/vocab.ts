@@ -1,13 +1,15 @@
 /**
- * vocab.ts — code systems, FHIR Coding helpers, and every built-in table.
+ * vocab.ts — code systems, FHIR CodeableConcept/Coding helpers, and every built-in table.
  *
- * Concepts in the model are standard FHIR `Coding` objects `{ system, code, display? }`.
- * Internally, `codingToKey` / `keyToCoding` convert between `Coding` and a compact
- * string key (`ConceptKey`: bare SNOMED CT id or `"<system>|<code>"`) for maps, sets,
+ * Concepts in the model are either readable built-in keywords (for built-in slots) or
+ * standard FHIR R4 `CodeableConcept` objects (`{ coding: [Coding]; text?: string } | { text: string }`).
+ * Internally, `ccToKey` / `keyToCC` and `codingToKey` / `keyToCoding` convert between
+ * model concepts and a compact string key (`ConceptKey`: bare SNOMED CT id,
+ * `"<system>|<code>"`, or `"\0text:<text>"` for text-only concepts) for maps, sets,
  * sorting, and FHIR profile generation.
  *
  * Built-in tables and enumerations are shortcuts that make expected content
- * cheap. Every built-in coded series also accepts any `Coding` as an escape
+ * cheap. Every built-in coded series also accepts any `CodeableConcept` as an escape
  * value, and anything without a built-in slot goes into a custom series.
  * Each table's order is its canonical order and, for a codec, its index space.
  */
@@ -34,8 +36,31 @@ export const WELL_KNOWN_SYSTEMS: readonly string[] = [SYS.sct, SYS.loinc, SYS.rx
 export type ConceptKey = string;
 export interface Coding { system: string; code: string; display?: string }
 export type Code = Coding;
+export type CodeableConcept =
+  | { coding: [Coding]; text?: string }
+  | { text: string };
 
 export const isWellKnownSystem = (system: string): boolean => WELL_KNOWN_SYSTEMS.includes(system);
+
+/** Internal key prefix for text-only CodeableConcepts (`{ text }`), collision-proof against all URIs and SNOMED CT ids. */
+export const TEXT_KEY_PREFIX = "\0text:";
+export const isTextOnlyKey = (key: ConceptKey): boolean => key.startsWith(TEXT_KEY_PREFIX);
+export const textOnlyKey = (text: string): ConceptKey => `${TEXT_KEY_PREFIX}${text}`;
+export const textFromKey = (key: ConceptKey): string | null => (isTextOnlyKey(key) ? key.slice(TEXT_KEY_PREFIX.length) : null);
+
+/** Structural check for a FHIR R4 CodeableConcept (`{ coding: [Coding]; text?: string } | { text: string }`). */
+export function isCodeableConcept(v: unknown): v is CodeableConcept {
+  if (v === null || typeof v !== "object" || Array.isArray(v)) return false;
+  const o = v as Record<string, unknown>;
+  const hasCoding = Array.isArray(o.coding) && o.coding.length === 1
+    && o.coding[0] !== null && typeof o.coding[0] === "object" && !Array.isArray(o.coding[0])
+    && typeof (o.coding[0] as any).system === "string" && typeof (o.coding[0] as any).code === "string";
+  const hasText = typeof o.text === "string";
+  if (!hasCoding && !hasText) return false;
+  if (o.coding !== undefined && !hasCoding) return false;
+  if (o.text !== undefined && !hasText) return false;
+  return true;
+}
 
 /* ---- concept keys & Coding helpers ------------------------------------- */
 
@@ -104,6 +129,19 @@ export function keyToCoding(key: ConceptKey, display?: string): Coding {
   return display != null ? { system, code, display } : { system, code };
 }
 
+/** Convert a FHIR CodeableConcept to its canonical internal key. */
+export function ccToKey(cc: CodeableConcept): ConceptKey {
+  if ("coding" in cc && Array.isArray(cc.coding) && cc.coding.length === 1) return codingToKey(cc.coding[0]);
+  return textOnlyKey((cc as { text: string }).text);
+}
+
+/** Convert an internal key (and optional display / text) to a FHIR CodeableConcept. */
+export function keyToCC(key: ConceptKey, display?: string, text?: string): CodeableConcept {
+  if (isTextOnlyKey(key)) return { text: key.slice(TEXT_KEY_PREFIX.length) };
+  const coding = keyToCoding(key, display);
+  return text != null ? { coding: [coding], text } : { coding: [coding] };
+}
+
 /** Why `system` is not a valid Coding.system URI, or null. */
 export function systemProblem(system: unknown): string | null {
   if (typeof system !== "string" || !system) return "must be a non-empty string";
@@ -158,12 +196,16 @@ export function codePointCompare(a: string, b: string): number {
 
 /**
  * Canonical concept order relative to a built-in table: table order first, then
- * SNOMED CT ids ascending numerically, then other keys in code-point order.
+ * SNOMED CT ids ascending numerically, then other coded keys in code-point order,
+ * then text-only keys in code-point order of their text.
  */
 export function compareConcepts(index: Map<string, number> = new Map()) {
   return (a: ConceptKey, b: ConceptKey): number => {
     const ia = index.get(a), ib = index.get(b);
     if (ia != null || ib != null) return ia == null ? 1 : ib == null ? -1 : ia - ib;
+    const ta = isTextOnlyKey(a), tb = isTextOnlyKey(b);
+    if (ta !== tb) return ta ? 1 : -1;
+    if (ta && tb) return codePointCompare(a.slice(TEXT_KEY_PREFIX.length), b.slice(TEXT_KEY_PREFIX.length));
     const sa = /^\d+$/.test(a), sb = /^\d+$/.test(b);
     if (sa && sb) { const x = BigInt(a), y = BigInt(b); return x < y ? -1 : x > y ? 1 : 0; }
     if (sa !== sb) return sa ? -1 : 1;
@@ -416,6 +458,45 @@ export const MEDICATION_INDEX = new Map(BUILTIN_MEDICATIONS.map((e, i) => [e.id,
 export const compareSymptom = compareConcepts(SYMPTOM_INDEX);
 export const compareMedication = compareConcepts(MEDICATION_INDEX);
 
+/** Readable built-in symptom keywords, index-aligned (0..34) with `BUILTIN_SYMPTOMS`. */
+export const SYMPTOM_KIND = [
+  "menstrual-cramp", "backache", "headache", "migraine", "stomach-ache", "nausea", "breast-tenderness", "ovulation-pain", "fatigue", "bloating",
+  "depressed-mood", "irritable", "stress", "dyspareunia", "acne", "pelvic-pain", "low-back-pain", "breast-pain", "mood-swings", "anxiety",
+  "diarrhea", "constipation", "dizziness", "food-craving", "vaginal-clots", "hot-flash", "night-sweats", "insomnia", "vaginal-dryness", "palpitations",
+  "urinary-incontinence", "memory-lapses", "hair-loss", "increased-libido", "reduced-libido",
+] as const;
+export const SYMPTOM_KEY_BY_KIND = Object.fromEntries(
+  SYMPTOM_KIND.map((kind, i) => [kind, BUILTIN_SYMPTOMS[i].id]),
+) as Record<(typeof SYMPTOM_KIND)[number], ConceptKey>;
+export const SYMPTOM_KIND_BY_KEY = new Map<ConceptKey, (typeof SYMPTOM_KIND)[number]>(
+  SYMPTOM_KIND.map((kind, i) => [BUILTIN_SYMPTOMS[i].id, kind]),
+);
+
+/** Readable built-in medication keywords, index-aligned (0..6) with `BUILTIN_MEDICATIONS`. */
+export const MEDICATION_KIND = [
+  "ibuprofen", "naproxen", "acetaminophen", "mefenamic-acid", "tranexamic-acid", "iron", "folic-acid",
+] as const;
+export const MEDICATION_KEY_BY_KIND = Object.fromEntries(
+  MEDICATION_KIND.map((kind, i) => [kind, BUILTIN_MEDICATIONS[i].id]),
+) as Record<(typeof MEDICATION_KIND)[number], ConceptKey>;
+export const MEDICATION_KIND_BY_KEY = new Map<ConceptKey, (typeof MEDICATION_KIND)[number]>(
+  MEDICATION_KIND.map((kind, i) => [BUILTIN_MEDICATIONS[i].id, kind]),
+);
+
+/** Readable built-in condition keywords, index-aligned (0..14) with `BUILTIN_CONDITIONS`. */
+export const CONDITION_KIND = [
+  "pcos", "uterine-fibroids", "adenomyosis", "endometrial-polyp", "endometriosis",
+  "von-willebrand-disorder", "coagulation-disorder", "iron-deficiency-anemia",
+  "hypothyroidism", "hyperthyroidism", "hyperprolactinemia", "premature-ovarian-insufficiency",
+  "hypothalamic-amenorrhea", "perimenopause", "postmenopause",
+] as const;
+export const CONDITION_KEY_BY_KIND = Object.fromEntries(
+  CONDITION_KIND.map((kind, i) => [kind, BUILTIN_CONDITIONS[i].id]),
+) as Record<(typeof CONDITION_KIND)[number], ConceptKey>;
+export const CONDITION_KIND_BY_KEY = new Map<ConceptKey, (typeof CONDITION_KIND)[number]>(
+  CONDITION_KIND.map((kind, i) => [BUILTIN_CONDITIONS[i].id, kind]),
+);
+
 /** Built-in interval kinds as (Observation.code, value) pairs. Contraception values are LOINC FPAR answers (LL4578-2). */
 const LA = (c: string) => ({ code: k(OBS.contraception.system, OBS.contraception.code), value: k(SYS.loinc, c) });
 export const INTERVAL_CODE: Record<(typeof INTERVAL_KIND)[number], { code: ConceptKey; value: ConceptKey }> = {
@@ -433,3 +514,23 @@ export const PROCEDURE_CODE: Record<(typeof PROCEDURE)[number], ConceptKey> = {
   hysterectomy: "236886002", "endometrial-ablation": "265060005", oophorectomy: "83152002", "bilateral-oophorectomy": "76876009",
   myomectomy: "42010004", "d-and-c": "11401008", polypectomy: "236884004", "uterine-artery-embolization": "312138002",
 };
+
+/**
+ * Concepts that are part of a built-in vocabulary: their displays are canonical
+ * (never carried on the wire; optional `display` on input is stripped in canonical form,
+ * and `CodeableConcept.text` is forbidden on them).
+ */
+export const BUILTIN_CONCEPTS: Set<ConceptKey> = new Set([
+  ...BUILTIN_SYMPTOMS.map((e) => e.id), ...BUILTIN_MEDICATIONS.map((e) => e.id),
+  ...Object.values(LEVELS).flat(), ...Object.values(FLOW_VALUE),
+  ...Object.values(INTERVAL_CODE).flatMap((x) => [x.code, x.value]),
+  ...Object.values(PROCEDURE_CODE),
+  ...BUILTIN_CONDITIONS.map((e) => e.id),
+  ...QUESTION_NAMES.flatMap((q) => answerNames(q).map((a) => answerKey(q, a)!)),
+  conceptKey(EXCLUDED_COMP.system, EXCLUDED_COMP.code), conceptKey(EXCLUDE_REASON_COMP.system, EXCLUDE_REASON_COMP.code),
+  ...Object.values(EXCLUDE_REASON_KEY),
+  ...RESERVED_SERIES_CODES,
+  conceptKey(VITAL_SIGNS.system, VITAL_SIGNS.code),
+]);
+export const BUILTIN_DISPLAY_KEYS: ReadonlySet<ConceptKey> = BUILTIN_CONCEPTS;
+export const isBuiltinDisplayKey = (key: ConceptKey): boolean => BUILTIN_CONCEPTS.has(key);
