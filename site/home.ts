@@ -253,8 +253,8 @@ function readMeasurementsSnapshot(): MeasurementsSnapshot | null {
   return JSON.parse(readFileSync(p, "utf8")) as MeasurementsSnapshot;
 }
 
-function measureGenericLabPanel(fhirGenericId: number): ShowcaseTile {
-  const rawText = readFileSync(join(repo, "codecs/fhir-generic/examples/lab-bmp-cbc.json"), "utf8");
+function measureGenericChildhoodVaccines(fhirGenericId: number): ShowcaseTile {
+  const rawText = readFileSync(join(repo, "codecs/fhir-generic/examples/childhood-immunizations-2020.json"), "utf8");
   const input = JSON.parse(rawText) as FhirGenericInput;
   const minified = JSON.stringify(input);
   const origBytes = utf8.encode(minified).length;
@@ -265,11 +265,11 @@ function measureGenericLabPanel(fhirGenericId: number): ShowcaseTile {
   const digits = bytesToDigits(card);
   const entries = Array.isArray((input as { entry?: unknown[] }).entry)
     ? (input as { entry: unknown[] }).entry.length
-    : 9;
+    : 43;
   return {
     codec: "fhir-generic",
-    domain: "Lab Panel (BMP & CBC)",
-    detail: `${entries} FHIR R4 resources · any R4–R6 Bundle`,
+    domain: "Childhood Vaccines (Born 2020)",
+    detail: `${entries - 1} doses incl. COVID-19 · any R4–R6 Bundle`,
     addressing: "universal",
     addressBadge: `id ${fhirGenericId} · universal`,
     cardBytes: card.length,
@@ -386,7 +386,7 @@ function buildShowcaseTiles(opts: {
   };
 
   const ordered: (ShowcaseTile | null)[] = [
-    measureGenericLabPanel(fhirGenericId),
+    measureGenericChildhoodVaccines(fhirGenericId),
     fromExt("ips-full"),
     fromExt("ecg-strip"),
     fromExt("cgm-agp"),

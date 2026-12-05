@@ -1,0 +1,904 @@
+{
+  "resourceType": "Bundle",
+  "type": "collection",
+  "timestamp": "2026-04-20T15:00:00Z",
+  "entry": [
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020",
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pat-maya-chen-2020",
+        "name": [
+          {
+            "family": "Chen",
+            "given": ["Maya", "Lin"]
+          }
+        ],
+        "gender": "female",
+        "birthDate": "2020-04-15"
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-hepb-1",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-hepb-1",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "08",
+              "display": "Hep B, adolescent or pediatric"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2020-04-15",
+        "lotNumber": "HB20A104",
+        "performer": [{ "actor": { "display": "City General Hospital Nursery" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-hepb-2",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-hepb-2",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "08",
+              "display": "Hep B, adolescent or pediatric"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2020-05-18",
+        "lotNumber": "HB20B219",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-dtap-1",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-dtap-1",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "20",
+              "display": "DTaP"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2020-06-15",
+        "lotNumber": "DT20C311",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-hib-1",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-hib-1",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "48",
+              "display": "Hib (PRP-T)"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2020-06-15",
+        "lotNumber": "HI20C402",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-ipv-1",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-ipv-1",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "10",
+              "display": "IPV"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2020-06-15",
+        "lotNumber": "IP20C508",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-pcv13-1",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-pcv13-1",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "133",
+              "display": "Pneumococcal conjugate PCV 13"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2020-06-15",
+        "lotNumber": "PC20C615",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-rv-1",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-rv-1",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "116",
+              "display": "rotavirus, pentavalent"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2020-06-15",
+        "lotNumber": "RV20C701",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-dtap-2",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-dtap-2",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "20",
+              "display": "DTaP"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2020-08-17",
+        "lotNumber": "DT20D314",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-hib-2",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-hib-2",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "48",
+              "display": "Hib (PRP-T)"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2020-08-17",
+        "lotNumber": "HI20D409",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-ipv-2",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-ipv-2",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "10",
+              "display": "IPV"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2020-08-17",
+        "lotNumber": "IP20D512",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-pcv13-2",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-pcv13-2",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "133",
+              "display": "Pneumococcal conjugate PCV 13"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2020-08-17",
+        "lotNumber": "PC20D622",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-rv-2",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-rv-2",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "116",
+              "display": "rotavirus, pentavalent"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2020-08-17",
+        "lotNumber": "RV20D705",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-hepb-3",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-hepb-3",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "08",
+              "display": "Hep B, adolescent or pediatric"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2020-10-19",
+        "lotNumber": "HB20E240",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-dtap-3",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-dtap-3",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "20",
+              "display": "DTaP"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2020-10-19",
+        "lotNumber": "DT20E319",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-hib-3",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-hib-3",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "48",
+              "display": "Hib (PRP-T)"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2020-10-19",
+        "lotNumber": "HI20E418",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-ipv-3",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-ipv-3",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "10",
+              "display": "IPV"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2020-10-19",
+        "lotNumber": "IP20E521",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-pcv13-3",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-pcv13-3",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "133",
+              "display": "Pneumococcal conjugate PCV 13"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2020-10-19",
+        "lotNumber": "PC20E630",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-rv-3",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-rv-3",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "116",
+              "display": "rotavirus, pentavalent"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2020-10-19",
+        "lotNumber": "RV20E711",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-flu-2020-1",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-flu-2020-1",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "150",
+              "display": "Influenza, injectable, quadrivalent, preservative free"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2020-10-19",
+        "lotNumber": "FL20E801",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-flu-2020-2",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-flu-2020-2",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "150",
+              "display": "Influenza, injectable, quadrivalent, preservative free"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2020-11-23",
+        "lotNumber": "FL20F812",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-hib-4",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-hib-4",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "48",
+              "display": "Hib (PRP-T)"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2021-04-19",
+        "lotNumber": "HI21A422",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-pcv13-4",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-pcv13-4",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "133",
+              "display": "Pneumococcal conjugate PCV 13"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2021-04-19",
+        "lotNumber": "PC21A644",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-mmr-1",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-mmr-1",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "03",
+              "display": "MMR"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2021-04-19",
+        "lotNumber": "MR21A901",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-var-1",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-var-1",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "21",
+              "display": "varicella"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2021-04-19",
+        "lotNumber": "VR21A955",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-hepa-1",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-hepa-1",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "83",
+              "display": "Hep A, ped/adol, 2 dose"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2021-04-19",
+        "lotNumber": "HA21A110",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-dtap-4",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-dtap-4",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "20",
+              "display": "DTaP"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2021-07-19",
+        "lotNumber": "DT21C330",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-hepa-2",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-hepa-2",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "83",
+              "display": "Hep A, ped/adol, 2 dose"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2021-10-18",
+        "lotNumber": "HA21E118",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-flu-2021",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-flu-2021",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "150",
+              "display": "Influenza, injectable, quadrivalent, preservative free"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2021-10-18",
+        "lotNumber": "FL21E820",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-covid-1",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-covid-1",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "219",
+              "display": "COVID-19, mRNA, LNP-S, PF, 3 mcg/0.2 mL dose, tris-sucrose"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2022-06-28",
+        "lotNumber": "FP7140",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-covid-2",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-covid-2",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "219",
+              "display": "COVID-19, mRNA, LNP-S, PF, 3 mcg/0.2 mL dose, tris-sucrose"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2022-07-19",
+        "lotNumber": "FP7142",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-covid-3",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-covid-3",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "219",
+              "display": "COVID-19, mRNA, LNP-S, PF, 3 mcg/0.2 mL dose, tris-sucrose"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2022-09-20",
+        "lotNumber": "FR8391",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-flu-2022",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-flu-2022",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "150",
+              "display": "Influenza, injectable, quadrivalent, preservative free"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2022-10-17",
+        "lotNumber": "FL22E834",
+        "performer": [{ "actor": { "display": "Community Pharmacy #412" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-flu-2023",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-flu-2023",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "150",
+              "display": "Influenza, injectable, quadrivalent, preservative free"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2023-10-16",
+        "lotNumber": "FL23E845",
+        "performer": [{ "actor": { "display": "Community Pharmacy #412" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-covid-2023",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-covid-2023",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "308",
+              "display": "COVID-19, mRNA, LNP-S, PF, tris-sucrose, 3 mcg/0.3 mL"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2023-10-16",
+        "lotNumber": "HG2304",
+        "performer": [{ "actor": { "display": "Community Pharmacy #412" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-dtap-5",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-dtap-5",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "20",
+              "display": "DTaP"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2024-04-22",
+        "lotNumber": "DT24A349",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-ipv-4",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-ipv-4",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "10",
+              "display": "IPV"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2024-04-22",
+        "lotNumber": "IP24A550",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-mmr-2",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-mmr-2",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "03",
+              "display": "MMR"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2024-04-22",
+        "lotNumber": "MR24A912",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-var-2",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-var-2",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "21",
+              "display": "varicella"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2024-04-22",
+        "lotNumber": "VR24A968",
+        "performer": [{ "actor": { "display": "Harbor Pediatrics" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-flu-2024",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-flu-2024",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "320",
+              "display": "Influenza, injectable, MDCK, trivalent, preservative free"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2024-10-14",
+        "lotNumber": "FL24E861",
+        "performer": [{ "actor": { "display": "Cornerstone Pharmacy #18" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-covid-2024",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-covid-2024",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "308",
+              "display": "COVID-19, mRNA, LNP-S, PF, tris-sucrose, 3 mcg/0.3 mL"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2024-10-14",
+        "lotNumber": "KP2411",
+        "performer": [{ "actor": { "display": "Cornerstone Pharmacy #18" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-flu-2025",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-flu-2025",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "320",
+              "display": "Influenza, injectable, MDCK, trivalent, preservative free"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2025-10-13",
+        "lotNumber": "FL25E890",
+        "performer": [{ "actor": { "display": "Cornerstone Pharmacy #18" } }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-covid-2025",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-covid-2025",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "309",
+              "display": "COVID-19, mRNA, LNP-S, PF, tris-sucrose, 10 mcg/0.3 mL"
+            }
+          ]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-maya-chen-2020" },
+        "occurrenceDateTime": "2025-10-13",
+        "lotNumber": "LP2508",
+        "performer": [{ "actor": { "display": "Cornerstone Pharmacy #18" } }]
+      }
+    }
+  ]
+}

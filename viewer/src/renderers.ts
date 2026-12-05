@@ -345,6 +345,14 @@ function resourceValue(r: any): string {
       .filter(Boolean)
       .join("; ");
   }
+  if (r.resourceType === "Immunization") {
+    const parts = [
+      r.status ? String(r.status) : "",
+      r.lotNumber ? `Lot ${String(r.lotNumber)}` : "",
+      r.performer?.[0]?.actor?.display ? String(r.performer[0].actor.display) : "",
+    ].filter(Boolean);
+    if (parts.length) return parts.join(" · ");
+  }
   if (r.status) return String(r.status);
   if (r.clinicalStatus) return codingLabel(r.clinicalStatus);
   return "";

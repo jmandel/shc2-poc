@@ -85,7 +85,7 @@ The tables below are generated directly from [`registry.json`](../registry.json)
 <!-- gen:all-codecs -->
 | Name | Addressing | Canonical | FHIR | Bundle type | Size (B) | Brotli (B) | Max memory | Samples |
 |---|---|---|---|---|---:|---:|---|---:|
-| `fhir-generic` | registered (id `1`) | `false` | `any` | `any` | 168,394 | 52,477 | 512 pages (32 MiB) | 5 |
+| `fhir-generic` | registered (id `1`) | `false` | `any` | `any` | 168,394 | 52,477 | 512 pages (32 MiB) | 6 |
 | `cycle-log` | hash-addressed | `true` | `4.0.1` | `collection` | 385,371 | 119,994 | 1,024 pages (64 MiB) | 20 |
 | `ecg-strip` | hash-addressed | `true` | `4.0.1` | `collection` | 59,200 | 26,195 | 256 pages (16 MiB) | 8 |
 | `cgm-agp` | hash-addressed | `true` | `4.0.1` | `collection` | 66,682 | 29,056 | 512 pages (32 MiB) | 5 |

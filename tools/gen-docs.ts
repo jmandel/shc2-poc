@@ -41,6 +41,7 @@ export const ALL_CODECS = [
 export type CodecName = (typeof ALL_CODECS)[number];
 
 export const FHIR_GENERIC_SAMPLES = [
+  { name: "childhood-immunizations-2020", file: "codecs/fhir-generic/examples/childhood-immunizations-2020.json" },
   { name: "immunization-4doses", file: "codecs/fhir-generic/examples/immunization-4doses.json" },
   { name: "lab-bmp-cbc", file: "codecs/fhir-generic/examples/lab-bmp-cbc.json" },
   { name: "r5-medication-summary", file: "codecs/fhir-generic/examples/r5-medication-summary.json" },

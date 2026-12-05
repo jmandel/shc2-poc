@@ -152,6 +152,7 @@ export interface FhirGenericSampleRow {
 }
 
 const FHIR_GENERIC_SPECS: { name: string; title: string; fhirVersion: string }[] = [
+  { name: "childhood-immunizations-2020", title: "Full childhood vaccine schedule (born 2020, 42 doses incl. COVID-19)", fhirVersion: "FHIR R4" },
   { name: "immunization-4doses", title: "4-dose immunization record (HTTPS fullUrls)", fhirVersion: "FHIR R4" },
   { name: "lab-bmp-cbc", title: "Basic metabolic & CBC lab panel (urn:uuid refs)", fhirVersion: "FHIR R4" },
   { name: "r5-medication-summary", title: "FHIR R5 MedicationRequest & Condition summary", fhirVersion: "FHIR R5" },
@@ -614,7 +615,7 @@ export function fhirGenericHubPage(opts: {
   const { codec, samples, readmeHtml, brotliBytes = 46_670, dictBytes = 114_688 } = opts;
   const manifest = loadCodecManifest("fhir-generic");
   const idHex = `0x${codec.id.toString(16).padStart(2, "0")}`;
-  const featured = samples.find((s) => s.name === "immunization-4doses") ?? samples[0]!;
+  const featured = samples.find((s) => s.name === "childhood-immunizations-2020") ?? samples[0]!;
   const wasmKiB = (codec.bytes / 1024).toFixed(1);
   const brotliKiB = ((manifest?.brotliBytes ?? brotliBytes) / 1024).toFixed(1);
   const dictKiB = Math.round(dictBytes / 1024);

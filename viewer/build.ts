@@ -88,6 +88,13 @@ const fhirGeneric = registry.find((c) => c.name === "fhir-generic")!;
 const fhirGenericWasm = new Uint8Array(readFileSync(`${root}/../${fhirGeneric.module}`));
 const GENERIC_SPECS: { name: string; title: string; subtitle: string; fhirVersion: string; file: string }[] = [
   {
+    name: "childhood-immunizations-2020",
+    title: "Childhood Vaccine Record (Born 2020 · 42 Doses)",
+    subtitle: "Full CDC birth-to-kindergarten schedule (HepB, RV, DTaP, Hib, PCV13, IPV, MMR, Varicella, HepA, 7 annual flu & 6 pediatric COVID-19 doses) in one QR code.",
+    fhirVersion: "FHIR R4",
+    file: "codecs/fhir-generic/examples/childhood-immunizations-2020.json",
+  },
+  {
     name: "immunization-4doses",
     title: "4-Dose Immunization Record",
     subtitle: "FHIR R4 Patient + 4 COVID-19 Immunizations with long HTTPS fullUrls rewritten to resource:#.",

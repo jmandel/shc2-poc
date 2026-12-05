@@ -77,6 +77,7 @@ interface FlagshipSpec {
 }
 
 const FLAGSHIP_SPECS: FlagshipSpec[] = [
+  { codec: "fhir-generic", sample: "childhood-immunizations-2020", label: "Childhood vaccines (born 2020, 42 doses)" },
   { codec: "fhir-generic", sample: "lab-bmp-cbc", label: "BMP & CBC lab panel" },
   { codec: "fhir-generic", sample: "r5-medication-summary", label: "FHIR R5 medication summary" },
   { codec: "ips-summary", sample: "complex-multimorbid", label: "Older adult IPS (41 resources)" },

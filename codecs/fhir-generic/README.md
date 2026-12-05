@@ -22,7 +22,7 @@ Because `fhir-generic` accepts any valid FHIR `Bundle` (and any valid Zstd level
 | FHIR version / Bundle type | `any` / `any` |
 | ABI | `0.2` (codec version `1.0.0`) |
 | Preserve original IDs | `true` (baseline opt-out exception) |
-| Samples | `5` |
+| Samples | `6` |
 <!-- /gen -->
 
 ## Scope & Design
@@ -50,6 +50,7 @@ Because `fhir-generic` accepts any valid FHIR `Bundle` (and any valid Zstd level
 <!-- gen:sizes:fhir-generic -->
 | Sample | Orig JSON (B) | Prepared JSON (B) | Payload (`resource:N`, B) | Payload (`preserveIds`, B) | Raw DEFLATE (B) | Card (B) | QR (viewer) L / M | Entries |
 |---|---:|---:|---:|---:|---:|---:|---|---:|
+| `childhood-immunizations-2020` | 19,911 | 15,425 | 931 | 1,110 | 1,512 | 934 | Version 22-L / Version 25-M | 43 |
 | `immunization-4doses` | 2,508 | 1,781 | 293 | 403 | 657 | 296 | Version 12-L / Version 14-M | 5 |
 | `lab-bmp-cbc` | 6,016 | 5,037 | 407 | 499 | 886 | 410 | Version 14-L / Version 17-M | 9 |
 | `r5-medication-summary` | 2,445 | 1,895 | 238 | 330 | 783 | 241 | Version 11-L / Version 12-M | 5 |

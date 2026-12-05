@@ -960,8 +960,9 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
 });
 
 describe("Registered fhir-generic offline showcase cards", () => {
-  test("exports all 5 fhir-generic examples with valid QR budgets", () => {
+  test("exports all 6 fhir-generic examples with valid QR budgets", () => {
     expect(GENERIC_CARDS.map((c) => c.name)).toEqual([
+      "childhood-immunizations-2020",
       "immunization-4doses",
       "lab-bmp-cbc",
       "r5-medication-summary",

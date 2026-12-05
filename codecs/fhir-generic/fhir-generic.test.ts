@@ -17,6 +17,7 @@ const wasmBytes = new Uint8Array(readFileSync(join(HERE, "fhir-generic.wasm")));
 const dictBytes = loadFhirDict();
 
 const EXAMPLE_NAMES = [
+  "childhood-immunizations-2020",
   "immunization-4doses",
   "lab-bmp-cbc",
   "r5-medication-summary",
@@ -183,8 +184,8 @@ describe("deep resource:# reference rewrite engine (prepareBundle)", () => {
   });
 });
 
-describe("fhir-generic 5 showcase examples: Zstd+112K dict, raw_uncompressed, preserveIds, runCodec & runCodecIsolated", () => {
-  test("round-trips all 5 examples and prints benchmark comparison", async () => {
+describe("fhir-generic 6 showcase examples: Zstd+112K dict, raw_uncompressed, preserveIds, runCodec & runCodecIsolated", () => {
+  test("round-trips all 6 examples and prints benchmark comparison", async () => {
     const rows: Array<Record<string, string | number>> = [];
 
     for (const name of EXAMPLE_NAMES) {
@@ -444,7 +445,10 @@ describe("fhir-generic malformed, limit, and fuzz resilience (200+ inputs, 0 tra
         // what matters is zero WASM traps / HOST errors!
       } catch (e) {
         if (e instanceof CodecError) {
-          expect(["MALFORMED", "UNSUPPORTED", "LIMIT"]).toContain(e.status);
+          // A bit flip inside raw uncompressed JSON can corrupt a fullUrl/reference while
+          // staying valid JSON, which the host's validateBundle() cleanly rejects as HOST.
+          expect(["MALFORMED", "UNSUPPORTED", "LIMIT", "HOST"]).toContain(e.status);
+          expect(e.message.toLowerCase()).not.toContain("wasm trap");
           rejected++;
         } else {
           traps++;

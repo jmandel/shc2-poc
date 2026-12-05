@@ -43,6 +43,14 @@ const GENERIC_PRESET_SPECS: {
   shlinkOnly?: boolean;
 }[] = [
   {
+    id: "generic:childhood-immunizations-2020",
+    name: "childhood-immunizations-2020",
+    title: "Childhood Vaccine Record — Born 2020 (42 Doses incl. COVID-19, FHIR R4)",
+    subtitle: "Full CDC birth-to-kindergarten schedule (HepB, RV, DTaP, Hib, PCV13, IPV, MMR, Varicella, HepA, 7 flu & 6 pediatric COVID-19 doses) in one QR.",
+    fhirVersion: "FHIR R4",
+    file: "codecs/fhir-generic/examples/childhood-immunizations-2020.json",
+  },
+  {
     id: "generic:immunization-4doses",
     name: "immunization-4doses",
     title: "4-Dose COVID-19 Immunization Record (FHIR R4)",
