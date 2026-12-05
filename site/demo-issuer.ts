@@ -1,11 +1,12 @@
 /**
- * demo-issuer.ts — generates a complete, live, static-hostable FIPS 204 ML-DSA-65 Demo Issuer
+ * demo-issuer.ts — generates a complete, live, static-hostable Demo Issuer
  * showcasing all composable authentication & linked-record patterns:
- *   - `.well-known/jwks.json` — real FIPS 204 ML-DSA-65 (`kty: "AKP"`) issuer public key
+ *   - `.well-known/jwks.json` — real FIPS 204 ML-DSA-65 (`kty: "AKP"`) + ECDSA P-384 (`ES384`, `kty: "EC"`) issuer public keys
  *   - `.well-known/shc2-hashes/<4-hex>.json` — hash-listed card ML-DSA-65-signed buckets
  *   - `demo-shl/<slug>.jwe` — AES-256-GCM encrypted signed `application/shc2` linked records
  *     bound via `binds_sha256` to offline cards
  *   - Signed card (`shc2:/b/<base64url>` link text) carrying an inline ML-DSA-65 signature
+ *   - Signed offline QR card (`shc2:/<digits>`) carrying an inline classical transitional ES384 signature
  *
  * Works identically over GitHub Pages HTTPS, localhost HTTP, and Tailscale Tailnet HTTP!
  */
@@ -15,12 +16,13 @@ import {
   computeSaltedCardHash,
   DEFAULT_HASH_BUCKET_PREFIX_LEN,
   exportAkpJwk,
+  exportEcJwk,
   jwkThumbprint,
   kidPrefix8,
   signCardInline,
   signHashBucket,
 } from "../src/auth.ts";
-import { packAuthHashCheck, packInnerBody, parse } from "../src/card.ts";
+import { AUTH_ALG, packAuthHashCheck, packInnerBody, parse } from "../src/card.ts";
 import { hex, sha256 } from "../src/host.ts";
 import { b64uEncode, encryptShlJwe } from "../src/shl.ts";
 import { bytesToDigits, toLinkText, toViewerQr } from "../src/transport.ts";
@@ -70,6 +72,7 @@ export interface DemoCardItem {
 export interface DemoIssuerBundle {
   issuer: string;
   kid: string;
+  es384Kid: string;
   jwksJson: string;
   /** Relative path under site root -> UTF-8 JSON / JWE text */
   files: { path: string; content: string }[];
@@ -125,8 +128,9 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       return e;
     };
 
-    // Load deterministic DEMO-ONLY FIPS 204 ML-DSA-65 issuer keypair so viewer/build.ts
-    // and site/build.ts always produce matching JWKS, hash lists, and signed cards.
+    // Load deterministic DEMO-ONLY FIPS 204 ML-DSA-65 + ECDSA P-384 (ES384) issuer keypairs
+    // so viewer/build.ts, compose/build.ts, and site/build.ts always produce matching JWKS,
+    // hash lists, and signed cards.
     const keyFile = JSON.parse(readFileSync(join(import.meta.dir, "demo-key.jwk.json"), "utf8"));
     const privateKey = await crypto.subtle.importKey("jwk", keyFile.privateJwk, { name: "ML-DSA-65" }, true, ["sign"]);
     const publicKey = await crypto.subtle.importKey("jwk", keyFile.publicJwk, { name: "ML-DSA-65" }, true, ["verify"]);
@@ -135,7 +139,28 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
     const kid = await jwkThumbprint(pubJwk);
     pubJwk.kid = kid;
     const kp8 = await kidPrefix8(kid);
-    const jwksJson = JSON.stringify({ keys: [pubJwk] }, null, 2) + "\n";
+
+    const es384KeyFile = JSON.parse(readFileSync(join(import.meta.dir, "demo-key-es384.jwk.json"), "utf8"));
+    const es384PrivateKey = await crypto.subtle.importKey(
+      "jwk",
+      es384KeyFile.privateJwk,
+      { name: "ECDSA", namedCurve: "P-384" },
+      true,
+      ["sign"],
+    );
+    const es384PublicKey = await crypto.subtle.importKey(
+      "jwk",
+      es384KeyFile.publicJwk,
+      { name: "ECDSA", namedCurve: "P-384" },
+      true,
+      ["verify"],
+    );
+    const es384PubJwk = await exportEcJwk(es384PublicKey);
+    const es384Kid = await jwkThumbprint(es384PubJwk);
+    es384PubJwk.kid = es384Kid;
+    const es384Kp8 = await kidPrefix8(es384Kid);
+
+    const jwksJson = JSON.stringify({ keys: [pubJwk, es384PubJwk] }, null, 2) + "\n";
 
     const files: { path: string; content: string }[] = [
       { path: ".well-known/jwks.json", content: jwksJson },
@@ -493,6 +518,38 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       });
     }
 
+    // -------------------------------------------------------------------------
+    // 7. Signed offline QR card — Inline ES384 (ECDSA P-384, classical transitional)
+    // -------------------------------------------------------------------------
+    {
+      const childhoodBundle = JSON.parse(
+        readFileSync(join(repo, "codecs/fhir-generic/examples/childhood-immunizations-2020.json"), "utf8"),
+      );
+      const input = encodeGenericPayload({ bundle: childhoodBundle });
+      const innerBody = packInnerBody({ codec: { id: 1 }, input });
+      const signedCard = await signCardInline({
+        card: innerBody,
+        privateKey: es384PrivateKey,
+        algId: AUTH_ALG.ES384,
+        keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: es384Kp8 },
+      });
+      const digits = bytesToDigits(signedCard);
+      const ver = qrL(signedCard);
+      cards.push({
+        id: "childhood-vaccines-es384",
+        kind: "signed",
+        modeBadge: "Signed QR · ES384 (transitional)",
+        title: "Childhood Vaccine Record — Signed Offline QR (ES384)",
+        subtitle: `42 pediatric vaccine doses (born 2020) in ${signedCard.length} B${ver != null ? ` (Version ${ver}-L)` : ""} with an inline 96 B ECDSA P-384 / SHA-384 signature (alg_id = 4). Verifies offline in one QR code today; classical transitional (not quantum-resistant).`,
+        codecName: "fhir-generic",
+        cardBytes: signedCard.length,
+        qrL: ver,
+        viewerHash: `#shc2:/${digits}`,
+        cardBody: digits,
+        isLinkForm: false,
+      });
+    }
+
     // Sign every 4-hex prefix hash bucket with ML-DSA-65 (`typ: "shc2-hash-bucket+jwt"`).
     const nowSec = Math.floor(Date.now() / 1000);
     for (const [prefix, hashes] of bucketEntries) {
@@ -511,6 +568,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
     return {
       issuer: DEMO_ISSUER,
       kid,
+      es384Kid,
       jwksJson,
       files,
       cards,

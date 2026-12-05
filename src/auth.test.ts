@@ -4,7 +4,10 @@ import {
   akpPubKeyFromJwk,
   computePreviewBinding,
   computeSaltedCardHash,
+  ecPubKeyBytesFromJwk,
   exportAkpJwk,
+  exportEcJwk,
+  findJwkForKeyRef,
   HASH_BUCKET_JWS_TYP,
   jwkThumbprint,
   keyHint8,
@@ -13,11 +16,22 @@ import {
   signHashBucket,
   verifyCardInline,
   verifyCardOnlineHashBucket,
+  verifyEs384,
   verifyHashBucket,
+  type EcJwk,
   type HashBucketPayload,
   type Jwks,
 } from "./auth.ts";
-import { AUTH_ALG, pack, packAuthHashCheck, packAuthInline, packInnerBody, parseEnvelope } from "./card.ts";
+import {
+  AUTH_ALG,
+  ES384_PK_BYTES,
+  ES384_SIG_BYTES,
+  pack,
+  packAuthHashCheck,
+  packAuthInline,
+  packInnerBody,
+  parseEnvelope,
+} from "./card.ts";
 import { hex } from "./host.ts";
 import { b64uEncode, encryptShlJwe, resolveShl, type EmbeddedLink } from "./shl.ts";
 import { ML_DSA_65_PK_BYTES } from "../verify/verifier.ts";
@@ -79,6 +93,8 @@ describe("Signed cards — Inline ML-DSA-65 signature (verified BEFORE decode)",
     expect(resNative.valid).toBe(true);
     expect(resNative.status).toBe("ok");
     expect(resNative.sigValid).toBe(true);
+    expect(resNative.algName).toBe("ML-DSA-65");
+    expect(resNative.postQuantum).toBe(true);
     expect(resNative.previewBound).toBeUndefined();
     expect(resNative.bindsSha256Hex).toBeUndefined();
     expect(resNative.iss).toBe("clinic.example.org");
@@ -90,6 +106,8 @@ describe("Signed cards — Inline ML-DSA-65 signature (verified BEFORE decode)",
     expect(resWasm.valid).toBe(true);
     expect(resWasm.status).toBe("ok");
     expect(resWasm.sigValid).toBe(true);
+    expect(resWasm.algName).toBe("ML-DSA-65");
+    expect(resWasm.postQuantum).toBe(true);
     expect(resWasm.kid).toBe(issuer.kid);
 
     // Tampered inner card (re-packed with valid outer check, invalid signature) fails with status: "bad-sig"
@@ -717,5 +735,314 @@ describe("Bound linked record — application/shc2 signed card behind embedded l
     expect(unbound.status).toBe("unbound");
     expect(unbound.sigValid).toBe(true);
     expect(unbound.previewBound).toBe(false);
+  });
+});
+
+async function generateEs384Issuer(iss = "issuer.example.org") {
+  const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-384" }, true, ["sign", "verify"]);
+  const jwk = await exportEcJwk(kp.publicKey);
+  const jwks: Jwks = { keys: [jwk] };
+  const pubBytes = ecPubKeyBytesFromJwk(jwk);
+  return { iss, kp, jwk, jwks, pubBytes, kid: jwk.kid! };
+}
+
+describe("ES384 (AUTH_ALG.ES384 = 4, ECDSA P-384 / SHA-384 — classical transitional)", () => {
+  test("exportEcJwk computes RFC 7638 thumbprint kid and ecPubKeyBytesFromJwk returns 97-byte SEC1", async () => {
+    const { kp, jwk, pubBytes } = await generateEs384Issuer();
+    expect(jwk.kty).toBe("EC");
+    expect(jwk.crv).toBe("P-384");
+    expect(jwk.alg).toBe("ES384");
+    expect(jwk.use).toBe("sig");
+
+    const tp = await jwkThumbprint({ kty: "EC", y: jwk.y, crv: "P-384", x: jwk.x });
+    expect(tp).toBe(jwk.kid!);
+
+    expect(pubBytes.length).toBe(ES384_PK_BYTES);
+    expect(pubBytes[0]).toBe(0x04);
+    const rawWebCrypto = new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey));
+    expect(pubBytes).toEqual(rawWebCrypto);
+
+    // Custom kid override is preserved
+    const custom = await exportEcJwk(kp.publicKey, "custom-p384-kid");
+    expect(custom.kid).toBe("custom-p384-kid");
+
+    // Rejects wrong coordinate lengths
+    expect(() =>
+      ecPubKeyBytesFromJwk({ kty: "EC", crv: "P-384", x: b64uEncode(new Uint8Array(32)), y: jwk.y }),
+    ).toThrow(/48 bytes/);
+    expect(() =>
+      ecPubKeyBytesFromJwk({ kty: "EC", crv: "P-384", x: jwk.x, y: b64uEncode(new Uint8Array(47)) }),
+    ).toThrow(/48 bytes/);
+  });
+
+  test("signs and verifies ES384 with iss-kid from a mixed AKP + EC JWKS", async () => {
+    const pqIssuer = await generateIssuer("clinic.example.org");
+    const ecIssuer = await generateEs384Issuer("clinic.example.org");
+    const mixedJwks: Jwks = { keys: [pqIssuer.jwk, ecIssuer.jwk] };
+
+    const card = { codec: { id: 1 }, input: new Uint8Array([10, 20, 30, 40, 50]) };
+
+    const es384Signed = await signCardInline({
+      card,
+      algId: AUTH_ALG.ES384,
+      privateKey: ecIssuer.kp.privateKey,
+      keyRef: { kind: "iss-kid", iss: ecIssuer.iss, kidPrefix: await kidPrefix8(ecIssuer.kid) },
+    });
+    const parsedEs384 = parseEnvelope(es384Signed);
+    expect(parsedEs384.auth.kind).toBe("inline-sig");
+    if (parsedEs384.auth.kind !== "inline-sig") throw new Error("unreachable");
+    expect(parsedEs384.auth.algId).toBe(AUTH_ALG.ES384);
+    expect(parsedEs384.auth.sig.length).toBe(ES384_SIG_BYTES);
+
+    const mockFetch = (async (input: RequestInfo | URL) => {
+      if (String(input) === "https://clinic.example.org/.well-known/jwks.json") {
+        return new Response(JSON.stringify(mixedJwks), { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch;
+
+    const es384Res = await verifyCardInline(es384Signed, { fetchFn: mockFetch });
+    expect(es384Res.valid).toBe(true);
+    expect(es384Res.status).toBe("ok");
+    expect(es384Res.sigValid).toBe(true);
+    expect(es384Res.algId).toBe(AUTH_ALG.ES384);
+    expect(es384Res.algName).toBe("ES384");
+    expect(es384Res.postQuantum).toBe(false);
+    expect(es384Res.iss).toBe("clinic.example.org");
+    expect(es384Res.kid).toBe(ecIssuer.kid);
+    expect(es384Res.inner.input).toEqual(card.input);
+
+    // ML-DSA-65 card also verifies from the exact same mixed JWKS with postQuantum: true
+    const pqSigned = await signCardInline({
+      card,
+      algId: AUTH_ALG.ML_DSA_65,
+      privateKey: pqIssuer.kp.privateKey,
+      keyRef: { kind: "iss-kid", iss: pqIssuer.iss, kidPrefix: await kidPrefix8(pqIssuer.kid) },
+    });
+    const pqRes = await verifyCardInline(pqSigned, { jwks: mixedJwks });
+    expect(pqRes.valid).toBe(true);
+    expect(pqRes.status).toBe("ok");
+    expect(pqRes.algName).toBe("ML-DSA-65");
+    expect(pqRes.postQuantum).toBe(true);
+
+    // Cross-algorithm isolation: EC JWK cannot satisfy ML-DSA-65, AKP JWK cannot satisfy ES384
+    const ecOnlyRes = await verifyCardInline(pqSigned, { jwks: ecIssuer.jwks });
+    expect(ecOnlyRes.valid).toBe(false);
+    expect(ecOnlyRes.status).toBe("key-not-found");
+
+    const pqOnlyRes = await verifyCardInline(es384Signed, { jwks: pqIssuer.jwks });
+    expect(pqOnlyRes.valid).toBe(false);
+    expect(pqOnlyRes.status).toBe("key-not-found");
+
+    // EC JWK with omitted `alg` still matches ES384; EC JWK with `alg: "ES256"` does NOT
+    const { alg: _omittedAlg, ...ecNoAlg } = ecIssuer.jwk;
+    const noAlgRes = await verifyCardInline(es384Signed, { jwks: { keys: [ecNoAlg as EcJwk] } });
+    expect(noAlgRes.valid).toBe(true);
+    expect(noAlgRes.status).toBe("ok");
+
+    const wrongAlgEc: EcJwk = { ...ecIssuer.jwk, alg: "ES256" };
+    const wrongAlgRes = await verifyCardInline(es384Signed, { jwks: { keys: [wrongAlgEc] } });
+    expect(wrongAlgRes.valid).toBe(false);
+    expect(wrongAlgRes.status).toBe("key-not-found");
+  });
+
+  test("signs and verifies ES384 with key-hint, direct publicKeyBytes, and verifyEs384 inputs", async () => {
+    const ecIssuer = await generateEs384Issuer("qr.example.org");
+    const pqIssuer = await generateIssuer("qr.example.org");
+    const mixedJwks: Jwks = { keys: [pqIssuer.jwk, ecIssuer.jwk] };
+    const card = { codec: { id: 1 }, input: new Uint8Array([7, 8, 9, 10]) };
+
+    const hint = await keyHint8(ecIssuer.pubBytes);
+    const signed = await signCardInline({
+      card,
+      algId: AUTH_ALG.ES384,
+      privateKey: ecIssuer.kp.privateKey,
+      keyRef: { kind: "key-hint", hint },
+    });
+
+    // Via mixed JWKS using key-hint
+    const resJwks = await verifyCardInline(signed, { jwks: mixedJwks });
+    expect(resJwks.valid).toBe(true);
+    expect(resJwks.status).toBe("ok");
+    expect(resJwks.algName).toBe("ES384");
+    expect(resJwks.postQuantum).toBe(false);
+    expect(resJwks.kid).toBe(ecIssuer.kid);
+
+    // Via direct 97-byte SEC1 publicKeyBytes
+    const resDirect = await verifyCardInline(signed, { publicKeyBytes: ecIssuer.pubBytes });
+    expect(resDirect.valid).toBe(true);
+    expect(resDirect.status).toBe("ok");
+    expect(resDirect.algName).toBe("ES384");
+    expect(resDirect.postQuantum).toBe(false);
+
+    // Direct verifyEs384 accepts CryptoKey, EcJwk, and 97-byte SEC1 Uint8Array
+    const parsed = parseEnvelope(signed);
+    if (parsed.auth.kind !== "inline-sig") throw new Error("unreachable");
+    expect(await verifyEs384(ecIssuer.kp.publicKey, parsed.auth.sigInput, parsed.auth.sig)).toBe(true);
+    expect(await verifyEs384(ecIssuer.jwk, parsed.auth.sigInput, parsed.auth.sig)).toBe(true);
+    expect(await verifyEs384(ecIssuer.pubBytes, parsed.auth.sigInput, parsed.auth.sig)).toBe(true);
+
+    // Strict keyRef.kind matching (Finding #8) preserved for ES384
+    const kidPref = await kidPrefix8(ecIssuer.kid);
+    expect(await findJwkForKeyRef(mixedJwks, { kind: "iss-kid", iss: ecIssuer.iss, kidPrefix: hint }, AUTH_ALG.ES384)).toBeNull();
+    expect(await findJwkForKeyRef(mixedJwks, { kind: "key-hint", hint: kidPref }, AUTH_ALG.ES384)).toBeNull();
+    expect(await findJwkForKeyRef(mixedJwks, { kind: "key-hint", hint }, AUTH_ALG.ES384)).toEqual(ecIssuer.jwk);
+  });
+
+  test("ES384 card-bound (bind_kind = 0x01) verification and mismatch -> unbound with sigValid: true", async () => {
+    const ecIssuer = await generateEs384Issuer("lab.smarthealth.cards");
+    const previewBody = packInnerBody({ codec: { id: 1 }, input: new Uint8Array([1, 2, 3]) });
+    const otherPreviewBody = packInnerBody({ codec: { id: 1 }, input: new Uint8Array([4, 5, 6]) });
+    const fullCard = { codec: { id: 1 }, input: new Uint8Array([0xaa, 0xbb, 0xcc]) };
+
+    const boundSigned = await signCardInline({
+      card: fullCard,
+      algId: AUTH_ALG.ES384,
+      privateKey: ecIssuer.kp.privateKey,
+      keyRef: { kind: "iss-kid", iss: ecIssuer.iss, kidPrefix: await kidPrefix8(ecIssuer.kid) },
+      previewInnerBody: previewBody,
+    });
+
+    const okBound = await verifyCardInline(boundSigned, {
+      jwks: ecIssuer.jwks,
+      previewInnerBody: previewBody,
+    });
+    expect(okBound.valid).toBe(true);
+    expect(okBound.status).toBe("ok");
+    expect(okBound.sigValid).toBe(true);
+    expect(okBound.previewBound).toBe(true);
+    expect(okBound.algName).toBe("ES384");
+    expect(okBound.postQuantum).toBe(false);
+
+    const mismatch = await verifyCardInline(boundSigned, {
+      jwks: ecIssuer.jwks,
+      previewInnerBody: otherPreviewBody,
+    });
+    expect(mismatch.valid).toBe(false);
+    expect(mismatch.status).toBe("unbound");
+    expect(mismatch.sigValid).toBe(true);
+    expect(mismatch.previewBound).toBe(false);
+    expect(mismatch.algName).toBe("ES384");
+    expect(mismatch.postQuantum).toBe(false);
+  });
+
+  test("ES384 tampered signature, tampered body, wrong sig length, and bad publicKeyBytes -> bad-sig", async () => {
+    const ecIssuer = await generateEs384Issuer("clinic.example.org");
+    const card = { codec: { id: 1 }, input: new Uint8Array([1, 2, 3, 4]) };
+    const keyRef = { kind: "iss-kid" as const, iss: ecIssuer.iss, kidPrefix: await kidPrefix8(ecIssuer.kid) };
+
+    const signed = await signCardInline({
+      card,
+      algId: AUTH_ALG.ES384,
+      privateKey: ecIssuer.kp.privateKey,
+      keyRef,
+    });
+    const parsed = parseEnvelope(signed);
+    if (parsed.auth.kind !== "inline-sig") throw new Error("unreachable");
+
+    // 1. Tampered signature byte
+    const badSig = parsed.auth.sig.slice();
+    badSig[0] ^= 0x01;
+    const tamperedSigCard = packAuthInline({
+      algId: AUTH_ALG.ES384,
+      keyRef,
+      sig: badSig,
+      inner: parsed.inner.rawBody,
+    });
+    const resBadSig = await verifyCardInline(tamperedSigCard, { jwks: ecIssuer.jwks });
+    expect(resBadSig.valid).toBe(false);
+    expect(resBadSig.status).toBe("bad-sig");
+    expect(resBadSig.sigValid).toBe(false);
+    expect(resBadSig.algName).toBe("ES384");
+    expect(resBadSig.postQuantum).toBe(false);
+
+    // 2. Tampered body byte
+    const badBody = parsed.inner.rawBody.slice();
+    badBody[badBody.length - 1] ^= 0xff;
+    const tamperedBodyCard = packAuthInline({
+      algId: AUTH_ALG.ES384,
+      keyRef,
+      sig: parsed.auth.sig,
+      inner: badBody,
+    });
+    const resBadBody = await verifyCardInline(tamperedBodyCard, { jwks: ecIssuer.jwks });
+    expect(resBadBody.valid).toBe(false);
+    expect(resBadBody.status).toBe("bad-sig");
+    expect(resBadBody.sigValid).toBe(false);
+
+    // 3. Wrong signature length (e.g. 64 B or 95 B or 97 B)
+    for (const wrongLen of [64, 95, 97]) {
+      const wrongLenCard = packAuthInline({
+        algId: AUTH_ALG.ES384,
+        keyRef,
+        sig: new Uint8Array(wrongLen).fill(0x42),
+        inner: parsed.inner.rawBody,
+      });
+      const resWrongLen = await verifyCardInline(wrongLenCard, { jwks: ecIssuer.jwks });
+      expect(resWrongLen.valid).toBe(false);
+      expect(resWrongLen.status).toBe("bad-sig");
+      expect(resWrongLen.sigValid).toBe(false);
+    }
+
+    // 4. Malformed publicKeyBytes (wrong prefix / wrong length) returns false, never throws
+    const badPrefixPk = ecIssuer.pubBytes.slice();
+    badPrefixPk[0] = 0x02;
+    expect(await verifyEs384(badPrefixPk, parsed.auth.sigInput, parsed.auth.sig)).toBe(false);
+    expect(await verifyEs384(new Uint8Array(65), parsed.auth.sigInput, parsed.auth.sig)).toBe(false);
+  });
+
+  test("allowedAlgs reader policy: PQ-only [AUTH_ALG.ML_DSA_65] rejects valid ES384 with status: unsupported-alg", async () => {
+    const pqIssuer = await generateIssuer("clinic.example.org");
+    const ecIssuer = await generateEs384Issuer("clinic.example.org");
+    const mixedJwks: Jwks = { keys: [pqIssuer.jwk, ecIssuer.jwk] };
+    const card = { codec: { id: 1 }, input: new Uint8Array([0xde, 0xad, 0xbe, 0xef]) };
+
+    const es384Card = await signCardInline({
+      card,
+      algId: AUTH_ALG.ES384,
+      privateKey: ecIssuer.kp.privateKey,
+      keyRef: { kind: "iss-kid", iss: ecIssuer.iss, kidPrefix: await kidPrefix8(ecIssuer.kid) },
+    });
+    const pqCard = await signCardInline({
+      card,
+      algId: AUTH_ALG.ML_DSA_65,
+      privateKey: pqIssuer.kp.privateKey,
+      keyRef: { kind: "iss-kid", iss: pqIssuer.iss, kidPrefix: await kidPrefix8(pqIssuer.kid) },
+    });
+
+    // Strict PQ-only reader rejects ES384 with unsupported-alg (before any JWKS lookup)
+    const rejected = await verifyCardInline(es384Card, {
+      jwks: mixedJwks,
+      allowedAlgs: [AUTH_ALG.ML_DSA_65],
+    });
+    expect(rejected.valid).toBe(false);
+    expect(rejected.status).toBe("unsupported-alg");
+    expect(rejected.sigValid).toBe(false);
+    expect(rejected.algId).toBe(AUTH_ALG.ES384);
+    expect(rejected.algName).toBe("ES384");
+    expect(rejected.postQuantum).toBe(false);
+
+    // Same PQ-only reader still accepts ML-DSA-65
+    const accepted = await verifyCardInline(pqCard, {
+      jwks: mixedJwks,
+      allowedAlgs: [AUTH_ALG.ML_DSA_65],
+    });
+    expect(accepted.valid).toBe(true);
+    expect(accepted.status).toBe("ok");
+    expect(accepted.postQuantum).toBe(true);
+
+    // Hash-listed buckets remain strictly ML-DSA-65 only (reject ES384 bucket JWS)
+    const enc = new TextEncoder();
+    const h = b64uEncode(enc.encode(JSON.stringify({ alg: "ES384", typ: HASH_BUCKET_JWS_TYP, kid: ecIssuer.kid })));
+    const p = b64uEncode(
+      enc.encode(JSON.stringify({ iss: `https://${ecIssuer.iss}`, prefix: "0000", iat: 1_700_000_000, hashes: ["0".repeat(64)] })),
+    );
+    const sig = new Uint8Array(
+      await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-384" }, ecIssuer.kp.privateKey, enc.encode(`${h}.${p}`)),
+    );
+    const es384BucketRes = await verifyHashBucket(`${h}.${p}.${b64uEncode(sig)}`, mixedJwks, "0".repeat(64));
+    expect(es384BucketRes.valid).toBe(false);
+    expect(es384BucketRes.status).toBe("bad-list-sig");
+    expect(es384BucketRes.reason).toMatch(/unsupported bucket JWS alg/);
   });
 });

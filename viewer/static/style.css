@@ -767,6 +767,11 @@ dl.figo dd .rests { color: var(--fg-2); font-size: var(--fs-sm); }
   border-color: #c8b2e3;
   color: #4c2a7a;
 }
+.demo-kind-signed-es384 {
+  background: #fef6e4;
+  border-color: #e6c67c;
+  color: #6b4509;
+}
 .demo-kind-hash-listed {
   background: #edf7f1;
   border-color: #a9d9bd;
@@ -1023,6 +1028,18 @@ mark.crypto-prefix {
   background: var(--bg-alt);
   color: var(--fg-2);
   border: 1px solid var(--border);
+}
+.crypto-badge-pq {
+  background: #f3ecfa;
+  color: #4c2a7a;
+  border: 1px solid #c8b2e3;
+  margin-left: 0.35rem;
+}
+.crypto-badge-transitional {
+  background: #fef3d6;
+  color: #6b450b;
+  border: 1px solid #e6c67c;
+  margin-left: 0.35rem;
 }
 .crypto-binding {
   display: flex;

@@ -23,6 +23,7 @@ import { encodeModel, load as loadCycleLog, MODULE as CYCLE_LOG_MODULE } from ".
 import { buildFullLongitudinalIpsBundle } from "../site/demo-ips-full-bundle.ts";
 import { measureExtensions } from "../site/extensions.ts";
 import { buildDemoIssuer, DEMO_ISSUER, DEMO_ISSUER_URL } from "../site/demo-issuer.ts";
+import { kidPrefix8 } from "../src/auth.ts";
 import { pack, packInnerBody, parse } from "../src/card.ts";
 import { hex, sha256 } from "../src/host.ts";
 
@@ -226,6 +227,8 @@ const domainPresets = [
 
 // 3. Linked-record targets (with raw inner SHC2 bodies for live browser bound signing) + Demo Issuer metadata
 const demoIssuer = await buildDemoIssuer(measuredExtensions);
+const es384KeyFile = JSON.parse(readFileSync(`${repo}/site/demo-key-es384.jwk.json`, "utf8"));
+const es384KidPrefix8Hex = hex(await kidPrefix8(demoIssuer.es384Kid));
 
 function fallbackRemoteTarget(id: string): { remoteInnerB64: string; remoteCodecName: string } {
   const byName = (name: string) => {
@@ -338,7 +341,11 @@ await Bun.write(
     `export const SHL_TARGETS: ShlTargetPreset[] = ${JSON.stringify(shlTargets, null, 1)};\n\n` +
     `export const DEMO_ISSUER = ${JSON.stringify(DEMO_ISSUER)};\n` +
     `export const DEMO_ISSUER_URL = ${JSON.stringify(DEMO_ISSUER_URL)};\n` +
-    `export const DEMO_ISSUER_KID = ${JSON.stringify(demoIssuer.kid)};\n`,
+    `export const DEMO_ISSUER_KID = ${JSON.stringify(demoIssuer.kid)};\n` +
+    `export const DEMO_ISSUER_ES384_KID = ${JSON.stringify(demoIssuer.es384Kid)};\n` +
+    `export const DEMO_ES384_KID_PREFIX8_HEX = ${JSON.stringify(es384KidPrefix8Hex)};\n` +
+    `/** DEMO-ONLY ECDSA P-384 (ES384) private JWK for live browser demo signing — NOT SECRET. */\n` +
+    `export const DEMO_ES384_PRIVATE_JWK: JsonWebKey = ${JSON.stringify(es384KeyFile.privateJwk, null, 1)};\n`,
 );
 
 // 4. Bundle compose/src/main.ts -> compose/dist/app.js + index.html + style.css

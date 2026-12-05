@@ -11,7 +11,7 @@ import { stringify, toBundle } from "../codecs/cycle-log/to-bundle.ts";
 import { decodeCard, encodeModel, load, MODULE } from "../codecs/cycle-log/codec-host.ts";
 import { encodeGenericCard, loadFhirDict } from "../codecs/fhir-generic/encode.ts";
 import type { FhirGenericInput } from "../codecs/fhir-generic/model.d.ts";
-import { CHECK_BYTES, pack } from "../src/card.ts";
+import { CHECK_BYTES, ES384_SIG_BYTES, pack } from "../src/card.ts";
 import { hex, sha256 } from "../src/host.ts";
 import { qrToSvg } from "../src/qr.ts";
 import { bytesToDigits, SCHEME, toViewerQr } from "../src/transport.ts";
@@ -399,13 +399,50 @@ function buildShowcaseTiles(opts: {
   return ordered.filter((x): x is ShowcaseTile => x !== null);
 }
 
-function renderShowcaseTile(t: ShowcaseTile): string {
-  // Power-scaled visual compression meter so 9× and 1,239× are both immediately legible.
-  const visualCardPct = Math.max(3, Math.min(78, Math.pow(t.cardBytes / t.fhirBytes, 0.42) * 100));
-  const visualDeflatePct = Math.max(
-    visualCardPct + 4,
-    Math.min(94, Math.pow(Math.min(t.deflateBytes, t.fhirBytes) / t.fhirBytes, 0.42) * 100),
-  );
+interface SharedScale {
+  screenCap: number;
+  paperCap: number;
+  qrMaxCap: number;
+  screenPct: number;
+  paperPct: number;
+  qrMaxPct: number;
+}
+
+const SCALE_LO = 2.0; // log10(100 B)
+const SCALE_HI = Math.log10(3_000_000); // ~6.477 (3 MB)
+
+function sharedScalePct(bytes: number): number {
+  return Math.max(0, Math.min(100, ((Math.log10(Math.max(bytes, 100)) - SCALE_LO) / (SCALE_HI - SCALE_LO)) * 100));
+}
+
+function makeSharedScale(): SharedScale {
+  const screenCap = capacity(25, "viewer");
+  const paperCap = capacity(35, "viewer");
+  const qrMaxCap = capacity(40, "viewer");
+  return {
+    screenCap,
+    paperCap,
+    qrMaxCap,
+    screenPct: sharedScalePct(screenCap),
+    paperPct: sharedScalePct(paperCap),
+    qrMaxPct: sharedScalePct(qrMaxCap),
+  };
+}
+
+function qrZoneFor(cardBytes: number, scale: SharedScale): { label: string; cls: string } {
+  if (cardBytes <= scale.screenCap) return { label: "Screen", cls: "zone-screen" };
+  if (cardBytes <= scale.paperCap) return { label: "Paper", cls: "zone-paper" };
+  if (cardBytes <= scale.qrMaxCap) return { label: "QR max", cls: "zone-qrmax" };
+  return { label: "Link", cls: "zone-link" };
+}
+
+function renderShowcaseTile(t: ShowcaseTile, scale: SharedScale): string {
+  const cardPct = sharedScalePct(t.cardBytes);
+  const deflatePct = sharedScalePct(t.deflateBytes);
+  const fhirPct = sharedScalePct(t.fhirBytes);
+  const spanLeft = Math.min(cardPct, fhirPct);
+  const spanWidth = Math.max(0.5, Math.abs(fhirPct - cardPct));
+  const zone = qrZoneFor(t.cardBytes, scale);
 
   const qrLabel = t.qrL != null ? qrVersionText(t.qrL, "L") : "Link text";
   const deflateNote = t.deflateQr != null ? `DEFLATE: ${qrVersionText(t.deflateQr, "L")}` : "DEFLATE: won’t fit QR";
@@ -418,12 +455,27 @@ function renderShowcaseTile(t: ShowcaseTile): string {
 <p class="qr-tile-sub"><code>${esc(t.codec)}</code> · ${esc(t.detail)}</p>
 <div class="qr-tile-metrics">
 <span class="mono metric-flow">${esc(fmtSize(t.fhirBytes))} → <b>${num.format(t.cardBytes)} B</b></span>
-<span class="qr-ver mono">${esc(qrLabel)}</span>
+<span class="qr-ver-group"><span class="zone-chip ${zone.cls}">${zone.label}</span><span class="qr-ver mono">${esc(qrLabel)}</span></span>
 </div>
 <div class="comp-meter" aria-hidden="true">
 <div class="comp-track">
-<span class="comp-card" style="width:${visualCardPct.toFixed(1)}%"></span>
-<i class="comp-deflate" style="left:${visualDeflatePct.toFixed(1)}%" title="DEFLATE: ${num.format(t.deflateBytes)} B"></i>
+<div class="comp-zones">
+<span class="comp-zone z-screen" style="left:0;width:${scale.screenPct.toFixed(2)}%"></span>
+<span class="comp-zone z-paper" style="left:${scale.screenPct.toFixed(2)}%;width:${(scale.paperPct - scale.screenPct).toFixed(2)}%"></span>
+<span class="comp-zone z-qrmax" style="left:${scale.paperPct.toFixed(2)}%;width:${(scale.qrMaxPct - scale.paperPct).toFixed(2)}%"></span>
+</div>
+<i class="comp-ref ref-screen" style="left:${scale.screenPct.toFixed(2)}%" title="Screen (Version 25-L): ${num.format(scale.screenCap)} B"></i>
+<i class="comp-ref ref-paper" style="left:${scale.paperPct.toFixed(2)}%" title="Paper (Version 35-L): ${num.format(scale.paperCap)} B"></i>
+<i class="comp-ref ref-qrmax" style="left:${scale.qrMaxPct.toFixed(2)}%" title="QR max (Version 40-L): ${num.format(scale.qrMaxCap)} B"></i>
+<span class="comp-span" style="left:${spanLeft.toFixed(2)}%;width:${spanWidth.toFixed(2)}%"></span>
+<i class="comp-fhir" style="left:${fhirPct.toFixed(2)}%" title="FHIR JSON: ${num.format(t.fhirBytes)} B"></i>
+<i class="comp-deflate" style="left:${deflatePct.toFixed(2)}%" title="Raw DEFLATE (level 9): ${num.format(t.deflateBytes)} B"></i>
+<i class="comp-card-dot" style="left:${cardPct.toFixed(2)}%" title="SHC2 card: ${num.format(t.cardBytes)} B"></i>
+</div>
+<div class="comp-axis">
+<span class="ax-lo">100 B</span>
+<span class="ax-qr" style="left:${scale.qrMaxPct.toFixed(2)}%">QR max</span>
+<span class="ax-hi">3 MB</span>
 </div>
 <div class="comp-labels">
 <span><b>${num.format(t.ratio)}×</b> smaller</span>
@@ -437,9 +489,9 @@ function renderShowcaseTile(t: ShowcaseTile): string {
 </article>`;
 }
 
-function pipelineDiagram(hashOverhead: number, inlineOverhead: number, fhirGenericId: number): string {
+function pipelineDiagram(hashOverhead: number, es384Overhead: number, inlineOverhead: number, fhirGenericId: number): string {
   const alt =
-    "Four-step pipeline: 1. Scan QR or Link (shc2:/ numeric QR or shc2:/b/ link text), 2. Verify Trust First (optional ML-DSA-65 hash list or inline signature checked before decode), 3. Run Sandboxed WebAssembly (fhir-generic baseline or hash-addressed domain codec with 0 imports), 4. Standard FHIR Bundle offline plus optional preview-bound SMART Health Link.";
+    `Four-step pipeline: 1. Scan QR or Link (shc2:/ numeric QR or shc2:/b/ link text), 2. Verify Trust First (QR: +${hashOverhead} B post-quantum hash list or +${es384Overhead} B classical transitional ES384; links/files: +${num.format(inlineOverhead)} B inline ML-DSA-65; verified before decode with loud failure banner), 3. Run Sandboxed WebAssembly (fhir-generic baseline or hash-addressed domain codec with 0 imports), 4. Standard FHIR Bundle offline plus optional preview-bound SMART Health Link.`;
 
   const svg = `<svg class="pipeline-svg" viewBox="0 0 960 208" role="img" aria-label="${esc(alt)}" xmlns="http://www.w3.org/2000/svg">
   <defs>
@@ -464,13 +516,13 @@ function pipelineDiagram(hashOverhead: number, inlineOverhead: number, fhirGener
   <!-- Step 2 -->
   <rect x="250" y="10" width="214" height="188" rx="10" fill="#F6FAFE" stroke="#0E6FB8" stroke-width="1.75"/>
   <rect x="250" y="10" width="214" height="6" rx="3" fill="#094D80"/>
-  <text x="266" y="38" fill="#094D80" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" letter-spacing="0.06em">STEP 2 · TRUST FIRST</text>
-  <text x="266" y="62" fill="#1F2933" font-family="Inter, system-ui, sans-serif" font-size="16" font-weight="700">Verify Trust First</text>
-  <text x="266" y="88" fill="#4B5563" font-family="JetBrains Mono, monospace" font-size="11.5">ML-DSA-65 hash (+${hashOverhead} B)</text>
-  <text x="266" y="108" fill="#4B5563" font-family="JetBrains Mono, monospace" font-size="11.5">or inline (+${num.format(inlineOverhead)} B)</text>
-  <line x1="266" y1="126" x2="448" y2="126" stroke="#D6EAF7" stroke-width="1"/>
-  <text x="266" y="148" fill="#1F2933" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600">Checked before decode</text>
-  <text x="266" y="168" fill="#5B6675" font-family="Inter, system-ui, sans-serif" font-size="12">Loud banner on any failure</text>
+  <text x="262" y="38" fill="#094D80" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" letter-spacing="0.06em">STEP 2 · TRUST FIRST</text>
+  <text x="262" y="62" fill="#1F2933" font-family="Inter, system-ui, sans-serif" font-size="16" font-weight="700">Verify Trust First</text>
+  <text x="262" y="88" fill="#374151" font-family="Inter, system-ui, sans-serif" font-size="10.8" font-weight="600">QR: +${hashOverhead} B PQ hash or +${es384Overhead} B ES384</text>
+  <text x="262" y="108" fill="#374151" font-family="Inter, system-ui, sans-serif" font-size="10.8" font-weight="600">Links/files: +${num.format(inlineOverhead)} B ML-DSA-65</text>
+  <line x1="262" y1="126" x2="452" y2="126" stroke="#D6EAF7" stroke-width="1"/>
+  <text x="262" y="148" fill="#1F2933" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600">Verified before decode</text>
+  <text x="262" y="168" fill="#5B6675" font-family="Inter, system-ui, sans-serif" font-size="12">Loud failure banner</text>
 
   <line x1="464" y1="104" x2="492" y2="104" stroke="#0E6FB8" stroke-width="2" marker-end="url(#pipe-arrow)"/>
 
@@ -501,7 +553,7 @@ function pipelineDiagram(hashOverhead: number, inlineOverhead: number, fhirGener
 
   const mobile = `<ol class="pipeline-mobile">
 <li><span class="pm-step">Step 1 · Transport</span><strong>Scan QR or Link</strong><span class="pm-detail"><code>shc2:/</code> numeric QR or <code>shc2:/b/</code> link text · 7 bytes → 17 digits + 2-byte SHA-256 check</span></li>
-<li class="pm-highlight"><span class="pm-step">Step 2 · Trust First</span><strong>Verify Trust First</strong><span class="pm-detail">Optional <code>ML-DSA-65</code> hash list (+${hashOverhead} B) or inline sig (+${num.format(inlineOverhead)} B) — checked before decode; loud banner on failure</span></li>
+<li class="pm-highlight"><span class="pm-step">Step 2 · Trust First</span><strong>Verify Trust First</strong><span class="pm-detail">QR: <code>+${hashOverhead} B</code> PQ hash list or <code>+${es384Overhead} B</code> <code>ES384</code> · Links/files: <code>+${num.format(inlineOverhead)} B</code> inline <code>ML-DSA-65</code> — verified before decode; loud failure banner</span></li>
 <li><span class="pm-step">Step 3 · Codec</span><strong>Run Sandboxed WASM</strong><span class="pm-detail"><code>fhir-generic</code> (<code>id ${fhirGenericId}</code>) or permissionless <code>0x00 || sha256(wasm)</code> · 0 imports, 0 floats, Web Worker</span></li>
 <li><span class="pm-step">Step 4 · Output</span><strong>Standard FHIR + Linked Record</strong><span class="pm-detail">Canonical FHIR R4–R6 Bundle offline + optional preview-bound <code>application/shc2</code> SMART Health Link</span></li>
 </ol>`;
@@ -527,7 +579,8 @@ export async function homePage(opts?: {
   const viewLink = `view/#${SCHEME}${hero.digits}`;
   const heroAlt = `QR code, ${qrVersionText(qr.version, qr.ecLevel)}: a link to this site followed by the ${HERO} record as ${num.format(hero.digits.length)} digits`;
 
-  // Showcase tiles across all 9 codecs (live measured)
+  // Showcase tiles across all 9 codecs (live measured) on ONE shared log10 byte axis
+  const sharedScale = makeSharedScale();
   const tiles = buildShowcaseTiles({ fhirGenericId, hero, extensions, measurements });
   const totalCodecs = tiles.length;
   const domainCodecs = totalCodecs - 1;
@@ -548,6 +601,8 @@ export async function homePage(opts?: {
   const oncSignedCard =
     demo?.cards.find((c) => c.id === "ips-mode-d-inline-mldsa") ??
     measurements?.demoCards?.find((c) => c.id === "ips-mode-d-inline-mldsa");
+  const es384DemoCard = demo?.cards.find((c) => c.id === "childhood-vaccines-es384");
+  const es384MeasCard = measurements?.demoCards?.find((c) => c.id === "childhood-vaccines-es384");
 
   const ipsUnsignedBytes = ipsUnsignedSample?.cardBytes ?? 412;
   const ipsUnsignedQrL = ipsUnsignedSample?.qrL ?? 14;
@@ -555,6 +610,12 @@ export async function homePage(opts?: {
   const ipsHashListedQrL = ipsHashCard?.qrL ?? ipsUnsignedQrL + 1;
   const hashOverhead = ipsHashListedBytes - ipsUnsignedBytes;
   const hashQrDelta = Math.max(1, ipsHashListedQrL - ipsUnsignedQrL);
+
+  const es384UnsignedBytes = tiles.find((t) => t.codec === "fhir-generic")?.cardBytes ?? 934;
+  const es384SignedBytes = es384DemoCard?.cardBytes ?? es384MeasCard?.cardBytes ?? es384UnsignedBytes + 134;
+  const es384Overhead = es384SignedBytes - es384UnsignedBytes;
+  const es384QrL = es384DemoCard?.qrL ?? es384MeasCard?.qrL ?? versionFor(es384SignedBytes, "viewer") ?? 24;
+  const es384ViewHref = es384DemoCard ? `view/${es384DemoCard.viewerHash}` : "learn/trust/";
 
   const oncUnsignedBytes = oncUnsignedSample?.cardBytes ?? 296;
   const oncSignedBytes = oncSignedCard?.cardBytes ?? oncUnsignedBytes + 3347;
@@ -625,7 +686,7 @@ export async function homePage(opts?: {
 <article class="idea-card">
 <span class="idea-num mono">03</span>
 <h3>Optional signature</h3>
-<p>Unsigned by default when a patient shares their own data. When an issuer vouches for a card, post-quantum <code>ML-DSA-65</code> trust adds just <code>+${hashOverhead} B</code> in a QR (with instant revocation) or an inline signature for offline links — always checked before decode.</p>
+<p>Unsigned by default for patient-shared data. When an issuer vouches for a card, the algorithm-agile wrapper supports post-quantum <code>ML-DSA-65</code> (<code>+${hashOverhead} B</code> QR hash list or inline on links/files) plus classical transitional <code>ES384</code> (<code>+${es384Overhead} B</code> offline QR today) — always verified before decode.</p>
 <a class="idea-jump" href="#idea-trust">Compare trust tiers ↓</a>
 </article>
 <article class="idea-card">
@@ -640,7 +701,7 @@ export async function homePage(opts?: {
 <section id="how-it-works">
 <h2>How it works in four steps</h2>
 <p class="prose">Every card follows the same check-then-decode pipeline — whether scanned from a phone screen, pasted as a link, or decrypted from a bound SMART Health Link.</p>
-${pipelineDiagram(hashOverhead, inlineOverhead, fhirGenericId)}
+${pipelineDiagram(hashOverhead, es384Overhead, inlineOverhead, fhirGenericId)}
 <p class="note">Trace real bytes end to end in <a href="learn/anatomy/">Card anatomy</a> or read the <a href="spec/overview/">Specification overview</a>.</p>
 </section>
 
@@ -648,17 +709,30 @@ ${pipelineDiagram(hashOverhead, inlineOverhead, fhirGenericId)}
 <p class="eyebrow">Portable WebAssembly Codecs</p>
 <h2>What fits in one QR code</h2>
 <p class="prose">Generic DEFLATE hits a wall on rich clinical data — a 10-second ECG strip, 14-day CGM trace, or full periodontal chart will not fit in any QR code. Instead of hard-coding every clinical schema into reader apps forever, each card points to a tiny pure WebAssembly decoder: <code>fhir-generic</code> (<code>id ${fhirGenericId}</code>) is the sole registered baseline (2–3× smaller than raw DEFLATE on any FHIR R4–R6 Bundle), while all ${domainCodecs} domain codecs are hash-addressed (<code>0x00 || sha256</code>) so anyone can publish a new clinical codec with zero central gatekeeping.</p>
-<p class="comp-legend" aria-hidden="true"><span><i class="cl-card"></i>Card bytes</span><span><i class="cl-deflate"></i>Raw DEFLATE</span><span><i class="cl-fhir"></i>Plain FHIR JSON (full width)</span></p>
+<div class="scale-legend" aria-label="Shared logarithmic byte scale legend">
+<div class="scale-legend-row">
+<span class="scale-legend-title">Shared log<sub>10</sub> scale (100 B → 3 MB):</span>
+<span class="sl-item"><i class="sl-zone sl-z-screen"></i>Screen ≤ ${esc(fmtSize(sharedScale.screenCap))} (Version 25-L)</span>
+<span class="sl-item"><i class="sl-zone sl-z-paper"></i>Paper ≤ ${esc(fmtSize(sharedScale.paperCap))} (Version 35-L)</span>
+<span class="sl-item"><i class="sl-zone sl-z-qrmax"></i>QR max ≤ ${esc(fmtSize(sharedScale.qrMaxCap))} (Version 40-L)</span>
+</div>
+<div class="scale-legend-row">
+<span class="sl-item"><i class="sl-dot-card"></i>SHC2 card</span>
+<span class="sl-item"><i class="sl-tick-deflate"></i>Raw DEFLATE</span>
+<span class="sl-item"><i class="sl-dot-fhir"></i>FHIR JSON</span>
+<span class="sl-item"><i class="sl-span"></i>Compression span (card → FHIR)</span>
+</div>
+</div>
 <div class="qr-grid">
-${tiles.map(renderShowcaseTile).join("\n")}
+${tiles.map((t) => renderShowcaseTile(t, sharedScale)).join("\n")}
 </div>
 <p class="actions"><a class="button primary" href="codecs/">Explore all ${totalCodecs} codecs</a> <a class="button" href="evidence/">Benchmarks &amp; DEFLATE comparison</a></p>
 </section>
 
 <section id="idea-trust">
-<p class="eyebrow">Optional Issuer Authentication</p>
-<h2>Post-quantum trust that still fits in a QR code</h2>
-<p class="prose">A post-quantum <code>ML-DSA-65</code> signature is <b>${num.format(ML_DSA_65_SIG_BYTES)} bytes</b> — bigger than an entire Version 40 QR code (2,953 bytes). Authentication stays optional and composes across three tiers:</p>
+<p class="eyebrow">Optional Issuer Authentication · Post-Quantum &amp; Algorithm-Agile</p>
+<h2>Optional signature — post-quantum &amp; algorithm-agile</h2>
+<p class="prose">A post-quantum <code>ML-DSA-65</code> signature is <b>${num.format(ML_DSA_65_SIG_BYTES)} bytes</b> — larger than the <b>${num.format(v40)}-byte</b> maximum of a single QR code. Rather than forcing one signature size onto every transport, the signed-card wrapper (<code>0x80 0x00 0x02</code>) carries a <code>1-byte alg_id</code> and <code>sig_len</code> so issuers pick the right trade-off across four patterns:</p>
 <div class="trust-grid">
 <article class="trust-card">
 <div class="trust-head">
@@ -671,20 +745,29 @@ ${tiles.map(renderShowcaseTile).join("\n")}
 </article>
 <article class="trust-card featured">
 <div class="trust-head">
-<h3>Hash-Listed</h3>
+<h3>Hash-Listed PQ</h3>
 <span class="trust-delta mono">+${num.format(hashOverhead)} B</span>
 </div>
-<p class="trust-badge-row"><span class="treat treat-pos">Fits in QR · Instant revocation</span></p>
-<p>The issuer publishes <code>sha256(salt || card)</code> in a k-anonymous 4-hex prefix bucket signed with <code>ML-DSA-65</code>. <b>Post-quantum authenticity + revocation for ${hashOverhead} bytes (+${hashQrDelta} QR version).</b></p>
+<p class="trust-badge-row"><span class="treat treat-pos">Fits in QR · Post-quantum + revocation</span></p>
+<p>The issuer publishes <code>sha256(salt || card)</code> in a k-anonymous 4-hex prefix bucket signed with <code>ML-DSA-65</code>. <b>Post-quantum authenticity + instant revocation for ${hashOverhead} bytes (+${hashQrDelta} QR version).</b></p>
 <p class="trust-foot mono">IPS: ${num.format(ipsUnsignedBytes)} B → ${num.format(ipsHashListedBytes)} B (${esc(qrVersionText(ipsHashListedQrL, "L"))})</p>
 </article>
 <article class="trust-card">
 <div class="trust-head">
-<h3>Signed Inline</h3>
+<h3>Inline Signed QR (<code>ES384</code>)</h3>
+<span class="trust-delta mono">+${num.format(es384Overhead)} B</span>
+</div>
+<p class="trust-badge-row"><span class="treat treat-caut">Air-gapped QR · Classical transitional</span></p>
+<p>Carries a ${ES384_SIG_BYTES}-byte raw ECDSA P-384 (<code>alg_id = 4</code>) signature verified offline via native WebCrypto. Explicitly marked <b>classical transitional</b> (not quantum-resistant) — proving live <code>alg_id</code> agility until compact NIST post-quantum schemes (<code>alg_id 5+</code>) slot into the same QR envelope.</p>
+<p class="trust-foot mono"><a href="${esc(es384ViewHref)}">42-dose vaccines: ${num.format(es384UnsignedBytes)} B → ${num.format(es384SignedBytes)} B (${esc(qrVersionText(es384QrL, "L"))}) →</a></p>
+</article>
+<article class="trust-card">
+<div class="trust-head">
+<h3>Inline Signed Link / File</h3>
 <span class="trust-delta mono">+${num.format(inlineOverhead)} B</span>
 </div>
-<p class="trust-badge-row"><span class="treat treat-caut">Air-gapped · Offline PQ</span></p>
-<p>Carries the full ${num.format(ML_DSA_65_SIG_BYTES)}-byte <code>ML-DSA-65</code> signature inside <code>shc2:/b/</code> links, <code>.shc2</code> files, or linked records — verified offline before decode. Ready for compact NIST schemes via 1-byte <code>alg_id</code>.</p>
+<p class="trust-badge-row"><span class="treat treat-pos">Air-gapped · Post-quantum (ML-DSA-65)</span></p>
+<p>Carries the full ${num.format(ML_DSA_65_SIG_BYTES)}-byte FIPS 204 <code>ML-DSA-65</code> signature (<code>alg_id = 1</code>) inside <code>shc2:/b/</code> links, <code>.shc2</code> files, and encrypted linked records — verified offline before decode.</p>
 <p class="trust-foot mono">Oncology IPS: ${num.format(oncSignedBytes)} B (shc2:/b/)</p>
 </article>
 </div>

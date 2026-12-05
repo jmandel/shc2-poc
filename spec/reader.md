@@ -34,7 +34,7 @@ A reader MUST classify every displayed card or linked record into the exact trus
 | 4 | Hash list: card not on the list, or the list's signature is invalid / expired / missing required claims | Yes | **Loud** | `Issuer <iss> does not list this card` |
 | 5 | Hash list: card revoked | Yes | **Loud** | `Revoked by issuer <iss>` |
 | 6 | Signed card: signature invalid | Yes | **Loud** | `Signature does not match. This card may have been altered or forged.` |
-| 7 | Signed card: key not found, algorithm unsupported, or verifier/JWKS unreachable | Yes | Caution | `Signed, but the signature could not be checked.` |
+| 7 | Signed card: key not found, algorithm unsupported or disallowed by reader policy (`unsupported-alg`), or verifier/JWKS unreachable | Yes | Caution | `Signed, but the signature could not be checked.` |
 | 8 | Linked record: signed and bound to this card | Yes | Positive | `Signed by <iss> and bound to this card` |
 | 9 | Linked record: signed, but bound to a different card or not bound (`bind_kind = 0x00`) | Yes | **Loud** | `Signed by <iss>, but not issued for this card` |
 | 10 | Linked record: signature invalid | Yes | **Loud** | `Signature does not match. This card may have been altered or forged.` |
@@ -42,7 +42,8 @@ A reader MUST classify every displayed card or linked record into the exact trus
 
 Additional states governed by the same table:
 
-- **Signed card (standalone): signature valid:** Shown with positive treatment naming the issuer (`Signed by <iss>` for `iss-kid`, or `Signed card` for `key-hint`).
+- **Signed card (standalone): signature valid:** Shown with positive treatment naming the issuer (`Signed by <iss>` for `iss-kid`, or `Signed card` for `key-hint`). Readers MUST distinguish post-quantum `ML-DSA-65` (`postQuantum: true`) from classical transitional `ES384` (`postQuantum: false`, e.g. labelling the algorithm indicator as classical / transitional rather than post-quantum) so users and verifiers never mistake a classical signature for post-quantum protection.
+- **Reader algorithm policy (`unsupported-alg`):** Row 7 (`unsupported-alg`) applies both to unknown/unimplemented `alg_id` values and to recognized algorithms excluded by a reader's `allowedAlgs` policy (for example, a strict post-quantum-only reader configured with `allowedAlgs: [1]` rejecting an `ES384` card).
 - **Hash-listed linked record (`application/shc2` with `0x80 0x00 0x01`):** Checked with the exact same hash-list verification as a scanned card and labelled using rows 2–5.
 - **Formatting `<iss>`:** Readers display `<iss>` cleanly without a redundant `https://` scheme or trailing `/` (e.g., `lab.smarthealth.cards`).
 

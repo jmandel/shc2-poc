@@ -96,7 +96,7 @@ export async function buildPages(): Promise<BuildPagesOutput> {
 </article>
 <article class="card-tile">
 <h3><a href="issue/">Issue signed cards</a> <span class="tag">Issuer</span></h3>
-<p>Publish an RFC 9964 <code>AKP</code> JWKS for <code>ML-DSA-65</code>, maintain 4-hex hash lists with revocation, sign inline cards, and host card-bound <code>application/shc2</code> linked records.</p>
+<p>Publish a mixed RFC 9964 <code>AKP</code> (<code>ML-DSA-65</code>) + optional <code>EC</code> P-384 (<code>ES384</code>) JWKS, maintain 4-hex hash lists with revocation, sign inline QR or link cards, and host card-bound <code>application/shc2</code> linked records.</p>
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="issue/">Issuer guide</a> <a class="button small" href="../compose/">Try in Compose</a></p>
 </article>
 <article class="card-tile">
@@ -139,7 +139,7 @@ export async function buildPages(): Promise<BuildPagesOutput> {
   <ul>
   <li><b>Unsigned:</b> record neutral unsigned state.</li>
   <li><b>Hash-listed (<code>0x80 0x00 0x01</code>):</b> compute salted hash, fetch 4-hex bucket (<code>/.well-known/shc2-hashes/&lt;4-hex&gt;.json</code>) and issuer JWKS, verify <code>ML-DSA-65</code> signature, required claims, expiry, revocation, and membership (<a href="../../spec/auth/"><code>spec/auth.md</code></a>).</li>
-  <li><b>Signed (<code>0x80 0x00 0x02</code>):</b> resolve key by strict <code>key_ref</code> kind, verify inline <code>ML-DSA-65</code> signature (via WebCrypto or policy-pinned <code>verify/ml-dsa-65.wasm</code>), and — for linked records — require <code>bind_kind === 0x01</code> matching <code>SHA-256(scanned_card_body)</code>.</li>
+  <li><b>Signed (<code>0x80 0x00 0x02</code>):</b> enforce your reader's <code>allowedAlgs</code> policy (e.g., pass <code>allowedAlgs: [AUTH_ALG.ML_DSA_65]</code> for post-quantum-only readers; disallowed algorithms yield status <code>unsupported-alg</code> and D2 caution state #7), resolve the matching key by strict <code>alg_id</code> and <code>key_ref</code> kind, verify either <code>ML-DSA-65</code> (<code>alg_id = 1</code>, post-quantum, via WebCrypto or policy-pinned <code>verify/ml-dsa-65.wasm</code>) or <code>ES384</code> (<code>alg_id = 4</code>, classical transitional offline QR, 96 B raw <code>r || s</code> via native WebCrypto), and — for linked records — require <code>bind_kind === 0x01</code> matching <code>SHA-256(scanned_card_body)</code>.</li>
   </ul>
 </li>
 <li><b>Pin check &amp; static audit:</b> fetch registered codec (verifying mandatory <code>registry.json</code> <code>sha256</code> pin) or hash-addressed codec (verifying exact 32-byte <code>sha256</code>), then run <code>auditWasm</code> (<a href="../../spec/registry/"><code>spec/registry.md</code></a>, <a href="../../spec/codec-abi/"><code>spec/codec-abi.md</code></a>).</li>
@@ -269,13 +269,14 @@ document.body.dataset.ready = "1";
 <div class="pagehead">
 <p class="eyebrow">Guide · Issuer (C7–C8)</p>
 <h1>Issue signed cards &amp; bound linked records</h1>
-<p class="lede">How a clinical issuer publishes post-quantum <code>ML-DSA-65</code> keys, signs hash-listed and inline cards, hosts card-bound <code>application/shc2</code> linked records, and handles revocation.</p>
+<p class="lede">How a clinical issuer publishes post-quantum <code>ML-DSA-65</code> and optional classical transitional <code>ES384</code> keys, signs hash-listed and inline cards, hosts card-bound <code>application/shc2</code> linked records, and handles revocation.</p>
 </div>
 
 <section id="jwks">
-<h2>1. Publish an RFC 9964 <code>AKP</code> JWKS</h2>
+<h2>1. Publish a mixed <code>AKP</code> + <code>EC</code> JWKS</h2>
 <div class="prose">
-<p>Generate a FIPS 204 <code>ML-DSA-65</code> keypair and publish the public key at <code>https://&lt;your-issuer&gt;/.well-known/jwks.json</code> using Algorithm Key Pair format (<code>kty: "AKP"</code>, <code>alg: "ML-DSA-65"</code>, <code>use: "sig"</code>, plus RFC 7638 thumbprint <code>kid</code>). See this site's live demonstration key at <a href="../../.well-known/jwks.json"><code>.well-known/jwks.json</code></a> and normative requirements in <a href="../../spec/auth/"><code>spec/auth.md</code></a>.</p>
+<p>Generate a FIPS 204 <code>ML-DSA-65</code> keypair and publish the public key at <code>https://&lt;your-issuer&gt;/.well-known/jwks.json</code> using RFC 9964 Algorithm Key Pair format (<code>kty: "AKP"</code>, <code>alg: "ML-DSA-65"</code>, <code>use: "sig"</code>, plus RFC 7638 / RFC 9964 thumbprint <code>kid</code>). This key signs hash-list buckets, inline <code>shc2:/b/</code> links, <code>.shc2</code> files, and bound linked records.</p>
+<p>If you also need air-gapped offline QR signatures today, publish a sibling RFC 7517 ECDSA P-384 key in the same <code>keys</code> array (<code>kty: "EC"</code>, <code>crv: "P-384"</code>, <code>alg: "ES384"</code>, <code>use: "sig"</code>, plus RFC 7638 thumbprint <code>kid</code>). Readers match keys strictly by <code>alg_id</code> and <code>key_ref</code> — <code>alg_id = 1</code> only matches <code>AKP</code> <code>ML-DSA-65</code> keys and <code>alg_id = 4</code> only matches <code>EC</code> P-384 keys. See this site's live demonstration JWKS at <a href="../../.well-known/jwks.json"><code>.well-known/jwks.json</code></a> and normative requirements in <a href="../../spec/auth/"><code>spec/auth.md</code></a>.</p>
 </div>
 </section>
 
@@ -285,13 +286,15 @@ document.body.dataset.ready = "1";
 <table>
 <thead><tr><th>Pattern</th><th>Card overhead</th><th>Offline?</th><th>Revocable?</th><th>Best for</th></tr></thead>
 <tbody>
-<tr><th scope="row">Hash-listed card (<code>0x80 0x00 0x01</code>)</th><td data-label="Overhead">~40 bytes</td><td data-label="Offline?">No (bucket lookup)</td><td data-label="Revocable?">Yes</td><td data-label="Best for">QR-sized authenticated cards with no linked-record server.</td></tr>
-<tr><th scope="row">Summary with bound linked record</th><td data-label="Overhead">Embedded link only</td><td data-label="Offline?">Summary offline; proof online</td><td data-label="Revocable?">Yes (drop/expire link)</td><td data-label="Best for">Offline QR summary linked to a full signed <code>application/shc2</code> EHR record.</td></tr>
-<tr><th scope="row">Signed card (<code>0x80 0x00 0x02</code>)</th><td data-label="Overhead">~3,360 bytes</td><td data-label="Offline?">Yes (after key cache)</td><td data-label="Revocable?">No</td><td data-label="Best for">Pasted/messaged <code>shc2:/b/</code> links and remote <code>application/shc2</code> files.</td></tr>
-<tr><th scope="row">Hash-listed link-only card</th><td data-label="Overhead">~40 bytes + link</td><td data-label="Offline?">No</td><td data-label="Revocable?">Yes (hash list &amp; link)</td><td data-label="Best for">Zero-PHI QR codes whose link URL and key are authenticated before any HTTP fetch.</td></tr>
+<tr><th scope="row">Hash-listed card (<code>0x80 0x00 0x01</code>, <code>ML-DSA-65</code> PQ)</th><td data-label="Overhead">~41 bytes</td><td data-label="Offline?">No (bucket lookup)</td><td data-label="Revocable?">Yes</td><td data-label="Best for">Post-quantum QR-sized authenticated cards with instant revocation and no linked-record server.</td></tr>
+<tr><th scope="row">Summary with bound linked record (<code>ML-DSA-65</code> PQ)</th><td data-label="Overhead">Embedded link only</td><td data-label="Offline?">Summary offline; proof online</td><td data-label="Revocable?">Yes (drop/expire link)</td><td data-label="Best for">Offline QR summary linked to a full signed <code>application/shc2</code> EHR record.</td></tr>
+<tr><th scope="row">Inline signed QR (<code>0x80 0x00 0x02</code>, <code>alg_id = 4</code>, <code>ES384</code>)</th><td data-label="Overhead">~134 bytes (96 B raw <code>r || s</code>)</td><td data-label="Offline?">Yes (after key cache)</td><td data-label="Revocable?">No</td><td data-label="Best for">Classical transitional offline QR verification today (native WebCrypto; not quantum-resistant; PQ-only readers can reject via <code>allowedAlgs</code>).</td></tr>
+<tr><th scope="row">Inline signed link / file (<code>0x80 0x00 0x02</code>, <code>alg_id = 1</code>, <code>ML-DSA-65</code> PQ)</th><td data-label="Overhead">~3,347 bytes (3,309 B sig)</td><td data-label="Offline?">Yes (after key cache)</td><td data-label="Revocable?">No</td><td data-label="Best for">Post-quantum air-gapped <code>shc2:/b/</code> links, <code>.shc2</code> files, and remote <code>application/shc2</code> files.</td></tr>
+<tr><th scope="row">Hash-listed link-only card (<code>ML-DSA-65</code> PQ)</th><td data-label="Overhead">~41 bytes + link</td><td data-label="Offline?">No</td><td data-label="Revocable?">Yes (hash list &amp; link)</td><td data-label="Best for">Zero-PHI QR codes whose link URL and key are authenticated before any HTTP fetch.</td></tr>
 </tbody>
 </table>
 </div>
+<p class="note prose"><b>Post-quantum policy note:</b> <code>ES384</code> (<code>alg_id = 4</code>) uses raw 96-byte IEEE P1363 <code>r || s</code> signatures (never ASN.1 DER) and is explicitly labeled classical transitional so readers and verifiers never confuse it with post-quantum <code>ML-DSA-65</code>. Post-quantum-only readers enforce <code>allowedAlgs: [AUTH_ALG.ML_DSA_65]</code>.</p>
 </section>
 
 <section id="hash-lists">
@@ -316,7 +319,7 @@ document.body.dataset.ready = "1";
 
   const issue = page({
     title: "Issue signed cards: SMART Health Cards Lab",
-    description: "Issuer guide: RFC 9964 AKP JWKS, 4-hex ML-DSA-65 hash lists, inline signed cards, self-hosted application/shc2 linked records, and revocation.",
+    description: "Issuer guide: mixed AKP (ML-DSA-65) and EC P-384 (ES384) JWKS, 4-hex ML-DSA-65 hash lists, inline signed QR and link cards, self-hosted application/shc2 linked records, and revocation.",
     current: "build",
     root: "../../",
     body: issueBody,

@@ -186,6 +186,7 @@ ${archSections}`;
   /* ---- /learn/trust/ ---- */
   const pickDemo = (id: string) => demo.cards.find((c) => c.id === id);
   const hashListedCard = pickDemo("ips-mode-e-hash-bucket");
+  const es384QrCard = pickDemo("childhood-vaccines-es384");
   const boundLinkedCard = pickDemo("ips-hybrid-full");
   const signedCard = pickDemo("ips-mode-d-inline-mldsa");
   const hashListedLinkCard = pickDemo("authenticated-shlink-only");
@@ -212,13 +213,32 @@ ${archSections}`;
   const trustBody = `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../">Learn</a></li><li aria-current="page">Trust &amp; verification</li></ol></nav>
 <div class="pagehead">
 <p class="eyebrow">Walkthrough · C7–C9</p>
-<h1>Trust, post-quantum auth &amp; linked records</h1>
-<p class="lede">Cards are unsigned by default for patient-shared records. When an issuer vouches for a card, the reader checks authentication <em>before</em> running any codec (D1), never hides a failure (D2), and refuses outright only damaged, reserved, or unsafe bytes (D3).</p>
+<h1>Trust, post-quantum auth &amp; algorithm agility</h1>
+<p class="lede">Cards are unsigned by default for patient-shared records. When an issuer vouches for a card, the algorithm-agile authentication wrapper supports post-quantum <code>ML-DSA-65</code> (hash-listed QR cards and inline links/files) alongside classical transitional <code>ES384</code> (<code>alg_id = 4</code>) for offline-verifiable QR codes today. Readers always verify authentication <em>before</em> running any codec (D1), never hide a failure (D2), and refuse outright only damaged, reserved, or unsafe bytes (D3).</p>
 </div>
+
+<section id="auth-patterns">
+<h2>Authentication patterns &amp; algorithm agility</h2>
+<p class="prose">A FIPS 204 <code>ML-DSA-65</code> signature is 3,309 bytes — larger than the 2,879-byte maximum of a single Version 40-L QR code. Rather than forcing one trade-off on every transport, the signed-card envelope (<code>0x80 0x00 0x02</code>) carries a <code>1-byte alg_id</code> and <code>sig_len</code>:</p>
+<div class="tablewrap stacks" tabindex="0" role="region" aria-label="Trust and signature algorithm patterns">
+<table>
+<thead><tr><th>Pattern</th><th>Wrapper / <code>alg_id</code></th><th>Overhead</th><th>Quantum status</th><th>Transport &amp; revocation</th></tr></thead>
+<tbody>
+<tr><th scope="row">Unsigned</th><td data-label="Wrapper">None (<code>2 B</code> SHA-256 check)</td><td data-label="Overhead"><code>+0 B</code></td><td data-label="Quantum status">No issuer signature</td><td data-label="Transport">Any QR or link; patient-held default.</td></tr>
+<tr><th scope="row">Hash-listed (<code>ML-DSA-65</code>)</th><td data-label="Wrapper"><code>0x80 0x00 0x01</code></td><td data-label="Overhead"><code>~+41 B</code></td><td data-label="Quantum status"><span class="treat treat-pos">Post-quantum</span></td><td data-label="Transport">Fits in QR (+1 version); k-anonymous 4-hex bucket lookup + instant revocation.</td></tr>
+<tr><th scope="row">Inline signed QR (<code>ES384</code>)</th><td data-label="Wrapper"><code>0x80 0x00 0x02</code>, <code>alg_id = 4</code></td><td data-label="Overhead"><code>~+134 B</code> (96 B <code>r || s</code>)</td><td data-label="Quantum status"><span class="treat treat-caut">Classical transitional</span></td><td data-label="Transport">Fits inline in QR today; air-gapped offline verify via native WebCrypto; not revocable.</td></tr>
+<tr><th scope="row">Inline signed link / file (<code>ML-DSA-65</code>)</th><td data-label="Wrapper"><code>0x80 0x00 0x02</code>, <code>alg_id = 1</code></td><td data-label="Overhead"><code>~+3,347 B</code> (3,309 B sig)</td><td data-label="Quantum status"><span class="treat treat-pos">Post-quantum</span></td><td data-label="Transport">Air-gapped offline PQ verify for <code>shc2:/b/</code> links, <code>.shc2</code> files, and bound linked records.</td></tr>
+</tbody>
+</table>
+</div>
+<aside class="notice" aria-label="Why ES384 is labeled classical transitional">
+<p><b>Why <code>ES384</code> is explicitly labeled classical transitional:</b> ECDSA P-384 / SHA-384 (<code>alg_id = 4</code>) provides offline QR issuer signatures today with native WebCrypto and zero extra WASM verifier, while proving live <code>alg_id</code> agility until compact NIST post-quantum signatures (<code>alg_id 5+</code>) can slot into the exact same QR envelope. Because <code>ES384</code> is <em>not</em> quantum-resistant, readers surface it as classical transitional — and post-quantum-only readers can restrict <code>allowedAlgs</code> (e.g., <code>[AUTH_ALG.ML_DSA_65]</code>) so classical signatures are rejected with D2 caution state #7 (<em>"Signed, but the signature could not be checked."</em>).</p>
+</aside>
+</section>
 
 <section id="live-demos">
 <h2>Try live trust states in the Viewer</h2>
-<p class="prose">Every card below is built with this site's demonstration FIPS 204 <code>ML-DSA-65</code> keypair (<a href="../../.well-known/jwks.json"><code>.well-known/jwks.json</code></a>) and checked in your browser via WebCrypto or the pinned 14 KB <a href="../../verify/ml-dsa-65.wasm"><code>ml-dsa-65.wasm</code></a> verifier. Click both valid cards and deliberately broken cards to see D1–D3 live.</p>
+<p class="prose">Every card below is built with this site's demonstration mixed JWKS (<a href="../../.well-known/jwks.json"><code>.well-known/jwks.json</code></a>) publishing both a FIPS 204 <code>ML-DSA-65</code> key (<code>kty: "AKP"</code>) and an <code>ES384</code> P-384 key (<code>kty: "EC"</code>), verified in your browser via native WebCrypto or the pinned 14 KB <a href="../../verify/ml-dsa-65.wasm"><code>ml-dsa-65.wasm</code></a> verifier. Click both valid cards and deliberately broken cards to see D1–D3 live.</p>
 
 <h3>Valid &amp; unsigned cards</h3>
 <div class="card-grid">
@@ -228,22 +248,27 @@ ${archSections}`;
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="../../view/#${SCHEME}${hero.digits}">Open unsigned card</a></p>
 </article>
 ${hashListedCard ? `<article class="card-tile card-pos">
-<h3>Hash-listed card <span class="treat treat-pos">Positive</span></h3>
+<h3>Hash-listed card <span class="treat treat-pos">Positive · PQ</span></h3>
 <p>${esc(hashListedCard.title)} (${num.format(hashListedCard.cardBytes)} B). Looked up in <code>.well-known/shc2-hashes/${esc(hashListedCard.hashPrefix ?? "")}.json</code>; shows <em>"Hash-listed by ${DEMO_ISSUER}"</em>.</p>
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="../../view/${hashListedCard.viewerHash}">Open hash-listed card</a></p>
 </article>` : ""}
+${es384QrCard ? `<article class="card-tile card-pos">
+<h3>Inline signed QR (<code>ES384</code>) <span class="treat treat-caut">Offline QR · Classical transitional</span></h3>
+<p>${esc(es384QrCard.title)} (${num.format(es384QrCard.cardBytes)} B${es384QrCard.qrL != null ? `, Version ${es384QrCard.qrL}-L` : ""}). Carries an inline 96-byte <code>ES384</code> (<code>alg_id = 4</code>) signature directly inside one scannable QR code — verified offline via WebCrypto before decode.</p>
+<p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="../../view/${es384QrCard.viewerHash}">Open ES384 signed QR card</a></p>
+</article>` : ""}
 ${boundLinkedCard ? `<article class="card-tile card-pos">
-<h3>Summary with bound linked record <span class="treat treat-pos">Positive</span></h3>
+<h3>Summary with bound linked record <span class="treat treat-pos">Positive · PQ</span></h3>
 <p>Elena Martinez IPS offline summary (${num.format(boundLinkedCard.cardBytes)} B) whose embedded link decrypts a signed <code>application/shc2</code> longitudinal record bound via <code>binds_sha256</code>.</p>
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="../../view/${boundLinkedCard.viewerHash}">Open bound linked card</a></p>
 </article>` : ""}
 ${signedCard ? `<article class="card-tile card-pos">
-<h3>Signed card (link text) <span class="treat treat-pos">Positive</span></h3>
+<h3>Signed card (link text) <span class="treat treat-pos">Positive · PQ</span></h3>
 <p>Oncology IPS carrying an inline 3,309-byte <code>ML-DSA-65</code> signature in <code>shc2:/b/</code> link text (${num.format(signedCard.cardBytes)} B). Verifies offline before decode; shows <em>"Signed by ${DEMO_ISSUER}"</em>.</p>
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="../../view/${signedCard.viewerHash}">Open signed card</a></p>
 </article>` : ""}
 ${hashListedLinkCard ? `<article class="card-tile card-pos">
-<h3>Hash-listed link-only card <span class="treat treat-pos">Positive</span></h3>
+<h3>Hash-listed link-only card <span class="treat treat-pos">Positive · PQ</span></h3>
 <p>Zero inline PHI (${num.format(hashListedLinkCard.cardBytes)} B). Issuer's signed hash list vouches for the embedded link URL and key <em>before</em> any HTTP fetch occurs.</p>
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="../../view/${hashListedLinkCard.viewerHash}">Open link-only card</a></p>
 </article>` : ""}
@@ -293,7 +318,7 @@ ${d2Rows.map(([n, sit, shown, cls, treat, label]) => `<tr>
 <ol class="dense prose">
 <li><b>Transport decode:</b> convert QR digits or <code>shc2:/b/</code> base64url into raw card bytes. Malformed text is refused outright (D3).</li>
 <li><b>Integrity check &amp; wrapper framing:</b> verify the trailing 2-byte SHA-256 check, dispatch any <code>0x80 0x00</code> authentication wrapper, and parse the inner card body. Bad checks or reserved tags are refused outright (D3).</li>
-<li><b>Cryptographic &amp; online authentication (before any codec runs):</b> verify hash-list buckets, inline <code>ML-DSA-65</code> signatures, and linked-record <code>binds_sha256</code> commitments. Failures record a loud untrusted state without hiding what the card claims.</li>
+<li><b>Cryptographic &amp; online authentication (before any codec runs):</b> verify hash-list buckets, inline signatures (<code>ML-DSA-65</code> post-quantum or <code>ES384</code> classical transitional, subject to the reader's <code>allowedAlgs</code> policy), and linked-record <code>binds_sha256</code> commitments. Failures record a loud untrusted state without hiding what the card claims.</li>
 <li><b>Codec resolution, pin check &amp; static audit:</b> verify mandatory <code>registry.json</code> or 32-byte hash pin, and run <code>auditWasm</code>. Any violation is refused outright (D3).</li>
 <li><b>Sandboxed Web Worker execution:</b> run the zero-import codec under host memory, output, and timeout limits.</li>
 <li><b>Display with exact trust label:</b> show the decoded FHIR record strictly under the state determined in Step 3, with any derived clinical guidance clearly labelled as derived.</li>
@@ -303,7 +328,7 @@ ${d2Rows.map(([n, sit, shown, cls, treat, label]) => `<tr>
 
   const trust = page({
     title: "Trust & verification: SMART Health Cards Lab",
-    description: "Post-quantum authentication, linked-record binding, the complete 11-state D2 reader trust table, and live working and broken demo cards.",
+    description: "Post-quantum ML-DSA-65 and classical transitional ES384 authentication, linked-record binding, the complete 11-state D2 reader trust table, and live working and broken demo cards.",
     current: "learn",
     root: "../../",
     body: trustBody,

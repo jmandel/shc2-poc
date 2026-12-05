@@ -242,6 +242,12 @@ interface AuthBudgetData {
   visionUnsignedQrL: number | null;
   visionHashBytes: number;
   visionHashQrL: number | null;
+  es384InnerBytes: number;
+  es384InnerQrL: number | null;
+  es384TotalBytes: number;
+  es384Overhead: number;
+  es384SigBytes: number;
+  es384QrL: number | null;
   signedInnerBytes: number;
   signedInnerQrL: number | null;
   signedTotalBytes: number;
@@ -255,8 +261,8 @@ interface AuthBudgetData {
 
 function renderAuthBudgetSvg(data: AuthBudgetData, cap22: number, cap40: number): string {
   const W = 780;
-  const H = 266;
-  const x0 = 188;
+  const H = 314;
+  const x0 = 196;
   const x1 = 720;
   const trackW = x1 - x0;
   const maxBytes = Math.max(3800, data.signedTotalBytes + 150);
@@ -268,12 +274,14 @@ function renderAuthBudgetSvg(data: AuthBudgetData, cap22: number, cap40: number)
   const yTop = 34;
   const rowH = 46;
   const barH = 22;
-  const yBottom = yTop + 4 * rowH;
+  const yBottom = yTop + 5 * rowH;
 
   const wUnsigned = scale(data.unsignedBytes);
   const wHashWrap = Math.max(6, scale(data.hashListedOverhead));
   const wHashInner = scale(data.unsignedBytes);
   const wHybrid = scale(data.hybridQrBytes);
+  const wEsInner = scale(data.es384InnerBytes);
+  const wEsWrap = Math.max(10, scale(data.es384Overhead));
   const wSigInner = scale(data.signedInnerBytes);
   const wSigWrap = scale(data.signedOverhead);
 
@@ -281,13 +289,18 @@ function renderAuthBudgetSvg(data: AuthBudgetData, cap22: number, cap40: number)
   const row2Y = yTop + rowH + 12;
   const row3Y = yTop + 2 * rowH + 12;
   const row4Y = yTop + 3 * rowH + 12;
+  const row5Y = yTop + 4 * rowH + 12;
 
-  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Horizontal byte-budget comparison of unsigned, hash-listed, summary with bound linked record, and inline ML-DSA-65 signed cards against QR Version 22-L and Version 40-L limits">
-<title>Post-quantum authentication and linked-record byte budget</title>
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Horizontal byte-budget comparison of unsigned, post-quantum hash-listed, summary with bound linked record, classical transitional ES384 inline QR, and post-quantum inline ML-DSA-65 signed cards against QR Version 22-L and Version 40-L limits">
+<title>Authentication and linked-record byte budget (post-quantum ML-DSA-65 and classical transitional ES384)</title>
 <defs>
   <pattern id="ev-sig-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
     <rect width="7" height="7" fill="#E8F0F8"/>
     <line x1="0" y1="0" x2="0" y2="7" stroke="#094D80" stroke-width="2" stroke-opacity="0.32"/>
+  </pattern>
+  <pattern id="ev-es384-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <rect width="7" height="7" fill="#FFF7E0"/>
+    <line x1="0" y1="0" x2="0" y2="7" stroke="#B47B00" stroke-width="2" stroke-opacity="0.4"/>
   </pattern>
 </defs>
 <rect x="${x0}" y="${yTop}" width="${(x22 - x0).toFixed(1)}" height="${yBottom - yTop}" fill="#EAF4FC"/>
@@ -303,8 +316,8 @@ function renderAuthBudgetSvg(data: AuthBudgetData, cap22: number, cap40: number)
 <rect x="${x0}" y="${row1Y}" width="${wUnsigned.toFixed(1)}" height="${barH}" rx="3" fill="#0E6FB8"/>
 <text x="${(x0 + wUnsigned + 8).toFixed(1)}" y="${row1Y + 15}" fill="#1F2933" font-size="10.5" font-weight="600" font-family="JetBrains Mono, monospace">${num.format(data.unsignedBytes)} B (${data.unsignedQrL ? qrVersionText(data.unsignedQrL, "L") : "—"})</text>
 
-<!-- Row 2: Hash-Listed -->
-<text x="6" y="${row2Y + 9}" fill="#1F2933" font-size="11.5" font-weight="700" font-family="Inter, system-ui, sans-serif">Hash-listed</text>
+<!-- Row 2: Hash-Listed PQ -->
+<text x="6" y="${row2Y + 9}" fill="#1F2933" font-size="11.5" font-weight="700" font-family="Inter, system-ui, sans-serif">Hash-listed (PQ)</text>
 <text x="6" y="${row2Y + 22}" fill="#5B6675" font-size="9.5" font-family="JetBrains Mono, monospace">0x80 0x00 0x01 (+${data.hashListedOverhead} B)</text>
 <rect x="${x0}" y="${row2Y}" width="${wHashWrap.toFixed(1)}" height="${barH}" rx="2" fill="#1F2933"/>
 <rect x="${(x0 + wHashWrap + 1).toFixed(1)}" y="${row2Y}" width="${wHashInner.toFixed(1)}" height="${barH}" rx="2" fill="#0E6FB8"/>
@@ -314,20 +327,27 @@ function renderAuthBudgetSvg(data: AuthBudgetData, cap22: number, cap40: number)
 <text x="6" y="${row3Y + 9}" fill="#1F2933" font-size="11.5" font-weight="700" font-family="Inter, system-ui, sans-serif">Summary QR + bound link</text>
 <text x="6" y="${row3Y + 22}" fill="#5B6675" font-size="9.5" font-family="JetBrains Mono, monospace">bind_kind = 0x01 || sha256</text>
 <rect x="${x0}" y="${row3Y}" width="${wHybrid.toFixed(1)}" height="${barH}" rx="3" fill="#0E6FB8"/>
-<text x="${(x0 + wHybrid + 8).toFixed(1)}" y="${row3Y + 15}" fill="#1F2933" font-size="10.5" font-weight="600" font-family="JetBrains Mono, monospace">${num.format(data.hybridQrBytes)} B (${data.hybridQrL ? qrVersionText(data.hybridQrL, "L") : "—"}) → ${fmtBytesCompact(data.hybridJweBytes)} encrypted ML-DSA-65 JWE</text>
+<text x="${(x0 + wHybrid + 8).toFixed(1)}" y="${row3Y + 15}" fill="#1F2933" font-size="10.5" font-weight="600" font-family="JetBrains Mono, monospace">${num.format(data.hybridQrBytes)} B (${data.hybridQrL ? qrVersionText(data.hybridQrL, "L") : "—"}) → ${fmtBytesCompact(data.hybridJweBytes)} ML-DSA-65 JWE</text>
 
-<!-- Row 4: Inline Signed ML-DSA-65 -->
-<text x="6" y="${row4Y + 9}" fill="#1F2933" font-size="11.5" font-weight="700" font-family="Inter, system-ui, sans-serif">Signed inline (ML-DSA-65)</text>
-<text x="6" y="${row4Y + 22}" fill="#5B6675" font-size="9.5" font-family="JetBrains Mono, monospace">0x80 0x00 0x02 (+${num.format(data.signedOverhead)} B)</text>
-<rect x="${x0}" y="${row4Y}" width="${wSigInner.toFixed(1)}" height="${barH}" rx="2" fill="#0E6FB8"/>
-<rect x="${(x0 + wSigInner + 1).toFixed(1)}" y="${row4Y}" width="${wSigWrap.toFixed(1)}" height="${barH}" rx="2" fill="url(#ev-sig-hatch)" stroke="#094D80" stroke-width="1.2"/>
-<text x="${(x0 + wSigInner + wSigWrap / 2).toFixed(1)}" y="${row4Y + 14.5}" text-anchor="middle" fill="#094D80" font-size="10" font-weight="700" font-family="Inter, system-ui, sans-serif">+${num.format(data.signedOverhead)} B (FIPS 204 ML-DSA-65: ${num.format(data.signedSigBytes)} B sig + header)</text>
-<text x="${(x0 + wSigInner + wSigWrap + 8).toFixed(1)}" y="${row4Y + 15}" fill="#1F2933" font-size="10.5" font-weight="700" font-family="JetBrains Mono, monospace">${num.format(data.signedTotalBytes)} B</text>
+<!-- Row 4: Inline Signed QR (ES384 classical transitional) -->
+<text x="6" y="${row4Y + 9}" fill="#1F2933" font-size="11.5" font-weight="700" font-family="Inter, system-ui, sans-serif">Inline QR (ES384)</text>
+<text x="6" y="${row4Y + 22}" fill="#6E4900" font-size="9.5" font-family="JetBrains Mono, monospace">alg_id = 4 (+${num.format(data.es384Overhead)} B · classical)</text>
+<rect x="${x0}" y="${row4Y}" width="${wEsInner.toFixed(1)}" height="${barH}" rx="2" fill="#0E6FB8"/>
+<rect x="${(x0 + wEsInner + 1).toFixed(1)}" y="${row4Y}" width="${wEsWrap.toFixed(1)}" height="${barH}" rx="2" fill="url(#ev-es384-hatch)" stroke="#B47B00" stroke-width="1.2"/>
+<text x="${(x0 + wEsInner + wEsWrap + 9).toFixed(1)}" y="${row4Y + 15}" fill="#1F2933" font-size="10.5" font-weight="600" font-family="JetBrains Mono, monospace">${num.format(data.es384TotalBytes)} B (${data.es384QrL ? qrVersionText(data.es384QrL, "L") : "—"} · classical transitional)</text>
+
+<!-- Row 5: Inline Signed ML-DSA-65 (PQ) -->
+<text x="6" y="${row5Y + 9}" fill="#1F2933" font-size="11.5" font-weight="700" font-family="Inter, system-ui, sans-serif">Inline link (ML-DSA-65)</text>
+<text x="6" y="${row5Y + 22}" fill="#5B6675" font-size="9.5" font-family="JetBrains Mono, monospace">alg_id = 1 (+${num.format(data.signedOverhead)} B · PQ)</text>
+<rect x="${x0}" y="${row5Y}" width="${wSigInner.toFixed(1)}" height="${barH}" rx="2" fill="#0E6FB8"/>
+<rect x="${(x0 + wSigInner + 1).toFixed(1)}" y="${row5Y}" width="${wSigWrap.toFixed(1)}" height="${barH}" rx="2" fill="url(#ev-sig-hatch)" stroke="#094D80" stroke-width="1.2"/>
+<text x="${(x0 + wSigInner + wSigWrap / 2).toFixed(1)}" y="${row5Y + 14.5}" text-anchor="middle" fill="#094D80" font-size="10" font-weight="700" font-family="Inter, system-ui, sans-serif">+${num.format(data.signedOverhead)} B (FIPS 204 ML-DSA-65: ${num.format(data.signedSigBytes)} B sig + header)</text>
+<text x="${(x0 + wSigInner + wSigWrap + 8).toFixed(1)}" y="${row5Y + 15}" fill="#1F2933" font-size="10.5" font-weight="700" font-family="JetBrains Mono, monospace">${num.format(data.signedTotalBytes)} B</text>
 
 <line x1="${x0}" y1="${yBottom}" x2="${x1}" y2="${yBottom}" stroke="#CBD2D9" stroke-width="1"/>
 <text x="${x22.toFixed(1)}" y="${yBottom + 21}" text-anchor="middle" fill="#094D80" font-size="10" font-weight="700" font-family="Inter, system-ui, sans-serif">Version 22-L (${num.format(cap22)} B)</text>
 <text x="${x40.toFixed(1)}" y="${yBottom + 21}" text-anchor="middle" fill="#1F2933" font-size="10" font-weight="700" font-family="Inter, system-ui, sans-serif">Version 40-L (${num.format(cap40)} B)</text>
-<text x="${x1}" y="${yBottom + 36}" text-anchor="end" fill="#5B6675" font-size="9.5" font-family="Inter, system-ui, sans-serif">Inline ML-DSA-65 travels in shc2:/b/ link text, .shc2 files, or linked records; 1-byte alg_id supports future compact PQ schemes.</text>
+<text x="${x1}" y="${yBottom + 38}" text-anchor="end" fill="#5B6675" font-size="9.5" font-family="Inter, system-ui, sans-serif">ES384 (alg_id = 4) fits offline in QR today (classical transitional); ML-DSA-65 (alg_id = 1) travels in shc2:/b/ links or linked records.</text>
 </svg>`;
 }
 
@@ -554,6 +574,18 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
   const visionUnsignedBytes = visionHashEnv.inner.rawBody.length + CHECK_BYTES;
   const visionUnsignedQrL = versionFor(visionUnsignedBytes, "viewer");
 
+  const es384Card = demo.cards.find((x) => x.id === "childhood-vaccines-es384");
+  const es384Raw = es384Card ? cardBytesFromText(es384Card.viewerHash) : null;
+  const es384Env = es384Raw ? parseEnvelope(es384Raw) : null;
+  const es384InnerBytes = es384Env
+    ? es384Env.inner.rawBody.length + CHECK_BYTES
+    : (fhirGenericSamples.find((s) => s.name === "childhood-immunizations-2020")?.cardBytes ?? 934);
+  const es384InnerQrL = versionFor(es384InnerBytes, "viewer");
+  const es384TotalBytes = es384Card?.cardBytes ?? es384InnerBytes + 134;
+  const es384Overhead = es384TotalBytes - es384InnerBytes;
+  const es384SigBytes = es384Env?.auth.kind === "inline-sig" ? es384Env.auth.sig.length : 96;
+  const es384QrL = es384Card?.qrL ?? versionFor(es384TotalBytes, "viewer");
+
   const signedCard = findDemoCard("ips-mode-d-inline-mldsa");
   const signedRaw = cardBytesFromText(signedCard.viewerHash);
   const signedEnv = parseEnvelope(signedRaw);
@@ -576,6 +608,12 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
     visionUnsignedQrL,
     visionHashBytes: visionHashCard.cardBytes,
     visionHashQrL: visionHashCard.qrL,
+    es384InnerBytes,
+    es384InnerQrL,
+    es384TotalBytes,
+    es384Overhead,
+    es384SigBytes,
+    es384QrL,
     signedInnerBytes,
     signedInnerQrL,
     signedTotalBytes: signedCard.cardBytes,
@@ -708,7 +746,7 @@ ${bullets}
     {
       label: ".well-known/jwks.json",
       href: "../.well-known/jwks.json",
-      note: `Demo issuer ML-DSA-65 AKP public key (kid ${demo.kid})`,
+      note: `Demo issuer mixed JWKS: ML-DSA-65 AKP (kid ${demo.kid}) + ES384 EC P-384 key`,
     },
     {
       label: "CodeSystem/cycle-log.json",
@@ -811,15 +849,15 @@ ${renderCompressionSvg(flagshipRows, cap22, cap40)}
 </section>
 
 <section id="auth-budget">
-<h2>Post-quantum auth &amp; linked-record byte budget</h2>
-<p class="prose">Authentication is an optional outer wrapper introduced by the 2-byte sentinel <code>0x80 0x00</code>. Because post-quantum signatures (FIPS 204 <code>ML-DSA-65</code>, ${num.format(authBudget.signedSigBytes)} B) are larger than a comfortable phone-screen QR code, SHC2 separates compact QR authentication (hash lists and preview-bound linked records) from inline signatures carried in link text or files.</p>
+<h2>Post-quantum &amp; algorithm-agile auth byte budget</h2>
+<p class="prose">Authentication is an optional outer wrapper introduced by the 2-byte sentinel <code>0x80 0x00</code>. Because post-quantum signatures (FIPS 204 <code>ML-DSA-65</code>, ${num.format(authBudget.signedSigBytes)} B) exceed a single QR code, SHC2 supports post-quantum QR hash lists (<code>+41 B</code>), preview-bound linked records, classical transitional inline <code>ES384</code> QR signatures (<code>alg_id = 4</code>, <code>+${num.format(authBudget.es384Overhead)} B</code>), and inline <code>ML-DSA-65</code> signatures on links and files.</p>
 
 <figure class="ev-chart">
-<figcaption>Measured wire bytes from the live demo issuer (<code>${esc(demo.issuer)}</code>) comparing unsigned, hash-listed, summary-with-linked-record, and inline ML-DSA-65 signed cards on one linear byte scale.</figcaption>
+<figcaption>Measured wire bytes from the live demo issuer (<code>${esc(demo.issuer)}</code>) comparing unsigned, post-quantum hash-listed, summary-with-linked-record, classical transitional inline <code>ES384</code> QR, and post-quantum inline <code>ML-DSA-65</code> signed cards on one linear byte scale.</figcaption>
 ${renderAuthBudgetSvg(authBudget, cap22, cap40)}
 </figure>
 
-<div class="tablewrap stacks" tabindex="0" role="region" aria-label="Post-quantum authentication and linked-record byte overhead">
+<div class="tablewrap stacks" tabindex="0" role="region" aria-label="Authentication and linked-record byte overhead">
 <table>
 <thead><tr><th>Pattern</th><th>Wire wrapper</th><th>Measured demo card</th><th class="n">Total bytes</th><th>QR / carrier</th><th>Trust &amp; revocation</th></tr></thead>
 <tbody>
@@ -832,23 +870,31 @@ ${renderAuthBudgetSvg(authBudget, cap22, cap40)}
 <td data-label="Trust &amp; revocation">Self-curated or patient-held card; truncation/corruption check only.</td>
 </tr>
 <tr>
-<th scope="row">Hash-listed card</th>
+<th scope="row">Hash-listed card (Post-quantum · <code>ML-DSA-65</code>)</th>
 <td data-label="Wire wrapper"><code>0x80 0x00 0x01</code> (<code>+${authBudget.hashListedOverhead} B</code> for <code>${esc(demo.issuer)}</code>)</td>
 <td data-label="Measured demo card"><code>us-polypharmacy-ips</code> &amp; <code>progressive-prism</code></td>
 <td class="n" data-label="Total bytes">${num.format(authBudget.hashListedBytes)} B / ${num.format(authBudget.visionHashBytes)} B</td>
 <td data-label="QR / carrier">${authBudget.hashListedQrL ? esc(qrVersionText(authBudget.hashListedQrL, "L")) : "—"} / ${authBudget.visionHashQrL ? esc(qrVersionText(authBudget.visionHashQrL, "L")) : "—"} (<strong>+1 QR version</strong>)</td>
-<td data-label="Trust &amp; revocation">PQ authenticity via <code>ML-DSA-65</code>-signed 4-hex prefix bucket + immediate revocation by omission.</td>
+<td data-label="Trust &amp; revocation">Post-quantum (<code>ML-DSA-65</code>) authenticity via signed 4-hex prefix bucket + immediate revocation by omission.</td>
 </tr>
 <tr>
-<th scope="row">Signed inline</th>
-<td data-label="Wire wrapper"><code>0x80 0x00 0x02</code> (<code>+${num.format(authBudget.signedOverhead)} B</code> incl. ${num.format(authBudget.signedSigBytes)} B <code>ML-DSA-65</code> sig)</td>
+<th scope="row">Inline signed QR (<code>ES384</code> · classical transitional)</th>
+<td data-label="Wire wrapper"><code>0x80 0x00 0x02</code>, <code>alg_id = 4</code> (<code>+${num.format(authBudget.es384Overhead)} B</code> incl. ${authBudget.es384SigBytes} B raw <code>r || s</code> sig)</td>
+<td data-label="Measured demo card"><code>childhood-immunizations-2020</code> (<code>fhir-generic</code>, ${num.format(authBudget.es384InnerBytes)} B inner — 42 doses)</td>
+<td class="n" data-label="Total bytes">${num.format(authBudget.es384TotalBytes)} B</td>
+<td data-label="QR / carrier">${authBudget.es384QrL ? esc(qrVersionText(authBudget.es384QrL, "L")) : "—"} (fits inline in QR today)</td>
+<td data-label="Trust &amp; revocation">Classical transitional · fits inline in QR today (native WebCrypto, air-gapped offline; not quantum-resistant; PQ-only readers reject via <code>allowedAlgs</code>).</td>
+</tr>
+<tr>
+<th scope="row">Inline signed link / file (Post-quantum · <code>ML-DSA-65</code>)</th>
+<td data-label="Wire wrapper"><code>0x80 0x00 0x02</code>, <code>alg_id = 1</code> (<code>+${num.format(authBudget.signedOverhead)} B</code> incl. ${num.format(authBudget.signedSigBytes)} B <code>ML-DSA-65</code> sig)</td>
 <td data-label="Measured demo card"><code>oncology-traveler</code> (<code>ips-full</code>, ${num.format(authBudget.signedInnerBytes)} B inner)</td>
 <td class="n" data-label="Total bytes">${num.format(authBudget.signedTotalBytes)} B</td>
 <td data-label="QR / carrier"><code>shc2:/b/</code> link text, <code>.shc2</code> file, or linked record</td>
-<td data-label="Trust &amp; revocation">Air-gapped offline PQ verification before codec decode; 1-byte <code>alg_id</code> ready for compact future PQ schemes.</td>
+<td data-label="Trust &amp; revocation">Post-quantum (<code>ML-DSA-65</code>) air-gapped offline verification before codec decode; 1-byte <code>alg_id</code> ready for compact future PQ schemes.</td>
 </tr>
 <tr>
-<th scope="row">Offline QR + bound linked record</th>
+<th scope="row">Offline QR + bound linked record (Post-quantum · <code>ML-DSA-65</code>)</th>
 <td data-label="Wire wrapper"><code>bind_kind = 0x01 || sha256(preview)</code> inside remote signed card</td>
 <td data-label="Measured demo card">${esc(authBudget.hybridRemoteTitle)}</td>
 <td class="n" data-label="Total bytes">${num.format(authBudget.hybridQrBytes)} B QR → ${fmtBytesCompact(authBudget.hybridJweBytes)} JWE</td>

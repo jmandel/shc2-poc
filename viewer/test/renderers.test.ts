@@ -426,7 +426,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     const demo = await demoPromise;
     expect(DEMO_ISSUER).toBe("lab.smarthealth.cards");
     expect(DEMO_ISSUER_URL).toBe("https://lab.smarthealth.cards");
-    expect(DEMO_CARDS.length).toBe(7);
+    expect(DEMO_CARDS.length).toBe(8);
 
     const kinds = new Set(DEMO_CARDS.map((c) => c.kind));
     expect(kinds).toEqual(new Set(["signed", "hash-listed", "linked", "hash-listed-link"]));
@@ -440,6 +440,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     expect(badgeById.get("ips-mode-e-hash-bucket")).toBe("Hash-listed card");
     expect(badgeById.get("vision-mode-e-hash-bucket")).toBe("Hash-listed card");
     expect(badgeById.get("ips-mode-d-inline-mldsa")).toBe("Signed card (link text)");
+    expect(badgeById.get("childhood-vaccines-es384")).toBe("Signed QR · ES384 (transitional)");
 
     // Finding #26: pgx-hybrid-report subtitle uses computed live byte size, not hardcoded ~240 B
     const pgxCard = DEMO_CARDS.find((c) => c.id === "pgx-hybrid-report")!;
@@ -466,7 +467,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
   test("D1/D2 Signed card: valid signature -> signed-ok; 1-bit tampered signature STILL decodes as loud signed-invalid; missing key -> signed-unchecked", async () => {
     const fetchFn = await makeDemoFetch();
     const wasmBytes = await wasmPromise;
-    const card = DEMO_CARDS.find((c) => c.kind === "signed")!;
+    const card = DEMO_CARDS.find((c) => c.id === "ips-mode-d-inline-mldsa")!;
     expect(card.isLinkForm).toBe(true);
 
     // 1. Valid signed card
@@ -477,6 +478,7 @@ describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa
     if (rec.auth.kind === "signed-ok") {
       expect(rec.auth.engine).toBe("Policy-Pinned 14 KB WASM");
       expect(rec.auth.algName).toBe("ML-DSA-65");
+      expect(rec.auth.postQuantum).toBe(true);
       expect(rec.auth.algId).toBe(0x01);
       expect(rec.auth.issuer).toBe(DEMO_ISSUER);
       expect(rec.auth.kid).toBe(DEMO_ISSUER_KID);

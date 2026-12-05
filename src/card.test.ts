@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   AUTH_ALG,
+  authAlgName,
   BIND_NONE,
   BIND_TO_CARD,
   buildHashDigestInput,
@@ -12,6 +13,9 @@ import {
   ENVELOPE_SENTINEL_0,
   ENVELOPE_SENTINEL_1,
   ENVELOPE_SIGNED,
+  ES384_PK_BYTES,
+  ES384_SIG_BYTES,
+  isPostQuantumAlg,
   pack,
   packAuthHashCheck,
   packAuthInline,
@@ -294,5 +298,49 @@ describe("signed card wrapper (0x80 0x00 0x02)", () => {
       ]),
     );
     expect(() => parseEnvelope(truncatedDigest)).toThrow(/truncated preview binding sha256/);
+  });
+
+  test("AUTH_ALG.ES384 constants, algorithm helpers, and 96-byte ES384 inline QR framing", () => {
+    expect(AUTH_ALG.ES384).toBe(4);
+    expect(ES384_SIG_BYTES).toBe(96);
+    expect(ES384_PK_BYTES).toBe(97);
+
+    expect(authAlgName(AUTH_ALG.ML_DSA_65)).toBe("ML-DSA-65");
+    expect(authAlgName(AUTH_ALG.ES256)).toBe("ES256");
+    expect(authAlgName(AUTH_ALG.ED25519)).toBe("ED25519");
+    expect(authAlgName(AUTH_ALG.ES384)).toBe("ES384");
+    expect(authAlgName(0)).toBe("alg-0");
+    expect(authAlgName(99)).toBe("alg-99");
+
+    expect(isPostQuantumAlg(AUTH_ALG.ML_DSA_65)).toBe(true);
+    expect(isPostQuantumAlg(AUTH_ALG.ES256)).toBe(false);
+    expect(isPostQuantumAlg(AUTH_ALG.ED25519)).toBe(false);
+    expect(isPostQuantumAlg(AUTH_ALG.ES384)).toBe(false);
+    expect(isPostQuantumAlg(99)).toBe(false);
+
+    const keyRef: KeyRef = {
+      kind: "iss-kid",
+      iss: "lab.smarthealth.cards",
+      kidPrefix: new Uint8Array([0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08]),
+    };
+    const sig = new Uint8Array(ES384_SIG_BYTES).map((_, i) => (i * 3) & 0xff);
+    const innerCard = { codec: { id: 1 }, input: new Uint8Array([0x11, 0x22, 0x33]) };
+    const rawBody = packInnerBody(innerCard);
+
+    const packed = packAuthInline({
+      algId: AUTH_ALG.ES384,
+      keyRef,
+      sig,
+      inner: innerCard,
+    });
+    // Overhead = 3 (sentinel+tag) + 1 (alg_id) + (10 + 21) (iss-kid) + 1 (bind_kind) + 1 (sig_len=96) + 96 (sig) + 2 (check) = 135 B
+    expect(packed.length - rawBody.length).toBe(114 + keyRef.iss.length);
+    const env = parseEnvelope(packed);
+    expect(env.auth.kind).toBe("inline-sig");
+    if (env.auth.kind !== "inline-sig") throw new Error("unreachable");
+    expect(env.auth.algId).toBe(AUTH_ALG.ES384);
+    expect(env.auth.sig).toEqual(sig);
+    expect(env.auth.sigInput).toEqual(buildInlineSigInput(AUTH_ALG.ES384, keyRef, rawBody));
+    expect(env.inner.rawBody).toEqual(rawBody);
   });
 });

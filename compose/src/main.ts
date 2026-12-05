@@ -14,6 +14,8 @@
  *    localStorage publish, and download), and Signed card (link text `shc2:/b/`)
  */
 import {
+  DEMO_ES384_KID_PREFIX8_HEX,
+  DEMO_ES384_PRIVATE_JWK,
   DEMO_ISSUER,
   DEMO_ISSUER_KID,
   DEMO_ISSUER_URL,
@@ -32,9 +34,11 @@ import {
 } from "../../codecs/fhir-generic/wire.ts";
 import { type PrepareStats } from "../../codecs/fhir-generic/prepare.ts";
 import {
+  AUTH_ALG,
   BIND_TO_CARD,
   ENVELOPE_HASH_LISTED,
   ENVELOPE_SIGNED,
+  ES384_SIG_BYTES,
   pack,
   packAuthHashCheck,
   packInnerBody,
@@ -43,6 +47,7 @@ import {
 import {
   computeSaltedCardHash,
   kidPrefix8,
+  signCardInline,
   type HashBucketPayload,
 } from "../../src/auth.ts";
 import { hex, sha256 } from "../../src/host.ts";
@@ -178,14 +183,16 @@ function qrVersionForCardBytes(cardBytes: number, prefix: string, ecLevel: "L" |
 }
 
 /** Exact authentication wrapper overhead (excluding the universal 2-byte check) for `DEMO_ISSUER`. */
-function computeWrapperOverheads(): { hashListBytes: number; signedBytes: number } {
+function computeWrapperOverheads(): { hashListBytes: number; signedEs384Bytes: number; signedBytes: number } {
   const issLen = utf8.encode(DEMO_ISSUER).length;
   // Hash-listed wrapper: 0x80 0x00 ENVELOPE_HASH_LISTED(1) || iss_len(1) || iss || salt(16)
   const hashListBytes = 3 + 1 + issLen + 16;
   // Standalone signed wrapper: 0x80 0x00 ENVELOPE_SIGNED(1) || alg_id(1) || key_ref(2+issLen+8) || bind_kind(1) || sig_len(LEB128) || sig
+  const es384SigLenBytes = ES384_SIG_BYTES < 128 ? 1 : 2;
+  const signedEs384Bytes = 4 + (2 + issLen + 8) + 1 + es384SigLenBytes + ES384_SIG_BYTES;
   const sigLenBytes = ML_DSA_65_SIG_BYTES < 128 ? 1 : ML_DSA_65_SIG_BYTES < 16384 ? 2 : 3;
   const signedBytes = 4 + (2 + issLen + 8) + 1 + sigLenBytes + ML_DSA_65_SIG_BYTES;
-  return { hashListBytes, signedBytes };
+  return { hashListBytes, signedEs384Bytes, signedBytes };
 }
 
 /* ---------- localStorage Demo Store (2-hour TTL + Max-8 LRU) ---------- */
@@ -353,6 +360,21 @@ function loadSignerAssets(): Promise<SignerAssets> {
   })());
 }
 
+let es384SignerPromise: Promise<{ privateKey: CryptoKey; kidPrefix: Uint8Array }> | null = null;
+
+function loadEs384Signer(): Promise<{ privateKey: CryptoKey; kidPrefix: Uint8Array }> {
+  return (es384SignerPromise ??= (async () => {
+    const privateKey = await crypto.subtle.importKey(
+      "jwk",
+      DEMO_ES384_PRIVATE_JWK,
+      { name: "ECDSA", namedCurve: "P-384" },
+      false,
+      ["sign"],
+    );
+    return { privateKey, kidPrefix: hexToBytes(DEMO_ES384_KID_PREFIX8_HEX) };
+  })());
+}
+
 async function generateDecoyHashes(prefix: string, realHashHex: string): Promise<string[]> {
   const decoys: string[] = [];
   for (let i = 1; decoys.length < 3; i++) {
@@ -368,7 +390,7 @@ async function generateDecoyHashes(prefix: string, realHashHex: string): Promise
 /* ---------- Composer State ---------- */
 
 type LinkMode = "off" | "summary-with-link" | "link-only";
-type CardAuthType = "unsigned" | "hash-listed" | "signed";
+type CardAuthType = "unsigned" | "hash-listed" | "signed-es384" | "signed";
 
 interface HashListBucketInfo {
   prefix: string;
@@ -723,10 +745,12 @@ async function recompute(): Promise<void> {
   let bucket: HashListBucketInfo | null = null;
   let linkedRecord: LinkedRecordInfo | null = built.staticShlInfo;
 
-  const needsSigner =
+  const needsMlDsaSigner =
     state.authType === "hash-listed" || state.authType === "signed" || Boolean(boundShlRequest);
+  const needsEs384Signer = state.authType === "signed-es384";
+  const needsAnySigner = needsMlDsaSigner || needsEs384Signer;
 
-  if (!needsSigner) {
+  if (!needsAnySigner) {
     const codecRef: CodecRef = (() => {
       const dom = findDomainPreset(state.presetId);
       if (dom) {
@@ -741,13 +765,13 @@ async function recompute(): Promise<void> {
     state.signingBusy = true;
     renderPreviewOnly();
     try {
-      const assets = await loadSignerAssets();
+      const assets = needsMlDsaSigner ? await loadSignerAssets() : null;
       if (seq !== recomputeSeq) return;
 
       let totalSignMs = 0;
 
       // 1. If bound linked record is active, sign & bind the remote application/shc2 card to this innerBody
-      if (boundShlRequest) {
+      if (boundShlRequest && assets) {
         const targetInnerBytes = b64ToBytes(boundShlRequest.target.remoteInnerB64);
         const t0 = performance.now();
         const signedRemoteShc2 = await signCardInlineBrowser({
@@ -811,9 +835,9 @@ async function recompute(): Promise<void> {
         const t0 = performance.now();
         const jws = await signHashBucketBrowser({
           bucket: bucketPayload,
-          privateKey: assets.privKeyBytes,
+          privateKey: assets!.privKeyBytes,
           kid: DEMO_ISSUER_KID,
-          wasmBytes: assets.wasmBytes,
+          wasmBytes: assets!.wasmBytes,
         });
         totalSignMs += Math.max(1, Math.round(performance.now() - t0));
         if (seq !== recomputeSeq) return;
@@ -822,14 +846,27 @@ async function recompute(): Promise<void> {
         const publishedLocal = saveDemoBucket(prefix, jws, bucketJson);
         bucket = { prefix, hashHex, payload: bucketPayload, bucketJson, publishedLocal };
         cardBytes = packAuthHashCheck({ iss: DEMO_ISSUER, salt: state.hashListSalt, inner: innerBody });
+      } else if (state.authType === "signed-es384") {
+        // Signed QR card (inline ECDSA P-384 / SHA-384, classical transitional)
+        const es384 = await loadEs384Signer();
+        if (seq !== recomputeSeq) return;
+        const t0 = performance.now();
+        cardBytes = await signCardInline({
+          card: innerBody,
+          privateKey: es384.privateKey,
+          algId: AUTH_ALG.ES384,
+          keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: es384.kidPrefix },
+        });
+        totalSignMs += Math.max(1, Math.round(performance.now() - t0));
+        if (seq !== recomputeSeq) return;
       } else {
         // Signed card (inline ML-DSA-65 signature, standalone)
         const t0 = performance.now();
         cardBytes = await signCardInlineBrowser({
           card: innerBody,
-          privateKey: assets.privKeyBytes,
-          keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: assets.kidPrefix },
-          wasmBytes: assets.wasmBytes,
+          privateKey: assets!.privKeyBytes,
+          keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: assets!.kidPrefix },
+          wasmBytes: assets!.wasmBytes,
         });
         totalSignMs += Math.max(1, Math.round(performance.now() - t0));
         if (seq !== recomputeSeq) return;
@@ -930,14 +967,14 @@ function shlTargetOptionsHtml(): string {
 }
 
 function mountShell(): void {
-  const { hashListBytes, signedBytes } = computeWrapperOverheads();
+  const { hashListBytes, signedEs384Bytes, signedBytes } = computeWrapperOverheads();
   const hashTagHex = fmtHexByte(ENVELOPE_HASH_LISTED);
   const signedTagHex = fmtHexByte(ENVELOPE_SIGNED);
   const bindTagHex = fmtHexByte(BIND_TO_CARD);
 
   app.innerHTML = `<div class="pagehead">
   <h1 tabindex="-1">Card Composer</h1>
-  <p class="lede">Zero-server interactive SMART Health Cards Lab composer. Pick a baseline (<code>fhir-generic</code>) or hash-addressed domain card (including <code>cycle-log</code>)—or paste your own FHIR R4–R6 Bundle—attach an embedded link to a card-bound linked record, and sign live in your browser with FIPS 204 <code>ML-DSA-65</code>.</p>
+  <p class="lede">Zero-server interactive SMART Health Cards Lab composer. Pick a baseline (<code>fhir-generic</code>) or hash-addressed domain card (including <code>cycle-log</code>)—or paste your own FHIR R4–R6 Bundle—attach an embedded link to a card-bound linked record, and sign live in your browser with FIPS 204 <code>ML-DSA-65</code> or classical transitional <code>ES384</code>.</p>
 </div>
 
 <div class="compose-grid">
@@ -1018,7 +1055,7 @@ function mountShell(): void {
     <section class="control-card" aria-labelledby="step3-h">
       <div class="control-card-head">
         <h2 id="step3-h"><span class="step-num">3</span>Authentication Wrapper</h2>
-        <span class="tag">Live Browser FIPS 204 ML-DSA-65</span>
+        <span class="tag">Live Browser ML-DSA-65 &amp; ES384</span>
       </div>
 
       <div class="auth-radios" role="radiogroup" aria-label="Card authentication type">
@@ -1044,14 +1081,25 @@ function mountShell(): void {
           </span>
         </label>
 
+        <label class="auth-card" data-auth-card="signed-es384">
+          <input type="radio" name="auth-type" value="signed-es384">
+          <span class="auth-card-body">
+            <span class="auth-card-top">
+              <span class="auth-card-title">Signed QR card (ES384 · transitional)</span>
+              <span class="auth-card-cost">+${countFmt.format(signedEs384Bytes)} B wrapper · fits in QR</span>
+            </span>
+            <p class="auth-card-desc">Authentication wrapper <code>0x80 0x00 ${signedTagHex}</code> (<code>alg_id 4</code>): 96-byte ECDSA P-384 signature inside the QR card. Verifies offline today; classical transitional (not quantum-resistant).</p>
+          </span>
+        </label>
+
         <label class="auth-card" data-auth-card="signed">
           <input type="radio" name="auth-type" value="signed">
           <span class="auth-card-body">
             <span class="auth-card-top">
-              <span class="auth-card-title">Signed card (link text)</span>
+              <span class="auth-card-title">Signed card (ML-DSA-65 link text)</span>
               <span class="auth-card-cost">+${countFmt.format(signedBytes)} B wrapper</span>
             </span>
-            <p class="auth-card-desc">Authentication wrapper <code>0x80 0x00 ${signedTagHex}</code>: air-gapped 3,309-byte FIPS 204 <code>ML-DSA-65</code> signature inside the card. Exceeds Version 40 QR — uses <code>shc2:/b/</code> link text and verifies offline before codec decode.</p>
+            <p class="auth-card-desc">Authentication wrapper <code>0x80 0x00 ${signedTagHex}</code> (<code>alg_id 1</code>): air-gapped 3,309-byte FIPS 204 <code>ML-DSA-65</code> post-quantum signature inside the card. Exceeds Version 40 QR — uses <code>shc2:/b/</code> link text and verifies offline before codec decode.</p>
           </span>
         </label>
       </div>
@@ -1277,19 +1325,19 @@ function renderDynamicRegions(): void {
   const pqEl = document.getElementById("pq-budget")!;
   if (out) {
     const qrPrefix = siteRoot() + "#" + SCHEME;
-    const { hashListBytes, signedBytes } = computeWrapperOverheads();
+    const { hashListBytes, signedEs384Bytes, signedBytes } = computeWrapperOverheads();
     const innerLen = out.innerBody.length;
 
     const fmtBudget = (totalBytes: number): string => {
       const v = qrVersionForCardBytes(totalBytes, qrPrefix, "L");
-      return v !== null ? `${countFmt.format(totalBytes)} B · V${v}-L` : `${countFmt.format(totalBytes)} B · >V40 (Link)`;
+      return v !== null ? `${countFmt.format(totalBytes)} B · Version ${v}-L` : `${countFmt.format(totalBytes)} B · >Version 40 (Link)`;
     };
 
     const rows = [
       { key: "unsigned", name: "Unsigned card", val: fmtBudget(innerLen + 2) },
       { key: "hash-listed", name: `Hash-listed card (+${hashListBytes} B)`, val: fmtBudget(innerLen + hashListBytes + 2) },
-      { key: "compact-pq", name: "Compact PQ (~+180 B)", val: fmtBudget(innerLen + 180 + 2) },
-      { key: "signed", name: `Signed card (+${countFmt.format(signedBytes)} B)`, val: fmtBudget(innerLen + signedBytes + 2) },
+      { key: "signed-es384", name: `Signed QR · ES384 (+${signedEs384Bytes} B)`, val: fmtBudget(innerLen + signedEs384Bytes + 2) },
+      { key: "signed", name: `Signed · ML-DSA-65 (+${countFmt.format(signedBytes)} B)`, val: fmtBudget(innerLen + signedBytes + 2) },
     ];
     pqEl.innerHTML =
       `<p class="pq-budget-title">Authentication Size Comparison (this card's ${countFmt.format(innerLen)} B card body)</p>` +
@@ -1322,7 +1370,10 @@ function renderPreviewOnly(): void {
   const hasBoundLink = out.linkedRecord?.mode === "bound-local";
   if (state.signingBusy) {
     badgeClass = " is-busy";
-    badgeText = "Signing with ml-dsa-65-demo-signer.wasm…";
+    badgeText =
+      state.authType === "signed-es384" && !hasBoundLink
+        ? "Signing with WebCrypto ES384…"
+        : "Signing with ml-dsa-65-demo-signer.wasm…";
   } else if (state.authType === "hash-listed") {
     badgeClass = state.hashListRevoked ? " is-revoked" : " is-signed";
     const msPart = out.signMs !== null ? ` in ${out.signMs} ms` : "";
@@ -1331,6 +1382,12 @@ function renderPreviewOnly(): void {
       : hasBoundLink
         ? `Hash list + bound link signed${msPart}`
         : `Hash list signed with ML-DSA-65${msPart}`;
+  } else if (state.authType === "signed-es384") {
+    badgeClass = " is-signed";
+    const msPart = out.signMs !== null ? ` in ${out.signMs} ms` : "";
+    badgeText = hasBoundLink
+      ? `ES384 QR + bound link signed${msPart}`
+      : `Signed with ES384 (transitional)${msPart}`;
   } else if (state.authType === "signed") {
     badgeClass = " is-signed";
     const msPart = out.signMs !== null ? ` in ${out.signMs} ms` : "";
@@ -1343,7 +1400,17 @@ function renderPreviewOnly(): void {
     badgeText = `Unsigned card · bound linked record signed${msPart}`;
   }
 
-  // QR or >V40 Link Text Box
+  // QR or >Version 40 Link Text Box
+  const linkOnlyBadge =
+    state.authType === "signed"
+      ? "Signed card · Inline ML-DSA-65 (3,309 B sig)"
+      : state.authType === "signed-es384"
+        ? "Signed card · Inline ES384 (96 B sig · transitional)"
+        : "Exceeds QR Capacity";
+  const linkOnlyAlgNote =
+    state.authType === "signed-es384"
+      ? "the Viewer verifies <code>ES384</code> offline via WebCrypto before running the codec."
+      : "the Viewer verifies <code>ML-DSA-65</code> offline before running the codec.";
   const qrHtml = out.qr
     ? `<div class="qr-stage">
         <div class="qr" role="img" aria-label="QR code version ${out.qr.version} holding ${countFmt.format(out.cardBytes.length)} bytes">${qrToSvg(out.qr, { border: 4 }).replace("<svg ", '<svg aria-hidden="true" ')}</div>
@@ -1351,9 +1418,9 @@ function renderPreviewOnly(): void {
       </div>`
     : `<div class="qr-stage">
         <div class="qr-link-only">
-          <span class="qr-link-only-badge">${state.authType === "signed" ? "Signed card · Inline ML-DSA-65 (3,309 B sig)" : "Exceeds QR Capacity"}</span>
+          <span class="qr-link-only-badge">${linkOnlyBadge}</span>
           <h3>Exceeds Version 40 QR — uses <code>shc2:/b/</code> link text</h3>
-          <p>This card is <strong>${countFmt.format(out.cardBytes.length)} bytes</strong> (${countFmt.format(out.linkText.length)} link chars), above the ~2,910-byte Version 40-L QR limit with a viewer URL prefix. Share via <code>shc2:/b/</code> link text, NFC tap, or messaging—the Viewer verifies <code>ML-DSA-65</code> offline before running the codec.</p>
+          <p>This card is <strong>${countFmt.format(out.cardBytes.length)} bytes</strong> (${countFmt.format(out.linkText.length)} link chars), above the ~2,910-byte Version 40-L QR limit with a viewer URL prefix. Share via <code>shc2:/b/</code> link text, NFC tap, or messaging—${linkOnlyAlgNote}</p>
         </div>
       </div>`;
 

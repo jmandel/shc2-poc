@@ -36,12 +36,40 @@ export const ENVELOPE_SIGNED = 0x02;
 export const BIND_NONE = 0x00;
 export const BIND_TO_CARD = 0x01;
 
+/** Raw IEEE P1363 signature size (`r || s`) for ECDSA P-384 / SHA-384 (`AUTH_ALG.ES384`). */
+export const ES384_SIG_BYTES = 96;
+
+/** Uncompressed SEC1 public key size (`0x04 || x(48 B) || y(48 B)`) for ECDSA P-384 (`AUTH_ALG.ES384`). */
+export const ES384_PK_BYTES = 97;
+
 /** Registered signature algorithm IDs for signed cards. */
 export const AUTH_ALG = {
   ML_DSA_65: 1,
   ES256: 2,
   ED25519: 3,
+  ES384: 4,
 } as const;
+
+/** Human-readable algorithm name for a signed-card `alg_id`. */
+export function authAlgName(algId: number): string {
+  switch (algId) {
+    case AUTH_ALG.ML_DSA_65:
+      return "ML-DSA-65";
+    case AUTH_ALG.ES256:
+      return "ES256";
+    case AUTH_ALG.ED25519:
+      return "ED25519";
+    case AUTH_ALG.ES384:
+      return "ES384";
+    default:
+      return `alg-${algId}`;
+  }
+}
+
+/** Returns `true` when `algId` is a post-quantum signature algorithm (`AUTH_ALG.ML_DSA_65`). */
+export function isPostQuantumAlg(algId: number): boolean {
+  return algId === AUTH_ALG.ML_DSA_65;
+}
 
 export type CodecRef = { id: number } | { sha256: Uint8Array };
 export interface Card { codec: CodecRef; input: Uint8Array }

@@ -1,15 +1,20 @@
-// Composable Post-Quantum Authentication for Dense QR Cards (signed cards, hash-listed cards,
+// Composable Authentication for Dense QR Cards (signed cards, hash-listed cards,
 // and bound linked records). Browser and Bun compatible (zero Node-only imports).
 //
-// - Signed card: inline binary signature (ML-DSA-65), standalone or bound to another card's body
-//                (`bind_kind`), verified BEFORE codec decode — used directly or hosted as
-//                `application/shc2` via an embedded SMART Health Link.
+// - Signed card: inline binary signature (`ML-DSA-65` post-quantum default, or `ES384`
+//                ECDSA P-384 / SHA-384 classical transitional inline-QR option), standalone
+//                or bound to another card's body (`bind_kind`), verified BEFORE codec decode —
+//                used directly or hosted as `application/shc2` via an embedded SMART Health Link.
 // - Hash-listed card: k-anonymous ML-DSA-65-signed static hash buckets (`/.well-known/shc2-hashes/<4-hex>.json`).
 
 import {
   AUTH_ALG,
+  authAlgName,
   buildHashDigestInput,
   buildInlineSigInput,
+  ES384_PK_BYTES,
+  ES384_SIG_BYTES,
+  isPostQuantumAlg,
   packAuthInline,
   packInnerBody,
   parseEnvelope,
@@ -53,7 +58,7 @@ const enc = new TextEncoder();
 const dec = new TextDecoder("utf-8", { fatal: true });
 
 // ---------------------------------------------------------------------------
-// JWKS & AKP (RFC 9964 / ML-DSA-65) Helpers
+// JWKS, AKP (RFC 9964 / ML-DSA-65), & EC (RFC 7517 / P-384 ES384) Helpers
 // ---------------------------------------------------------------------------
 
 export interface AkpJwk {
@@ -65,8 +70,21 @@ export interface AkpJwk {
   key_ops?: string[];
 }
 
+export interface EcJwk {
+  kty: "EC";
+  crv: "P-384";
+  x: string;
+  y: string;
+  alg?: string;
+  kid?: string;
+  use?: string;
+  key_ops?: string[];
+}
+
+export type IssuerJwk = AkpJwk | EcJwk;
+
 export interface Jwks {
-  keys: AkpJwk[];
+  keys: IssuerJwk[];
 }
 
 /** Normalizes an issuer identifier (`issuer.example.org` or explicit `http(s)://...`) to a base URL without trailing slash. */
@@ -82,7 +100,8 @@ function stripIssScheme(iss: string): string {
 
 /**
  * Computes RFC 7638 / RFC 9964 canonical JWK thumbprint (base64url SHA-256).
- * For `kty: "AKP"`, hashes `{"alg":"...","kty":"AKP","pub":"..."}` in exact lexicographical key order.
+ * - For `kty: "AKP"`, hashes `{"alg":"...","kty":"AKP","pub":"..."}` in exact lexicographical key order.
+ * - For `kty: "EC"`, hashes `{"crv":"...","kty":"EC","x":"...","y":"..."}` in exact lexicographical key order.
  */
 export async function jwkThumbprint(jwk: Record<string, any>): Promise<string> {
   let canonical: string;
@@ -92,6 +111,9 @@ export async function jwkThumbprint(jwk: Record<string, any>): Promise<string> {
     }
     canonical = JSON.stringify({ alg: jwk.alg, kty: "AKP", pub: jwk.pub });
   } else if (jwk.kty === "EC") {
+    if (typeof jwk.crv !== "string" || typeof jwk.x !== "string" || typeof jwk.y !== "string") {
+      throw new Error("EC JWK requires string crv, x, and y fields");
+    }
     canonical = JSON.stringify({ crv: jwk.crv, kty: "EC", x: jwk.x, y: jwk.y });
   } else if (jwk.kty === "OKP") {
     canonical = JSON.stringify({ crv: jwk.crv, kty: "OKP", x: jwk.x });
@@ -129,6 +151,92 @@ export function akpPubKeyFromJwk(jwk: AkpJwk): Uint8Array {
   return bytes;
 }
 
+/** Exports a WebCrypto P-384 public key as an RFC 7517 EC JWK (`alg: "ES384"`, `kid` defaults to RFC 7638 thumbprint). */
+export async function exportEcJwk(publicKey: CryptoKey, kid?: string): Promise<EcJwk> {
+  const raw = (await crypto.subtle.exportKey("jwk", publicKey)) as Record<string, any>;
+  if (raw.kty !== "EC" || raw.crv !== "P-384" || typeof raw.x !== "string" || typeof raw.y !== "string") {
+    throw new Error(`expected EC P-384 public key JWK, got kty=${String(raw.kty)}, crv=${String(raw.crv)}`);
+  }
+  const jwk: EcJwk = {
+    kty: "EC",
+    crv: "P-384",
+    x: raw.x,
+    y: raw.y,
+    alg: "ES384",
+    use: "sig",
+    kid: kid ?? (await jwkThumbprint(raw)),
+  };
+  return jwk;
+}
+
+/**
+ * Extracts deterministic 97-byte uncompressed SEC1 public key bytes (`0x04 || x(48 B) || y(48 B)`)
+ * from an EC P-384 JWK. Rejects coordinates whose decoded length is not 48 bytes.
+ */
+export function ecPubKeyBytesFromJwk(jwk: EcJwk): Uint8Array {
+  if (jwk.kty !== "EC" || jwk.crv !== "P-384" || typeof jwk.x !== "string" || typeof jwk.y !== "string") {
+    throw new Error("not a valid EC P-384 JWK");
+  }
+  const x = b64uDecode(jwk.x);
+  const y = b64uDecode(jwk.y);
+  if (x.length !== 48 || y.length !== 48) {
+    throw new Error(`EC P-384 JWK coordinates must be 48 bytes each, got x=${x.length}, y=${y.length}`);
+  }
+  const out = new Uint8Array(ES384_PK_BYTES);
+  out[0] = 0x04;
+  out.set(x, 1);
+  out.set(y, 49);
+  return out;
+}
+
+/**
+ * Verifies an ECDSA P-384 / SHA-384 signature (96-byte raw IEEE P1363 `r || s`).
+ * Classical transitional inline-QR algorithm (`AUTH_ALG.ES384 = 4`).
+ * Never throws; returns `false` on any key, encoding, or cryptographic verification error.
+ */
+export async function verifyEs384(
+  publicKeyOrJwk: CryptoKey | EcJwk | Uint8Array,
+  message: Uint8Array,
+  signature: Uint8Array,
+): Promise<boolean> {
+  if (signature.length !== ES384_SIG_BYTES) return false;
+  try {
+    let key: CryptoKey;
+    if (publicKeyOrJwk instanceof Uint8Array) {
+      if (publicKeyOrJwk.length !== ES384_PK_BYTES || publicKeyOrJwk[0] !== 0x04) {
+        return false;
+      }
+      key = await crypto.subtle.importKey(
+        "raw",
+        publicKeyOrJwk,
+        { name: "ECDSA", namedCurve: "P-384" },
+        false,
+        ["verify"],
+      );
+    } else if (typeof CryptoKey !== "undefined" && publicKeyOrJwk instanceof CryptoKey) {
+      key = publicKeyOrJwk;
+    } else if (publicKeyOrJwk && typeof publicKeyOrJwk === "object" && "kty" in publicKeyOrJwk) {
+      const jwk = publicKeyOrJwk as EcJwk;
+      if (jwk.kty !== "EC" || jwk.crv !== "P-384" || typeof jwk.x !== "string" || typeof jwk.y !== "string") {
+        return false;
+      }
+      ecPubKeyBytesFromJwk(jwk);
+      key = await crypto.subtle.importKey(
+        "jwk",
+        { kty: "EC", crv: "P-384", x: jwk.x, y: jwk.y },
+        { name: "ECDSA", namedCurve: "P-384" },
+        false,
+        ["verify"],
+      );
+    } else {
+      return false;
+    }
+    return await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-384" }, key, signature, message);
+  } catch {
+    return false;
+  }
+}
+
 /** Computes an 8-byte `kidPrefix` for signed-card `iss-kid` key references. */
 export async function kidPrefix8(kid: string): Promise<Uint8Array> {
   if (/^[A-Za-z0-9_-]{11,}$/.test(kid)) {
@@ -164,27 +272,39 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 /**
- * Matches a JWK strictly by the declared `keyRef.kind`:
+ * Matches a JWK strictly by `algId` and the declared `keyRef.kind`:
+ * - `AUTH_ALG.ML_DSA_65`: considers only `kty === "AKP" && alg === "ML-DSA-65"`; `key-hint` hashes `akpPubKeyFromJwk(k)`.
+ * - `AUTH_ALG.ES384`: considers only `kty === "EC" && crv === "P-384" && (!alg || alg === "ES384")`; `key-hint` hashes `ecPubKeyBytesFromJwk(k)`.
  * - `iss-kid`: matches `kidPrefix8(jwk.kid)` (or `kidPrefix8(jwkThumbprint(jwk))` when `jwk.kid` is absent) ONLY — never `keyHint8(pub)`.
  * - `key-hint`: matches `keyHint8(pubBytes)` ONLY — never `kid`.
  */
-async function findJwkForKeyRef(jwks: Jwks, keyRef: KeyRef, alg = "ML-DSA-65"): Promise<AkpJwk | null> {
+export async function findJwkForKeyRef(jwks: Jwks, keyRef: KeyRef, algId: number): Promise<IssuerJwk | null> {
+  if (algId !== AUTH_ALG.ML_DSA_65 && algId !== AUTH_ALG.ES384) return null;
   for (const k of jwks.keys) {
-    if (k.kty !== "AKP" || k.alg !== alg) continue;
-    if (keyRef.kind === "iss-kid") {
-      const kidStr = typeof k.kid === "string" && k.kid.length > 0 ? k.kid : await jwkThumbprint(k);
-      const prefix = await kidPrefix8(kidStr);
-      if (bytesEqual(prefix, keyRef.kidPrefix)) return k;
+    if (algId === AUTH_ALG.ML_DSA_65) {
+      if (k.kty !== "AKP" || k.alg !== "ML-DSA-65") continue;
     } else {
-      const hint = await keyHint8(akpPubKeyFromJwk(k));
-      if (bytesEqual(hint, keyRef.hint)) return k;
+      if (k.kty !== "EC" || k.crv !== "P-384" || (k.alg && k.alg !== "ES384")) continue;
+    }
+    try {
+      if (keyRef.kind === "iss-kid") {
+        const kidStr = typeof k.kid === "string" && k.kid.length > 0 ? k.kid : await jwkThumbprint(k);
+        const prefix = await kidPrefix8(kidStr);
+        if (bytesEqual(prefix, keyRef.kidPrefix)) return k;
+      } else {
+        const pubBytes = k.kty === "AKP" ? akpPubKeyFromJwk(k) : ecPubKeyBytesFromJwk(k);
+        const hint = await keyHint8(pubBytes);
+        if (bytesEqual(hint, keyRef.hint)) return k;
+      }
+    } catch {
+      continue;
     }
   }
   return null;
 }
 
 function findJwkByKid(jwks: Jwks, kid: string | undefined, alg = "ML-DSA-65"): AkpJwk | null {
-  const candidates = jwks.keys.filter((k) => k.kty === "AKP" && k.alg === alg);
+  const candidates = jwks.keys.filter((k): k is AkpJwk => k.kty === "AKP" && k.alg === alg);
   if (kid) {
     return candidates.find((k) => k.kid === kid) ?? null;
   }
@@ -192,8 +312,11 @@ function findJwkByKid(jwks: Jwks, kid: string | undefined, alg = "ML-DSA-65"): A
 }
 
 // ---------------------------------------------------------------------------
-// Signed Cards — Inline Binary Signature (ML-DSA-65, Standalone & Card-Bound)
+// Signed Cards — Inline Binary Signature (ML-DSA-65 PQ default & ES384 classical transitional)
 // ---------------------------------------------------------------------------
+
+/** Default reader policy for inline signed-card verification: post-quantum `ML-DSA-65` and classical transitional `ES384`. */
+export const DEFAULT_ALLOWED_INLINE_ALGS: readonly number[] = [AUTH_ALG.ML_DSA_65, AUTH_ALG.ES384];
 
 /** Computes the 32-byte SHA-256 binding digest for a scanned card's inner body. */
 export async function computePreviewBinding(previewInnerBody: Uint8Array): Promise<Uint8Array> {
@@ -204,6 +327,7 @@ export interface SignCardInlineOptions {
   card: Card | Uint8Array;
   privateKey: CryptoKey;
   keyRef: KeyRef;
+  /** Signature algorithm ID (`AUTH_ALG.ML_DSA_65 = 1` post-quantum default, or `AUTH_ALG.ES384 = 4` classical transitional). */
   algId?: number;
   /** Optional 32-byte SHA-256 binding to a card's inner body (`bind_kind = 0x01`). */
   bindsSha256?: Uint8Array;
@@ -211,11 +335,16 @@ export interface SignCardInlineOptions {
   previewInnerBody?: Uint8Array;
 }
 
-/** Signs an inner card body with ML-DSA-65 and wraps it in a signed-card authentication wrapper. */
+/**
+ * Signs an inner card body and wraps it in a signed-card authentication wrapper.
+ * Supports `AUTH_ALG.ML_DSA_65` (default, post-quantum) and `AUTH_ALG.ES384` (ECDSA P-384 / SHA-384, classical transitional).
+ */
 export async function signCardInline(opts: SignCardInlineOptions): Promise<Uint8Array> {
   const algId = opts.algId ?? AUTH_ALG.ML_DSA_65;
-  if (algId !== AUTH_ALG.ML_DSA_65) {
-    throw new Error(`signCardInline currently supports AUTH_ALG.ML_DSA_65 (${AUTH_ALG.ML_DSA_65}), got ${algId}`);
+  if (algId !== AUTH_ALG.ML_DSA_65 && algId !== AUTH_ALG.ES384) {
+    throw new Error(
+      `signCardInline supports AUTH_ALG.ML_DSA_65 (${AUTH_ALG.ML_DSA_65}) and AUTH_ALG.ES384 (${AUTH_ALG.ES384}), got ${algId}`,
+    );
   }
   let bindsSha256 = opts.bindsSha256;
   if (opts.previewInnerBody !== undefined) {
@@ -227,11 +356,20 @@ export async function signCardInline(opts: SignCardInlineOptions): Promise<Uint8
   }
   const rawBody = opts.card instanceof Uint8Array ? opts.card : packInnerBody(opts.card);
   const sigInput = buildInlineSigInput(algId, opts.keyRef, rawBody, bindsSha256);
-  const sig = new Uint8Array(await crypto.subtle.sign({ name: "ML-DSA-65" }, opts.privateKey, sigInput));
+  let sig: Uint8Array;
+  if (algId === AUTH_ALG.ML_DSA_65) {
+    sig = new Uint8Array(await crypto.subtle.sign({ name: "ML-DSA-65" }, opts.privateKey, sigInput));
+  } else {
+    sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-384" }, opts.privateKey, sigInput));
+    if (sig.length !== ES384_SIG_BYTES) {
+      throw new Error(`ECDSA P-384 signature must be ${ES384_SIG_BYTES} bytes, got ${sig.length}`);
+    }
+  }
   return packAuthInline({ algId, keyRef: opts.keyRef, bindsSha256, sig, inner: rawBody });
 }
 
 export interface VerifyCardInlineOptions {
+  /** Direct raw public key bytes (1,952 B for `ML-DSA-65`; 97 B uncompressed SEC1 `0x04 || x || y` for `ES384`). */
   publicKeyBytes?: Uint8Array;
   /**
    * Optional pre-fetched JWKS (skips fetching `<iss>/.well-known/jwks.json`).
@@ -244,6 +382,12 @@ export interface VerifyCardInlineOptions {
   fetchFn?: typeof fetch;
   wasmBytes?: Uint8Array;
   forceWasm?: boolean;
+  /**
+   * Reader algorithm policy (defaults to `[AUTH_ALG.ML_DSA_65, AUTH_ALG.ES384]`).
+   * Strict post-quantum-only readers may set `allowedAlgs: [AUTH_ALG.ML_DSA_65]`; any card whose
+   * `alg_id` is not in `allowedAlgs` (or is unimplemented) returns `status: "unsupported-alg"`.
+   */
+  allowedAlgs?: readonly number[];
   /** Expected 32-byte SHA-256 card binding (`bindsSha256`) for fetched linked records. */
   expectedBindsSha256?: Uint8Array;
   /** Convenience alternative to `expectedBindsSha256`: raw inner card body of the scanned card. */
@@ -254,9 +398,13 @@ export interface InlineVerifyResult {
   valid: boolean;
   /** Structured verification outcome for reader trust labeling (D2). */
   status: InlineVerifyStatus;
-  /** True when the cryptographic ML-DSA-65 signature itself verified (even if card binding mismatched). */
+  /** True when the cryptographic signature itself verified (even if card binding mismatched). */
   sigValid: boolean;
   algId: number;
+  /** Human-readable algorithm name (e.g., `"ML-DSA-65"`, `"ES384"`). */
+  algName: string;
+  /** True when `algId` is a post-quantum signature algorithm (`ML-DSA-65`), false for classical transitional (`ES384`) or unknown algorithms. */
+  postQuantum: boolean;
   keyRef: KeyRef;
   iss?: string;
   kid?: string;
@@ -279,8 +427,9 @@ export type VerifyCardInlineResult = InlineVerifyResult;
 
 /**
  * Verifies a signed card authentication wrapper BEFORE any codec runs.
- * Resolves the issuer key from `publicKeyBytes`, `jwks`, or `<iss>/.well-known/jwks.json`
- * matching strictly by `keyRef.kind`, and optionally enforces `bindsSha256` binding.
+ * Enforces `allowedAlgs` policy, resolves the issuer key from `publicKeyBytes`, `jwks`, or
+ * `<iss>/.well-known/jwks.json` matching strictly by `algId` and `keyRef.kind`, and optionally
+ * enforces `bindsSha256` binding.
  */
 export async function verifyCardInline(
   cardOrEnvelope: Uint8Array | ParsedEnvelope,
@@ -291,6 +440,8 @@ export async function verifyCardInline(
     throw new Error(`expected inline-sig auth envelope, got ${envelope.auth.kind}`);
   }
   const { algId, keyRef, bindsSha256, sig, sigInput } = envelope.auth;
+  const algName = authAlgName(algId);
+  const postQuantum = isPostQuantumAlg(algId);
   const iss = keyRef.kind === "iss-kid" ? keyRef.iss : undefined;
   const bindsSha256Hex = bindsSha256 ? hex(bindsSha256) : undefined;
 
@@ -313,6 +464,8 @@ export async function verifyCardInline(
 
   const base = {
     algId,
+    algName,
+    postQuantum,
     keyRef,
     iss,
     ...(bindsSha256 ? { bindsSha256, bindsSha256Hex } : {}),
@@ -320,12 +473,17 @@ export async function verifyCardInline(
     inner: envelope.inner,
   };
 
-  if (algId !== AUTH_ALG.ML_DSA_65) {
-    const msg = `unsupported alg_id ${algId}`;
+  const allowedAlgs = opts.allowedAlgs ?? DEFAULT_ALLOWED_INLINE_ALGS;
+  const isImplemented = algId === AUTH_ALG.ML_DSA_65 || algId === AUTH_ALG.ES384;
+  if (!isImplemented || !allowedAlgs.includes(algId)) {
+    const msg = !isImplemented
+      ? `unsupported alg_id ${algId} (${algName})`
+      : `algorithm ${algName} (alg_id ${algId}) is disallowed by reader policy`;
     return { ...base, valid: false, status: "unsupported-alg", sigValid: false, error: msg, reason: msg };
   }
 
   let pubBytes = opts.publicKeyBytes;
+  let matchedJwk: IssuerJwk | null = null;
   let kid: string | undefined;
 
   if (!pubBytes) {
@@ -349,18 +507,24 @@ export async function verifyCardInline(
       const msg = "no publicKeyBytes or JWKS available";
       return { ...base, valid: false, status: "key-not-found", sigValid: false, error: msg, reason: msg };
     }
-    const matched = await findJwkForKeyRef(jwks, keyRef, "ML-DSA-65");
-    if (!matched) {
-      const msg = "no matching ML-DSA-65 key in JWKS";
+    matchedJwk = await findJwkForKeyRef(jwks, keyRef, algId);
+    if (!matchedJwk) {
+      const msg = `no matching ${algName} key in JWKS`;
       return { ...base, valid: false, status: "key-not-found", sigValid: false, error: msg, reason: msg };
     }
-    kid = matched.kid;
-    pubBytes = akpPubKeyFromJwk(matched);
+    kid = matchedJwk.kid;
+    if (algId === AUTH_ALG.ML_DSA_65) {
+      pubBytes = akpPubKeyFromJwk(matchedJwk as AkpJwk);
+    }
   }
 
-  const sigValid = await verifyMlDsa65(pubBytes, sigInput, sig, opts.wasmBytes, { forceWasm: opts.forceWasm });
+  const sigValid =
+    algId === AUTH_ALG.ML_DSA_65
+      ? await verifyMlDsa65(pubBytes!, sigInput, sig, opts.wasmBytes, { forceWasm: opts.forceWasm })
+      : await verifyEs384(pubBytes ?? (matchedJwk as EcJwk), sigInput, sig);
+
   if (!sigValid) {
-    const msg = "ML-DSA-65 signature verification failed";
+    const msg = `${algName} signature verification failed`;
     return { ...base, valid: false, status: "bad-sig", sigValid: false, kid, error: msg, reason: msg };
   }
 

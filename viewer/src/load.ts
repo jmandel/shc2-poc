@@ -18,18 +18,22 @@ import { EXTENSIONS, type ExtensionCodecEntry, type ExtensionSampleEntry } from 
 import {
   DEMO_CARDS,
   DEMO_ISSUER,
+  DEMO_ISSUER_ES384_KID,
   DEMO_ISSUER_KID,
   DEMO_ISSUER_URL,
+  DEMO_JWKS,
   type DemoCardItem,
   type DemoCardKind,
 } from "./generated/demo-cards.ts";
 import { cardBytesFromText, digitsToBytes, SCHEME } from "../../src/transport.ts";
 import {
   AUTH_ALG,
+  authAlgName,
   BIND_NONE,
   BIND_TO_CARD,
   ENVELOPE_HASH_LISTED,
   ENVELOPE_SIGNED,
+  isPostQuantumAlg,
   parseEnvelope,
   type Card,
   type ParsedEnvelope,
@@ -71,7 +75,9 @@ export {
   DEMO_CARDS,
   DEMO_ISSUER,
   DEMO_ISSUER_KID,
+  DEMO_ISSUER_ES384_KID,
   DEMO_ISSUER_URL,
+  DEMO_JWKS,
   ENVELOPE_HASH_LISTED,
   ENVELOPE_SIGNED,
   BIND_NONE,
@@ -87,6 +93,12 @@ export {
 export type VerifyEngine = "Native WebCrypto" | "Policy-Pinned 14 KB WASM";
 
 export type TrustLevel = "positive" | "neutral" | "caution" | "loud";
+
+export const ES384_VERIFIED_DETAIL =
+  "Verified offline with ECDSA P-384 / SHA-384 (alg_id = 4, 96 B signature). Classical transitional algorithm for offline QR cards — not quantum-resistant.";
+
+export const ML_DSA_65_VERIFIED_DETAIL =
+  "Verified offline with FIPS 204 ML-DSA-65 (alg_id = 1, 3,309 B signature). Post-quantum signature algorithm.";
 
 /** Formats an issuer identifier cleanly for D2 UI labels (strips leading `https://` and trailing `/`). */
 export function displayIssuer(iss: string): string {
@@ -104,6 +116,8 @@ export interface SignedEnvelopeMeta {
   alg: string;
   algId: number;
   algName: string;
+  postQuantum: boolean;
+  detail?: string;
   sigBytes: number;
   sigHexPreview: string;
   sigInputBytes: number;
@@ -115,6 +129,8 @@ export interface HashListedEnvelopeMeta {
   iss: string;
   issuer: string;
   kid?: string;
+  algName: string;
+  postQuantum: boolean;
   saltHex: string;
   prefix: string;
   hashHex: string;
@@ -198,9 +214,15 @@ export type AuthStatus =
       trustLevel: "neutral";
       loud: false;
       label: string;
+      algName?: undefined;
+      postQuantum?: undefined;
+      detail?: undefined;
     }
   | SignedAuthStatus
   | HashListedAuthStatus;
+
+/** Alias for `AuthStatus`. */
+export type CardAuth = AuthStatus;
 
 /** What is known about the card most recently decoded, for the page to state. */
 export interface CardInfo {
@@ -315,18 +337,41 @@ function readLocalDemoShlFromStorage(slug: string, nowMs = Date.now()): string |
  */
 export function createDemoFetch(baseFetch: typeof fetch = fetch): typeof fetch {
   return (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const urlStr = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const method = (init?.method ?? "GET").toUpperCase();
     if (isBrowserHttp()) {
       const pageHost = new URL(location.href).hostname;
       if (isDemoHost(pageHost)) {
-        const urlStr = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
         const demoPrefixes = Array.from(new Set([`${DEMO_ISSUER_URL}/`, `${location.origin}/`]));
         const matchedPrefix = demoPrefixes.find((p) => urlStr.startsWith(p));
         if (matchedPrefix) {
           const relPathWithQuery = urlStr.slice(matchedPrefix.length);
           const relPath = relPathWithQuery.split("?")[0]!;
           const mapped = new URL(relPathWithQuery, new URL("../", location.href)).href;
-          const res = await baseFetch(mapped, init);
-          const method = (init?.method ?? "GET").toUpperCase();
+          let res: Response;
+          try {
+            res = await baseFetch(mapped, init);
+          } catch (e) {
+            if (method === "GET" && relPath === ".well-known/jwks.json") {
+              return new Response(JSON.stringify(DEMO_JWKS), {
+                status: 200,
+                headers: {
+                  "Content-Type": "application/json",
+                  "X-SHC2-Demo-Jwks": "embedded",
+                },
+              });
+            }
+            throw e;
+          }
+          if (!res.ok && method === "GET" && relPath === ".well-known/jwks.json") {
+            return new Response(JSON.stringify(DEMO_JWKS), {
+              status: 200,
+              headers: {
+                "Content-Type": "application/json",
+                "X-SHC2-Demo-Jwks": "embedded",
+              },
+            });
+          }
           if (res.status === 404 && method === "GET" && typeof localStorage !== "undefined") {
             const bucketMatch = DEMO_HASH_BUCKET_RE.exec(relPath);
             if (bucketMatch) {
@@ -360,6 +405,15 @@ export function createDemoFetch(baseFetch: typeof fetch = fetch): typeof fetch {
           return res;
         }
       }
+    } else if (method === "GET" && urlStr === `${DEMO_ISSUER_URL}/.well-known/jwks.json`) {
+      // Offline / non-HTTP environment (e.g., Bun tests or file://): serve embedded multi-key DEMO_JWKS
+      return new Response(JSON.stringify(DEMO_JWKS), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json",
+          "X-SHC2-Demo-Jwks": "embedded",
+        },
+      });
     }
     return baseFetch(input, init);
   }) as typeof fetch;
@@ -562,11 +616,32 @@ export class CardError extends Error {
 
 const utf8Decoder = new TextDecoder("utf-8", { fatal: true });
 
-function authAlgName(algId: number): string {
-  if (algId === AUTH_ALG.ML_DSA_65) return "ML-DSA-65";
-  if (algId === AUTH_ALG.ES256) return "ES256";
-  if (algId === AUTH_ALG.ED25519) return "Ed25519";
-  return `alg_id=0x${algId.toString(16).padStart(2, "0")}`;
+function signedVerifiedDetail(algId: number, algName: string, postQuantum: boolean): string {
+  if (algId === AUTH_ALG.ES384) return ES384_VERIFIED_DETAIL;
+  if (algId === AUTH_ALG.ML_DSA_65) return ML_DSA_65_VERIFIED_DETAIL;
+  return postQuantum
+    ? `Verified offline with ${algName} (alg_id = ${algId}). Post-quantum signature algorithm.`
+    : `Verified offline with ${algName} (alg_id = ${algId}). Classical signature algorithm — not quantum-resistant.`;
+}
+
+function formatSignedOkLabel(opts: {
+  keyRefKind: "iss-kid" | "key-hint";
+  issLabel: string;
+  algName: string;
+  postQuantum: boolean;
+  bound?: boolean;
+}): string {
+  if (opts.bound) {
+    return opts.postQuantum
+      ? `Signed by ${opts.issLabel} and bound to this card`
+      : `Signed by ${opts.issLabel} and bound to this card (${opts.algName} · classical transitional)`;
+  }
+  if (opts.keyRefKind === "iss-kid") {
+    return opts.postQuantum
+      ? `Signed by ${opts.issLabel}`
+      : `Signed by ${opts.issLabel} (${opts.algName} · classical transitional)`;
+  }
+  return opts.postQuantum ? "Signed card" : `Signed card (${opts.algName} · classical transitional)`;
 }
 
 function sigHexPreview(sig: Uint8Array, previewBytes = 24): string {
@@ -738,6 +813,8 @@ async function checkHashListedEnvelope(
       envelopeTag: ENVELOPE_HASH_LISTED,
       iss,
       issuer: iss,
+      algName: "ML-DSA-65",
+      postQuantum: true,
       saltHex,
       prefix: expectedPrefix,
       hashHex: expectedHashHex,
@@ -778,6 +855,8 @@ async function checkHashListedEnvelope(
       envelopeTag: ENVELOPE_HASH_LISTED,
       iss,
       issuer: iss,
+      algName: "ML-DSA-65",
+      postQuantum: true,
       saltHex,
       prefix: expectedPrefix,
       hashHex: expectedHashHex,
@@ -798,6 +877,8 @@ async function checkHashListedEnvelope(
     iss: finalIssuer,
     issuer: finalIssuer,
     kid: res.kid,
+    algName: "ML-DSA-65",
+    postQuantum: true,
     saltHex,
     prefix: finalPrefix,
     hashHex: finalHashHex,
@@ -899,6 +980,7 @@ export async function loadRecord(
       if (envelope.auth.kind === "inline-sig") {
         const inlineAuth = envelope.auth;
         const algName = authAlgName(inlineAuth.algId);
+        const postQuantum = isPostQuantumAlg(inlineAuth.algId);
         const kidPrefixHex =
           inlineAuth.keyRef.kind === "iss-kid"
             ? hex(inlineAuth.keyRef.kidPrefix)
@@ -917,6 +999,7 @@ export async function loadRecord(
           alg: algName,
           algId: inlineAuth.algId,
           algName,
+          postQuantum,
           sigBytes: inlineAuth.sig.length,
           sigHexPreview: sigHexPreview(inlineAuth.sig, 24),
           sigInputBytes: inlineAuth.sigInput.length,
@@ -925,14 +1008,18 @@ export async function loadRecord(
 
         let verCfg: { wasmBytes?: Uint8Array; engine: VerifyEngine } | null = null;
         let initErr: string | null = null;
-        try {
-          verCfg = await resolveVerifierConfig({
-            wasmBytes: opts.wasmBytes,
-            forceWasm: opts.forceWasm,
-            fetchFn,
-          });
-        } catch (e) {
-          initErr = (e as Error).message;
+        if (inlineAuth.algId === AUTH_ALG.ES384) {
+          verCfg = { engine: "Native WebCrypto" };
+        } else {
+          try {
+            verCfg = await resolveVerifierConfig({
+              wasmBytes: opts.wasmBytes,
+              forceWasm: opts.forceWasm,
+              fetchFn,
+            });
+          } catch (e) {
+            initErr = (e as Error).message;
+          }
         }
 
         if (!verCfg) {
@@ -960,6 +1047,9 @@ export async function loadRecord(
               valid: false,
               status: "unreachable" as const,
               sigValid: false,
+              algId: inlineAuth.algId,
+              algName,
+              postQuantum,
               iss: defaultIss,
               kid: undefined,
               reason: (e as Error).message,
@@ -968,18 +1058,26 @@ export async function loadRecord(
 
           const resolvedIss = res.iss ?? defaultIss;
           const resolvedIssLabel = displayIssuer(resolvedIss);
+          const resolvedAlgName = res.algName ?? algName;
+          const resolvedPq = res.postQuantum ?? postQuantum;
 
           if (res.status === "ok" && res.valid) {
             authStatus = {
               kind: "signed-ok",
               trustLevel: "positive",
               loud: false,
-              label:
-                inlineAuth.keyRef.kind === "iss-kid"
-                  ? `Signed by ${resolvedIssLabel}`
-                  : "Signed card",
+              label: formatSignedOkLabel({
+                keyRefKind: inlineAuth.keyRef.kind,
+                issLabel: resolvedIssLabel,
+                algName: resolvedAlgName,
+                postQuantum: resolvedPq,
+              }),
               status: "ok",
               ...inlineBase,
+              alg: resolvedAlgName,
+              algName: resolvedAlgName,
+              postQuantum: resolvedPq,
+              detail: signedVerifiedDetail(inlineAuth.algId, resolvedAlgName, resolvedPq),
               iss: resolvedIss,
               issuer: resolvedIss,
               kid: res.kid,
@@ -993,6 +1091,9 @@ export async function loadRecord(
               label: "Signature does not match. This card may have been altered or forged.",
               status: "bad-sig",
               ...inlineBase,
+              alg: resolvedAlgName,
+              algName: resolvedAlgName,
+              postQuantum: resolvedPq,
               iss: resolvedIss,
               issuer: resolvedIss,
               kid: res.kid,
@@ -1013,6 +1114,9 @@ export async function loadRecord(
               label: "Signed, but the signature could not be checked.",
               status: uncheckedStatus,
               ...inlineBase,
+              alg: resolvedAlgName,
+              algName: resolvedAlgName,
+              postQuantum: resolvedPq,
               iss: resolvedIss,
               issuer: resolvedIss,
               kid: res.kid,
@@ -1178,10 +1282,11 @@ export interface RemoteShc2Info {
   valid: boolean;
   /** Structured status from `verifyCardInline` (D2). */
   status: InlineVerifyStatus;
-  /** True when the ML-DSA-65 cryptographic signature verified (even if `binds_sha256` mismatched). */
+  /** True when the cryptographic signature verified (even if `binds_sha256` mismatched). */
   sigValid: boolean;
   algId: number;
   algName: string;
+  postQuantum: boolean;
   keyRefKind: "iss-kid" | "key-hint";
   kidPrefixHex: string;
   bindKind: typeof BIND_NONE | typeof BIND_TO_CARD;
@@ -1215,6 +1320,9 @@ export interface LinkedTrustStatus {
   trustLevel: TrustLevel;
   loud: boolean;
   label: string;
+  algName?: string;
+  postQuantum?: boolean;
+  detail?: string;
   issuer?: string;
   reason?: string;
 }
@@ -1339,6 +1447,7 @@ export async function resolveAndVerifyShlink(
       if (env.auth.kind === "inline-sig") {
         const inlineAuth = env.auth;
         const algName = authAlgName(inlineAuth.algId);
+        const postQuantum = isPostQuantumAlg(inlineAuth.algId);
         const kidPrefixHex =
           inlineAuth.keyRef.kind === "iss-kid"
             ? hex(inlineAuth.keyRef.kidPrefix)
@@ -1350,6 +1459,7 @@ export async function resolveAndVerifyShlink(
         const baseInfo = {
           algId: inlineAuth.algId,
           algName,
+          postQuantum,
           keyRefKind: inlineAuth.keyRef.kind,
           kidPrefixHex,
           bindKind,
@@ -1365,15 +1475,20 @@ export async function resolveAndVerifyShlink(
 
         let verCfg: { wasmBytes?: Uint8Array; engine: VerifyEngine } | null = null;
         let initErr: string | null = null;
-        try {
-          verCfg = await resolveVerifierConfig({
-            wasmBytes: opts.wasmBytes,
-            forceWasm: opts.forceWasm,
-            fetchFn: trackingFetch,
-          });
+        if (inlineAuth.algId === AUTH_ALG.ES384) {
+          verCfg = { engine: "Native WebCrypto" };
           engine = verCfg.engine;
-        } catch (e) {
-          initErr = (e as Error).message;
+        } else {
+          try {
+            verCfg = await resolveVerifierConfig({
+              wasmBytes: opts.wasmBytes,
+              forceWasm: opts.forceWasm,
+              fetchFn: trackingFetch,
+            });
+            engine = verCfg.engine;
+          } catch (e) {
+            initErr = (e as Error).message;
+          }
         }
 
         if (!verCfg) {
@@ -1391,6 +1506,8 @@ export async function resolveAndVerifyShlink(
             trustLevel: "caution",
             loud: false,
             label: "Signed, but the signature could not be checked.",
+            algName,
+            postQuantum,
             issuer: defaultIssuer,
             reason,
           };
@@ -1409,6 +1526,9 @@ export async function resolveAndVerifyShlink(
               valid: false,
               status: "unreachable" as const,
               sigValid: false,
+              algId: inlineAuth.algId,
+              algName,
+              postQuantum,
               iss: defaultIssuer,
               kid: undefined,
               bindsSha256Hex,
@@ -1420,10 +1540,14 @@ export async function resolveAndVerifyShlink(
 
           const resolvedIss = verRes.iss ?? defaultIssuer ?? "unknown issuer";
           const issLabel = displayIssuer(resolvedIss);
+          const resolvedAlgName = verRes.algName ?? algName;
+          const resolvedPq = verRes.postQuantum ?? postQuantum;
           const isBound = verRes.previewBound === true;
 
           remoteShc2 = {
             ...baseInfo,
+            algName: resolvedAlgName,
+            postQuantum: resolvedPq,
             valid: verRes.valid && isBound,
             status: verRes.sigValid && !isBound ? "unbound" : verRes.status,
             sigValid: verRes.sigValid,
@@ -1442,7 +1566,16 @@ export async function resolveAndVerifyShlink(
               kind: "linked-signed-bound",
               trustLevel: "positive",
               loud: false,
-              label: `Signed by ${issLabel} and bound to this card`,
+              label: formatSignedOkLabel({
+                keyRefKind: inlineAuth.keyRef.kind,
+                issLabel,
+                algName: resolvedAlgName,
+                postQuantum: resolvedPq,
+                bound: true,
+              }),
+              algName: resolvedAlgName,
+              postQuantum: resolvedPq,
+              detail: signedVerifiedDetail(inlineAuth.algId, resolvedAlgName, resolvedPq),
               issuer: resolvedIss,
             };
           } else if (verRes.sigValid) {
@@ -1451,6 +1584,8 @@ export async function resolveAndVerifyShlink(
               trustLevel: "loud",
               loud: true,
               label: `Signed by ${issLabel}, but not issued for this card`,
+              algName: resolvedAlgName,
+              postQuantum: resolvedPq,
               issuer: resolvedIss,
               reason:
                 verRes.reason ??
@@ -1462,6 +1597,8 @@ export async function resolveAndVerifyShlink(
               trustLevel: "loud",
               loud: true,
               label: "Signature does not match. This card may have been altered or forged.",
+              algName: resolvedAlgName,
+              postQuantum: resolvedPq,
               issuer: resolvedIss,
               reason: verRes.reason ?? "Signature does not match",
             };
@@ -1471,6 +1608,8 @@ export async function resolveAndVerifyShlink(
               trustLevel: "caution",
               loud: false,
               label: "Signed, but the signature could not be checked.",
+              algName: resolvedAlgName,
+              postQuantum: resolvedPq,
               issuer: resolvedIss,
               reason: verRes.reason ?? "Signature could not be checked",
             };
@@ -1490,6 +1629,8 @@ export async function resolveAndVerifyShlink(
             trustLevel: "positive",
             loud: false,
             label: hashListAuth.label,
+            algName: hashListAuth.algName,
+            postQuantum: hashListAuth.postQuantum,
             issuer: hashListAuth.issuer,
           };
         } else if (hashListAuth.kind === "hash-listed-offline") {
@@ -1498,6 +1639,8 @@ export async function resolveAndVerifyShlink(
             trustLevel: "caution",
             loud: false,
             label: hashListAuth.label,
+            algName: hashListAuth.algName,
+            postQuantum: hashListAuth.postQuantum,
             issuer: hashListAuth.issuer,
             reason: hashListAuth.reason,
           };
@@ -1507,6 +1650,8 @@ export async function resolveAndVerifyShlink(
             trustLevel: "loud",
             loud: true,
             label: hashListAuth.label,
+            algName: hashListAuth.algName,
+            postQuantum: hashListAuth.postQuantum,
             issuer: hashListAuth.issuer,
             reason: hashListAuth.reason,
           };
@@ -1516,6 +1661,8 @@ export async function resolveAndVerifyShlink(
             trustLevel: "loud",
             loud: true,
             label: hashListAuth.label,
+            algName: hashListAuth.algName,
+            postQuantum: hashListAuth.postQuantum,
             issuer: hashListAuth.issuer,
             reason: hashListAuth.reason,
           };

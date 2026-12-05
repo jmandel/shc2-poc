@@ -1,7 +1,19 @@
 /** The shc2:/ branch of loadBundle: cards decode to the same view model as their samples, and every
  *  way a card can be wrong produces a CardError with a plain message (never another exception). */
 import { describe, expect, test } from "bun:test";
-import { CardError, CHECK_FAILED, lastCard, loadBundle, SAMPLE_CARDS } from "../src/load.ts";
+import {
+  CardError,
+  CHECK_FAILED,
+  DEMO_CARDS,
+  DEMO_ISSUER,
+  DEMO_ISSUER_ES384_KID,
+  DEMO_JWKS,
+  ES384_VERIFIED_DETAIL,
+  lastCard,
+  loadBundle,
+  loadRecord,
+  SAMPLE_CARDS,
+} from "../src/load.ts";
 import { sha256Sync } from "../../src/sha256.ts";
 import { SAMPLES } from "../src/generated/samples.ts";
 import { BUNDLED_HASH_CODECS, CODECS } from "../src/generated/codecs.ts";
@@ -121,5 +133,54 @@ describe("cards that do not open say why", () => {
     // random digits are a cut or changed card: the wrong length, or a failed 2-byte check
     // (a random card passes the check 1 time in 65,536, so none of these 200 should)
     expect([...seen]).toEqual([CHECK_FAILED]);
+  });
+});
+
+describe("offline ES384 inline-signed QR demo card", () => {
+  test("childhood-vaccines-es384 verifies offline with ES384 (alg_id 4, classical transitional) and fits <= Version 25-L", async () => {
+    const card = DEMO_CARDS.find((c) => c.id === "childhood-vaccines-es384");
+    expect(card).toBeDefined();
+    expect(card!.kind).toBe("signed");
+    expect(card!.isLinkForm).toBe(false);
+    expect(card!.modeBadge).toBe("Signed QR · ES384 (transitional)");
+    expect(card!.qrL).not.toBeNull();
+    expect(card!.qrL!).toBeLessThanOrEqual(25);
+
+    // Multi-key DEMO_JWKS carries both AKP ML-DSA-65 and EC P-384 ES384 public keys
+    expect(DEMO_JWKS.keys.some((k) => k.kty === "AKP" && k.alg === "ML-DSA-65")).toBe(true);
+    expect(DEMO_JWKS.keys.some((k) => k.kty === "EC" && k.crv === "P-384" && k.alg === "ES384")).toBe(true);
+
+    // Verifies completely offline (no network, uses embedded DEMO_JWKS via default demoFetch)
+    const rec = await loadRecord({ kind: "shc2", digits: card!.cardBody });
+    expect(rec.auth.kind).toBe("signed-ok");
+    if (rec.auth.kind === "signed-ok") {
+      expect(rec.auth.status).toBe("ok");
+      expect(rec.auth.algId).toBe(4);
+      expect(rec.auth.algName).toBe("ES384");
+      expect(rec.auth.postQuantum).toBe(false);
+      expect(rec.auth.sigBytes).toBe(96);
+      expect(rec.auth.engine).toBe("Native WebCrypto");
+      expect(rec.auth.kid).toBe(DEMO_ISSUER_ES384_KID);
+      expect(rec.auth.label).toBe(`Signed by ${DEMO_ISSUER} (ES384 · classical transitional)`);
+      expect(rec.auth.detail).toBe(ES384_VERIFIED_DETAIL);
+    }
+    expect(rec.bundle?.resourceType).toBe("Bundle");
+    expect(rec.bundle.entry.length).toBe(43);
+
+    // 1-bit tamper inside the 96 B ES384 signature (with recomputed 2-byte check) -> loud signed-invalid, still decodes
+    const tampered = digitsToBytes(card!.cardBody).slice();
+    const sigPos = tampered.length - 2 - rec.envelope!.inner.rawBody.length - 10;
+    tampered[sigPos] ^= 0x01;
+    const body = tampered.subarray(0, tampered.length - 2);
+    tampered.set(sha256Sync(body).subarray(0, 2), body.length);
+    const badRec = await loadRecord({ kind: "shc2", digits: bytesToDigits(tampered) });
+    expect(badRec.auth.kind).toBe("signed-invalid");
+    expect(badRec.auth.loud).toBe(true);
+    if (badRec.auth.kind === "signed-invalid") {
+      expect(badRec.auth.status).toBe("bad-sig");
+      expect(badRec.auth.algName).toBe("ES384");
+      expect(badRec.auth.postQuantum).toBe(false);
+    }
+    expect(badRec.bundle?.entry?.length).toBe(43);
   });
 });

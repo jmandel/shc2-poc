@@ -20,6 +20,7 @@
 //      against the real implementation and WASM codecs.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { verifyCardInline } from "../src/auth.ts";
 import { parseEnvelope } from "../src/card.ts";
 import { CodecError, hex, readCodecInfo, runCodec } from "../src/host.ts";
 import { verifyModuleSha256 } from "../src/registry.ts";
@@ -100,6 +101,26 @@ async function verifySingleVector(
       const parsed = parseEnvelope(cardBytes);
       if (typeof vec.expectedAuthKind === "string" && parsed.auth.kind !== vec.expectedAuthKind) {
         throw new Error(`auth.kind mismatch: got ${parsed.auth.kind}, want ${vec.expectedAuthKind}`);
+      }
+      if (typeof vec.expectedAlgId === "number") {
+        if (parsed.auth.kind !== "inline-sig") {
+          throw new Error(`expectedAlgId requires inline-sig envelope, got ${parsed.auth.kind}`);
+        }
+        if (parsed.auth.algId !== vec.expectedAlgId) {
+          throw new Error(`algId mismatch: got ${parsed.auth.algId}, want ${vec.expectedAlgId}`);
+        }
+      }
+      if (parsed.auth.kind === "inline-sig" && (vec.jwks !== undefined || typeof vec.expectedVerifyStatus === "string")) {
+        const wantVerifyStatus = typeof vec.expectedVerifyStatus === "string" ? vec.expectedVerifyStatus : "ok";
+        const ver = await verifyCardInline(parsed, { jwks: vec.jwks });
+        if (ver.status !== wantVerifyStatus) {
+          throw new Error(
+            `inline signature verify status mismatch: got ${ver.status} (${ver.reason ?? ""}), want ${wantVerifyStatus}`,
+          );
+        }
+        if (wantVerifyStatus === "ok" && !ver.valid) {
+          throw new Error("inline signature verification returned valid=false despite status=ok");
+        }
       }
       if (typeof vec.expectedInnerBodyHex === "string") {
         const wantInner = vec.expectedInnerBodyHex.replace(/\s+/g, "").toLowerCase();

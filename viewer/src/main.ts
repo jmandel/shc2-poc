@@ -201,8 +201,14 @@ function cryptoPreBlock(title: string, obj: unknown, badgeHtml = ""): string {
 </div>`;
 }
 
+function algPostureBadgeHtml(algName: string, postQuantum: boolean): string {
+  return postQuantum
+    ? `<span class="crypto-badge crypto-badge-pq">${esc(algName)} · post-quantum</span>`
+    : `<span class="crypto-badge crypto-badge-transitional">${esc(algName)} · classical transitional</span>`;
+}
+
 function signedCardInspectHtml(auth: SignedAuthStatus): string {
-  const algHex = `0x${auth.algId.toString(16).padStart(2, "0")}`;
+  const posture = auth.postQuantum ? "post-quantum" : "classical transitional";
   const keyRefDesc =
     auth.keyRefKind === "iss-kid"
       ? `<code>iss-kid</code> (<code>0x00</code>) · issuer <code>${esc(auth.issuer)}</code> · 8-byte kidPrefix <code>0x${esc(auth.kidPrefixHex)}</code>`
@@ -223,7 +229,7 @@ function signedCardInspectHtml(auth: SignedAuthStatus): string {
 <div class="crypto-inspect-body">
   <dl class="crypto-dl">
     <div><dt>Authentication wrapper</dt><dd><code>0x80 0x00 0x02</code> · Signed card (checked before codec decode) ${statusBadge}</dd></div>
-    <div><dt>Algorithm</dt><dd><code>${esc(auth.algName)}</code> (<code>alg_id = ${esc(algHex)}</code>)${auth.engine ? ` · Engine: <strong>${esc(auth.engine)}</strong>` : ""}</dd></div>
+    <div><dt>Algorithm</dt><dd><code>${esc(auth.algName)}</code> (<code>alg_id ${auth.algId}</code> · ${posture} · ${count.format(auth.sigBytes)} B)${auth.engine ? ` · Engine: <strong>${esc(auth.engine)}</strong>` : ""}</dd></div>
     <div><dt>Key reference</dt><dd>${keyRefDesc}${auth.kid ? `<br>Matched JWKS <code>kid</code>: <code>${esc(auth.kid)}</code>` : ""}</dd></div>
     <div><dt>Card binding</dt><dd>${bindDesc}</dd></div>
     <div><dt>Signature</dt><dd><strong>${count.format(auth.sigBytes)} B</strong> · <code>${esc(auth.sigHexPreview)}</code></dd></div>
@@ -333,7 +339,9 @@ function linkedFileInspectHtml(
       : `<code>${esc(file.remoteCodecName)}</code> (hash-addressed${file.remoteCodecSha256 ? ` · <code>${esc(file.remoteCodecSha256.slice(0, 12))}…</code>` : ""})`
     : "";
 
-  const algStr = shc2 ? `${shc2.algName} (${count.format(shc2.sigBytes)} B sig)` : "";
+  const algStr = shc2
+    ? `${shc2.algName} (alg_id ${shc2.algId} · ${shc2.postQuantum ? "post-quantum" : "classical transitional"} · ${count.format(shc2.sigBytes)} B)`
+    : "";
   const engine = file.engine ?? shc2?.engine ?? null;
   const iss = shc2?.issuer;
   const kid = shc2?.kid;
@@ -385,6 +393,7 @@ function linkedFileInspectHtml(
         wrapper: "0x80 0x00 0x02 (signed card)",
         algId: shc2.algId,
         alg: shc2.algName,
+        postQuantum: shc2.postQuantum,
         keyRef:
           shc2.keyRefKind === "iss-kid"
             ? { kind: "iss-kid", iss: shc2.issuer, kidPrefix: shc2.kidPrefixHex }
@@ -463,8 +472,10 @@ function cardAuthBannerHtml(
 ): string {
   // Signed card: valid
   if (auth.kind === "signed-ok") {
+    const posture = auth.postQuantum ? "post-quantum" : "classical transitional";
+    const postureBadge = algPostureBadgeHtml(auth.algName, auth.postQuantum);
     const bits = [
-      `Algorithm: <code>${esc(auth.algName)}</code>`,
+      `Algorithm: <code>${esc(auth.algName)}</code> (<code>alg_id ${auth.algId}</code> · ${posture} · ${count.format(auth.sigBytes)} B)`,
       ...(auth.kid ? [`kid <code>${esc(auth.kid.slice(0, 16))}…</code>`] : []),
       `Engine: <strong>${esc(auth.engine)}</strong>`,
       `Verified before codec decode`,
@@ -473,8 +484,9 @@ function cardAuthBannerHtml(
 <div class="trust-main">
   <span class="trust-icon" aria-hidden="true">✓</span>
   <div class="trust-text">
-    <p class="trust-title">${esc(auth.label)}</p>
+    <p class="trust-title">${esc(auth.label)} ${postureBadge}</p>
     <p class="trust-meta">${bits.join(" · ")}</p>
+    ${auth.detail ? `<p class="trust-note">${esc(auth.detail)}</p>` : ""}
   </div>
   <div class="trust-actions">
     <button type="button" class="small tamper-btn" data-tamper-card>Tamper 1 bit</button>
@@ -529,6 +541,7 @@ ${signedCardInspectHtml(auth)}
   // Hash-listed card: on issuer's list (positive)
   if (auth.kind === "hash-listed-ok") {
     const isLinkOnly = Boolean(shlink && !offlineBundle);
+    const postureBadge = algPostureBadgeHtml(auth.algName, auth.postQuantum);
     const bits = [
       `4-hex prefix <code>0x${esc(auth.prefix)}</code>`,
       ...(auth.kid ? [`kid <code>${esc(auth.kid.slice(0, 12))}…</code>`] : []),
@@ -539,7 +552,7 @@ ${signedCardInspectHtml(auth)}
 <div class="trust-main">
   <span class="trust-icon" aria-hidden="true">✓</span>
   <div class="trust-text">
-    <p class="trust-title">${esc(auth.label)}</p>
+    <p class="trust-title">${esc(auth.label)} ${postureBadge}</p>
     <p class="trust-meta">${bits.join(" · ")}</p>
     ${isLinkOnly ? `<p class="trust-note">The embedded link URL, key, and label are listed in the issuer's signed hash list.</p>` : ""}
   </div>
@@ -671,15 +684,19 @@ ${inspectHtml}
   }
 
   if (file.trust.trustLevel === "positive") {
+    const postureBadge =
+      file.trust.algName !== undefined && file.trust.postQuantum !== undefined
+        ? ` ${algPostureBadgeHtml(file.trust.algName, file.trust.postQuantum)}`
+        : "";
     const boundNote =
       file.trust.kind === "linked-signed-bound"
-        ? `<p class="trust-note">The linked <code>application/shc2</code> card's signature commits to this card's exact bytes via <code>binds_sha256</code>.</p>`
+        ? `<p class="trust-note">The linked <code>application/shc2</code> card's signature commits to this card's exact bytes via <code>binds_sha256</code>.${file.trust.detail && file.trust.postQuantum === false ? ` ${esc(file.trust.detail)}` : ""}</p>`
         : "";
     return `<div class="trust-banner trust-verified" role="status" id="trust-banner">
 <div class="trust-main">
   <span class="trust-icon" aria-hidden="true">✓</span>
   <div class="trust-text">
-    <p class="trust-title">${esc(file.trust.label)}</p>
+    <p class="trust-title">${esc(file.trust.label)}${postureBadge}</p>
     ${bits.length ? `<p class="trust-meta">${bits.join(" · ")}</p>` : ""}
     ${boundNote}
   </div>
@@ -913,14 +930,14 @@ function qrDialog(): string {
 
 function openForm(): string {
   return `<section id="open"><h2>Open a card or FHIR Bundle</h2>
-<p>Paste a card's link or <code>${SCHEME}</code> text (for any registered codec, hash-addressed codec, hash-listed card, or <code>ML-DSA-65</code> signed card), or paste / drop <strong>any FHIR R4 or R5 Bundle JSON</strong> (IPS, ECG, CGM, Vision, Dental, PGx, CycleLog, or generic FHIR) anywhere on this page. Everything runs locally in this browser.</p>
+<p>Paste a card's link or <code>${SCHEME}</code> text (for any registered codec, hash-addressed codec, hash-listed card, or <code>ML-DSA-65</code> / <code>ES384</code> signed card), or paste / drop <strong>any FHIR R4 or R5 Bundle JSON</strong> (IPS, ECG, CGM, Vision, Dental, PGx, CycleLog, or generic FHIR) anywhere on this page. Everything runs locally in this browser.</p>
 <textarea id="paste" rows="5" spellcheck="false" aria-label="Bundle JSON, or a card's link"></textarea>
 <p class="actions"><button type="button" id="show">Show</button> <a class="button" href="../compose/">Open Interactive Card Composer →</a></p>
 <p class="note">Using <code>cycle-log</code> with a calendar export? <a href="../codecs/cycle-log/import/">Import a calendar file (.ics)</a>.</p></section>`;
 }
 
-function demoKindClass(kind: DemoCardKind): string {
-  if (kind === "signed") return "demo-kind-signed";
+function demoKindClass(kind: DemoCardKind, isLinkForm = false): string {
+  if (kind === "signed") return isLinkForm ? "demo-kind-signed" : "demo-kind-signed-es384";
   if (kind === "hash-listed") return "demo-kind-hash-listed";
   if (kind === "hash-listed-link") return "demo-kind-hash-listed-link";
   return "demo-kind-linked";
@@ -929,14 +946,15 @@ function demoKindClass(kind: DemoCardKind): string {
 function landing(): string {
   const demoCardsHtml = DEMO_CARDS.map((d) => {
     const sizeInfo = d.qrL != null
-      ? `${count.format(d.cardBytes)} B · V${d.qrL}-L QR`
+      ? `${count.format(d.cardBytes)} B · Version ${d.qrL}-L QR`
       : `${count.format(d.cardBytes)} B · shc2:/b/ link`;
     const extraBits: string[] = [sizeInfo];
     if (d.hashPrefix) extraBits.push(`prefix 0x${d.hashPrefix}`);
     if (d.shlPath) extraBits.push(`AES-256-GCM embedded link`);
+    if (d.kind === "signed" && !d.isLinkForm) extraBits.push("verifies offline · WebCrypto ECDSA P-384");
     return `<a class="demo-card" href="${esc(d.viewerHash)}">
   <div class="demo-card-top">
-    <span class="tag demo-mode-tag ${demoKindClass(d.kind)}">${esc(d.modeBadge)}</span>
+    <span class="tag demo-mode-tag ${demoKindClass(d.kind, d.isLinkForm)}">${esc(d.modeBadge)}</span>
     <span class="demo-card-codec">${esc(d.codecName)}</span>
   </div>
   <h3>${esc(d.title)}</h3>
@@ -987,15 +1005,15 @@ function landing(): string {
   }).join("");
 
   return `<div class="pagehead"><h1 tabindex="-1">Viewer</h1>
-<p class="lede">Universal SMART Health Cards Lab viewer with FHIR-native clinical plugin dispatch, registered baseline codec (<code>fhir-generic</code>), hash-addressed WASM domain codecs (including <code>cycle-log</code>) in isolated Web Workers, embedded SMART Health Links, and live FIPS 204 <code>ML-DSA-65</code> post-quantum verification.</p>
-<p>Open any live post-quantum demo, <code>fhir-generic</code> card, or hash-addressed codec sample below, scan a <code>#${SCHEME}</code> QR code, or paste any FHIR R4/R5 Bundle. Everything decodes, decrypts, and verifies locally in this browser. Browse all ${TOTAL_CODEC_COUNT} codecs in the <a href="../codecs/">Codec directory</a>.</p></div>
+<p class="lede">Universal SMART Health Cards Lab viewer with FHIR-native clinical plugin dispatch, registered baseline codec (<code>fhir-generic</code>), hash-addressed WASM domain codecs (including <code>cycle-log</code>) in isolated Web Workers, embedded SMART Health Links, and live <code>ML-DSA-65</code> post-quantum &amp; <code>ES384</code> offline-QR signature verification.</p>
+<p>Open any live authentication demo, <code>fhir-generic</code> card, or hash-addressed codec sample below, scan a <code>#${SCHEME}</code> QR code, or paste any FHIR R4/R5 Bundle. Everything decodes, decrypts, and verifies locally in this browser. Browse all ${TOTAL_CODEC_COUNT} codecs in the <a href="../codecs/">Codec directory</a>.</p></div>
 
 <section id="pq-demos">
 <div class="section-head-row">
-  <h2>Post-Quantum Authentication &amp; Embedded Link Demos</h2>
+  <h2>Authentication &amp; Embedded Link Demos</h2>
   <a class="button primary" href="../compose/">Open Interactive Card Composer →</a>
 </div>
-<p class="note">Every card below uses real FIPS 204 <code>ML-DSA-65</code> cryptography checked via WebCrypto or the policy-pinned 14 KB <code>verify/ml-dsa-65.wasm</code> fallback (works identically over HTTPS, localhost, and plain HTTP on Tailnet). Try the <strong>Tamper 1 bit</strong> button inside any signed or hash-listed card to see the loud failure banner live, or build and sign your own cards in the <a href="../compose/">Card Composer</a>.</p>
+<p class="note">Includes live FIPS 204 <code>ML-DSA-65</code> post-quantum demos (hash lists, bound linked records, and <code>shc2:/b/</code> signed cards checked via WebCrypto or the policy-pinned 14 KB <code>verify/ml-dsa-65.wasm</code> fallback) plus an offline-verifiable <code>ES384</code> (ECDSA P-384, classical transitional) inline-signed QR card checked natively via WebCrypto. Try <strong>Tamper 1 bit</strong> inside any signed or hash-listed card to see the loud failure banner live, or build and sign your own cards in the <a href="../compose/">Card Composer</a>.</p>
 <div class="demo-grid">${demoCardsHtml}</div>
 </section>
 
@@ -1314,7 +1332,7 @@ function handleTamperOneBit() {
   if (tampered.length < 16) return;
 
   if (envelope.auth.kind === "inline-sig") {
-    // Flip 1 bit inside the 3,309-byte ML-DSA-65 signature (before inner rawBody)
+    // Flip 1 bit inside the inline signature (ML-DSA-65 3,309 B or ES384 96 B, right before inner rawBody)
     const sigPos = Math.max(8, tampered.length - 2 - envelope.inner.rawBody.length - 10);
     tampered[sigPos] ^= 0x01;
   } else if (envelope.auth.kind === "hash-bucket") {

@@ -1,0 +1,31 @@
+{
+  "_note": "DEMO-ONLY ECDSA P-384 (ES384) KEYPAIR FOR LOCAL/STATIC SHC2-POC VERIFICATION DEMOS — NOT SECRET — CLASSICAL TRANSITIONAL (NOT QUANTUM-RESISTANT)",
+  "kid": "u3q7YJubKG_sKHB9sIxERd5se5A5hlPHLT00yYhG_4U",
+  "privateJwk": {
+    "kty": "EC",
+    "crv": "P-384",
+    "alg": "ES384",
+    "use": "sig",
+    "kid": "u3q7YJubKG_sKHB9sIxERd5se5A5hlPHLT00yYhG_4U",
+    "x": "2Uw5_wMTrL8gmu3XBtjzxNu8C9Ib6I3lT-jrVIgXFWWLsEQRH5iTlpdXPbwqfIWR",
+    "y": "m1efysUe61fmfuXCp5PNGqNwAtfN3SFEaStq6uafX7kv2Y6L7hAZ9NqPR3rmeZmZ",
+    "d": "bPs3ZlQQG9oS00U0AbOvSUXeMpje8P_BwiCryt11cb41p5WaT_TuAZElEQaSvl1y",
+    "ext": true,
+    "key_ops": [
+      "sign"
+    ]
+  },
+  "publicJwk": {
+    "kty": "EC",
+    "crv": "P-384",
+    "alg": "ES384",
+    "use": "sig",
+    "kid": "u3q7YJubKG_sKHB9sIxERd5se5A5hlPHLT00yYhG_4U",
+    "x": "2Uw5_wMTrL8gmu3XBtjzxNu8C9Ib6I3lT-jrVIgXFWWLsEQRH5iTlpdXPbwqfIWR",
+    "y": "m1efysUe61fmfuXCp5PNGqNwAtfN3SFEaStq6uafX7kv2Y6L7hAZ9NqPR3rmeZmZ",
+    "ext": true,
+    "key_ops": [
+      "verify"
+    ]
+  }
+}

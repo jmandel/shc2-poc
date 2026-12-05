@@ -2,7 +2,7 @@
 
 Standing: Normative · Version 0.2
 
-This specification defines post-quantum issuer authentication for cards: hash-listed cards, signed cards, algorithm agility, RFC 9964 `AKP` issuer public keys, and the policy-pinned `VERIFY-ABI v0.1` WebAssembly verifier fallback. Reference implementation: [`src/card.ts`](../src/card.ts), [`src/auth.ts`](../src/auth.ts), and [`verify/verifier.ts`](../verify/verifier.ts).
+This specification defines issuer authentication for cards: post-quantum hash-listed cards (`ML-DSA-65`), signed cards (`ML-DSA-65` post-quantum default and `ES384` classical transitional inline-QR option), algorithm agility, mixed issuer JWKS (`kty: "AKP"` per RFC 9964 and `kty: "EC"` per RFC 7517), and the policy-pinned `VERIFY-ABI v0.1` WebAssembly verifier fallback. Reference implementation: [`src/card.ts`](../src/card.ts), [`src/auth.ts`](../src/auth.ts), and [`verify/verifier.ts`](../verify/verifier.ts).
 
 ## 1. Orthogonality to codecs
 
@@ -63,7 +63,7 @@ Each bucket file is a UTF-8 JSON object `{ "jws": "<compact-jws>" }` (readers al
 }
 ```
 
-- `alg` MUST be `"ML-DSA-65"`.
+- `alg` MUST be `"ML-DSA-65"`. Hash-listed buckets are server-hosted and remain strictly post-quantum (`ES384` MUST NOT be accepted for hash-list bucket JWSs).
 - `typ` MUST be `"shc2-hash-bucket+jwt"` (`HASH_BUCKET_JWS_TYP`). Missing or mismatched `typ` MUST fail verification (`bad-list-sig`).
 - `kid` selects the signing key from `<iss>/.well-known/jwks.json` (if omitted, accepted only when the JWKS contains exactly one `AKP` `ML-DSA-65` key).
 
@@ -111,22 +111,30 @@ A signed card carries an inline issuer signature and an optional cryptographic b
 
 | `alg_id` | Constant (`AUTH_ALG`) | Algorithm | Signature size | Public key size | Status |
 |---:|---|---|---:|---:|---|
-| `1` | `ML_DSA_65` | FIPS 204 `ML-DSA-65` (`ctx = ""`) | `3,309 B` | `1,952 B` | Active default |
-| `2` | `ES256` | ECDSA P-256 / SHA-256 | `64 B` | `64 B` | Reserved |
+| `1` | `ML_DSA_65` | FIPS 204 `ML-DSA-65` (`ctx = ""`) | `3,309 B` | `1,952 B` | Active default (post-quantum) |
+| `2` | `ES256` | ECDSA P-256 / SHA-256 | `64 B` | `65 B` | Reserved |
 | `3` | `ED25519` | Ed25519 | `64 B` | `32 B` | Reserved |
-| `4..255` | — | Future algorithms | variable (`sig_len`) | — | Unassigned |
+| `4` | `ES384` | ECDSA P-384 / SHA-384 | `96 B (raw r \|\| s)` | `97 B SEC1 (EC P-384 JWK)` | Active (classical transitional, fits inline in QR) |
+| `5..255` | — | Future algorithms | variable (`sig_len`) | — | Unassigned |
 
-The 1-byte `alg_id` and variable-length `sig_len` provide wire-level algorithm agility without changing wrapper framing. Because `ML-DSA-65` signatures (3,309 B) exceed single-symbol QR Version 40-L capacity (2,910 B bare / 2,879 B viewer-prefixed), `ML-DSA-65` signed cards travel over link text (`shc2:/b/`) or as `application/shc2` linked records. Future compact NIST post-quantum signature standards (such as FN-DSA-512 / FIPS 206 or NIST Round-3 additional signature schemes with sub-kilobyte signatures) can be assigned new `alg_id` values and carried directly inside single-symbol QR codes under the exact same wrapper format.
+The 1-byte `alg_id` and variable-length `sig_len` provide wire-level algorithm agility without changing wrapper framing:
+
+- **Post-quantum default (`alg_id = 1`, `ML-DSA-65`):** Because `ML-DSA-65` signatures (3,309 B) exceed single-symbol QR Version 40-L capacity (2,910 B bare / 2,879 B viewer-prefixed), `ML-DSA-65` signed cards travel over link text (`shc2:/b/`) or as `application/shc2` linked records. Hash-listed buckets (`0x80 0x00 0x01`) also remain strictly `ML-DSA-65`.
+- **Classical transitional inline-QR option (`alg_id = 4`, `ES384`):** ECDSA over NIST P-384 with SHA-384 (CNSA 2.0 / NIST Category 3 classical curve, supported natively in WebCrypto across browsers and runtimes) produces a fixed 96-byte raw IEEE P1363 `r || s` signature (~134 B total wrapper overhead for a typical 20-byte issuer domain). `ES384` enables offline, self-contained inline signatures inside a single QR code today and exercises live `alg_id` agility while NIST finalizes compact post-quantum signature standards (`alg_id 5+`, such as FN-DSA-512 / FIPS 206 or Round-3 additional schemes with sub-kilobyte signatures). Readers MUST reject any `ES384` signature whose length is not 96 bytes (`bad-sig`) and MUST clearly distinguish classical transitional `ES384` from post-quantum `ML-DSA-65` in trust indicators (`postQuantum: false`).
+- **Reader algorithm policy (`allowedAlgs`):** Verifiers accept `[1, 4]` (`[AUTH_ALG.ML_DSA_65, AUTH_ALG.ES384]`) by default. Strict post-quantum-only readers MAY restrict `allowedAlgs` to `[1]`; any card whose `alg_id` is unknown or excluded by `allowedAlgs` MUST return `status: "unsupported-alg"` (caution state per D2).
 
 ### 3.3 Key reference (`key_ref`) & strict kind matching
 
-`key_ref` starts with a 1-byte kind tag:
+`key_ref` starts with a 1-byte kind tag. When resolving a `key_ref` from a JWKS, verifiers MUST filter candidate keys strictly by `alg_id`:
+
+- `alg_id = 1` (`ML-DSA-65`): match ONLY `kty === "AKP"` and `alg === "ML-DSA-65"`.
+- `alg_id = 4` (`ES384`): match ONLY `kty === "EC"`, `crv === "P-384"`, and (`alg` omitted or `alg === "ES384"`).
 
 1. **`0x00` (`iss-kid`):**
    ```text
    0x00 || iss_len(1 B) || iss_utf8(1..255 B) || kid_prefix(8 B)
    ```
-   - `kidPrefix8(kid)`: if `kid` matches `^[A-Za-z0-9_-]{11,}$` and base64url-decodes to at least 8 bytes (as with an RFC 9964 JWK thumbprint), `kid_prefix` is the first 8 decoded bytes; otherwise `SHA-256(UTF-8(kid))[0..8]`.
+   - `kidPrefix8(kid)`: if `kid` matches `^[A-Za-z0-9_-]{11,}$` and base64url-decodes to at least 8 bytes (as with an RFC 7638 / RFC 9964 JWK thumbprint), `kid_prefix` is the first 8 decoded bytes; otherwise `SHA-256(UTF-8(kid))[0..8]`.
    - **Strict matching rule:** When matching an `iss-kid` reference against a JWKS, a verifier MUST match ONLY against `kidPrefix8(jwk.kid)` (or `kidPrefix8(jwkThumbprint(jwk))` when `jwk.kid` is absent) and MUST NOT fall back to matching `keyHint8(pub)`.
    - If the caller supplies a cached or pinned `jwks` with `jwksIssuer`, `jwksIssuer` MUST match `keyRef.iss` (normalized); a mismatch MUST fail with `key-not-found`.
 
@@ -134,7 +142,9 @@ The 1-byte `alg_id` and variable-length `sig_len` provide wire-level algorithm a
    ```text
    0x01 || hint(8 B)
    ```
-   - `hint` is `SHA-256(raw_public_key_bytes)[0..8]` (`keyHint8`).
+   - `hint` is `SHA-256(raw_public_key_bytes)[0..8]` (`keyHint8`), where `raw_public_key_bytes` is:
+     - `ML-DSA-65`: the 1,952-byte FIPS 204 public key (`akpPubKeyFromJwk`).
+     - `ES384`: the deterministic 97-byte uncompressed SEC1 point `0x04 || x(48 B) || y(48 B)` (`ecPubKeyBytesFromJwk`, requiring both `x` and `y` to decode to exactly 48 bytes).
    - **Strict matching rule:** When matching a `key-hint` reference against a local/supplied JWKS, a verifier MUST match ONLY against `keyHint8(raw_public_key_bytes)` and MUST NOT match against `jwk.kid`.
 
 3. **`0x02..0xFF`:** Reserved; MUST be refused outright during envelope parsing (D3).
@@ -157,10 +167,11 @@ sig_input = "shc2-sig-v1\0" || alg_id(1 B) || key_ref_bytes || bind_bytes || car
 - `key_ref_bytes` is the exact serialized `key_ref` bytes from the wire (including its tag byte).
 - `bind_bytes` is the exact serialized binding bytes from the wire (`0x00`, or `0x01 || bound_card_sha256`).
 - All `ML-DSA-65` signatures use FIPS 204 pure ML-DSA-65 with an empty context string (`ctx = ""`).
+- All `ES384` signatures use ECDSA over NIST P-384 with SHA-384 over `sig_input`, encoded as a 96-byte raw IEEE P1363 concatenation `r(48 B) || s(48 B)` (big-endian unsigned integers, matching WebCrypto `crypto.subtle.sign` / `verify`).
 
-## 4. Issuer public keys (`/.well-known/jwks.json`, RFC 9964 `AKP`)
+## 4. Issuer public keys (`/.well-known/jwks.json`, mixed `AKP` & `EC`)
 
-Issuers publish signing public keys at `<base>/.well-known/jwks.json` as an RFC 7517 JWK Set containing RFC 9964 Algorithm Key Pair (`kty: "AKP"`) entries:
+Issuers publish signing public keys at `<base>/.well-known/jwks.json` as an RFC 7517 JWK Set. An issuer that supports both post-quantum (`ML-DSA-65`) and classical transitional inline-QR (`ES384`) signing publishes both keys in the same JWKS:
 
 ```json
 {
@@ -171,18 +182,34 @@ Issuers publish signing public keys at `<base>/.well-known/jwks.json` as an RFC 
       "use": "sig",
       "kid": "<RFC 9964 JWK SHA-256 thumbprint>",
       "pub": "<2,603-char unpadded base64url of 1,952-byte FIPS 204 public key>"
+    },
+    {
+      "kty": "EC",
+      "crv": "P-384",
+      "alg": "ES384",
+      "use": "sig",
+      "kid": "<RFC 7638 JWK SHA-256 thumbprint>",
+      "x": "<64-char unpadded base64url of 48-byte X coordinate>",
+      "y": "<64-char unpadded base64url of 48-byte Y coordinate>"
     }
   ]
 }
 ```
 
-- `kty`: `"AKP"`.
-- `alg`: `"ML-DSA-65"`.
-- `pub`: unpadded base64url encoding of the raw 1,952-byte (`ML_DSA_65_PK_BYTES`) public key.
-- `kid`: defaults to the RFC 7638 / RFC 9964 canonical JWK SHA-256 thumbprint: `base64url(SHA-256(UTF-8(canonical_json)))`, where `canonical_json` serializes the three required members in exact lexicographical order with no whitespace:
-  ```json
-  {"alg":"ML-DSA-65","kty":"AKP","pub":"<pub>"}
-  ```
+- **Post-quantum `ML-DSA-65` entry (`kty: "AKP"`, RFC 9964):**
+  - `alg`: `"ML-DSA-65"`.
+  - `pub`: unpadded base64url encoding of the raw 1,952-byte (`ML_DSA_65_PK_BYTES`) public key.
+  - `kid`: defaults to the RFC 9964 canonical JWK SHA-256 thumbprint `base64url(SHA-256(UTF-8(canonical_json)))` over:
+    ```json
+    {"alg":"ML-DSA-65","kty":"AKP","pub":"<pub>"}
+    ```
+- **Classical transitional `ES384` entry (`kty: "EC"`, RFC 7517):**
+  - `crv`: `"P-384"`, `alg`: `"ES384"` (recommended; verifiers also match P-384 `EC` entries when `alg` is omitted).
+  - `x`, `y`: unpadded base64url encodings of the 48-byte big-endian affine coordinates (`ecPubKeyBytesFromJwk` packs them into the deterministic 97-byte uncompressed SEC1 key `0x04 || x(48 B) || y(48 B)` used by `key-hint`).
+  - `kid`: defaults to the RFC 7638 canonical JWK SHA-256 thumbprint `base64url(SHA-256(UTF-8(canonical_json)))` over:
+    ```json
+    {"crv":"P-384","kty":"EC","x":"<x>","y":"<y>"}
+    ```
 
 ## 5. Verifier interface (`VERIFY-ABI v0.1`)
 
@@ -223,4 +250,4 @@ Host execution sequence:
 
 ## 6. Test vectors
 
-Executable test vectors for hash-listed cards, standalone signed cards, card-bound signed cards, `iss-kid`, and `key-hint` envelopes live in [`spec/vectors/auth.json`](vectors/auth.json).
+Executable test vectors for hash-listed cards, standalone signed cards, card-bound signed cards, `iss-kid`, `key-hint`, and a cryptographically checked `ES384` inline QR signed card live in [`spec/vectors/auth.json`](vectors/auth.json).

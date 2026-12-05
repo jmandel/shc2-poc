@@ -118,15 +118,16 @@ Where an authentication wrapper encodes an issuer (`ENVELOPE_HASH_LISTED` or `EN
 
 ### 8.4 Signed-card `alg_id` values
 
-| `alg_id` | Constant (`AUTH_ALG`) | Algorithm | Status | Behavior when unsupported |
-|---:|---|---|---|---|
-| `0` | — | Unassigned | Reserved | Parse succeeds; reader marks caution ("Signed, but the signature could not be checked.") |
-| `1` | `ML_DSA_65` | FIPS 204 `ML-DSA-65` (`ctx = ""`) | Active default | Verify via native WebCrypto or `VERIFY-ABI v0.1` |
-| `2` | `ES256` | ECDSA P-256 / SHA-256 | Reserved | Unsupported by v0.2 verifier → reader caution state |
-| `3` | `ED25519` | Ed25519 | Reserved | Unsupported by v0.2 verifier → reader caution state |
-| `4..255` | — | Unassigned (future compact PQ schemes) | Reserved | Unsupported by v0.2 verifier → reader caution state |
+| `alg_id` | Constant (`AUTH_ALG`) | Algorithm | Signature / public key | Status | Behavior |
+|---:|---|---|---|---|---|
+| `0` | — | Unassigned | — | Reserved | Parse succeeds; reader marks caution (`unsupported-alg`) |
+| `1` | `ML_DSA_65` | FIPS 204 `ML-DSA-65` (`ctx = ""`) | `3,309 B` / `1,952 B` | Active default (post-quantum) | Verify via native WebCrypto or `VERIFY-ABI v0.1` |
+| `2` | `ES256` | ECDSA P-256 / SHA-256 | `64 B` / `65 B` | Reserved | Unsupported by v0.2 verifier → reader caution state |
+| `3` | `ED25519` | Ed25519 | `64 B` / `32 B` | Reserved | Unsupported by v0.2 verifier → reader caution state |
+| `4` | `ES384` | ECDSA P-384 / SHA-384 | `96 B (raw r \|\| s)` / `97 B SEC1 (EC P-384 JWK)` | Active (classical transitional, fits inline in QR) | Verify via WebCrypto ECDSA P-384 / SHA-384 unless disallowed by reader `allowedAlgs` policy (`unsupported-alg` → caution state) |
+| `5..255` | — | Unassigned (future compact PQ schemes) | variable (`sig_len`) | Reserved | Unsupported by v0.2 verifier → reader caution state |
 
-Note the intentional distinction: an unknown structural tag (`envelope tag`, `key_ref` tag, or `bind_kind` tag) makes the framing unparseable and is refused outright (D3), whereas an unrecognized `alg_id` has a self-delimited `sig_len` so the envelope parses cleanly and the reader reports `"Signed, but the signature could not be checked."` (D2).
+Note the intentional distinction: an unknown structural tag (`envelope tag`, `key_ref` tag, or `bind_kind` tag) makes the framing unparseable and is refused outright (D3), whereas an unrecognized or policy-disallowed `alg_id` has a self-delimited `sig_len` so the envelope parses cleanly and the reader reports `"Signed, but the signature could not be checked."` (D2).
 
 ## 9. Test vectors
 
