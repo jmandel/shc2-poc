@@ -81,14 +81,28 @@ If the module traps, exhausts its stack, or runs past the host's time limit, the
 - **Canonical.** Each dataset has exactly one encoding: if the codec accepts a byte string, encoding its output again gives the same bytes.
 - **No artificial ceilings.** This interface sets no model-specific ceilings; tools that make cards warn when a card is unusually costly to decode or too dense to scan comfortably, while hosts enforce the unified safety rails above.
 
-## Output
+## Output (`1A` Decoded Card Envelope)
 
 - Minified UTF-8 JSON with a fixed key order, so that two implementations of a codec can be compared byte for byte.
 - Status 0 output is one of two forms:
   1. **Bare FHIR R4 Bundle** (v0.1 & v0.2): `{ "resourceType": "Bundle", "type": "collection", "entry": [...] }`.
-  2. **Decoded Card Envelope** (v0.2): `{ "bundle"?: Bundle, "shlink"?: ShlPayload }`, containing at least one of `bundle` (a valid FHIR R4 Bundle) or `shlink` (a SMART Health Link payload with non-empty `url` and `key`, plus optional `exp`, `flag`, `label`, `v`).
+  2. **`1A` Decoded Card Envelope** (v0.2): `{ "bundle"?: Bundle, "shlink"?: ShlPayload }`, containing at least one of `bundle` (a valid FHIR Bundle) or `shlink` (a SMART Health Link payload with non-empty `url` and `key`, plus optional `exp`, `flag`, `label`, `v`).
 - Entries in a Bundle have `fullUrl` values `resource:0`, `resource:1`, and so on, and refer to one another by those values.
 - `resource:0` is the subject of the record, a Patient, and facts refer to it. A codec whose model has no identity, or whose user chose not to include any, emits the smallest Patient that is valid FHIR (a completely empty resource is not). A host that knows who the card belongs to may replace it.
+
+## Shared String-Pool Compression (`strpool`)
+
+Constrained domain codecs that carry free text (names, notes, escape-hatch labels, or `shlink.url` / `shlink.label`) share the `#![no_std]`, zero-float `shc2-codec-kit::strpool` section (`crates/shc2-codec-kit/src/strpool.rs`). A string pool sits byte-aligned before the structured bit-stream so decoders decompress it once up front and read `\0`-delimited UTF-8 strings in order:
+
+- `0x00`: empty pool (0 strings, 0 payload bytes).
+- Non-empty lead byte `(mode << 6) | low6`:
+  - `mode = 0` (`0b00`): Raw UTF-8 (`\0`-terminated sequential strings).
+  - `mode = 1` (`0b01`): Static Order-0 Canonical Huffman (257 symbols: `0..=255` + `EOF=256`, MSB-first).
+  - `mode = 2` (`0b10`): Deterministic `#![no_std]` RFC 1951 Raw DEFLATE with the codec's preset dictionary (`PoolProfile::DeflateNoDict`, `Deflate8k`, or `Deflate32k`).
+  - `mode = 3` (`0b11`): Reserved — rejected as `UNSUPPORTED`.
+  - Length: `low6` when `low6 < 63` (`low6 == 0` with `mode != 0` is `MALFORMED`), or `63 + ULEB128(extra)` when `low6 == 63`.
+
+High-entropy 32-byte `shlink.key` values are kept outside the string pool so they do not pollute compression statistics.
 
 ## The developer's side: a constrained input model
 
@@ -102,36 +116,15 @@ A codec publishes three things: an input model (a JSON Schema for exactly the fa
 
 ## Naming a codec
 
-An inner card body begins with a codec reference:
+An inner card body (`codec_ref || codec_input`) begins with a codec reference:
 
 - a registry id, written as a canonical LEB128 unsigned integer (ids 1 to 127 take one byte, ids up to 16,383 take two); or
 - the byte `0x00` followed by the 32-byte SHA-256 of the module, for a codec that is not registered.
 
 A registry id always names the same module bytes; a changed codec gets a new id. A host that meets a hash it does not have fetches the module from wherever it is offered and checks the hash before running it.
 
-## Layer 1 check and Layer 2 composable authentication envelopes (v0.2)
+## Layer 1 Check, Signing & `VERIFY-ABI`
 
-Every card ends with a 2-byte check: the first 2 bytes of the SHA-256 of everything before it. The host verifies this check first and refuses any card that fails it; the codec sees only its input.
+Every card ends with a 2-byte check: the first 2 bytes of the SHA-256 of everything before it (`inner_card_body || check(2 B)` for unsigned Mode A cards). The host verifies this check first and refuses any card that fails it; the codec sees only its `codec_input`.
 
-- **Mode A (Unsigned, v0.1 compatible):** `inner_card_body || check(2 B)`
-- **Outer Auth Envelopes (v0.2):** Prefixed by the 2-byte non-canonical LEB128 sentinel `0x80 0x00`, which can never start any valid v0.1 card (zero is `0x00`, and every canonical multi-byte LEB128 terminates with a non-zero byte):
-  - **Mode E (`0x80 0x00 0x01`) — Online Issuer Hash Check:**
-    `0x80 0x00 0x01 || iss_len(1 B) || iss_utf8(implicit https://) || salt(16 B) || inner_card_body || check(2 B)`
-    Domain-separated digest: `SHA-256("shc2-hash-v1\0" || salt || inner_card_body)`, checked against k-anonymous `ML-DSA-65`-signed static buckets at `<iss>/.well-known/shc2-hashes/<prefix>.json`.
-  - **Mode D (`0x80 0x00 0x02`) — Inline Agile Signature:**
-    `0x80 0x00 0x02 || alg_id(1 B) || key_ref || sig_len(LEB128) || sig(sig_len B) || inner_card_body || check(2 B)`
-    where `key_ref` is `0x00 || iss_len(1 B) || iss_utf8 || kid_prefix(8 B)` (`iss-kid`) or `0x01 || hint(8 B)` (`key-hint`).
-    Domain-separated signing input: `"shc2-sig-v1\0" || alg_id(1 B) || key_ref_bytes || inner_card_body`, verified **before** any codec runs.
-- **Mode F (SHLink-Anchored `.smart-health-card`):** Uses an unsigned card whose decoded v0.2 envelope includes `shlink`, pointing to an encrypted SHL JWE containing a `ML-DSA-65`-signed `.smart-health-card` JWS with `shc2_sha256 = base64url(SHA-256(inner_card_body))`.
-
-## Verifier interface: `VERIFY-ABI v0.1`
-
-For post-quantum signature algorithms (such as FIPS 204 `ML-DSA-65`) where native WebCrypto may not yet be available in all browsers, hosts may ship a policy-pinned, zero-import, zero-float `#![no_std]` WebAssembly verifier audited under the same determinism rules as codecs, exporting only:
-
-| Export | Signature | Meaning |
-|---|---|---|
-| `memory` | linear memory | Has a declared maximum. |
-| `shc_alloc` | `(len: i32) -> i32` | Allocates `len` writable bytes, or 0 on failure. |
-| `shc_verify` | `(pk_ptr, pk_len, msg_ptr, msg_len, sig_ptr, sig_len) -> i32` | Returns `0` (`VALID`), `1` (`INVALID`), or `2` (`MALFORMED`). |
-
-The host verifies the verifier module's SHA-256 against its pinned policy hash before instantiating a fresh instance per verification.
+Layer 2 post-quantum authentication envelopes (prefixed by the non-colliding non-canonical LEB128 sentinel `0x80 0x00` — Mode E hash buckets and Mode D inline signatures with optional `binds_sha256` preview binding), `1A` embedded SMART Health Links delivering self-hosted `application/shc2` Mode D cards (Direct `U`-flag and Manifest `POST` modes), RFC 9964 `AKP` JWKS discovery, and the policy-pinned `VERIFY-ABI v0.1` WebAssembly verifier (`verify/ml-dsa-65.wasm`) are specified in full in [`SIGNING.md`](SIGNING.md).

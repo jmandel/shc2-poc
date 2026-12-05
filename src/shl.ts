@@ -9,6 +9,8 @@ export type { ShlPayload };
 
 export interface ShlJweDecrypted {
   plaintext: Uint8Array;
+  contentType: string;
+  /** Alias for `contentType` (kept for backward compatibility). */
   cty: string;
   header: Record<string, any>;
 }
@@ -19,10 +21,54 @@ export interface ShlManifestFile {
   embedded?: string;
 }
 
+export type ShlFile =
+  | {
+      kind: "shc2";
+      contentType: "application/shc2";
+      cardBytes: Uint8Array;
+      jweHeader?: Record<string, unknown>;
+      location?: string;
+    }
+  | {
+      kind: "fhir";
+      contentType: string;
+      bundle: any;
+      bytes: Uint8Array;
+      jweHeader?: Record<string, unknown>;
+      location?: string;
+    }
+  | {
+      kind: "shc";
+      contentType: string;
+      jwses: string[];
+      bytes: Uint8Array;
+      jweHeader?: Record<string, unknown>;
+      location?: string;
+    }
+  | {
+      kind: "raw";
+      contentType: string;
+      bytes: Uint8Array;
+      jweHeader?: Record<string, unknown>;
+      location?: string;
+    };
+
 export interface ShlResolution {
+  /** Ordered decrypted files resolved from the SHL (Direct `U`-flag GET or Manifest POST). */
+  files: ShlFile[];
+  /** Convenience view: raw `application/shc2` card payloads. */
+  shc2Cards: Uint8Array[];
+  /** Convenience view: parsed `application/fhir+json` FHIR Bundles. */
   fhirBundles: any[];
+  /** Convenience view: legacy `.smart-health-card` JWS strings. */
   shcJwses: string[];
-  rawFiles: { contentType: string; bytes: Uint8Array }[];
+  /** Convenience view: every decrypted file's raw bytes, contentType, and JWE header. */
+  rawFiles: {
+    contentType: string;
+    bytes: Uint8Array;
+    jweHeader?: Record<string, unknown>;
+    location?: string;
+  }[];
 }
 
 export interface ResolveShlOptions {
@@ -91,28 +137,36 @@ export function decodeShlUri(uri: string): ShlPayload {
 
 /**
  * Encrypts plaintext into a spec-compliant SMART Health Links compact JWE:
- * Protected header `{ alg: "dir", enc: "A256GCM", zip: "DEF", cty }`, 96-bit IV, 128-bit auth tag.
+ * Protected header `{ alg: "dir", enc: "A256GCM", zip?: "DEF", cty }`, 96-bit IV, 128-bit auth tag.
+ *
+ * Defaults `compress` to `false` when `contentType === "application/shc2"` (already binary/compressed;
+ * omits `"zip": "DEF"` from the JWE header) and `true` for other content types.
  */
 export async function encryptShlJwe(
   plaintext: Uint8Array,
   keyBytes: Uint8Array,
-  cty: string,
+  contentType: string,
+  opts?: { compress?: boolean },
 ): Promise<string> {
   if (keyBytes.length !== 32) {
     throw new Error(`SHL JWE key must be 32 bytes (256 bits), got ${keyBytes.length}`);
   }
-  const headerObj = { alg: "dir", enc: "A256GCM", zip: "DEF", cty };
+  const baseType = contentType.split(";")[0]!.trim().toLowerCase();
+  const compress = opts?.compress ?? (baseType !== "application/shc2");
+  const headerObj: Record<string, string> = compress
+    ? { alg: "dir", enc: "A256GCM", zip: "DEF", cty: contentType }
+    : { alg: "dir", enc: "A256GCM", cty: contentType };
   const protectedB64u = b64uEncode(enc.encode(JSON.stringify(headerObj)));
   const aad = enc.encode(protectedB64u);
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const compressed = await deflateRaw(plaintext);
+  const payload = compress ? await deflateRaw(plaintext) : plaintext;
 
   const aesKey = await crypto.subtle.importKey("raw", keyBytes, { name: "AES-GCM" }, false, ["encrypt"]);
   const sealed = new Uint8Array(
     await crypto.subtle.encrypt(
       { name: "AES-GCM", iv, additionalData: aad, tagLength: 128 },
       aesKey,
-      compressed,
+      payload,
     ),
   );
   // WebCrypto AES-GCM appends the 16-byte authentication tag to the ciphertext.
@@ -146,6 +200,9 @@ export async function decryptShlJwe(jwe: string, keyBytes: Uint8Array): Promise<
   if (header.alg !== "dir" || header.enc !== "A256GCM") {
     throw new Error(`unsupported SHL JWE parameters: alg=${header.alg}, enc=${header.enc}`);
   }
+  if (header.zip !== undefined && header.zip !== "DEF") {
+    throw new Error(`unsupported SHL JWE zip parameter: ${String(header.zip)}`);
+  }
 
   const iv = b64uDecode(ivB64u);
   const ct = b64uDecode(ctB64u);
@@ -176,40 +233,71 @@ export async function decryptShlJwe(jwe: string, keyBytes: Uint8Array): Promise<
   }
 
   const plaintext = header.zip === "DEF" ? await inflateRaw(raw) : raw;
-  const cty = typeof header.cty === "string" ? header.cty : "application/octet-stream";
-  return { plaintext, cty, header };
+  const contentType = typeof header.cty === "string" ? header.cty : "application/octet-stream";
+  return { plaintext, contentType, cty: contentType, header };
 }
 
 function classifyFile(
   contentType: string,
   bytes: Uint8Array,
+  jweHeader: Record<string, unknown>,
+  location: string | undefined,
   out: ShlResolution,
 ): void {
-  out.rawFiles.push({ contentType, bytes });
+  const locMeta = location !== undefined ? { location } : {};
+  out.rawFiles.push({ contentType, bytes, jweHeader, ...locMeta });
   const baseType = contentType.split(";")[0]!.trim().toLowerCase();
-  if (baseType === "application/fhir+json") {
+  if (baseType === "application/shc2") {
+    out.shc2Cards.push(bytes);
+    out.files.push({
+      kind: "shc2",
+      contentType: "application/shc2",
+      cardBytes: bytes,
+      jweHeader,
+      ...locMeta,
+    });
+  } else if (baseType === "application/fhir+json") {
     const parsed = JSON.parse(dec.decode(bytes));
     if (parsed?.resourceType === "Bundle") {
       out.fhirBundles.push(parsed);
+      out.files.push({
+        kind: "fhir",
+        contentType,
+        bundle: parsed,
+        bytes,
+        jweHeader,
+        ...locMeta,
+      });
+    } else {
+      out.files.push({ kind: "raw", contentType, bytes, jweHeader, ...locMeta });
     }
   } else if (baseType === "application/smart-health-card") {
     const text = dec.decode(bytes).trim();
+    const jwses: string[] = [];
     if (text.startsWith("{")) {
       const parsed = JSON.parse(text);
       if (Array.isArray(parsed?.verifiableCredential)) {
         for (const vc of parsed.verifiableCredential) {
-          if (typeof vc === "string") out.shcJwses.push(vc);
+          if (typeof vc === "string") {
+            jwses.push(vc);
+            out.shcJwses.push(vc);
+          }
         }
       }
     } else if (text.split(".").length === 3) {
+      jwses.push(text);
       out.shcJwses.push(text);
     }
+    out.files.push({ kind: "shc", contentType, jwses, bytes, jweHeader, ...locMeta });
+  } else {
+    out.files.push({ kind: "raw", contentType, bytes, jweHeader, ...locMeta });
   }
 }
 
 /**
  * Resolves a SMART Health Link (both `U`-flag direct GET and manifest POST modes),
- * decrypts all JWE payloads, and classifies FHIR Bundles, `.smart-health-card` JWSes, and raw files.
+ * decrypts all JWE payloads, and classifies `application/shc2` cards, FHIR Bundles,
+ * legacy `.smart-health-card` JWSes, and raw files while preserving manifest order.
  */
 export async function resolveShl(
   shl: ShlPayload,
@@ -230,7 +318,7 @@ export async function resolveShl(
 
   const fetchImpl = opts?.fetchFn ?? fetch;
   const recipient = opts?.recipient ?? "SMART Health Cards Viewer";
-  const out: ShlResolution = { fhirBundles: [], shcJwses: [], rawFiles: [] };
+  const out: ShlResolution = { files: [], shc2Cards: [], fhirBundles: [], shcJwses: [], rawFiles: [] };
 
   if (flags.includes("U")) {
     const sep = shl.url.includes("?") ? "&" : "?";
@@ -241,7 +329,7 @@ export async function resolveShl(
     }
     const jwe = await res.text();
     const decrypted = await decryptShlJwe(jwe, keyBytes);
-    classifyFile(decrypted.cty, decrypted.plaintext, out);
+    classifyFile(decrypted.contentType, decrypted.plaintext, decrypted.header, shl.url, out);
     return out;
   }
 
@@ -264,13 +352,14 @@ export async function resolveShl(
 
   for (const entry of manifest.files) {
     let jwe: string;
+    let fileLocation: string | undefined;
     if (typeof entry.embedded === "string" && entry.embedded.length > 0) {
       jwe = entry.embedded;
     } else if (typeof entry.location === "string" && entry.location.length > 0) {
-      const fileUrl = /^https?:\/\//i.test(entry.location)
+      fileLocation = /^https?:\/\//i.test(entry.location)
         ? entry.location
         : new URL(entry.location, shl.url).toString();
-      const fileRes = await fetchImpl(fileUrl, { method: "GET" });
+      const fileRes = await fetchImpl(fileLocation, { method: "GET" });
       if (!fileRes.ok) {
         throw new Error(`SHL file fetch failed (${entry.location}): HTTP ${fileRes.status}`);
       }
@@ -280,8 +369,8 @@ export async function resolveShl(
     }
 
     const decrypted = await decryptShlJwe(jwe, keyBytes);
-    const contentType = entry.contentType || decrypted.cty;
-    classifyFile(contentType, decrypted.plaintext, out);
+    const contentType = entry.contentType || decrypted.contentType;
+    classifyFile(contentType, decrypted.plaintext, decrypted.header, fileLocation, out);
   }
 
   return out;

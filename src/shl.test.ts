@@ -9,8 +9,8 @@ import {
   type ShlPayload,
 } from "./shl.ts";
 
-describe("SHL compact JWE (dir / A256GCM / DEF)", () => {
-  test("encrypts and decrypts with exact JWE structure and cty preservation", async () => {
+describe("SHL compact JWE (dir / A256GCM / optional DEF)", () => {
+  test("encrypts and decrypts application/fhir+json with zip: DEF and contentType/cty preservation", async () => {
     const key = crypto.getRandomValues(new Uint8Array(32));
     const bundle = {
       resourceType: "Bundle",
@@ -25,6 +25,7 @@ describe("SHL compact JWE (dir / A256GCM / DEF)", () => {
     expect(parts[1]).toBe(""); // direct encryption -> empty encrypted_key
 
     const decrypted = await decryptShlJwe(jwe, key);
+    expect(decrypted.contentType).toBe("application/fhir+json");
     expect(decrypted.cty).toBe("application/fhir+json");
     expect(decrypted.header).toEqual({
       alg: "dir",
@@ -33,6 +34,39 @@ describe("SHL compact JWE (dir / A256GCM / DEF)", () => {
       cty: "application/fhir+json",
     });
     expect(JSON.parse(new TextDecoder().decode(decrypted.plaintext))).toEqual(bundle);
+  });
+
+  test("encrypts application/shc2 without zip: DEF by default and round-trips raw binary bytes", async () => {
+    const key = crypto.getRandomValues(new Uint8Array(32));
+    const cardBytes = new Uint8Array(4096).map((_, i) => (i * 131 + 17) & 0xff);
+
+    const jwe = await encryptShlJwe(cardBytes, key, "application/shc2");
+    const parts = jwe.split(".");
+    expect(parts.length).toBe(5);
+    expect(parts[1]).toBe("");
+
+    const decrypted = await decryptShlJwe(jwe, key);
+    expect(decrypted.contentType).toBe("application/shc2");
+    expect(decrypted.cty).toBe("application/shc2");
+    expect(decrypted.header).toEqual({
+      alg: "dir",
+      enc: "A256GCM",
+      cty: "application/shc2",
+    });
+    expect("zip" in decrypted.header).toBe(false);
+    expect(decrypted.plaintext).toEqual(cardBytes);
+
+    // Explicit compress override works in both directions
+    const compressedShc2 = await encryptShlJwe(cardBytes, key, "application/shc2", { compress: true });
+    const decCompressed = await decryptShlJwe(compressedShc2, key);
+    expect(decCompressed.header.zip).toBe("DEF");
+    expect(decCompressed.plaintext).toEqual(cardBytes);
+
+    const rawJson = new TextEncoder().encode('{"ok":true}');
+    const uncompressedJson = await encryptShlJwe(rawJson, key, "application/json", { compress: false });
+    const decUncompressed = await decryptShlJwe(uncompressedJson, key);
+    expect("zip" in decUncompressed.header).toBe(false);
+    expect(decUncompressed.plaintext).toEqual(rawJson);
   });
 
   test("rejects wrong key and tampered ciphertext/tag", async () => {
@@ -64,6 +98,38 @@ describe("SHL compact JWE (dir / A256GCM / DEF)", () => {
 });
 
 describe("resolveShl (U-flag direct GET and manifest POST)", () => {
+  test("U-flag direct single-file GET resolves application/shc2 with no zip: DEF", async () => {
+    const keyBytes = crypto.getRandomValues(new Uint8Array(32));
+    const cardBytes = new Uint8Array([0x80, 0x00, 0x02, 0x01, 0xde, 0xad, 0xbe, 0xef]);
+    const jwe = await encryptShlJwe(cardBytes, keyBytes, "application/shc2");
+
+    let requestedUrl = "";
+    const mockFetch = (async (input: RequestInfo | URL) => {
+      requestedUrl = String(input);
+      return new Response(jwe, { status: 200, headers: { "content-type": "application/jose" } });
+    }) as typeof fetch;
+
+    const shl: ShlPayload = {
+      url: "https://issuer.example.org/shl/direct-shc2.jwe",
+      key: b64uEncode(keyBytes),
+      flag: "U",
+    };
+    const resolved = await resolveShl(shl, { recipient: "SHC2 Viewer", fetchFn: mockFetch });
+    expect(requestedUrl).toBe("https://issuer.example.org/shl/direct-shc2.jwe?recipient=SHC2%20Viewer");
+    expect(resolved.files.length).toBe(1);
+    expect(resolved.files[0]).toEqual({
+      kind: "shc2",
+      contentType: "application/shc2",
+      cardBytes,
+      jweHeader: { alg: "dir", enc: "A256GCM", cty: "application/shc2" },
+      location: shl.url,
+    });
+    expect(resolved.shc2Cards).toEqual([cardBytes]);
+    expect(resolved.fhirBundles).toEqual([]);
+    expect(resolved.shcJwses).toEqual([]);
+    expect(resolved.rawFiles.length).toBe(1);
+  });
+
   test("U-flag direct single-file GET resolves FHIR Bundle", async () => {
     const keyBytes = crypto.getRandomValues(new Uint8Array(32));
     const bundle = { resourceType: "Bundle", type: "collection", entry: [] };
@@ -86,12 +152,102 @@ describe("resolveShl (U-flag direct GET and manifest POST)", () => {
     };
     const resolved = await resolveShl(shl, { recipient: "Clinic Viewer", fetchFn: mockFetch });
     expect(requestedUrl).toBe("https://issuer.example.org/shl/direct-1?recipient=Clinic%20Viewer");
+    expect(resolved.files.length).toBe(1);
+    expect(resolved.files[0]?.kind).toBe("fhir");
+    expect(resolved.files[0]?.jweHeader).toEqual({
+      alg: "dir",
+      enc: "A256GCM",
+      zip: "DEF",
+      cty: "application/fhir+json",
+    });
     expect(resolved.fhirBundles).toEqual([bundle]);
     expect(resolved.shcJwses).toEqual([]);
     expect(resolved.rawFiles.length).toBe(1);
   });
 
-  test("manifest POST resolves embedded and location-fetched FHIR + SHC + raw files", async () => {
+  test("manifest POST resolves embedded + location application/shc2 alongside sibling application/fhir+json legacy bridge", async () => {
+    const keyBytes = crypto.getRandomValues(new Uint8Array(32));
+    const shc2LocBytes = new Uint8Array([0x80, 0x00, 0x02, 0x01, 0x11, 0x22, 0x33]);
+    const shc2EmbBytes = new Uint8Array([0x80, 0x00, 0x02, 0x01, 0x44, 0x55, 0x66]);
+    const legacyBundle = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", id: "legacy-pat" } }],
+    };
+
+    const shc2LocJwe = await encryptShlJwe(shc2LocBytes, keyBytes, "application/shc2");
+    const shc2EmbJwe = await encryptShlJwe(shc2EmbBytes, keyBytes, "application/shc2");
+    const legacyFhirJwe = await encryptShlJwe(
+      new TextEncoder().encode(JSON.stringify(legacyBundle)),
+      keyBytes,
+      "application/fhir+json",
+    );
+
+    const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "https://issuer.example.org/shl/manifest-shc2" && init?.method === "POST") {
+        return new Response(
+          JSON.stringify({
+            files: [
+              { contentType: "application/shc2", location: "/files/full-card.shc2.jwe" },
+              { contentType: "application/shc2", embedded: shc2EmbJwe },
+              { contentType: "application/fhir+json", location: "/files/legacy-ips.fhir.jwe" },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url === "https://issuer.example.org/files/full-card.shc2.jwe") {
+        return new Response(shc2LocJwe, { status: 200 });
+      }
+      if (url === "https://issuer.example.org/files/legacy-ips.fhir.jwe") {
+        return new Response(legacyFhirJwe, { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch;
+
+    const shl: ShlPayload = {
+      url: "https://issuer.example.org/shl/manifest-shc2",
+      key: b64uEncode(keyBytes),
+      flag: "L",
+    };
+
+    const resolved = await resolveShl(shl, { recipient: "SHC2 Viewer", fetchFn: mockFetch });
+    expect(resolved.files.length).toBe(3);
+
+    expect(resolved.files[0]).toEqual({
+      kind: "shc2",
+      contentType: "application/shc2",
+      cardBytes: shc2LocBytes,
+      jweHeader: { alg: "dir", enc: "A256GCM", cty: "application/shc2" },
+      location: "https://issuer.example.org/files/full-card.shc2.jwe",
+    });
+
+    expect(resolved.files[1]).toEqual({
+      kind: "shc2",
+      contentType: "application/shc2",
+      cardBytes: shc2EmbBytes,
+      jweHeader: { alg: "dir", enc: "A256GCM", cty: "application/shc2" },
+    });
+
+    const f2 = resolved.files[2]!;
+    expect(f2.kind).toBe("fhir");
+    if (f2.kind !== "fhir") throw new Error("unreachable");
+    expect(f2.contentType).toBe("application/fhir+json");
+    expect(f2.bundle).toEqual(legacyBundle);
+    expect(f2.location).toBe("https://issuer.example.org/files/legacy-ips.fhir.jwe");
+    expect(f2.jweHeader).toEqual({
+      alg: "dir",
+      enc: "A256GCM",
+      zip: "DEF",
+      cty: "application/fhir+json",
+    });
+
+    expect(resolved.shc2Cards).toEqual([shc2LocBytes, shc2EmbBytes]);
+    expect(resolved.fhirBundles).toEqual([legacyBundle]);
+  });
+
+  test("manifest POST resolves embedded and location-fetched FHIR + SHC + passcode + expiry checks", async () => {
     const keyBytes = crypto.getRandomValues(new Uint8Array(32));
     const bundle = { resourceType: "Bundle", type: "collection", entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient" } }] };
     const fakeJws = "eyJhbGciOiJNTC1EU0EtNjUifQ.eyJpc3MiOiJodHRwczovL2V4YW1wbGUub3JnIn0.c2ln";
@@ -152,6 +308,9 @@ describe("resolveShl (U-flag direct GET and manifest POST)", () => {
       now: 1_900_000_000,
     });
     expect(receivedPostBody).toEqual({ recipient: "ER Triage", passcode: "1234" });
+    expect(resolved.files.length).toBe(2);
+    expect(resolved.files[0]?.kind).toBe("shc");
+    expect(resolved.files[1]?.kind).toBe("fhir");
     expect(resolved.shcJwses).toEqual([fakeJws]);
     expect(resolved.fhirBundles).toEqual([bundle]);
     expect(resolved.rawFiles.length).toBe(2);

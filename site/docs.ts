@@ -32,9 +32,10 @@ const repo = join(import.meta.dir, "..");
 
 export function docList(): Doc[] {
   const docs: Doc[] = [
+    { src: "DESIGN.md", out: "reference/design/", label: "Card format & design", group: "project", line: "The design: digits in the QR, the card, the codec, what has been measured and what is still open." },
+    { src: "CODEC-ABI.md", out: "reference/codec-abi/", label: "Codec interface (ABI)", group: "project", line: "What a codec module must export and guarantee, 1A envelopes, shared strpool compression, and what a host does to run one." },
+    { src: "SIGNING.md", out: "reference/signing/", label: "Signing & SHLinks", group: "project", line: "Post-quantum ML-DSA-65 signing (hash buckets, self-hosted application/shc2 behind direct or manifest SHLinks, inline signatures), binds_sha256 preview binding, AKP JWKS, and VERIFY-ABI." },
     { src: "PRINCIPLES.md", out: "reference/principles/", label: "Principles", group: "project", line: "How this is meant to work: the statements the design, the model, the profiles and the pages are held to." },
-    { src: "DESIGN.md", out: "reference/design/", label: "Design", group: "project", line: "The design: digits in the QR, the card, the codec, what has been measured and what is still open." },
-    { src: "CODEC-ABI.md", out: "reference/codec-abi/", label: "Codec interface", group: "project", line: "What a codec module must export and guarantee, and what a host does to run one." },
     { src: "codecs/cycle-log/README.md", out: "codecs/cycle-log/readme/", label: "Build & files (README)", group: "codec", line: "The cycle-log codec's source layout, build commands, tests, and measurements for each sample record." },
     { src: "codecs/cycle-log/MODEL.md", out: "codecs/cycle-log/model/", label: TERMS.modelDesign, title: `cycle-log: ${TERMS.modelDesign.toLowerCase()}`, group: "codec", line: "The model's design: what it carries and why, the evidence for the built-in vocabulary, the samples and the measurements." },
     { src: "codecs/cycle-log/MAPPING.md", out: "codecs/cycle-log/mapping/", label: "FHIR mapping", group: "codec", line: "How each fact of the model becomes FHIR resources, with every code used and how it was checked." },

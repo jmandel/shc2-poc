@@ -557,8 +557,16 @@ dl.figo dd .rests { color: var(--fg-2); font-size: var(--fs-sm); }
 .shl-toggle-meta {
   font-size: var(--fs-xs);
   color: var(--fg-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
-.shl-toggle-actions { flex: none; }
+.shl-toggle-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+}
 
 /* ---------- Multi-Domain FHIR Plugin Tabs ---------- */
 .plugin-tabs {
@@ -744,4 +752,258 @@ dl.figo dd .rests { color: var(--fg-2); font-size: var(--fs-sm); }
 }
 .shl-unbound-action {
   margin: 0.5rem 0 0 !important;
+}
+
+/* ---------- Cryptographic Signature & Envelope Inspector (Modes D, E, F) ---------- */
+details.crypto-inspect {
+  margin: 0.65rem 0 0;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid rgba(31, 41, 51, 0.16);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--fg-1);
+}
+.trust-verified > details.crypto-inspect {
+  border-color: rgba(22, 121, 75, 0.28);
+}
+.trust-warn > details.crypto-inspect {
+  border-color: rgba(183, 121, 31, 0.32);
+}
+.trust-failed > details.crypto-inspect {
+  border-color: rgba(197, 48, 48, 0.28);
+}
+.shl-toggle-bar > details.crypto-inspect {
+  flex: 1 0 100%;
+  margin-top: 0.35rem;
+  border-color: #b6d8f2;
+}
+details.crypto-inspect > summary {
+  padding: 0.45rem 0.75rem 0.45rem 1.75rem;
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  color: var(--fg-1);
+  line-height: 1.4;
+}
+details.crypto-inspect > summary:hover {
+  color: var(--brand-ink);
+}
+details.crypto-inspect[open] > summary {
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: var(--bg-alt);
+}
+details.crypto-inspect > .crypto-inspect-body {
+  margin: 0;
+  padding: 0.7rem 0.85rem 0.8rem;
+  min-width: 0;
+  max-width: 100%;
+}
+details.crypto-inspect[open] > .crypto-inspect-body:last-child {
+  margin-bottom: 0;
+}
+.crypto-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  margin: 0 0 0.65rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.crypto-download-btn {
+  background: var(--surface);
+  border-color: var(--brand);
+  color: var(--brand-ink);
+  font-weight: 600;
+}
+.crypto-download-btn:hover,
+.crypto-download-btn:focus-visible {
+  background: var(--info-wash);
+  border-color: var(--brand-ink);
+  color: var(--brand-ink);
+}
+.crypto-download-meta {
+  font-size: var(--fs-xs);
+  color: var(--fg-2);
+  overflow-wrap: anywhere;
+}
+dl.crypto-dl {
+  display: grid;
+  grid-template-columns: minmax(9rem, 12.5rem) minmax(0, 1fr);
+  column-gap: var(--space-4);
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  min-width: 0;
+}
+dl.crypto-dl > div {
+  display: contents;
+}
+dl.crypto-dl dt,
+dl.crypto-dl dd {
+  margin: 0;
+  padding: 0.35rem 0;
+  border-top: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+dl.crypto-dl > div:first-child > dt,
+dl.crypto-dl > div:first-child > dd {
+  border-top: 0;
+  padding-top: 0;
+}
+dl.crypto-dl dt {
+  color: var(--fg-2);
+  font-weight: 600;
+}
+dl.crypto-dl dd {
+  color: var(--fg-1);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+dl.crypto-dl code {
+  font-size: 0.92em;
+  background: var(--code-inline-bg);
+  padding: 0.05em 0.32em;
+  border-radius: 3px;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+mark.crypto-prefix {
+  background: #d6eaf7;
+  color: #094d80;
+  font-weight: 700;
+  padding: 0 2px;
+  border-radius: 2px;
+}
+.crypto-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.05rem 0.45rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.55;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+.crypto-badge-ok {
+  background: #e1f4e9;
+  color: #0f5132;
+  border: 1px solid #a9d9bd;
+}
+.crypto-badge-fail {
+  background: #fde8e7;
+  color: #841919;
+  border: 1px solid #efb5b1;
+}
+.crypto-badge-warn {
+  background: #fef3d6;
+  color: #6b450b;
+  border: 1px solid #ecd08b;
+}
+.crypto-badge-muted {
+  background: var(--bg-alt);
+  color: var(--fg-2);
+  border: 1px solid var(--border);
+}
+.crypto-binding {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.crypto-binding-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.5rem;
+  min-width: 0;
+}
+.crypto-binding-k {
+  color: var(--fg-2);
+  font-weight: 600;
+  flex: 0 0 11.5rem;
+}
+.crypto-binding-v {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.crypto-binding-status {
+  margin-top: 0.1rem;
+}
+.crypto-block {
+  margin-top: 0.65rem;
+  min-width: 0;
+  max-width: 100%;
+}
+.crypto-block-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin-bottom: 0.25rem;
+}
+.crypto-block-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fg-2);
+}
+pre.crypto-pre {
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  max-width: 100%;
+  width: 100%;
+  max-height: 16rem;
+  overflow-x: auto;
+  overflow-y: auto;
+  background: var(--code-bg);
+  color: var(--fg-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.48;
+  white-space: pre;
+}
+pre.crypto-pre code {
+  padding: 0;
+  background: none;
+  font: inherit;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+.crypto-subsection {
+  margin-top: 0.85rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--border);
+  min-width: 0;
+}
+.crypto-sub-h {
+  margin: 0 0 0.45rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fg-2);
+}
+@media (max-width: 36rem) {
+  details.crypto-inspect > .crypto-inspect-body {
+    padding: 0.6rem 0.65rem 0.7rem;
+  }
+  dl.crypto-dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  dl.crypto-dl dt {
+    padding-bottom: 0.1rem;
+  }
+  dl.crypto-dl dd {
+    border-top: 0;
+    padding-top: 0;
+    padding-bottom: 0.45rem;
+  }
 }

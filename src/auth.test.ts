@@ -2,23 +2,21 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
   akpPubKeyFromJwk,
+  computePreviewBinding,
   computeSaltedCardHash,
-  computeShc2Binding,
   exportAkpJwk,
   jwkThumbprint,
   keyHint8,
   kidPrefix8,
   signCardInline,
   signHashBucket,
-  signShcMlDsa65,
   verifyCardInline,
   verifyCardOnlineHashBucket,
   verifyHashBucket,
-  verifyShcMlDsa65,
   type HashBucketPayload,
   type Jwks,
 } from "./auth.ts";
-import { pack, packAuthHashCheck, packInnerBody, parseEnvelope } from "./card.ts";
+import { AUTH_ALG, pack, packAuthHashCheck, packAuthInline, packInnerBody, parseEnvelope } from "./card.ts";
 import { hex } from "./host.ts";
 import { b64uEncode, encryptShlJwe, resolveShl, type ShlPayload } from "./shl.ts";
 import { ML_DSA_65_PK_BYTES } from "../verify/verifier.ts";
@@ -66,6 +64,9 @@ describe("Mode D — Inline ML-DSA-65 signature (verified BEFORE decode)", () =>
     // Native WebCrypto
     const resNative = await verifyCardInline(signedBytes, { fetchFn: mockFetch });
     expect(resNative.valid).toBe(true);
+    expect(resNative.sigValid).toBe(true);
+    expect(resNative.previewBound).toBeUndefined();
+    expect(resNative.bindsSha256Hex).toBeUndefined();
     expect(resNative.iss).toBe("clinic.example.org");
     expect(resNative.kid).toBe(issuer.kid);
     expect(resNative.inner.input).toEqual(card.input);
@@ -73,6 +74,7 @@ describe("Mode D — Inline ML-DSA-65 signature (verified BEFORE decode)", () =>
     // Forced WASM verifier
     const resWasm = await verifyCardInline(signedBytes, { fetchFn: mockFetch, wasmBytes, forceWasm: true });
     expect(resWasm.valid).toBe(true);
+    expect(resWasm.sigValid).toBe(true);
     expect(resWasm.kid).toBe(issuer.kid);
 
     // Tampered inner card (re-packed with valid outer check, invalid signature) fails before decode
@@ -86,6 +88,204 @@ describe("Mode D — Inline ML-DSA-65 signature (verified BEFORE decode)", () =>
     };
     const badRes = await verifyCardInline(tamperedEnv, { jwks: issuer.jwks, wasmBytes, forceWasm: true });
     expect(badRes.valid).toBe(false);
+    expect(badRes.sigValid).toBe(false);
+  });
+
+  test("preview-bound Mode D (bind_kind=0x01): verifies binding and distinguishes sigValid vs previewBound", async () => {
+    const issuer = await generateIssuer("lab.smarthealth.cards");
+    const previewCard = pack({ codec: { id: 1 }, input: new Uint8Array([0x10, 0x20, 0x30]) });
+    const previewBody = parseEnvelope(previewCard).inner.rawBody;
+    const previewHash = await computePreviewBinding(previewBody);
+    const previewHashHex = hex(previewHash);
+
+    const fullCard = { codec: { id: 1 }, input: new Uint8Array([0xaa, 0xbb, 0xcc, 0xdd, 0xee]) };
+    const keyRef = { kind: "iss-kid" as const, iss: issuer.iss, kidPrefix: await kidPrefix8(issuer.kid) };
+
+    const boundBytes = await signCardInline({
+      card: fullCard,
+      privateKey: issuer.kp.privateKey,
+      keyRef,
+      previewInnerBody: previewBody,
+    });
+
+    // 1. Matches previewInnerBody (WebCrypto + pinned WASM)
+    const okNative = await verifyCardInline(boundBytes, { jwks: issuer.jwks, previewInnerBody: previewBody });
+    expect(okNative.valid).toBe(true);
+    expect(okNative.sigValid).toBe(true);
+    expect(okNative.previewBound).toBe(true);
+    expect(okNative.bindsSha256Hex).toBe(previewHashHex);
+    expect(okNative.expectedBindsSha256Hex).toBe(previewHashHex);
+
+    const okWasm = await verifyCardInline(boundBytes, {
+      jwks: issuer.jwks,
+      expectedBindsSha256: previewHash,
+      wasmBytes,
+      forceWasm: true,
+    });
+    expect(okWasm.valid).toBe(true);
+    expect(okWasm.sigValid).toBe(true);
+    expect(okWasm.previewBound).toBe(true);
+
+    // 2. Valid signature on card bound to Preview A, verified against Preview B -> sigValid: true, previewBound: false
+    const otherPreviewBody = packInnerBody({ codec: { id: 1 }, input: new Uint8Array([0xff, 0xfe]) });
+    const mismatch = await verifyCardInline(boundBytes, {
+      jwks: issuer.jwks,
+      previewInnerBody: otherPreviewBody,
+      wasmBytes,
+      forceWasm: true,
+    });
+    expect(mismatch.valid).toBe(false);
+    expect(mismatch.sigValid).toBe(true);
+    expect(mismatch.previewBound).toBe(false);
+    expect(mismatch.bindsSha256Hex).toBe(previewHashHex);
+    expect(mismatch.expectedBindsSha256Hex).toBe(hex(await computePreviewBinding(otherPreviewBody)));
+    expect(mismatch.error).toMatch(/not bound to this QR preview/);
+
+    // 3. Standalone (0x00) valid card verified when preview binding is expected -> sigValid: true, previewBound: false
+    const standaloneBytes = await signCardInline({
+      card: fullCard,
+      privateKey: issuer.kp.privateKey,
+      keyRef,
+    });
+    const unbound = await verifyCardInline(standaloneBytes, {
+      jwks: issuer.jwks,
+      previewInnerBody: previewBody,
+      wasmBytes,
+      forceWasm: true,
+    });
+    expect(unbound.valid).toBe(false);
+    expect(unbound.sigValid).toBe(true);
+    expect(unbound.previewBound).toBe(false);
+    expect(unbound.bindsSha256Hex).toBeUndefined();
+    expect(unbound.error).toMatch(/not bound to this QR preview/);
+
+    // 4. Tampering with bindsSha256 on the wire without re-signing breaks signature (sigValid: false)
+    const parsedBound = parseEnvelope(boundBytes);
+    if (parsedBound.auth.kind !== "inline-sig") throw new Error("unreachable");
+    const forgedBinds = await computePreviewBinding(otherPreviewBody);
+    const rewrapped = packAuthInline({
+      algId: AUTH_ALG.ML_DSA_65,
+      keyRef,
+      bindsSha256: forgedBinds,
+      sig: parsedBound.auth.sig,
+      inner: parsedBound.inner.rawBody,
+    });
+    const tamperedBindRes = await verifyCardInline(rewrapped, {
+      jwks: issuer.jwks,
+      previewInnerBody: otherPreviewBody,
+      wasmBytes,
+      forceWasm: true,
+    });
+    expect(tamperedBindRes.valid).toBe(false);
+    expect(tamperedBindRes.sigValid).toBe(false);
+  });
+
+  test("self-hosting application/shc2 via SHL: Direct U-flag & Manifest POST (+ legacy FHIR sibling)", async () => {
+    const issuer = await generateIssuer("lab.smarthealth.cards");
+    const previewCard = pack({ codec: { id: 1 }, input: new Uint8Array([0x01, 0x02, 0x03]) });
+    const previewBody = parseEnvelope(previewCard).inner.rawBody;
+
+    const fullCard = { codec: { id: 1 }, input: new Uint8Array([0xde, 0xad, 0xbe, 0xef, 0x42]) };
+    const signedFullShc2 = await signCardInline({
+      card: fullCard,
+      privateKey: issuer.kp.privateKey,
+      keyRef: { kind: "iss-kid", iss: issuer.iss, kidPrefix: await kidPrefix8(issuer.kid) },
+      previewInnerBody: previewBody,
+    });
+
+    const shlKey = crypto.getRandomValues(new Uint8Array(32));
+    // Encrypt application/shc2 -> automatically omits zip: DEF
+    const shc2Jwe = await encryptShlJwe(signedFullShc2, shlKey, "application/shc2");
+    const legacyBundle = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", id: "p-bridge" } }],
+    };
+    const legacyFhirJwe = await encryptShlJwe(
+      new TextEncoder().encode(JSON.stringify(legacyBundle)),
+      shlKey,
+      "application/fhir+json",
+    );
+
+    const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === `https://${issuer.iss}/.well-known/jwks.json`) {
+        return new Response(JSON.stringify(issuer.jwks), { status: 200 });
+      }
+      if (url.startsWith(`https://${issuer.iss}/shl/direct.jwe`)) {
+        return new Response(shc2Jwe, { status: 200 });
+      }
+      if (url === `https://${issuer.iss}/shl/manifest` && init?.method === "POST") {
+        return new Response(
+          JSON.stringify({
+            files: [
+              { contentType: "application/shc2", location: "/shl/direct.jwe" },
+              { contentType: "application/fhir+json", embedded: legacyFhirJwe },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch;
+
+    // A) Direct U-flag GET -> application/shc2 -> verifyCardInline (WebCrypto + WASM)
+    const directShl: ShlPayload = {
+      url: `https://${issuer.iss}/shl/direct.jwe`,
+      key: b64uEncode(shlKey),
+      flag: "U",
+    };
+    const directResolved = await resolveShl(directShl, { fetchFn: mockFetch });
+    expect(directResolved.files.length).toBe(1);
+    const directFile = directResolved.files[0]!;
+    expect(directFile.kind).toBe("shc2");
+    if (directFile.kind !== "shc2") throw new Error("unreachable");
+    expect(directFile.jweHeader).toEqual({ alg: "dir", enc: "A256GCM", cty: "application/shc2" });
+
+    const verifiedDirectNative = await verifyCardInline(directFile.cardBytes, {
+      fetchFn: mockFetch,
+      previewInnerBody: previewBody,
+    });
+    expect(verifiedDirectNative.valid).toBe(true);
+    expect(verifiedDirectNative.sigValid).toBe(true);
+    expect(verifiedDirectNative.previewBound).toBe(true);
+    expect(verifiedDirectNative.inner.input).toEqual(fullCard.input);
+
+    const verifiedDirectWasm = await verifyCardInline(directFile.cardBytes, {
+      fetchFn: mockFetch,
+      previewInnerBody: previewBody,
+      wasmBytes,
+      forceWasm: true,
+    });
+    expect(verifiedDirectWasm.valid).toBe(true);
+    expect(verifiedDirectWasm.previewBound).toBe(true);
+
+    // B) Manifest POST -> application/shc2 + sibling application/fhir+json
+    const manifestShl: ShlPayload = {
+      url: `https://${issuer.iss}/shl/manifest`,
+      key: b64uEncode(shlKey),
+      flag: "L",
+    };
+    const manifestResolved = await resolveShl(manifestShl, { fetchFn: mockFetch });
+    expect(manifestResolved.files.length).toBe(2);
+    const shc2Entry = manifestResolved.files.find((f) => f.kind === "shc2");
+    const fhirEntry = manifestResolved.files.find((f) => f.kind === "fhir");
+    expect(shc2Entry?.kind).toBe("shc2");
+    expect(fhirEntry?.kind).toBe("fhir");
+    if (!shc2Entry || shc2Entry.kind !== "shc2" || !fhirEntry || fhirEntry.kind !== "fhir") {
+      throw new Error("unreachable");
+    }
+    expect(fhirEntry.bundle).toEqual(legacyBundle);
+
+    const verifiedManifest = await verifyCardInline(shc2Entry.cardBytes, {
+      fetchFn: mockFetch,
+      previewInnerBody: previewBody,
+      wasmBytes,
+      forceWasm: true,
+    });
+    expect(verifiedManifest.valid).toBe(true);
+    expect(verifiedManifest.previewBound).toBe(true);
+    expect(verifiedManifest.inner.input).toEqual(fullCard.input);
   });
 
   test("signs and verifies with key-hint (8-byte pubkey hash)", async () => {
@@ -204,99 +404,71 @@ describe("Mode E — k-Anonymous ML-DSA-65-signed static hash buckets", () => {
   });
 });
 
-describe("Mode F — SHLink-anchored ML-DSA-65 .smart-health-card with shc2_sha256 binding", () => {
-  test("end-to-end: card -> shc2_sha256 -> ML-DSA-65 SHC -> SHL JWE -> resolve -> verify (native + WASM)", async () => {
+describe("Mode F — Self-hosted application/shc2 Mode D card behind SHLink with binds_sha256", () => {
+  test("end-to-end: preview QR -> binds_sha256 -> Mode D application/shc2 -> SHL JWE (no zip) -> resolve -> verify (native + WASM)", async () => {
     const issuer = await generateIssuer("lab.example.org");
-    const fhirBundle = {
-      resourceType: "Bundle",
-      type: "collection",
-      entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", id: "pat-1" } }],
-    };
 
-    // 1. Offline compact card (unsigned Mode A/F)
-    const cardBytes = pack({ codec: { id: 1 }, input: new Uint8Array([0x41, 0x42, 0x43, 0x44]) });
-    const env = parseEnvelope(cardBytes);
-    const binding = await computeShc2Binding(env.inner.rawBody);
+    // 1. Offline compact preview card (unsigned Mode A)
+    const previewCard = pack({ codec: { id: 1 }, input: new Uint8Array([0x41, 0x42, 0x43, 0x44]) });
+    const previewEnv = parseEnvelope(previewCard);
+    const binding = await computePreviewBinding(previewEnv.inner.rawBody);
 
-    // 2. Issuer signs ML-DSA-65 SHC bound to the compact card via shc2_sha256
-    const shcJws = await signShcMlDsa65({
-      fhirBundle,
-      iss: `https://${issuer.iss}`,
-      kid: issuer.kid,
+    // 2. Issuer signs full remote SHC2 card with Mode D ML-DSA-65 bound to the preview card
+    const fullInner = packInnerBody({ codec: { id: 1 }, input: new Uint8Array([0x10, 0x20, 0x30, 0x40, 0x50]) });
+    const remoteSignedShc2 = await signCardInline({
+      card: fullInner,
+      keyRef: { kind: "iss-kid", iss: issuer.iss, kidPrefix: await kidPrefix8(issuer.kid) },
       privateKey: issuer.kp.privateKey,
-      shc2Sha256: binding,
-      nbf: 1_750_000_000,
+      previewInnerBody: previewEnv.inner.rawBody,
     });
 
-    // 3. Wrap .smart-health-card inside an encrypted SHL JWE
+    // 3. Encrypt Mode D application/shc2 inside an SHL JWE (no redundant zip: DEF)
     const shlKey = crypto.getRandomValues(new Uint8Array(32));
-    const shcFileBytes = new TextEncoder().encode(JSON.stringify({ verifiableCredential: [shcJws] }));
-    const shlJwe = await encryptShlJwe(shcFileBytes, shlKey, "application/smart-health-card");
-
-    const shl: ShlPayload = {
-      url: `https://${issuer.iss}/shl/card-1`,
-      key: b64uEncode(shlKey),
-      flag: "U",
-    };
+    const shlJwe = await encryptShlJwe(remoteSignedShc2, shlKey, "application/shc2");
+    const shl: ShlPayload = { url: `https://${issuer.iss}/shl/card-1`, key: b64uEncode(shlKey), flag: "U" };
 
     const mockFetch = (async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.startsWith(`https://${issuer.iss}/shl/card-1`)) {
-        return new Response(shlJwe, { status: 200 });
-      }
-      if (url === `https://${issuer.iss}/.well-known/jwks.json`) {
-        return new Response(JSON.stringify(issuer.jwks), { status: 200 });
-      }
+      if (url.startsWith(`https://${issuer.iss}/shl/card-1`)) return new Response(shlJwe, { status: 200 });
+      if (url === `https://${issuer.iss}/.well-known/jwks.json`) return new Response(JSON.stringify(issuer.jwks), { status: 200 });
       return new Response("not found", { status: 404 });
     }) as typeof fetch;
 
-    // 4. Receiver resolves SHL and verifies ML-DSA-65 signature + shc2_sha256 binding
+    // 4. Receiver resolves SHL and verifies ML-DSA-65 + binds_sha256 (native + WASM)
     const resolved = await resolveShl(shl, { fetchFn: mockFetch });
-    expect(resolved.shcJwses.length).toBe(1);
+    const shc2File = resolved.files.find((f) => f.kind === "shc2");
+    expect(shc2File?.kind).toBe("shc2");
+    expect(shc2File?.jweHeader?.cty).toBe("application/shc2");
+    expect(shc2File?.jweHeader?.zip).toBeUndefined();
 
-    const verifiedNative = await verifyShcMlDsa65(resolved.shcJwses[0]!, {
+    const verifiedNative = await verifyCardInline(shc2File!.cardBytes, {
       fetchFn: mockFetch,
-      innerRawBody: env.inner.rawBody,
+      previewInnerBody: previewEnv.inner.rawBody,
     });
     expect(verifiedNative.valid).toBe(true);
-    expect(verifiedNative.shc2Bound).toBe(true);
-    expect(verifiedNative.alg).toBe("ML-DSA-65");
-    expect(verifiedNative.iss).toBe(`https://${issuer.iss}`);
-    expect(verifiedNative.kid).toBe(issuer.kid);
-    expect(verifiedNative.nbf).toBe(1_750_000_000);
-    expect(verifiedNative.bundle).toEqual(fhirBundle);
+    expect(verifiedNative.sigValid).toBe(true);
+    expect(verifiedNative.previewBound).toBe(true);
+    expect(verifiedNative.bindsSha256Hex).toBe(hex(binding));
 
-    const verifiedWasm = await verifyShcMlDsa65(resolved.shcJwses[0]!, {
+    const verifiedWasm = await verifyCardInline(shc2File!.cardBytes, {
       fetchFn: mockFetch,
-      expectedShc2Sha256: binding,
+      expectedBindsSha256: binding,
       wasmBytes,
       forceWasm: true,
     });
     expect(verifiedWasm.valid).toBe(true);
-    expect(verifiedWasm.shc2Bound).toBe(true);
+    expect(verifiedWasm.previewBound).toBe(true);
 
-    // 5. Mismatched offline card fails shc2_sha256 binding check
+    // 5. Mismatched offline preview card distinguishes sigValid=true from previewBound=false
     const otherBody = packInnerBody({ codec: { id: 1 }, input: new Uint8Array([0xff, 0xff]) });
-    const unbound = await verifyShcMlDsa65(shcJws, {
+    const unbound = await verifyCardInline(shc2File!.cardBytes, {
       jwks: issuer.jwks,
-      innerRawBody: otherBody,
+      previewInnerBody: otherBody,
       wasmBytes,
       forceWasm: true,
     });
     expect(unbound.valid).toBe(false);
-    expect(unbound.shc2Bound).toBe(false);
-    expect(unbound.reason).toMatch(/shc2_sha256/);
-
-    // 6. Tampered SHC JWS signature fails
-    const parts = shcJws.split(".");
-    parts[2] = (parts[2]![0] === "A" ? "B" : "A") + parts[2]!.slice(1);
-    const badSig = await verifyShcMlDsa65(parts.join("."), {
-      jwks: issuer.jwks,
-      expectedShc2Sha256: binding,
-      wasmBytes,
-      forceWasm: true,
-    });
-    expect(badSig.valid).toBe(false);
-    expect(badSig.reason).toMatch(/signature verification failed/);
+    expect(unbound.sigValid).toBe(true);
+    expect(unbound.previewBound).toBe(false);
   });
 });

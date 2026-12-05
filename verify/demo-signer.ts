@@ -8,7 +8,8 @@
 import {
   AUTH_ALG,
   buildInlineSigInput,
-  packAuthSigned,
+  encodeBindBytes,
+  packAuthInline,
   packInnerBody,
   type Card,
   type KeyRef,
@@ -214,13 +215,17 @@ export interface SignCardInlineBrowserOptions {
   wasmBytes: Uint8Array;
   /** Algorithm ID (defaults to `AUTH_ALG.ML_DSA_65 = 1`). */
   algId?: number;
+  /** Optional 32-byte SHA-256 binding to an offline QR preview's inner card body (`bind_kind = 0x01`). */
+  bindsSha256?: Uint8Array;
+  /** Convenience alternative to `bindsSha256`: hashes the preview inner card body with SHA-256. */
+  previewInnerBody?: Uint8Array;
   /** Optional 32-byte deterministic signing randomness (defaults to random). */
   rnd32?: Uint8Array;
 }
 
 /**
  * Signs an inner card body with FIPS 204 ML-DSA-65 in the browser (via WASM demo signer)
- * and wraps it in a Mode D inline-signature envelope (`0x80 0x00 0x02 ...`).
+ * and wraps it in a Mode D inline-signature envelope (`0x80 0x00 0x02 ...`, standalone or preview-bound).
  */
 export async function signCardInlineBrowser(
   opts: SignCardInlineBrowserOptions,
@@ -231,11 +236,28 @@ export async function signCardInlineBrowser(
       `signCardInlineBrowser currently supports AUTH_ALG.ML_DSA_65 (${AUTH_ALG.ML_DSA_65}), got ${algId}`,
     );
   }
+  let bindsSha256 = opts.bindsSha256;
+  if (opts.previewInnerBody !== undefined) {
+    const computed = await sha256(opts.previewInnerBody);
+    if (bindsSha256 !== undefined) {
+      let same = bindsSha256.length === computed.length;
+      for (let i = 0; same && i < computed.length; i++) {
+        if (bindsSha256[i] !== computed[i]) same = false;
+      }
+      if (!same) {
+        throw new Error("bindsSha256 does not match sha256(previewInnerBody)");
+      }
+    }
+    bindsSha256 = computed;
+  }
+  // Validate bind bytes upfront using the shared card.ts helper.
+  encodeBindBytes(bindsSha256);
+
   const rawBody = opts.card instanceof Uint8Array ? opts.card : packInnerBody(opts.card);
-  const sigInput = buildInlineSigInput(algId, opts.keyRef, rawBody);
+  const sigInput = buildInlineSigInput(algId, opts.keyRef, rawBody, bindsSha256);
   const privKeyBytes = decodeMlDsa65PrivateKey(opts.privateKey);
   const sig = await signMlDsa65Wasm(opts.wasmBytes, privKeyBytes, sigInput, opts.rnd32);
-  return packAuthSigned({ algId, keyRef: opts.keyRef, sig, inner: rawBody });
+  return packAuthInline({ algId, keyRef: opts.keyRef, bindsSha256, sig, inner: rawBody });
 }
 
 export interface SignHashBucketBrowserOptions {

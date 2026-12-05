@@ -192,17 +192,18 @@ function buildCodecAbiV02AndDemoSection(opts: {
 4. **Composable Layer 2 Post-Quantum Auth Envelopes (\`0x80 0x00\` sentinel):** Non-canonical LEB128 prefix \`0x80 0x00\` wraps any inner card body without touching codec logic:
    - **Mode A (Unsigned):** \`inner_card_body || check(2 B)\`.
    - **Mode E (\`0x80 0x00 0x01\`) — Online Issuer Hash Check (~40 B overhead):** \`0x80 0x00 0x01 || iss_len(1 B) || iss_utf8 || salt(16 B) || inner_card_body || check(2 B)\`. Checks \`SHA-256("shc2-hash-v1\\0" || salt || inner_card_body)\` against k-anonymous \`ML-DSA-65\`-signed static buckets at \`<iss>/.well-known/shc2-hashes/<4-hex>.json\`.
-   - **Mode D (\`0x80 0x00 0x02\`) — Inline Agile Signature (Link Form \`shc2:/b/\`):** \`0x80 0x00 0x02 || alg_id(1 B) || key_ref || sig_len(LEB128) || sig || inner_card_body || check(2 B)\`. Verifies FIPS 204 \`ML-DSA-65\` (3,309 B signature) over \`"shc2-sig-v1\\0" || alg_id || key_ref_bytes || inner_card_body\` **before** any codec WASM runs.
-   - **Mode F — SHLink-Anchored \`.smart-health-card\`:** Unsigned card whose decoded \`1A\` envelope contains a \`shlink\` pointing to an AES-256-GCM encrypted JWE carrying an \`ML-DSA-65\`-signed \`.smart-health-card\` JWS with \`shc2_sha256 = base64url(SHA-256(inner_card_body))\`.
-   - **Mode E+F — Authenticated SHLink-Only:** Wraps a zero-PHI \`1A\` SHLink-only card inside a Mode E hash-check envelope so the Health Link URL + decryption key are verified via \`ML-DSA-65\` **before** any HTTP fetch.
+   - **Mode D (\`0x80 0x00 0x02\`) — Inline Agile Signature (Offline \`shc2:/b/\` Links & Remote \`application/shc2\` SHLink Files):** \`0x80 0x00 0x02 || alg_id(1 B) || key_ref || bind_kind(1 B) [|| preview_sha256(32 B)] || sig_len(LEB128) || sig || inner_card_body || check(2 B)\`. \`bind_kind = 0x00\` is standalone; \`bind_kind = 0x01 || preview_sha256(32 B)\` binds an offline QR preview's \`inner_card_body\`. Verifies FIPS 204 \`ML-DSA-65\` (3,309 B signature) over \`"shc2-sig-v1\\0" || alg_id || key_ref_bytes || bind_bytes || inner_card_body\` **before** any codec WASM runs.
+   - **Mode F — Self-Hosted \`application/shc2\` Behind a SMART Health Link (Direct \`U\`-Flag + Manifest):** Unsigned offline QR card whose decoded \`1A\` envelope carries a \`shlink\` pointing to an AES-256-GCM encrypted SHL JWE containing a raw binary Mode D \`application/shc2\` card with \`bind_kind = 0x01 || SHA-256(offline_preview_inner_body)\` (\`binds_sha256\`). Supports **Direct single-file mode** (\`flag: "U"\`, static \`GET\` returning JWE header \`{ "alg": "dir", "enc": "A256GCM", "cty": "application/shc2" }\` with no redundant \`zip\`) and **Manifest mode** (\`POST\` returning \`{ files: [{ contentType: "application/shc2", location | embedded }, ...] }\`, supporting passcodes \`P\`, long-term \`L\`, multi-card bundles, and optional sibling \`application/fhir+json\` fallback for legacy SHLink v1.0 viewers). Uses one verifier (\`verifyCardInline\`) and one decoder (\`CODEC-ABI\`, R4–R6 native via \`fhir-generic\` or any domain codec).
+   - **Mode E+F — Authenticated SHLink-Only:** Wraps a zero-PHI \`1A\` SHLink-only card inside a Mode E hash-check envelope so the Health Link URL + decryption key are verified via \`ML-DSA-65\` **before** any HTTP fetch, then resolves and verifies the remote \`application/shc2\` Mode D card and its \`binds_sha256\` commitment.
 5. **Policy-Pinned Verifier Interface (\`VERIFY-ABI v0.1\`):** For browsers without native WebCrypto \`ML-DSA-65\`, hosts fall back transparently to \`verify/ml-dsa-65.wasm\` (${verifierBytes.toLocaleString("en-US")} bytes, zero imports, zero floats, pinned SHA-256 \`${ML_DSA_65_WASM_SHA256}\`), exporting only \`memory\`, \`shc_alloc(len)\`, and \`shc_verify(pk_ptr, pk_len, msg_ptr, msg_len, sig_ptr, sig_len) -> 0|1|2\`.
 
 ### Live Demo Issuer Endpoints
 
+- **Full Signing, SHLinks & \`VERIFY-ABI\` Specification:** ${SITE}reference/signing/
 - **Issuer JWKS (\`kty: "AKP"\`, \`alg: "ML-DSA-65"\`):** ${SITE}.well-known/jwks.json${demo ? ` (\`kid\`: \`${demo.kid}\`)` : ""}
 - **Policy-Pinned \`ML-DSA-65\` WASM Verifier (\`VERIFY-ABI v0.1\`):** ${SITE}verify/ml-dsa-65.wasm (${verifierBytes.toLocaleString("en-US")} B, SHA-256 \`${ML_DSA_65_WASM_SHA256}\`)
 - **Mode E k-Anonymous Signed Hash Buckets:** ${bucketPaths || `\`${SITE}.well-known/shc2-hashes/<4-hex>.json\``}
-- **Mode F Encrypted SHL JWE Payloads:** ${shlPaths || `\`${SITE}demo-shl/<slug>.jwe\``}${demoCardTable}
+- **Mode F Encrypted SHL JWE Payloads (\`application/shc2\`):** ${shlPaths || `\`${SITE}demo-shl/<slug>.jwe\``}${demoCardTable}
 `;
 }
 
@@ -222,6 +223,7 @@ export function buildLlms(opts: {
   const schema = JSON.parse(readFileSync(join(root, "codecs/cycle-log/model.schema.json"), "utf8")) as SchemaNode;
   const modelDts = readFileSync(join(root, "codecs/cycle-log/model.d.ts"), "utf8");
   const codecAbi = readFileSync(join(root, "CODEC-ABI.md"), "utf8");
+  const signingMd = readFileSync(join(root, "SIGNING.md"), "utf8");
   const principles = readFileSync(join(root, "PRINCIPLES.md"), "utf8");
   const liftMd = readFileSync(join(root, "codecs/cycle-log/lift/LIFT.md"), "utf8");
   const docs = docList();
@@ -306,7 +308,7 @@ Key design guarantees:
 - **Zero server dependency:** Everything after \`#\` stays on-device; decoding runs locally in zero-import WebAssembly.
 - **Universal baseline (Codec #${fgId}, \`fhir-generic\`):** Compresses arbitrary FHIR R4/R4B/R5/R6 Bundles and/or \`1A\` SHLinks with Zstd + \`fhir112k.dict\` and deep \`resource:#\` reference rewriting (non-canonical; decoder-only WASM with TypeScript/browser encoders).
 - **Constrained domain codecs (Codec #${codec.id}, \`cycle-log\`, and 7 SHA-256 extensions):** No FHIR required on the sender; deterministic canonical byte sequence per dataset (\`cycle-log\` verifies canonical form by re-encoding internally). All 8 domain codecs share the unified **\`shc2-codec-kit::strpool\`** free-text compression layer: a byte-aligned \`\\0\`-delimited sequential string pool with a 2-bit mode selector (\`00\` Raw UTF-8, \`01\` Static Order-0 Canonical Huffman, \`10\` deterministic \`#![no_std]\` RFC 1951 Raw DEFLATE with a held-out 8 KiB or 32 KiB clinical preset dictionary) that compresses names, notes, escape-hatch displays, and \`shlink.url\`/\`shlink.label\` (keeping high-entropy 32-byte \`shlink.key\` values outside the pool).
-- **Unsigned baseline (Mode A) + optional post-quantum auth (Modes D/E/F):** Baseline cards carry no cryptographic signature for patient-reported records; optional outer envelopes (\`0x80 0x00\`) and \`1A\` embedded SHLinks add FIPS 204 \`ML-DSA-65\` verification.
+- **Unsigned baseline (Mode A) + optional post-quantum auth (Modes D/E/F):** Baseline cards carry no cryptographic signature for patient-reported records; optional outer envelopes (\`0x80 0x00\`) and \`1A\` embedded SHLinks (delivering self-hosted \`application/shc2\` Mode D cards in Direct \`U\`-flag or Manifest \`POST\` mode) add FIPS 204 \`ML-DSA-65\` verification.
 - **Strictly omission-only fitting:** When data exceeds a QR budget, never round recorded values (preserve exact \`0.01°\` temperatures, exact sleep minutes, exact BP readings, exact times or drop times whole). Set \`reduced: true\` (emitted as FHIR \`Bundle.meta.tag\` \`SUBSETTED\`).
 
 ---
@@ -586,7 +588,7 @@ ${buildExtensionsSection(opts.extensions ?? [])}${buildCodecAbiV02AndDemoSection
 
 ## Docs
 
-- [Full Bundled Spec for LLMs](${SITE}llms-full.txt): Single-file bundle containing this guide plus verbatim \`model.d.ts\`, \`CODEC-ABI.md\`, \`PRINCIPLES.md\`, and \`LIFT.md\`.
+- [Full Bundled Spec for LLMs](${SITE}llms-full.txt): Single-file bundle containing this guide plus verbatim \`model.d.ts\`, \`CODEC-ABI.md\`, \`SIGNING.md\`, \`PRINCIPLES.md\`, and \`LIFT.md\`.
 - [Architecture & Data Flow](${SITE}reference/architecture/): Four SVG diagrams covering end-to-end flow, lifting vs. input model vs. omission-only planning, codec internals, and benchmarks.
 - [Input Model Reference](${SITE}codecs/cycle-log/input-model/): Visual inventory diagram, grouped field cards, object shapes, built-in vocabularies, and validation rules.
 - [For Developers](${SITE}developers/): Runnable browser/Node/Bun end-to-end example (\`developers/example/\`), refusal table, and receiver steps.
@@ -636,14 +638,21 @@ ${codecAbi.trimEnd()}
 
 ---
 ================================================================================
-APPENDIX C: DESIGN PRINCIPLES (PRINCIPLES.md)
+APPENDIX C: SIGNING, POST-QUANTUM AUTH & EMBEDDED SHLINKS (SIGNING.md)
+================================================================================
+
+${signingMd.trimEnd()}
+
+---
+================================================================================
+APPENDIX D: DESIGN PRINCIPLES (PRINCIPLES.md)
 ================================================================================
 
 ${principles.trimEnd()}
 
 ---
 ================================================================================
-APPENDIX D: LIFTING FHIR BUNDLES & OMISSION-ONLY PLANNING (codecs/cycle-log/lift/LIFT.md)
+APPENDIX E: LIFTING FHIR BUNDLES & OMISSION-ONLY PLANNING (codecs/cycle-log/lift/LIFT.md)
 ================================================================================
 
 ${liftMd.trimEnd()}

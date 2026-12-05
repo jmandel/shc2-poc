@@ -686,7 +686,7 @@ function mountShell(): void {
           </div>
           <p class="shl-wire-note" id="shl-wire-note"></p>
         </div>
-        <p class="note" id="shl-off-note" style="margin:0;">Attach a real static <code>AES-256-GCM</code> encrypted SMART Health Link (<code>demo-shl/*.jwe</code>) alongside your offline FHIR preview (<strong>Hybrid</strong>) or with zero inline PHI (<strong>SHLink-only</strong>).</p>
+        <p class="note" id="shl-off-note" style="margin:0;">Attach a real static <code>AES-256-GCM</code> encrypted SMART Health Link (<code>demo-shl/*.jwe</code> carrying Mode D <code>application/shc2</code>) alongside your offline FHIR preview (<strong>Hybrid</strong>) or with zero inline PHI (<strong>SHLink-only</strong>).</p>
       </div>
       <div id="shl-domain-note" class="domain-shl-note" hidden>
         Pre-encoded domain codec presets carry their own binary payload. To attach or edit a live <code>1A</code> Embedded SMART Health Link, choose any <strong>Codec #1 (<code>fhir-generic</code>)</strong> preset or <strong>Custom FHIR JSON</strong> above.
@@ -909,7 +909,7 @@ function renderDynamicRegions(): void {
     const qrPrefix = siteRoot() + "#" + SCHEME;
     const issLen = utf8.encode(DEMO_ISSUER).length;
     const modeEOverhead = 3 + 1 + issLen + 16; // 41 B for lab.smarthealth.cards
-    const modeDOverhead = 4 + (2 + issLen + 8) + 2 + 3309; // 3346 B for ML-DSA-65
+    const modeDOverhead = 4 + (2 + issLen + 8) + 1 + 2 + 3309; // 3347 B for ML-DSA-65 (includes 1 B bind_kind)
     const innerLen = out.innerBody.length;
 
     const fmtBudget = (totalBytes: number): string => {

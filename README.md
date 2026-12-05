@@ -16,6 +16,7 @@ This is an experiment. Nothing here is a standard. Baseline cards are unsigned (
 
 - `DESIGN.md` — the idea, the three layers, measurements, open questions
 - `CODEC-ABI.md` — what a codec is and what a host does with it
+- `SIGNING.md` — post-quantum `ML-DSA-65` signing (Modes D, E, F) and self-hosted `application/shc2` SMART Health Links (Direct `U`-flag + Manifest)
 - `demo.ts` — end to end for each sample: encode, draw the QR, scan it with `zbarimg`, decode, compare (`bun demo.ts`)
 
 ## Layout

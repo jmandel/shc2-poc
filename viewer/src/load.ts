@@ -17,19 +17,41 @@ import { GENERIC_CARDS, type GenericCardEntry } from "./generated/generic-cards.
 import { EXTENSIONS, type ExtensionCodecEntry, type ExtensionSampleEntry } from "./generated/extensions.ts";
 import { DEMO_CARDS, DEMO_ISSUER, DEMO_ISSUER_KID, DEMO_ISSUER_URL, type DemoCardItem } from "./generated/demo-cards.ts";
 import { cardBytesFromText, digitsToBytes, SCHEME } from "../../src/transport.ts";
-import { parseEnvelope, type ParsedEnvelope } from "../../src/card.ts";
-import { CodecError, hex, runCodec, sha256, type CodecInfo, type CodecRun, type ShlPayload } from "../../src/host.ts";
+import {
+  AUTH_ALG,
+  AUTH_BIND_NONE,
+  AUTH_BIND_PREVIEW_SHA256,
+  parseEnvelope,
+  type Card,
+  type ParsedEnvelope,
+} from "../../src/card.ts";
+import {
+  CodecError,
+  hasStartSection,
+  hex,
+  LIMITS,
+  parseDecodedOutput,
+  readCodecInfo,
+  runCodec,
+  sha256,
+  STATUS,
+  type CodecInfo,
+  type CodecRun,
+  type ShlPayload,
+  type Status,
+} from "../../src/host.ts";
+import { auditWasm } from "../../src/wasm-audit.ts";
 import { runCodecIsolated } from "../../src/worker-host.ts";
 import {
+  computePreviewBinding,
   computeSaltedCardHash,
-  computeShc2Binding,
+  normalizeIssUrl,
   verifyCardInline,
   verifyCardOnlineHashBucket,
-  verifyShcMlDsa65,
+  type HashBucketPayload,
   type Jwks,
-  type ShcVerifyResult,
 } from "../../src/auth.ts";
-import { resolveShl, type ShlResolution } from "../../src/shl.ts";
+import { b64uDecode, resolveShl, type ShlResolution } from "../../src/shl.ts";
 import {
   ML_DSA_65_PK_BYTES,
   ML_DSA_65_SIG_BYTES,
@@ -59,32 +81,77 @@ export type AuthStatus =
   | {
       kind: "inline-verified";
       iss: string;
+      issuer: string;
       kid?: string;
       kidPrefixHex: string;
+      keyRefKind: "iss-kid" | "key-hint";
+      bindKind: 0x00 | 0x01;
+      bindsSha256Hex?: string;
       alg: string;
+      algId: number;
+      algName: string;
+      sigBytes: number;
+      sigHexPreview: string;
+      sigInputBytes: number;
+      innerBodyBytes: number;
       engine: VerifyEngine;
+    }
+  | {
+      kind: "inline-failed";
+      iss: string;
+      issuer: string;
+      kid?: string;
+      kidPrefixHex: string;
+      keyRefKind: "iss-kid" | "key-hint";
+      bindKind: 0x00 | 0x01;
+      bindsSha256Hex?: string;
+      alg: string;
+      algId: number;
+      algName: string;
+      sigBytes: number;
+      sigHexPreview: string;
+      sigInputBytes: number;
+      innerBodyBytes: number;
+      engine?: VerifyEngine;
+      reason: string;
     }
   | {
       kind: "hash-bucket-verified";
       iss: string;
+      issuer: string;
       kid?: string;
+      saltHex: string;
       prefix: string;
       hashHex: string;
+      bucketUrl: string;
+      bucketJwsHeader?: Record<string, unknown>;
+      bucketPayload?: HashBucketPayload;
+      bucketSigBytes?: number;
       engine: VerifyEngine;
       localDemoBucket?: boolean;
     }
   | {
       kind: "hash-bucket-offline";
       iss: string;
+      issuer: string;
+      saltHex: string;
       prefix: string;
       hashHex: string;
+      bucketUrl: string;
       reason: string;
     }
   | {
       kind: "hash-bucket-failed";
       iss: string;
+      issuer: string;
+      kid?: string;
+      saltHex: string;
       prefix: string;
       hashHex: string;
+      bucketUrl: string;
+      bucketJwsHeader?: Record<string, unknown>;
+      bucketPayload?: HashBucketPayload;
+      bucketSigBytes?: number;
       revoked?: boolean;
       expired?: boolean;
       localDemoBucket?: boolean;
@@ -374,7 +441,66 @@ export class UnknownLink extends Error {}
 export const CHECK_FAILED = "This code or link is incomplete or was changed on the way, so the record cannot be trusted and is not shown. Scan the code again, or copy the whole link again.";
 
 /** A QR card that could not be opened; the message says why in plain terms. */
-export class CardError extends Error {}
+export class CardError extends Error {
+  auth?: AuthStatus;
+  constructor(message: string, auth?: AuthStatus) {
+    super(message);
+    this.auth = auth;
+  }
+}
+
+/* ---------- Cryptographic Inspection Helpers (Modes D, E, F) ---------- */
+
+const utf8Decoder = new TextDecoder("utf-8", { fatal: true });
+
+function authAlgName(algId: number): string {
+  if (algId === AUTH_ALG.ML_DSA_65) return "ML-DSA-65";
+  if (algId === AUTH_ALG.ES256) return "ES256";
+  if (algId === AUTH_ALG.ED25519) return "Ed25519";
+  return `alg_id=0x${algId.toString(16).padStart(2, "0")}`;
+}
+
+function sigHexPreview(sig: Uint8Array, previewBytes = 24): string {
+  if (sig.length <= previewBytes) return hex(sig);
+  return `${hex(sig.subarray(0, previewBytes))}…`;
+}
+
+function decodeB64uJson(part: string): Record<string, unknown> | undefined {
+  try {
+    const parsed = JSON.parse(utf8Decoder.decode(b64uDecode(part)));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function inspectBucketJwsText(bucketText: string): {
+  header?: Record<string, unknown>;
+  payload?: HashBucketPayload;
+  sigBytes?: number;
+} {
+  try {
+    const trimmed = bucketText.trim();
+    let jws: string | undefined;
+    if (trimmed.startsWith("{")) {
+      const parsed = JSON.parse(trimmed);
+      if (typeof parsed?.jws === "string") jws = parsed.jws;
+    } else {
+      jws = trimmed;
+    }
+    if (!jws) return {};
+    const parts = jws.split(".");
+    if (parts.length !== 3) return {};
+    const header = decodeB64uJson(parts[0]!);
+    const payload = decodeB64uJson(parts[1]!) as HashBucketPayload | undefined;
+    const sigBytes = b64uDecode(parts[2]!).length;
+    return { header, payload, sigBytes };
+  } catch {
+    return {};
+  }
+}
 
 /** The text after "shc2:/" -> card bytes, with each way it can fail put in plain terms. */
 function cardText(body: string): Uint8Array {
@@ -466,6 +592,31 @@ export async function loadRecord(
       // VERIFY-BEFORE-DECODE: Authenticate outer v0.2 envelope before WASM runs!
       // -----------------------------------------------------------------------
       if (envelope.auth.kind === "inline-sig") {
+        const inlineAuth = envelope.auth;
+        const algName = authAlgName(inlineAuth.algId);
+        const kidPrefixHex =
+          inlineAuth.keyRef.kind === "iss-kid"
+            ? hex(inlineAuth.keyRef.kidPrefix)
+            : hex(inlineAuth.keyRef.hint);
+        const defaultIss = inlineAuth.keyRef.kind === "iss-kid" ? inlineAuth.keyRef.iss : "unknown issuer";
+        const bindKind: 0x00 | 0x01 = inlineAuth.bindsSha256 ? AUTH_BIND_PREVIEW_SHA256 : AUTH_BIND_NONE;
+        const bindsSha256Hex = inlineAuth.bindsSha256 ? hex(inlineAuth.bindsSha256) : undefined;
+        const inlineBase = {
+          iss: defaultIss,
+          issuer: defaultIss,
+          kidPrefixHex,
+          keyRefKind: inlineAuth.keyRef.kind,
+          bindKind,
+          ...(bindsSha256Hex ? { bindsSha256Hex } : {}),
+          alg: algName,
+          algId: inlineAuth.algId,
+          algName,
+          sigBytes: inlineAuth.sig.length,
+          sigHexPreview: sigHexPreview(inlineAuth.sig, 24),
+          sigInputBytes: inlineAuth.sigInput.length,
+          innerBodyBytes: envelope.inner.rawBody.length,
+        };
+
         let verCfg: { wasmBytes?: Uint8Array; engine: VerifyEngine };
         try {
           verCfg = await resolveVerifierConfig({
@@ -474,8 +625,10 @@ export async function loadRecord(
             fetchFn,
           });
         } catch (e) {
+          const reason = (e as Error).message;
           throw new CardError(
-            `ML-DSA-65 signature verification could not initialize (${(e as Error).message}) — codec was NOT executed (verify-before-decode).`,
+            `ML-DSA-65 signature verification could not initialize (${reason}) — codec was NOT executed (verify-before-decode).`,
+            { kind: "inline-failed", ...inlineBase, reason },
           );
         }
 
@@ -489,38 +642,67 @@ export async function loadRecord(
             forceWasm: opts.forceWasm,
           });
         } catch (e) {
+          const reason = (e as Error).message;
           throw new CardError(
-            `ML-DSA-65 signature verification failed (${(e as Error).message}) — codec was NOT executed (verify-before-decode).`,
+            `ML-DSA-65 signature verification failed (${reason}) — codec was NOT executed (verify-before-decode).`,
+            { kind: "inline-failed", ...inlineBase, engine: verCfg.engine, reason },
           );
         }
 
+        const resolvedIss = res.iss ?? defaultIss;
         if (!res.valid) {
+          const reason = res.reason ?? "card was tampered or key is untrusted";
           throw new CardError(
-            `ML-DSA-65 signature verification failed (${res.reason ?? "card was tampered or key is untrusted"}) — codec was NOT executed (verify-before-decode).`,
+            `ML-DSA-65 signature verification failed (${reason}) — codec was NOT executed (verify-before-decode).`,
+            {
+              kind: "inline-failed",
+              ...inlineBase,
+              iss: resolvedIss,
+              issuer: resolvedIss,
+              kid: res.kid,
+              engine: verCfg.engine,
+              reason,
+            },
           );
         }
-
-        const kidPrefixHex =
-          envelope.auth.keyRef.kind === "iss-kid"
-            ? hex(envelope.auth.keyRef.kidPrefix)
-            : hex(envelope.auth.keyRef.hint);
 
         authStatus = {
           kind: "inline-verified",
-          iss: res.iss ?? (envelope.auth.keyRef.kind === "iss-kid" ? envelope.auth.keyRef.iss : "unknown issuer"),
+          ...inlineBase,
+          iss: resolvedIss,
+          issuer: resolvedIss,
           kid: res.kid,
-          kidPrefixHex,
-          alg: "ML-DSA-65",
           engine: verCfg.engine,
         };
       } else if (envelope.auth.kind === "hash-bucket") {
+        const saltHex = hex(envelope.auth.salt);
         const expectedHashHex = hex(await computeSaltedCardHash(envelope.auth.salt, envelope.inner.rawBody));
         const expectedPrefix4 = expectedHashHex.slice(0, 4);
+        const baseIssUrl = normalizeIssUrl(envelope.auth.iss);
         let usedLocalDemoBucket = false;
+        let capturedBucketUrl: string | undefined;
+        let capturedBucketJwsHeader: Record<string, unknown> | undefined;
+        let capturedBucketPayload: HashBucketPayload | undefined;
+        let capturedBucketSigBytes: number | undefined;
         const trackingFetch: typeof fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+          const urlStr = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
           const r = await fetchFn(input, init);
           if (r.headers?.get("X-SHC2-Demo-Bucket") === "localStorage") {
             usedLocalDemoBucket = true;
+          }
+          if (/\/\.well-known\/shc2-hashes\/[0-9a-fA-F]{2,4}\.json(?:\?|$)/.test(urlStr)) {
+            if (r.ok && typeof r.clone === "function") {
+              try {
+                const bodyText = await r.clone().text();
+                const parsed = inspectBucketJwsText(bodyText);
+                capturedBucketUrl = urlStr;
+                if (parsed.header) capturedBucketJwsHeader = parsed.header;
+                if (parsed.payload) capturedBucketPayload = parsed.payload;
+                if (parsed.sigBytes !== undefined) capturedBucketSigBytes = parsed.sigBytes;
+              } catch {
+                // Keep verification path unaffected if inspection clone fails
+              }
+            }
           }
           return r;
         }) as typeof fetch;
@@ -551,22 +733,41 @@ export async function loadRecord(
             }
           }
 
+          const finalPrefix = res.prefix || expectedPrefix4;
+          const finalHashHex = res.hashHex || expectedHashHex;
+          const finalIssuer = res.iss ?? envelope.auth.iss;
+          const bucketUrl = capturedBucketUrl ?? `${baseIssUrl}/.well-known/shc2-hashes/${finalPrefix}.json`;
+          const bucketPayload = res.payload ?? capturedBucketPayload;
+
           if (res.valid) {
             authStatus = {
               kind: "hash-bucket-verified",
-              iss: res.iss ?? envelope.auth.iss,
+              iss: finalIssuer,
+              issuer: finalIssuer,
               kid: res.kid,
-              prefix: res.prefix,
-              hashHex: res.hashHex,
+              saltHex,
+              prefix: finalPrefix,
+              hashHex: finalHashHex,
+              bucketUrl,
+              bucketJwsHeader: capturedBucketJwsHeader,
+              bucketPayload,
+              bucketSigBytes: capturedBucketSigBytes,
               engine: verCfg.engine,
               ...(usedLocalDemoBucket ? { localDemoBucket: true } : {}),
             };
           } else {
             authStatus = {
               kind: "hash-bucket-failed",
-              iss: res.iss ?? envelope.auth.iss,
-              prefix: res.prefix || expectedPrefix4,
-              hashHex: res.hashHex || expectedHashHex,
+              iss: finalIssuer,
+              issuer: finalIssuer,
+              kid: res.kid,
+              saltHex,
+              prefix: finalPrefix,
+              hashHex: finalHashHex,
+              bucketUrl,
+              bucketJwsHeader: capturedBucketJwsHeader,
+              bucketPayload,
+              bucketSigBytes: capturedBucketSigBytes,
               revoked: res.revoked,
               expired: res.expired,
               ...(usedLocalDemoBucket ? { localDemoBucket: true } : {}),
@@ -577,67 +778,25 @@ export async function loadRecord(
           authStatus = {
             kind: "hash-bucket-offline",
             iss: envelope.auth.iss,
+            issuer: envelope.auth.iss,
+            saltHex,
             prefix: expectedPrefix4,
             hashHex: expectedHashHex,
+            bucketUrl: `${baseIssUrl}/.well-known/shc2-hashes/${expectedPrefix4}.json`,
             reason: (e as Error).message,
           };
         }
       }
 
       // -----------------------------------------------------------------------
-      // Resolve codec WASM (registered offline OR permissionless SHA-256 fetch)
+      // Resolve codec WASM & run single-pass execution
       // -----------------------------------------------------------------------
-      const card = envelope.inner;
-      let codecId: number | null;
-      let fallbackCodecName: string;
-      let codecSha256: string;
-      let wasm: Uint8Array;
-      let isExtension = false;
-
-      if ("id" in card.codec) {
-        const id = card.codec.id;
-        const codec = CODECS.find((c) => c.id === id);
-        if (!codec) {
-          throw new CardError(
-            `This card needs codec number ${id}, which is not registered with this viewer (it has ${CODECS.map((c) => `number ${c.id}, ${c.name}`).join("; ")}).`,
-          );
-        }
-        codecId = codec.id;
-        fallbackCodecName = codec.name;
-        codecSha256 = codec.sha256;
-        wasm = await gunzipBytes(codec.gz);
-      } else {
-        const digest = hex(card.codec.sha256);
-        const codec = CODECS.find((c) => c.sha256 === digest);
-        if (codec) {
-          codecId = codec.id;
-          fallbackCodecName = codec.name;
-          codecSha256 = codec.sha256;
-          wasm = await gunzipBytes(codec.gz);
-        } else {
-          const ext = EXTENSIONS.find((e) => e.sha256 === digest);
-          codecId = null;
-          fallbackCodecName = ext?.name ?? `sha256:${digest.slice(0, 12)}`;
-          codecSha256 = digest;
-          isExtension = true;
-          wasm = await loadWasmBySha256(digest, ext, fetchFn, Boolean(opts.fetchFn));
-        }
-      }
-
-      // -----------------------------------------------------------------------
-      // Single-pass WASM execution (Web Worker with 2 s timeout for browser extensions)
-      // -----------------------------------------------------------------------
-      const useWorker = opts.useWorker ?? (isBrowserHttp() && isExtension);
-      let run: CodecRun;
-      try {
-        run = useWorker
-          ? await runCodecIsolated(wasm, card.input, { timeoutMs: 2000 })
-          : await runCodec(wasm, card.input);
-      } catch (e) {
-        throw new CardError(codecFailure(fallbackCodecName, e));
-      }
-
-      const codecName = run.info?.name ?? fallbackCodecName;
+      const decoded = await decodeInnerCard(envelope.inner, {
+        fetchFn,
+        hasCustomFetch: Boolean(opts.fetchFn),
+        useWorker: opts.useWorker,
+      });
+      const { run, codecId, codecName, codecSha256 } = decoded;
       lastText = run.text;
       lastEnvelope = envelope;
       lastAuth = authStatus;
@@ -676,6 +835,131 @@ export async function loadRecord(
   }
 }
 
+/** Maximum compressed inner payload size for SHL-hosted `application/shc2` cards (4 MiB, above 4 KiB QR ceiling). */
+const SHL_MAX_INPUT_BYTES = 4 * 1024 * 1024;
+
+/**
+ * Executes a CODEC-ABI v0.2 WASM codec on an SHL-hosted `application/shc2` inner payload that
+ * exceeds the 4 KiB QR physical ceiling, enforcing all CODEC-ABI v0.2 safety rails
+ * (`auditWasm`, zero imports, no start section, 64 MiB memory cap, 16 MiB output cap).
+ */
+async function runLargeShlCodec(wasm: Uint8Array, input: Uint8Array, maxInputBytes: number): Promise<CodecRun> {
+  const refuse = (message: string): never => { throw new CodecError("HOST", message); };
+  if (wasm.length > LIMITS.moduleBytes) refuse("codec module is too large");
+  if (input.length > maxInputBytes) refuse(`remote SHC2 input exceeds ${maxInputBytes} byte limit`);
+  let audit;
+  try {
+    audit = auditWasm(wasm, { mode: "codec", maxModuleBytes: LIMITS.moduleBytes });
+  } catch (e) {
+    refuse(`codec module is malformed: ${(e as Error).message}`);
+  }
+  if (audit!.violations.length > 0) {
+    refuse(`codec failed static audit: ${audit!.violations[0]}`);
+  }
+  const module = await WebAssembly.compile(wasm);
+  const imports = WebAssembly.Module.imports(module);
+  if (imports.length) refuse(`codec declares imports (${imports.map((i) => `${i.module}.${i.name}`).join(", ")})`);
+  if (hasStartSection(wasm)) refuse("codec has a start function");
+
+  const { exports } = await WebAssembly.instantiate(module, {});
+  const memory = exports.memory as WebAssembly.Memory;
+  const alloc = exports.shc_alloc as (len: number) => number;
+  const decode = exports.shc_decode as (ptr: number, len: number) => number;
+  if (!(memory instanceof WebAssembly.Memory) || typeof alloc !== "function" || typeof decode !== "function") {
+    refuse("codec does not export memory, shc_alloc and shc_decode");
+  }
+
+  const started = performance.now();
+  const ptr = alloc(input.length) >>> 0;
+  if (ptr === 0) throw new CodecError("LIMIT", "codec could not allocate space for the input");
+  if (ptr + input.length > memory.buffer.byteLength) refuse("codec returned a bad allocation");
+  new Uint8Array(memory.buffer, ptr, input.length).set(input);
+  const record = decode(ptr, input.length) >>> 0;
+  const milliseconds = performance.now() - started;
+
+  const memoryBytes = memory.buffer.byteLength;
+  if (memoryBytes > LIMITS.memoryBytes) refuse("codec exceeded the memory limit");
+  if (record + 12 > memoryBytes) refuse("codec returned a bad result record");
+  const view = new DataView(memory.buffer);
+  const status = view.getInt32(record, true);
+  const outPtr = view.getUint32(record + 4, true);
+  const outLen = view.getUint32(record + 8, true);
+  if (outLen > LIMITS.outputBytes || outPtr + outLen > memoryBytes) refuse("codec returned a bad output range");
+  const text = utf8Decoder.decode(new Uint8Array(memory.buffer, outPtr, outLen));
+  if (status !== 0) {
+    throw new CodecError(STATUS[status] && status > 0 ? (STATUS[status] as Exclude<Status, "OK">) : "HOST", text);
+  }
+  const { bundle, shlink } = parseDecodedOutput(text);
+  const info = typeof exports.shc_info === "function" ? await readCodecInfo(module) : undefined;
+  const result: CodecRun = { bundle, shlink, text, outputBytes: outLen, memoryBytes, milliseconds };
+  if (info !== undefined) result.info = info;
+  return result;
+}
+
+/** Shared codec resolution & execution (registered offline codecs OR SHA-256 extensions). */
+async function decodeInnerCard(
+  card: Card,
+  opts: { fetchFn: typeof fetch; hasCustomFetch: boolean; useWorker?: boolean; maxInputBytes?: number },
+): Promise<{
+  run: CodecRun;
+  codecId: number | null;
+  codecName: string;
+  codecSha256: string;
+}> {
+  let codecId: number | null;
+  let fallbackCodecName: string;
+  let codecSha256: string;
+  let wasm: Uint8Array;
+  let isExtension = false;
+
+  if ("id" in card.codec) {
+    const id = card.codec.id;
+    const codec = CODECS.find((c) => c.id === id);
+    if (!codec) {
+      throw new CardError(
+        `This card needs codec number ${id}, which is not registered with this viewer (it has ${CODECS.map((c) => `number ${c.id}, ${c.name}`).join("; ")}).`,
+      );
+    }
+    codecId = codec.id;
+    fallbackCodecName = codec.name;
+    codecSha256 = codec.sha256;
+    wasm = await gunzipBytes(codec.gz);
+  } else {
+    const digest = hex(card.codec.sha256);
+    const codec = CODECS.find((c) => c.sha256 === digest);
+    if (codec) {
+      codecId = codec.id;
+      fallbackCodecName = codec.name;
+      codecSha256 = codec.sha256;
+      wasm = await gunzipBytes(codec.gz);
+    } else {
+      const ext = EXTENSIONS.find((e) => e.sha256 === digest);
+      codecId = null;
+      fallbackCodecName = ext?.name ?? `sha256:${digest.slice(0, 12)}`;
+      codecSha256 = digest;
+      isExtension = true;
+      wasm = await loadWasmBySha256(digest, ext, opts.fetchFn, opts.hasCustomFetch);
+    }
+  }
+
+  const useWorker = opts.useWorker ?? (isBrowserHttp() && isExtension);
+  let run: CodecRun;
+  try {
+    if (opts.maxInputBytes && opts.maxInputBytes > LIMITS.inputBytes && card.input.length > LIMITS.inputBytes) {
+      run = await runLargeShlCodec(wasm, card.input, opts.maxInputBytes);
+    } else {
+      run = useWorker
+        ? await runCodecIsolated(wasm, card.input, { timeoutMs: 2000 })
+        : await runCodec(wasm, card.input);
+    }
+  } catch (e) {
+    throw new CardError(codecFailure(fallbackCodecName, e));
+  }
+
+  const codecName = run.info?.name ?? fallbackCodecName;
+  return { run, codecId, codecName, codecSha256 };
+}
+
 /** Backward-compatible loader returning the decoded FHIR Bundle (or `null` for SHLink-only 1A cards). */
 export async function loadBundle(
   source: Source = sourceFromLocation(location),
@@ -685,32 +969,73 @@ export async function loadBundle(
   return rec.bundle;
 }
 
-/* ---------- 1A Embedded SHLink Resolution + Mode F ML-DSA-65 + shc2_sha256 Verification ---------- */
+/* ---------- 1A Embedded SHLink Resolution + Self-Hosted Mode D application/shc2 Verification ---------- */
+
+export interface RemoteShc2Info {
+  valid: boolean;
+  /** True when the ML-DSA-65 cryptographic signature verified (even if `binds_sha256` mismatched). */
+  sigValid: boolean;
+  algId: number;
+  algName: string;
+  keyRefKind: "iss-kid" | "key-hint";
+  kidPrefixHex: string;
+  bindKind: 0x00 | 0x01;
+  sigBytes: number;
+  sigHexPreview: string;
+  sigInputBytes: number;
+  innerBodyBytes: number;
+  cardBytes: number;
+  bindsSha256Hex?: string;
+  expectedBindsSha256Hex?: string;
+  previewBound?: boolean;
+  issuer?: string;
+  kid?: string;
+  engine: VerifyEngine | null;
+  reason?: string;
+}
+
+export interface UnboundRemoteCard {
+  bundle: any;
+  text: string;
+  remoteCodecName: string;
+  remoteCodecId: number | null;
+  remoteCodecSha256: string;
+}
 
 export interface ResolvedShlinkResult {
   resolution: ShlResolution;
   bundles: any[];
   primaryBundle: any | null;
   primaryText: string;
-  shcResults: ShcVerifyResult[];
-  verifiedShc: ShcVerifyResult | null;
+  /** Mode D envelope & verification state for a resolved `application/shc2` file (valid OR failed). */
+  remoteShc2: RemoteShc2Info | null;
+  /** Non-null ONLY when the remote Mode D `application/shc2` card passed signature AND preview-binding checks. */
+  verifiedShc2: RemoteShc2Info | null;
+  /** Present when ML-DSA-65 signature verified (`sigValid: true`) but `binds_sha256` did not match the offline QR preview. */
+  unboundRemote?: UnboundRemoteCard;
   engine: VerifyEngine | null;
+  shc2RawBytes?: Uint8Array;
+  jweHeader?: Record<string, unknown>;
+  remoteCodecName?: string;
+  remoteCodecId?: number | null;
+  remoteCodecSha256?: string;
 }
 
 export interface ResolveAndVerifyShlinkOptions {
   fetchFn?: typeof fetch;
   jwks?: Jwks;
   innerRawBody?: Uint8Array | null;
-  expectedShc2Sha256?: string;
+  expectedBindsSha256?: Uint8Array;
   passcode?: string;
   wasmBytes?: Uint8Array;
   forceWasm?: boolean;
+  useWorker?: boolean;
 }
 
 /**
- * Fetches & decrypts an embedded 1A SMART Health Link (`A256GCM` JWE), verifies any contained
- * `application/smart-health-card` ML-DSA-65 JWS (including `shc2_sha256` binding to `innerRawBody`),
- * and returns the resolved FHIR Bundle(s) + verification provenance.
+ * Fetches & decrypts an embedded 1A SMART Health Link (`A256GCM` JWE).
+ * Prefers self-hosted `application/shc2` (verifying Mode D `ML-DSA-65` + `binds_sha256` BEFORE
+ * running any codec WASM), with fallback to plain `application/fhir+json` for unsigned SHLinks.
  */
 export async function resolveAndVerifyShlink(
   shlink: ShlPayload,
@@ -723,50 +1048,241 @@ export async function resolveAndVerifyShlink(
     recipient: "SMART Health Cards Lab Viewer",
   });
 
-  const bundles: any[] = [...resolution.fhirBundles];
-  const shcResults: ShcVerifyResult[] = [];
-  let verifiedShc: ShcVerifyResult | null = null;
-  let engine: VerifyEngine | null = null;
+  // Prefer self-hosted `application/shc2` over plain `application/fhir+json` (Manifest + Direct spec).
+  const shc2File = resolution.files.find((f) => f.kind === "shc2");
+  if (shc2File && shc2File.kind === "shc2") {
+    const env = parseEnvelope(shc2File.cardBytes);
+    const expectedBindsBytes =
+      opts.expectedBindsSha256 ??
+      (opts.innerRawBody ? await computePreviewBinding(opts.innerRawBody) : undefined);
+    const expectedBindsSha256Hex = expectedBindsBytes ? hex(expectedBindsBytes) : undefined;
 
-  if (resolution.shcJwses.length > 0) {
-    const verCfg = await resolveVerifierConfig({
-      wasmBytes: opts.wasmBytes,
-      forceWasm: opts.forceWasm,
-      fetchFn,
-    });
-    engine = verCfg.engine;
-    const expectedShc2Sha256 =
-      opts.expectedShc2Sha256 ??
-      (opts.innerRawBody ? await computeShc2Binding(opts.innerRawBody) : undefined);
+    if (env.auth.kind === "inline-sig") {
+      const inlineAuth = env.auth;
+      const algName = authAlgName(inlineAuth.algId);
+      const kidPrefixHex =
+        inlineAuth.keyRef.kind === "iss-kid"
+          ? hex(inlineAuth.keyRef.kidPrefix)
+          : hex(inlineAuth.keyRef.hint);
+      const defaultIssuer = inlineAuth.keyRef.kind === "iss-kid" ? inlineAuth.keyRef.iss : undefined;
+      const bindKind: 0x00 | 0x01 = inlineAuth.bindsSha256 ? AUTH_BIND_PREVIEW_SHA256 : AUTH_BIND_NONE;
+      const bindsSha256Hex = inlineAuth.bindsSha256 ? hex(inlineAuth.bindsSha256) : undefined;
 
-    for (const jws of resolution.shcJwses) {
-      const res = await verifyShcMlDsa65(jws, {
-        fetchFn,
-        jwks: opts.jwks,
-        expectedShc2Sha256,
-        wasmBytes: verCfg.wasmBytes,
-        forceWasm: opts.forceWasm,
-      });
-      shcResults.push(res);
-      if (res.valid) {
-        if (!verifiedShc) verifiedShc = res;
-        if (res.bundle?.resourceType === "Bundle") {
-          bundles.push(res.bundle);
-        }
+      const baseInfo = {
+        algId: inlineAuth.algId,
+        algName,
+        keyRefKind: inlineAuth.keyRef.kind,
+        kidPrefixHex,
+        bindKind,
+        sigBytes: inlineAuth.sig.length,
+        sigHexPreview: sigHexPreview(inlineAuth.sig, 24),
+        sigInputBytes: inlineAuth.sigInput.length,
+        innerBodyBytes: env.inner.rawBody.length,
+        cardBytes: shc2File.cardBytes.length,
+        ...(bindsSha256Hex ? { bindsSha256Hex } : {}),
+        ...(expectedBindsSha256Hex ? { expectedBindsSha256Hex } : {}),
+        issuer: defaultIssuer,
+      };
+
+      let engine: VerifyEngine | null = null;
+      let verCfg: { wasmBytes?: Uint8Array; engine: VerifyEngine };
+      try {
+        verCfg = await resolveVerifierConfig({
+          wasmBytes: opts.wasmBytes,
+          forceWasm: opts.forceWasm,
+          fetchFn,
+        });
+        engine = verCfg.engine;
+      } catch (e) {
+        const remoteShc2: RemoteShc2Info = {
+          ...baseInfo,
+          valid: false,
+          sigValid: false,
+          engine: null,
+          reason: `ML-DSA-65 verifier could not initialize: ${(e as Error).message}`,
+        };
+        return {
+          resolution,
+          bundles: [],
+          primaryBundle: null,
+          primaryText: "",
+          remoteShc2,
+          verifiedShc2: null,
+          engine: null,
+          shc2RawBytes: shc2File.cardBytes,
+          jweHeader: shc2File.jweHeader,
+        };
       }
+
+      // VERIFY-BEFORE-DECODE: verify ML-DSA-65 signature + binds_sha256 BEFORE running any codec WASM!
+      let verRes;
+      try {
+        verRes = await verifyCardInline(env, {
+          fetchFn,
+          jwks: opts.jwks,
+          expectedBindsSha256: expectedBindsBytes,
+          wasmBytes: verCfg.wasmBytes,
+          forceWasm: opts.forceWasm,
+        });
+      } catch (e) {
+        const remoteShc2: RemoteShc2Info = {
+          ...baseInfo,
+          valid: false,
+          sigValid: false,
+          engine,
+          reason: (e as Error).message,
+        };
+        return {
+          resolution,
+          bundles: [],
+          primaryBundle: null,
+          primaryText: "",
+          remoteShc2,
+          verifiedShc2: null,
+          engine,
+          shc2RawBytes: shc2File.cardBytes,
+          jweHeader: shc2File.jweHeader,
+        };
+      }
+
+      const remoteShc2: RemoteShc2Info = {
+        ...baseInfo,
+        valid: verRes.valid,
+        sigValid: verRes.sigValid,
+        issuer: verRes.iss ?? defaultIssuer,
+        kid: verRes.kid,
+        bindsSha256Hex: verRes.bindsSha256Hex ?? bindsSha256Hex,
+        expectedBindsSha256Hex: verRes.expectedBindsSha256Hex ?? expectedBindsSha256Hex,
+        previewBound: verRes.previewBound,
+        engine,
+        ...(verRes.reason ? { reason: verRes.reason } : {}),
+      };
+
+      // Invalid cryptographic signature -> refuse WITHOUT executing codec WASM.
+      if (!verRes.sigValid) {
+        return {
+          resolution,
+          bundles: [],
+          primaryBundle: null,
+          primaryText: "",
+          remoteShc2,
+          verifiedShc2: null,
+          engine,
+          shc2RawBytes: shc2File.cardBytes,
+          jweHeader: shc2File.jweHeader,
+        };
+      }
+
+      // ML-DSA-65 signature is cryptographically valid! Decode inner card via viewer's WASM codec runner.
+      const decoded = await decodeInnerCard(env.inner, {
+        fetchFn,
+        hasCustomFetch: Boolean(opts.fetchFn),
+        useWorker: opts.useWorker,
+        maxInputBytes: SHL_MAX_INPUT_BYTES,
+      });
+
+      // Valid ML-DSA-65 signature, but preview binding mismatched / absent -> expose unboundRemote escape hatch.
+      if (!verRes.valid && verRes.previewBound === false) {
+        const unboundRemote: UnboundRemoteCard | undefined =
+          decoded.run.bundle?.resourceType === "Bundle"
+            ? {
+                bundle: decoded.run.bundle,
+                text: decoded.run.text,
+                remoteCodecName: decoded.codecName,
+                remoteCodecId: decoded.codecId,
+                remoteCodecSha256: decoded.codecSha256,
+              }
+            : undefined;
+        return {
+          resolution,
+          bundles: [],
+          primaryBundle: null,
+          primaryText: "",
+          remoteShc2,
+          verifiedShc2: null,
+          unboundRemote,
+          engine,
+          shc2RawBytes: shc2File.cardBytes,
+          jweHeader: shc2File.jweHeader,
+          remoteCodecName: decoded.codecName,
+          remoteCodecId: decoded.codecId,
+          remoteCodecSha256: decoded.codecSha256,
+        };
+      }
+
+      const primaryBundle = decoded.run.bundle ?? null;
+      const primaryText = primaryBundle ? decoded.run.text : "";
+      const bundles = primaryBundle ? [primaryBundle] : [];
+
+      return {
+        resolution,
+        bundles,
+        primaryBundle,
+        primaryText,
+        remoteShc2,
+        verifiedShc2: verRes.valid ? remoteShc2 : null,
+        engine,
+        shc2RawBytes: shc2File.cardBytes,
+        jweHeader: shc2File.jweHeader,
+        remoteCodecName: decoded.codecName,
+        remoteCodecId: decoded.codecId,
+        remoteCodecSha256: decoded.codecSha256,
+      };
     }
+
+    // Unsigned `application/shc2` card inside SHL
+    const decoded = await decodeInnerCard(env.inner, {
+      fetchFn,
+      hasCustomFetch: Boolean(opts.fetchFn),
+      useWorker: opts.useWorker,
+      maxInputBytes: SHL_MAX_INPUT_BYTES,
+    });
+    const primaryBundle = decoded.run.bundle ?? null;
+    const primaryText = primaryBundle ? decoded.run.text : "";
+    return {
+      resolution,
+      bundles: primaryBundle ? [primaryBundle] : [],
+      primaryBundle,
+      primaryText,
+      remoteShc2: null,
+      verifiedShc2: null,
+      engine: null,
+      shc2RawBytes: shc2File.cardBytes,
+      jweHeader: shc2File.jweHeader,
+      remoteCodecName: decoded.codecName,
+      remoteCodecId: decoded.codecId,
+      remoteCodecSha256: decoded.codecSha256,
+    };
   }
 
-  const primaryBundle = bundles[0] ?? null;
-  const primaryText = primaryBundle ? JSON.stringify(primaryBundle) : "";
+  // Fallback: plain `application/fhir+json` FHIR Bundle for unsigned SHLinks
+  const fhirFile = resolution.files.find((f) => f.kind === "fhir");
+  if (fhirFile && fhirFile.kind === "fhir") {
+    const primaryBundle = fhirFile.bundle;
+    const primaryText = JSON.stringify(primaryBundle);
+    return {
+      resolution,
+      bundles: [...resolution.fhirBundles],
+      primaryBundle,
+      primaryText,
+      remoteShc2: null,
+      verifiedShc2: null,
+      engine: null,
+      jweHeader: fhirFile.jweHeader,
+    };
+  }
 
   return {
     resolution,
-    bundles,
-    primaryBundle,
-    primaryText,
-    shcResults,
-    verifiedShc,
-    engine,
+    bundles: [],
+    primaryBundle: null,
+    primaryText: "",
+    remoteShc2: null,
+    verifiedShc2: null,
+    engine: null,
+    jweHeader: resolution.rawFiles[0]?.jweHeader,
   };
 }
+
+/** Alias for `resolveAndVerifyShlink`. */
+export const resolveEmbeddedShlink = resolveAndVerifyShlink;

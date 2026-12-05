@@ -1,15 +1,15 @@
-// Composable Post-Quantum Authentication for Dense QR Cards (Modes D, E, F).
+// Composable Post-Quantum Authentication for Dense QR Cards (Modes D & E, plus self-hosting SHL Mode D+F).
 // Browser and Bun compatible (zero Node-only imports).
 //
-// - Mode D: Inline agile binary signature (ML-DSA-65) verified BEFORE codec decode.
+// - Mode D: Inline agile binary signature (ML-DSA-65), standalone or preview-bound (`bind_kind`),
+//           verified BEFORE codec decode — used directly or hosted as `application/shc2` via SHLink.
 // - Mode E: k-Anonymous ML-DSA-65-signed static hash buckets (`/.well-known/shc2-hashes/<prefix>.json`).
-// - Mode F: SHLink-anchored ML-DSA-65 `.smart-health-card` JWS with `shc2_sha256` binding.
 
 import {
   AUTH_ALG,
   buildHashDigestInput,
   buildInlineSigInput,
-  packAuthSigned,
+  packAuthInline,
   packInnerBody,
   parseEnvelope,
   type Card,
@@ -17,7 +17,7 @@ import {
   type ParsedEnvelope,
 } from "./card.ts";
 import { hex, sha256 } from "./host.ts";
-import { b64uDecode, b64uEncode, deflateRaw, inflateRaw } from "./shl.ts";
+import { b64uDecode, b64uEncode } from "./shl.ts";
 import { ML_DSA_65_PK_BYTES, verifyMlDsa65 } from "../verify/verifier.ts";
 
 const enc = new TextEncoder();
@@ -160,14 +160,23 @@ function findJwkByKid(jwks: Jwks, kid: string | undefined, alg = "ML-DSA-65"): A
 }
 
 // ---------------------------------------------------------------------------
-// Mode D — Inline Agile Binary Signature (ML-DSA-65)
+// Mode D — Inline Agile Binary Signature (ML-DSA-65, Standalone & Preview-Bound)
 // ---------------------------------------------------------------------------
+
+/** Computes the 32-byte SHA-256 preview binding digest for an offline QR preview's inner card body. */
+export async function computePreviewBinding(previewInnerBody: Uint8Array): Promise<Uint8Array> {
+  return sha256(previewInnerBody);
+}
 
 export interface SignCardInlineOptions {
   card: Card | Uint8Array;
   privateKey: CryptoKey;
   keyRef: KeyRef;
   algId?: number;
+  /** Optional 32-byte SHA-256 binding to an offline QR preview's inner card body (`bind_kind = 0x01`). */
+  bindsSha256?: Uint8Array;
+  /** Convenience alternative to `bindsSha256`: hashes the preview inner card body with SHA-256. */
+  previewInnerBody?: Uint8Array;
 }
 
 /** Signs an inner card body with ML-DSA-65 and wraps it in a Mode D inline signature envelope. */
@@ -176,10 +185,18 @@ export async function signCardInline(opts: SignCardInlineOptions): Promise<Uint8
   if (algId !== AUTH_ALG.ML_DSA_65) {
     throw new Error(`signCardInline currently supports AUTH_ALG.ML_DSA_65 (${AUTH_ALG.ML_DSA_65}), got ${algId}`);
   }
+  let bindsSha256 = opts.bindsSha256;
+  if (opts.previewInnerBody !== undefined) {
+    const computed = await computePreviewBinding(opts.previewInnerBody);
+    if (bindsSha256 !== undefined && !bytesEqual(bindsSha256, computed)) {
+      throw new Error("bindsSha256 does not match sha256(previewInnerBody)");
+    }
+    bindsSha256 = computed;
+  }
   const rawBody = opts.card instanceof Uint8Array ? opts.card : packInnerBody(opts.card);
-  const sigInput = buildInlineSigInput(algId, opts.keyRef, rawBody);
+  const sigInput = buildInlineSigInput(algId, opts.keyRef, rawBody, bindsSha256);
   const sig = new Uint8Array(await crypto.subtle.sign({ name: "ML-DSA-65" }, opts.privateKey, sigInput));
-  return packAuthSigned({ algId, keyRef: opts.keyRef, sig, inner: rawBody });
+  return packAuthInline({ algId, keyRef: opts.keyRef, bindsSha256, sig, inner: rawBody });
 }
 
 export interface VerifyCardInlineOptions {
@@ -188,21 +205,38 @@ export interface VerifyCardInlineOptions {
   fetchFn?: typeof fetch;
   wasmBytes?: Uint8Array;
   forceWasm?: boolean;
+  /** Expected 32-byte SHA-256 preview binding (`bindsSha256`) for SHL-fetched remote Mode D cards. */
+  expectedBindsSha256?: Uint8Array;
+  /** Convenience alternative to `expectedBindsSha256`: raw inner card body of the offline QR preview. */
+  previewInnerBody?: Uint8Array;
 }
 
 export interface InlineVerifyResult {
   valid: boolean;
+  /** True when the cryptographic ML-DSA-65 signature itself verified (even if preview binding mismatched). */
+  sigValid: boolean;
   algId: number;
   keyRef: KeyRef;
   iss?: string;
   kid?: string;
+  bindsSha256?: Uint8Array;
+  bindsSha256Hex?: string;
+  expectedBindsSha256Hex?: string;
+  /**
+   * When `expectedBindsSha256` or `previewInnerBody` is provided:
+   * `true` if `env.bindsSha256` matches byte-for-byte, `false` if missing or mismatched.
+   * `undefined` when no expected preview binding was requested.
+   */
+  previewBound?: boolean;
+  error?: string;
   reason?: string;
   inner: Card & { rawBody: Uint8Array };
 }
 
 /**
  * Verifies a Mode D inline-signed card envelope BEFORE any codec runs.
- * Resolves the issuer key from `publicKeyBytes`, `jwks`, or `<iss>/.well-known/jwks.json`.
+ * Resolves the issuer key from `publicKeyBytes`, `jwks`, or `<iss>/.well-known/jwks.json`,
+ * and optionally enforces `bindsSha256` preview binding against an offline QR card's inner body.
  */
 export async function verifyCardInline(
   cardOrEnvelope: Uint8Array | ParsedEnvelope,
@@ -212,11 +246,39 @@ export async function verifyCardInline(
   if (envelope.auth.kind !== "inline-sig") {
     throw new Error(`expected inline-sig auth envelope, got ${envelope.auth.kind}`);
   }
-  const { algId, keyRef, sig, sigInput } = envelope.auth;
+  const { algId, keyRef, bindsSha256, sig, sigInput } = envelope.auth;
   const iss = keyRef.kind === "iss-kid" ? keyRef.iss : undefined;
+  const bindsSha256Hex = bindsSha256 ? hex(bindsSha256) : undefined;
+
+  let expectedBindsSha256 = opts.expectedBindsSha256;
+  if (opts.previewInnerBody !== undefined) {
+    const computed = await computePreviewBinding(opts.previewInnerBody);
+    if (expectedBindsSha256 !== undefined && !bytesEqual(expectedBindsSha256, computed)) {
+      throw new Error("expectedBindsSha256 does not match sha256(previewInnerBody)");
+    }
+    expectedBindsSha256 = computed;
+  }
+  if (expectedBindsSha256 !== undefined && expectedBindsSha256.length !== 32) {
+    throw new Error(`expectedBindsSha256 must be 32 bytes, got ${expectedBindsSha256.length}`);
+  }
+  const expectedBindsSha256Hex = expectedBindsSha256 ? hex(expectedBindsSha256) : undefined;
+  const previewBound =
+    expectedBindsSha256 !== undefined
+      ? Boolean(bindsSha256 && bytesEqual(bindsSha256, expectedBindsSha256))
+      : undefined;
+
+  const base = {
+    algId,
+    keyRef,
+    iss,
+    ...(bindsSha256 ? { bindsSha256, bindsSha256Hex } : {}),
+    ...(expectedBindsSha256Hex !== undefined ? { expectedBindsSha256Hex, previewBound } : {}),
+    inner: envelope.inner,
+  };
 
   if (algId !== AUTH_ALG.ML_DSA_65) {
-    return { valid: false, algId, keyRef, iss, reason: `unsupported alg_id ${algId}`, inner: envelope.inner };
+    const msg = `unsupported alg_id ${algId}`;
+    return { ...base, valid: false, sigValid: false, error: msg, reason: msg };
   }
 
   let pubBytes = opts.publicKeyBytes;
@@ -228,26 +290,45 @@ export async function verifyCardInline(
       jwks = await fetchJwks(keyRef.iss, opts.fetchFn);
     }
     if (!jwks) {
-      return { valid: false, algId, keyRef, iss, reason: "no publicKeyBytes or JWKS available", inner: envelope.inner };
+      const msg = "no publicKeyBytes or JWKS available";
+      return { ...base, valid: false, sigValid: false, error: msg, reason: msg };
     }
     const target8 = keyRef.kind === "iss-kid" ? keyRef.kidPrefix : keyRef.hint;
     const matched = await findJwkByPrefix8(jwks, target8, "ML-DSA-65");
     if (!matched) {
-      return { valid: false, algId, keyRef, iss, reason: "no matching ML-DSA-65 key in JWKS", inner: envelope.inner };
+      const msg = "no matching ML-DSA-65 key in JWKS";
+      return { ...base, valid: false, sigValid: false, error: msg, reason: msg };
     }
     kid = matched.kid;
     pubBytes = akpPubKeyFromJwk(matched);
   }
 
-  const valid = await verifyMlDsa65(pubBytes, sigInput, sig, opts.wasmBytes, { forceWasm: opts.forceWasm });
+  const sigValid = await verifyMlDsa65(pubBytes, sigInput, sig, opts.wasmBytes, { forceWasm: opts.forceWasm });
+  if (!sigValid) {
+    const msg = "ML-DSA-65 signature verification failed";
+    return { ...base, valid: false, sigValid: false, kid, error: msg, reason: msg };
+  }
+
+  if (expectedBindsSha256 !== undefined && !previewBound) {
+    const msg = bindsSha256
+      ? "Remote SHC2 card is not bound to this QR preview (binds_sha256 mismatch)"
+      : "Remote SHC2 card is not bound to this QR preview (missing binds_sha256)";
+    return {
+      ...base,
+      valid: false,
+      sigValid: true,
+      kid,
+      previewBound: false,
+      error: msg,
+      reason: msg,
+    };
+  }
+
   return {
-    valid,
-    algId,
-    keyRef,
-    iss,
+    ...base,
+    valid: true,
+    sigValid: true,
     kid,
-    reason: valid ? undefined : "ML-DSA-65 signature verification failed",
-    inner: envelope.inner,
   };
 }
 
@@ -498,190 +579,4 @@ export async function verifyCardOnlineHashBucket(
     };
   }
   return { ...res, hashHex, prefix };
-}
-
-// ---------------------------------------------------------------------------
-// Mode F — SHLink-Anchored ML-DSA-65 `.smart-health-card` with `shc2_sha256`
-// ---------------------------------------------------------------------------
-
-/** Computes the base64url-encoded SHA-256 binding value (`shc2_sha256`) for an inner card body. */
-export async function computeShc2Binding(innerRawBody: Uint8Array): Promise<string> {
-  return b64uEncode(await sha256(innerRawBody));
-}
-
-export interface SignShcMlDsa65Options {
-  fhirBundle: any;
-  iss: string;
-  kid: string;
-  privateKey: CryptoKey;
-  /** Optional base64url SHA-256 of the compact card's inner rawBody (binds SHC to QR card). */
-  shc2Sha256?: string;
-  /** Optional not-before Unix timestamp in seconds (defaults to current time). */
-  nbf?: number;
-  /** Optional VC type list (defaults to `["https://smarthealth.cards#health-card"]`). */
-  vcTypes?: string[];
-}
-
-/**
- * Signs a SMART Health Card vNext compact JWS with ML-DSA-65:
- * Header: `{ alg: "ML-DSA-65", typ: "shc+jwt", zip: "DEF", kid }`
- * Payload: `{ iss, nbf, shc2_sha256?, vc: { type, credentialSubject: { fhirVersion: "4.0.1", fhirBundle } } }`
- */
-export async function signShcMlDsa65(opts: SignShcMlDsa65Options): Promise<string> {
-  const header = { alg: "ML-DSA-65", typ: "shc+jwt", zip: "DEF", kid: opts.kid };
-  const payload: Record<string, any> = {
-    iss: opts.iss,
-    nbf: opts.nbf ?? Math.floor(Date.now() / 1000),
-    vc: {
-      type: opts.vcTypes ?? ["https://smarthealth.cards#health-card"],
-      credentialSubject: {
-        fhirVersion: "4.0.1",
-        fhirBundle: opts.fhirBundle,
-      },
-    },
-  };
-  if (opts.shc2Sha256) {
-    payload.shc2_sha256 = opts.shc2Sha256;
-  }
-
-  const headerB64u = b64uEncode(enc.encode(JSON.stringify(header)));
-  const deflatedPayload = await deflateRaw(enc.encode(JSON.stringify(payload)));
-  const payloadB64u = b64uEncode(deflatedPayload);
-  const signingInput = enc.encode(`${headerB64u}.${payloadB64u}`);
-  const sig = new Uint8Array(await crypto.subtle.sign({ name: "ML-DSA-65" }, opts.privateKey, signingInput));
-  return `${headerB64u}.${payloadB64u}.${b64uEncode(sig)}`;
-}
-
-export interface VerifyShcMlDsa65Options {
-  fetchFn?: typeof fetch;
-  jwks?: Jwks;
-  /** Expected `shc2_sha256` base64url SHA-256 string. */
-  expectedShc2Sha256?: string;
-  /** Alternative to `expectedShc2Sha256`: raw inner card body bytes to hash and compare. */
-  innerRawBody?: Uint8Array;
-  wasmBytes?: Uint8Array;
-  forceWasm?: boolean;
-}
-
-export interface ShcVerifyResult {
-  valid: boolean;
-  iss?: string;
-  kid?: string;
-  alg?: string;
-  nbf?: number;
-  shc2Sha256?: string;
-  shc2Bound: boolean;
-  bundle?: any;
-  reason?: string;
-}
-
-/**
- * Verifies a SMART Health Card vNext ML-DSA-65 compact JWS, and optionally checks
- * that its `shc2_sha256` claim matches the offline dense QR card's `innerRawBody`.
- */
-export async function verifyShcMlDsa65(
-  jws: string,
-  opts: VerifyShcMlDsa65Options = {},
-): Promise<ShcVerifyResult> {
-  const parts = jws.trim().split(".");
-  if (parts.length !== 3) {
-    return { valid: false, shc2Bound: false, reason: "malformed SHC JWS" };
-  }
-  const [headerB64u, payloadB64u, sigB64u] = parts as [string, string, string];
-
-  let header: Record<string, any>;
-  let payload: Record<string, any>;
-  let sig: Uint8Array;
-  try {
-    header = JSON.parse(dec.decode(b64uDecode(headerB64u)));
-    const payloadRaw = b64uDecode(payloadB64u);
-    const payloadBytes = header.zip === "DEF" ? await inflateRaw(payloadRaw) : payloadRaw;
-    payload = JSON.parse(dec.decode(payloadBytes));
-    sig = b64uDecode(sigB64u);
-  } catch (e) {
-    return { valid: false, shc2Bound: false, reason: `failed to decode SHC JWS: ${(e as Error).message}` };
-  }
-
-  const alg = typeof header.alg === "string" ? header.alg : undefined;
-  const kid = typeof header.kid === "string" ? header.kid : undefined;
-  const iss = typeof payload.iss === "string" ? payload.iss : undefined;
-  const nbf = typeof payload.nbf === "number" ? payload.nbf : undefined;
-  const shc2Sha256 = typeof payload.shc2_sha256 === "string" ? payload.shc2_sha256 : undefined;
-  const bundle = payload?.vc?.credentialSubject?.fhirBundle;
-
-  if (alg !== "ML-DSA-65") {
-    return { valid: false, iss, kid, alg, nbf, shc2Sha256, shc2Bound: false, reason: `unsupported alg: ${String(alg)}` };
-  }
-  if (!iss) {
-    return { valid: false, kid, alg, nbf, shc2Sha256, shc2Bound: false, reason: "SHC payload missing iss" };
-  }
-
-  let jwks = opts.jwks;
-  if (!jwks) {
-    try {
-      jwks = await fetchJwks(iss, opts.fetchFn);
-    } catch (e) {
-      return { valid: false, iss, kid, alg, nbf, shc2Sha256, shc2Bound: false, reason: (e as Error).message };
-    }
-  }
-
-  const jwk = findJwkByKid(jwks, kid, "ML-DSA-65");
-  if (!jwk) {
-    return { valid: false, iss, kid, alg, nbf, shc2Sha256, shc2Bound: false, reason: "no matching ML-DSA-65 key in JWKS" };
-  }
-
-  const pubBytes = akpPubKeyFromJwk(jwk);
-  const sigOk = await verifyMlDsa65(
-    pubBytes,
-    enc.encode(`${headerB64u}.${payloadB64u}`),
-    sig,
-    opts.wasmBytes,
-    { forceWasm: opts.forceWasm },
-  );
-
-  if (!sigOk) {
-    return {
-      valid: false,
-      iss,
-      kid,
-      alg,
-      nbf,
-      shc2Sha256,
-      shc2Bound: false,
-      reason: "SHC ML-DSA-65 signature verification failed",
-    };
-  }
-
-  const expected =
-    opts.expectedShc2Sha256 ??
-    (opts.innerRawBody ? await computeShc2Binding(opts.innerRawBody) : undefined);
-
-  if (expected !== undefined) {
-    const bound = shc2Sha256 === expected;
-    if (!bound) {
-      return {
-        valid: false,
-        iss,
-        kid,
-        alg,
-        nbf,
-        shc2Sha256,
-        shc2Bound: false,
-        bundle,
-        reason: "shc2_sha256 does not match the offline card",
-      };
-    }
-    return { valid: true, iss, kid, alg, nbf, shc2Sha256, shc2Bound: true, bundle };
-  }
-
-  return {
-    valid: true,
-    iss,
-    kid,
-    alg,
-    nbf,
-    shc2Sha256,
-    shc2Bound: Boolean(shc2Sha256),
-    bundle,
-  };
 }

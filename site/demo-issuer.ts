@@ -3,8 +3,8 @@
  * showcasing all four composable authentication & SHLink patterns (Modes A, D, E, F):
  *   - `.well-known/jwks.json` — real FIPS 204 ML-DSA-65 (`kty: "AKP"`) issuer public key
  *   - `.well-known/shc2-hashes/<4-hex>.json` — Mode E k-anonymous ML-DSA-65-signed hash buckets
- *   - `demo-shl/<slug>.jwe` — Mode F AES-256-GCM encrypted ML-DSA-65 `.smart-health-card` files
- *     binding `shc2_sha256` to offline preview cards
+ *   - `demo-shl/<slug>.jwe` — Mode F AES-256-GCM encrypted Mode D `application/shc2` files
+ *     signed with ML-DSA-65 and binding `binds_sha256` to offline preview cards
  *   - Mode D inline ML-DSA-65 signed `shc2:/b/<base64url>` link cards
  *
  * Works identically over GitHub Pages HTTPS, localhost HTTP, and Tailscale Tailnet HTTP!
@@ -13,13 +13,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   computeSaltedCardHash,
-  computeShc2Binding,
   exportAkpJwk,
   jwkThumbprint,
   kidPrefix8,
   signCardInline,
   signHashBucket,
-  signShcMlDsa65,
 } from "../src/auth.ts";
 import { packAuthHashCheck, packInnerBody, parse } from "../src/card.ts";
 import { hex, sha256 } from "../src/host.ts";
@@ -129,6 +127,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
     const pubJwk = await exportAkpJwk(kp.publicKey);
     const kid = await jwkThumbprint(pubJwk);
     pubJwk.kid = kid;
+    const kp8 = await kidPrefix8(kid);
     const jwksJson = JSON.stringify({ keys: [pubJwk] }, null, 2) + "\n";
 
     const files: { path: string; content: string }[] = [
@@ -187,7 +186,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
     // -------------------------------------------------------------------------
     // 1. Mode F — Flagship "Great Offline → Even Better Online" Hybrid IPS
     //    Comprehensive offline IPS QR (Elena Rosa Martinez, us-polypharmacy-ips) +
-    //    Embedded 1A SHLink -> Full Longitudinal EHR IPS (ML-DSA-65 + shc2_sha256)
+    //    Embedded 1A SHLink -> Full Longitudinal EHR IPS (Mode D application/shc2 + binds_sha256)
     // -------------------------------------------------------------------------
     {
       const shlKey = await detBytes("shl-key:ips-polypharmacy", 32);
@@ -199,34 +198,30 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         key: b64uEncode(shlKey),
         flag: "U",
         exp: 1924905600,
-        label: "Full Longitudinal EHR IPS · 3-Year Labs, Echo/ECG Reports & Care Plan (ML-DSA-65 verified)",
+        label: "Full Longitudinal EHR IPS · 3-Year Labs, Echo/ECG Reports & Care Plan (ML-DSA-65 SHC2)",
       };
       const encPayload = callEncode(ipsFullMod, JSON.stringify(baseModel));
       const innerBody = packInnerBody({ codec: { sha256: ipsFull.sha256Bytes }, input: encPayload });
-      const shc2Sha256 = await computeShc2Binding(innerBody);
       const offlineIpsBundle = JSON.parse(ipsFull.samples.find((s) => s.name === "us-polypharmacy-ips")!.bundleText);
       const fullIpsBundle = buildFullLongitudinalIpsBundle(offlineIpsBundle);
       const fullIpsJson = JSON.stringify(fullIpsBundle);
       const fullIpsResources = Array.isArray(fullIpsBundle.entry) ? fullIpsBundle.entry.length : 0;
       const fullIpsKb = Math.round(utf8.encode(fullIpsJson).length / 1024);
 
-      const shcJws = await signShcMlDsa65({
-        fhirBundle: fullIpsBundle,
-        iss: DEMO_ISSUER_URL,
-        kid,
+      const encRemote = encodeGenericPayload({ bundle: fullIpsBundle });
+      const remoteInner = packInnerBody({ codec: { id: 1 }, input: encRemote });
+      const signedRemote = await signCardInline({
+        card: remoteInner,
+        keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: kp8 },
         privateKey: kp.privateKey,
-        shc2Sha256,
+        previewInnerBody: innerBody,
       });
-      const jwe = await encryptShlJwe(
-        utf8.encode(JSON.stringify({ verifiableCredential: [shcJws] })),
-        shlKey,
-        "application/smart-health-card",
-      );
+      const jwe = await encryptShlJwe(signedRemote, shlKey, "application/shc2");
       files.push({ path: shlPath, content: jwe });
       shlTargets.push({
         id: "ips-polypharmacy-full",
         title: `Full Longitudinal EHR IPS — Elena Martinez (${fullIpsResources} resources, ${fullIpsKb} KB FHIR)`,
-        subtitle: "AES-256-GCM encrypted ML-DSA-65 SMART Health Card · 3-year labs, Echo/ECG/CXR reports, full med & vaccine history, blood group & CarePlan",
+        subtitle: "AES-256-GCM encrypted ML-DSA-65 signed SHC2 (application/shc2, Codec #1 Zstd-19) · 3-year labs, Echo/ECG/CXR reports, full med & vaccine history, blood group & CarePlan",
         url: shlUrl,
         key: b64uEncode(shlKey),
         flag: "U",
@@ -241,9 +236,9 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       cards.push({
         id: "ips-hybrid-full",
         mode: "F",
-        modeBadge: "Mode F · Hybrid 1A + SHLink ML-DSA-65",
+        modeBadge: "Mode F · Hybrid 1A + SHLink ML-DSA-65 SHC2",
         title: "Hybrid IPS: Comprehensive Offline Summary → Full Longitudinal EHR Record",
-        subtitle: `Opens Elena Martinez's complete clinical IPS snapshot instantly offline in ${cardBytes.length} B (6 diagnoses, 2 high-criticality allergies, 5 active meds, recent labs & vitals, advance directive); embedded AES-256-GCM SHLink unlocks the full ${fullIpsResources}-resource (${fullIpsKb} KB) longitudinal EHR record with 3-year lab trends, Echo/ECG/CXR reports, CarePlan & ML-DSA-65 + shc2_sha256 verification.`,
+        subtitle: `Opens Elena Martinez's complete clinical IPS snapshot instantly offline in ${cardBytes.length} B (6 diagnoses, 2 high-criticality allergies, 5 active meds, recent labs & vitals, advance directive); embedded AES-256-GCM SHLink unlocks the full ${fullIpsResources}-resource (${fullIpsKb} KB) longitudinal EHR record as a Mode D ML-DSA-65 signed SHC2 (application/shc2) with binds_sha256 verification.`,
         codecName: "ips-full",
         cardBytes: cardBytes.length,
         qrL: qrL(cardBytes),
@@ -255,7 +250,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
     }
 
     // -------------------------------------------------------------------------
-    // 2. Mode F — Hybrid 3-day CGM Preview + Embedded SHLink -> 14-day Libre ML-DSA-65 SHC
+    // 2. Mode F — Hybrid 3-day CGM Preview + Embedded SHLink -> 14-day Libre ML-DSA-65 SHC2
     // -------------------------------------------------------------------------
     {
       const shlKey = await detBytes("shl-key:cgm-14d-libre", 32);
@@ -267,26 +262,24 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         key: b64uEncode(shlKey),
         flag: "U",
         exp: 1924905600,
-        label: "Full 14-day FreeStyle Libre trace (4,019 readings, ML-DSA-65 verified)",
+        label: "Full 14-day FreeStyle Libre trace (4,019 readings, ML-DSA-65 SHC2)",
       };
       const encPayload = callEncode(cgmAgpMod, JSON.stringify(baseModel));
       const innerBody = packInnerBody({ codec: { sha256: cgmAgp.sha256Bytes }, input: encPayload });
-      const shc2Sha256 = await computeShc2Binding(innerBody);
-      const fullLibreBundle = JSON.parse(cgmAgp.samples.find((s) => s.name === "libre-14d")!.bundleText);
-      const shcJws = await signShcMlDsa65({
-        fhirBundle: fullLibreBundle,
-        iss: DEMO_ISSUER_URL,
-        kid,
+      const libreSample = cgmAgp.samples.find((s) => s.name === "libre-14d")!;
+      const remoteInner = packInnerBody(parse(libreSample.cardRaw));
+      const signedRemote = await signCardInline({
+        card: remoteInner,
+        keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: kp8 },
         privateKey: kp.privateKey,
-        shc2Sha256,
+        previewInnerBody: innerBody,
       });
-      const shcFileBytes = utf8.encode(JSON.stringify({ verifiableCredential: [shcJws] }));
-      const jwe = await encryptShlJwe(shcFileBytes, shlKey, "application/smart-health-card");
+      const jwe = await encryptShlJwe(signedRemote, shlKey, "application/shc2");
       files.push({ path: shlPath, content: jwe });
       shlTargets.push({
         id: "cgm-14d-libre",
         title: "Full 14-Day FreeStyle Libre CGM (2.32 MB, 4,019 readings)",
-        subtitle: "AES-256-GCM encrypted ML-DSA-65 SMART Health Card",
+        subtitle: "AES-256-GCM encrypted ML-DSA-65 signed SHC2 (application/shc2, cgm-agp codec)",
         url: shlUrl,
         key: b64uEncode(shlKey),
         flag: "U",
@@ -301,9 +294,9 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       cards.push({
         id: "cgm-hybrid-14d",
         mode: "F",
-        modeBadge: "Mode F · Hybrid 1A + SHLink ML-DSA-65",
+        modeBadge: "Mode F · Hybrid 1A + SHLink ML-DSA-65 SHC2",
         title: "CGM 3-Day Offline Preview → 14-Day Libre Trace (2.32 MB)",
-        subtitle: "Opens 864 readings immediately offline; embedded SHLink decrypts AES-256-GCM full 4,019-reading trace & verifies ML-DSA-65 + shc2_sha256 binding.",
+        subtitle: "Opens 864 readings immediately offline; embedded SHLink decrypts AES-256-GCM Mode D application/shc2 full 4,019-reading trace & verifies ML-DSA-65 + binds_sha256 binding.",
         codecName: "cgm-agp",
         cardBytes: cardBytes.length,
         qrL: qrL(cardBytes),
@@ -315,7 +308,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
     }
 
     // -------------------------------------------------------------------------
-    // 3. Mode F — Hybrid 14-Gene PGx Panel + Embedded SHLink -> ML-DSA-65 Signed Genomic Report
+    // 3. Mode F — Hybrid 14-Gene PGx Panel + Embedded SHLink -> ML-DSA-65 Signed SHC2 Genomic Report
     // -------------------------------------------------------------------------
     {
       const shlKey = await detBytes("shl-key:pgx-full-report", 32);
@@ -327,29 +320,24 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         key: b64uEncode(shlKey),
         flag: "U",
         exp: 1924905600,
-        label: "Full PGx Lab Report (ML-DSA-65 verified)",
+        label: "Full PGx Lab Report (ML-DSA-65 SHC2)",
       };
       const encPayload = callEncode(pgxCpicMod, JSON.stringify(baseModel));
       const innerBody = packInnerBody({ codec: { sha256: pgxCpic.sha256Bytes }, input: encPayload });
-      const shc2Sha256 = await computeShc2Binding(innerBody);
-      const fullPgxBundle = JSON.parse(pgxCpic.samples.find((s) => s.name === "high-risk-multi")!.bundleText);
-      const shcJws = await signShcMlDsa65({
-        fhirBundle: fullPgxBundle,
-        iss: DEMO_ISSUER_URL,
-        kid,
+      const pgxSample = pgxCpic.samples.find((s) => s.name === "high-risk-multi")!;
+      const remoteInner = packInnerBody(parse(pgxSample.cardRaw));
+      const signedRemote = await signCardInline({
+        card: remoteInner,
+        keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: kp8 },
         privateKey: kp.privateKey,
-        shc2Sha256,
+        previewInnerBody: innerBody,
       });
-      const jwe = await encryptShlJwe(
-        utf8.encode(JSON.stringify({ verifiableCredential: [shcJws] })),
-        shlKey,
-        "application/smart-health-card",
-      );
+      const jwe = await encryptShlJwe(signedRemote, shlKey, "application/shc2");
       files.push({ path: shlPath, content: jwe });
       shlTargets.push({
         id: "pgx-full-report",
         title: "14-Gene High-Risk PGx Full Report (16 CPIC Alerts)",
-        subtitle: "AES-256-GCM encrypted ML-DSA-65 SMART Health Card",
+        subtitle: "AES-256-GCM encrypted ML-DSA-65 signed SHC2 (application/shc2, pgx-cpic codec)",
         url: shlUrl,
         key: b64uEncode(shlKey),
         flag: "U",
@@ -364,9 +352,9 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       cards.push({
         id: "pgx-hybrid-report",
         mode: "F",
-        modeBadge: "Mode F · Hybrid 1A + SHLink ML-DSA-65",
+        modeBadge: "Mode F · Hybrid 1A + SHLink ML-DSA-65 SHC2",
         title: "14-Gene High-Risk PGx Panel → ML-DSA-65 Lab Provenance",
-        subtitle: "Offline CPIC alerts in ~240 B (V10-L) with embedded SHLink proving issuer ML-DSA-65 signature over the exact card bytes.",
+        subtitle: "Offline CPIC alerts in ~240 B (V10-L) with embedded SHLink proving issuer ML-DSA-65 signed SHC2 (application/shc2) + binds_sha256 over the exact card bytes.",
         codecName: "pgx-cpic",
         cardBytes: cardBytes.length,
         qrL: qrL(cardBytes),
@@ -390,29 +378,24 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         key: b64uEncode(shlKey),
         flag: "U",
         exp: 1924905600,
-        label: "ED Trauma Transfer IPS (authenticated Health Link)",
+        label: "ED Trauma Transfer IPS (authenticated Health Link · ML-DSA-65 SHC2)",
       };
       const encPayload = encodeGenericPayload({ shlink: shlObj });
       const innerBody = packInnerBody({ codec: { id: 1 }, input: encPayload });
-      const shc2Sha256 = await computeShc2Binding(innerBody);
-      const traumaBundle = JSON.parse(ipsFull.samples.find((s) => s.name === "ed-trauma-transfer")!.bundleText);
-      const shcJws = await signShcMlDsa65({
-        fhirBundle: traumaBundle,
-        iss: DEMO_ISSUER_URL,
-        kid,
+      const traumaSample = ipsFull.samples.find((s) => s.name === "ed-trauma-transfer")!;
+      const remoteInner = packInnerBody(parse(traumaSample.cardRaw));
+      const signedRemote = await signCardInline({
+        card: remoteInner,
+        keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: kp8 },
         privateKey: kp.privateKey,
-        shc2Sha256,
+        previewInnerBody: innerBody,
       });
-      const jwe = await encryptShlJwe(
-        utf8.encode(JSON.stringify({ verifiableCredential: [shcJws] })),
-        shlKey,
-        "application/smart-health-card",
-      );
+      const jwe = await encryptShlJwe(signedRemote, shlKey, "application/shc2");
       files.push({ path: shlPath, content: jwe });
       shlTargets.push({
         id: "ips-ed-trauma",
         title: "ED Trauma Transfer IPS (21.3 KB FHIR)",
-        subtitle: "AES-256-GCM encrypted ML-DSA-65 SMART Health Card",
+        subtitle: "AES-256-GCM encrypted ML-DSA-65 signed SHC2 (application/shc2, ips-full codec)",
         url: shlUrl,
         key: b64uEncode(shlKey),
         flag: "U",
@@ -425,7 +408,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         mode: "E+F",
         modeBadge: "Mode E+F · Authenticated SHLink-Only (Codec #1)",
         title: "Authenticated SHLink-Only Card → ED Trauma Transfer IPS",
-        subtitle: "Zero inline PHI, decoded by Codec #1 (fhir-generic). Mode E ML-DSA-65 hash bucket authenticates the Health Link URL + key BEFORE any fetch!",
+        subtitle: "Zero inline PHI, decoded by Codec #1 (fhir-generic). Mode E ML-DSA-65 hash bucket authenticates the Health Link URL + key BEFORE any fetch; SHLink delivers ML-DSA-65 signed SHC2 (application/shc2) with binds_sha256!",
         codecName: "fhir-generic",
         innerBody,
         shlPath,
@@ -471,7 +454,6 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       const oncSample = ipsFull.samples.find((s) => s.name === "oncology-traveler")!;
       const oncParsed = parse(oncSample.cardRaw);
       const innerBody = packInnerBody(oncParsed);
-      const kp8 = await kidPrefix8(kid);
       const signedBytes = await signCardInline({
         card: innerBody,
         keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: kp8 },

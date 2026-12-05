@@ -227,7 +227,7 @@ function signingSection(demo?: DemoIssuerBundle): string {
       "About 40 bytes in the card. Needs a network. The issuer can revoke a card by dropping its hash.",
       open("ips-mode-e-hash-bucket", "A signed patient summary")],
     ["A signature behind the link",
-      "The card carries a SMART Health Link, and the file behind the link holds a signed statement of this card's hash.",
+      "The card carries a SMART Health Link to a signed SHC2 card (direct or via a manifest) whose signature also commits to this QR card's hash.",
       "Nothing beyond the link. Needs a network.",
       open("ips-hybrid-full", "A summary with its full record")],
     ["A signature in the card",
@@ -251,7 +251,7 @@ ${ways.map(([w, how, cost, ex]) => `<tr><th scope="row">${w}</th><td data-label=
 </table>
 </div>
 <div class="prose">
-<p>${linkOnly ? `The first two combine: <a href="view/${linkOnly.viewerHash}">a card that holds only a link</a>, whose address and key are checked against the issuer's list before anything is fetched. ` : ""}Every example is signed by this site's demonstration key (<a href=".well-known/jwks.json">public key</a>). To sign a card of your own, use <a href="compose/">Compose</a>; the byte layouts are in the <a href="reference/codec-abi/">codec interface</a>.</p>
+<p>${linkOnly ? `The first two combine: <a href="view/${linkOnly.viewerHash}">a card that holds only a link</a>, whose address and key are checked against the issuer's list before anything is fetched. ` : ""}Every example is signed by this site's demonstration key (<a href=".well-known/jwks.json">public key</a>). To sign a card of your own, use <a href="compose/">Compose</a>; the byte layouts are in the <a href="reference/signing/">signing &amp; SHLinks specification</a>.</p>
 </div>
 </section>`;
 }
@@ -411,7 +411,7 @@ ${signingSection(demo)}
 <div><dt><a href="codecs/">${PAGE_NAMES.codecs}</a></dt><dd>Every codec with its samples, sizes and tools. The cycle-log page has the measured results for its ${rows.length} sample records.</dd></div>
 <div><dt><a href="scan-test/">${PAGE_NAMES.scan}</a></dt><dd>Find out how large a code your phone can scan.</dd></div>
 <div><dt><a href="developers/">${PAGE_NAMES.developers}</a></dt><dd>Use the codecs in an app: encode, draw the QR code, decode. With a runnable example.</dd></div>
-<div><dt><a href="reference/">${PAGE_NAMES.reference}</a></dt><dd>Architecture, principles, design, the codec interface and research notes.</dd></div>
+<div><dt><a href="reference/">${PAGE_NAMES.reference}</a></dt><dd>Card format, codec interface, signing &amp; SHLinks, architecture, principles, and research notes.</dd></div>
 <div><dt><a href="https://github.com/jmandel/shc2-poc">Get the source</a></dt><dd>The site, the codecs' Rust source and the tests, under the MIT licence.</dd></div>
 </dl>
 </section>

@@ -30,22 +30,22 @@ export const SITE_LINKS: { page: SitePage; label: string; href: string }[] = [
 
 /** Platform-level specification documents rendered as pages (site/docs.ts). */
 export const DOC_LINKS: { label: string; href: string }[] = [
+  { label: "Card format & design", href: "reference/design/" },
+  { label: "Codec interface (ABI)", href: "reference/codec-abi/" },
+  { label: "Signing & SHLinks", href: "reference/signing/" },
   { label: "Architecture & data flow", href: "reference/architecture/" },
   { label: "Principles", href: "reference/principles/" },
-  { label: "Design", href: "reference/design/" },
-  { label: "Codec interface (ABI)", href: "reference/codec-abi/" },
   { label: "Codec directory & registry", href: "codecs/" },
   { label: "Research notes", href: "reference/#research" },
 ];
 
-/** Links exposed in the header More / Menu dropdown under Specs & Architecture and Agents & Source. */
+/** Links exposed in the header More / Menu dropdown under Specifications and Agents & Source. */
 export const MENU_SPEC_LINKS: { label: string; href: string }[] = [
-  { label: "Architecture & data flow", href: "reference/architecture/" },
-  { label: "Codec directory & registry", href: "codecs/" },
+  { label: "Card format & design", href: "reference/design/" },
   { label: "Codec interface (ABI)", href: "reference/codec-abi/" },
-  { label: "Design", href: "reference/design/" },
-  { label: "Principles", href: "reference/principles/" },
-  { label: "Research notes", href: "reference/#research" },
+  { label: "Signing & SHLinks", href: "reference/signing/" },
+  { label: "Codec directory", href: "codecs/" },
+  { label: "Reference & research", href: "reference/" },
 ];
 
 export const MENU_AGENT_LINKS: { label: string; href: string }[] = [
@@ -74,7 +74,7 @@ export function siteHeader(current: SitePage, root = ""): string {
   const navItems = `<li class="menu-group menu-tools">Navigate</li>`
     + `<li class="menu-tools"><a href="${root || "./"}"${current === "home" ? ' aria-current="page"' : ""}>${PAGE_NAMES.home}</a></li>`
     + SITE_LINKS.map((l) => `<li class="menu-tools"><a href="${href(root, l.href)}"${l.page === current ? ' aria-current="page"' : ""}>${l.label}</a></li>`).join("");
-  const specItems = `<li class="menu-group menu-desk-first">Specs &amp; Architecture</li>`
+  const specItems = `<li class="menu-group menu-desk-first">Specifications</li>`
     + MENU_SPEC_LINKS.map((l) => `<li><a href="${href(root, l.href)}">${l.label}</a></li>`).join("");
   const agentItems = `<li class="menu-group">Agents &amp; Source</li>`
     + MENU_AGENT_LINKS.map((l) => `<li><a href="${href(root, l.href)}">${l.label}</a></li>`).join("");

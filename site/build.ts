@@ -261,6 +261,11 @@ write(
 {
   const item = (href: string, label: string, line: string) => `<div><dt><a href="${href}">${esc(label)}</a></dt><dd>${esc(line)}</dd></div>`;
   const group = (g: string) => docs.filter((d) => d.group === g).map((d) => item(rel("reference/", d.out), d.label, d.line)).join("");
+  const docItem = (src: string) => {
+    const d = docs.find((x) => x.src === src);
+    if (!d) throw new Error(`missing expected platform doc ${src}`);
+    return item(rel("reference/", d.out), d.label, d.line);
+  };
   const fontFiles = readdirSync(join(import.meta.dir, "fonts")).filter((f) => f.endsWith(".woff2"));
   const fontBytes = fontFiles.reduce((a, f) => a + statSync(join(import.meta.dir, "fonts", f)).size, 0);
   const codecDetail = (c: (typeof published)[number]) =>
@@ -268,15 +273,15 @@ write(
       ? `${c.summary} Includes wire format, 112 KiB multi-version FHIR dictionary, TypeScript model, and ${fhirGenericMeasured.samples.length} showcase benchmarks.`
       : `${c.summary} Includes input model, FHIR profiles, wire format, tools, and sample files.`;
   const body = `<div class="pagehead"><h1>${PAGE_NAMES.reference}</h1>
-<p class="lede">Platform-level design documents, architecture diagrams, WebAssembly codec interface, research notes, and machine-readable files.</p></div>
-<section id="design"><h2>Platform specification</h2><dl class="facts">${item("architecture/", "Architecture & data flow", "Four diagrams explaining the input model, lifting, omission-only planning, and how a codec packs a dense record into a QR code.")}${group("project")}${item("../codecs/", "Codec directory & registry", `Published WebAssembly codecs (${published.length} registered and ${extensions.length} SHA-256 content-addressed extensions), their module hashes, and per-codec hubs.`)}</dl></section>
+<p class="lede">Platform-level specifications for the card format, WebAssembly codec interface, post-quantum signing &amp; SHLinks, architecture, principles, research notes, and machine-readable files.</p></div>
+<section id="design"><h2>Platform specification</h2><dl class="facts">${docItem("DESIGN.md")}${docItem("CODEC-ABI.md")}${docItem("SIGNING.md")}${item("architecture/", "Architecture & data flow", "Four diagrams explaining the input model, lifting, omission-only planning, and how a codec packs a dense record into a QR code.")}${docItem("PRINCIPLES.md")}${item("../codecs/", "Codec directory & registry", `Published WebAssembly codecs (${published.length} registered and ${extensions.length} SHA-256 content-addressed extensions), their module hashes, and per-codec hubs.`)}</dl></section>
 <section id="codecs"><h2>Per-codec documentation</h2>
 <p class="prose">Each codec keeps its own input model, wire format, sample files, and documentation under its hub in the <a href="../codecs/">Codec directory</a>:</p>
 <dl class="facts">${published.map((c) => item(`../codecs/${c.name}/`, `Codec #${c.id}: ${c.name}`, codecDetail(c))).join("")}${extensions.map((e) => item(`../codecs/${e.name}/`, `SHA-256 extension: ${e.name} (${e.title})`, `${e.paradigm}. ${e.summary}`)).join("")}</dl></section>
 <section id="research"><h2>Research</h2><dl class="facts">${group("research")}</dl></section>
 <section id="files"><h2>Platform files</h2><dl class="facts">
 ${item("../llms.txt", "llms.txt", "Concise coding-agent integration guide: architecture, WASM ABI, TypeScript snippets, QR budgets, SHA-256 extension codecs, and field cheat sheet.")}
-${item("../llms-full.txt", "llms-full.txt", "Single-file bundle of llms.txt plus verbatim model.d.ts, CODEC-ABI.md, PRINCIPLES.md, and LIFT.md for large-context LLMs.")}
+${item("../llms-full.txt", "llms-full.txt", "Single-file bundle of llms.txt plus verbatim model.d.ts, CODEC-ABI.md, SIGNING.md, PRINCIPLES.md, and LIFT.md for large-context LLMs.")}
 ${item("../registry.json", "registry.json", "The codec registry as JSON: id, name, SHA-256, size, summary and where to get each module.")}
 ${published.map((c) => item(`../${c.module}`, c.module, `The ${c.name} module by registry id, ${num.format(c.bytes)} bytes. The same bytes are at ${c.moduleBySha256}.`)).join("")}
 ${extensions.map((e) => item(`../${e.moduleBySha256}`, `${e.name}.wasm (by SHA-256)`, `${e.title} WebAssembly extension module, ${num.format(e.wasmBytes)} bytes (SHA-256 ${e.sha256}). Also served at ${e.moduleLocal}.`)).join("")}
@@ -312,6 +317,7 @@ const chromeCheckPages = new Set([
   "developers/index.html",
   "reference/index.html",
   "reference/architecture/index.html",
+  "reference/signing/index.html",
 ]);
 for (const f of chromeCheckPages) {
   const html = readFileSync(join(out, f), "utf8");

@@ -45,7 +45,7 @@ import { renderIpsSummary } from "../src/plugins/ips-summary.ts";
 import { buildDemoIssuer } from "../../site/demo-issuer.ts";
 import { sha256Sync } from "../../src/sha256.ts";
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toLinkText } from "../../src/transport.ts";
-import { packAuthHashCheck, packInnerBody } from "../../src/card.ts";
+import { packAuthHashCheck, packInnerBody, parseEnvelope } from "../../src/card.ts";
 import { computeSaltedCardHash } from "../../src/auth.ts";
 import { hex } from "../../src/host.ts";
 import { signHashBucketBrowser } from "../../verify/demo-signer.ts";
@@ -425,6 +425,15 @@ describe("Post-Quantum ML-DSA-65 Demo Issuer (Modes D, E, F, E+F) via verify/ml-
     if (rec.auth.kind === "inline-verified") {
       expect(rec.auth.engine).toBe("Policy-Pinned 14 KB WASM");
       expect(rec.auth.alg).toBe("ML-DSA-65");
+      expect(rec.auth.algName).toBe("ML-DSA-65");
+      expect(rec.auth.algId).toBe(0x01);
+      expect(rec.auth.issuer).toBe(DEMO_ISSUER);
+      expect(rec.auth.kid).toBe(DEMO_ISSUER_KID);
+      expect(rec.auth.keyRefKind).toBe("iss-kid");
+      expect(rec.auth.bindKind).toBe(0x00);
+      expect(rec.auth.bindsSha256Hex).toBeUndefined();
+      expect(rec.auth.sigBytes).toBe(3309);
+      expect(rec.auth.sigHexPreview).toMatch(/^[0-9a-f]{48}…$/);
     }
     expect(rec.bundle?.resourceType).toBe("Bundle");
     expect(resolvePlugins(rec.bundle)[0]!.id).toBe("ips-summary");
@@ -444,6 +453,13 @@ describe("Post-Quantum ML-DSA-65 Demo Issuer (Modes D, E, F, E+F) via verify/ml-
     }
     expect(err).toBeInstanceOf(CardError);
     expect((err as Error).message).toMatch(/ML-DSA-65 signature verification failed.*verify-before-decode/);
+    expect((err as CardError).auth?.kind).toBe("inline-failed");
+    if ((err as CardError).auth?.kind === "inline-failed") {
+      const fa = (err as CardError).auth as Extract<typeof rec.auth, { kind: "inline-failed" }>;
+      expect(fa.algName).toBe("ML-DSA-65");
+      expect(fa.sigBytes).toBe(3309);
+      expect(fa.keyRefKind).toBe("iss-kid");
+    }
 
     // 3. Flip 1 bit inside the inner card payload + recompute 2-byte outer check -> MUST also fail verify-before-decode
     const tamperedPayload = rawBytes.slice();
@@ -472,6 +488,18 @@ describe("Post-Quantum ML-DSA-65 Demo Issuer (Modes D, E, F, E+F) via verify/ml-
       if (rec.auth.kind === "hash-bucket-verified") {
         expect(rec.auth.engine).toBe("Policy-Pinned 14 KB WASM");
         expect(rec.auth.prefix).toBe(card.hashPrefix!);
+        expect(rec.auth.issuer).toBe(DEMO_ISSUER_URL);
+        expect(rec.auth.saltHex).toMatch(/^[0-9a-f]{32}$/);
+        expect(rec.auth.hashHex).toMatch(/^[0-9a-f]{64}$/);
+        expect(rec.auth.hashHex.startsWith(rec.auth.prefix)).toBe(true);
+        expect(rec.auth.bucketUrl).toBe(`${DEMO_ISSUER_URL}/.well-known/shc2-hashes/${rec.auth.prefix}.json`);
+        expect(rec.auth.bucketJwsHeader).toMatchObject({ alg: "ML-DSA-65", kid: DEMO_ISSUER_KID });
+        expect(rec.auth.bucketPayload).toBeDefined();
+        expect(rec.auth.bucketPayload!.prefix).toBe(rec.auth.prefix);
+        expect(rec.auth.bucketPayload!.iss).toBe(DEMO_ISSUER_URL);
+        expect(typeof rec.auth.bucketPayload!.iat).toBe("number");
+        expect(rec.auth.bucketPayload!.hashes).toContain(rec.auth.hashHex);
+        expect(rec.auth.bucketSigBytes).toBe(3309);
       }
       expect(rec.bundle?.resourceType).toBe("Bundle");
       const top = resolvePlugins(rec.bundle)[0]!;
@@ -484,6 +512,11 @@ describe("Post-Quantum ML-DSA-65 Demo Issuer (Modes D, E, F, E+F) via verify/ml-
       const forgedDigits = bytesToDigits(recomputeCheck(raw));
       const badRec = await loadRecord({ kind: "shc2", digits: forgedDigits }, { fetchFn, wasmBytes, forceWasm: true });
       expect(badRec.auth.kind).toBe("hash-bucket-failed");
+      if (badRec.auth.kind === "hash-bucket-failed") {
+        expect(badRec.auth.saltHex).toMatch(/^[0-9a-f]{32}$/);
+        expect(badRec.auth.hashHex).toMatch(/^[0-9a-f]{64}$/);
+        expect(badRec.auth.bucketUrl).toContain("/.well-known/shc2-hashes/");
+      }
     }
 
     // Offline test: unreachable network -> still decodes and badges hash-bucket-offline
@@ -493,11 +526,17 @@ describe("Post-Quantum ML-DSA-65 Demo Issuer (Modes D, E, F, E+F) via verify/ml-
     expect(offlineRec.bundle?.resourceType).toBe("Bundle");
   });
 
-  test("Mode F (Hybrid 1A + SHLink ML-DSA-65 + shc2_sha256 binding): resolves, verifies via WASM, and rejects tampered binding", async () => {
+  test("Mode F (Hybrid 1A + SHLink Mode D application/shc2 + binds_sha256): resolves, verifies via WASM, and handles unbound mismatch", async () => {
     const fetchFn = await makeDemoFetch();
     const wasmBytes = await wasmPromise;
     const modeFCards = DEMO_CARDS.filter((c) => c.mode === "F");
     expect(modeFCards.length).toBe(3);
+
+    const expectedRemoteCodec: Record<string, { name: string; id: number | null }> = {
+      "ips-hybrid-full": { name: "fhir-generic", id: 1 },
+      "cgm-hybrid-14d": { name: "cgm-agp", id: null },
+      "pgx-hybrid-report": { name: "pgx-cpic", id: null },
+    };
 
     for (const card of modeFCards) {
       const rec = await loadRecord({ kind: "shc2", digits: card.cardBody }, { fetchFn, wasmBytes, forceWasm: true });
@@ -505,7 +544,7 @@ describe("Post-Quantum ML-DSA-65 Demo Issuer (Modes D, E, F, E+F) via verify/ml-
       expect(rec.bundle?.resourceType).toBe("Bundle");
       expect(rec.shlink).toBeDefined();
 
-      // Resolve SHLink + verify ML-DSA-65 + shc2_sha256 binding via 14 KB WASM verifier
+      // Resolve SHLink + verify self-hosted Mode D application/shc2 + binds_sha256 binding via 14 KB WASM verifier
       const resolved = await resolveAndVerifyShlink(rec.shlink!, {
         fetchFn,
         innerRawBody: rec.envelope!.inner.rawBody,
@@ -513,16 +552,41 @@ describe("Post-Quantum ML-DSA-65 Demo Issuer (Modes D, E, F, E+F) via verify/ml-
         forceWasm: true,
       });
       expect(resolved.engine).toBe("Policy-Pinned 14 KB WASM");
-      expect(resolved.verifiedShc).not.toBeNull();
-      expect(resolved.verifiedShc!.valid).toBe(true);
-      expect(resolved.verifiedShc!.shc2Bound).toBe(true);
+      expect(resolved.verifiedShc2).not.toBeNull();
+      expect(resolved.verifiedShc2!.valid).toBe(true);
+      expect(resolved.verifiedShc2!.sigValid).toBe(true);
+      expect(resolved.verifiedShc2!.previewBound).toBe(true);
+      expect(resolved.verifiedShc2!.bindKind).toBe(0x01);
+      expect(resolved.verifiedShc2!.algId).toBe(0x01);
+      expect(resolved.verifiedShc2!.algName).toBe("ML-DSA-65");
+      expect(resolved.verifiedShc2!.keyRefKind).toBe("iss-kid");
+      expect(resolved.verifiedShc2!.issuer).toBe(DEMO_ISSUER);
+      expect(resolved.verifiedShc2!.kid).toBe(DEMO_ISSUER_KID);
+      expect(resolved.verifiedShc2!.sigBytes).toBe(3309);
+      expect(resolved.verifiedShc2!.bindsSha256Hex).toMatch(/^[0-9a-f]{64}$/);
+      expect(resolved.verifiedShc2!.bindsSha256Hex).toBe(resolved.verifiedShc2!.expectedBindsSha256Hex);
       expect(resolved.primaryBundle?.resourceType).toBe("Bundle");
+      expect(resolved.primaryText.length).toBeGreaterThan(0);
+
+      // Self-hosted application/shc2 inspection fields + JWE header (omits redundant zip: DEF)
+      expect(resolved.shc2RawBytes).toBeInstanceOf(Uint8Array);
+      expect(resolved.shc2RawBytes!.length).toBeGreaterThan(3350);
+      expect(parseEnvelope(resolved.shc2RawBytes!).auth.kind).toBe("inline-sig");
+      expect(resolved.jweHeader).toEqual({
+        alg: "dir",
+        enc: "A256GCM",
+        cty: "application/shc2",
+      });
+      const wantCodec = expectedRemoteCodec[card.id]!;
+      expect(resolved.remoteCodecName).toBe(wantCodec.name);
+      expect(resolved.remoteCodecId).toBe(wantCodec.id);
+      expect(resolved.remoteCodecSha256).toMatch(/^[0-9a-f]{64}$/);
 
       // Dispatch resolved Bundle via pure FHIR inspection (no codecName!)
       const matches = resolvePlugins(resolved.primaryBundle);
       expect(matches[0]!.isGeneric).toBe(false);
 
-      // Tamper 1 bit of innerRawBody -> shc2_sha256 binding MUST fail!
+      // Tamper 1 bit of innerRawBody -> sigValid stays true, previewBound is false, unboundRemote escape hatch populated!
       const badRawBody = rec.envelope!.inner.rawBody.slice();
       badRawBody[badRawBody.length - 1] ^= 0x01;
       const unbound = await resolveAndVerifyShlink(rec.shlink!, {
@@ -531,13 +595,23 @@ describe("Post-Quantum ML-DSA-65 Demo Issuer (Modes D, E, F, E+F) via verify/ml-
         wasmBytes,
         forceWasm: true,
       });
-      expect(unbound.verifiedShc).toBeNull();
-      expect(unbound.shcResults[0]!.valid).toBe(false);
-      expect(unbound.shcResults[0]!.reason).toMatch(/shc2_sha256/);
+      expect(unbound.verifiedShc2).toBeNull();
+      expect(unbound.primaryBundle).toBeNull();
+      expect(unbound.remoteShc2).not.toBeNull();
+      expect(unbound.remoteShc2!.valid).toBe(false);
+      expect(unbound.remoteShc2!.sigValid).toBe(true);
+      expect(unbound.remoteShc2!.previewBound).toBe(false);
+      expect(unbound.remoteShc2!.reason).toMatch(/binds_sha256/);
+      expect(unbound.remoteShc2!.bindsSha256Hex).not.toBe(unbound.remoteShc2!.expectedBindsSha256Hex);
+      expect(unbound.remoteShc2!.sigBytes).toBe(3309);
+      expect(unbound.unboundRemote).toBeDefined();
+      expect(unbound.unboundRemote!.bundle?.resourceType).toBe("Bundle");
+      expect(unbound.unboundRemote!.remoteCodecName).toBe(wantCodec.name);
+      expect(unbound.shc2RawBytes).toBeInstanceOf(Uint8Array);
     }
   });
 
-  test("Mode E+F (Authenticated SHLink-Only): authenticates Health Link BEFORE HTTP fetch, then decrypts & verifies ML-DSA-65 IPS", async () => {
+  test("Mode E+F (Authenticated SHLink-Only): authenticates Health Link BEFORE HTTP fetch, then decrypts & verifies Mode D application/shc2 IPS", async () => {
     const fetchFn = await makeDemoFetch();
     const wasmBytes = await wasmPromise;
     const efCard = DEMO_CARDS.find((c) => c.mode === "E+F")!;
@@ -551,15 +625,21 @@ describe("Post-Quantum ML-DSA-65 Demo Issuer (Modes D, E, F, E+F) via verify/ml-
     expect(rec.card!.shlinkOnly).toBe(true);
     expect(rec.shlink).toBeDefined();
 
-    // 2. Resolve & verify remote ML-DSA-65 ED Trauma Transfer IPS
+    // 2. Resolve & verify remote Mode D application/shc2 ED Trauma Transfer IPS
     const resolved = await resolveAndVerifyShlink(rec.shlink!, {
       fetchFn,
       innerRawBody: rec.envelope!.inner.rawBody,
       wasmBytes,
       forceWasm: true,
     });
-    expect(resolved.verifiedShc?.valid).toBe(true);
-    expect(resolved.verifiedShc?.shc2Bound).toBe(true);
+    expect(resolved.verifiedShc2?.valid).toBe(true);
+    expect(resolved.verifiedShc2?.sigValid).toBe(true);
+    expect(resolved.verifiedShc2?.previewBound).toBe(true);
+    expect(resolved.verifiedShc2?.bindsSha256Hex).toBe(resolved.verifiedShc2?.expectedBindsSha256Hex);
+    expect(resolved.jweHeader).toEqual({ alg: "dir", enc: "A256GCM", cty: "application/shc2" });
+    expect(resolved.remoteCodecName).toBe("ips-full");
+    expect(resolved.remoteCodecId).toBeNull();
+    expect(resolved.shc2RawBytes).toBeInstanceOf(Uint8Array);
     expect(resolved.primaryBundle?.resourceType).toBe("Bundle");
     expect(resolvePlugins(resolved.primaryBundle)[0]!.id).toBe("ips-summary");
 
@@ -616,6 +696,10 @@ describe("Post-Quantum ML-DSA-65 Demo Issuer (Modes D, E, F, E+F) via verify/ml-
     if (okRec.auth.kind === "hash-bucket-verified") {
       expect(okRec.auth.localDemoBucket).toBe(true);
       expect(okRec.auth.prefix).toBe(prefix);
+      expect(okRec.auth.saltHex).toBe(hex(salt));
+      expect(okRec.auth.hashHex).toBe(hashHex);
+      expect(okRec.auth.bucketJwsHeader).toMatchObject({ alg: "ML-DSA-65", kid: DEMO_ISSUER_KID });
+      expect(okRec.auth.bucketPayload?.hashes).toEqual([hashHex]);
     }
     expect(okRec.card!.codecId).toBe(1);
     expect(okRec.card!.codecName).toBe("fhir-generic");
@@ -645,6 +729,10 @@ describe("Post-Quantum ML-DSA-65 Demo Issuer (Modes D, E, F, E+F) via verify/ml-
     if (revRec.auth.kind === "hash-bucket-failed") {
       expect(revRec.auth.revoked).toBe(true);
       expect(revRec.auth.localDemoBucket).toBe(true);
+      expect(revRec.auth.saltHex).toBe(hex(salt));
+      expect(revRec.auth.hashHex).toBe(hashHex);
+      expect(revRec.auth.bucketPayload?.revoked).toEqual([hashHex]);
+      expect(revRec.auth.bucketJwsHeader).toMatchObject({ alg: "ML-DSA-65", kid: DEMO_ISSUER_KID });
     }
   });
 });

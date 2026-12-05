@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
   akpPubKeyFromJwk,
+  computePreviewBinding,
   computeSaltedCardHash,
   jwkThumbprint,
   keyHint8,
@@ -153,6 +154,9 @@ describe("ML-DSA-65 demo signer WASM (verify/ml-dsa-65-demo-signer.wasm)", () =>
 
     const resNative = await verifyCardInline(issKidCard, { jwks, forceWasm: false });
     expect(resNative.valid).toBe(true);
+    expect(resNative.sigValid).toBe(true);
+    expect(resNative.bindsSha256Hex).toBeUndefined();
+    expect(resNative.previewBound).toBeUndefined();
     expect(resNative.iss).toBe("demo.shc2.example");
     expect(resNative.kid).toBe(kid);
     expect(resNative.inner.input).toEqual(card.input);
@@ -163,9 +167,10 @@ describe("ML-DSA-65 demo signer WASM (verify/ml-dsa-65-demo-signer.wasm)", () =>
       forceWasm: true,
     });
     expect(resWasm.valid).toBe(true);
+    expect(resWasm.sigValid).toBe(true);
     expect(resWasm.kid).toBe(kid);
 
-    // Case 2: key-hint KeyRef
+    // Case 2: key-hint KeyRef (standalone)
     const keyHintCard = await signCardInlineBrowser({
       card,
       privateKey: decodeMlDsa65PrivateKey(demoKeyJson.privateJwk),
@@ -182,9 +187,84 @@ describe("ML-DSA-65 demo signer WASM (verify/ml-dsa-65-demo-signer.wasm)", () =>
       forceWasm: true,
     });
     expect(hintWasm.valid).toBe(true);
+    expect(hintWasm.sigValid).toBe(true);
     expect(hintWasm.kid).toBe(kid);
 
-    // Tampering with signed inner payload fails verifyCardInline (re-computing check? inner fails sig)
+    // Case 3: preview-bound Mode D (bind_kind = 0x01 || 32 B) via bindsSha256 & previewInnerBody
+    const previewBody = packInnerBody({
+      codec: { id: 1 },
+      input: new TextEncoder().encode("offline-qr-preview"),
+    });
+    const previewDigest = await computePreviewBinding(previewBody);
+    const boundCard = await signCardInlineBrowser({
+      card,
+      privateKey: demoKeyJson.privateJwk,
+      keyRef: {
+        kind: "iss-kid",
+        iss: "demo.shc2.example",
+        kidPrefix: await kidPrefix8(kid),
+      },
+      bindsSha256: previewDigest,
+      wasmBytes: signerWasmBytes,
+    });
+
+    const boundNative = await verifyCardInline(boundCard, {
+      jwks,
+      previewInnerBody: previewBody,
+      forceWasm: false,
+    });
+    expect(boundNative.valid).toBe(true);
+    expect(boundNative.sigValid).toBe(true);
+    expect(boundNative.previewBound).toBe(true);
+    expect(boundNative.bindsSha256Hex).toBe(hex(previewDigest));
+
+    const boundWasm = await verifyCardInline(boundCard, {
+      jwks,
+      expectedBindsSha256: previewDigest,
+      wasmBytes: verifierWasmBytes,
+      forceWasm: true,
+    });
+    expect(boundWasm.valid).toBe(true);
+    expect(boundWasm.sigValid).toBe(true);
+    expect(boundWasm.previewBound).toBe(true);
+
+    // Wrong preview fails binding check while keeping sigValid: true
+    const wrongPreviewBody = packInnerBody({
+      codec: { id: 1 },
+      input: new TextEncoder().encode("different-qr-preview"),
+    });
+    const wrongPreviewRes = await verifyCardInline(boundCard, {
+      jwks,
+      previewInnerBody: wrongPreviewBody,
+      wasmBytes: verifierWasmBytes,
+      forceWasm: true,
+    });
+    expect(wrongPreviewRes.valid).toBe(false);
+    expect(wrongPreviewRes.sigValid).toBe(true);
+    expect(wrongPreviewRes.previewBound).toBe(false);
+    expect(wrongPreviewRes.error).toMatch(/not bound to this QR preview/);
+
+    // Deterministic signing with previewInnerBody matches bindsSha256 byte-for-byte
+    const fixedRnd = new Uint8Array(32).fill(0x3c);
+    const detA = await signCardInlineBrowser({
+      card,
+      privateKey: demoKeyJson.privateJwk,
+      keyRef: { kind: "key-hint", hint: await keyHint8(pubBytes) },
+      bindsSha256: previewDigest,
+      wasmBytes: signerWasmBytes,
+      rnd32: fixedRnd,
+    });
+    const detB = await signCardInlineBrowser({
+      card,
+      privateKey: demoKeyJson.privateJwk,
+      keyRef: { kind: "key-hint", hint: await keyHint8(pubBytes) },
+      previewInnerBody: previewBody,
+      wasmBytes: signerWasmBytes,
+      rnd32: fixedRnd,
+    });
+    expect(detA).toEqual(detB);
+
+    // Tampering with signed inner payload fails verifyCardInline (sigValid: false)
     const tampered = issKidCard.slice();
     // Flip a byte inside the signature region
     tampered[40] ^= 0x01;
@@ -198,6 +278,7 @@ describe("ML-DSA-65 demo signer WASM (verify/ml-dsa-65-demo-signer.wasm)", () =>
       forceWasm: true,
     });
     expect(badRes.valid).toBe(false);
+    expect(badRes.sigValid).toBe(false);
   });
 
   test("Mode E: signHashBucketBrowser -> verifyHashBucket (WebCrypto + pinned WASM)", async () => {
