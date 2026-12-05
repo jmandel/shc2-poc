@@ -4,9 +4,9 @@
 // Needs only Bun: no network, no Rust (the codec modules are committed). Layout:
 //   index.html, home.css         the home page (site/home.ts); a scanned "#shc2:/…" link forwards to view/
 //   learn/                       walkthroughs (anatomy/, trust/, codecs/) & explanations (rationale/, security/, decisions/)
-//   build/                       role guides (read/, make/, make/example/, issue/, codec/)
+//   build/                       role guides (read/, make/, make/example/, issue/, codec/ + authoring guides)
 //   spec/                        all 9 normative specs (Version 0.2) + changelog/
-//   codecs/                      codec directory + uniform hubs & format/mapping docs for all 9 codecs
+//   codecs/                      codec directory + uniform hubs & format/mapping docs for all 15 codecs
 //   evidence/                    dated research notes, cross-codec measurements, scan-test link, generated sitemap & fonts
 //   view/, compose/, scan-test/  interactive tools (URLs unchanged)
 //   reference/*, developers/*    clean HTML redirects to /spec/, /learn/, and /build/
@@ -145,7 +145,7 @@ write(
   }),
 );
 
-/* ---- fhir-generic: model, 112 KiB FHIR dictionary, 5 showcase examples, and hub page ---- */
+/* ---- fhir-generic: model, 112 KiB FHIR dictionary, showcase examples, and hub page ---- */
 const fhirGenericMeasured = await measureFhirGenericSamples(fhirGenericPublished.id);
 {
   const fgModelDts = readFileSync(join(root, "codecs/fhir-generic/model.d.ts"), "utf8");
@@ -270,7 +270,7 @@ write("learn/trust/index.html", learn.trust);
 write("learn/codecs/index.html", learn.codecs);
 
 /* ---- /build/ role guides & live example ---- */
-const build = await buildPages();
+const build = await buildPages({ codecCount: published.length + 1 + extensions.length });
 write("build/index.html", build.index);
 write("build/read/index.html", build.read);
 write("build/make/index.html", build.make);
@@ -299,6 +299,14 @@ function docPage(r: Rendered): string {
     if (r.doc.codecTab) {
       tabsHtml = codecTabs({ name: r.doc.codecName, active: r.doc.codecTab, base: "../" });
     }
+  } else if ((r.doc.group as string) === "build" || r.doc.out.startsWith("build/")) {
+    current = "build";
+    crumbs = r.doc.out.startsWith("build/codec/")
+      ? [
+          `<a href="${rel(r.doc.out, "build/")}">Build</a>`,
+          `<a href="${rel(r.doc.out, "build/codec/")}">Write a codec</a>`,
+        ]
+      : [`<a href="${rel(r.doc.out, "build/")}">Build</a>`];
   } else if (r.doc.group === "learn") {
     current = "learn";
     crumbs = [`<a href="${rel(r.doc.out, "learn/")}">Learn</a>`];
@@ -556,6 +564,9 @@ const chromeCheckPages = new Set([
   "build/make/example/index.html",
   "build/issue/index.html",
   "build/codec/index.html",
+  "build/codec/making-a-codec/index.html",
+  "build/codec/schema-guide/index.html",
+  "build/codec/visualization-guide/index.html",
   "spec/index.html",
   "spec/overview/index.html",
   "spec/codec-abi/index.html",

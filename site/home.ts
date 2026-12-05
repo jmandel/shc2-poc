@@ -287,6 +287,46 @@ const DOMAIN_META: Record<string, { domain: string; sample: string; detail: (ent
     sample: "us-polypharmacy-ips",
     detail: (e) => `${e} resources · 732k clinical termpack`,
   },
+  "bp-smbp": {
+    domain: "Home Blood Pressure Log",
+    sample: "stage2-90d",
+    detail: (e) => `${e} resources · 90-day 180-reading SMBP`,
+  },
+  "cied-implant": {
+    domain: "Cardiac Device (CIED) Card",
+    sample: "icd-abandoned-lead-mri-unsafe",
+    detail: (e) => `${e} resources · UDI, leads & MRI safety`,
+  },
+  "adi-polst": {
+    domain: "Advance Directive & POLST",
+    sample: "dnr-comfort-polst",
+    detail: (e) => `${e} resources · DNR orders & 2 proxies`,
+  },
+  "insurance-card": {
+    domain: "Digital Insurance Card",
+    sample: "family-ppo-full",
+    detail: (e) => `${e} resources · RxBIN/PCN & 15 benefits`,
+  },
+  "eye-exam": {
+    domain: "Eye Care Exam & Vision Rx",
+    sample: "poag-glaucoma-3yr",
+    detail: (e) => `${e} resources · 3-yr IOP, RNFL & glasses Rx`,
+  },
+  "oncology-mcode": {
+    domain: "Oncology & Biomarker Card",
+    sample: "nsclc-egfr-targeted",
+    detail: (e) => `${e} resources · TNM, 5 biomarkers & tx`,
+  },
+  "growth-chart": {
+    domain: "Pediatric Growth Chart",
+    sample: "full-childhood-0-to-18y",
+    detail: (e) => `${e} resources · 30 visits (birth–18 yr)`,
+  },
+  "genetic-pedigree": {
+    domain: "Genetic Family Pedigree",
+    sample: "lynch-syndrome-4gen",
+    detail: (e) => `${e} resources · 4-gen DAG, 22 relatives`,
+  },
   "ecg-strip": {
     domain: "10-Second ECG Rhythm Strip",
     sample: "afib",
@@ -306,16 +346,6 @@ const DOMAIN_META: Record<string, { domain: string; sample: string; detail: (ent
     domain: "14-Gene PGx Panel (CPIC)",
     sample: "high-risk-multi",
     detail: (e) => `${e} resources · 16 actionable drug alerts`,
-  },
-  "vision-rx": {
-    domain: "Vision Prescription",
-    sample: "progressive-prism",
-    detail: (e) => `${e} resources · progressive + prism optics`,
-  },
-  "ips-summary": {
-    domain: "Travel IPS Summary (Lite)",
-    sample: "complex-multimorbid",
-    detail: (e) => `${e} resources · 8.2k SNOMED IPS Free Set`,
   },
 };
 
@@ -387,13 +417,19 @@ function buildShowcaseTiles(opts: {
   const ordered: (ShowcaseTile | null)[] = [
     measureGenericChildhoodVaccines(fhirGenericId),
     fromExt("ips-full"),
+    cycleTile,
+    fromExt("bp-smbp"),
+    fromExt("cied-implant"),
+    fromExt("adi-polst"),
+    fromExt("insurance-card"),
+    fromExt("eye-exam"),
+    fromExt("oncology-mcode"),
+    fromExt("growth-chart"),
+    fromExt("genetic-pedigree"),
     fromExt("ecg-strip"),
     fromExt("cgm-agp"),
-    cycleTile,
     fromExt("dental-chart"),
     fromExt("pgx-cpic"),
-    fromExt("vision-rx"),
-    fromExt("ips-summary"),
   ];
   return ordered.filter((x): x is ShowcaseTile => x !== null);
 }
@@ -578,7 +614,7 @@ export async function homePage(opts?: {
   const viewLink = `view/${toLinkText(hero.firstBytes, "#")}`;
   const heroAlt = `QR code, ${qrVersionText(qr.version, qr.ecLevel)}: a link to this site followed by the ${HERO} record as ${num.format(hero.digits.length)} digits`;
 
-  // Showcase tiles across all 9 codecs (live measured) on ONE shared log10 byte axis
+  // Showcase tiles across all codecs (live measured) on ONE shared log10 byte axis
   const sharedScale = makeSharedScale();
   const tiles = buildShowcaseTiles({ fhirGenericId, hero, extensions, measurements });
   const totalCodecs = tiles.length;
@@ -673,7 +709,7 @@ export async function homePage(opts?: {
 <article class="idea-card">
 <span class="idea-num mono">01</span>
 <h3>Clinical data in a QR</h3>
-<p>Scan with any phone camera and get standard FHIR offline with zero server holding the data — labs, IPS summaries, ECG strips, 14-day CGM traces, dental charts, PGx, vision Rx, and cycle logs.</p>
+<p>Scan with any phone camera and get standard FHIR offline with zero server holding the data — vaccines, IPS summaries, BP logs, cardiac implants, POLST directives, insurance cards, eye exams, oncology, growth charts, pedigrees, ECG strips, 14-day CGM traces, dental charts, PGx, and cycle logs.</p>
 <a class="idea-jump" href="#how-it-works">See the 4-step pipeline ↓</a>
 </article>
 <article class="idea-card">

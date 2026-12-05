@@ -1,0 +1,81 @@
+{
+  "patient": {
+    "family": "Kowalski",
+    "given": ["Margaret", "Ann"],
+    "birthDate": "1951-04-18",
+    "gender": "female"
+  },
+  "generator": {
+    "deviceType": "pacemaker",
+    "manufacturer": "Medtronic",
+    "model": "Azure XT DR MRI W1DR01",
+    "serialNumber": "AZR482910M",
+    "udiDi": "00643169725416",
+    "implantDate": "2024-06-14",
+    "implantSite": "left-pectoral",
+    "implantingCenter": "Cleveland Clinic Heart & Vascular Institute",
+    "electrophysiologist": {
+      "name": "Dr. David Morales, MD, FHRS",
+      "phone": "+1-216-555-0148"
+    }
+  },
+  "mriSafety": {
+    "status": "conditional",
+    "maxFieldTeslaTenths": 30,
+    "wholeBodyAllowed": true,
+    "maxSarTenthWPerKg": 40,
+    "mriModeRequired": true,
+    "abandonedLeadsPresent": false,
+    "conditionsNote": "SureScan 1.5T and 3.0T whole-body conditional; program MRI SureScan mode before scan."
+  },
+  "leads": [
+    {
+      "chamber": "ra",
+      "function": "pacing-sensing",
+      "status": "active",
+      "manufacturer": "Medtronic",
+      "model": "CapSureFix Novus MRI 5076",
+      "serialNumber": "PJN771204R",
+      "implantDate": "2024-06-14",
+      "polarity": "bipolar"
+    },
+    {
+      "chamber": "rv",
+      "function": "pacing-sensing",
+      "status": "active",
+      "manufacturer": "Medtronic",
+      "model": "CapSureFix Novus MRI 5076",
+      "serialNumber": "PJN771209V",
+      "implantDate": "2024-06-14",
+      "polarity": "bipolar"
+    }
+  ],
+  "settings": {
+    "pacingMode": "DDD",
+    "lowerRateBpm": 60,
+    "upperTrackBpm": 130,
+    "magnetResponse": "async-pacing",
+    "pacemakerDependent": false
+  },
+  "interrogation": {
+    "date": "2026-03-19",
+    "batteryStatus": "ok",
+    "batteryPct": 89,
+    "batteryYearsRemainingTenths": 112,
+    "atrialBurdenPct": 2,
+    "leadMeasurements": [
+      {
+        "chamber": "ra",
+        "impedanceOhms": 485,
+        "thresholdTenthsV": 6,
+        "sensingTenthsMv": 34
+      },
+      {
+        "chamber": "rv",
+        "impedanceOhms": 530,
+        "thresholdTenthsV": 8,
+        "sensingTenthsMv": 118
+      }
+    ]
+  }
+}

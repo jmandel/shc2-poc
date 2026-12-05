@@ -1,0 +1,358 @@
+//! Domain model, constants, validation helpers, and pure-integer calendar/timestamp utilities.
+
+use shc2_codec_kit::date::{civil_from_days, days_from_civil, days_in_month};
+use shc2_codec_kit::mem::*;
+use shc2_codec_kit::shlink::ShlInput;
+
+pub const MAX_CARD: usize = 4096;
+pub const MAX_READINGS: usize = 512;
+pub const MAX_GIVEN: usize = 4;
+pub const MAX_STR_POOL_BYTES: usize = 4096;
+
+pub const MIN_SYS: u16 = 50;
+pub const MAX_SYS: u16 = 300;
+pub const MIN_DIA: u16 = 30;
+pub const MAX_DIA: u16 = 200;
+pub const MIN_HR: u16 = 30;
+pub const MAX_HR: u16 = 250;
+
+pub const MIN_TARGET_SYS: u16 = 80;
+pub const MAX_TARGET_SYS: u16 = 200;
+pub const MIN_TARGET_DIA: u16 = 40;
+pub const MAX_TARGET_DIA: u16 = 120;
+
+pub const MAX_NAME_LEN: usize = 64;
+pub const MAX_DEVICE_NAME_LEN: usize = 80;
+pub const MAX_DEVICE_FIELD_LEN: usize = 64;
+pub const MAX_UDI_LEN: usize = 128;
+pub const MAX_NOTE_LEN: usize = 160;
+pub const MAX_SHL_URL_LEN: usize = 512;
+pub const MAX_SHL_FLAG_LEN: usize = 16;
+pub const MAX_SHL_LABEL_LEN: usize = 80;
+pub const MAX_SAFE_INT: u64 = 9_007_199_254_740_991;
+
+pub const DAYS_1900_TO_1970: i64 = 25_567;
+pub const MAX_DAYS_FROM_1900: u32 = 73_048; // 2099-12-31
+pub const BIRTH_DATE_NONE: u32 = u32::MAX;
+pub const MAX_MINUTE_1970: u32 = 68_374_079; // 2099-12-31T23:59
+
+pub const UTC_OFFSET_MIN: i16 = -720; // -12:00
+pub const UTC_OFFSET_MAX: i16 = 840; // +14:00
+
+// Patient administrative gender codes
+pub const GENDER_NONE: u8 = 0;
+pub const GENDER_MALE: u8 = 1;
+pub const GENDER_FEMALE: u8 = 2;
+pub const GENDER_OTHER: u8 = 3;
+pub const GENDER_UNKNOWN: u8 = 4;
+
+// Arm codes
+pub const ARM_NONE: u8 = 0;
+pub const ARM_LEFT: u8 = 1;
+pub const ARM_RIGHT: u8 = 2;
+
+// Posture codes
+pub const POSTURE_NONE: u8 = 0;
+pub const POSTURE_SITTING: u8 = 1;
+pub const POSTURE_STANDING: u8 = 2;
+pub const POSTURE_SUPINE: u8 = 3;
+
+// Cuff size codes
+pub const CUFF_NONE: u8 = 0;
+pub const CUFF_PEDIATRIC: u8 = 1;
+pub const CUFF_SMALL: u8 = 2;
+pub const CUFF_STANDARD: u8 = 3;
+pub const CUFF_LARGE: u8 = 4;
+pub const CUFF_XL: u8 = 5;
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub struct Reading {
+    pub time_min: u32,
+    pub systolic: u16,
+    pub diastolic: u16,
+    /// `0` means not recorded; otherwise `30..=250`.
+    pub heart_rate: u16,
+    /// Effective arm (`0` = none, `1` = left, `2` = right).
+    pub arm: u8,
+    /// Effective posture (`0` = none, `1` = sitting, `2` = standing, `3` = supine).
+    pub posture: u8,
+    /// Effective cuff size (`0` = none, `1..=5` = pediatric..xl).
+    pub cuff_size: u8,
+    /// `1` if irregular pulse detected, `0` otherwise.
+    pub irregular_pulse: u8,
+    /// Optional note in `Record.text`.
+    pub note: StrRef,
+}
+impl Pod for Reading {}
+
+pub struct Record {
+    pub text: Buf,
+
+    pub has_patient: bool,
+    pub pat_family: StrRef,
+    pub pat_given: [StrRef; MAX_GIVEN],
+    pub pat_ngiven: usize,
+    pub pat_birth_day: u32,
+    pub pat_gender: u8,
+
+    pub has_device: bool,
+    pub dev_name: StrRef,
+    pub dev_manufacturer: StrRef,
+    pub dev_model: StrRef,
+    pub dev_serial: StrRef,
+    pub dev_udi: StrRef,
+
+    pub has_target: bool,
+    pub target_sys: u16,
+    pub target_dia: u16,
+
+    pub default_arm: u8,
+    pub default_posture: u8,
+    pub default_cuff: u8,
+
+    pub utc_offset_min: i16,
+    pub readings: Av<Reading>,
+    pub shlink: ShlInput,
+}
+
+impl Record {
+    pub fn new<M: Mem>(mem: &mut M) -> R<Self> {
+        Ok(Self {
+            text: Buf::new(mem, 512)?,
+            has_patient: false,
+            pat_family: StrRef::EMPTY,
+            pat_given: [StrRef::EMPTY; MAX_GIVEN],
+            pat_ngiven: 0,
+            pat_birth_day: BIRTH_DATE_NONE,
+            pat_gender: GENDER_NONE,
+            has_device: false,
+            dev_name: StrRef::EMPTY,
+            dev_manufacturer: StrRef::EMPTY,
+            dev_model: StrRef::EMPTY,
+            dev_serial: StrRef::EMPTY,
+            dev_udi: StrRef::EMPTY,
+            has_target: false,
+            target_sys: 0,
+            target_dia: 0,
+            default_arm: ARM_NONE,
+            default_posture: POSTURE_NONE,
+            default_cuff: CUFF_NONE,
+            utc_offset_min: 0,
+            readings: Av::empty(),
+            shlink: ShlInput::default(),
+        })
+    }
+}
+
+/// Validates non-empty UTF-8 text within `1..=max_len` bytes with no ASCII control chars (`< 0x20` or `0x7F`).
+pub fn valid_text(s: &[u8], max_len: usize) -> bool {
+    if s.is_empty() || s.len() > max_len || !is_valid_utf8(s) {
+        return false;
+    }
+    for &b in s {
+        if b < 0x20 || b == 0x7F {
+            return false;
+        }
+    }
+    true
+}
+
+fn parse_digits(s: &[u8]) -> Option<u32> {
+    let mut v = 0u32;
+    for &c in s {
+        if c < b'0' || c > b'9' {
+            return None;
+        }
+        v = v.checked_mul(10)?.checked_add((c - b'0') as u32)?;
+    }
+    Some(v)
+}
+
+/// Parse `±HH:MM` UTC offset in `-12:00..=+14:00` (`-00:00` rejected).
+pub fn parse_utc_offset(s: &[u8]) -> Option<i16> {
+    if s.len() != 6 || at(s, 3) != b':' {
+        return None;
+    }
+    let sign = match at(s, 0) {
+        b'+' => 1i16,
+        b'-' => -1i16,
+        _ => return None,
+    };
+    let hh = parse_digits(s.get(1..3)?)? as i16;
+    let mm = parse_digits(s.get(4..6)?)? as i16;
+    if hh > 14 || mm >= 60 {
+        return None;
+    }
+    if sign < 0 && hh == 0 && mm == 0 {
+        return None; // reject -00:00
+    }
+    let total = sign * (hh * 60 + mm);
+    if total < UTC_OFFSET_MIN || total > UTC_OFFSET_MAX {
+        return None;
+    }
+    Some(total)
+}
+
+/// Format UTC offset as `±HH:MM` (6 bytes).
+pub fn fmt_utc_offset(off: i16, dst: &mut [u8; 6]) {
+    let (sign, abs) = if off < 0 {
+        (b'-', (-off) as u32)
+    } else {
+        (b'+', off as u32)
+    };
+    let hh = abs / 60;
+    let mm = abs % 60;
+    put(dst, 0, sign);
+    put(dst, 1, b'0' + ((hh / 10) % 10) as u8);
+    put(dst, 2, b'0' + (hh % 10) as u8);
+    put(dst, 3, b':');
+    put(dst, 4, b'0' + ((mm / 10) % 10) as u8);
+    put(dst, 5, b'0' + (mm % 10) as u8);
+}
+
+/// Parse `YYYY-MM-DD` birth date in `1900-01-01..=2099-12-31` -> days since `1900-01-01`.
+pub fn parse_birth_date(s: &[u8]) -> Option<u32> {
+    if s.len() != 10 || at(s, 4) != b'-' || at(s, 7) != b'-' {
+        return None;
+    }
+    let y = parse_digits(s.get(0..4)?)?;
+    let m = parse_digits(s.get(5..7)?)?;
+    let d = parse_digits(s.get(8..10)?)?;
+    if y < 1900 || y > 2099 || m < 1 || m > 12 || d < 1 || d > days_in_month(y, m) {
+        return None;
+    }
+    let days_unix = days_from_civil(y as i32, m, d);
+    let days_1900 = days_unix + DAYS_1900_TO_1970;
+    if days_1900 < 0 || days_1900 > MAX_DAYS_FROM_1900 as i64 {
+        return None;
+    }
+    Some(days_1900 as u32)
+}
+
+/// Format days since `1900-01-01` as `YYYY-MM-DD`.
+pub fn fmt_birth_date(days_1900: u32, dst: &mut [u8; 10]) {
+    let (y, m, d) = civil_from_days((days_1900 as i64) - DAYS_1900_TO_1970);
+    let yu = y as u32;
+    put(dst, 0, b'0' + ((yu / 1000) % 10) as u8);
+    put(dst, 1, b'0' + ((yu / 100) % 10) as u8);
+    put(dst, 2, b'0' + ((yu / 10) % 10) as u8);
+    put(dst, 3, b'0' + (yu % 10) as u8);
+    put(dst, 4, b'-');
+    put(dst, 5, b'0' + ((m / 10) % 10) as u8);
+    put(dst, 6, b'0' + (m % 10) as u8);
+    put(dst, 7, b'-');
+    put(dst, 8, b'0' + ((d / 10) % 10) as u8);
+    put(dst, 9, b'0' + (d % 10) as u8);
+}
+
+/// Parse `YYYY-MM-DDTHH:MM±HH:MM` (22 bytes) -> `(local_minutes_since_1970, utc_offset_min)`.
+pub fn parse_local_ts(s: &[u8]) -> Option<(u32, i16)> {
+    if s.len() != 22
+        || at(s, 4) != b'-'
+        || at(s, 7) != b'-'
+        || at(s, 10) != b'T'
+        || at(s, 13) != b':'
+    {
+        return None;
+    }
+    let y = parse_digits(s.get(0..4)?)?;
+    let m = parse_digits(s.get(5..7)?)?;
+    let d = parse_digits(s.get(8..10)?)?;
+    let hh = parse_digits(s.get(11..13)?)?;
+    let mm = parse_digits(s.get(14..16)?)?;
+    if y < 1970 || y > 2099 || m < 1 || m > 12 || d < 1 || d > days_in_month(y, m) {
+        return None;
+    }
+    if hh >= 24 || mm >= 60 {
+        return None;
+    }
+    let off = parse_utc_offset(s.get(16..22)?)?;
+    let days = days_from_civil(y as i32, m, d);
+    if days < 0 {
+        return None;
+    }
+    let mins = (days as u64) * 1440 + (hh as u64) * 60 + (mm as u64);
+    if mins > MAX_MINUTE_1970 as u64 {
+        return None;
+    }
+    Some((mins as u32, off))
+}
+
+/// Format local minutes since `1970-01-01T00:00` + `utc_offset_min` as `YYYY-MM-DDTHH:MM±HH:MM` (22 bytes).
+pub fn fmt_local_ts(time_min: u32, utc_offset_min: i16, dst: &mut [u8; 22]) {
+    let days = (time_min / 1440) as i64;
+    let rem = time_min % 1440;
+    let hh = rem / 60;
+    let mm = rem % 60;
+    let (y, m, d) = civil_from_days(days);
+    let yu = y as u32;
+    put(dst, 0, b'0' + ((yu / 1000) % 10) as u8);
+    put(dst, 1, b'0' + ((yu / 100) % 10) as u8);
+    put(dst, 2, b'0' + ((yu / 10) % 10) as u8);
+    put(dst, 3, b'0' + (yu % 10) as u8);
+    put(dst, 4, b'-');
+    put(dst, 5, b'0' + ((m / 10) % 10) as u8);
+    put(dst, 6, b'0' + (m % 10) as u8);
+    put(dst, 7, b'-');
+    put(dst, 8, b'0' + ((d / 10) % 10) as u8);
+    put(dst, 9, b'0' + (d % 10) as u8);
+    put(dst, 10, b'T');
+    put(dst, 11, b'0' + ((hh / 10) % 10) as u8);
+    put(dst, 12, b'0' + (hh % 10) as u8);
+    put(dst, 13, b':');
+    put(dst, 14, b'0' + ((mm / 10) % 10) as u8);
+    put(dst, 15, b'0' + (mm % 10) as u8);
+    let mut off_buf = [0u8; 6];
+    fmt_utc_offset(utc_offset_min, &mut off_buf);
+    for k in 0..6 {
+        put(dst, 16 + k, at(&off_buf, k));
+    }
+}
+
+pub fn parse_gender(s: &[u8]) -> Option<u8> {
+    match s {
+        b"male" => Some(GENDER_MALE),
+        b"female" => Some(GENDER_FEMALE),
+        b"other" => Some(GENDER_OTHER),
+        b"unknown" => Some(GENDER_UNKNOWN),
+        _ => None,
+    }
+}
+
+pub fn gender_str(g: u8) -> Option<&'static [u8]> {
+    match g {
+        GENDER_MALE => Some(b"male"),
+        GENDER_FEMALE => Some(b"female"),
+        GENDER_OTHER => Some(b"other"),
+        GENDER_UNKNOWN => Some(b"unknown"),
+        _ => None,
+    }
+}
+
+pub fn parse_arm(s: &[u8]) -> Option<u8> {
+    match s {
+        b"left" => Some(ARM_LEFT),
+        b"right" => Some(ARM_RIGHT),
+        _ => None,
+    }
+}
+
+pub fn parse_posture(s: &[u8]) -> Option<u8> {
+    match s {
+        b"sitting" => Some(POSTURE_SITTING),
+        b"standing" => Some(POSTURE_STANDING),
+        b"supine" => Some(POSTURE_SUPINE),
+        _ => None,
+    }
+}
+
+pub fn parse_cuff_size(s: &[u8]) -> Option<u8> {
+    match s {
+        b"pediatric" => Some(CUFF_PEDIATRIC),
+        b"small" => Some(CUFF_SMALL),
+        b"standard" => Some(CUFF_STANDARD),
+        b"large" => Some(CUFF_LARGE),
+        b"xl" => Some(CUFF_XL),
+        _ => None,
+    }
+}

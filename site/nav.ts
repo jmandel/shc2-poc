@@ -59,6 +59,9 @@ export const MENU_BUILD_LINKS: { label: string; href: string }[] = [
   { label: "Make a card", href: "build/make/" },
   { label: "Issue signed cards", href: "build/issue/" },
   { label: "Write a codec", href: "build/codec/" },
+  { label: "Making a new codec", href: "build/codec/making-a-codec/" },
+  { label: "Schema guide (model.d.ts)", href: "build/codec/schema-guide/" },
+  { label: "Visualization guide", href: "build/codec/visualization-guide/" },
 ];
 
 export const MENU_SPEC_LINKS: { label: string; href: string }[] = [

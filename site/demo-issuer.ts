@@ -211,7 +211,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
     const ipsFull = byName("ips-full");
     const cgmAgp = byName("cgm-agp");
     const pgxCpic = byName("pgx-cpic");
-    const visionRx = byName("vision-rx");
+    const eyeExam = byName("eye-exam");
 
     const ipsFullMod = await WebAssembly.compile(ipsFull.wasmRaw);
     const cgmAgpMod = await WebAssembly.compile(cgmAgp.wasmRaw);
@@ -457,7 +457,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
     }
 
     // -------------------------------------------------------------------------
-    // 5. Hash-listed cards — ML-DSA-65-signed hash lists (IPS Full & Vision Rx)
+    // 5. Hash-listed cards — ML-DSA-65-signed hash lists (IPS Full & Eye Exam Rx)
     // -------------------------------------------------------------------------
     {
       const polySample = ipsFull.samples.find((s) => s.name === "us-polypharmacy-ips")!;
@@ -474,17 +474,17 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
       });
     }
     {
-      const vSample = visionRx.samples.find((s) => s.name === "progressive-prism")!;
+      const vSample = eyeExam.samples.find((s) => s.name === "glasses-and-contacts-rx")!;
       const vParsed = parse(vSample.cardRaw);
       const innerBody = packInnerBody(vParsed);
       await addHashListedCard({
         id: "vision-mode-e-hash-bucket",
         kind: "hash-listed",
         modeBadge: "Hash-listed card",
-        title: "Progressive Prism Vision Rx (Hash-Listed)",
+        title: "Progressive Prism & Toric Contacts Rx (Hash-Listed)",
         subtitle: (bytes, ver) =>
-          `${bytes} B QR${ver != null ? ` (Version ${ver}-L)` : ""} — clinician prescription listed in an ML-DSA-65-signed static hash bucket with built-in revocation.`,
-        codecName: "vision-rx",
+          `${bytes} B QR${ver != null ? ` (Version ${ver}-L)` : ""} — clinician optical prescription (eye-exam) listed in an ML-DSA-65-signed static hash bucket with built-in revocation.`,
+        codecName: "eye-exam",
         innerBody,
       });
     }

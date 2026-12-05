@@ -1,0 +1,105 @@
+{
+  "patient": {
+    "family": "Patel",
+    "given": [
+      "Asha"
+    ],
+    "birthDate": "1992-08-19",
+    "gender": "female"
+  },
+  "device": {
+    "name": "Omron 3 Series BP7100",
+    "manufacturer": "OMRON Healthcare",
+    "modelNumber": "BP7100"
+  },
+  "defaultArm": "left",
+  "defaultPosture": "sitting",
+  "defaultCuffSize": "standard",
+  "utcOffset": "-05:00",
+  "readings": [
+    {
+      "time": "2026-04-01T07:13-05:00",
+      "systolicMmHg": 112,
+      "diastolicMmHg": 73,
+      "heartRateBpm": 61
+    },
+    {
+      "time": "2026-04-01T19:37-05:00",
+      "systolicMmHg": 118,
+      "diastolicMmHg": 76,
+      "heartRateBpm": 71
+    },
+    {
+      "time": "2026-04-02T07:15-05:00",
+      "systolicMmHg": 111,
+      "diastolicMmHg": 74,
+      "heartRateBpm": 61
+    },
+    {
+      "time": "2026-04-02T19:17-05:00",
+      "systolicMmHg": 119,
+      "diastolicMmHg": 75,
+      "heartRateBpm": 64
+    },
+    {
+      "time": "2026-04-03T07:11-05:00",
+      "systolicMmHg": 108,
+      "diastolicMmHg": 70,
+      "heartRateBpm": 64
+    },
+    {
+      "time": "2026-04-03T19:27-05:00",
+      "systolicMmHg": 114,
+      "diastolicMmHg": 72,
+      "heartRateBpm": 68
+    },
+    {
+      "time": "2026-04-04T07:11-05:00",
+      "systolicMmHg": 108,
+      "diastolicMmHg": 72,
+      "heartRateBpm": 65
+    },
+    {
+      "time": "2026-04-04T19:32-05:00",
+      "systolicMmHg": 115,
+      "diastolicMmHg": 76,
+      "heartRateBpm": 70
+    },
+    {
+      "time": "2026-04-05T07:25-05:00",
+      "systolicMmHg": 109,
+      "diastolicMmHg": 70,
+      "heartRateBpm": 62
+    },
+    {
+      "time": "2026-04-05T19:17-05:00",
+      "systolicMmHg": 112,
+      "diastolicMmHg": 76,
+      "heartRateBpm": 64
+    },
+    {
+      "time": "2026-04-06T07:14-05:00",
+      "systolicMmHg": 116,
+      "diastolicMmHg": 72,
+      "heartRateBpm": 59
+    },
+    {
+      "time": "2026-04-06T19:16-05:00",
+      "systolicMmHg": 118,
+      "diastolicMmHg": 74,
+      "heartRateBpm": 69
+    },
+    {
+      "time": "2026-04-07T07:15-05:00",
+      "systolicMmHg": 115,
+      "diastolicMmHg": 70,
+      "heartRateBpm": 60
+    },
+    {
+      "time": "2026-04-07T19:29-05:00",
+      "systolicMmHg": 117,
+      "diastolicMmHg": 78,
+      "heartRateBpm": 66
+    }
+  ]
+}

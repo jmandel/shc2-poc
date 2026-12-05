@@ -1,0 +1,286 @@
+{
+  "patient": {
+    "family": "Ramirez",
+    "given": ["Carlos", "Eduardo"],
+    "birthDate": "1958-04-14",
+    "gender": "male"
+  },
+  "clinician": {
+    "name": "Dr. Elena Rostova, MD",
+    "npi": "1487654321",
+    "clinicName": "Pacific Glaucoma & Optic Nerve Institute",
+    "phone": "+1-415-555-0184"
+  },
+  "targetIopOdMmHg": 15,
+  "targetIopOsMmHg": 16,
+  "pachymetryOdUm": 528,
+  "pachymetryOsUm": 532,
+  "glaucomaDiagnosis": "poag",
+  "dropRegimen": "Latanoprost 0.005% QHS OU; Timolol 0.5% BID OD; Dorzolamide 2% BID OD",
+  "visits": [
+    {
+      "date": "2023-03-14",
+      "timeHhMm": "09:10",
+      "od": {
+        "iopMmHgTenths": 245,
+        "tonometryMethod": "goldmann",
+        "vaUncorrectedLogMarHundredths": 40,
+        "vaCorrectedLogMarHundredths": 10,
+        "cupToDiscTenths": 6,
+        "vfMdTenthsDb": -34,
+        "vfPsdTenthsDb": 38,
+        "rnflAvgUm": 82
+      },
+      "os": {
+        "iopMmHgTenths": 220,
+        "tonometryMethod": "goldmann",
+        "vaUncorrectedLogMarHundredths": 30,
+        "vaCorrectedLogMarHundredths": 0,
+        "cupToDiscTenths": 5,
+        "vfMdTenthsDb": -18,
+        "vfPsdTenthsDb": 24,
+        "rnflAvgUm": 88
+      },
+      "note": "Baseline POAG; started latanoprost QHS OU"
+    },
+    {
+      "date": "2023-05-02",
+      "timeHhMm": "08:45",
+      "od": {
+        "iopMmHgTenths": 195,
+        "tonometryMethod": "goldmann",
+        "vaCorrectedLogMarHundredths": 10
+      },
+      "os": {
+        "iopMmHgTenths": 175,
+        "tonometryMethod": "goldmann",
+        "vaCorrectedLogMarHundredths": 0
+      },
+      "note": "6-wk IOP check; good response"
+    },
+    {
+      "date": "2023-08-22",
+      "timeHhMm": "14:20",
+      "od": {
+        "iopMmHgTenths": 185,
+        "tonometryMethod": "goldmann",
+        "vaCorrectedLogMarHundredths": 10,
+        "cupToDiscTenths": 6
+      },
+      "os": {
+        "iopMmHgTenths": 165,
+        "tonometryMethod": "goldmann",
+        "vaCorrectedLogMarHundredths": 0,
+        "cupToDiscTenths": 5
+      }
+    },
+    {
+      "date": "2023-12-05",
+      "timeHhMm": "10:15",
+      "od": {
+        "iopMmHgTenths": 180,
+        "tonometryMethod": "goldmann",
+        "vaCorrectedLogMarHundredths": 10,
+        "cupToDiscTenths": 6,
+        "vfMdTenthsDb": -39,
+        "vfPsdTenthsDb": 42,
+        "rnflAvgUm": 80
+      },
+      "os": {
+        "iopMmHgTenths": 160,
+        "tonometryMethod": "goldmann",
+        "vaCorrectedLogMarHundredths": 0,
+        "cupToDiscTenths": 5,
+        "vfMdTenthsDb": -20,
+        "vfPsdTenthsDb": 25,
+        "rnflAvgUm": 87
+      },
+      "note": "Inf RNFL thinning OD; added timolol BID OD"
+    },
+    {
+      "date": "2024-02-13",
+      "timeHhMm": "08:30",
+      "od": {
+        "iopMmHgTenths": 170,
+        "tonometryMethod": "goldmann",
+        "vaCorrectedLogMarHundredths": 10
+      },
+      "os": {
+        "iopMmHgTenths": 155,
+        "tonometryMethod": "goldmann",
+        "vaCorrectedLogMarHundredths": 0
+      },
+      "note": "Diurnal IOP AM"
+    },
+    {
+      "date": "2024-02-13",
+      "timeHhMm": "15:45",
+      "od": {
+        "iopMmHgTenths": 155,
+        "tonometryMethod": "icare-rebound"
+      },
+      "os": {
+        "iopMmHgTenths": 145,
+        "tonometryMethod": "icare-rebound"
+      },
+      "note": "Diurnal IOP PM; morning peak OD"
+    },
+    {
+      "date": "2024-06-18",
+      "timeHhMm": "09:30",
+      "od": {
+        "iopMmHgTenths": 165,
+        "tonometryMethod": "goldmann",
+        "vaCorrectedLogMarHundredths": 10,
+        "cupToDiscTenths": 7,
+        "vfMdTenthsDb": -44,
+        "vfPsdTenthsDb": 47,
+        "rnflAvgUm": 77
+      },
+      "os": {
+        "iopMmHgTenths": 155,
+        "tonometryMethod": "goldmann",
+        "vaCorrectedLogMarHundredths": 0,
+        "cupToDiscTenths": 5,
+        "vfMdTenthsDb": -21,
+        "vfPsdTenthsDb": 26,
+        "rnflAvgUm": 86
+      },
+      "note": "OD C/D 0.7; added dorzolamide BID OD"
+    },
+    {
+      "date": "2024-09-10",
+      "timeHhMm": "09:00",
+      "od": {
+        "iopMmHgTenths": 145,
+        "tonometryMethod": "goldmann",
+        "vaCorrectedLogMarHundredths": 10
+      },
+      "os": {
+        "iopMmHgTenths": 150,
+        "tonometryMethod": "goldmann",
+        "vaCorrectedLogMarHundredths": 0
+      }
+    },
+    {
+      "date": "2025-01-14",
+      "timeHhMm": "10:00",
+      "od": {
+        "iopMmHgTenths": 140,
+        "tonometryMethod": "goldmann",
+        "vaCorrectedLogMarHundredths": 10,
+        "cupToDiscTenths": 7,
+        "vfMdTenthsDb": -45,
+        "vfPsdTenthsDb": 48,
+        "rnflAvgUm": 76
+      },
+      "os": {
+        "iopMmHgTenths": 148,
+        "tonometryMethod": "goldmann",
+        "vaCorrectedLogMarHundredths": 0,
+        "cupToDiscTenths": 5,
+        "vfMdTenthsDb": -22,
+        "vfPsdTenthsDb": 26,
+        "rnflAvgUm": 86
+      },
+      "note": "At target IOP OU; VF & OCT stable"
+    },
+    {
+      "date": "2025-05-20",
+      "timeHhMm": "08:50",
+      "od": {
+        "iopMmHgTenths": 145,
+        "tonometryMethod": "icare-rebound",
+        "vaCorrectedLogMarHundredths": 10
+      },
+      "os": {
+        "iopMmHgTenths": 150,
+        "tonometryMethod": "icare-rebound",
+        "vaCorrectedLogMarHundredths": 0
+      }
+    },
+    {
+      "date": "2025-09-16",
+      "timeHhMm": "09:40",
+      "od": {
+        "iopMmHgTenths": 140,
+        "tonometryMethod": "goldmann",
+        "vaCorrectedLogMarHundredths": 10,
+        "cupToDiscTenths": 7,
+        "vfMdTenthsDb": -46,
+        "vfPsdTenthsDb": 49,
+        "rnflAvgUm": 76
+      },
+      "os": {
+        "iopMmHgTenths": 145,
+        "tonometryMethod": "goldmann",
+        "vaCorrectedLogMarHundredths": 0,
+        "cupToDiscTenths": 5,
+        "vfMdTenthsDb": -21,
+        "vfPsdTenthsDb": 26,
+        "rnflAvgUm": 85
+      }
+    },
+    {
+      "date": "2026-02-10",
+      "timeHhMm": "09:15",
+      "od": {
+        "iopMmHgTenths": 135,
+        "tonometryMethod": "goldmann",
+        "vaUncorrectedLogMarHundredths": 40,
+        "vaCorrectedLogMarHundredths": 10,
+        "cupToDiscTenths": 7,
+        "vfMdTenthsDb": -45,
+        "vfPsdTenthsDb": 48,
+        "rnflAvgUm": 76
+      },
+      "os": {
+        "iopMmHgTenths": 145,
+        "tonometryMethod": "goldmann",
+        "vaUncorrectedLogMarHundredths": 30,
+        "vaCorrectedLogMarHundredths": 0,
+        "cupToDiscTenths": 5,
+        "vfMdTenthsDb": -22,
+        "vfPsdTenthsDb": 26,
+        "rnflAvgUm": 85
+      },
+      "note": "3-yr F/U: controlled below target OU"
+    }
+  ],
+  "prescriptions": [
+    {
+      "dateWritten": "2026-02-10",
+      "expires": "2028-02-10",
+      "pdMm": 64.5,
+      "lensSpecifications": [
+        {
+          "product": "lens",
+          "eye": "right",
+          "sphere": -1.75,
+          "cylinder": -0.75,
+          "axis": 175,
+          "add": 2.25,
+          "prism": [{ "amount": 1, "base": "up" }],
+          "note": "High-index 1.67 AR progressive, UV400"
+        },
+        {
+          "product": "lens",
+          "eye": "left",
+          "sphere": -1.5,
+          "cylinder": -0.5,
+          "axis": 10,
+          "add": 2.25,
+          "prism": [{ "amount": 1, "base": "down" }],
+          "note": "High-index 1.67 AR progressive, UV400"
+        }
+      ]
+    }
+  ],
+  "shlink": {
+    "url": "https://eyecare.example.org/shl/poag-ramirez-2026",
+    "key": "dGhpcy1pcy1hLTMyLWJ5dGUtZ2xhdWNvbWEta2V5MDA",
+    "exp": 1802000000,
+    "flag": "L",
+    "label": "Cirrus OCT & Humphrey 24-2 VF PDFs"
+  }
+}

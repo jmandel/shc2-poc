@@ -1,0 +1,40 @@
+{
+  "patient": {
+    "family": "Alvarez",
+    "given": ["Rosa", "Maria"],
+    "birthDate": "1948-11-27",
+    "gender": "female",
+    "addressCityState": "San Diego, CA"
+  },
+  "documentType": "polst",
+  "effectiveDate": "2026-04-02",
+  "reviewDate": "2027-04-02",
+  "jurisdiction": "US-CA",
+  "orders": {
+    "cpr": "dnr",
+    "medicalInterventions": "selective-treatment",
+    "intubation": "do-not-intubate",
+    "artificialNutrition": "trial-only",
+    "ivFluids": "allowed",
+    "antibiotics": "full",
+    "hospitalTransfer": "transfer-if-needed",
+    "additionalOrderText": "Treat reversible infections and heart failure exacerbations on medical floor; non-invasive BiPAP permitted, no ICU intubation."
+  },
+  "proxies": [
+    {
+      "name": "Mateo Alvarez",
+      "relationship": "child",
+      "phone": "+1-619-555-0133",
+      "alternatePhone": "+1-619-555-0177",
+      "scope": "full-healthcare"
+    }
+  ],
+  "attestation": {
+    "patientSignedDate": "2026-04-02",
+    "clinicianName": "Jordan Vance",
+    "clinicianRole": "np",
+    "clinicianNpi": "1629048712",
+    "clinicianPhone": "+1-619-555-0105",
+    "clinicianSignedDate": "2026-04-02"
+  }
+}

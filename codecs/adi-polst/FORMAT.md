@@ -1,0 +1,153 @@
+# `adi-polst` Wire Format
+
+> Standing: Normative · Wire format
+
+This document specifies the canonical binary payload encoded by `shc_encode` and decoded by `shc_decode` for `adi-polst` (source: `rust/core/src/wire.rs`, `model.rs`, `json.rs`).
+
+## 1. Top-Level Layout & Bounds
+
+Every valid `adi-polst` codec input is a non-empty byte sequence of length `1..=4096` bytes (`0` bytes returns `MALFORMED`; `> 4096` bytes returns `LIMIT`):
+
+```text
+[header: 1 byte][strpool section][MSB-first structured bitstream]
+```
+
+The structured bitstream is packed MSB-first into bytes and zero-padded to the final byte boundary. Non-zero padding bits and unconsumed trailing bytes are rejected as `MALFORMED`.
+
+## 2. Header Byte (Byte 0)
+
+| Bits | Mask | Field | Meaning |
+|---|---|---|---|
+| `7..4` | `0xF0` | `version` | Must be `1`. `0` returns `MALFORMED`; `2..=15` return `UNSUPPORTED`. |
+| `3` | `0x08` | `has_orders` | `1` iff `orders` (Portable Medical Orders) is present. |
+| `2` | `0x04` | `has_preferences` | `1` iff `preferences` (Care Experience & Goals) is present. |
+| `1` | `0x02` | `has_attestation` | `1` iff `attestation` (Signers / Witnesses / Notary) is present. |
+| `0` | `0x01` | `has_shlink` | `1` iff an embedded SMART Health Link (`shlink`) is present. |
+
+## 3. String Pool Section (`shc2-codec-kit::strpool`)
+
+Immediately after Byte 0 is a byte-aligned `shc2-codec-kit::strpool` section using profile `PoolProfile::Deflate8k` (`MAX_STR_POOL_BYTES = 4096` bytes):
+
+- `0x00`: empty pool (`0` strings; invalid for `adi-polst` because patient name strings are always present).
+- Non-empty lead byte `(mode << 6) | low6`: `mode = 0` (raw `\0`-terminated UTF-8), `mode = 1` (static order-0 canonical Huffman, 257 symbols, MSB-first), `mode = 2` (RFC 1951 raw DEFLATE + 8 KiB clinical dict), `mode = 3` (`UNSUPPORTED`). `low6 == 0` with `mode != 0` returns `MALFORMED`; `low6 == 63` is followed by canonical ULEB128 `extra` (`len = 63 + extra`).
+
+Every clinical text string must be non-empty valid UTF-8 with no ASCII control bytes (`< 0x20` or `0x7F`). Strings are pushed and pulled sequentially in exact canonical order:
+
+1. `jurisdiction` — when `has_jurisdiction == 1` (`1..=16` B).
+2. `patient.family` (`1..=64` B).
+3. `patient.given[0..ngiven]` (`1..=4` strings, each `1..=64` B).
+4. `patient.addressCityState` — when `has_address == 1` (`1..=80` B).
+5. `orders.additionalOrderText` — when `has_orders == 1` and `has_additional_text == 1` (`1..=240` B).
+6. For each proxy `i = 0..nproxies - 1`, in order: `name` (`1..=96` B), `phone` (`1..=32` B), optional `alternatePhone` (`1..=32` B), optional `email` (`1..=96` B).
+7. `preferences.religiousOrCulturalNote` — when `has_preferences == 1` and `has_religious_note == 1` (`1..=240` B).
+8. `preferences.whatMattersMost` — when `has_preferences == 1` and `has_what_matters == 1` (`1..=280` B).
+9. `attestation.clinicianName` — when `has_attestation == 1` and `has_clinician_name == 1` (`1..=96` B).
+10. `attestation.clinicianPhone` — when `has_attestation == 1` and `has_clinician_phone == 1` (`1..=32` B).
+11. `attestation.witnesses[0..nwitnesses]` — when `has_attestation == 1` (`0..=2` strings, each `1..=96` B).
+12. Embedded link strings — when `has_shlink == 1`, via `shc2-codec-kit::shlink::encode_shlink_pooled`: `url` body (`https://` stripped when `is_https == 1`, total URL `1..=512` B), custom `flag` (`1..=16` B when `flag_kind == 3`), optional `label` (`1..=128` B).
+
+After finishing the structured bitstream, `str_pool.finish()` rejects any unconsumed bytes as `MALFORMED`.
+
+## 4. MSB-First Structured Bitstream
+
+All dates are 17-bit integer day offsets since `1900-01-01`, valid range `0..=93501` (`1900-01-01..=2155-12-31`).
+
+### 4.1 Document Metadata
+
+| Field | Bits | Valid Value |
+|---|---:|---|
+| `document_type` | `2` | `0 = "polst"`, `1 = "advance-directive"`, `2 = "combined"` (`3` returns `MALFORMED`) |
+| `effective_days` | `17` | `0..=93501` |
+| `has_review_date` | `1` | `1` iff `reviewDate` is present |
+| `review_days` *(if `has_review_date`)* | `17` | `effective_days..=93501` |
+| `has_jurisdiction` | `1` | Pulls `jurisdiction` from pool if `1` |
+
+### 4.2 Patient
+
+| Field | Bits | Valid Value / Notes |
+|---|---:|---|
+| `ngiven - 1` | `2` | `0..=3` → `1..=4` given names |
+| `gender` | `3` | `0` = omitted, `1 = "male"`, `2 = "female"`, `3 = "other"`, `4 = "unknown"` (`5..=7` return `MALFORMED`) |
+| `has_address` | `1` | Pulls `addressCityState` from pool if `1` |
+| `birth_days` | `17` | `0..=93501` |
+
+### 4.3 Portable Medical Orders *(if `has_orders == 1`)*
+
+| Field | Bits | Valid Value |
+|---|---:|---|
+| `cpr` | `1` | `0 = "attempt-cpr"`, `1 = "dnr"` |
+| `medical_interventions` | `2` | `0 = "full-treatment"`, `1 = "selective-treatment"`, `2 = "comfort-focused"` (`3` returns `MALFORMED`) |
+| `intubation` | `2` | `0` = omitted, `1 = "allowed"`, `2 = "trial-only"`, `3 = "do-not-intubate"` |
+| `artificial_nutrition` | `2` | `0` = omitted, `1 = "long-term"`, `2 = "trial-only"`, `3 = "none"` |
+| `iv_fluids` | `2` | `0` = omitted, `1 = "allowed"`, `2 = "comfort-only"`, `3 = "none"` |
+| `antibiotics` | `2` | `0` = omitted, `1 = "full"`, `2 = "comfort-only"`, `3 = "none"` |
+| `hospital_transfer` | `2` | `0` = omitted, `1 = "transfer-if-needed"`, `2 = "comfort-only-transfer"`, `3 = "do-not-transfer"` |
+| `has_additional_text` | `1` | Pulls `additionalOrderText` from pool if `1` |
+
+### 4.4 Healthcare Agents / Proxies
+
+First read/write `nproxies` (`3` bits, `0..=4`; `5..=7` return `MALFORMED`). Cross-field rule: if `has_orders == 0 && nproxies == 0 && has_preferences == 0`, return `MALFORMED`.
+
+For each proxy `i = 0..nproxies - 1`:
+
+| Field | Bits | Valid Value |
+|---|---:|---|
+| `relationship` | `4` | `0 = "spouse"`, `1 = "child"`, `2 = "parent"`, `3 = "sibling"`, `4 = "domestic-partner"`, `5 = "friend"`, `6 = "attorney"`, `7 = "guardian"`, `8 = "other"` (`9..=15` return `MALFORMED`) |
+| `scope` | `2` | `0 = "full-healthcare"`, `1 = "end-of-life-only"`, `2 = "mental-health-included"` (`3` returns `MALFORMED`) |
+| `has_alt_phone` | `1` | Pulls `alternatePhone` from pool if `1` |
+| `has_email` | `1` | Pulls `email` from pool if `1` |
+
+### 4.5 Care Experience & Personal Goals *(if `has_preferences == 1`)*
+
+| Field | Bits | Valid Value |
+|---|---:|---|
+| `organ_donation` | `2` | `0 = "unspecified"`, `1 = "yes-any"`, `2 = "yes-specified"`, `3 = "no"` |
+| `autopsy` | `2` | `0 = "unspecified"`, `1 = "allowed"`, `2 = "not-wanted"` (`3` returns `MALFORMED`) |
+| `preferred_place` | `2` | `0 = "no-preference"`, `1 = "home"`, `2 = "hospice"`, `3 = "hospital"` |
+| `has_religious_note` | `1` | Pulls `religiousOrCulturalNote` from pool if `1` |
+| `has_what_matters` | `1` | Pulls `whatMattersMost` from pool if `1` |
+
+Canonical rule: at least one of the five fields must be non-zero / `1`; otherwise `MALFORMED`.
+
+### 4.6 Attestation / Signers *(if `has_attestation == 1`)*
+
+10-bit header followed by conditional dates/NPI:
+
+| Field | Bits | Valid Value |
+|---|---:|---|
+| `has_patient_signed` | `1` | `1` iff `patientSignedDate` is present |
+| `has_clinician_name` | `1` | Pulls `clinicianName` from pool if `1` |
+| `clinician_role` | `2` | `0` = omitted, `1 = "md-do"`, `2 = "np"`, `3 = "pa"` |
+| `has_clinician_npi` | `1` | `1` iff `clinicianNpi` is present |
+| `has_clinician_phone` | `1` | Pulls `clinicianPhone` from pool if `1` |
+| `has_clinician_signed` | `1` | `1` iff `clinicianSignedDate` is present |
+| `nwitnesses` | `2` | `0..=2` (`3` returns `MALFORMED`) |
+| `notarized` | `1` | `1` iff document is notarized |
+| `patient_signed_days` *(if `has_patient_signed`)* | `17` | `0..=93501` |
+| `clinician_npi` *(if `has_clinician_npi`)* | `34` | `0..=9_999_999_999` (10-digit US NPI) |
+| `clinician_signed_days` *(if `has_clinician_signed`)* | `17` | `0..=93501` |
+
+Canonical rule: at least one flag/role/witness/notarized bit must be non-zero; otherwise `MALFORMED`.
+
+### 4.7 Embedded SMART Health Link *(if `has_shlink == 1`)*
+
+Bit-packed via `shc2-codec-kit::shlink::encode_shlink_pooled` / `decode_shlink_pooled`:
+
+| Field | Bits | Notes |
+|---|---:|---|
+| `is_https` | `1` | `1` = `url` starts with `"https://"` (prefix elided in pool); `0` = full URL in pool |
+| `key` | `256` | Exact 32 raw bytes of the 43-char base64url key (never pooled) |
+| `has_exp`, `has_flag`, `has_label` | `1 + 1 + 1` | Presence flags |
+| `exp` *(if `has_exp`)* | ULEB128 | Unsigned 64-bit Unix epoch seconds |
+| `flag_kind` *(if `has_flag`)* | `2` | `0 = "L"`, `1 = "P"`, `2 = "LP"`, `3` = custom flag pulled from pool (must not be `"L"`, `"P"`, or `"LP"`) |
+
+## 5. Canonicality
+
+After finishing the bitstream and string pool, `decode` re-encodes the decoded `AdiPolstModel` with `encode_wire` and verifies exact byte equality with the input. Any non-optimal string pool compression mode, literal `"L"`/`"P"`/`"LP"` custom link flag, non-elided `"https://"` link prefix, non-zero padding bit, or trailing byte returns `MALFORMED`.
+
+## 6. Test Vectors
+
+Checked test vectors exercising minimal healthcare proxy cards, full hospice DNR/DNI POLST cards with an embedded link, and negative rejections live in [`vectors/`](./vectors/):
+
+- [`vectors/minimal-proxy-only.json`](./vectors/minimal-proxy-only.json)
+- [`vectors/dnr-comfort-and-negative.json`](./vectors/dnr-comfort-and-negative.json)

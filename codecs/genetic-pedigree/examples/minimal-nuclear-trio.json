@@ -1,0 +1,50 @@
+{
+  "recordedDate": "2026-04-12",
+  "indication": "Routine nuclear family health history",
+  "members": [
+    {
+      "id": "P0",
+      "name": {
+        "family": "Chen",
+        "given": ["Maya"]
+      },
+      "sex": "female",
+      "birthYear": 1991,
+      "vitalStatus": "living",
+      "ageYears": 35,
+      "relationToProband": "self",
+      "motherIndex": 1,
+      "fatherIndex": 2
+    },
+    {
+      "id": "M1",
+      "displayLabel": "Mother",
+      "sex": "female",
+      "birthYear": 1963,
+      "vitalStatus": "living",
+      "ageYears": 63,
+      "relationToProband": "mother",
+      "conditions": [
+        {
+          "condition": "hypertension",
+          "onsetAgeYears": 55
+        }
+      ]
+    },
+    {
+      "id": "F1",
+      "displayLabel": "Father",
+      "sex": "male",
+      "birthYear": 1961,
+      "vitalStatus": "living",
+      "ageYears": 65,
+      "relationToProband": "father",
+      "conditions": [
+        {
+          "condition": "type2-diabetes",
+          "onsetAgeYears": 58
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "member": {
+    "family": "Kowalski",
+    "given": [
+      "Arthur",
+      "J."
+    ],
+    "birthDate": "1954-11-04",
+    "gender": "male",
+    "memberId": "H5521-084-771209",
+    "subscriberId": "H5521-084-771209",
+    "relationship": "self"
+  },
+  "payerName": "Heartland Senior Care",
+  "payerId": "H5521",
+  "planName": "Heartland Gold Plus HMO (Part C + D)",
+  "planType": "medicare-advantage",
+  "groupNumber": "MA-2026-084",
+  "effectiveStart": "2026-01-01",
+  "effectiveEnd": "2026-12-31",
+  "status": "active",
+  "pharmacy": {
+    "rxBin": "610591",
+    "rxPcn": "MEDDADV",
+    "rxGroup": "RXH5521",
+    "pbmName": "CVS Caremark"
+  },
+  "contacts": {
+    "memberServicesPhone": "1-800-555-0170",
+    "nurseLinePhone": "1-800-555-0171",
+    "claimsAddress": "PO Box 42010, Des Moines, IA 50306"
+  },
+  "costSharing": [
+    {
+      "benefit": "pcp",
+      "network": "in-network",
+      "kind": "no-charge",
+      "value": 0
+    },
+    {
+      "benefit": "specialist",
+      "network": "in-network",
+      "kind": "copay-cents",
+      "value": 3000
+    },
+    {
+      "benefit": "urgent-care",
+      "network": "in-network",
+      "kind": "copay-cents",
+      "value": 3500
+    },
+    {
+      "benefit": "er",
+      "network": "in-network",
+      "kind": "copay-cents",
+      "value": 9500
+    },
+    {
+      "benefit": "generic-rx",
+      "network": "in-network",
+      "kind": "no-charge",
+      "value": 0
+    },
+    {
+      "benefit": "preferred-rx",
+      "network": "in-network",
+      "kind": "copay-cents",
+      "value": 4200
+    },
+    {
+      "benefit": "oop-max-ind",
+      "network": "in-network",
+      "kind": "amount-dollars",
+      "value": 3900
+    }
+  ],
+  "pcpName": "Dr. Hannah Lin, MD",
+  "pcpPhone": "1-515-555-0128",
+  "cardNote": "PCP referral required for non-emergency specialist visits."
+}

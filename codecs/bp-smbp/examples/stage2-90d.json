@@ -1,0 +1,1116 @@
+{
+  "patient": {
+    "family": "Osei",
+    "given": [
+      "Kwame"
+    ],
+    "birthDate": "1959-04-27",
+    "gender": "male"
+  },
+  "device": {
+    "name": "Omron Platinum BP5450",
+    "manufacturer": "OMRON Healthcare",
+    "modelNumber": "BP5450",
+    "serialNumber": "202509014829LF",
+    "udiCarrier": "(01)00073796265453(21)202509014829LF"
+  },
+  "targetBp": {
+    "systolicMmHg": 130,
+    "diastolicMmHg": 80
+  },
+  "defaultArm": "left",
+  "defaultPosture": "sitting",
+  "defaultCuffSize": "large",
+  "utcOffset": "-06:00",
+  "readings": [
+    {
+      "time": "2026-01-01T07:37-06:00",
+      "systolicMmHg": 155,
+      "diastolicMmHg": 97,
+      "heartRateBpm": 71,
+      "note": "Baseline before titration"
+    },
+    {
+      "time": "2026-01-01T19:51-06:00",
+      "systolicMmHg": 145,
+      "diastolicMmHg": 88,
+      "heartRateBpm": 75
+    },
+    {
+      "time": "2026-01-02T07:06-06:00",
+      "systolicMmHg": 158,
+      "diastolicMmHg": 97,
+      "heartRateBpm": 74
+    },
+    {
+      "time": "2026-01-02T19:35-06:00",
+      "systolicMmHg": 143,
+      "diastolicMmHg": 87,
+      "heartRateBpm": 80
+    },
+    {
+      "time": "2026-01-03T07:00-06:00",
+      "systolicMmHg": 158,
+      "diastolicMmHg": 97,
+      "heartRateBpm": 71
+    },
+    {
+      "time": "2026-01-03T19:39-06:00",
+      "systolicMmHg": 146,
+      "diastolicMmHg": 89,
+      "heartRateBpm": 81
+    },
+    {
+      "time": "2026-01-04T07:10-06:00",
+      "systolicMmHg": 160,
+      "diastolicMmHg": 97,
+      "heartRateBpm": 67
+    },
+    {
+      "time": "2026-01-04T19:28-06:00",
+      "systolicMmHg": 138,
+      "diastolicMmHg": 89,
+      "heartRateBpm": 78
+    },
+    {
+      "time": "2026-01-05T07:29-06:00",
+      "systolicMmHg": 159,
+      "diastolicMmHg": 96,
+      "heartRateBpm": 69
+    },
+    {
+      "time": "2026-01-05T19:59-06:00",
+      "systolicMmHg": 143,
+      "diastolicMmHg": 93,
+      "heartRateBpm": 80
+    },
+    {
+      "time": "2026-01-06T07:05-06:00",
+      "systolicMmHg": 152,
+      "diastolicMmHg": 100,
+      "heartRateBpm": 75
+    },
+    {
+      "time": "2026-01-06T19:17-06:00",
+      "systolicMmHg": 143,
+      "diastolicMmHg": 92,
+      "heartRateBpm": 79
+    },
+    {
+      "time": "2026-01-07T07:38-06:00",
+      "systolicMmHg": 157,
+      "diastolicMmHg": 96,
+      "heartRateBpm": 73
+    },
+    {
+      "time": "2026-01-07T19:19-06:00",
+      "systolicMmHg": 146,
+      "diastolicMmHg": 90,
+      "heartRateBpm": 77
+    },
+    {
+      "time": "2026-01-08T07:36-06:00",
+      "systolicMmHg": 163,
+      "diastolicMmHg": 101,
+      "heartRateBpm": 69
+    },
+    {
+      "time": "2026-01-08T19:41-06:00",
+      "systolicMmHg": 145,
+      "diastolicMmHg": 92,
+      "heartRateBpm": 77
+    },
+    {
+      "time": "2026-01-09T07:10-06:00",
+      "systolicMmHg": 155,
+      "diastolicMmHg": 99,
+      "heartRateBpm": 74
+    },
+    {
+      "time": "2026-01-09T19:50-06:00",
+      "systolicMmHg": 148,
+      "diastolicMmHg": 85,
+      "heartRateBpm": 81
+    },
+    {
+      "time": "2026-01-10T07:22-06:00",
+      "systolicMmHg": 155,
+      "diastolicMmHg": 94,
+      "heartRateBpm": 73
+    },
+    {
+      "time": "2026-01-10T19:19-06:00",
+      "systolicMmHg": 137,
+      "diastolicMmHg": 91,
+      "heartRateBpm": 80
+    },
+    {
+      "time": "2026-01-11T07:15-06:00",
+      "systolicMmHg": 160,
+      "diastolicMmHg": 95,
+      "heartRateBpm": 75
+    },
+    {
+      "time": "2026-01-11T19:33-06:00",
+      "systolicMmHg": 148,
+      "diastolicMmHg": 93,
+      "heartRateBpm": 76
+    },
+    {
+      "time": "2026-01-12T07:03-06:00",
+      "systolicMmHg": 164,
+      "diastolicMmHg": 97,
+      "heartRateBpm": 77
+    },
+    {
+      "time": "2026-01-12T19:25-06:00",
+      "systolicMmHg": 143,
+      "diastolicMmHg": 85,
+      "heartRateBpm": 78
+    },
+    {
+      "time": "2026-01-13T07:09-06:00",
+      "systolicMmHg": 154,
+      "diastolicMmHg": 95,
+      "heartRateBpm": 73,
+      "irregularPulse": true,
+      "note": "Irregular pulse after coffee"
+    },
+    {
+      "time": "2026-01-13T19:18-06:00",
+      "systolicMmHg": 146,
+      "diastolicMmHg": 90,
+      "heartRateBpm": 74
+    },
+    {
+      "time": "2026-01-14T07:14-06:00",
+      "systolicMmHg": 155,
+      "diastolicMmHg": 96,
+      "heartRateBpm": 70
+    },
+    {
+      "time": "2026-01-14T19:26-06:00",
+      "systolicMmHg": 141,
+      "diastolicMmHg": 89,
+      "heartRateBpm": 79
+    },
+    {
+      "time": "2026-01-15T07:26-06:00",
+      "systolicMmHg": 152,
+      "diastolicMmHg": 101,
+      "heartRateBpm": 67
+    },
+    {
+      "time": "2026-01-15T19:38-06:00",
+      "systolicMmHg": 147,
+      "diastolicMmHg": 86,
+      "heartRateBpm": 78
+    },
+    {
+      "time": "2026-01-16T07:35-06:00",
+      "systolicMmHg": 161,
+      "diastolicMmHg": 97,
+      "heartRateBpm": 73
+    },
+    {
+      "time": "2026-01-16T19:56-06:00",
+      "systolicMmHg": 143,
+      "diastolicMmHg": 88,
+      "heartRateBpm": 75
+    },
+    {
+      "time": "2026-01-17T07:17-06:00",
+      "systolicMmHg": 161,
+      "diastolicMmHg": 94,
+      "heartRateBpm": 72
+    },
+    {
+      "time": "2026-01-17T19:50-06:00",
+      "systolicMmHg": 146,
+      "diastolicMmHg": 91,
+      "heartRateBpm": 79
+    },
+    {
+      "time": "2026-01-18T07:31-06:00",
+      "systolicMmHg": 155,
+      "diastolicMmHg": 93,
+      "heartRateBpm": 68
+    },
+    {
+      "time": "2026-01-18T19:24-06:00",
+      "systolicMmHg": 142,
+      "diastolicMmHg": 85,
+      "heartRateBpm": 77
+    },
+    {
+      "time": "2026-01-19T07:30-06:00",
+      "systolicMmHg": 161,
+      "diastolicMmHg": 96,
+      "heartRateBpm": 75
+    },
+    {
+      "time": "2026-01-19T19:22-06:00",
+      "systolicMmHg": 145,
+      "diastolicMmHg": 84,
+      "heartRateBpm": 79
+    },
+    {
+      "time": "2026-01-20T07:26-06:00",
+      "systolicMmHg": 161,
+      "diastolicMmHg": 97,
+      "heartRateBpm": 73
+    },
+    {
+      "time": "2026-01-20T19:26-06:00",
+      "systolicMmHg": 140,
+      "diastolicMmHg": 85,
+      "heartRateBpm": 74
+    },
+    {
+      "time": "2026-01-21T07:35-06:00",
+      "systolicMmHg": 163,
+      "diastolicMmHg": 99,
+      "heartRateBpm": 75
+    },
+    {
+      "time": "2026-01-21T19:43-06:00",
+      "systolicMmHg": 148,
+      "diastolicMmHg": 87,
+      "heartRateBpm": 78
+    },
+    {
+      "time": "2026-01-22T07:15-06:00",
+      "systolicMmHg": 158,
+      "diastolicMmHg": 100,
+      "heartRateBpm": 76
+    },
+    {
+      "time": "2026-01-22T19:39-06:00",
+      "systolicMmHg": 140,
+      "diastolicMmHg": 92,
+      "heartRateBpm": 79
+    },
+    {
+      "time": "2026-01-23T07:07-06:00",
+      "systolicMmHg": 157,
+      "diastolicMmHg": 98,
+      "heartRateBpm": 77
+    },
+    {
+      "time": "2026-01-23T19:44-06:00",
+      "systolicMmHg": 136,
+      "diastolicMmHg": 86,
+      "heartRateBpm": 73
+    },
+    {
+      "time": "2026-01-24T07:29-06:00",
+      "systolicMmHg": 162,
+      "diastolicMmHg": 99,
+      "heartRateBpm": 72
+    },
+    {
+      "time": "2026-01-24T19:40-06:00",
+      "systolicMmHg": 139,
+      "diastolicMmHg": 86,
+      "heartRateBpm": 75
+    },
+    {
+      "time": "2026-01-25T07:26-06:00",
+      "systolicMmHg": 152,
+      "diastolicMmHg": 99,
+      "heartRateBpm": 71
+    },
+    {
+      "time": "2026-01-25T19:40-06:00",
+      "systolicMmHg": 144,
+      "diastolicMmHg": 92,
+      "heartRateBpm": 79
+    },
+    {
+      "time": "2026-01-26T07:36-06:00",
+      "systolicMmHg": 150,
+      "diastolicMmHg": 99,
+      "heartRateBpm": 71
+    },
+    {
+      "time": "2026-01-26T19:50-06:00",
+      "systolicMmHg": 141,
+      "diastolicMmHg": 86,
+      "heartRateBpm": 75
+    },
+    {
+      "time": "2026-01-27T07:17-06:00",
+      "systolicMmHg": 149,
+      "diastolicMmHg": 98,
+      "heartRateBpm": 76
+    },
+    {
+      "time": "2026-01-27T19:37-06:00",
+      "systolicMmHg": 137,
+      "diastolicMmHg": 91,
+      "heartRateBpm": 77
+    },
+    {
+      "time": "2026-01-28T07:01-06:00",
+      "systolicMmHg": 151,
+      "diastolicMmHg": 99,
+      "heartRateBpm": 76
+    },
+    {
+      "time": "2026-01-28T19:40-06:00",
+      "systolicMmHg": 144,
+      "diastolicMmHg": 85,
+      "heartRateBpm": 72
+    },
+    {
+      "time": "2026-01-29T07:11-06:00",
+      "systolicMmHg": 156,
+      "diastolicMmHg": 98,
+      "heartRateBpm": 74
+    },
+    {
+      "time": "2026-01-29T19:41-06:00",
+      "systolicMmHg": 138,
+      "diastolicMmHg": 88,
+      "heartRateBpm": 72
+    },
+    {
+      "time": "2026-01-30T07:14-06:00",
+      "systolicMmHg": 149,
+      "diastolicMmHg": 95,
+      "heartRateBpm": 72
+    },
+    {
+      "time": "2026-01-30T19:38-06:00",
+      "systolicMmHg": 144,
+      "diastolicMmHg": 85,
+      "heartRateBpm": 74
+    },
+    {
+      "time": "2026-01-31T07:39-06:00",
+      "systolicMmHg": 153,
+      "diastolicMmHg": 100,
+      "heartRateBpm": 67
+    },
+    {
+      "time": "2026-01-31T19:29-06:00",
+      "systolicMmHg": 142,
+      "diastolicMmHg": 89,
+      "heartRateBpm": 73,
+      "arm": "right"
+    },
+    {
+      "time": "2026-02-01T07:08-06:00",
+      "systolicMmHg": 158,
+      "diastolicMmHg": 97,
+      "heartRateBpm": 71
+    },
+    {
+      "time": "2026-02-01T19:15-06:00",
+      "systolicMmHg": 141,
+      "diastolicMmHg": 90,
+      "heartRateBpm": 79
+    },
+    {
+      "time": "2026-02-02T07:21-06:00",
+      "systolicMmHg": 156,
+      "diastolicMmHg": 100,
+      "heartRateBpm": 75
+    },
+    {
+      "time": "2026-02-02T19:40-06:00",
+      "systolicMmHg": 145,
+      "diastolicMmHg": 85,
+      "heartRateBpm": 75
+    },
+    {
+      "time": "2026-02-03T07:25-06:00",
+      "systolicMmHg": 157,
+      "diastolicMmHg": 93,
+      "heartRateBpm": 68
+    },
+    {
+      "time": "2026-02-03T19:44-06:00",
+      "systolicMmHg": 138,
+      "diastolicMmHg": 91,
+      "heartRateBpm": 77
+    },
+    {
+      "time": "2026-02-04T07:35-06:00",
+      "systolicMmHg": 155,
+      "diastolicMmHg": 95,
+      "heartRateBpm": 69
+    },
+    {
+      "time": "2026-02-04T19:47-06:00",
+      "systolicMmHg": 140,
+      "diastolicMmHg": 89,
+      "heartRateBpm": 72
+    },
+    {
+      "time": "2026-02-05T07:07-06:00",
+      "systolicMmHg": 155,
+      "diastolicMmHg": 93,
+      "heartRateBpm": 74
+    },
+    {
+      "time": "2026-02-05T19:25-06:00",
+      "systolicMmHg": 142,
+      "diastolicMmHg": 92,
+      "heartRateBpm": 79
+    },
+    {
+      "time": "2026-02-06T07:30-06:00",
+      "systolicMmHg": 150,
+      "diastolicMmHg": 96,
+      "heartRateBpm": 69
+    },
+    {
+      "time": "2026-02-06T19:22-06:00",
+      "systolicMmHg": 137,
+      "diastolicMmHg": 87,
+      "heartRateBpm": 75
+    },
+    {
+      "time": "2026-02-07T07:12-06:00",
+      "systolicMmHg": 151,
+      "diastolicMmHg": 93,
+      "heartRateBpm": 71
+    },
+    {
+      "time": "2026-02-07T19:43-06:00",
+      "systolicMmHg": 141,
+      "diastolicMmHg": 87,
+      "heartRateBpm": 81
+    },
+    {
+      "time": "2026-02-08T07:13-06:00",
+      "systolicMmHg": 150,
+      "diastolicMmHg": 98,
+      "heartRateBpm": 68
+    },
+    {
+      "time": "2026-02-08T19:36-06:00",
+      "systolicMmHg": 146,
+      "diastolicMmHg": 85,
+      "heartRateBpm": 72
+    },
+    {
+      "time": "2026-02-09T07:05-06:00",
+      "systolicMmHg": 149,
+      "diastolicMmHg": 98,
+      "heartRateBpm": 75
+    },
+    {
+      "time": "2026-02-09T19:53-06:00",
+      "systolicMmHg": 147,
+      "diastolicMmHg": 91,
+      "heartRateBpm": 72
+    },
+    {
+      "time": "2026-02-10T07:13-06:00",
+      "systolicMmHg": 159,
+      "diastolicMmHg": 92,
+      "heartRateBpm": 71
+    },
+    {
+      "time": "2026-02-10T19:41-06:00",
+      "systolicMmHg": 135,
+      "diastolicMmHg": 86,
+      "heartRateBpm": 73
+    },
+    {
+      "time": "2026-02-11T07:05-06:00",
+      "systolicMmHg": 148,
+      "diastolicMmHg": 96,
+      "heartRateBpm": 71
+    },
+    {
+      "time": "2026-02-11T19:17-06:00",
+      "systolicMmHg": 138,
+      "diastolicMmHg": 83,
+      "heartRateBpm": 77
+    },
+    {
+      "time": "2026-02-12T07:12-06:00",
+      "systolicMmHg": 150,
+      "diastolicMmHg": 94,
+      "heartRateBpm": 71
+    },
+    {
+      "time": "2026-02-12T19:39-06:00",
+      "systolicMmHg": 135,
+      "diastolicMmHg": 85,
+      "heartRateBpm": 78
+    },
+    {
+      "time": "2026-02-13T07:11-06:00",
+      "systolicMmHg": 160,
+      "diastolicMmHg": 99,
+      "heartRateBpm": 72
+    },
+    {
+      "time": "2026-02-13T19:54-06:00",
+      "systolicMmHg": 142,
+      "diastolicMmHg": 88,
+      "heartRateBpm": 77
+    },
+    {
+      "time": "2026-02-14T07:33-06:00",
+      "systolicMmHg": 157,
+      "diastolicMmHg": 97,
+      "heartRateBpm": 76
+    },
+    {
+      "time": "2026-02-14T19:50-06:00",
+      "systolicMmHg": 138,
+      "diastolicMmHg": 86,
+      "heartRateBpm": 73
+    },
+    {
+      "time": "2026-02-15T07:03-06:00",
+      "systolicMmHg": 151,
+      "diastolicMmHg": 98,
+      "heartRateBpm": 74
+    },
+    {
+      "time": "2026-02-15T19:41-06:00",
+      "systolicMmHg": 136,
+      "diastolicMmHg": 90,
+      "heartRateBpm": 73
+    },
+    {
+      "time": "2026-02-16T07:37-06:00",
+      "systolicMmHg": 157,
+      "diastolicMmHg": 99,
+      "heartRateBpm": 73
+    },
+    {
+      "time": "2026-02-16T19:54-06:00",
+      "systolicMmHg": 137,
+      "diastolicMmHg": 84,
+      "heartRateBpm": 75
+    },
+    {
+      "time": "2026-02-17T07:35-06:00",
+      "systolicMmHg": 158,
+      "diastolicMmHg": 92,
+      "heartRateBpm": 69,
+      "irregularPulse": true,
+      "note": "Skipped beats; rested 5 min"
+    },
+    {
+      "time": "2026-02-17T19:25-06:00",
+      "systolicMmHg": 141,
+      "diastolicMmHg": 90,
+      "heartRateBpm": 73
+    },
+    {
+      "time": "2026-02-18T07:35-06:00",
+      "systolicMmHg": 161,
+      "diastolicMmHg": 91,
+      "heartRateBpm": 75
+    },
+    {
+      "time": "2026-02-18T19:35-06:00",
+      "systolicMmHg": 139,
+      "diastolicMmHg": 84,
+      "heartRateBpm": 78
+    },
+    {
+      "time": "2026-02-19T07:23-06:00",
+      "systolicMmHg": 158,
+      "diastolicMmHg": 96,
+      "heartRateBpm": 77
+    },
+    {
+      "time": "2026-02-19T19:25-06:00",
+      "systolicMmHg": 144,
+      "diastolicMmHg": 89,
+      "heartRateBpm": 79
+    },
+    {
+      "time": "2026-02-20T07:17-06:00",
+      "systolicMmHg": 152,
+      "diastolicMmHg": 94,
+      "heartRateBpm": 71
+    },
+    {
+      "time": "2026-02-20T19:17-06:00",
+      "systolicMmHg": 135,
+      "diastolicMmHg": 86,
+      "heartRateBpm": 80
+    },
+    {
+      "time": "2026-02-21T07:16-06:00",
+      "systolicMmHg": 153,
+      "diastolicMmHg": 94,
+      "heartRateBpm": 68
+    },
+    {
+      "time": "2026-02-21T19:47-06:00",
+      "systolicMmHg": 140,
+      "diastolicMmHg": 84,
+      "heartRateBpm": 75
+    },
+    {
+      "time": "2026-02-22T07:25-06:00",
+      "systolicMmHg": 153,
+      "diastolicMmHg": 99,
+      "heartRateBpm": 73
+    },
+    {
+      "time": "2026-02-22T19:58-06:00",
+      "systolicMmHg": 145,
+      "diastolicMmHg": 85,
+      "heartRateBpm": 81
+    },
+    {
+      "time": "2026-02-23T07:26-06:00",
+      "systolicMmHg": 152,
+      "diastolicMmHg": 93,
+      "heartRateBpm": 76
+    },
+    {
+      "time": "2026-02-23T19:23-06:00",
+      "systolicMmHg": 143,
+      "diastolicMmHg": 86,
+      "heartRateBpm": 73
+    },
+    {
+      "time": "2026-02-24T07:27-06:00",
+      "systolicMmHg": 154,
+      "diastolicMmHg": 91,
+      "heartRateBpm": 73
+    },
+    {
+      "time": "2026-02-24T19:54-06:00",
+      "systolicMmHg": 139,
+      "diastolicMmHg": 91,
+      "heartRateBpm": 79
+    },
+    {
+      "time": "2026-02-25T07:37-06:00",
+      "systolicMmHg": 158,
+      "diastolicMmHg": 98,
+      "heartRateBpm": 74
+    },
+    {
+      "time": "2026-02-25T19:57-06:00",
+      "systolicMmHg": 138,
+      "diastolicMmHg": 89,
+      "heartRateBpm": 72
+    },
+    {
+      "time": "2026-02-26T07:31-06:00",
+      "systolicMmHg": 160,
+      "diastolicMmHg": 95,
+      "heartRateBpm": 70
+    },
+    {
+      "time": "2026-02-26T19:33-06:00",
+      "systolicMmHg": 133,
+      "diastolicMmHg": 89,
+      "heartRateBpm": 72
+    },
+    {
+      "time": "2026-02-27T07:36-06:00",
+      "systolicMmHg": 147,
+      "diastolicMmHg": 99,
+      "heartRateBpm": 68
+    },
+    {
+      "time": "2026-02-27T19:22-06:00",
+      "systolicMmHg": 142,
+      "diastolicMmHg": 90,
+      "heartRateBpm": 73
+    },
+    {
+      "time": "2026-02-28T07:26-06:00",
+      "systolicMmHg": 159,
+      "diastolicMmHg": 91,
+      "heartRateBpm": 76
+    },
+    {
+      "time": "2026-02-28T19:50-06:00",
+      "systolicMmHg": 136,
+      "diastolicMmHg": 90,
+      "heartRateBpm": 80
+    },
+    {
+      "time": "2026-03-01T07:34-06:00",
+      "systolicMmHg": 147,
+      "diastolicMmHg": 92,
+      "heartRateBpm": 72
+    },
+    {
+      "time": "2026-03-01T19:32-06:00",
+      "systolicMmHg": 136,
+      "diastolicMmHg": 87,
+      "heartRateBpm": 80
+    },
+    {
+      "time": "2026-03-02T07:22-06:00",
+      "systolicMmHg": 152,
+      "diastolicMmHg": 94,
+      "heartRateBpm": 72,
+      "note": "Morning surge; started amlodipine 5 mg"
+    },
+    {
+      "time": "2026-03-02T19:32-06:00",
+      "systolicMmHg": 138,
+      "diastolicMmHg": 88,
+      "heartRateBpm": 77
+    },
+    {
+      "time": "2026-03-03T07:03-06:00",
+      "systolicMmHg": 159,
+      "diastolicMmHg": 97,
+      "heartRateBpm": 68
+    },
+    {
+      "time": "2026-03-03T19:52-06:00",
+      "systolicMmHg": 144,
+      "diastolicMmHg": 85,
+      "heartRateBpm": 76
+    },
+    {
+      "time": "2026-03-04T07:13-06:00",
+      "systolicMmHg": 148,
+      "diastolicMmHg": 90,
+      "heartRateBpm": 70
+    },
+    {
+      "time": "2026-03-04T19:23-06:00",
+      "systolicMmHg": 140,
+      "diastolicMmHg": 86,
+      "heartRateBpm": 73
+    },
+    {
+      "time": "2026-03-05T07:14-06:00",
+      "systolicMmHg": 147,
+      "diastolicMmHg": 92,
+      "heartRateBpm": 73
+    },
+    {
+      "time": "2026-03-05T19:24-06:00",
+      "systolicMmHg": 140,
+      "diastolicMmHg": 88,
+      "heartRateBpm": 71
+    },
+    {
+      "time": "2026-03-06T07:25-06:00",
+      "systolicMmHg": 155,
+      "diastolicMmHg": 96,
+      "heartRateBpm": 71
+    },
+    {
+      "time": "2026-03-06T19:52-06:00",
+      "systolicMmHg": 139,
+      "diastolicMmHg": 88,
+      "heartRateBpm": 76
+    },
+    {
+      "time": "2026-03-07T07:34-06:00",
+      "systolicMmHg": 151,
+      "diastolicMmHg": 95,
+      "heartRateBpm": 69
+    },
+    {
+      "time": "2026-03-07T19:25-06:00",
+      "systolicMmHg": 137,
+      "diastolicMmHg": 85,
+      "heartRateBpm": 76
+    },
+    {
+      "time": "2026-03-08T07:38-06:00",
+      "systolicMmHg": 158,
+      "diastolicMmHg": 94,
+      "heartRateBpm": 72
+    },
+    {
+      "time": "2026-03-08T19:55-06:00",
+      "systolicMmHg": 141,
+      "diastolicMmHg": 85,
+      "heartRateBpm": 76
+    },
+    {
+      "time": "2026-03-09T07:21-06:00",
+      "systolicMmHg": 146,
+      "diastolicMmHg": 96,
+      "heartRateBpm": 76
+    },
+    {
+      "time": "2026-03-09T19:34-06:00",
+      "systolicMmHg": 139,
+      "diastolicMmHg": 89,
+      "heartRateBpm": 80
+    },
+    {
+      "time": "2026-03-10T07:10-06:00",
+      "systolicMmHg": 155,
+      "diastolicMmHg": 93,
+      "heartRateBpm": 75
+    },
+    {
+      "time": "2026-03-10T19:43-06:00",
+      "systolicMmHg": 134,
+      "diastolicMmHg": 85,
+      "heartRateBpm": 71
+    },
+    {
+      "time": "2026-03-11T07:24-06:00",
+      "systolicMmHg": 153,
+      "diastolicMmHg": 97,
+      "heartRateBpm": 75
+    },
+    {
+      "time": "2026-03-11T19:38-06:00",
+      "systolicMmHg": 136,
+      "diastolicMmHg": 88,
+      "heartRateBpm": 81
+    },
+    {
+      "time": "2026-03-12T07:11-06:00",
+      "systolicMmHg": 150,
+      "diastolicMmHg": 92,
+      "heartRateBpm": 69
+    },
+    {
+      "time": "2026-03-12T19:45-06:00",
+      "systolicMmHg": 137,
+      "diastolicMmHg": 83,
+      "heartRateBpm": 73
+    },
+    {
+      "time": "2026-03-13T07:10-06:00",
+      "systolicMmHg": 150,
+      "diastolicMmHg": 95,
+      "heartRateBpm": 70
+    },
+    {
+      "time": "2026-03-13T19:45-06:00",
+      "systolicMmHg": 138,
+      "diastolicMmHg": 86,
+      "heartRateBpm": 75
+    },
+    {
+      "time": "2026-03-14T07:22-06:00",
+      "systolicMmHg": 153,
+      "diastolicMmHg": 96,
+      "heartRateBpm": 69
+    },
+    {
+      "time": "2026-03-14T19:16-06:00",
+      "systolicMmHg": 135,
+      "diastolicMmHg": 90,
+      "heartRateBpm": 78
+    },
+    {
+      "time": "2026-03-15T07:07-06:00",
+      "systolicMmHg": 158,
+      "diastolicMmHg": 93,
+      "heartRateBpm": 70
+    },
+    {
+      "time": "2026-03-15T19:39-06:00",
+      "systolicMmHg": 135,
+      "diastolicMmHg": 86,
+      "heartRateBpm": 74
+    },
+    {
+      "time": "2026-03-16T07:06-06:00",
+      "systolicMmHg": 144,
+      "diastolicMmHg": 96,
+      "heartRateBpm": 67
+    },
+    {
+      "time": "2026-03-16T19:54-06:00",
+      "systolicMmHg": 138,
+      "diastolicMmHg": 85,
+      "heartRateBpm": 76
+    },
+    {
+      "time": "2026-03-17T07:38-06:00",
+      "systolicMmHg": 155,
+      "diastolicMmHg": 94,
+      "heartRateBpm": 71
+    },
+    {
+      "time": "2026-03-17T19:38-06:00",
+      "systolicMmHg": 137,
+      "diastolicMmHg": 87,
+      "heartRateBpm": 71
+    },
+    {
+      "time": "2026-03-18T07:32-06:00",
+      "systolicMmHg": 147,
+      "diastolicMmHg": 93,
+      "heartRateBpm": 71,
+      "irregularPulse": true
+    },
+    {
+      "time": "2026-03-18T19:44-06:00",
+      "systolicMmHg": 132,
+      "diastolicMmHg": 87,
+      "heartRateBpm": 73
+    },
+    {
+      "time": "2026-03-19T07:39-06:00",
+      "systolicMmHg": 156,
+      "diastolicMmHg": 98,
+      "heartRateBpm": 67
+    },
+    {
+      "time": "2026-03-19T19:44-06:00",
+      "systolicMmHg": 132,
+      "diastolicMmHg": 90,
+      "heartRateBpm": 73
+    },
+    {
+      "time": "2026-03-20T07:24-06:00",
+      "systolicMmHg": 148,
+      "diastolicMmHg": 97,
+      "heartRateBpm": 75
+    },
+    {
+      "time": "2026-03-20T19:30-06:00",
+      "systolicMmHg": 134,
+      "diastolicMmHg": 83,
+      "heartRateBpm": 80
+    },
+    {
+      "time": "2026-03-21T07:26-06:00",
+      "systolicMmHg": 154,
+      "diastolicMmHg": 93,
+      "heartRateBpm": 68
+    },
+    {
+      "time": "2026-03-21T19:49-06:00",
+      "systolicMmHg": 142,
+      "diastolicMmHg": 86,
+      "heartRateBpm": 75
+    },
+    {
+      "time": "2026-03-22T07:09-06:00",
+      "systolicMmHg": 152,
+      "diastolicMmHg": 98,
+      "heartRateBpm": 76
+    },
+    {
+      "time": "2026-03-22T19:39-06:00",
+      "systolicMmHg": 135,
+      "diastolicMmHg": 82,
+      "heartRateBpm": 72
+    },
+    {
+      "time": "2026-03-23T07:34-06:00",
+      "systolicMmHg": 157,
+      "diastolicMmHg": 93,
+      "heartRateBpm": 68
+    },
+    {
+      "time": "2026-03-23T19:26-06:00",
+      "systolicMmHg": 134,
+      "diastolicMmHg": 89,
+      "heartRateBpm": 78
+    },
+    {
+      "time": "2026-03-24T07:00-06:00",
+      "systolicMmHg": 155,
+      "diastolicMmHg": 95,
+      "heartRateBpm": 73
+    },
+    {
+      "time": "2026-03-24T19:32-06:00",
+      "systolicMmHg": 138,
+      "diastolicMmHg": 90,
+      "heartRateBpm": 80
+    },
+    {
+      "time": "2026-03-25T07:05-06:00",
+      "systolicMmHg": 153,
+      "diastolicMmHg": 96,
+      "heartRateBpm": 67
+    },
+    {
+      "time": "2026-03-25T19:48-06:00",
+      "systolicMmHg": 136,
+      "diastolicMmHg": 85,
+      "heartRateBpm": 79
+    },
+    {
+      "time": "2026-03-26T07:32-06:00",
+      "systolicMmHg": 144,
+      "diastolicMmHg": 94,
+      "heartRateBpm": 67
+    },
+    {
+      "time": "2026-03-26T19:30-06:00",
+      "systolicMmHg": 140,
+      "diastolicMmHg": 89,
+      "heartRateBpm": 73
+    },
+    {
+      "time": "2026-03-27T07:05-06:00",
+      "systolicMmHg": 145,
+      "diastolicMmHg": 96,
+      "heartRateBpm": 69
+    },
+    {
+      "time": "2026-03-27T19:19-06:00",
+      "systolicMmHg": 138,
+      "diastolicMmHg": 90,
+      "heartRateBpm": 78
+    },
+    {
+      "time": "2026-03-28T07:29-06:00",
+      "systolicMmHg": 149,
+      "diastolicMmHg": 97,
+      "heartRateBpm": 71
+    },
+    {
+      "time": "2026-03-28T19:48-06:00",
+      "systolicMmHg": 141,
+      "diastolicMmHg": 83,
+      "heartRateBpm": 78
+    },
+    {
+      "time": "2026-03-29T07:33-06:00",
+      "systolicMmHg": 155,
+      "diastolicMmHg": 90,
+      "heartRateBpm": 76
+    },
+    {
+      "time": "2026-03-29T19:29-06:00",
+      "systolicMmHg": 132,
+      "diastolicMmHg": 87,
+      "heartRateBpm": 72
+    },
+    {
+      "time": "2026-03-30T07:04-06:00",
+      "systolicMmHg": 152,
+      "diastolicMmHg": 94,
+      "heartRateBpm": 74
+    },
+    {
+      "time": "2026-03-30T19:33-06:00",
+      "systolicMmHg": 136,
+      "diastolicMmHg": 87,
+      "heartRateBpm": 79
+    },
+    {
+      "time": "2026-03-31T07:25-06:00",
+      "systolicMmHg": 146,
+      "diastolicMmHg": 92,
+      "heartRateBpm": 68,
+      "note": "90-day SMBP clinic review"
+    },
+    {
+      "time": "2026-03-31T19:47-06:00",
+      "systolicMmHg": 139,
+      "diastolicMmHg": 85,
+      "heartRateBpm": 79
+    }
+  ]
+}

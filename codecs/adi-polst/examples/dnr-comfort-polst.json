@@ -1,0 +1,64 @@
+{
+  "patient": {
+    "family": "Kowalski",
+    "given": ["Arthur", "Joseph"],
+    "birthDate": "1941-09-14",
+    "gender": "male",
+    "addressCityState": "Cambridge, MA"
+  },
+  "documentType": "combined",
+  "effectiveDate": "2026-03-18",
+  "reviewDate": "2027-03-18",
+  "jurisdiction": "US-MA",
+  "orders": {
+    "cpr": "dnr",
+    "medicalInterventions": "comfort-focused",
+    "intubation": "do-not-intubate",
+    "artificialNutrition": "none",
+    "ivFluids": "comfort-only",
+    "antibiotics": "comfort-only",
+    "hospitalTransfer": "comfort-only-transfer",
+    "additionalOrderText": "Enrolled in home hospice. Manage dyspnea and pain with comfort kit; call hospice RN before EMS transfer."
+  },
+  "proxies": [
+    {
+      "name": "Margaret Kowalski",
+      "relationship": "spouse",
+      "phone": "+1-617-555-0142",
+      "alternatePhone": "+1-617-555-0188",
+      "email": "m.kowalski@example.org",
+      "scope": "full-healthcare"
+    },
+    {
+      "name": "Daniel Kowalski",
+      "relationship": "child",
+      "phone": "+1-617-555-0194",
+      "email": "dkowalski@example.org",
+      "scope": "full-healthcare"
+    }
+  ],
+  "preferences": {
+    "organDonation": "no",
+    "autopsy": "not-wanted",
+    "preferredPlaceOfCare": "hospice",
+    "religiousOrCulturalNote": "Roman Catholic; please notify St. Paul parish priest for Anointing of the Sick.",
+    "whatMattersMost": "Staying peaceful and pain-free at home with Margaret and my grandchildren rather than returning to an ICU."
+  },
+  "attestation": {
+    "patientSignedDate": "2026-03-18",
+    "clinicianName": "Dr. Priya Nair",
+    "clinicianRole": "md-do",
+    "clinicianNpi": "1487923451",
+    "clinicianPhone": "+1-617-555-0110",
+    "clinicianSignedDate": "2026-03-18",
+    "witnesses": ["Hannah Lindqvist", "Samuel Brooks"],
+    "notarized": false
+  },
+  "shlink": {
+    "url": "https://shl.example.org/adi/molst-2026-kowalski",
+    "key": "k4nQ8vR2xP7mL9wB3tF6yH1jC5dN0sA8eU4gK2pV6zA",
+    "exp": 1805328000,
+    "flag": "L",
+    "label": "Wet-Signed MA MOLST & Health Care Proxy PDF"
+  }
+}

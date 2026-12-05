@@ -40,7 +40,7 @@ WebAssembly solves the distribution bottleneck:
 
 ## 4. Why closed input models — and a universal baseline
 
-Canonical domain codecs (`canonical: true`, such as `cycle-log`, `ecg-strip`, `cgm-agp`, `ips-full`, `ips-summary`, `dental-chart`, `pgx-cpic`, and `vision-rx`) follow five core principles:
+Canonical domain codecs (`canonical: true`, such as `cycle-log`, `ips-full`, `ecg-strip`, `cgm-agp`, `dental-chart`, `pgx-cpic`, `bp-smbp`, `cied-implant`, `adi-polst`, `insurance-card`, `eye-exam`, `oncology-mcode`, `growth-chart`, and `genetic-pedigree`) follow five core principles:
 
 1. **Developers target the model.** Each canonical codec publishes a small, typed input model (`model.d.ts` and JSON Schema). Sending apps fill in plain domain facts and never construct FHIR by hand.
 2. **One encoding per dataset.** The same facts always encode to the exact same bytes, and the decoder rejects non-canonical encodings.
@@ -48,7 +48,7 @@ Canonical domain codecs (`canonical: true`, such as `cycle-log`, `ecg-strip`, `c
 4. **No artificial protocol ceilings.** A codec does not invent arbitrary item caps beyond what its model and QR physics dictate; hosts enforce configurable safety limits on memory, output, and execution time.
 5. **Closed profiles and honest reductions.** Closed FHIR profiles state exactly what a card can hold. Whenever a sender exports a trimmed subset of a history to fit a QR budget, nothing is altered or rounded silently, and the card is explicitly marked (`SUBSETTED`).
 
-Alongside those eight hash-addressed canonical domain codecs (`0x00 || sha256(wasm)` — needing no central registry approval), `fhir-generic` (registry id `1`, `canonical: false`) is the sole registered baseline codec: a universal FHIR-version-agnostic (R4/R4B/R5/R6) baseline using Zstd with a trained 112 KiB multi-version FHIR dictionary, default `resource:N` reference rewriting, and embedded link support. Separating universal codec rules from canonical codec rules (Decision D4) lets both classes coexist cleanly on the same platform.
+Alongside those 14 hash-addressed canonical domain codecs (`0x00 || sha256(wasm)` — needing no central registry approval), `fhir-generic` (registry id `1`, `canonical: false`) is the sole registered baseline codec (15 codecs total): a universal FHIR-version-agnostic (R4/R4B/R5/R6) baseline using Zstd with a trained 112 KiB multi-version FHIR dictionary, default `resource:N` reference rewriting, and embedded link support. Separating universal codec rules from canonical codec rules (Decision D4) lets both classes coexist cleanly on the same platform.
 
 ## 5. What a receiver can rely on
 

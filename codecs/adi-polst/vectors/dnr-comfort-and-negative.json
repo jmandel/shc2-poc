@@ -1,0 +1,1146 @@
+{
+  "description": "Full hospice DNR/DNI POLST with primary/alternate healthcare proxies, care preferences, clinician attestation, and embedded SMART Health Link, plus negative rejection vectors.",
+  "vectors": [
+    {
+      "name": "dnr-comfort-polst",
+      "description": "Flagship combined POLST and advance directive with DNR/DNI comfort-focused orders, two proxies, care goals, clinician NPI + witnesses, and embedded shlink.",
+      "codec": "adi-polst",
+      "model": {
+        "patient": {
+          "family": "Kowalski",
+          "given": [
+            "Arthur",
+            "Joseph"
+          ],
+          "birthDate": "1941-09-14",
+          "gender": "male",
+          "addressCityState": "Cambridge, MA"
+        },
+        "documentType": "combined",
+        "effectiveDate": "2026-03-18",
+        "reviewDate": "2027-03-18",
+        "jurisdiction": "US-MA",
+        "orders": {
+          "cpr": "dnr",
+          "medicalInterventions": "comfort-focused",
+          "intubation": "do-not-intubate",
+          "artificialNutrition": "none",
+          "ivFluids": "comfort-only",
+          "antibiotics": "comfort-only",
+          "hospitalTransfer": "comfort-only-transfer",
+          "additionalOrderText": "Enrolled in home hospice. Manage dyspnea and pain with comfort kit; call hospice RN before EMS transfer."
+        },
+        "proxies": [
+          {
+            "name": "Margaret Kowalski",
+            "relationship": "spouse",
+            "phone": "+1-617-555-0142",
+            "alternatePhone": "+1-617-555-0188",
+            "email": "m.kowalski@example.org",
+            "scope": "full-healthcare"
+          },
+          {
+            "name": "Daniel Kowalski",
+            "relationship": "child",
+            "phone": "+1-617-555-0194",
+            "email": "dkowalski@example.org",
+            "scope": "full-healthcare"
+          }
+        ],
+        "preferences": {
+          "organDonation": "no",
+          "autopsy": "not-wanted",
+          "preferredPlaceOfCare": "hospice",
+          "religiousOrCulturalNote": "Roman Catholic; please notify St. Paul parish priest for Anointing of the Sick.",
+          "whatMattersMost": "Staying peaceful and pain-free at home with Margaret and my grandchildren rather than returning to an ICU."
+        },
+        "attestation": {
+          "patientSignedDate": "2026-03-18",
+          "clinicianName": "Dr. Priya Nair",
+          "clinicianRole": "md-do",
+          "clinicianNpi": "1487923451",
+          "clinicianPhone": "+1-617-555-0110",
+          "clinicianSignedDate": "2026-03-18",
+          "witnesses": [
+            "Hannah Lindqvist",
+            "Samuel Brooks"
+          ],
+          "notarized": false
+        },
+        "shlink": {
+          "url": "https://shl.example.org/adi/molst-2026-kowalski",
+          "key": "k4nQ8vR2xP7mL9wB3tF6yH1jC5dN0sA8eU4gK2pV6zA",
+          "exp": 1805328000,
+          "flag": "L",
+          "label": "Wet-Signed MA MOLST & Health Care Proxy PDF"
+        }
+      },
+      "inputHex": "1fbfaa02755a5d4f833014ed4fe9932f5a36ccd099bd38b79918451771f1b983220df261010dffde735b58b644df20e9057ab85fe79eee22112ed963f5835c9a6b6264596740d41b5567200cc5dee8e4435d702cda940306b07443452a08b1f2d0b79412092ce91bbc593a9246cfb7ce0fb7b42a51aedb057042133ad87114c9bd4a69f0bc092334a2b26c521a4785488780afe587cf3af7c5957f2d822010537f76797a3f9fb3c2cb87a5b7c30c9bea395bc367d5e73f8fb999b1e44fabd78aa4e095e5c43a5ef0da453278a24e6934e5a15ded48e2311a49b4369af04cadea46f30d2bf03bc21de938f758349c11a8f10f550acb111f772002dcc3a269c13a6c9dd6143d1a525cc4d47c236d92f0968dc9178b3ae7d4f6c0067f58ed3c4bdfe181bde4cf529bd3fdfa5312174a9951a0245fdf44df23545d007467aa2a6f1822c63b0262822a3e41366a5a41d12846b0d8bb6a05c5345c215cf2f0e5297ae367fc5838d952d2e4dbf53dfb05968235abf531dbfefaa80c47af7c5a088b15fd1f6b411c9c4e8797a3b627f7317ee00ef68bd643eb185cba6e9601e3ca71015b52af598780bdecdc0600",
+      "cardHex": "00252967d67fc75efc3db521820ec0a7c47e061719819e0c0ed35e499518e097191fbfaa02755a5d4f833014ed4fe9932f5a36ccd099bd38b79918451771f1b983220df261010dffde735b58b644df20e9057ab85fe79eee22112ed963f5835c9a6b6264596740d41b5567200cc5dee8e4435d702cda940306b07443452a08b1f2d0b79412092ce91bbc593a9246cfb7ce0fb7b42a51aedb057042133ad87114c9bd4a69f0bc092334a2b26c521a4785488780afe587cf3af7c5957f2d822010537f76797a3f9fb3c2cb87a5b7c30c9bea395bc367d5e73f8fb999b1e44fabd78aa4e095e5c43a5ef0da453278a24e6934e5a15ded48e2311a49b4369af04cadea46f30d2bf03bc21de938f758349c11a8f10f550acb111f772002dcc3a269c13a6c9dd6143d1a525cc4d47c236d92f0968dc9178b3ae7d4f6c0067f58ed3c4bdfe181bde4cf529bd3fdfa5312174a9951a0245fdf44df23545d007467aa2a6f1822c63b0262822a3e41366a5a41d12846b0d8bb6a05c5345c215cf2f0e5297ae367fc5838d952d2e4dbf53dfb05968235abf531dbfefaa80c47af7c5a088b15fd1f6b411c9c4e8797a3b627f7317ee00ef68bd643eb185cba6e9601e3ca71015b52af598780bdecdc060088ed",
+      "qrText": "shc2:/0004085976599751126735989772878350542276578982029053648404662120404141967124416634815478534490913053471353380836262379125393001204923704516782502554792815221705297758643303940505580427446193856308577225522699479257357137461189976068233835276948828648130832403876037131440864250363283036820008517798647083940244745625557915402582654494726458411732045556653355071202612222500818598491923223753532805894691904351481558599415251937515918719313287583301560253478853662700146481317734409902306937735466454195153086012582907361841959952241860010159063390248312805632582672346806527401822070724095204845205148988454799904361135853943371503707485491961321160345569076228246785232731498524733530718894400105543889086840883810740890778720566730842334477142295391897891475783743584509798435222536519062424165331714884038005418492297555120129763109944382601193386119440984751623702772766566234276225405114483650776527523936608164172616281430815408329269378442285778644181410433611743665075964175052670553514873420890024047263709540490805316044414251811249316045786870393606089581764423112718229900108925705135955476669260429737658605",
+      "expectedAuthKind": "none",
+      "expectedStatus": "OK",
+      "expectedEntries": 19,
+      "expectedBundle": {
+        "resourceType": "Bundle",
+        "type": "document",
+        "timestamp": "2026-03-18T00:00:00Z",
+        "entry": [
+          {
+            "fullUrl": "resource:0",
+            "resource": {
+              "resourceType": "Composition",
+              "id": "0",
+              "status": "final",
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "100821-8",
+                    "display": "National POLST form: portable medical order"
+                  },
+                  {
+                    "system": "http://loinc.org",
+                    "code": "42348-3",
+                    "display": "Advance healthcare directives"
+                  }
+                ],
+                "text": "Advance Directive and Portable Medical Orders (POLST)"
+              },
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "42348-3",
+                      "display": "Advance healthcare directives"
+                    }
+                  ]
+                }
+              ],
+              "subject": {
+                "reference": "resource:1"
+              },
+              "date": "2026-03-18T00:00:00Z",
+              "author": [
+                {
+                  "reference": "resource:17"
+                }
+              ],
+              "title": "Advance Healthcare Directive and Portable Medical Orders (POLST)",
+              "attester": [
+                {
+                  "mode": "personal",
+                  "time": "2026-03-18T00:00:00Z",
+                  "party": {
+                    "reference": "resource:1"
+                  }
+                },
+                {
+                  "mode": "professional",
+                  "time": "2026-03-18T00:00:00Z",
+                  "party": {
+                    "reference": "resource:17"
+                  }
+                }
+              ],
+              "section": [
+                {
+                  "title": "Portable Medical Orders",
+                  "code": {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "93037-0",
+                        "display": "Portable medical order form"
+                      }
+                    ]
+                  },
+                  "text": {
+                    "status": "generated",
+                    "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>CPR: Do Not Attempt Resuscitation (DNR)</li><li>Medical interventions: Comfort-focused treatment</li><li>Intubation: Do not intubate</li><li>Artificial nutrition: None</li><li>IV fluids: Comfort only</li><li>Antibiotics: Comfort only</li><li>Hospital transfer: Comfort-only transfer</li></ul></div>"
+                  },
+                  "entry": [
+                    {
+                      "reference": "resource:5"
+                    },
+                    {
+                      "reference": "resource:6"
+                    },
+                    {
+                      "reference": "resource:7"
+                    },
+                    {
+                      "reference": "resource:8"
+                    },
+                    {
+                      "reference": "resource:9"
+                    },
+                    {
+                      "reference": "resource:10"
+                    },
+                    {
+                      "reference": "resource:11"
+                    }
+                  ]
+                },
+                {
+                  "title": "Healthcare Agents",
+                  "code": {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "81335-2",
+                        "display": "Patient Healthcare agent"
+                      }
+                    ]
+                  },
+                  "text": {
+                    "status": "generated",
+                    "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>Priority 1: Margaret Kowalski (spouse, +1-617-555-0142)</li><li>Priority 2: Daniel Kowalski (child, +1-617-555-0194)</li></ul></div>"
+                  },
+                  "entry": [
+                    {
+                      "reference": "resource:2"
+                    },
+                    {
+                      "reference": "resource:3"
+                    }
+                  ]
+                },
+                {
+                  "title": "Care Experience Preferences and Goals",
+                  "code": {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "81334-5",
+                        "display": "Patient Goals, preferences, and priorities upon death"
+                      }
+                    ]
+                  },
+                  "text": {
+                    "status": "generated",
+                    "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>Organ donation: No</li><li>Autopsy: Not wanted</li><li>Preferred place of care: Hospice</li><li>Religious/cultural note: Roman Catholic; please notify St. Paul parish priest for Anointing of the Sick.</li><li>What matters most: Staying peaceful and pain-free at home with Margaret and my grandchildren rather than returning to an ICU.</li></ul></div>"
+                  },
+                  "entry": [
+                    {
+                      "reference": "resource:12"
+                    },
+                    {
+                      "reference": "resource:13"
+                    },
+                    {
+                      "reference": "resource:14"
+                    },
+                    {
+                      "reference": "resource:15"
+                    },
+                    {
+                      "reference": "resource:16"
+                    }
+                  ]
+                },
+                {
+                  "title": "Advance Directive Consent and Authority",
+                  "code": {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "42348-3",
+                        "display": "Advance healthcare directives"
+                      }
+                    ]
+                  },
+                  "text": {
+                    "status": "generated",
+                    "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>Effective 2026-03-18; review 2027-03-18 (US-MA)</li></ul></div>"
+                  },
+                  "entry": [
+                    {
+                      "reference": "resource:4"
+                    },
+                    {
+                      "reference": "resource:18"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:1",
+            "resource": {
+              "resourceType": "Patient",
+              "id": "1",
+              "name": [
+                {
+                  "family": "Kowalski",
+                  "given": [
+                    "Arthur",
+                    "Joseph"
+                  ]
+                }
+              ],
+              "gender": "male",
+              "birthDate": "1941-09-14",
+              "address": [
+                {
+                  "text": "Cambridge, MA"
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:2",
+            "resource": {
+              "resourceType": "RelatedPerson",
+              "id": "2",
+              "active": true,
+              "patient": {
+                "reference": "resource:1"
+              },
+              "relationship": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                      "code": "HPOWATT",
+                      "display": "healthcare power of attorney"
+                    }
+                  ],
+                  "text": "Priority 1: Full healthcare authority"
+                },
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                      "code": "SPS",
+                      "display": "spouse"
+                    }
+                  ]
+                }
+              ],
+              "name": [
+                {
+                  "text": "Margaret Kowalski"
+                }
+              ],
+              "telecom": [
+                {
+                  "system": "phone",
+                  "value": "+1-617-555-0142",
+                  "use": "mobile",
+                  "rank": 1
+                },
+                {
+                  "system": "phone",
+                  "value": "+1-617-555-0188",
+                  "use": "home",
+                  "rank": 2
+                },
+                {
+                  "system": "email",
+                  "value": "m.kowalski@example.org"
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:3",
+            "resource": {
+              "resourceType": "RelatedPerson",
+              "id": "3",
+              "active": true,
+              "patient": {
+                "reference": "resource:1"
+              },
+              "relationship": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                      "code": "HPOWATT",
+                      "display": "healthcare power of attorney"
+                    }
+                  ],
+                  "text": "Priority 2: Full healthcare authority"
+                },
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                      "code": "CHILD",
+                      "display": "child"
+                    }
+                  ]
+                }
+              ],
+              "name": [
+                {
+                  "text": "Daniel Kowalski"
+                }
+              ],
+              "telecom": [
+                {
+                  "system": "phone",
+                  "value": "+1-617-555-0194",
+                  "use": "mobile",
+                  "rank": 1
+                },
+                {
+                  "system": "email",
+                  "value": "dkowalski@example.org"
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:4",
+            "resource": {
+              "resourceType": "Consent",
+              "id": "4",
+              "status": "active",
+              "scope": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/consentscope",
+                    "code": "adr",
+                    "display": "Advanced Care Directive"
+                  }
+                ]
+              },
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "42348-3",
+                      "display": "Advance healthcare directives"
+                    },
+                    {
+                      "system": "http://loinc.org",
+                      "code": "100821-8",
+                      "display": "National POLST form: portable medical order"
+                    }
+                  ]
+                }
+              ],
+              "patient": {
+                "reference": "resource:1"
+              },
+              "dateTime": "2026-03-18",
+              "performer": [
+                {
+                  "reference": "resource:1"
+                }
+              ],
+              "policyRule": {
+                "text": "US-MA"
+              },
+              "provision": {
+                "type": "permit",
+                "period": {
+                  "start": "2026-03-18",
+                  "end": "2027-03-18"
+                },
+                "actor": [
+                  {
+                    "role": {
+                      "coding": [
+                        {
+                          "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                          "code": "HPOWATT",
+                          "display": "healthcare power of attorney"
+                        }
+                      ],
+                      "text": "Full healthcare authority"
+                    },
+                    "reference": {
+                      "reference": "resource:2"
+                    }
+                  },
+                  {
+                    "role": {
+                      "coding": [
+                        {
+                          "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+                          "code": "HPOWATT",
+                          "display": "healthcare power of attorney"
+                        }
+                      ],
+                      "text": "Full healthcare authority"
+                    },
+                    "reference": {
+                      "reference": "resource:3"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "fullUrl": "resource:5",
+            "resource": {
+              "resourceType": "ServiceRequest",
+              "id": "5",
+              "status": "active",
+              "intent": "order",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "93037-0",
+                      "display": "Portable medical order form"
+                    },
+                    {
+                      "system": "http://loinc.org",
+                      "code": "75773-2",
+                      "display": "Cardiopulmonary resuscitation orders"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "304253006",
+                    "display": "Not for resuscitation"
+                  }
+                ],
+                "text": "Do Not Attempt Resuscitation (DNR)"
+              },
+              "doNotPerform": true,
+              "subject": {
+                "reference": "resource:1"
+              },
+              "authoredOn": "2026-03-18",
+              "requester": {
+                "reference": "resource:17"
+              }
+            }
+          },
+          {
+            "fullUrl": "resource:6",
+            "resource": {
+              "resourceType": "ServiceRequest",
+              "id": "6",
+              "status": "active",
+              "intent": "order",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "93037-0",
+                      "display": "Portable medical order form"
+                    },
+                    {
+                      "system": "http://loinc.org",
+                      "code": "75774-0",
+                      "display": "Initial treatment orders"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "LA22462-8",
+                    "display": "Comfort-focused treatment"
+                  },
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "133918004",
+                    "display": "Comfort measures"
+                  }
+                ],
+                "text": "Comfort-focused treatment"
+              },
+              "subject": {
+                "reference": "resource:1"
+              },
+              "authoredOn": "2026-03-18",
+              "requester": {
+                "reference": "resource:17"
+              },
+              "note": [
+                {
+                  "text": "Enrolled in home hospice. Manage dyspnea and pain with comfort kit; call hospice RN before EMS transfer."
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:7",
+            "resource": {
+              "resourceType": "ServiceRequest",
+              "id": "7",
+              "status": "active",
+              "intent": "order",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "93037-0",
+                      "display": "Portable medical order form"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "112798008",
+                    "display": "Insertion of endotracheal tube"
+                  }
+                ],
+                "text": "Intubation: Do not intubate"
+              },
+              "orderDetail": [
+                {
+                  "text": "do-not-intubate"
+                }
+              ],
+              "doNotPerform": true,
+              "subject": {
+                "reference": "resource:1"
+              },
+              "authoredOn": "2026-03-18",
+              "requester": {
+                "reference": "resource:17"
+              }
+            }
+          },
+          {
+            "fullUrl": "resource:8",
+            "resource": {
+              "resourceType": "ServiceRequest",
+              "id": "8",
+              "status": "active",
+              "intent": "order",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "93037-0",
+                      "display": "Portable medical order form"
+                    },
+                    {
+                      "system": "http://loinc.org",
+                      "code": "75775-7",
+                      "display": "Artificially administered nutrition orders"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "61420007",
+                    "display": "Tube feeding of patient"
+                  }
+                ],
+                "text": "Artificial nutrition: None"
+              },
+              "orderDetail": [
+                {
+                  "text": "none"
+                }
+              ],
+              "doNotPerform": true,
+              "subject": {
+                "reference": "resource:1"
+              },
+              "authoredOn": "2026-03-18",
+              "requester": {
+                "reference": "resource:17"
+              }
+            }
+          },
+          {
+            "fullUrl": "resource:9",
+            "resource": {
+              "resourceType": "ServiceRequest",
+              "id": "9",
+              "status": "active",
+              "intent": "order",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "93037-0",
+                      "display": "Portable medical order form"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "430894005",
+                    "display": "Intravenous fluid therapy"
+                  }
+                ],
+                "text": "IV fluids: Comfort only"
+              },
+              "orderDetail": [
+                {
+                  "text": "comfort-only"
+                }
+              ],
+              "doNotPerform": false,
+              "subject": {
+                "reference": "resource:1"
+              },
+              "authoredOn": "2026-03-18",
+              "requester": {
+                "reference": "resource:17"
+              }
+            }
+          },
+          {
+            "fullUrl": "resource:10",
+            "resource": {
+              "resourceType": "ServiceRequest",
+              "id": "10",
+              "status": "active",
+              "intent": "order",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "93037-0",
+                      "display": "Portable medical order form"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "281789004",
+                    "display": "Antibiotic therapy"
+                  }
+                ],
+                "text": "Antibiotics: Comfort only"
+              },
+              "orderDetail": [
+                {
+                  "text": "comfort-only"
+                }
+              ],
+              "doNotPerform": false,
+              "subject": {
+                "reference": "resource:1"
+              },
+              "authoredOn": "2026-03-18",
+              "requester": {
+                "reference": "resource:17"
+              }
+            }
+          },
+          {
+            "fullUrl": "resource:11",
+            "resource": {
+              "resourceType": "ServiceRequest",
+              "id": "11",
+              "status": "active",
+              "intent": "order",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "93037-0",
+                      "display": "Portable medical order form"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "19712007",
+                    "display": "Patient transfer, to another health care facility"
+                  }
+                ],
+                "text": "Hospital transfer: Comfort-only transfer"
+              },
+              "orderDetail": [
+                {
+                  "text": "comfort-only-transfer"
+                }
+              ],
+              "doNotPerform": false,
+              "subject": {
+                "reference": "resource:1"
+              },
+              "authoredOn": "2026-03-18",
+              "requester": {
+                "reference": "resource:17"
+              }
+            }
+          },
+          {
+            "fullUrl": "resource:12",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "12",
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "81334-5",
+                      "display": "Patient Goals, preferences, and priorities upon death"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "75781-5",
+                    "display": "Organ donation preference"
+                  }
+                ]
+              },
+              "subject": {
+                "reference": "resource:1"
+              },
+              "effectiveDateTime": "2026-03-18",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "160654005",
+                    "display": "Refuses organ donation"
+                  }
+                ],
+                "text": "No organ or tissue donation"
+              }
+            }
+          },
+          {
+            "fullUrl": "resource:13",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "13",
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "81334-5",
+                      "display": "Patient Goals, preferences, and priorities upon death"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "75782-3",
+                    "display": "Autopsy preference"
+                  }
+                ]
+              },
+              "subject": {
+                "reference": "resource:1"
+              },
+              "effectiveDateTime": "2026-03-18",
+              "valueString": "Not wanted"
+            }
+          },
+          {
+            "fullUrl": "resource:14",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "14",
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "81334-5",
+                      "display": "Patient Goals, preferences, and priorities upon death"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "81365-9",
+                    "display": "Preferred location for care"
+                  }
+                ]
+              },
+              "subject": {
+                "reference": "resource:1"
+              },
+              "effectiveDateTime": "2026-03-18",
+              "valueString": "Hospice"
+            }
+          },
+          {
+            "fullUrl": "resource:15",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "15",
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "81334-5",
+                      "display": "Patient Goals, preferences, and priorities upon death"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "81336-0",
+                    "display": "Patient Goals, preferences, and priorities for care experience"
+                  }
+                ],
+                "text": "Religious or cultural preferences"
+              },
+              "subject": {
+                "reference": "resource:1"
+              },
+              "effectiveDateTime": "2026-03-18",
+              "valueString": "Roman Catholic; please notify St. Paul parish priest for Anointing of the Sick."
+            }
+          },
+          {
+            "fullUrl": "resource:16",
+            "resource": {
+              "resourceType": "Goal",
+              "id": "16",
+              "lifecycleStatus": "active",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "81334-5",
+                      "display": "Patient Goals, preferences, and priorities upon death"
+                    }
+                  ]
+                }
+              ],
+              "description": {
+                "text": "Staying peaceful and pain-free at home with Margaret and my grandchildren rather than returning to an ICU."
+              },
+              "subject": {
+                "reference": "resource:1"
+              },
+              "expressedBy": {
+                "reference": "resource:1"
+              }
+            }
+          },
+          {
+            "fullUrl": "resource:17",
+            "resource": {
+              "resourceType": "Practitioner",
+              "id": "17",
+              "identifier": [
+                {
+                  "system": "http://hl7.org/fhir/sid/us-npi",
+                  "value": "1487923451"
+                }
+              ],
+              "name": [
+                {
+                  "text": "Dr. Priya Nair"
+                }
+              ],
+              "telecom": [
+                {
+                  "system": "phone",
+                  "value": "+1-617-555-0110"
+                }
+              ],
+              "qualification": [
+                {
+                  "code": {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/v2-0360",
+                        "code": "MD",
+                        "display": "Doctor of Medicine"
+                      }
+                    ],
+                    "text": "MD/DO"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:18",
+            "resource": {
+              "resourceType": "Provenance",
+              "id": "18",
+              "target": [
+                {
+                  "reference": "resource:0"
+                }
+              ],
+              "recorded": "2026-03-18T00:00:00Z",
+              "activity": {
+                "text": "Advance directive / POLST attestation"
+              },
+              "agent": [
+                {
+                  "type": {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/provenance-participant-type",
+                        "code": "author",
+                        "display": "Author"
+                      }
+                    ]
+                  },
+                  "who": {
+                    "reference": "resource:1"
+                  }
+                },
+                {
+                  "type": {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/provenance-participant-type",
+                        "code": "verifier",
+                        "display": "Verifier"
+                      }
+                    ]
+                  },
+                  "who": {
+                    "reference": "resource:17"
+                  }
+                },
+                {
+                  "type": {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/provenance-participant-type",
+                        "code": "attester",
+                        "display": "Attester"
+                      }
+                    ]
+                  },
+                  "who": {
+                    "display": "Hannah Lindqvist"
+                  }
+                },
+                {
+                  "type": {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/provenance-participant-type",
+                        "code": "attester",
+                        "display": "Attester"
+                      }
+                    ]
+                  },
+                  "who": {
+                    "display": "Samuel Brooks"
+                  }
+                }
+              ],
+              "signature": [
+                {
+                  "type": [
+                    {
+                      "system": "urn:iso-astm:E1762-95:2013",
+                      "code": "1.2.840.10065.1.12.1.1",
+                      "display": "Author's Signature"
+                    }
+                  ],
+                  "when": "2026-03-18T00:00:00Z",
+                  "who": {
+                    "reference": "resource:1"
+                  }
+                },
+                {
+                  "type": [
+                    {
+                      "system": "urn:iso-astm:E1762-95:2013",
+                      "code": "1.2.840.10065.1.12.1.5",
+                      "display": "Verification Signature"
+                    }
+                  ],
+                  "when": "2026-03-18T00:00:00Z",
+                  "who": {
+                    "reference": "resource:17"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "expectedShlink": {
+        "url": "https://shl.example.org/adi/molst-2026-kowalski",
+        "key": "k4nQ8vR2xP7mL9wB3tF6yH1jC5dN0sA8eU4gK2pV6zA",
+        "exp": 1805328000,
+        "flag": "L",
+        "label": "Wet-Signed MA MOLST & Health Care Proxy PDF"
+      }
+    },
+    {
+      "name": "version-zero-malformed",
+      "description": "Header version nibble 0 must be rejected as MALFORMED.",
+      "codec": "adi-polst",
+      "inputHex": "00a20b02e502d0141bb0e509ea20e4e417c3c4b40d75cd0ccd754d4d4d750d0c2d8d18005683e00711b200",
+      "expectedStatus": "MALFORMED"
+    },
+    {
+      "name": "unsupported-version-2",
+      "description": "Header version nibble 2 must be rejected as UNSUPPORTED.",
+      "codec": "adi-polst",
+      "inputHex": "20a20b02e502d0141bb0e509ea20e4e417c3c4b40d75cd0ccd754d4d4d750d0c2d8d18005683e00711b200",
+      "expectedStatus": "UNSUPPORTED"
+    },
+    {
+      "name": "trailing-byte",
+      "description": "Extra trailing byte after the structured bitstream must be rejected as MALFORMED.",
+      "codec": "adi-polst",
+      "inputHex": "10a20b02e502d0141bb0e509ea20e4e417c3c4b40d75cd0ccd754d4d4d750d0c2d8d18005683e00711b20000",
+      "expectedStatus": "MALFORMED"
+    },
+    {
+      "name": "reserved-pool-mode-3",
+      "description": "Reserved string pool compression mode 3 must be rejected as UNSUPPORTED.",
+      "codec": "adi-polst",
+      "inputHex": "10c261000b02e502d0141bb0e509ea20e4e417c3c4b40d75cd0ccd754d4d4d750d0c2d8d18005683e00711b200",
+      "expectedStatus": "UNSUPPORTED"
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "name": "genetic-pedigree",
+  "addressing": "hash-addressed",
+  "id": null,
+  "module": "codecs/genetic-pedigree/genetic-pedigree.wasm",
+  "sha256": "f384b5b2c5da7dc0507a45784a7513de4bbc65b57631dd918ff8f5f0ffc854ef",
+  "wasmBytes": 79664,
+  "brotliBytes": 33503,
+  "exports": [
+    "memory",
+    "shc_alloc",
+    "shc_decode",
+    "shc_encode",
+    "shc_info"
+  ],
+  "declaredMaxMemoryPages": 256,
+  "canonical": true,
+  "fhirVersion": "4.0.1",
+  "bundleType": "collection",
+  "hasEncode": true,
+  "preserveOriginalIds": false,
+  "shcInfo": {
+    "abi": "0.2",
+    "name": "genetic-pedigree",
+    "version": "0.1.0",
+    "fhirVersion": "4.0.1",
+    "bundleType": "collection",
+    "canonical": true,
+    "profileHints": [
+      "http://hl7.org/fhir/StructureDefinition/FamilyMemberHistory",
+      "http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/variant"
+    ],
+    "maxMemoryPages": 256,
+    "hasEncode": true
+  },
+  "sampleCount": 4
+}

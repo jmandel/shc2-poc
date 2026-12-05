@@ -1,0 +1,550 @@
+{
+  "description": "Summary-with-link pediatric growth card (preterm gestational age in days, mid-parental height, provider, posture override, bone age, visit notes, and embedded link) plus negative rejection vectors.",
+  "vectors": [
+    {
+      "name": "summary-with-link",
+      "description": "Preterm growth curve carrying an embedded SMART Health Link (pooled url/label, unpooled 32-byte key), posture override at 24m, bone age, and codec-derived BMI.",
+      "codec": "growth-chart",
+      "model": {
+        "patient": {
+          "family": "Okafor",
+          "given": [
+            "Amara"
+          ],
+          "birthDate": "2023-05-08",
+          "sex": "female",
+          "gestationalAgeWeeks": 31,
+          "gestationalAgeDays": 4,
+          "midParentalHeightMm": 1655
+        },
+        "provider": {
+          "name": "Dr. Hannah Lindqvist, MD",
+          "clinicName": "Cascade NICU Follow-Up Clinic"
+        },
+        "visits": [
+          {
+            "date": "2023-05-08",
+            "heightMm": 412,
+            "weightDecagrams": 158,
+            "headCircumferenceMm": 290,
+            "note": "Born at 31w4d"
+          },
+          {
+            "date": "2025-05-10",
+            "heightMm": 864,
+            "heightPosition": "recumbent",
+            "weightDecagrams": 1175,
+            "boneAgeMonths": 22,
+            "note": "Measured recumbent; catch-up complete"
+          }
+        ],
+        "shlink": {
+          "url": "https://lab.smarthealth.cards/demo-shl/nicu-discharge.jwe",
+          "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+          "exp": 1893456000,
+          "flag": "L",
+          "label": "NICU discharge summary"
+        }
+      },
+      "inputHex": "017f44ebee1dead0cd41618686e30e81441bc351a4be7e0757f3074e88671ac46441d5a73fb43d6b39af7f17b700cf33438c263bb8eb4167bc866f7f1c45a55c922a2f156f9e4438db8a4758de2d7171fcdde50ead39fda123ac6f16b882b6a505b18732b200b87c3cbdfe7943a486b662903146d4dc48ff5611178dfc56c022b4c264e50f10cffd5ff89c71e00020406080a0c0e10121416181a1c1e20222426282a2c2e30323436383a3c3fe02c7be181c0201d06a00802d6e02ef100fe41e2c",
+      "cardHex": "000f382060cb007c805a5a59c14232f3a9e8b4b527205e6446e83fad5e4e4ed9ba017f44ebee1dead0cd41618686e30e81441bc351a4be7e0757f3074e88671ac46441d5a73fb43d6b39af7f17b700cf33438c263bb8eb4167bc866f7f1c45a55c922a2f156f9e4438db8a4758de2d7171fcdde50ead39fda123ac6f16b882b6a505b18732b200b87c3cbdfe7943a486b662903146d4dc48ff5611178dfc56c022b4c264e50f10cffd5ff89c71e00020406080a0c0e10121416181a1c1e20222426282a2c2e30323436383a3c3fe02c7be181c0201d06a00802d6e02ef100fe41e2cb9e1",
+      "qrText": "shc2:/00016733735799552350440226633649301434165991471235909110984034107309265447483780632311939970635299655718403103902731905191708241186484460206702614823127107534284274771775507330265465157355151081065634512616810344180071558313834818191596981187371813530936861795058937900401320847023292204097139034369668472836792566853764914501033382128348143413284609578664013870153901604694048109731954524505087923440340603171318690489032704090779824737978570031803966918700963615690902504098548557480978932514609591693959119207883506162729088127873328317767400506247649",
+      "expectedAuthKind": "none",
+      "expectedStatus": "OK",
+      "expectedEntries": 12,
+      "expectedBundle": {
+        "resourceType": "Bundle",
+        "type": "collection",
+        "entry": [
+          {
+            "fullUrl": "resource:0",
+            "resource": {
+              "resourceType": "Patient",
+              "id": "0",
+              "name": [
+                {
+                  "family": "Okafor",
+                  "given": [
+                    "Amara"
+                  ]
+                }
+              ],
+              "gender": "female",
+              "birthDate": "2023-05-08"
+            }
+          },
+          {
+            "fullUrl": "resource:1",
+            "resource": {
+              "resourceType": "Practitioner",
+              "id": "1",
+              "name": [
+                {
+                  "text": "Dr. Hannah Lindqvist, MD"
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:2",
+            "resource": {
+              "resourceType": "Organization",
+              "id": "2",
+              "name": "Cascade NICU Follow-Up Clinic"
+            }
+          },
+          {
+            "fullUrl": "resource:3",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "gestational-age",
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                      "code": "exam",
+                      "display": "Exam"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "76516-4",
+                    "display": "Gestational age--at birth"
+                  },
+                  {
+                    "system": "http://loinc.org",
+                    "code": "18185-9",
+                    "display": "Gestational age"
+                  }
+                ]
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "effectiveDateTime": "2023-05-08",
+              "valueQuantity": {
+                "value": 221,
+                "unit": "d",
+                "system": "http://unitsofmeasure.org",
+                "code": "d"
+              }
+            }
+          },
+          {
+            "fullUrl": "resource:4",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "mid-parental-height",
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                      "code": "exam",
+                      "display": "Exam"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "text": "Mid-parental target height"
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "valueQuantity": {
+                "value": 165.5,
+                "unit": "cm",
+                "system": "http://unitsofmeasure.org",
+                "code": "cm"
+              }
+            }
+          },
+          {
+            "fullUrl": "resource:5",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "v-0-height",
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                      "code": "vital-signs",
+                      "display": "Vital Signs"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "8306-3",
+                    "display": "Body height --lying"
+                  }
+                ]
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "effectiveDateTime": "2023-05-08",
+              "performer": [
+                {
+                  "reference": "resource:1"
+                },
+                {
+                  "reference": "resource:2"
+                }
+              ],
+              "valueQuantity": {
+                "value": 41.2,
+                "unit": "cm",
+                "system": "http://unitsofmeasure.org",
+                "code": "cm"
+              },
+              "note": [
+                {
+                  "text": "Born at 31w4d"
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:6",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "v-0-weight",
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                      "code": "vital-signs",
+                      "display": "Vital Signs"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "29463-7",
+                    "display": "Body weight"
+                  }
+                ]
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "effectiveDateTime": "2023-05-08",
+              "performer": [
+                {
+                  "reference": "resource:1"
+                },
+                {
+                  "reference": "resource:2"
+                }
+              ],
+              "valueQuantity": {
+                "value": 1.58,
+                "unit": "kg",
+                "system": "http://unitsofmeasure.org",
+                "code": "kg"
+              }
+            }
+          },
+          {
+            "fullUrl": "resource:7",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "v-0-head-circ",
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                      "code": "vital-signs",
+                      "display": "Vital Signs"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "9843-4",
+                    "display": "Head Occipital-frontal circumference"
+                  }
+                ]
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "effectiveDateTime": "2023-05-08",
+              "performer": [
+                {
+                  "reference": "resource:1"
+                },
+                {
+                  "reference": "resource:2"
+                }
+              ],
+              "valueQuantity": {
+                "value": 29,
+                "unit": "cm",
+                "system": "http://unitsofmeasure.org",
+                "code": "cm"
+              }
+            }
+          },
+          {
+            "fullUrl": "resource:8",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "v-1-height",
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                      "code": "vital-signs",
+                      "display": "Vital Signs"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "8306-3",
+                    "display": "Body height --lying"
+                  }
+                ]
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "effectiveDateTime": "2025-05-10",
+              "performer": [
+                {
+                  "reference": "resource:1"
+                },
+                {
+                  "reference": "resource:2"
+                }
+              ],
+              "valueQuantity": {
+                "value": 86.4,
+                "unit": "cm",
+                "system": "http://unitsofmeasure.org",
+                "code": "cm"
+              },
+              "note": [
+                {
+                  "text": "Measured recumbent; catch-up complete"
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:9",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "v-1-weight",
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                      "code": "vital-signs",
+                      "display": "Vital Signs"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "29463-7",
+                    "display": "Body weight"
+                  }
+                ]
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "effectiveDateTime": "2025-05-10",
+              "performer": [
+                {
+                  "reference": "resource:1"
+                },
+                {
+                  "reference": "resource:2"
+                }
+              ],
+              "valueQuantity": {
+                "value": 11.75,
+                "unit": "kg",
+                "system": "http://unitsofmeasure.org",
+                "code": "kg"
+              }
+            }
+          },
+          {
+            "fullUrl": "resource:10",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "v-1-bmi",
+              "meta": {
+                "tag": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                    "code": "codec-derived",
+                    "display": "Computed deterministically by WASM codec from height and weight"
+                  }
+                ]
+              },
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                      "code": "vital-signs",
+                      "display": "Vital Signs"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "39156-5",
+                    "display": "Body mass index (BMI) [Ratio]"
+                  }
+                ]
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "effectiveDateTime": "2025-05-10",
+              "valueQuantity": {
+                "value": 15.7,
+                "unit": "kg/m2",
+                "system": "http://unitsofmeasure.org",
+                "code": "kg/m2"
+              },
+              "derivedFrom": [
+                {
+                  "reference": "resource:8"
+                },
+                {
+                  "reference": "resource:9"
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:11",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "v-1-bone-age",
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                      "code": "imaging",
+                      "display": "Imaging"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "85151-9",
+                    "display": "XR Bone age"
+                  }
+                ]
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "effectiveDateTime": "2025-05-10",
+              "performer": [
+                {
+                  "reference": "resource:1"
+                },
+                {
+                  "reference": "resource:2"
+                }
+              ],
+              "valueQuantity": {
+                "value": 22,
+                "unit": "mo",
+                "system": "http://unitsofmeasure.org",
+                "code": "mo"
+              }
+            }
+          }
+        ]
+      },
+      "expectedShlink": {
+        "url": "https://lab.smarthealth.cards/demo-shl/nicu-discharge.jwe",
+        "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+        "exp": 1893456000,
+        "flag": "L",
+        "label": "NICU discharge summary"
+      }
+    },
+    {
+      "name": "empty-input-malformed",
+      "description": "Empty codec input must be rejected as MALFORMED.",
+      "codec": "growth-chart",
+      "inputHex": "",
+      "expectedStatus": "MALFORMED"
+    },
+    {
+      "name": "version-zero-malformed",
+      "description": "Leading version byte 0x00 must be rejected as MALFORMED.",
+      "codec": "growth-chart",
+      "inputHex": "004ad87c09861b57798c3c40cc21626910100e24e04a91db40bf7816c8363008",
+      "expectedStatus": "MALFORMED"
+    },
+    {
+      "name": "unsupported-version-2",
+      "description": "Leading version byte 0x02 must be rejected as UNSUPPORTED.",
+      "codec": "growth-chart",
+      "inputHex": "024ad87c09861b57798c3c40cc21626910100e24e04a91db40bf7816c8363008",
+      "expectedStatus": "UNSUPPORTED"
+    },
+    {
+      "name": "trailing-byte-noncanonical",
+      "description": "Extra trailing byte violates canonical re-encode check and must return MALFORMED.",
+      "codec": "growth-chart",
+      "inputHex": "014ad87c09861b57798c3c40cc21626910100e24e04a91db40bf7816c836300800",
+      "expectedStatus": "MALFORMED"
+    }
+  ]
+}

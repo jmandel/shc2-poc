@@ -1,0 +1,75 @@
+{
+  "patient": {
+    "family": "Vance",
+    "given": ["Eleanor", "M."],
+    "birthDate": "1968-11-04",
+    "gender": "female"
+  },
+  "clinician": {
+    "name": "Dr. Chidi Okafor, OD",
+    "npi": "1000000012",
+    "clinicName": "Harborview Optometry & Contact Lens Clinic",
+    "phone": "+1-206-555-0137"
+  },
+  "visits": [],
+  "prescriptions": [
+    {
+      "dateWritten": "2026-03-15",
+      "expires": "2028-03-15",
+      "pdRightMm": 31.5,
+      "pdLeftMm": 32,
+      "lensSpecifications": [
+        {
+          "product": "lens",
+          "eye": "right",
+          "sphere": -3.25,
+          "cylinder": -1.25,
+          "axis": 175,
+          "add": 2.25,
+          "prism": [{ "amount": 1.5, "base": "up" }],
+          "note": "High-index 1.67, anti-reflective, photochromic progressive"
+        },
+        {
+          "product": "lens",
+          "eye": "left",
+          "sphere": -2.75,
+          "cylinder": -0.75,
+          "axis": 10,
+          "add": 2.25,
+          "prism": [{ "amount": 1.5, "base": "down" }],
+          "note": "High-index 1.67, anti-reflective, photochromic progressive"
+        }
+      ]
+    },
+    {
+      "dateWritten": "2026-03-15",
+      "expires": "2027-03-15",
+      "lensSpecifications": [
+        {
+          "product": "contact",
+          "eye": "right",
+          "sphere": -3,
+          "cylinder": -1.25,
+          "axis": 180,
+          "backCurve": 8.5,
+          "diameter": 14.5,
+          "duration": { "value": 1, "unit": "d" },
+          "color": "Visibility tint",
+          "brand": "Acuvue Oasys 1-Day for Astigmatism"
+        },
+        {
+          "product": "contact",
+          "eye": "left",
+          "sphere": -2.5,
+          "cylinder": -0.75,
+          "axis": 170,
+          "backCurve": 8.5,
+          "diameter": 14.5,
+          "duration": { "value": 1, "unit": "d" },
+          "color": "Visibility tint",
+          "brand": "Acuvue Oasys 1-Day for Astigmatism"
+        }
+      ]
+    }
+  ]
+}

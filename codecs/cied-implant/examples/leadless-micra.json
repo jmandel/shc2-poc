@@ -1,0 +1,32 @@
+{
+  "patient": {
+    "family": "Okafor",
+    "given": ["Chidi"],
+    "birthDate": "1952-11-04",
+    "gender": "male"
+  },
+  "generator": {
+    "deviceType": "leadless-pacemaker",
+    "manufacturer": "Medtronic",
+    "model": "Micra VR2 MC2VR01",
+    "serialNumber": "MCV2884120",
+    "implantDate": "2025-09-18",
+    "implantSite": "intracardiac-rv"
+  },
+  "mriSafety": {
+    "status": "conditional",
+    "maxFieldTeslaTenths": 30,
+    "wholeBodyAllowed": true,
+    "maxSarTenthWPerKg": 40,
+    "mriModeRequired": true,
+    "abandonedLeadsPresent": false
+  },
+  "leads": [],
+  "settings": {
+    "pacingMode": "VVIR",
+    "lowerRateBpm": 60,
+    "upperSensorBpm": 120,
+    "magnetResponse": "monitor-only",
+    "pacemakerDependent": false
+  }
+}

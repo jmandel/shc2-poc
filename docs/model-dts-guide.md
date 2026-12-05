@@ -19,7 +19,7 @@ Every `model.d.ts` MUST begin with a single top-level JSDoc block (`/** ... */`)
    - **Canonicality & exports:** `canonical: true` (one wire encoding per dataset; decoder rejects non-canonical bytes) or `canonical: false`, plus `hasEncode: false` if decode-only or `preserveOriginalIds: true` if applicable.
    - **Wire & provenance summary:** Compression/quantization highlights (e.g., fixed-point decimals, embedded terminology pack, `shc2-codec-kit::strpool`) and whether the decoder synthesizes derived FHIR resources tagged `codec-derived`.
    - **Entry point & output shapes:** Name of the root input type, plus decoded output variants when the codec supports an optional embedded SMART Health Link (`shlink`).
-   - **Links:** Published URL (`https://lab.smarthealth.cards/codecs/<name>/model.d.ts`) and relative links to [`FORMAT.md`](./FORMAT.md) and [`MAPPING.md`](./MAPPING.md).
+   - **Links:** Published URL (`https://lab.smarthealth.cards/codecs/<name>/model.d.ts`) and references to `FORMAT.md` and `MAPPING.md`.
 3. **`Conventions` list:** Concise bullets stating the codec's cross-cutting rules:
    - Date/time formats and valid calendar spans.
    - **Not recorded** (omitted optional field) vs **explicit negative** vs **decode-time defaults**.

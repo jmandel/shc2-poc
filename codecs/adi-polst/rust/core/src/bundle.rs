@@ -1,0 +1,1019 @@
+//! Deterministic HL7 FHIR R4 Document Bundle (PACIO ADI / National POLST) JSON emitter.
+//!
+//! Output shape (CODEC-ABI v0.2):
+//! - Without `shlink` -> bare FHIR R4 Document `Bundle` (`{"resourceType":"Bundle",...}`)
+//! - With `shlink`    -> `{"bundle":{...},"shlink":{...}}`
+
+use crate::model::*;
+use shc2_codec_kit::{emit_shlink_json, limit, Buf, Mem, R};
+
+fn write_entry_head<M: Mem>(m: &mut M, out: &mut Buf, rtype: &[u8], id: u32) {
+    out.ws(m, b",{\"fullUrl\":\"resource:");
+    out.wu(m, id as u64);
+    out.ws(m, b"\",\"resource\":{\"resourceType\":\"");
+    out.ws(m, rtype);
+    out.ws(m, b"\",\"id\":\"");
+    out.wu(m, id as u64);
+    out.wb(m, b'"');
+}
+
+fn write_section_header<M: Mem>(
+    m: &mut M,
+    out: &mut Buf,
+    title: &[u8],
+    loinc_code: &[u8],
+    loinc_disp: &[u8],
+) {
+    out.ws(m, b"{\"title\":\"");
+    out.ws(m, title);
+    out.ws(m, b"\",\"code\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"");
+    out.ws(m, loinc_code);
+    out.ws(m, b"\",\"display\":\"");
+    out.ws(m, loinc_disp);
+    out.ws(m, b"\"}]}");
+}
+
+fn write_section_refs<M: Mem>(m: &mut M, out: &mut Buf, ids: &[u32]) {
+    out.ws(m, b"</ul></div>\"},\"entry\":[");
+    for (i, &id) in ids.iter().enumerate() {
+        if i > 0 {
+            out.wb(m, b',');
+        }
+        out.ws(m, b"{\"reference\":\"resource:");
+        out.wu(m, id as u64);
+        out.ws(m, b"\"}");
+    }
+    out.ws(m, b"]}");
+}
+
+fn write_date_quoted<M: Mem>(m: &mut M, out: &mut Buf, days: u32) {
+    out.wb(m, b'"');
+    write_iso_date(m, out, days);
+    out.wb(m, b'"');
+}
+
+fn write_instant_quoted<M: Mem>(m: &mut M, out: &mut Buf, days: u32) {
+    out.wb(m, b'"');
+    write_iso_date(m, out, days);
+    out.ws(m, b"T00:00:00Z\"");
+}
+
+fn rel_coding(rel: u8) -> (&'static [u8], &'static [u8], &'static [u8]) {
+    const V3_ROLE: &[u8] = b"http://terminology.hl7.org/CodeSystem/v3-RoleCode";
+    const V3_NULL: &[u8] = b"http://terminology.hl7.org/CodeSystem/v3-NullFlavor";
+    match rel {
+        REL_SPOUSE => (V3_ROLE, b"SPS", b"spouse"),
+        REL_CHILD => (V3_ROLE, b"CHILD", b"child"),
+        REL_PARENT => (V3_ROLE, b"PRN", b"parent"),
+        REL_SIBLING => (V3_ROLE, b"SIB", b"sibling"),
+        REL_DOMESTIC_PARTNER => (V3_ROLE, b"DOMPART", b"domestic partner"),
+        REL_FRIEND => (V3_ROLE, b"FRND", b"unrelated friend"),
+        REL_ATTORNEY => (V3_ROLE, b"POWATT", b"power of attorney"),
+        REL_GUARDIAN => (V3_ROLE, b"GUARD", b"guardian"),
+        _ => (V3_NULL, b"OTH", b"other"),
+    }
+}
+
+fn scope_label(scope: u8) -> &'static [u8] {
+    match scope {
+        SCOPE_FULL => b"Full healthcare authority",
+        SCOPE_EOL => b"End-of-life decisions only",
+        _ => b"Full healthcare including mental health",
+    }
+}
+
+fn cpr_label(cpr: u8) -> (&'static [u8], &'static [u8], &'static [u8]) {
+    match cpr {
+        CPR_ATTEMPT => (
+            b"304252001",
+            b"For resuscitation",
+            b"Attempt Resuscitation / CPR (Full Code)",
+        ),
+        _ => (
+            b"304253006",
+            b"Not for resuscitation",
+            b"Do Not Attempt Resuscitation (DNR)",
+        ),
+    }
+}
+
+fn interv_info(
+    v: u8,
+) -> (
+    &'static [u8],
+    &'static [u8],
+    Option<(&'static [u8], &'static [u8])>,
+    &'static [u8],
+) {
+    match v {
+        INTERV_FULL => (
+            b"LA22460-2",
+            b"Full treatment",
+            Some((b"304252001", b"For resuscitation")),
+            b"Full treatment",
+        ),
+        INTERV_SELECTIVE => (
+            b"LA22461-0",
+            b"Selective treatment",
+            None,
+            b"Selective treatment",
+        ),
+        _ => (
+            b"LA22462-8",
+            b"Comfort-focused treatment",
+            Some((b"133918004", b"Comfort measures")),
+            b"Comfort-focused treatment",
+        ),
+    }
+}
+
+fn intubation_detail(v: u8) -> (&'static [u8], &'static [u8], bool) {
+    match v {
+        INTUB_ALLOWED => (b"allowed", b"Intubation: Allowed", false),
+        INTUB_TRIAL => (b"trial-only", b"Intubation: Trial only", false),
+        _ => (b"do-not-intubate", b"Intubation: Do not intubate", true),
+    }
+}
+
+fn nutrition_detail(v: u8) -> (&'static [u8], &'static [u8], bool) {
+    match v {
+        NUTR_LONG_TERM => (b"long-term", b"Artificial nutrition: Long-term", false),
+        NUTR_TRIAL => (b"trial-only", b"Artificial nutrition: Trial only", false),
+        _ => (b"none", b"Artificial nutrition: None", true),
+    }
+}
+
+fn iv_detail(v: u8) -> (&'static [u8], &'static [u8], bool) {
+    match v {
+        IV_ALLOWED => (b"allowed", b"IV fluids: Allowed", false),
+        IV_COMFORT => (b"comfort-only", b"IV fluids: Comfort only", false),
+        _ => (b"none", b"IV fluids: None", true),
+    }
+}
+
+fn abx_detail(v: u8) -> (&'static [u8], &'static [u8], bool) {
+    match v {
+        ABX_FULL => (b"full", b"Antibiotics: Full", false),
+        ABX_COMFORT => (b"comfort-only", b"Antibiotics: Comfort only", false),
+        _ => (b"none", b"Antibiotics: None", true),
+    }
+}
+
+fn xfer_detail(v: u8) -> (&'static [u8], &'static [u8], bool) {
+    match v {
+        XFER_IF_NEEDED => (b"transfer-if-needed", b"Hospital transfer: Transfer if needed", false),
+        XFER_COMFORT => (b"comfort-only-transfer", b"Hospital transfer: Comfort-only transfer", false),
+        _ => (b"do-not-transfer", b"Hospital transfer: Do not transfer", true),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_order_sr<M: Mem>(
+    m: &mut M,
+    out: &mut Buf,
+    id: u32,
+    extra_loinc: Option<(&[u8], &[u8])>,
+    snomed_code: &[u8],
+    snomed_disp: &[u8],
+    code_text: &[u8],
+    detail_code: Option<&[u8]>,
+    do_not_perform: bool,
+    effective_days: u32,
+    practitioner_id: Option<u32>,
+) {
+    write_entry_head(m, out, b"ServiceRequest", id);
+    out.ws(m, b",\"status\":\"active\",\"intent\":\"order\",\"category\":[{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"93037-0\",\"display\":\"Portable medical order form\"}");
+    if let Some((lc, ld)) = extra_loinc {
+        out.ws(m, b",{\"system\":\"http://loinc.org\",\"code\":\"");
+        out.ws(m, lc);
+        out.ws(m, b"\",\"display\":\"");
+        out.ws(m, ld);
+        out.ws(m, b"\"}");
+    }
+    out.ws(m, b"]}],\"code\":{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"");
+    out.ws(m, snomed_code);
+    out.ws(m, b"\",\"display\":\"");
+    out.ws(m, snomed_disp);
+    out.ws(m, b"\"}],\"text\":");
+    out.wjstr(m, code_text);
+    out.wb(m, b'}');
+    if let Some(det) = detail_code {
+        out.ws(m, b",\"orderDetail\":[{\"text\":");
+        out.wjstr(m, det);
+        out.ws(m, b"}]");
+    }
+    if do_not_perform {
+        out.ws(m, b",\"doNotPerform\":true");
+    } else {
+        out.ws(m, b",\"doNotPerform\":false");
+    }
+    out.ws(m, b",\"subject\":{\"reference\":\"resource:1\"},\"authoredOn\":");
+    write_date_quoted(m, out, effective_days);
+    if let Some(pid) = practitioner_id {
+        out.ws(m, b",\"requester\":{\"reference\":\"resource:");
+        out.wu(m, pid as u64);
+        out.ws(m, b"\"}");
+    }
+    out.ws(m, b"}}");
+}
+
+fn emit_bundle<M: Mem>(m: &mut M, out: &mut Buf, model: &AdiPolstModel) {
+    // Deterministic sequential resource ID layout:
+    //   resource:0          Composition
+    //   resource:1          Patient
+    //   resource:proxy..    RelatedPerson (0..=4)
+    //   resource:consent    Consent (always 1)
+    //   resource:orders..   ServiceRequest (0..=7)
+    //   resource:prefs..    Observation / Goal (0..=5)
+    //   resource:pract      Practitioner (optional, if clinician identity present)
+    //   resource:prov       Provenance (optional, if attestation present)
+    let mut next_id: u32 = 2;
+
+    let proxy_id0 = next_id;
+    let nproxies = model.nproxies as usize;
+    next_id += nproxies as u32;
+
+    let consent_id = next_id;
+    next_id += 1;
+
+    let mut order_ids = [0u32; 7];
+    let mut n_orders = 0usize;
+    if model.orders.present {
+        let mut push_oid = |id: u32| {
+            if let Some(slot) = order_ids.get_mut(n_orders) {
+                *slot = id;
+            }
+            n_orders += 1;
+        };
+        // CPR + medicalInterventions always present when orders is present
+        push_oid(next_id);
+        next_id += 1;
+        push_oid(next_id);
+        next_id += 1;
+        if model.orders.intubation != INTUB_NONE {
+            push_oid(next_id);
+            next_id += 1;
+        }
+        if model.orders.artificial_nutrition != NUTR_UNSET {
+            push_oid(next_id);
+            next_id += 1;
+        }
+        if model.orders.iv_fluids != IV_UNSET {
+            push_oid(next_id);
+            next_id += 1;
+        }
+        if model.orders.antibiotics != ABX_UNSET {
+            push_oid(next_id);
+            next_id += 1;
+        }
+        if model.orders.hospital_transfer != XFER_UNSET {
+            push_oid(next_id);
+            next_id += 1;
+        }
+    }
+
+    let mut pref_ids = [0u32; 5];
+    let mut n_prefs = 0usize;
+    if model.preferences.present {
+        let mut push_pid = |id: u32| {
+            if let Some(slot) = pref_ids.get_mut(n_prefs) {
+                *slot = id;
+            }
+            n_prefs += 1;
+        };
+        if model.preferences.organ_donation != ORGAN_UNSPECIFIED {
+            push_pid(next_id);
+            next_id += 1;
+        }
+        if model.preferences.autopsy != AUTOPSY_UNSPECIFIED {
+            push_pid(next_id);
+            next_id += 1;
+        }
+        if model.preferences.preferred_place != PLACE_NO_PREF {
+            push_pid(next_id);
+            next_id += 1;
+        }
+        if model.preferences.has_religious_note {
+            push_pid(next_id);
+            next_id += 1;
+        }
+        if model.preferences.has_what_matters {
+            push_pid(next_id);
+            next_id += 1;
+        }
+    }
+
+    let practitioner_id: Option<u32> = if model.attestation.present && model.attestation.has_clinician_identity() {
+        let id = next_id;
+        next_id += 1;
+        Some(id)
+    } else {
+        None
+    };
+
+    let provenance_id: Option<u32> = if model.attestation.present {
+        let id = next_id;
+        Some(id)
+    } else {
+        None
+    };
+
+    // Bundle wrapper
+    out.ws(m, b"{\"resourceType\":\"Bundle\",\"type\":\"document\",\"timestamp\":");
+    write_instant_quoted(m, out, model.effective_days);
+
+    // Entry 0: Composition (resource:0)
+    out.ws(m, b",\"entry\":[{\"fullUrl\":\"resource:0\",\"resource\":{\"resourceType\":\"Composition\",\"id\":\"0\",\"status\":\"final\",\"type\":");
+    match model.document_type {
+        DOC_POLST => {
+            out.ws(m, b"{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"100821-8\",\"display\":\"National POLST form: portable medical order\"}]}");
+        }
+        DOC_ADVANCE_DIRECTIVE => {
+            out.ws(m, b"{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"42348-3\",\"display\":\"Advance healthcare directives\"}]}");
+        }
+        _ => {
+            out.ws(m, b"{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"100821-8\",\"display\":\"National POLST form: portable medical order\"},{\"system\":\"http://loinc.org\",\"code\":\"42348-3\",\"display\":\"Advance healthcare directives\"}],\"text\":\"Advance Directive and Portable Medical Orders (POLST)\"}");
+        }
+    }
+    out.ws(m, b",\"category\":[{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"42348-3\",\"display\":\"Advance healthcare directives\"}]}],\"subject\":{\"reference\":\"resource:1\"},\"date\":");
+    write_instant_quoted(m, out, model.effective_days);
+    out.ws(m, b",\"author\":[{\"reference\":\"resource:");
+    if let Some(pid) = practitioner_id {
+        out.wu(m, pid as u64);
+    } else {
+        out.wb(m, b'1');
+    }
+    out.ws(m, b"\"}],\"title\":\"");
+    match model.document_type {
+        DOC_POLST => out.ws(m, b"Portable Medical Orders (POLST)"),
+        DOC_ADVANCE_DIRECTIVE => out.ws(m, b"Advance Healthcare Directive"),
+        _ => out.ws(m, b"Advance Healthcare Directive and Portable Medical Orders (POLST)"),
+    }
+    out.wb(m, b'"');
+
+    // Optional Composition.attester
+    let has_pat_att = model.attestation.present && model.attestation.has_patient_signed;
+    let has_clin_att = model.attestation.present && model.attestation.has_clinician_signed && practitioner_id.is_some();
+    if has_pat_att || has_clin_att {
+        out.ws(m, b",\"attester\":[");
+        let mut att_comma = false;
+        if has_pat_att {
+            out.ws(m, b"{\"mode\":\"personal\",\"time\":");
+            write_instant_quoted(m, out, model.attestation.patient_signed_days);
+            out.ws(m, b",\"party\":{\"reference\":\"resource:1\"}}");
+            att_comma = true;
+        }
+        if has_clin_att {
+            if let Some(pid) = practitioner_id {
+                if att_comma {
+                    out.wb(m, b',');
+                }
+                out.ws(m, b"{\"mode\":\"professional\",\"time\":");
+                write_instant_quoted(m, out, model.attestation.clinician_signed_days);
+                out.ws(m, b",\"party\":{\"reference\":\"resource:");
+                out.wu(m, pid as u64);
+                out.ws(m, b"\"}}");
+            }
+        }
+        out.wb(m, b']');
+    }
+
+    // Composition.section[]
+    out.ws(m, b",\"section\":[");
+    let mut sec_comma = false;
+
+    // Section 1: Portable Medical Orders (LOINC 93037-0)
+    if model.orders.present {
+        write_section_header(
+            m,
+            out,
+            b"Portable Medical Orders",
+            b"93037-0",
+            b"Portable medical order form",
+        );
+        out.ws(m, b",\"text\":{\"status\":\"generated\",\"div\":\"<div xmlns=\\\"http://www.w3.org/1999/xhtml\\\"><ul><li>CPR: ");
+        let (_, _, cpr_txt) = cpr_label(model.orders.cpr);
+        out.wjxml(m, cpr_txt);
+        out.ws(m, b"</li><li>Medical interventions: ");
+        let (_, _, _, int_txt) = interv_info(model.orders.medical_interventions);
+        out.wjxml(m, int_txt);
+        out.ws(m, b"</li>");
+        if model.orders.intubation != INTUB_NONE {
+            let (_, lbl, _) = intubation_detail(model.orders.intubation);
+            out.ws(m, b"<li>");
+            out.wjxml(m, lbl);
+            out.ws(m, b"</li>");
+        }
+        if model.orders.artificial_nutrition != NUTR_UNSET {
+            let (_, lbl, _) = nutrition_detail(model.orders.artificial_nutrition);
+            out.ws(m, b"<li>");
+            out.wjxml(m, lbl);
+            out.ws(m, b"</li>");
+        }
+        if model.orders.iv_fluids != IV_UNSET {
+            let (_, lbl, _) = iv_detail(model.orders.iv_fluids);
+            out.ws(m, b"<li>");
+            out.wjxml(m, lbl);
+            out.ws(m, b"</li>");
+        }
+        if model.orders.antibiotics != ABX_UNSET {
+            let (_, lbl, _) = abx_detail(model.orders.antibiotics);
+            out.ws(m, b"<li>");
+            out.wjxml(m, lbl);
+            out.ws(m, b"</li>");
+        }
+        if model.orders.hospital_transfer != XFER_UNSET {
+            let (_, lbl, _) = xfer_detail(model.orders.hospital_transfer);
+            out.ws(m, b"<li>");
+            out.wjxml(m, lbl);
+            out.ws(m, b"</li>");
+        }
+        write_section_refs(m, out, order_ids.get(..n_orders).unwrap_or(&[]));
+        sec_comma = true;
+    }
+
+    // Section 2: Healthcare Agents (LOINC 81335-2)
+    if nproxies > 0 {
+        if sec_comma {
+            out.wb(m, b',');
+        }
+        write_section_header(m, out, b"Healthcare Agents", b"81335-2", b"Patient Healthcare agent");
+        out.ws(m, b",\"text\":{\"status\":\"generated\",\"div\":\"<div xmlns=\\\"http://www.w3.org/1999/xhtml\\\"><ul>");
+        let mut pids = [0u32; MAX_PROXIES];
+        for i in 0..nproxies {
+            if let Some(pr) = model.proxies.get(i) {
+                out.ws(m, b"<li>Priority ");
+                out.wu(m, (i + 1) as u64);
+                out.ws(m, b": ");
+                out.wjxml(m, model.pool.slice_ref(pr.name));
+                out.ws(m, b" (");
+                let (_, _, rel_disp) = rel_coding(pr.relationship);
+                out.wjxml(m, rel_disp);
+                out.ws(m, b", ");
+                out.wjxml(m, model.pool.slice_ref(pr.phone));
+                out.ws(m, b")</li>");
+            }
+            if let Some(slot) = pids.get_mut(i) {
+                *slot = proxy_id0 + i as u32;
+            }
+        }
+        write_section_refs(m, out, pids.get(..nproxies).unwrap_or(&[]));
+        sec_comma = true;
+    }
+
+    // Section 3: Care Experience Preferences and Goals (LOINC 81334-5)
+    if model.preferences.present {
+        if sec_comma {
+            out.wb(m, b',');
+        }
+        write_section_header(
+            m,
+            out,
+            b"Care Experience Preferences and Goals",
+            b"81334-5",
+            b"Patient Goals, preferences, and priorities upon death",
+        );
+        out.ws(m, b",\"text\":{\"status\":\"generated\",\"div\":\"<div xmlns=\\\"http://www.w3.org/1999/xhtml\\\"><ul>");
+        if model.preferences.organ_donation != ORGAN_UNSPECIFIED {
+            out.ws(m, b"<li>Organ donation: ");
+            match model.preferences.organ_donation {
+                ORGAN_YES_ANY => out.ws(m, b"Yes (any)"),
+                ORGAN_YES_SPECIFIED => out.ws(m, b"Yes (specified)"),
+                _ => out.ws(m, b"No"),
+            }
+            out.ws(m, b"</li>");
+        }
+        if model.preferences.autopsy != AUTOPSY_UNSPECIFIED {
+            out.ws(m, b"<li>Autopsy: ");
+            if model.preferences.autopsy == AUTOPSY_ALLOWED {
+                out.ws(m, b"Allowed");
+            } else {
+                out.ws(m, b"Not wanted");
+            }
+            out.ws(m, b"</li>");
+        }
+        if model.preferences.preferred_place != PLACE_NO_PREF {
+            out.ws(m, b"<li>Preferred place of care: ");
+            match model.preferences.preferred_place {
+                PLACE_HOME => out.ws(m, b"Home"),
+                PLACE_HOSPICE => out.ws(m, b"Hospice"),
+                _ => out.ws(m, b"Hospital"),
+            }
+            out.ws(m, b"</li>");
+        }
+        if model.preferences.has_religious_note {
+            out.ws(m, b"<li>Religious/cultural note: ");
+            out.wjxml(m, model.pool.slice_ref(model.preferences.religious_note));
+            out.ws(m, b"</li>");
+        }
+        if model.preferences.has_what_matters {
+            out.ws(m, b"<li>What matters most: ");
+            out.wjxml(m, model.pool.slice_ref(model.preferences.what_matters));
+            out.ws(m, b"</li>");
+        }
+        write_section_refs(m, out, pref_ids.get(..n_prefs).unwrap_or(&[]));
+        sec_comma = true;
+    }
+
+    // Section 4: Advance Directive Consent and Authority (LOINC 42348-3, always present)
+    if sec_comma {
+        out.wb(m, b',');
+    }
+    write_section_header(
+        m,
+        out,
+        b"Advance Directive Consent and Authority",
+        b"42348-3",
+        b"Advance healthcare directives",
+    );
+    out.ws(m, b",\"text\":{\"status\":\"generated\",\"div\":\"<div xmlns=\\\"http://www.w3.org/1999/xhtml\\\"><ul><li>Effective ");
+    write_iso_date(m, out, model.effective_days);
+    if model.has_review_date {
+        out.ws(m, b"; review ");
+        write_iso_date(m, out, model.review_days);
+    }
+    if model.has_jurisdiction {
+        out.ws(m, b" (");
+        out.wjxml(m, model.pool.slice_ref(model.jurisdiction));
+        out.wb(m, b')');
+    }
+    out.ws(m, b"</li>");
+    if let Some(prov_id) = provenance_id {
+        let auth_refs = [consent_id, prov_id];
+        write_section_refs(m, out, &auth_refs);
+    } else {
+        let auth_refs = [consent_id];
+        write_section_refs(m, out, &auth_refs);
+    }
+
+    out.ws(m, b"]}}");
+
+    // Entry 1: Patient (resource:1)
+    write_entry_head(m, out, b"Patient", 1);
+    out.ws(m, b",\"name\":[{\"family\":");
+    out.wjstr(m, model.pool.slice_ref(model.patient.family));
+    out.ws(m, b",\"given\":[");
+    for i in 0..model.patient.ngiven as usize {
+        if i > 0 {
+            out.wb(m, b',');
+        }
+        if let Some(&g) = model.patient.given.get(i) {
+            out.wjstr(m, model.pool.slice_ref(g));
+        }
+    }
+    out.ws(m, b"]}]");
+    if model.patient.gender != GENDER_NONE {
+        out.ws(m, b",\"gender\":\"");
+        match model.patient.gender {
+            GENDER_MALE => out.ws(m, b"male"),
+            GENDER_FEMALE => out.ws(m, b"female"),
+            GENDER_OTHER => out.ws(m, b"other"),
+            _ => out.ws(m, b"unknown"),
+        }
+        out.wb(m, b'"');
+    }
+    out.ws(m, b",\"birthDate\":");
+    write_date_quoted(m, out, model.patient.birth_days);
+    if model.patient.has_address {
+        out.ws(m, b",\"address\":[{\"text\":");
+        out.wjstr(m, model.pool.slice_ref(model.patient.address_city_state));
+        out.ws(m, b"}]");
+    }
+    out.ws(m, b"}}");
+
+    // RelatedPerson entries (proxies)
+    for i in 0..nproxies {
+        if let Some(pr) = model.proxies.get(i) {
+            let pid = proxy_id0 + i as u32;
+            write_entry_head(m, out, b"RelatedPerson", pid);
+            out.ws(m, b",\"active\":true,\"patient\":{\"reference\":\"resource:1\"},\"relationship\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/v3-RoleCode\",\"code\":\"HPOWATT\",\"display\":\"healthcare power of attorney\"}],\"text\":\"Priority ");
+            out.wu(m, (i + 1) as u64);
+            out.ws(m, b": ");
+            out.ws(m, scope_label(pr.scope));
+            out.ws(m, b"\"},{\"coding\":[{\"system\":\"");
+            let (rsys, rcode, rdisp) = rel_coding(pr.relationship);
+            out.ws(m, rsys);
+            out.ws(m, b"\",\"code\":\"");
+            out.ws(m, rcode);
+            out.ws(m, b"\",\"display\":\"");
+            out.ws(m, rdisp);
+            out.ws(m, b"\"}]}],\"name\":[{\"text\":");
+            out.wjstr(m, model.pool.slice_ref(pr.name));
+            out.ws(m, b"}],\"telecom\":[{\"system\":\"phone\",\"value\":");
+            out.wjstr(m, model.pool.slice_ref(pr.phone));
+            out.ws(m, b",\"use\":\"mobile\",\"rank\":1}");
+            if pr.has_alt_phone {
+                out.ws(m, b",{\"system\":\"phone\",\"value\":");
+                out.wjstr(m, model.pool.slice_ref(pr.alt_phone));
+                out.ws(m, b",\"use\":\"home\",\"rank\":2}");
+            }
+            if pr.has_email {
+                out.ws(m, b",{\"system\":\"email\",\"value\":");
+                out.wjstr(m, model.pool.slice_ref(pr.email));
+                out.wb(m, b'}');
+            }
+            out.ws(m, b"]}}");
+        }
+    }
+
+    // Consent entry
+    write_entry_head(m, out, b"Consent", consent_id);
+    out.ws(m, b",\"status\":\"active\",\"scope\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/consentscope\",\"code\":\"adr\",\"display\":\"Advanced Care Directive\"}]},\"category\":[{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"42348-3\",\"display\":\"Advance healthcare directives\"}");
+    if model.document_type == DOC_POLST || model.document_type == DOC_COMBINED {
+        out.ws(m, b",{\"system\":\"http://loinc.org\",\"code\":\"100821-8\",\"display\":\"National POLST form: portable medical order\"}");
+    }
+    out.ws(m, b"]}],\"patient\":{\"reference\":\"resource:1\"},\"dateTime\":");
+    write_date_quoted(m, out, model.effective_days);
+    if model.attestation.present && model.attestation.has_patient_signed {
+        out.ws(m, b",\"performer\":[{\"reference\":\"resource:1\"}]");
+    }
+    if model.has_jurisdiction {
+        out.ws(m, b",\"policyRule\":{\"text\":");
+        out.wjstr(m, model.pool.slice_ref(model.jurisdiction));
+        out.wb(m, b'}');
+    }
+    out.ws(m, b",\"provision\":{\"type\":\"permit\",\"period\":{\"start\":");
+    write_date_quoted(m, out, model.effective_days);
+    if model.has_review_date {
+        out.ws(m, b",\"end\":");
+        write_date_quoted(m, out, model.review_days);
+    }
+    out.wb(m, b'}');
+    if nproxies > 0 {
+        out.ws(m, b",\"actor\":[");
+        for i in 0..nproxies {
+            if i > 0 {
+                out.wb(m, b',');
+            }
+            if let Some(pr) = model.proxies.get(i) {
+                out.ws(m, b"{\"role\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/v3-RoleCode\",\"code\":\"HPOWATT\",\"display\":\"healthcare power of attorney\"}],\"text\":");
+                out.wjstr(m, scope_label(pr.scope));
+                out.ws(m, b"},\"reference\":{\"reference\":\"resource:");
+                out.wu(m, (proxy_id0 + i as u32) as u64);
+                out.ws(m, b"\"}}");
+            }
+        }
+        out.wb(m, b']');
+    }
+    out.ws(m, b"}}}");
+
+    // Portable Medical Orders (ServiceRequest entries)
+    if model.orders.present {
+        let mut oi = 0usize;
+        // 1. CPR Order
+        let cpr_id = *order_ids.get(oi).unwrap_or(&0);
+        oi += 1;
+        let (sc, sd, st) = cpr_label(model.orders.cpr);
+        emit_order_sr(
+            m,
+            out,
+            cpr_id,
+            Some((b"75773-2", b"Cardiopulmonary resuscitation orders")),
+            sc,
+            sd,
+            st,
+            None,
+            model.orders.cpr == CPR_DNR,
+            model.effective_days,
+            practitioner_id,
+        );
+
+        // 2. Medical Interventions Order
+        let int_id = *order_ids.get(oi).unwrap_or(&0);
+        oi += 1;
+        let (lc, ld, sct_opt, itxt) = interv_info(model.orders.medical_interventions);
+        write_entry_head(m, out, b"ServiceRequest", int_id);
+        out.ws(m, b",\"status\":\"active\",\"intent\":\"order\",\"category\":[{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"93037-0\",\"display\":\"Portable medical order form\"},{\"system\":\"http://loinc.org\",\"code\":\"75774-0\",\"display\":\"Initial treatment orders\"}]}],\"code\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"");
+        out.ws(m, lc);
+        out.ws(m, b"\",\"display\":\"");
+        out.ws(m, ld);
+        out.wb(m, b'"');
+        if let Some((sct_c, sct_d)) = sct_opt {
+            out.ws(m, b"},{\"system\":\"http://snomed.info/sct\",\"code\":\"");
+            out.ws(m, sct_c);
+            out.ws(m, b"\",\"display\":\"");
+            out.ws(m, sct_d);
+            out.wb(m, b'"');
+        }
+        out.ws(m, b"}],\"text\":");
+        out.wjstr(m, itxt);
+        out.ws(m, b"},\"subject\":{\"reference\":\"resource:1\"},\"authoredOn\":");
+        write_date_quoted(m, out, model.effective_days);
+        if let Some(pid) = practitioner_id {
+            out.ws(m, b",\"requester\":{\"reference\":\"resource:");
+            out.wu(m, pid as u64);
+            out.ws(m, b"\"}");
+        }
+        if model.orders.has_additional_text {
+            out.ws(m, b",\"note\":[{\"text\":");
+            out.wjstr(m, model.pool.slice_ref(model.orders.additional_text));
+            out.ws(m, b"}]");
+        }
+        out.ws(m, b"}}");
+
+        // 3. Intubation (optional)
+        if model.orders.intubation != INTUB_NONE {
+            let id = *order_ids.get(oi).unwrap_or(&0);
+            oi += 1;
+            let (det, txt, dnp) = intubation_detail(model.orders.intubation);
+            emit_order_sr(
+                m,
+                out,
+                id,
+                None,
+                b"112798008",
+                b"Insertion of endotracheal tube",
+                txt,
+                Some(det),
+                dnp,
+                model.effective_days,
+                practitioner_id,
+            );
+        }
+
+        // 4. Artificial nutrition (optional)
+        if model.orders.artificial_nutrition != NUTR_UNSET {
+            let id = *order_ids.get(oi).unwrap_or(&0);
+            oi += 1;
+            let (det, txt, dnp) = nutrition_detail(model.orders.artificial_nutrition);
+            emit_order_sr(
+                m,
+                out,
+                id,
+                Some((b"75775-7", b"Artificially administered nutrition orders")),
+                b"61420007",
+                b"Tube feeding of patient",
+                txt,
+                Some(det),
+                dnp,
+                model.effective_days,
+                practitioner_id,
+            );
+        }
+
+        // 5. IV fluids (optional)
+        if model.orders.iv_fluids != IV_UNSET {
+            let id = *order_ids.get(oi).unwrap_or(&0);
+            oi += 1;
+            let (det, txt, dnp) = iv_detail(model.orders.iv_fluids);
+            emit_order_sr(
+                m,
+                out,
+                id,
+                None,
+                b"430894005",
+                b"Intravenous fluid therapy",
+                txt,
+                Some(det),
+                dnp,
+                model.effective_days,
+                practitioner_id,
+            );
+        }
+
+        // 6. Antibiotics (optional)
+        if model.orders.antibiotics != ABX_UNSET {
+            let id = *order_ids.get(oi).unwrap_or(&0);
+            oi += 1;
+            let (det, txt, dnp) = abx_detail(model.orders.antibiotics);
+            emit_order_sr(
+                m,
+                out,
+                id,
+                None,
+                b"281789004",
+                b"Antibiotic therapy",
+                txt,
+                Some(det),
+                dnp,
+                model.effective_days,
+                practitioner_id,
+            );
+        }
+
+        // 7. Hospital transfer (optional)
+        if model.orders.hospital_transfer != XFER_UNSET {
+            let id = *order_ids.get(oi).unwrap_or(&0);
+            let (det, txt, dnp) = xfer_detail(model.orders.hospital_transfer);
+            emit_order_sr(
+                m,
+                out,
+                id,
+                None,
+                b"19712007",
+                b"Patient transfer, to another health care facility",
+                txt,
+                Some(det),
+                dnp,
+                model.effective_days,
+                practitioner_id,
+            );
+        }
+    }
+
+    // Care Experience & Personal Goals (Observation / Goal entries)
+    if model.preferences.present {
+        let mut pi = 0usize;
+        if model.preferences.organ_donation != ORGAN_UNSPECIFIED {
+            let id = *pref_ids.get(pi).unwrap_or(&0);
+            pi += 1;
+            write_entry_head(m, out, b"Observation", id);
+            out.ws(m, b",\"status\":\"final\",\"category\":[{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"81334-5\",\"display\":\"Patient Goals, preferences, and priorities upon death\"}]}],\"code\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"75781-5\",\"display\":\"Organ donation preference\"}]},\"subject\":{\"reference\":\"resource:1\"},\"effectiveDateTime\":");
+            write_date_quoted(m, out, model.effective_days);
+            out.ws(m, b",\"valueCodeableConcept\":");
+            match model.preferences.organ_donation {
+                ORGAN_YES_ANY => {
+                    out.ws(m, b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"105461009\",\"display\":\"Organ donor\"}],\"text\":\"Yes - any needed organs or tissues\"}");
+                }
+                ORGAN_YES_SPECIFIED => {
+                    out.ws(m, b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"105461009\",\"display\":\"Organ donor\"}],\"text\":\"Yes - specified organs or tissues only\"}");
+                }
+                _ => {
+                    out.ws(m, b"{\"coding\":[{\"system\":\"http://snomed.info/sct\",\"code\":\"160654005\",\"display\":\"Refuses organ donation\"}],\"text\":\"No organ or tissue donation\"}");
+                }
+            }
+            out.ws(m, b"}}");
+        }
+
+        if model.preferences.autopsy != AUTOPSY_UNSPECIFIED {
+            let id = *pref_ids.get(pi).unwrap_or(&0);
+            pi += 1;
+            write_entry_head(m, out, b"Observation", id);
+            out.ws(m, b",\"status\":\"final\",\"category\":[{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"81334-5\",\"display\":\"Patient Goals, preferences, and priorities upon death\"}]}],\"code\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"75782-3\",\"display\":\"Autopsy preference\"}]},\"subject\":{\"reference\":\"resource:1\"},\"effectiveDateTime\":");
+            write_date_quoted(m, out, model.effective_days);
+            out.ws(m, b",\"valueString\":\"");
+            if model.preferences.autopsy == AUTOPSY_ALLOWED {
+                out.ws(m, b"Allowed");
+            } else {
+                out.ws(m, b"Not wanted");
+            }
+            out.ws(m, b"\"}}");
+        }
+
+        if model.preferences.preferred_place != PLACE_NO_PREF {
+            let id = *pref_ids.get(pi).unwrap_or(&0);
+            pi += 1;
+            write_entry_head(m, out, b"Observation", id);
+            out.ws(m, b",\"status\":\"final\",\"category\":[{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"81334-5\",\"display\":\"Patient Goals, preferences, and priorities upon death\"}]}],\"code\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"81365-9\",\"display\":\"Preferred location for care\"}]},\"subject\":{\"reference\":\"resource:1\"},\"effectiveDateTime\":");
+            write_date_quoted(m, out, model.effective_days);
+            out.ws(m, b",\"valueString\":\"");
+            match model.preferences.preferred_place {
+                PLACE_HOME => out.ws(m, b"Home"),
+                PLACE_HOSPICE => out.ws(m, b"Hospice"),
+                _ => out.ws(m, b"Hospital"),
+            }
+            out.ws(m, b"\"}}");
+        }
+
+        if model.preferences.has_religious_note {
+            let id = *pref_ids.get(pi).unwrap_or(&0);
+            pi += 1;
+            write_entry_head(m, out, b"Observation", id);
+            out.ws(m, b",\"status\":\"final\",\"category\":[{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"81334-5\",\"display\":\"Patient Goals, preferences, and priorities upon death\"}]}],\"code\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"81336-0\",\"display\":\"Patient Goals, preferences, and priorities for care experience\"}],\"text\":\"Religious or cultural preferences\"},\"subject\":{\"reference\":\"resource:1\"},\"effectiveDateTime\":");
+            write_date_quoted(m, out, model.effective_days);
+            out.ws(m, b",\"valueString\":");
+            out.wjstr(m, model.pool.slice_ref(model.preferences.religious_note));
+            out.ws(m, b"}}");
+        }
+
+        if model.preferences.has_what_matters {
+            let id = *pref_ids.get(pi).unwrap_or(&0);
+            write_entry_head(m, out, b"Goal", id);
+            out.ws(m, b",\"lifecycleStatus\":\"active\",\"category\":[{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"81334-5\",\"display\":\"Patient Goals, preferences, and priorities upon death\"}]}],\"description\":{\"text\":");
+            out.wjstr(m, model.pool.slice_ref(model.preferences.what_matters));
+            out.ws(m, b"},\"subject\":{\"reference\":\"resource:1\"},\"expressedBy\":{\"reference\":\"resource:1\"}}}");
+        }
+    }
+
+    // Optional Practitioner entry
+    if let Some(pid) = practitioner_id {
+        let a = &model.attestation;
+        write_entry_head(m, out, b"Practitioner", pid);
+        if a.has_clinician_npi {
+            out.ws(m, b",\"identifier\":[{\"system\":\"http://hl7.org/fhir/sid/us-npi\",\"value\":\"");
+            write_npi(m, out, a.clinician_npi);
+            out.ws(m, b"\"}]");
+        }
+        if a.has_clinician_name {
+            out.ws(m, b",\"name\":[{\"text\":");
+            out.wjstr(m, model.pool.slice_ref(a.clinician_name));
+            out.ws(m, b"}]");
+        }
+        if a.has_clinician_phone {
+            out.ws(m, b",\"telecom\":[{\"system\":\"phone\",\"value\":");
+            out.wjstr(m, model.pool.slice_ref(a.clinician_phone));
+            out.ws(m, b"}]");
+        }
+        if a.clinician_role != ROLE_NONE {
+            let (rc, rd, rt): (&[u8], &[u8], &[u8]) = match a.clinician_role {
+                ROLE_MD_DO => (b"MD", b"Doctor of Medicine", b"MD/DO"),
+                ROLE_NP => (b"NP", b"Nurse Practitioner", b"NP"),
+                _ => (b"PA", b"Physician Assistant", b"PA"),
+            };
+            out.ws(m, b",\"qualification\":[{\"code\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/v2-0360\",\"code\":\"");
+            out.ws(m, rc);
+            out.ws(m, b"\",\"display\":\"");
+            out.ws(m, rd);
+            out.ws(m, b"\"}],\"text\":\"");
+            out.ws(m, rt);
+            out.ws(m, b"\"}}]");
+        }
+        out.ws(m, b"}}");
+    }
+
+    // Optional Provenance entry
+    if let Some(prov_id) = provenance_id {
+        let a = &model.attestation;
+        write_entry_head(m, out, b"Provenance", prov_id);
+        let rec_days = if a.has_clinician_signed {
+            a.clinician_signed_days
+        } else if a.has_patient_signed {
+            a.patient_signed_days
+        } else {
+            model.effective_days
+        };
+        out.ws(m, b",\"target\":[{\"reference\":\"resource:0\"}],\"recorded\":");
+        write_instant_quoted(m, out, rec_days);
+        if a.notarized {
+            out.ws(m, b",\"activity\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/v3-ActCode\",\"code\":\"NOTARIZE\",\"display\":\"Notarized\"}],\"text\":\"Notarized advance directive attestation\"}");
+        } else {
+            out.ws(m, b",\"activity\":{\"text\":\"Advance directive / POLST attestation\"}");
+        }
+        out.ws(m, b",\"agent\":[");
+        let mut ag_comma = false;
+        let include_patient_agent = a.has_patient_signed || (practitioner_id.is_none() && a.nwitnesses == 0);
+        if include_patient_agent {
+            out.ws(m, b"{\"type\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/provenance-participant-type\",\"code\":\"author\",\"display\":\"Author\"}]},\"who\":{\"reference\":\"resource:1\"}}");
+            ag_comma = true;
+        }
+        if let Some(pid) = practitioner_id {
+            if ag_comma {
+                out.wb(m, b',');
+            }
+            out.ws(m, b"{\"type\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/provenance-participant-type\",\"code\":\"verifier\",\"display\":\"Verifier\"}]},\"who\":{\"reference\":\"resource:");
+            out.wu(m, pid as u64);
+            out.ws(m, b"\"}}");
+            ag_comma = true;
+        }
+        for i in 0..a.nwitnesses as usize {
+            if let Some(&wit) = a.witnesses.get(i) {
+                if ag_comma {
+                    out.wb(m, b',');
+                }
+                out.ws(m, b"{\"type\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/provenance-participant-type\",\"code\":\"attester\",\"display\":\"Attester\"}]},\"who\":{\"display\":");
+                out.wjstr(m, model.pool.slice_ref(wit));
+                out.ws(m, b"}}");
+                ag_comma = true;
+            }
+        }
+        out.wb(m, b']');
+
+        if a.has_patient_signed || a.has_clinician_signed {
+            out.ws(m, b",\"signature\":[");
+            let mut sig_comma = false;
+            if a.has_patient_signed {
+                out.ws(m, b"{\"type\":[{\"system\":\"urn:iso-astm:E1762-95:2013\",\"code\":\"1.2.840.10065.1.12.1.1\",\"display\":\"Author's Signature\"}],\"when\":");
+                write_instant_quoted(m, out, a.patient_signed_days);
+                out.ws(m, b",\"who\":{\"reference\":\"resource:1\"}}");
+                sig_comma = true;
+            }
+            if a.has_clinician_signed {
+                if sig_comma {
+                    out.wb(m, b',');
+                }
+                out.ws(m, b"{\"type\":[{\"system\":\"urn:iso-astm:E1762-95:2013\",\"code\":\"1.2.840.10065.1.12.1.5\",\"display\":\"Verification Signature\"}],\"when\":");
+                write_instant_quoted(m, out, a.clinician_signed_days);
+                if let Some(pid) = practitioner_id {
+                    out.ws(m, b",\"who\":{\"reference\":\"resource:");
+                    out.wu(m, pid as u64);
+                    out.ws(m, b"\"}}");
+                } else {
+                    out.ws(m, b",\"who\":{\"display\":\"Signing Clinician\"}}");
+                }
+            }
+            out.wb(m, b']');
+        }
+        out.ws(m, b"}}");
+    }
+
+    out.ws(m, b"]}");
+}
+
+pub fn emit_output<M: Mem>(m: &mut M, model: &AdiPolstModel) -> R<&'static [u8]> {
+    let mut out = Buf::new(m, 4096)?;
+
+    if model.shlink.present {
+        out.ws(m, b"{\"bundle\":");
+        emit_bundle(m, &mut out, model);
+        out.ws(m, b",\"shlink\":");
+        emit_shlink_json(m, &mut out, &model.pool, &model.shlink);
+        out.wb(m, b'}');
+    } else {
+        emit_bundle(m, &mut out, model);
+    }
+
+    if out.oom {
+        return Err(limit("out of memory"));
+    }
+    Ok(out.into_slice())
+}

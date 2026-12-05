@@ -1,0 +1,275 @@
+{
+  "recordedDate": "2026-04-12",
+  "counselorName": "Priya Natarajan, MS, CGC",
+  "clinicName": "Inherited Cardiomyopathy Program",
+  "indication": "Familial hypertrophic cardiomyopathy and sudden cardiac death evaluation",
+  "ancestryNotes": "South Asian ancestry",
+  "members": [
+    {
+      "id": "P0",
+      "displayLabel": "Proband",
+      "name": {
+        "family": "Patel",
+        "given": ["Arjun"]
+      },
+      "sex": "male",
+      "birthYear": 1994,
+      "vitalStatus": "living",
+      "ageYears": 32,
+      "relationToProband": "self",
+      "motherIndex": 1,
+      "fatherIndex": 2,
+      "conditions": [
+        {
+          "condition": "hypertrophic-cardiomyopathy",
+          "customLabel": "Asymmetric septal hypertrophy (21 mm)",
+          "onsetAgeYears": 29
+        }
+      ],
+      "variants": [
+        {
+          "gene": "MYBPC3",
+          "variant": "p.Arg502Trp",
+          "status": "pathogenic"
+        }
+      ]
+    },
+    {
+      "id": "M1",
+      "displayLabel": "Mother",
+      "sex": "female",
+      "birthYear": 1966,
+      "vitalStatus": "living",
+      "ageYears": 60,
+      "relationToProband": "mother",
+      "motherIndex": 7,
+      "fatherIndex": 8,
+      "variants": [
+        {
+          "gene": "MYBPC3",
+          "variant": "p.Arg502Trp",
+          "status": "negative-tested"
+        }
+      ]
+    },
+    {
+      "id": "F1",
+      "displayLabel": "Father",
+      "sex": "male",
+      "birthYear": 1963,
+      "vitalStatus": "deceased",
+      "ageYears": 46,
+      "deceasedYear": 2009,
+      "relationToProband": "father",
+      "motherIndex": 9,
+      "fatherIndex": 10,
+      "conditions": [
+        {
+          "condition": "hypertrophic-cardiomyopathy",
+          "onsetAgeYears": 41
+        },
+        {
+          "condition": "other",
+          "customLabel": "Sudden cardiac arrest during exercise",
+          "onsetAgeYears": 46,
+          "contributedToDeath": true
+        }
+      ],
+      "variants": [
+        {
+          "gene": "MYBPC3",
+          "variant": "p.Arg502Trp",
+          "status": "obligate-carrier"
+        }
+      ]
+    },
+    {
+      "id": "S1",
+      "displayLabel": "Sister (Fraternal Twin A)",
+      "sex": "female",
+      "birthYear": 1997,
+      "vitalStatus": "living",
+      "ageYears": 29,
+      "relationToProband": "sister",
+      "motherIndex": 1,
+      "fatherIndex": 2,
+      "twinGroup": 1,
+      "monozygotic": false,
+      "conditions": [
+        {
+          "condition": "hypertrophic-cardiomyopathy",
+          "onsetAgeYears": 27
+        }
+      ],
+      "variants": [
+        {
+          "gene": "MYBPC3",
+          "variant": "p.Arg502Trp",
+          "status": "pathogenic"
+        }
+      ]
+    },
+    {
+      "id": "B1",
+      "displayLabel": "Brother (Fraternal Twin B)",
+      "sex": "male",
+      "birthYear": 1997,
+      "vitalStatus": "living",
+      "ageYears": 29,
+      "relationToProband": "brother",
+      "motherIndex": 1,
+      "fatherIndex": 2,
+      "twinGroup": 1,
+      "monozygotic": false,
+      "variants": [
+        {
+          "gene": "MYBPC3",
+          "variant": "p.Arg502Trp",
+          "status": "negative-tested"
+        }
+      ]
+    },
+    {
+      "id": "PT1",
+      "displayLabel": "Partner",
+      "sex": "female",
+      "birthYear": 1995,
+      "vitalStatus": "living",
+      "ageYears": 31,
+      "relationToProband": "partner"
+    },
+    {
+      "id": "D1",
+      "displayLabel": "Daughter",
+      "sex": "female",
+      "birthYear": 2023,
+      "vitalStatus": "living",
+      "ageYears": 3,
+      "relationToProband": "daughter",
+      "motherIndex": 5,
+      "fatherIndex": 0
+    },
+    {
+      "id": "MGM1",
+      "displayLabel": "Maternal Grandmother",
+      "sex": "female",
+      "birthYear": 1940,
+      "vitalStatus": "living",
+      "ageYears": 86,
+      "relationToProband": "maternal-grandmother",
+      "conditions": [
+        {
+          "condition": "type2-diabetes",
+          "onsetAgeYears": 61
+        }
+      ]
+    },
+    {
+      "id": "MGF1",
+      "displayLabel": "Maternal Grandfather",
+      "sex": "male",
+      "birthYear": 1938,
+      "vitalStatus": "deceased",
+      "ageYears": 81,
+      "deceasedYear": 2019,
+      "relationToProband": "maternal-grandfather",
+      "conditions": [
+        {
+          "condition": "coronary-artery-disease",
+          "onsetAgeYears": 69
+        }
+      ]
+    },
+    {
+      "id": "PGM1",
+      "displayLabel": "Paternal Grandmother",
+      "sex": "female",
+      "birthYear": 1939,
+      "vitalStatus": "living",
+      "ageYears": 87,
+      "relationToProband": "paternal-grandmother"
+    },
+    {
+      "id": "PGF1",
+      "displayLabel": "Paternal Grandfather",
+      "sex": "male",
+      "birthYear": 1936,
+      "vitalStatus": "deceased",
+      "ageYears": 52,
+      "deceasedYear": 1988,
+      "relationToProband": "paternal-grandfather",
+      "conditions": [
+        {
+          "condition": "other",
+          "customLabel": "Unexplained sudden death in sleep",
+          "onsetAgeYears": 52,
+          "contributedToDeath": true
+        }
+      ]
+    },
+    {
+      "id": "PU1",
+      "displayLabel": "Paternal Uncle 1",
+      "sex": "male",
+      "birthYear": 1960,
+      "vitalStatus": "living",
+      "ageYears": 66,
+      "relationToProband": "paternal-uncle",
+      "motherIndex": 9,
+      "fatherIndex": 10,
+      "conditions": [
+        {
+          "condition": "hypertrophic-cardiomyopathy",
+          "onsetAgeYears": 48
+        }
+      ],
+      "variants": [
+        {
+          "gene": "MYBPC3",
+          "variant": "p.Arg502Trp",
+          "status": "pathogenic"
+        }
+      ]
+    },
+    {
+      "id": "PA1",
+      "displayLabel": "Paternal Aunt 1",
+      "sex": "female",
+      "birthYear": 1968,
+      "vitalStatus": "living",
+      "ageYears": 58,
+      "relationToProband": "paternal-aunt",
+      "motherIndex": 9,
+      "fatherIndex": 10,
+      "variants": [
+        {
+          "gene": "MYBPC3",
+          "variant": "p.Arg502Trp",
+          "status": "negative-tested"
+        }
+      ]
+    },
+    {
+      "id": "PC1",
+      "displayLabel": "Paternal Cousin 1",
+      "sex": "male",
+      "birthYear": 1989,
+      "vitalStatus": "living",
+      "ageYears": 37,
+      "relationToProband": "paternal-cousin",
+      "fatherIndex": 11,
+      "variants": [
+        {
+          "gene": "MYBPC3",
+          "variant": "p.Arg502Trp",
+          "status": "pathogenic"
+        },
+        {
+          "gene": "FLNC",
+          "variant": "c.2140G>A",
+          "status": "vus"
+        }
+      ]
+    }
+  ]
+}

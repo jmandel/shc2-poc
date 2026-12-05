@@ -67,6 +67,14 @@ import { renderVisionRx } from "./plugins/vision-rx.ts";
 import { renderDentalChart } from "./plugins/dental-chart.ts";
 import { renderPgxCpic } from "./plugins/pgx-cpic.ts";
 import { renderIpsSummary } from "./plugins/ips-summary.ts";
+import { bpSmbpPlugin } from "./plugins/bp-smbp.ts";
+import { ciedImplantPlugin } from "./plugins/cied-implant.ts";
+import { adiPolstPlugin } from "./plugins/adi-polst.ts";
+import { insuranceCardPlugin } from "./plugins/insurance-card.ts";
+import { eyeExamPlugin } from "./plugins/eye-exam.ts";
+import { oncologyMcodePlugin } from "./plugins/oncology-mcode.ts";
+import { growthChartPlugin } from "./plugins/growth-chart.ts";
+import { geneticPedigreePlugin } from "./plugins/genetic-pedigree.ts";
 
 const app = document.getElementById("app")!;
 let current: { vm: ViewModel; a: Analysis; charts: Chart[] } | null = null;
@@ -128,7 +136,7 @@ function isViewingLoud(state: ActiveRecordState): boolean {
   return false;
 }
 
-/* ---------- Register all 7 FHIR-native clinical visualization plugins ---------- */
+/* ---------- Register all 15 FHIR-native clinical visualization plugins ---------- */
 
 registerPlugin({
   id: "cycle-log",
@@ -167,6 +175,14 @@ registerPlugin({ id: "ecg-strip", label: "ECG Rhythm Strip", canRender: scoreEcg
 registerPlugin({ id: "cgm-agp", label: "CGM / AGP", canRender: scoreCgmAgp, render: renderCgmAgp });
 registerPlugin({ id: "pgx-cpic", label: "Pharmacogenomics (CPIC)", canRender: scorePgxCpic, render: renderPgxCpic });
 registerPlugin({ id: "dental-chart", label: "Dental & Periodontal Chart", canRender: scoreDentalChart, render: renderDentalChart });
+registerPlugin(bpSmbpPlugin);
+registerPlugin(ciedImplantPlugin);
+registerPlugin(adiPolstPlugin);
+registerPlugin(insuranceCardPlugin);
+registerPlugin(eyeExamPlugin);
+registerPlugin(oncologyMcodePlugin);
+registerPlugin(growthChartPlugin);
+registerPlugin(geneticPedigreePlugin);
 
 /* ---------- Cryptographic Wrapper & Signature Inspector ---------- */
 
@@ -930,7 +946,7 @@ function qrDialog(): string {
 
 function openForm(): string {
   return `<section id="open"><h2>Open a card or FHIR Bundle</h2>
-<p>Paste a card's link or <code>${SCHEME}</code> text (for any registered codec, hash-addressed codec, hash-listed card, or <code>ML-DSA-65</code> / <code>ES384</code> signed card), or paste / drop <strong>any FHIR R4 or R5 Bundle JSON</strong> (IPS, ECG, CGM, Vision, Dental, PGx, CycleLog, or generic FHIR) anywhere on this page. Everything runs locally in this browser.</p>
+<p>Paste a card's link or <code>${SCHEME}</code> text (for any registered codec, hash-addressed codec, hash-listed card, or <code>ML-DSA-65</code> / <code>ES384</code> signed card), or paste / drop <strong>any FHIR R4 or R5 Bundle JSON</strong> (IPS, ECG, CGM, Eye Exam &amp; Vision Rx, Dental, PGx, Home BP, CIED, Advance Directives, Insurance Card, Oncology mCODE, Pediatric Growth, Genetic Pedigree, CycleLog, or generic FHIR) anywhere on this page. Everything runs locally in this browser.</p>
 <textarea id="paste" rows="5" spellcheck="false" aria-label="Bundle JSON, or a card's link"></textarea>
 <p class="actions"><button type="button" id="show">Show</button> <a class="button" href="../compose/">Open Interactive Card Composer →</a></p>
 <p class="note">Using <code>cycle-log</code> with a calendar export? <a href="../codecs/cycle-log/import/">Import a calendar file (.ics)</a>.</p></section>`;

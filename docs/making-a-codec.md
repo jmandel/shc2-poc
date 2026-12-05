@@ -1,0 +1,253 @@
+# Making a New Codec: End-to-End Playbook
+
+Standing: Guidance · Audience: Clinical/engineering authors & AI coding agents
+
+Before writing a single line of Rust, prove you actually need a custom WebAssembly codec. `fhir-generic` (`id: 1`) compresses arbitrary FHIR R4/R4B/R5/R6 Bundles with Zstandard and a trained 112 KiB multi-version FHIR dictionary—often fitting realistic clinical records in a single phone-scannable QR code with zero binary engineering.
+
+This playbook walks through the exact six-step workflow used by every codec in this repository, from clinical modeling and baseline benchmarking through `#![no_std]` WASM implementation, FHIR-native visualization, and repository verification.
+
+---
+
+## Before You Write Rust: Do You Even Need a Custom Codec?
+
+### Step 1 — Define the Clinical Input Space First (`model.d.ts`)
+
+Start with clinical semantics, never bit layouts. Draft `codecs/<name>/model.d.ts` following [`docs/model-dts-guide.md`](model-dts-guide.md) before touching Rust or compression:
+
+1. **Scope & entry point:** Declare the root TypeScript interface first with the required file-top metadata banner (addressing mode, FHIR version and `Bundle.type`, canonicality, derived artifacts, and a minimal JSON `@example`).
+2. **Units, precision & bounds:** Pin exact UCUM units, integer vs. fixed-step decimal precision (never raw IEEE-754 floats), inclusive `@minimum`/`@maximum` ranges, array `@minItems`/`@maxItems`, and UTF-8 byte `@maxLength` limits.
+3. **Code systems:** Bind every closed union member to a canonical CodeSystem URI (`http://loinc.org`, `http://snomed.info/sct`, `http://unitsofmeasure.org`, `http://hl7.org/fhir/sid/cvx`, `urn:iso:std:iso:11073:10101`, etc.) via `@code`.
+4. **Absence vs. explicit negative:** Document explicitly that omitted optional fields mean *"not recorded"*—never *"no"* or *"normal"*—and distinguish decode-time defaults from explicit negative findings.
+5. **Exact FHIR mapping:** Record the target FHIR resource type, element path, and `resource:N` reference structure for every field so `MAPPING.md` falls directly out of `model.d.ts`.
+
+If you cannot express the clinical facts unambiguously in `model.d.ts`, a binary codec will only freeze ambiguity into wire bytes.
+
+---
+
+### Step 2 — Author 4 Realistic FHIR Bundle Samples
+
+Create four representative FHIR `Bundle` JSON files using **fictional patient identities** (never real PHI) and real clinical terminologies (`LOINC`, `SNOMED CT`, `UCUM`, `CVX`, `RxNorm`, `MDC`):
+
+| Sample | Purpose | What to verify |
+|---|---|---|
+| **1. Minimal** | Smallest clinically meaningful record | Required fields only, omitted optionals stay omitted, valid `Patient` + minimal entry count |
+| **2. Typical** | Everyday outpatient or patient-held record | Target QR budget on a phone screen (`<= Version 25-L`) |
+| **3. Complex / high-density** | Stress case (long history, dense waveform/series, rich metadata) | Worst-case QR size, memory footprint, and whether a custom codec is justified |
+| **4. Hybrid with `shlink`** | Compact offline summary + embedded SMART Health Link | `{ bundle, shlink }` card contents linking to a fuller remote record |
+
+---
+
+### Step 3 — Benchmark Against `fhir-generic` (`id: 1`) First
+
+Measure all four FHIR Bundles through `fhir-generic` (`id: 1`, Zstd level 19 + `fhir112k.dict` + automatic `resource:N` reference rewriting) before writing any custom encoder:
+
+```ts
+// Run from repo root: bun benchmark-generic.ts sample1.json sample2.json ...
+import { readFileSync } from "node:fs";
+import { encodeGenericCard } from "./codecs/fhir-generic/encode.ts";
+import { pack } from "./src/card.ts";
+import { toViewerQr } from "./src/transport.ts";
+
+for (const file of Bun.argv.slice(2)) {
+  const input = JSON.parse(readFileSync(file, "utf8")); // bare Bundle or { bundle, shlink }
+  const { payload } = encodeGenericCard(input);          // default: zstd-19 + fhir112k.dict + resource:N
+  const card = pack({ codec: { id: 1 }, input: payload });
+  let qr = "> Version 40-L";
+  try { qr = `Version ${toViewerQr(card, { ecLevel: "L" }).version}-L`; } catch {}
+  console.log(`${file}: ${card.length} B card -> ${qr} (minified JSON ${JSON.stringify(input).length} B)`);
+}
+```
+
+#### Decision Gate: Use `fhir-generic` or Build a Custom Codec?
+
+Evaluate your benchmark numbers against the viewer-prefixed QR capacity lines (`https://lab.smarthealth.cards/#shc2:/...` at error correction level L):
+
+| QR Budget Line | Viewer-Prefixed Capacity | Bare `shc2:/` Capacity | Practical Target |
+|---|---:|---:|---|
+| **SMART Health Cards 1.x ceiling** (`Version 22-L`) | `952 B` | `983 B` | Compact phone screen (e.g., 42-dose childhood immunization record in `fhir-generic`: `934 B`, `Version 22-L`) |
+| **Phone Screen target** (`Version 25-L`) | `1,219 B` | `1,250 B` | Comfortable phone-to-phone scanning |
+| **Paper / Print budget** (`Version 35-L`) | `2,237 B` | `2,268 B` | Printed cards, discharge sheets, wrist/wallet printouts |
+| **Hard QR ceiling** (`Version 40-L`) | `2,879 B` | `2,910 B` | Absolute single-QR limit (above this, use a linked record) |
+
+- **STOP HERE if `fhir-generic` (`id: 1`) already fits your target QR budget** (for example, `<= Version 25-L` / `1,219 B` for screen scanning). A 42-dose childhood immunization Bundle (`19,911 B` raw FHIR JSON) already packs to `934 B` (`Version 22-L`) in `fhir-generic`. Do not build a custom WASM codec just to shave a few hundred bytes—use `fhir-generic` directly and jump straight to **Step 5** to ship a FHIR-native visualization plugin.
+- **BUILD a custom hash-addressed codec (`0x00 || sha256(wasm)`) when:**
+  1. `fhir-generic` exceeds your Screen (`Version 25-L`) or Paper (`Version 35-L`) budget—common for high-frequency waveforms (`ecg-strip`), multi-week time-series logs (`cgm-agp`, `cycle-log`), large structured charts (`dental-chart`), or embedded terminology-heavy records (`ips-full`); **or**
+  2. You specifically require a closed, strictly canonical (`canonical: true`) binary profile with 5×–100× further byte savings and hard encode-time refusal of unrepresentable facts.
+- **Keep your `fhir-generic` (`id: 1`) baseline:** Record the `fhir-generic` card byte count and QR version alongside raw DEFLATE as your honest baseline. Every custom codec should prove its value against `fhir-generic`, not just raw uncompressed JSON.
+
+---
+
+### Designing Enumerations & Natural Escape Hatches
+
+Before locking down your binary tables, decide deliberately what belongs in a built-in enumeration versus the dynamic string pool (`strpool`) or a binary termpack (`shc2-termpack`):
+
+#### 1. When does a term earn a built-in codec enumeration?
+An enumeration is a **compression fast-path, never a clinical straitjacket**. Promote a value set into a built-in codec enum only when it satisfies **at least two** of these criteria:
+1. **Bounded, stable FHIR axis (`N <= ~32–128`):** Closed structural or standard clinical axes whose meanings rarely change (e.g., 14 ECG leads, 5 BP cuff sizes, 14 CPIC pharmacogenes, 32 adult teeth, 23 `v3-RoleCode` family relations, 6 tonometry methods).
+2. **High repetition across rows or cards:** Terms that recur across many observations in a single card (daily symptoms, vital-sign units, dosing frequencies, tooth surfaces), where saving 10–40 bytes per occurrence compounds across dozens of rows.
+3. **Canonical, server-free FHIR hydration:** Well-established `LOINC`, `SNOMED CT`, `UCUM`, `MDC`, `CVX`, `RxNorm`, or `v3-RoleCode` triples `(system, code, display)` that the decoder can hydrate deterministically at zero card-byte cost.
+
+**When NOT to enumerate:**
+- Do **not** hard-code volatile, open-ended, or thousand-term clinical vocabularies (drug brands, lab names, rare diagnoses, clinic names) into a tiny codec WASM. Either route them through `shc2-codec-kit::strpool` (preset-dict DEFLATE compresses repeated strings to ~3–8 bytes dynamically at zero maintenance cost!) or—only for whole-record summaries like `ips-full`—use a versioned `shc2-termpack` binary lookup table.
+- **Never force lossy "closest match" mapping:** If a clinician or app records a concept that is not in your enum, forcing it into an approximate bucket corrupts clinical meaning. Provide a first-class escape hatch instead.
+
+#### 2. Five rules for natural, lossless escape hatches
+1. **Distinguish closed structural enums from open clinical enums:** Structural axes (`EyeSide`: `"right" | "left"`, `Status`, `Laterality`) are naturally closed. Open clinical domains (conditions, medications, symptoms, biomarkers, device manufacturers, test methods, diplotypes) **must** accept an escape hatch.
+2. **Use genuine FHIR `CodeableConcept` (or text-only) escapes—never invent fake app URIs:** Follow the `BuiltInKeyword | FhirCodeableConcept` pattern (as in `cycle-log`): accept either a concise built-in keyword (`"cramps"`, `"medtronic"`) or a standard FHIR `CodeableConcept` (`{ coding: [{ system, code, display? }], text? }` or text-only `{ text }`). On the wire, reserve one sentinel value (`K`) in the enum's bit width (`ceil(log2(K + 1))` bits) followed by pooled strings.
+3. **Preserve `display` and `text` on escapes for offline readability:** Built-in enum slots hydrate canonical displays from the codec table at zero wire cost; escape values **must** carry caller-supplied `display` / `text` in `strpool` so an offline reader with no terminology server never leaves a clinician staring at an opaque code number.
+4. **Canonical folding (anti-drift invariant):** If a caller submits an escape `CodeableConcept` whose `(system, code)` matches a built-in enum entry, either fold it canonically into the built-in slot at encode time (as `cycle-log` and `ips-full` do) or reject the duplicate in `shc_encode` (as `pgx-cpic` does). One clinical meaning must have one canonical wire representation.
+5. **Provide record-level extensibility (`custom[]` and/or `shlink`):** For observations or rich attachments outside the core schema (novel biomarkers, imaging PDFs, full longitudinal charts), support either a typed generic escape array (like `cycle-log`'s `custom[]`) and/or an optional embedded `shlink` pointing to a full unconstrained FHIR record.
+
+---
+
+## Step 4 — Build the `#![no_std]` Zero-Float WASM Codec (`CODEC-ABI v0.2`)
+
+Structure your crate under `codecs/<name>/rust/` with two workspace members:
+- `<name>_core`: `#![no_std]`, `#![forbid(unsafe_code)]` clinical model parser, validator, wire encoder/decoder, and deterministic FHIR JSON emitter.
+- `<name>_wasm`: thin `#![no_std]` CDYLIB shim that is the **only** file touching linear memory, generated via `shc2_codec_kit::export_shc_codec!`.
+
+### Reuse `crates/shc2-codec-kit` (and `crates/shc2-termpack`)
+
+Do not reimplement framing, DEFLATE, JSON escaping, or link packing. Build on [`crates/shc2-codec-kit`](../crates/shc2-codec-kit/) ([`spec/codec-kit.md`](../spec/codec-kit.md)):
+
+| Module | What it gives you |
+|---|---|
+| `strpool` + `deflate` | Byte-aligned `\0`-delimited string pool with canonical `encode_best()` across Raw, Static Huffman, and deterministic RFC 1951 DEFLATE (`PoolProfile::HuffOnly`, `DeflateNoDict`, `Deflate8k`, or `Deflate32k`). |
+| `bits` | MSB-first `BitWriter` / `BitReader`, canonical ULEB128, zigzag signed integers, `write_small_len`, and zero-padding validation. |
+| `date` | Zero-float civil calendar math (`days_from_civil`, `civil_from_days`), leap-year checks, and compact FHIR date encoding. |
+| `json` | Allocation-bounded, strict RFC 8259 `JsonReader` and deterministic minified `JsonWriter`. |
+| `shlink` | `encode_shlink_pooled` / `decode_shlink_pooled` and `emit_shlink_json`. Routes `url`, custom `flag`, and `label` into `strpool` while keeping the random 32-byte AES-256-GCM `key` **outside** `strpool` so high-entropy bytes never degrade compression. |
+| `wasm_abi` | `export_shc_codec!` macro generating `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info`, bounded bump `Arena`, and a link-time zero-panic guard. |
+| `shc2-termpack` | Optional `TPK1` block-compressed clinical terminology tables (SNOMED CT, LOINC, RxNorm, ICD-10-CM, CVX, UCUM, etc.) with O(log B) lookup and check-digit validation. |
+
+### Cargo & Linker Configuration
+
+Pin WebAssembly features explicitly in `codecs/<name>/rust/.cargo/config.toml` so `rustc` never emits forbidden opcodes:
+
+```toml
+[target.wasm32-unknown-unknown]
+rustflags = [
+  "-C", "target-cpu=mvp",
+  "-C", "target-feature=+mutable-globals,+sign-ext,+bulk-memory,+multivalue,-nontrapping-fptoint,-reference-types,-simd128,-tail-call,-extended-const",
+  "-C", "link-arg=--max-memory=33554432",   # honest cap <= 67108864 (64 MiB / 1024 pages)
+  "-C", "link-arg=-zstack-size=262144",
+  "-C", "link-arg=--strip-all",
+]
+```
+
+Wire the WASM shim in `codecs/<name>/rust/wasm/src/lib.rs`:
+
+```rust
+#![no_std]
+
+shc2_codec_kit::export_shc_codec! {
+    max_pages: 512, // 32 MiB — MUST match --max-memory and shc_info().maxMemoryPages
+    decode: my_codec_core::decode,
+    encode: my_codec_core::encode,
+    info: br#"{"abi":"0.2","name":"my-codec","version":"0.1.0","fhirVersion":"4.0.1","bundleType":"collection","canonical":true,"profileHints":["http://example.org/fhir/StructureDefinition/my-profile"],"maxMemoryPages":512,"hasEncode":true}"#,
+}
+```
+
+When optimizing with `wasm-opt`, restrict features to the exact audited subset:
+```bash
+wasm-opt -Oz --mvp-features --enable-mutable-globals --enable-sign-ext \
+  --enable-bulk-memory --enable-multivalue in.wasm -o ../<name>.wasm
+```
+
+### Hard CODEC-ABI v0.2 Invariants
+
+Every codec MUST satisfy all of [`spec/codec-abi.md`](../spec/codec-abi.md):
+
+- **Zero host imports & zero panics:** `export_shc_codec!` installs a panic handler referencing an external sentinel symbol; any surviving panic branch becomes an unresolved import caught immediately at audit time.
+- **Zero floats, zero `table.*`, zero SIMD/threads:** All arithmetic is `i32`/`i64`/`i128` fixed-point. Verify `auditWasm(wasm, { mode: "codec" }).violations` is `[]`.
+- **Honest memory cap:** Declare `--max-memory` `<= 67108864` (`1,024` pages / `64 MiB`) to pass default mobile web host limits, and match `max_pages` and `shc_info().maxMemoryPages`.
+- **Static `shc_info()`:** Returns `status = 0` (`<= 4,096 B` JSON) with `abi: "0.2"`, `canonical: true`, `hasEncode: true`, `fhirVersion`, `bundleType`, `profileHints`, and `maxMemoryPages`.
+- **Strict `resource:N` references:** Every `entry[i].fullUrl` MUST match `^resource:\d+$` with no duplicates, and every internal reference MUST resolve to an existing `resource:N`. Never emit relative `ResourceType/id` references and never set `preserveOriginalIds: true` on a canonical codec.
+- **Canonical round-trip & honest refusal:** One wire encoding per representable dataset; reject trailing bytes, non-zero padding bits, unconsumed `strpool` bytes, non-canonical varints, and out-of-range fields with `1 MALFORMED` (unsupported wire version -> `2 UNSUPPORTED`; valid input over budget -> `3 LIMIT`).
+- **Derived-artifact provenance (`codec-derived`):** If your decoder deterministically synthesizes summaries, scores, or alerts at decode time (as `cgm-agp`, `pgx-cpic`, and `dental-chart` do), tag every synthesized resource in `meta.tag` with `system: "https://lab.smarthealth.cards/CodeSystem/codec-provenance"` and `code: "codec-derived"`.
+- **Embedded `shlink` support:** Emit a bare FHIR `Bundle` when no link is present and `{ "bundle": ..., "shlink": ... }` when an embedded SMART Health Link is present.
+
+### Required Codec Directory Files & Fuzz Tests
+
+Ship the uniform codec layout under `codecs/<name>/`:
+
+```text
+codecs/<name>/
+  <name>.wasm       Compiled, audited CODEC-ABI v0.2 binary (hash-addressed: 0x00 || sha256)
+  README.md         Overview + <!-- gen:codec-identity:<name> --> and <!-- gen:sizes:<name> --> markers
+  model.d.ts        Normative TypeScript input model (per docs/model-dts-guide.md)
+  FORMAT.md         Normative byte/bit wire layout written against the current code
+  MAPPING.md        Normative model -> FHIR mapping (with resource:N and provenance rules)
+  examples/         At least 4 JSON model files (minimal, typical, complex, hybrid-with-shlink)
+  vectors/          Checked *.json test vectors (positive, hybrid shlink, and negative status vectors)
+  <name>.test.ts    Bun test suite: auditWasm, shc_info, round-trip, canonicality, and fuzzing
+  codec.json        Generated manifest (written by `bun run docs:gen`)
+```
+
+In `<name>.test.ts`, assert static audit compliance and **0 WASM traps** across:
+- `auditWasm(wasm, { mode: "codec" }).violations` equals `[]` and `readCodecInfo(wasm)` returns valid `CODEC-ABI v0.2` metadata (`abi: "0.2"`, `canonical: true`, honest `maxMemoryPages`),
+- Every byte truncation (`0..encoded.length - 1`) of valid wire payloads (`MALFORMED` or `UNSUPPORTED`, never a trap),
+- Single-bit flips across the full wire payload (every accepted mutation must still re-encode canonically or return `MALFORMED`),
+- Random byte fuzzing (at least 1,000 seeds of lengths `0..512`), and
+- Malformed / adversarial model JSON passed to `shc_encode` (deep nesting, unknown keys, wrong types, invalid UTF-8, boundary overflows).
+
+```ts
+import { readFileSync } from "node:fs";
+import { expect } from "bun:test";
+import { readCodecInfo } from "../../src/host.ts";
+import { auditWasm } from "../../src/wasm-audit.ts";
+
+const wasm = new Uint8Array(readFileSync("codecs/<name>/<name>.wasm"));
+expect(auditWasm(wasm, { mode: "codec" }).violations).toEqual([]);
+const info = await readCodecInfo(wasm);
+expect(info?.abi).toBe("0.2");
+expect(info?.canonical).toBe(true);
+```
+
+Each JSON file in `codecs/<name>/vectors/` is verified live by `bun run docs:check` against your compiled `<name>.wasm`. Include both positive vectors (`codec`, `model`, `inputHex`, `cardHex`, `qrText`, `expectedStatus: "OK"`, `expectedEntries`, `expectedBundle`, and optional `expectedShlink`) and negative vectors (`expectedStatus: "MALFORMED"` / `"UNSUPPORTED"` for bad version bytes, trailing bytes, and non-canonical padding).
+
+---
+
+## Step 5 — Build a FHIR-Native Visualization Plugin
+
+Every new clinical domain should render cleanly in the viewer—whether the Bundle came from your new WASM codec, `fhir-generic` (`id: 1`), a resolved linked record, or raw pasted FHIR JSON.
+
+Follow [`docs/visualization-guide.md`](visualization-guide.md) to author a plugin under `viewer/src/plugins/<name>.ts` and register it via `registerPlugin()` in `viewer/src/renderers.ts` / `viewer/src/main.ts`.
+
+**Zero codec coupling is mandatory:**
+- Implement `canRender(bundle)` purely by inspecting standard FHIR Bundle structure (`meta.profile`, `resourceType`, LOINC/SNOMED/MDC codings, `valueSampledData`, etc.)—never by branching on codec name, registry ID, or SHA-256 hash.
+- Render exclusively from the decoded FHIR Bundle (including clear visual labeling for any `codec-derived` resources and `SUBSETTED` bundles).
+- Test your plugin directly against your Step 2 FHIR Bundles encoded via `fhir-generic` as well as via your custom codec to prove identical rendering.
+
+---
+
+## Step 6 — Register, Measure & Verify
+
+Hash-addressed codecs (`0x00 || sha256(wasm)`) work without needing a numeric registry ID in `registry.json`. To integrate a new codec into the repository's documentation, benchmarks, viewer, composer, and static site, wire it into five places:
+
+1. **`tools/gen-docs.ts`:** Add `<name>` to `ALL_CODECS` (and `MeasurementsFile["codecs"]`) so `bun run docs:gen` generates `codecs/<name>/codec.json`, measures all samples into `measurements/codecs.json`, and fills `<!-- gen:codec-identity:<name> -->` and `<!-- gen:sizes:<name> -->` in `codecs/<name>/README.md`.
+2. **`site/extensions.ts`:** Add an `ExtensionCodecSpec` entry in `EXTENSION_SPECS` (title, paradigm, summary, featured sample, module/README/`model.d.ts` paths, and sample list) so the `/codecs/` directory, per-codec hub page, and `llms.txt` include it automatically.
+3. **`viewer/src/main.ts`:** Register your FHIR-native visualization plugin (`registerPlugin({ id, label, canRender, render })`) and import its scorer/renderer from `viewer/src/renderers.ts` and `viewer/src/plugins/<name>.ts`.
+4. **`viewer/build.ts`:** Verify `measureExtensions()` picks up your new codec samples and emits its cards and verified `codecs/sha256/<hex>.wasm` path cleanly (no custom hardcoding needed if wired through `EXTENSION_SPECS`).
+5. **`compose/build.ts`:** Add a preset entry (or confirm `measureExtensions()` picks it up) so users can inspect, wrap (unsigned / hash-listed / signed), and bind linked records to your codec interactively in Compose.
+
+Then run the full generation, verification, test, and site build pipeline:
+
+```bash
+bun run docs:gen && bun run docs:check && bun test && bun site/build.ts
+```
+
+---
+
+## Definition of Done Checklist
+
+A new codec is ready to merge when all 8 verifiable gates pass:
+
+1. **Baseline documented:** `fhir-generic` (`id: 1`) card size and viewer QR version were measured on all 4 sample FHIR Bundles, demonstrating why a custom codec is warranted (and recorded as the honest baseline).
+2. **`model.d.ts` compliant:** Follows [`docs/model-dts-guide.md`](model-dts-guide.md) (file-top banner, top-down sections, complete JSDoc bounds/`@code` tags, pure ambient declarations, zero drift from Rust source).
+3. **Static WASM audit clean:** `auditWasm(wasm, { mode: "codec" }).violations` is `[]` (zero imports, zero floats, zero `table.*`/SIMD/threads, declared `--max-memory <= 64 MiB`).
+4. **ABI & canonicality verified:** `shc_info()` returns valid `abi: "0.2"` metadata (`canonical: true`), every sample round-trips bit-for-bit canonically, and every decoded Bundle uses strict `resource:N` `fullUrl`s and internal references (with `codec-derived` tags on any synthesized resources).
+5. **Zero-trap fuzzing passes:** Truncation, bit-flip, random-byte, and malformed-JSON fuzz suites in `codecs/<name>/<name>.test.ts` produce `0` WASM traps.
+6. **Docs & vectors checked:** `README.md`, `FORMAT.md`, `MAPPING.md`, and positive + negative `vectors/*.json` are committed and pass `bun run docs:gen && bun run docs:check` with **0 retired terms** (`checkSpecRetiredTerms`).
+7. **FHIR-native visualization decoupled:** Plugin scores and renders standard FHIR Bundles via `canRender(bundle)` with zero codec-ID coupling, verified on both custom-codec and `fhir-generic` Bundles.
+8. **Full suite & site green:** `bun test && bun site/build.ts` succeeds cleanly with the new codec published at `/codecs/<name>/`, `/codecs/sha256/<hex>.wasm`, Viewer, Compose, and `llms.txt`.

@@ -58,7 +58,7 @@ Every contribution to `spec/`, `docs/`, `README.md`, or `codecs/*/` MUST follow 
 
 ## 5. Codec admission checklist
 
-Before proposing a new codec (hash-addressed or registered in `registry.json`), verify every applicable requirement from [`spec/codec-abi.md`](spec/codec-abi.md) and [`spec/registry.md`](spec/registry.md):
+Before proposing a new codec (hash-addressed or registered in `registry.json`), read the three authoring guides ([`docs/making-a-codec.md`](docs/making-a-codec.md), [`docs/model-dts-guide.md`](docs/model-dts-guide.md), and [`docs/visualization-guide.md`](docs/visualization-guide.md)) and verify every applicable requirement from [`spec/codec-abi.md`](spec/codec-abi.md) and [`spec/registry.md`](spec/registry.md):
 
 ### Required for every codec (`canonical: false` or `canonical: true`)
 

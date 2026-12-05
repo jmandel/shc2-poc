@@ -4,10 +4,10 @@
  *   compose/dist/index.html, compose/dist/app.js, compose/dist/style.css
  *
  * Generates compose/src/generated/presets.ts containing:
- *  - All 5 baseline (`fhir-generic`) examples with BOTH pre-compressed Zstd-19+112K payloads
+ *  - All 6 baseline (`fhir-generic`) examples with BOTH pre-compressed Zstd-19+112K payloads
  *    (resource:# rewritten AND preserveIds) plus raw JSON for live editing
- *  - 7 hash-addressed domain codec presets (cycle-log + 6 more) as pre-encoded
- *    inner card bodies ready for unsigned, hash-listed, or signed wrapping
+ *  - All 14 hash-addressed domain codec presets (`cycle-log` + 13 additional domain codecs)
+ *    as pre-encoded inner card bodies ready for unsigned, hash-listed, or signed wrapping
  *  - All 4 demo linked-record targets from buildDemoIssuer(), each carrying its raw inner
  *    SHC2 card body (`remoteInnerB64` + `remoteCodecName`) so Compose can sign & bind linked
  *    records directly to any composed card in the browser
@@ -138,7 +138,7 @@ const genericPresets = GENERIC_PRESET_SPECS.map((spec) => {
   };
 });
 
-// 2. Domain codec presets (7 hash-addressed codecs including cycle-log; ips-summary is covered by ips-full)
+// 2. Domain codec presets (all 14 hash-addressed domain codecs including cycle-log)
 const cycleLogWasm = new Uint8Array(readFileSync(CYCLE_LOG_MODULE));
 const cycleLogSha256 = await sha256(cycleLogWasm);
 const cycleLogSha256Hex = hex(cycleLogSha256);
@@ -158,12 +158,6 @@ const DOMAIN_EXT_PICKS: { codecName: string; sampleName: string; title: string; 
     sampleName: "us-polypharmacy-ips",
     title: "US Polypharmacy IPS (732k Termpack)",
     subtitle: "Complete US polypharmacy IPS Bundle compressed with 732k-term clinical dictionary.",
-  },
-  {
-    codecName: "vision-rx",
-    sampleName: "progressive-prism",
-    title: "Progressive Prism Vision Rx",
-    subtitle: "Binocular eyeglass prescription with progressive add & prism diopters.",
   },
   {
     codecName: "pgx-cpic",
@@ -188,6 +182,54 @@ const DOMAIN_EXT_PICKS: { codecName: string; sampleName: string; title: string; 
     sampleName: "afib",
     title: "10-Second Atrial Fibrillation ECG Strip",
     subtitle: "Bit-exact lossless 10-second ECG waveform (MIT-BIH 201) expanding to SampledData.",
+  },
+  {
+    codecName: "bp-smbp",
+    sampleName: "stage2-90d",
+    title: "90-Day Home Blood Pressure Log (SMBP)",
+    subtitle: "180 lossless morning/evening BP readings with Omron UDI and CardX averages.",
+  },
+  {
+    codecName: "cied-implant",
+    sampleName: "dual-chamber-pacemaker",
+    title: "Dual-Chamber Pacemaker Wallet Card (CIED)",
+    subtitle: "DDD pacemaker UDI, implanted leads, MRI conditional parameters, and telemetry.",
+  },
+  {
+    codecName: "adi-polst",
+    sampleName: "selective-treatment-polst",
+    title: "Selective-Treatment DNR POLST (ADI)",
+    subtitle: "Portable resuscitation orders, healthcare proxy, and clinician attestation.",
+  },
+  {
+    codecName: "insurance-card",
+    sampleName: "medicare-advantage-hmo",
+    title: "Medicare Advantage HMO Insurance Card",
+    subtitle: "CARIN C4DIC coverage with PCP assignment, Part D RxBIN/PCN routing, and copays.",
+  },
+  {
+    codecName: "eye-exam",
+    sampleName: "normal-tension-glaucoma",
+    title: "Glaucoma Exam & Progressive Vision Rx",
+    subtitle: "6-visit bilateral IOP/VA/VF/RNFL trajectory paired with an active progressive glasses Rx.",
+  },
+  {
+    codecName: "oncology-mcode",
+    sampleName: "colorectal-msi-h-immunotherapy",
+    title: "MSI-H Colon Cancer Immunotherapy Passport (mCODE)",
+    subtitle: "AJCC staging, somatic MSI-H biomarkers, pembrolizumab therapy, and irAE emergency Flag.",
+  },
+  {
+    codecName: "growth-chart",
+    sampleName: "full-childhood-0-to-18y",
+    title: "Pediatric Growth Curve 0–18 Years",
+    subtitle: "30 well-child anthropometric visits with deterministic integer-computed BMI.",
+  },
+  {
+    codecName: "genetic-pedigree",
+    sampleName: "lynch-syndrome-4gen",
+    title: "4-Generation Lynch Syndrome Pedigree",
+    subtitle: "22-member family DAG with MSH2 variant segregation and hereditary cancer history.",
   },
 ];
 

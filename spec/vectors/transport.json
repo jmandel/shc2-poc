@@ -32,12 +32,13 @@
       }
     },
     {
-      "name": "link-text-bare-vision-rx",
-      "linkText": "shc2:/b/AELrskHKGYTAQDIbpCBL2SnDDEgMRlh5PIT36YbqrVJQHU_PeSQ6RxGGsXKcNqoYw8RaFE0NiyokSAAtsABak9c",
-      "cardHex": "0042ebb241ca1984c040321ba4204bd929c30c480c4658793c84f7e986eaad52501d4fcf79243a471186b1729c36aa18c3c45a144d0d8b2a2448002db0005a93d7",
+      "name": "link-text-bare-eye-exam",
+      "codec": "eye-exam",
+      "linkText": "shc2:/b/AEzq8QqxNOdA2xKPxfBrLt-ycwVpynLkBUm-g4SJOds7GErr7h3q0M1BYYeImD1yQFoVNoDwQ9oD6Q8Aji4",
+      "cardHex": "004ceaf10ab134e740db128fc5f06b2edfb2730569ca72e40549be83848939db3b184aebee1dead0cd41618788983d72405a153680f043da03e90f008e2e",
       "expectedAuthKind": "none",
       "decode": true,
-      "expectedEntries": 4
+      "expectedEntries": 5
     },
     {
       "name": "reject-non-digit-qr",

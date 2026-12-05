@@ -1,0 +1,12 @@
+[package]
+name = "growth_chart_wasm"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+growth_chart_core = { path = "../core" }
+shc2-codec-kit = { path = "../../../../crates/shc2-codec-kit", default-features = false, features = ["dict-8k"] }

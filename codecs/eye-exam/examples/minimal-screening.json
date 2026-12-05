@@ -1,0 +1,22 @@
+{
+  "patient": {
+    "family": "Okafor",
+    "given": ["Amara"],
+    "birthDate": "1986-02-19"
+  },
+  "visits": [
+    {
+      "date": "2026-04-12",
+      "od": {
+        "iopMmHgTenths": 150,
+        "tonometryMethod": "icare-rebound",
+        "vaCorrectedLogMarHundredths": 0
+      },
+      "os": {
+        "iopMmHgTenths": 155,
+        "tonometryMethod": "icare-rebound",
+        "vaCorrectedLogMarHundredths": 0
+      }
+    }
+  ]
+}

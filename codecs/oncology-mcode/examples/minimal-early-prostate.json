@@ -1,0 +1,24 @@
+{
+  "patient": {
+    "family": "Chen",
+    "given": ["David"],
+    "birthDate": "1957-04-18",
+    "gender": "male"
+  },
+  "primaryCancer": {
+    "site": "prostate",
+    "histology": "Prostate acinar adenocarcinoma, Gleason 3+3 (Grade Group 1)",
+    "diagnosisDate": "2025-09-12",
+    "clinicalStatus": "active",
+    "staging": {
+      "stageGroup": "IA",
+      "tCategory": "cT1c",
+      "nCategory": "cN0",
+      "mCategory": "cM0",
+      "stagingKind": "clinical",
+      "stagingDate": "2025-09-12"
+    }
+  },
+  "ecog": 0,
+  "ecogDate": "2026-01-20"
+}

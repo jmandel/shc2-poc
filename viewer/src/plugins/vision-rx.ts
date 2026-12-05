@@ -132,16 +132,31 @@ function eyeLabel(eye: "right" | "left"): string {
   return eye === "right" ? "OD (Right)" : "OS (Left)";
 }
 
-function parseVisionBundle(resources: any[]): {
+function parseVisionBundle(entries: any[]): {
   patient: { name: string; birthDate?: string } | null;
   practitioner: PractitionerInfo | null;
   status: string;
   dateWritten?: string;
   expires?: string;
+  glassesExpires?: string;
+  contactsExpires?: string;
   glasses: LensSpec[];
   contacts: LensSpec[];
   pd: PdInfo | null;
 } {
+  const resources = entries.map((e) => e?.resource).filter(Boolean);
+  const byFullUrl = new Map<string, any>();
+  const byId = new Map<string, any>();
+  for (const e of entries) {
+    const r = e?.resource;
+    if (!r) continue;
+    if (typeof e?.fullUrl === "string") byFullUrl.set(e.fullUrl, r);
+    if (typeof r.id === "string" && typeof r.resourceType === "string") {
+      byId.set(`${r.resourceType}/${r.id}`, r);
+      byId.set(`resource:${r.id}`, r);
+    }
+  }
+
   const patRes = resources.find((r) => r?.resourceType === "Patient");
   const patNameObj = Array.isArray(patRes?.name) ? patRes.name[0] : null;
   const patName = patNameObj
@@ -151,7 +166,24 @@ function parseVisionBundle(resources: any[]): {
     ? { name: patName, birthDate: typeof patRes.birthDate === "string" ? patRes.birthDate : undefined }
     : null;
 
-  const pracRes = resources.find((r) => r?.resourceType === "Practitioner");
+  const vps = resources.filter((r) => r?.resourceType === "VisionPrescription");
+  const primaryVp = vps[0];
+
+  const resolvePractitioner = (ref?: string): any | null => {
+    if (!ref) return null;
+    return byFullUrl.get(ref) ?? byId.get(ref) ?? null;
+  };
+  let pracRes: any = null;
+  for (const vp of vps) {
+    const ref = typeof vp?.prescriber?.reference === "string" ? vp.prescriber.reference : undefined;
+    const found = resolvePractitioner(ref);
+    if (found?.resourceType === "Practitioner") {
+      pracRes = found;
+      break;
+    }
+  }
+  if (!pracRes) pracRes = resources.find((r) => r?.resourceType === "Practitioner");
+
   let practitioner: PractitionerInfo | null = null;
   if (pracRes) {
     const pn = Array.isArray(pracRes.name) ? pracRes.name[0] : null;
@@ -171,54 +203,75 @@ function parseVisionBundle(resources: any[]): {
         npi: typeof npiObj?.value === "string" ? npiObj.value : undefined,
       };
     }
+  } else if (typeof primaryVp?.prescriber?.display === "string" && primaryVp.prescriber.display.trim()) {
+    practitioner = { name: primaryVp.prescriber.display.trim() };
   }
 
-  const vp = resources.find((r) => r?.resourceType === "VisionPrescription");
-  const status = typeof vp?.status === "string" ? vp.status : "active";
-  const dateWritten = typeof vp?.dateWritten === "string" ? vp.dateWritten : (typeof vp?.created === "string" ? vp.created : undefined);
-  const expExt = Array.isArray(vp?.extension)
-    ? vp.extension.find((e: any) => typeof e?.url === "string" && e.url.toLowerCase().includes("expires"))
-    : null;
-  const expires = typeof expExt?.valueDate === "string"
-    ? expExt.valueDate
-    : typeof expExt?.valueDateTime === "string"
-      ? expExt.valueDateTime.slice(0, 10)
-      : undefined;
+  const extractExpiration = (vp: any): string | undefined => {
+    const expExt = Array.isArray(vp?.extension)
+      ? vp.extension.find(
+          (e: any) =>
+            typeof e?.url === "string" &&
+            (e.url.toLowerCase().includes("expirationdate") || e.url.toLowerCase().includes("expires")),
+        )
+      : null;
+    if (typeof expExt?.valueDate === "string") return expExt.valueDate;
+    if (typeof expExt?.valueDateTime === "string") return expExt.valueDateTime.slice(0, 10);
+    return undefined;
+  };
+
+  const status = typeof primaryVp?.status === "string" ? primaryVp.status : "active";
+  let dateWritten: string | undefined;
+  let expires: string | undefined;
+  let glassesExpires: string | undefined;
+  let contactsExpires: string | undefined;
 
   const glasses: LensSpec[] = [];
   const contacts: LensSpec[] = [];
-  const rawSpecs: any[] = Array.isArray(vp?.lensSpecification) ? vp.lensSpecification : [];
-  for (const s of rawSpecs) {
-    const code = String(s?.product?.coding?.[0]?.code ?? s?.product?.text ?? "lens").toLowerCase();
-    const product: "lens" | "contact" = code.includes("contact") ? "contact" : "lens";
-    const eye: "right" | "left" = String(s?.eye ?? "right").toLowerCase() === "left" ? "left" : "right";
-    const prism: PrismSpec[] = Array.isArray(s?.prism)
-      ? s.prism
-          .filter((p: any) => typeof p?.amount === "number" && typeof p?.base === "string")
-          .map((p: any) => ({ amount: p.amount, base: p.base }))
-      : [];
-    const notes: string[] = Array.isArray(s?.note)
-      ? s.note.map((n: any) => (typeof n?.text === "string" ? n.text.trim() : "")).filter(Boolean)
-      : [];
-    const spec: LensSpec = {
-      product,
-      eye,
-      sphere: typeof s?.sphere === "number" ? s.sphere : undefined,
-      cylinder: typeof s?.cylinder === "number" ? s.cylinder : undefined,
-      axis: typeof s?.axis === "number" ? s.axis : undefined,
-      add: typeof s?.add === "number" ? s.add : undefined,
-      prism,
-      power: typeof s?.power === "number" ? s.power : undefined,
-      backCurve: typeof s?.backCurve === "number" ? s.backCurve : undefined,
-      diameter: typeof s?.diameter === "number" ? s.diameter : undefined,
-      durationValue: typeof s?.duration?.value === "number" ? s.duration.value : undefined,
-      durationUnit: typeof s?.duration?.code === "string" ? s.duration.code : typeof s?.duration?.unit === "string" ? s.duration.unit : undefined,
-      color: typeof s?.color === "string" ? s.color.trim() : undefined,
-      brand: typeof s?.brand === "string" ? s.brand.trim() : undefined,
-      notes,
-    };
-    if (product === "contact") contacts.push(spec);
-    else glasses.push(spec);
+  for (const vp of vps) {
+    const vpWritten = typeof vp?.dateWritten === "string" ? vp.dateWritten : (typeof vp?.created === "string" ? vp.created : undefined);
+    if (!dateWritten && vpWritten) dateWritten = vpWritten;
+    const vpExp = extractExpiration(vp);
+    if (!expires && vpExp) expires = vpExp;
+
+    const rawSpecs: any[] = Array.isArray(vp?.lensSpecification) ? vp.lensSpecification : [];
+    for (const s of rawSpecs) {
+      const code = String(s?.product?.coding?.[0]?.code ?? s?.product?.text ?? "lens").toLowerCase();
+      const product: "lens" | "contact" = code.includes("contact") ? "contact" : "lens";
+      const eye: "right" | "left" = String(s?.eye ?? "right").toLowerCase() === "left" ? "left" : "right";
+      const prism: PrismSpec[] = Array.isArray(s?.prism)
+        ? s.prism
+            .filter((p: any) => typeof p?.amount === "number" && typeof p?.base === "string")
+            .map((p: any) => ({ amount: p.amount, base: p.base }))
+        : [];
+      const notes: string[] = Array.isArray(s?.note)
+        ? s.note.map((n: any) => (typeof n?.text === "string" ? n.text.trim() : "")).filter(Boolean)
+        : [];
+      const spec: LensSpec = {
+        product,
+        eye,
+        sphere: typeof s?.sphere === "number" ? s.sphere : undefined,
+        cylinder: typeof s?.cylinder === "number" ? s.cylinder : undefined,
+        axis: typeof s?.axis === "number" ? s.axis : undefined,
+        add: typeof s?.add === "number" ? s.add : undefined,
+        prism,
+        power: typeof s?.power === "number" ? s.power : undefined,
+        backCurve: typeof s?.backCurve === "number" ? s.backCurve : undefined,
+        diameter: typeof s?.diameter === "number" ? s.diameter : undefined,
+        durationValue: typeof s?.duration?.value === "number" ? s.duration.value : undefined,
+        durationUnit: typeof s?.duration?.code === "string" ? s.duration.code : typeof s?.duration?.unit === "string" ? s.duration.unit : undefined,
+        color: typeof s?.color === "string" ? s.color.trim() : undefined,
+        brand: typeof s?.brand === "string" ? s.brand.trim() : undefined,
+        notes,
+      };
+      if (product === "contact") {
+        contacts.push(spec);
+        if (vpExp && !contactsExpires) contactsExpires = vpExp;
+      } else {
+        glasses.push(spec);
+        if (vpExp && !glassesExpires) glassesExpires = vpExp;
+      }
+    }
   }
   const sortEye = (a: LensSpec, b: LensSpec) => (a.eye === b.eye ? 0 : a.eye === "right" ? -1 : 1);
   glasses.sort(sortEye);
@@ -246,7 +299,7 @@ function parseVisionBundle(resources: any[]): {
     if (info.binocularMm != null || info.rightMm != null || info.leftMm != null) pd = info;
   }
 
-  return { patient, practitioner, status, dateWritten, expires, glasses, contacts, pd };
+  return { patient, practitioner, status, dateWritten, expires, glassesExpires, contactsExpires, glasses, contacts, pd };
 }
 
 /**
@@ -526,8 +579,7 @@ const STYLE = `<style>
 
 export const renderVisionRx: CodecRenderer = (ctx: RenderContext): RenderedView => {
   const entries: any[] = Array.isArray(ctx.bundle?.entry) ? ctx.bundle.entry : [];
-  const resources = entries.map((e) => e?.resource).filter(Boolean);
-  const { patient, practitioner, status, dateWritten, expires, glasses, contacts, pd } = parseVisionBundle(resources);
+  const { patient, practitioner, status, dateWritten, expires, glassesExpires, contactsExpires, glasses, contacts, pd } = parseVisionBundle(entries);
 
   const productLabel =
     glasses.length && contacts.length ? "Eyeglasses + Contacts" :
@@ -545,7 +597,7 @@ export const renderVisionRx: CodecRenderer = (ctx: RenderContext): RenderedView 
   if (dateWritten) whoBits.push(`<span>Written ${esc(fmtDate(dateWritten))}</span>`);
   const whoHtml = whoBits.length ? `<p class="vrx-who">${whoBits.join(" · ")}</p>` : "";
 
-  const codecTag = ctx.codecName ? `SHA-256 extension · ${ctx.codecName}` : "SHA-256 extension · vision-rx";
+  const codecTag = ctx.codecName ? `Vision Prescription · ${ctx.codecName}` : "Vision Prescription";
   const headerHtml = `<header class="top">
 <p class="codec-head-tags"><span class="tag">${esc(codecTag)}</span><span class="tag vrx-tag-product">${esc(productLabel)}</span><span class="tag">${esc(status.charAt(0).toUpperCase() + status.slice(1))}</span></p>
 <h1 tabindex="-1">${esc(heading)}</h1>
@@ -570,6 +622,14 @@ ${whoHtml}
     }
   }
 
+  // Expiration summary (handles separate glasses vs contact lens expiration dates cleanly)
+  const expSummary =
+    glassesExpires && contactsExpires && glassesExpires !== contactsExpires
+      ? `Glasses ${fmtDate(glassesExpires)} · Contacts ${fmtDate(contactsExpires)}`
+      : expires
+        ? `Expires ${fmtDate(expires)}`
+        : "No expiration date recorded";
+
   // Prescriber KPI text
   const pracVal = practitioner
     ? `${practitioner.name}${practitioner.qualification ? `, ${practitioner.qualification}` : ""}`
@@ -585,7 +645,7 @@ ${whoHtml}
 <div class="kpi-tile">
   <span class="k">Date written</span>
   <span class="v" style="font-size:var(--fs-lg)">${esc(dateWritten ? fmtDate(dateWritten) : "—")}</span>
-  <span class="d">${expires ? `Expires ${esc(fmtDate(expires))}` : "No expiration date recorded"}</span>
+  <span class="d">${esc(expSummary)}</span>
 </div>
 <div class="kpi-tile">
   <span class="k">Pupillary distance</span>
@@ -646,7 +706,12 @@ ${protractorBlocks.join("\n")}
   if (patient?.name) factRows.push(["Patient", `${patient.name}${patient.birthDate ? ` (DOB ${fmtDate(patient.birthDate)})` : ""}`]);
   if (practitioner) factRows.push(["Prescriber", `${pracVal}${practitioner.npi ? ` · NPI ${practitioner.npi}` : ""}`]);
   if (dateWritten) factRows.push(["Date written", fmtDate(dateWritten)]);
-  if (expires) factRows.push(["Expiration date", fmtDate(expires)]);
+  if (glassesExpires && contactsExpires && glassesExpires !== contactsExpires) {
+    factRows.push(["Eyeglasses expiration", fmtDate(glassesExpires)]);
+    factRows.push(["Contact lenses expiration", fmtDate(contactsExpires)]);
+  } else if (expires) {
+    factRows.push(["Expiration date", fmtDate(expires)]);
+  }
   if (pd) factRows.push(["Pupillary distance", `${pdVal} (${pdSub})`]);
 
   const detailsHtml = `<section id="details">

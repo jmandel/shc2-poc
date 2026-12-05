@@ -1,0 +1,374 @@
+{
+  "name": "glasses-and-contacts-rx",
+  "description": "Pure VisionPrescription card (visits: []) carrying progressive eyeglasses with prism, monocular PD (LOINC 79886-8), and daily toric contact lenses.",
+  "codec": "eye-exam",
+  "model": {
+    "patient": {
+      "family": "Vance",
+      "given": [
+        "Eleanor",
+        "M."
+      ],
+      "birthDate": "1968-11-04",
+      "gender": "female"
+    },
+    "clinician": {
+      "name": "Dr. Chidi Okafor, OD",
+      "npi": "1000000012",
+      "clinicName": "Harborview Optometry & Contact Lens Clinic",
+      "phone": "+1-206-555-0137"
+    },
+    "visits": [],
+    "prescriptions": [
+      {
+        "dateWritten": "2026-03-15",
+        "expires": "2028-03-15",
+        "pdRightMm": 31.5,
+        "pdLeftMm": 32,
+        "lensSpecifications": [
+          {
+            "product": "lens",
+            "eye": "right",
+            "sphere": -3.25,
+            "cylinder": -1.25,
+            "axis": 175,
+            "add": 2.25,
+            "prism": [
+              {
+                "amount": 1.5,
+                "base": "up"
+              }
+            ],
+            "note": "High-index 1.67, anti-reflective, photochromic progressive"
+          },
+          {
+            "product": "lens",
+            "eye": "left",
+            "sphere": -2.75,
+            "cylinder": -0.75,
+            "axis": 10,
+            "add": 2.25,
+            "prism": [
+              {
+                "amount": 1.5,
+                "base": "down"
+              }
+            ],
+            "note": "High-index 1.67, anti-reflective, photochromic progressive"
+          }
+        ]
+      },
+      {
+        "dateWritten": "2026-03-15",
+        "expires": "2027-03-15",
+        "lensSpecifications": [
+          {
+            "product": "contact",
+            "eye": "right",
+            "sphere": -3,
+            "cylinder": -1.25,
+            "axis": 180,
+            "backCurve": 8.5,
+            "diameter": 14.5,
+            "duration": {
+              "value": 1,
+              "unit": "d"
+            },
+            "color": "Visibility tint",
+            "brand": "Acuvue Oasys 1-Day for Astigmatism"
+          },
+          {
+            "product": "contact",
+            "eye": "left",
+            "sphere": -2.5,
+            "cylinder": -0.75,
+            "axis": 170,
+            "backCurve": 8.5,
+            "diameter": 14.5,
+            "duration": {
+              "value": 1,
+              "unit": "d"
+            },
+            "color": "Visibility tint",
+            "brand": "Acuvue Oasys 1-Day for Astigmatism"
+          }
+        ]
+      }
+    ]
+  },
+  "inputHex": "1c7f51f70a44a1cf321456874f1c34371867bce461d7dc3bd5bcc1d7a21d02db95b81977875e0eb4276c43ff30cea8e3170d44950cf33438c3ed9cbc59793e2e2f47a3d1c5c9cbf0fd18741dd7f11a48bc03978fe2fa3e601473e262df328b9f02f30617abac6f65a1c43065b98ab53e050f71d4f71ccdf1073478668db85883ac6b8d43978b40e21bd583355ceea0b9d690f1aa311c7877359418ad681c5b6d7613d02aeaeb90147d02b2b425015a5a070b6b70f9615d9bea0800f87cb4b6a5f5040060",
+  "cardHex": "004ceaf10ab134e740db128fc5f06b2edfb2730569ca72e40549be83848939db3b1c7f51f70a44a1cf321456874f1c34371867bce461d7dc3bd5bcc1d7a21d02db95b81977875e0eb4276c43ff30cea8e3170d44950cf33438c3ed9cbc59793e2e2f47a3d1c5c9cbf0fd18741dd7f11a48bc03978fe2fa3e601473e262df328b9f02f30617abac6f65a1c43065b98ab53e050f71d4f71ccdf1073478668db85883ac6b8d43978b40e21bd583355ceea0b9d690f1aa311c7877359418ad681c5b6d7613d02aeaeb90147d02b2b425015a5a070b6b70f9615d9bea0800f87cb4b6a5f504006089f0",
+  "qrText": "shc2:/000845719500680206509202927358923230169360814507369569842689623814433730557851003199923071096586751794057246386820352550686946042418582016842030308631069008043860387081032647481472911052713738023641877828419540102226093894411718883909175920164844708285424712400561037601542047292193688037817557089515889375142272639010749674832181546396984028632978045142287320408301735733831476908064862016348531950462798656636439485799047504524032747960171308013752743237805293045765819647521208024647732352250300616883984903032143577082341396587394481223800646712768692259312",
+  "expectedAuthKind": "none",
+  "expectedStatus": "OK",
+  "expectedEntries": 6,
+  "expectedBundle": {
+    "resourceType": "Bundle",
+    "type": "collection",
+    "entry": [
+      {
+        "fullUrl": "resource:0",
+        "resource": {
+          "resourceType": "Patient",
+          "id": "0",
+          "name": [
+            {
+              "family": "Vance",
+              "given": [
+                "Eleanor",
+                "M."
+              ]
+            }
+          ],
+          "gender": "female",
+          "birthDate": "1968-11-04"
+        }
+      },
+      {
+        "fullUrl": "resource:1",
+        "resource": {
+          "resourceType": "Practitioner",
+          "id": "1",
+          "identifier": [
+            {
+              "system": "http://hl7.org/fhir/sid/us-npi",
+              "value": "1000000012"
+            }
+          ],
+          "name": [
+            {
+              "text": "Dr. Chidi Okafor, OD"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:2",
+        "resource": {
+          "resourceType": "Organization",
+          "id": "2",
+          "name": "Harborview Optometry & Contact Lens Clinic",
+          "telecom": [
+            {
+              "system": "phone",
+              "value": "+1-206-555-0137"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:3",
+        "resource": {
+          "resourceType": "VisionPrescription",
+          "id": "3",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/visionprescription-expirationDate",
+              "valueDate": "2028-03-15"
+            }
+          ],
+          "status": "active",
+          "created": "2026-03-15",
+          "patient": {
+            "reference": "resource:0"
+          },
+          "dateWritten": "2026-03-15",
+          "prescriber": {
+            "reference": "resource:1"
+          },
+          "lensSpecification": [
+            {
+              "product": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct",
+                    "code": "lens",
+                    "display": "Lens"
+                  }
+                ]
+              },
+              "eye": "right",
+              "sphere": -3.25,
+              "cylinder": -1.25,
+              "axis": 175,
+              "prism": [
+                {
+                  "amount": 1.5,
+                  "base": "up"
+                }
+              ],
+              "add": 2.25,
+              "note": [
+                {
+                  "text": "High-index 1.67, anti-reflective, photochromic progressive"
+                }
+              ]
+            },
+            {
+              "product": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct",
+                    "code": "lens",
+                    "display": "Lens"
+                  }
+                ]
+              },
+              "eye": "left",
+              "sphere": -2.75,
+              "cylinder": -0.75,
+              "axis": 10,
+              "prism": [
+                {
+                  "amount": 1.5,
+                  "base": "down"
+                }
+              ],
+              "add": 2.25,
+              "note": [
+                {
+                  "text": "High-index 1.67, anti-reflective, photochromic progressive"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:4",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "4",
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "79886-8",
+                "display": "Pupillary distance"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-03-15",
+          "performer": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "component": [
+            {
+              "code": {
+                "text": "Right monocular pupillary distance"
+              },
+              "valueQuantity": {
+                "value": 31.5,
+                "unit": "mm",
+                "system": "http://unitsofmeasure.org",
+                "code": "mm"
+              }
+            },
+            {
+              "code": {
+                "text": "Left monocular pupillary distance"
+              },
+              "valueQuantity": {
+                "value": 32,
+                "unit": "mm",
+                "system": "http://unitsofmeasure.org",
+                "code": "mm"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:5",
+        "resource": {
+          "resourceType": "VisionPrescription",
+          "id": "5",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/visionprescription-expirationDate",
+              "valueDate": "2027-03-15"
+            }
+          ],
+          "status": "active",
+          "created": "2026-03-15",
+          "patient": {
+            "reference": "resource:0"
+          },
+          "dateWritten": "2026-03-15",
+          "prescriber": {
+            "reference": "resource:1"
+          },
+          "lensSpecification": [
+            {
+              "product": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct",
+                    "code": "contact",
+                    "display": "Contact Lens"
+                  }
+                ]
+              },
+              "eye": "right",
+              "sphere": -3,
+              "cylinder": -1.25,
+              "axis": 180,
+              "backCurve": 8.5,
+              "diameter": 14.5,
+              "duration": {
+                "value": 1,
+                "unit": "d",
+                "system": "http://unitsofmeasure.org",
+                "code": "d"
+              },
+              "color": "Visibility tint",
+              "brand": "Acuvue Oasys 1-Day for Astigmatism"
+            },
+            {
+              "product": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct",
+                    "code": "contact",
+                    "display": "Contact Lens"
+                  }
+                ]
+              },
+              "eye": "left",
+              "sphere": -2.5,
+              "cylinder": -0.75,
+              "axis": 170,
+              "backCurve": 8.5,
+              "diameter": 14.5,
+              "duration": {
+                "value": 1,
+                "unit": "d",
+                "system": "http://unitsofmeasure.org",
+                "code": "d"
+              },
+              "color": "Visibility tint",
+              "brand": "Acuvue Oasys 1-Day for Astigmatism"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

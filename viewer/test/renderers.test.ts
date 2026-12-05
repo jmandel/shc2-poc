@@ -1,8 +1,8 @@
 /**
  * renderers.test.ts — comprehensive tests for:
- *  1. FHIR-native `canRender(bundle): priority` plugin dispatch (all 7 domains, pasted Bundles, multi-domain tabs)
- *  2. All 7 hash-addressed codecs (including all `ips-full` samples, `pgx-cpic/high-risk-hybrid-shl`,
- *     `cgm-agp/clinic-3d-hybrid-shl`, `shlink-only-compact`, and `shc_info()` metadata)
+ *  1. FHIR-native `canRender(bundle): priority` plugin dispatch (all 15 plugins, pasted Bundles, multi-domain tabs)
+ *  2. All 13 additional hash-addressed codecs (14 with `cycle-log`, 15 total with `fhir-generic`),
+ *     including all `ips-full`, `eye-exam` (unified glaucoma + VisionPrescription), and all 8 new clinical codecs
  *  3. D1–D3 reader behavior: check-then-show for signed cards, hash-listed cards, linked records
  *     (bound, unbound, bad-sig, hash-listed, unsigned `application/shc2`, plain `application/fhir+json`,
  *     and multi-file manifests), D3 refusals, and `demoFetch` local browser demo SHL fallback!
@@ -45,6 +45,14 @@ import { renderVisionRx } from "../src/plugins/vision-rx.ts";
 import { renderDentalChart } from "../src/plugins/dental-chart.ts";
 import { renderPgxCpic } from "../src/plugins/pgx-cpic.ts";
 import { renderIpsSummary } from "../src/plugins/ips-summary.ts";
+import { bpSmbpPlugin } from "../src/plugins/bp-smbp.ts";
+import { ciedImplantPlugin } from "../src/plugins/cied-implant.ts";
+import { adiPolstPlugin } from "../src/plugins/adi-polst.ts";
+import { insuranceCardPlugin } from "../src/plugins/insurance-card.ts";
+import { eyeExamPlugin } from "../src/plugins/eye-exam.ts";
+import { oncologyMcodePlugin } from "../src/plugins/oncology-mcode.ts";
+import { growthChartPlugin } from "../src/plugins/growth-chart.ts";
+import { geneticPedigreePlugin } from "../src/plugins/genetic-pedigree.ts";
 import { buildDemoIssuer } from "../../site/demo-issuer.ts";
 import { sha256Sync } from "../../src/sha256.ts";
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toLinkText } from "../../src/transport.ts";
@@ -65,7 +73,7 @@ import { encodeGenericWire } from "../../codecs/fhir-generic/wire.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-// Register all 7 clinical plugins using FHIR-native scoring
+// Register all 15 clinical plugins using FHIR-native scoring
 registerPlugin({ id: "ecg-strip", label: "ECG Rhythm Strip", canRender: scoreEcgStrip, render: renderEcgStrip });
 registerPlugin({ id: "cgm-agp", label: "CGM / AGP", canRender: scoreCgmAgp, render: renderCgmAgp });
 registerPlugin({ id: "vision-rx", label: "Vision Prescription", canRender: scoreVisionRx, render: renderVisionRx });
@@ -78,6 +86,14 @@ registerPlugin({
   canRender: scoreCycleLog,
   render: () => ({ html: "<header class=\"top\"><h1>Cycle Log</h1></header>", downloadName: "cycle-log.fhir.json" }),
 });
+registerPlugin(bpSmbpPlugin);
+registerPlugin(ciedImplantPlugin);
+registerPlugin(adiPolstPlugin);
+registerPlugin(insuranceCardPlugin);
+registerPlugin(eyeExamPlugin);
+registerPlugin(oncologyMcodePlugin);
+registerPlugin(growthChartPlugin);
+registerPlugin(geneticPedigreePlugin);
 
 const CLINICAL_CHECKS: Record<string, (html: string) => void> = {
   "ecg-strip": (html) => {
@@ -96,6 +112,7 @@ const CLINICAL_CHECKS: Record<string, (html: string) => void> = {
     expect(html).toMatch(/Vision Prescription/i);
     expect(html).toMatch(/OD|Right/i);
     expect(html).toMatch(/OS|Left/i);
+    expect(html).not.toMatch(/SHA-256 extension/i);
   },
   "dental-chart": (html) => {
     expect(html).toContain("<svg");
@@ -107,17 +124,55 @@ const CLINICAL_CHECKS: Record<string, (html: string) => void> = {
     expect(html).toMatch(/CYP2C19|CYP2D6|SLCO1B1|DPYD/i);
     expect(html).toMatch(/Phenotype|Diplotype/i);
   },
-  "ips-summary": (html) => {
-    expect(html).toMatch(/International Patient Summary|IPS/i);
-    expect(html).toMatch(/Allergies/i);
-    expect(html).toMatch(/Medications/i);
-    expect(html).toMatch(/Problems/i);
-  },
   "ips-full": (html) => {
     expect(html).toMatch(/International Patient Summary|IPS/i);
     expect(html).toMatch(/Allergies/i);
     expect(html).toMatch(/Medications/i);
     expect(html).toMatch(/Problems/i);
+  },
+  "bp-smbp": (html) => {
+    expect(html).toContain("<svg");
+    expect(html).toMatch(/Blood Pressure|SMBP/i);
+    expect(html).toMatch(/mmHg/i);
+    expect(html).not.toMatch(/SHA-256 extension/i);
+  },
+  "cied-implant": (html) => {
+    expect(html).toMatch(/Cardiac|CIED|Pacemaker|Defibrillator|ICD|CRT|Leadless/i);
+    expect(html).toMatch(/MRI|MR Conditional|MR Unsafe/i);
+    expect(html).not.toMatch(/SHA-256 extension/i);
+  },
+  "adi-polst": (html) => {
+    expect(html).toMatch(/Advance Directive|POLST|Proxy|Healthcare Agent|Resuscitation/i);
+    expect(html).toMatch(/CPR|Full Code|DNR|Comfort|Selective|Proxy|Agent/i);
+    expect(html).not.toMatch(/SHA-256 extension/i);
+  },
+  "insurance-card": (html) => {
+    expect(html).toMatch(/Insurance|Coverage|Plan|Health Plan/i);
+    expect(html).toMatch(/RxBIN|Member|Subscriber|Payer|Copay|Deductible/i);
+    expect(html).not.toMatch(/SHA-256 extension/i);
+  },
+  "eye-exam": (html) => {
+    expect(html).toContain("<svg");
+    expect(html).toMatch(/Eye Exam|Glaucoma|Intraocular Pressure|IOP/i);
+    expect(html).toMatch(/OD|OS/i);
+    expect(html).not.toMatch(/SHA-256 extension/i);
+  },
+  "oncology-mcode": (html) => {
+    expect(html).toMatch(/Oncology|mCODE|Cancer|Adenocarcinoma|Carcinoma/i);
+    expect(html).toMatch(/Stage|ECOG|Biomarker|Therapy|Surveillance/i);
+    expect(html).not.toMatch(/SHA-256 extension/i);
+  },
+  "growth-chart": (html) => {
+    expect(html).toContain("<svg");
+    expect(html).toMatch(/Growth|Height|Length|Weight|BMI/i);
+    expect(html).toMatch(/cm|kg/i);
+    expect(html).not.toMatch(/SHA-256 extension/i);
+  },
+  "genetic-pedigree": (html) => {
+    expect(html).toContain("<svg");
+    expect(html).toMatch(/Pedigree|Family|Proband/i);
+    expect(html).toMatch(/Generation|BRCA|MSH2|MYBPC3|History|Relative/i);
+    expect(html).not.toMatch(/SHA-256 extension/i);
   },
 };
 
@@ -150,7 +205,7 @@ describe("codec renderer plugin registry & FHIR-native dispatch", () => {
     expect(renderer).toBe(custom);
   });
 
-  test("FHIR-native canRender(bundle) scores all 7 clinical domains without any codecName hint", () => {
+  test("FHIR-native canRender(bundle) scores all 15 clinical domains without any codecName hint and zero cross-domain false positives", () => {
     const ipsProfiled = {
       resourceType: "Bundle",
       type: "document",
@@ -236,6 +291,135 @@ describe("codec renderer plugin registry & FHIR-native dispatch", () => {
     };
     expect(resolvePlugins(cycleLoinc)[0]).toMatchObject({ id: "cycle-log", priority: 75 });
 
+    // All 8 new clinical plugins (each must win cleanly with zero cross-domain false positives)
+    const newDomainCases: { id: string; minScore: number; bundle: any }[] = [
+      {
+        id: "bp-smbp",
+        minScore: 85,
+        bundle: {
+          resourceType: "Bundle",
+          type: "collection",
+          entry: [
+            { resource: { resourceType: "Observation", code: { coding: [{ system: "http://loinc.org", code: "85354-9" }] } } },
+            { resource: { resourceType: "Observation", code: { coding: [{ system: "http://loinc.org", code: "85354-9" }] } } },
+          ],
+        },
+      },
+      {
+        id: "cied-implant",
+        minScore: 85,
+        bundle: {
+          resourceType: "Bundle",
+          type: "collection",
+          entry: [
+            { resource: { resourceType: "Device", type: { coding: [{ system: "http://snomed.info/sct", code: "14106009" }] } } },
+            { resource: { resourceType: "Observation", code: { coding: [{ system: "http://loinc.org", code: "75529-8" }] } } },
+          ],
+        },
+      },
+      {
+        id: "adi-polst",
+        minScore: 85,
+        bundle: {
+          resourceType: "Bundle",
+          type: "document",
+          entry: [{ resource: { resourceType: "Composition", type: { coding: [{ system: "http://loinc.org", code: "100821-8" }] } } }],
+        },
+      },
+      {
+        id: "insurance-card",
+        minScore: 85,
+        bundle: {
+          resourceType: "Bundle",
+          type: "collection",
+          entry: [{ resource: { resourceType: "Coverage", status: "active" } }],
+        },
+      },
+      {
+        id: "eye-exam",
+        minScore: 95,
+        bundle: {
+          resourceType: "Bundle",
+          type: "collection",
+          entry: [{ resource: { resourceType: "Observation", code: { coding: [{ system: "http://loinc.org", code: "79892-6" }] } } }],
+        },
+      },
+      {
+        id: "oncology-mcode",
+        minScore: 85,
+        bundle: {
+          resourceType: "Bundle",
+          type: "collection",
+          entry: [{ resource: { resourceType: "Observation", code: { coding: [{ system: "http://loinc.org", code: "21908-9" }] } } }],
+        },
+      },
+      {
+        id: "growth-chart",
+        minScore: 85,
+        bundle: {
+          resourceType: "Bundle",
+          type: "collection",
+          entry: [
+            { resource: { resourceType: "Observation", effectiveDateTime: "2025-01-15", code: { coding: [{ system: "http://loinc.org", code: "9843-4" }] } } },
+            { resource: { resourceType: "Observation", effectiveDateTime: "2025-01-15", code: { coding: [{ system: "http://loinc.org", code: "29463-7" }] } } },
+          ],
+        },
+      },
+      {
+        id: "genetic-pedigree",
+        minScore: 75,
+        bundle: {
+          resourceType: "Bundle",
+          type: "collection",
+          entry: [{ resource: { resourceType: "FamilyMemberHistory", status: "completed" } }],
+        },
+      },
+    ];
+    for (const tc of newDomainCases) {
+      const matches = resolvePlugins(tc.bundle);
+      expect(matches[0]!.id).toBe(tc.id);
+      expect(matches[0]!.priority).toBeGreaterThanOrEqual(tc.minScore);
+      expect(matches.filter((m) => !m.isGeneric).map((m) => m.id)).toEqual([tc.id]);
+    }
+
+    // Unified eye-exam + vision-rx: exam + VisionPrescription puts eye-exam first & vision-rx second
+    const eyePlusRx = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        { resource: { resourceType: "Observation", code: { coding: [{ system: "http://loinc.org", code: "79892-6" }] } } },
+        { resource: { resourceType: "VisionPrescription", status: "active", extension: [{ url: "http://example.org/expires", valueDate: "2028-01-01" }] } },
+      ],
+    };
+    expect(resolvePlugins(eyePlusRx).filter((m) => !m.isGeneric).map((m) => m.id)).toEqual(["eye-exam", "vision-rx"]);
+
+    // Legacy `expires` extension URL still renders cleanly in renderVisionRx alongside standard `visionprescription-expirationDate`
+    const legacyExpiresView = renderVisionRx({
+      source: { kind: "json", text: "{}" },
+      bundle: {
+        resourceType: "Bundle",
+        type: "collection",
+        entry: [
+          {
+            resource: {
+              resourceType: "VisionPrescription",
+              status: "active",
+              dateWritten: "2026-03-01",
+              extension: [{ url: "http://example.org/StructureDefinition/expires", valueDate: "2028-03-01" }],
+              lensSpecification: [{ product: { coding: [{ code: "lens" }] }, eye: "right", sphere: -2.0 }],
+            },
+          },
+        ],
+      },
+      text: "{}",
+      label: "test",
+      hasCard: false,
+      bundleBytes: 100,
+      qrVersion: null,
+    });
+    expect(legacyExpiresView.html).toContain("Mar 1, 2028");
+    expect(legacyExpiresView.html).not.toMatch(/SHA-256 extension/i);
+
     const emptyCycleHint = { resourceType: "Bundle", type: "collection", entry: [{ resource: { resourceType: "Patient" } }] };
     expect(resolvePlugins(emptyCycleHint)[0]).toMatchObject({ id: "generic-fhir", priority: 1, isGeneric: true });
     expect(resolvePlugins(emptyCycleHint, "cycle-log")[0]).toMatchObject({ id: "cycle-log", priority: 60, isGeneric: false });
@@ -314,16 +498,22 @@ describe("codec renderer plugin registry & FHIR-native dispatch", () => {
   });
 });
 
-describe("Hash-addressed codecs (all 7 domains) and FHIR-native clinical rendering", () => {
-  test("manifest contains all 7 hash-addressed codecs with valid SHA-256 digests", () => {
+describe("Hash-addressed codecs (all 13 additional domains) and FHIR-native clinical rendering", () => {
+  test("manifest contains all 13 hash-addressed extension codecs with valid SHA-256 digests", () => {
     expect(EXTENSIONS.map((e) => e.name).sort()).toEqual([
+      "adi-polst",
+      "bp-smbp",
       "cgm-agp",
+      "cied-implant",
       "dental-chart",
       "ecg-strip",
+      "eye-exam",
+      "genetic-pedigree",
+      "growth-chart",
+      "insurance-card",
       "ips-full",
-      "ips-summary",
+      "oncology-mcode",
       "pgx-cpic",
-      "vision-rx",
     ]);
     for (const ext of EXTENSIONS) {
       expect(ext.sha256).toMatch(/^[0-9a-f]{64}$/);
@@ -371,9 +561,24 @@ describe("Hash-addressed codecs (all 7 domains) and FHIR-native clinical renderi
 
           // Pure FHIR-native dispatch (NO codecName hint!)
           const matches = resolvePlugins(bundle);
-          const expectedPluginId = ext.name === "ips-full" ? "ips-summary" : ext.name;
+          const domainIds = matches.filter((m) => !m.isGeneric).map((m) => m.id);
+          const isRxOnlyEyeExam = ext.name === "eye-exam" && sample.name === "glasses-and-contacts-rx";
+          const expectedPluginId =
+            ext.name === "ips-full"
+              ? "ips-summary"
+              : isRxOnlyEyeExam
+                ? "vision-rx"
+                : ext.name;
           expect(matches[0]!.id).toBe(expectedPluginId);
           expect(matches[0]!.isGeneric).toBe(false);
+
+          // Zero cross-domain false positives (only unified eye-exam + VisionPrescription samples match both eye-exam and vision-rx)
+          const hasVisionRx = bundle.entry.some((e: any) => e?.resource?.resourceType === "VisionPrescription");
+          if (ext.name === "eye-exam" && !isRxOnlyEyeExam && hasVisionRx) {
+            expect(domainIds).toEqual(["eye-exam", "vision-rx"]);
+          } else {
+            expect(domainIds).toEqual([expectedPluginId]);
+          }
 
           const view = matches[0]!.renderer({
             source,
@@ -394,7 +599,20 @@ describe("Hash-addressed codecs (all 7 domains) and FHIR-native clinical renderi
           expect(view.html).toContain("</header>");
           expect(view.downloadName).toMatch(/\.fhir\.json$/);
           expect(view.hasDayPanel).toBe(false);
-          CLINICAL_CHECKS[ext.name]!(view.html);
+
+          const checkKey = isRxOnlyEyeExam ? "vision-rx" : ext.name;
+          CLINICAL_CHECKS[checkKey]!(view.html);
+
+          if (isRxOnlyEyeExam) {
+            expect(view.html).toContain("Eyeglasses Prescription");
+            expect(view.html).toContain("Contact Lenses Prescription");
+            expect(view.html).toContain("Mar 15, 2028");
+            expect(view.html).toContain("Mar 15, 2027");
+            expect(view.html).toContain("Acuvue Oasys 1-Day for Astigmatism");
+          } else if (ext.name === "eye-exam" && hasVisionRx) {
+            expect(view.html).toContain("Active Vision Prescriptions");
+            expect(view.html).toContain("Expires:");
+          }
         });
       }
     });

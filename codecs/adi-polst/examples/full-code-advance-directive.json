@@ -1,0 +1,47 @@
+{
+  "patient": {
+    "family": "Okafor",
+    "given": ["Nadia"],
+    "birthDate": "1986-05-09",
+    "gender": "female",
+    "addressCityState": "Seattle, WA"
+  },
+  "documentType": "advance-directive",
+  "effectiveDate": "2026-02-14",
+  "jurisdiction": "US-WA",
+  "orders": {
+    "cpr": "attempt-cpr",
+    "medicalInterventions": "full-treatment",
+    "intubation": "allowed",
+    "artificialNutrition": "trial-only",
+    "ivFluids": "allowed",
+    "antibiotics": "full",
+    "hospitalTransfer": "transfer-if-needed"
+  },
+  "proxies": [
+    {
+      "name": "Chidi Okafor",
+      "relationship": "spouse",
+      "phone": "+1-206-555-0164",
+      "email": "chidi.okafor@example.org",
+      "scope": "mental-health-included"
+    },
+    {
+      "name": "Amara Mensah",
+      "relationship": "sibling",
+      "phone": "+1-206-555-0181",
+      "scope": "full-healthcare"
+    }
+  ],
+  "preferences": {
+    "organDonation": "yes-any",
+    "autopsy": "allowed",
+    "preferredPlaceOfCare": "home",
+    "whatMattersMost": "Pursue full recovery if meaningful neurological function is likely; if permanently unconscious with no hope of recovery, transition to comfort care."
+  },
+  "attestation": {
+    "patientSignedDate": "2026-02-14",
+    "witnesses": ["Rachel Kim", "Thomas Alvarez"],
+    "notarized": true
+  }
+}

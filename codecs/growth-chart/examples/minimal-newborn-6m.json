@@ -1,0 +1,14 @@
+{
+  "patient": {
+    "family": "Rivera",
+    "given": ["Sofia"],
+    "birthDate": "2025-11-01",
+    "sex": "female"
+  },
+  "visits": [
+    { "date": "2025-11-01", "heightMm": 495, "weightDecagrams": 328, "headCircumferenceMm": 342 },
+    { "date": "2025-12-01", "heightMm": 538, "weightDecagrams": 424, "headCircumferenceMm": 368 },
+    { "date": "2026-01-02", "heightMm": 574, "weightDecagrams": 518, "headCircumferenceMm": 386 },
+    { "date": "2026-05-01", "heightMm": 662, "weightDecagrams": 745, "headCircumferenceMm": 426 }
+  ]
+}

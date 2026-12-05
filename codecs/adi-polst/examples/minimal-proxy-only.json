@@ -1,0 +1,17 @@
+{
+  "patient": {
+    "family": "Rivera",
+    "given": ["Elena"],
+    "birthDate": "1979-04-12"
+  },
+  "documentType": "advance-directive",
+  "effectiveDate": "2026-04-01",
+  "proxies": [
+    {
+      "name": "Carlos Rivera",
+      "relationship": "spouse",
+      "phone": "+1-617-555-0192",
+      "scope": "full-healthcare"
+    }
+  ]
+}

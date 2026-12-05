@@ -1,0 +1,38 @@
+{
+  "name": "growth-chart",
+  "addressing": "hash-addressed",
+  "id": null,
+  "module": "codecs/growth-chart/growth-chart.wasm",
+  "sha256": "0f382060cb007c805a5a59c14232f3a9e8b4b527205e6446e83fad5e4e4ed9ba",
+  "wasmBytes": 64439,
+  "brotliBytes": 27306,
+  "exports": [
+    "memory",
+    "shc_alloc",
+    "shc_decode",
+    "shc_encode",
+    "shc_info"
+  ],
+  "declaredMaxMemoryPages": 256,
+  "canonical": true,
+  "fhirVersion": "4.0.1",
+  "bundleType": "collection",
+  "hasEncode": true,
+  "preserveOriginalIds": false,
+  "shcInfo": {
+    "abi": "0.2",
+    "name": "growth-chart",
+    "version": "0.1.0",
+    "fhirVersion": "4.0.1",
+    "bundleType": "collection",
+    "canonical": true,
+    "profileHints": [
+      "http://hl7.org/fhir/us/core/StructureDefinition/pediatric-bmi-for-age",
+      "http://hl7.org/fhir/us/core/StructureDefinition/pediatric-weight-for-height",
+      "http://hl7.org/fhir/us/core/StructureDefinition/head-occipital-frontal-circumference-percentile"
+    ],
+    "maxMemoryPages": 256,
+    "hasEncode": true
+  },
+  "sampleCount": 4
+}

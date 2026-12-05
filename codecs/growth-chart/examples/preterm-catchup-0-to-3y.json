@@ -1,0 +1,37 @@
+{
+  "patient": {
+    "family": "Okafor",
+    "given": ["Amara", "Grace"],
+    "birthDate": "2023-05-08",
+    "sex": "female",
+    "gestationalAgeWeeks": 31,
+    "gestationalAgeDays": 4
+  },
+  "provider": {
+    "name": "Dr. Hannah Lindqvist, MD",
+    "clinicName": "Cascade NICU Follow-Up Clinic"
+  },
+  "visits": [
+    { "date": "2023-05-08", "heightMm": 412, "weightDecagrams": 158, "headCircumferenceMm": 290, "note": "Birth at 31w4d; admitted to Level III NICU" },
+    { "date": "2023-05-22", "heightMm": 425, "weightDecagrams": 176, "headCircumferenceMm": 302 },
+    { "date": "2023-06-05", "heightMm": 442, "weightDecagrams": 208, "headCircumferenceMm": 316 },
+    { "date": "2023-06-19", "heightMm": 461, "weightDecagrams": 248, "headCircumferenceMm": 330, "note": "NICU discharge at 37w4d PMA on fortified breast milk" },
+    { "date": "2023-07-06", "heightMm": 484, "weightDecagrams": 296, "headCircumferenceMm": 344 },
+    { "date": "2023-08-08", "heightMm": 524, "weightDecagrams": 384, "headCircumferenceMm": 366 },
+    { "date": "2023-09-08", "heightMm": 558, "weightDecagrams": 468, "headCircumferenceMm": 384 },
+    { "date": "2023-11-08", "heightMm": 612, "weightDecagrams": 605, "headCircumferenceMm": 410 },
+    { "date": "2024-02-08", "heightMm": 674, "weightDecagrams": 745, "headCircumferenceMm": 434 },
+    { "date": "2024-05-08", "heightMm": 726, "weightDecagrams": 852, "headCircumferenceMm": 449, "note": "12m chronological (10m corrected); steady catch-up" },
+    { "date": "2024-08-08", "heightMm": 768, "weightDecagrams": 940, "headCircumferenceMm": 459 },
+    { "date": "2024-11-08", "heightMm": 806, "weightDecagrams": 1020, "headCircumferenceMm": 467 },
+    { "date": "2025-05-10", "heightMm": 864, "weightDecagrams": 1175, "headCircumferenceMm": 478, "note": "24m; transitioned to standing height, catch-up complete" },
+    { "date": "2026-05-08", "heightMm": 946, "weightDecagrams": 1390, "headCircumferenceMm": 490 }
+  ],
+  "shlink": {
+    "url": "https://lab.smarthealth.cards/demo-shl/nicu-discharge-okafor.jwe",
+    "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+    "exp": 1893456000,
+    "flag": "L",
+    "label": "NICU discharge summary & developmental follow-up"
+  }
+}

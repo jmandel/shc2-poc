@@ -271,7 +271,7 @@ main.home section > .eyebrow { margin-bottom: var(--space-2); }
   .pipeline-mobile { display: none; }
 }
 
-/* ---------- 9-codec "What fits in one QR" shared log10 byte scale grid ---------- */
+/* ---------- 15-codec "What fits in one QR" shared log10 byte scale grid ---------- */
 .scale-legend {
   display: flex;
   flex-direction: column;
@@ -348,9 +348,15 @@ main.home section > .eyebrow { margin-bottom: var(--space-2); }
 
 .qr-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   margin: var(--space-4) 0;
+}
+@media (min-width: 40rem) {
+  .qr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 62rem) {
+  .qr-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 .qr-tile {
   display: flex;

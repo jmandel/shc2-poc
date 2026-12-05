@@ -1,0 +1,487 @@
+//! Domain model, enums, bounds, and pure-integer calendar / validation helpers for `insurance-card`.
+
+use shc2_codec_kit::{
+    at, civil_from_days, days_from_civil, days_in_month, is_valid_utf8, malformed, put, ShlInput,
+    StrRef, R,
+};
+
+pub const DAYS_1900: i64 = days_from_civil(1900, 1, 1);
+pub const MAX_DATE_DAYS: u32 = (days_from_civil(2155, 12, 31) - DAYS_1900) as u32; // 93501
+
+pub const MAX_GIVEN: usize = 4;
+pub const MAX_COST_SHARING: usize = 16;
+
+pub const MAX_NAME_LEN: usize = 64;
+pub const MAX_ID_LEN: usize = 48;
+pub const MAX_SUBSCRIBER_NAME_LEN: usize = 80;
+pub const MAX_PAYER_NAME_LEN: usize = 80;
+pub const MAX_PAYER_ID_LEN: usize = 32;
+pub const MAX_PLAN_NAME_LEN: usize = 96;
+pub const MAX_GROUP_NUM_LEN: usize = 48;
+pub const MAX_GROUP_NAME_LEN: usize = 80;
+pub const MAX_RX_SHORT_LEN: usize = 32;
+pub const MAX_PBM_NAME_LEN: usize = 64;
+pub const MAX_PHONE_LEN: usize = 32;
+pub const MAX_ADDRESS_LEN: usize = 160;
+pub const MAX_WEBSITE_LEN: usize = 160;
+pub const MAX_COST_NOTE_LEN: usize = 96;
+pub const MAX_PCP_NAME_LEN: usize = 80;
+pub const MAX_CARD_NOTE_LEN: usize = 200;
+
+pub const MAX_RX_BIN: u32 = 999_999;
+pub const MAX_COPAY_CENTS: u32 = 10_000_000;
+pub const MAX_AMOUNT_DOLLARS: u32 = 1_000_000;
+pub const MAX_COINSURANCE_PCT: u32 = 100;
+
+pub const PLAN_TYPE_COUNT: u8 = 10;
+pub const BENEFIT_COUNT: u8 = 14;
+pub const COST_KIND_COUNT: u8 = 5;
+
+pub const GENDER_NONE: u8 = 0;
+pub const GENDER_MALE: u8 = 1;
+pub const GENDER_FEMALE: u8 = 2;
+pub const GENDER_OTHER: u8 = 3;
+pub const GENDER_UNKNOWN: u8 = 4;
+
+pub const REL_SELF: u8 = 0;
+pub const REL_SPOUSE: u8 = 1;
+pub const REL_CHILD: u8 = 2;
+pub const REL_OTHER: u8 = 3;
+
+pub const STATUS_ACTIVE: u8 = 0;
+pub const STATUS_CANCELLED: u8 = 1;
+
+pub const NET_IN: u8 = 0;
+pub const NET_OUT: u8 = 1;
+
+pub const KIND_COPAY_CENTS: u8 = 0;
+pub const KIND_COINSURANCE_PCT: u8 = 1;
+pub const KIND_AMOUNT_DOLLARS: u8 = 2;
+pub const KIND_NO_CHARGE: u8 = 3;
+pub const KIND_DED_THEN_COINS: u8 = 4;
+
+#[derive(Clone, Copy, Default)]
+pub struct Member {
+    pub family: StrRef,
+    pub ngiven: u8,
+    pub given: [StrRef; MAX_GIVEN],
+    pub birth_days: u32,
+    pub gender: u8, // 0=none, 1=male, 2=female, 3=other, 4=unknown
+    pub member_id: StrRef,
+    pub subscriber_id: StrRef,
+    pub relationship: u8, // 0..=3
+    pub subscriber_name: StrRef,
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct Pharmacy {
+    pub present: bool,
+    pub rx_bin: u32, // 0..=999_999 (exact 6 digits)
+    pub rx_pcn: StrRef,
+    pub rx_group: StrRef,
+    pub rx_id: StrRef,
+    pub pbm_name: StrRef,
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct Contacts {
+    pub member_services_phone: StrRef,
+    pub provider_services_phone: StrRef,
+    pub pharmacy_help_phone: StrRef,
+    pub behavioral_health_phone: StrRef,
+    pub nurse_line_phone: StrRef,
+    pub claims_address: StrRef,
+    pub payer_website: StrRef,
+}
+
+impl Contacts {
+    pub fn mask(&self) -> u8 {
+        let mut m = 0u8;
+        if !self.member_services_phone.is_empty() {
+            m |= 1 << 0;
+        }
+        if !self.provider_services_phone.is_empty() {
+            m |= 1 << 1;
+        }
+        if !self.pharmacy_help_phone.is_empty() {
+            m |= 1 << 2;
+        }
+        if !self.behavioral_health_phone.is_empty() {
+            m |= 1 << 3;
+        }
+        if !self.nurse_line_phone.is_empty() {
+            m |= 1 << 4;
+        }
+        if !self.claims_address.is_empty() {
+            m |= 1 << 5;
+        }
+        if !self.payer_website.is_empty() {
+            m |= 1 << 6;
+        }
+        m
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.mask() == 0
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct CostSharingEntry {
+    pub benefit: u8, // 0..=13
+    pub network: u8, // 0=in-network, 1=out-of-network
+    pub kind: u8,    // 0..=4
+    pub value: u32,
+    pub note: StrRef,
+}
+
+impl CostSharingEntry {
+    #[inline(always)]
+    pub const fn sort_key(&self) -> u8 {
+        (self.benefit << 1) | (self.network & 1)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct InsuranceCard {
+    pub member: Member,
+    pub payer_name: StrRef,
+    pub payer_id: StrRef,
+    pub plan_name: StrRef,
+    pub plan_type: u8, // 0..=9
+    pub group_number: StrRef,
+    pub group_name: StrRef,
+    pub effective_start_days: u32,
+    pub has_effective_end: bool,
+    pub effective_end_days: u32,
+    pub status: u8, // 0=active, 1=cancelled
+    pub pharmacy: Pharmacy,
+    pub contacts: Contacts,
+    pub ncost: u8, // 0..=16
+    pub cost_sharing: [CostSharingEntry; MAX_COST_SHARING],
+    pub pcp_name: StrRef,
+    pub pcp_phone: StrRef,
+    pub card_note: StrRef,
+    pub shlink: ShlInput,
+}
+
+impl InsuranceCard {
+    pub fn empty() -> Self {
+        Self {
+            member: Member::default(),
+            payer_name: StrRef::EMPTY,
+            payer_id: StrRef::EMPTY,
+            plan_name: StrRef::EMPTY,
+            plan_type: 0,
+            group_number: StrRef::EMPTY,
+            group_name: StrRef::EMPTY,
+            effective_start_days: 0,
+            has_effective_end: false,
+            effective_end_days: 0,
+            status: STATUS_ACTIVE,
+            pharmacy: Pharmacy::default(),
+            contacts: Contacts::default(),
+            ncost: 0,
+            cost_sharing: [CostSharingEntry::default(); MAX_COST_SHARING],
+            pcp_name: StrRef::EMPTY,
+            pcp_phone: StrRef::EMPTY,
+            card_note: StrRef::EMPTY,
+            shlink: ShlInput::default(),
+        }
+    }
+
+    /// True iff `resource:3` (`InsurancePlan` SBC cost-sharing summary) should be emitted.
+    /// Emitted whenever `costSharing` includes any deductible, out-of-pocket max, tiered Rx,
+    /// inpatient, preventive, mental-health, or out-of-network benefit entry.
+    pub fn emits_insurance_plan(&self) -> bool {
+        let mut i = 0usize;
+        while i < self.ncost as usize {
+            let e = at_cost(&self.cost_sharing, i);
+            if e.benefit >= 4 || e.network == NET_OUT {
+                return true;
+            }
+            i += 1;
+        }
+        false
+    }
+}
+
+#[inline(always)]
+pub fn at_cost(arr: &[CostSharingEntry], i: usize) -> CostSharingEntry {
+    match arr.get(i) {
+        Some(v) => *v,
+        None => CostSharingEntry::default(),
+    }
+}
+
+/// Validates non-empty UTF-8 text with length `1..=max_len` and no ASCII control bytes (`< 0x20` or `0x7F`).
+pub fn validate_text(s: &[u8], max_len: usize) -> R<()> {
+    if s.is_empty() || s.len() > max_len {
+        return Err(malformed("text string empty or exceeds max length"));
+    }
+    if !is_valid_utf8(s) {
+        return Err(malformed("invalid UTF-8 text"));
+    }
+    for &b in s {
+        if b < 0x20 || b == 0x7f {
+            return Err(malformed("control character not allowed in text"));
+        }
+    }
+    Ok(())
+}
+
+/// Parses exact `YYYY-MM-DD` date in `1900-01-01..=2155-12-31` into days since `1900-01-01`.
+pub fn parse_iso_date(s: &[u8]) -> R<u32> {
+    if s.len() != 10 || at(s, 4) != b'-' || at(s, 7) != b'-' {
+        return Err(malformed("expected YYYY-MM-DD date"));
+    }
+    let y = parse_fixed_digits(s.get(0..4).unwrap_or(&[]))?;
+    let m = parse_fixed_digits(s.get(5..7).unwrap_or(&[]))?;
+    let d = parse_fixed_digits(s.get(8..10).unwrap_or(&[]))?;
+    if !(1900..=2155).contains(&y) || !(1..=12).contains(&m) || d < 1 || d > days_in_month(y, m) {
+        return Err(malformed("invalid calendar date"));
+    }
+    Ok((days_from_civil(y as i32, m, d) - DAYS_1900) as u32)
+}
+
+/// Formats days since `1900-01-01` (`0..=MAX_DATE_DAYS`) into `YYYY-MM-DD`.
+pub fn format_iso_date(days: u32, out: &mut [u8; 10]) -> R<()> {
+    if days > MAX_DATE_DAYS {
+        return Err(malformed("date out of range"));
+    }
+    let (y, m, d) = civil_from_days(DAYS_1900 + days as i64);
+    let y = y as u32;
+    put(out, 0, b'0' + ((y / 1000) % 10) as u8);
+    put(out, 1, b'0' + ((y / 100) % 10) as u8);
+    put(out, 2, b'0' + ((y / 10) % 10) as u8);
+    put(out, 3, b'0' + (y % 10) as u8);
+    put(out, 4, b'-');
+    put(out, 5, b'0' + ((m / 10) % 10) as u8);
+    put(out, 6, b'0' + (m % 10) as u8);
+    put(out, 7, b'-');
+    put(out, 8, b'0' + ((d / 10) % 10) as u8);
+    put(out, 9, b'0' + (d % 10) as u8);
+    Ok(())
+}
+
+pub fn parse_fixed_digits(s: &[u8]) -> R<u32> {
+    if s.is_empty() {
+        return Err(malformed("expected digits"));
+    }
+    let mut v = 0u32;
+    for &c in s {
+        if !c.is_ascii_digit() {
+            return Err(malformed("expected ASCII digits"));
+        }
+        v = v
+            .checked_mul(10)
+            .and_then(|x| x.checked_add((c - b'0') as u32))
+            .ok_or(malformed("integer overflow"))?;
+    }
+    Ok(v)
+}
+
+pub fn parse_rx_bin(s: &[u8]) -> R<u32> {
+    if s.len() != 6 {
+        return Err(malformed("pharmacy.rxBin must be exactly 6 ASCII digits"));
+    }
+    parse_fixed_digits(s)
+}
+
+pub fn format_rx_bin(bin: u32, out: &mut [u8; 6]) -> R<()> {
+    if bin > MAX_RX_BIN {
+        return Err(malformed("rxBin out of range"));
+    }
+    put(out, 0, b'0' + ((bin / 100_000) % 10) as u8);
+    put(out, 1, b'0' + ((bin / 10_000) % 10) as u8);
+    put(out, 2, b'0' + ((bin / 1_000) % 10) as u8);
+    put(out, 3, b'0' + ((bin / 100) % 10) as u8);
+    put(out, 4, b'0' + ((bin / 10) % 10) as u8);
+    put(out, 5, b'0' + (bin % 10) as u8);
+    Ok(())
+}
+
+pub fn parse_gender(s: &[u8]) -> R<u8> {
+    match s {
+        b"male" => Ok(GENDER_MALE),
+        b"female" => Ok(GENDER_FEMALE),
+        b"other" => Ok(GENDER_OTHER),
+        b"unknown" => Ok(GENDER_UNKNOWN),
+        _ => Err(malformed("invalid member.gender")),
+    }
+}
+
+pub fn gender_str(code: u8) -> &'static [u8] {
+    match code {
+        GENDER_MALE => b"male",
+        GENDER_FEMALE => b"female",
+        GENDER_OTHER => b"other",
+        _ => b"unknown",
+    }
+}
+
+pub fn parse_relationship(s: &[u8]) -> R<u8> {
+    match s {
+        b"self" => Ok(REL_SELF),
+        b"spouse" => Ok(REL_SPOUSE),
+        b"child" => Ok(REL_CHILD),
+        b"other" => Ok(REL_OTHER),
+        _ => Err(malformed("invalid member.relationship")),
+    }
+}
+
+pub fn relationship_code_display(code: u8) -> (&'static [u8], &'static [u8]) {
+    match code {
+        REL_SELF => (b"self", b"Self"),
+        REL_SPOUSE => (b"spouse", b"Spouse"),
+        REL_CHILD => (b"child", b"Child"),
+        _ => (b"other", b"Other"),
+    }
+}
+
+pub fn parse_status(s: &[u8]) -> R<u8> {
+    match s {
+        b"active" => Ok(STATUS_ACTIVE),
+        b"cancelled" => Ok(STATUS_CANCELLED),
+        _ => Err(malformed("invalid status")),
+    }
+}
+
+pub fn parse_plan_type(s: &[u8]) -> R<u8> {
+    match s {
+        b"ppo" => Ok(0),
+        b"hmo" => Ok(1),
+        b"epo" => Ok(2),
+        b"pos" => Ok(3),
+        b"hdhp" => Ok(4),
+        b"medicare-advantage" => Ok(5),
+        b"medicaid" => Ok(6),
+        b"tricare" => Ok(7),
+        b"dental" => Ok(8),
+        b"vision" => Ok(9),
+        _ => Err(malformed("invalid planType")),
+    }
+}
+
+/// Returns `(slug, display, v3_act_code, v3_act_display)`.
+pub fn plan_type_meta(code: u8) -> (&'static [u8], &'static [u8], &'static [u8], &'static [u8]) {
+    match code {
+        0 => (b"ppo", b"PPO", b"PPO", b"preferred provider organization policy"),
+        1 => (b"hmo", b"HMO", b"HMO", b"health maintenance organization policy"),
+        2 => (b"epo", b"EPO", b"EHCPOL", b"extended healthcare"),
+        3 => (b"pos", b"POS", b"POS", b"point of service policy"),
+        4 => (b"hdhp", b"HDHP", b"HIP", b"health insurance plan policy"),
+        5 => (b"medicare-advantage", b"Medicare Advantage", b"MCPOL", b"managed care policy"),
+        6 => (b"medicaid", b"Medicaid", b"SUBSIDIZ", b"subsidized health program"),
+        7 => (b"tricare", b"TRICARE", b"MILITARY", b"military health program"),
+        8 => (b"dental", b"Dental", b"DENTAL", b"dental care policy"),
+        _ => (b"vision", b"Vision", b"VISIONPOL", b"vision care policy"),
+    }
+}
+
+pub fn parse_benefit(s: &[u8]) -> R<u8> {
+    match s {
+        b"pcp" => Ok(0),
+        b"specialist" => Ok(1),
+        b"urgent-care" => Ok(2),
+        b"er" => Ok(3),
+        b"inpatient" => Ok(4),
+        b"generic-rx" => Ok(5),
+        b"preferred-rx" => Ok(6),
+        b"specialty-rx" => Ok(7),
+        b"preventive" => Ok(8),
+        b"mental-health" => Ok(9),
+        b"deductible-ind" => Ok(10),
+        b"deductible-fam" => Ok(11),
+        b"oop-max-ind" => Ok(12),
+        b"oop-max-fam" => Ok(13),
+        _ => Err(malformed("invalid costSharing.benefit")),
+    }
+}
+
+/// Returns `(slug, display, optional_std_copay_code, optional_std_copay_display)`.
+pub fn benefit_meta(code: u8) -> (&'static [u8], &'static [u8], &'static [u8], &'static [u8]) {
+    match code {
+        0 => (b"pcp", b"Primary Care Visit", b"gpvisit", b"GP Office Visit"),
+        1 => (b"specialist", b"Specialist Visit", b"spvisit", b"Specialist Office Visit"),
+        2 => (b"urgent-care", b"Urgent Care", b"urgentcare", b"Urgent Care"),
+        3 => (b"er", b"Emergency Room", b"emergency", b"Emergency"),
+        4 => (b"inpatient", b"Inpatient Hospital", b"inpthosp", b"Inpatient Hospital"),
+        5 => (b"generic-rx", b"Generic Rx", b"", b""),
+        6 => (b"preferred-rx", b"Preferred Brand Rx", b"", b""),
+        7 => (b"specialty-rx", b"Specialty Rx", b"", b""),
+        8 => (b"preventive", b"Preventive Care", b"", b""),
+        9 => (b"mental-health", b"Mental Health", b"", b""),
+        10 => (b"deductible-ind", b"Individual Deductible", b"deductible", b"Deductible"),
+        11 => (b"deductible-fam", b"Family Deductible", b"deductible", b"Deductible"),
+        12 => (b"oop-max-ind", b"Individual Out-of-Pocket Maximum", b"maxoutofpocket", b"Maximum out of pocket"),
+        _ => (b"oop-max-fam", b"Family Out-of-Pocket Maximum", b"maxoutofpocket", b"Maximum out of pocket"),
+    }
+}
+
+pub fn parse_network(s: &[u8]) -> R<u8> {
+    match s {
+        b"in-network" => Ok(NET_IN),
+        b"out-of-network" => Ok(NET_OUT),
+        _ => Err(malformed("invalid costSharing.network")),
+    }
+}
+
+pub fn network_code_display(code: u8) -> (&'static [u8], &'static [u8]) {
+    if code == NET_IN {
+        (b"in-network", b"In Network")
+    } else {
+        (b"out-of-network", b"Out of Network")
+    }
+}
+
+pub fn parse_cost_kind(s: &[u8]) -> R<u8> {
+    match s {
+        b"copay-cents" => Ok(KIND_COPAY_CENTS),
+        b"coinsurance-pct" => Ok(KIND_COINSURANCE_PCT),
+        b"amount-dollars" => Ok(KIND_AMOUNT_DOLLARS),
+        b"no-charge" => Ok(KIND_NO_CHARGE),
+        b"deductible-then-coinsurance" => Ok(KIND_DED_THEN_COINS),
+        _ => Err(malformed("invalid costSharing.kind")),
+    }
+}
+
+pub fn cost_kind_code_display(code: u8) -> (&'static [u8], &'static [u8]) {
+    match code {
+        KIND_COPAY_CENTS => (b"copay-cents", b"Copay"),
+        KIND_COINSURANCE_PCT => (b"coinsurance-pct", b"Coinsurance"),
+        KIND_AMOUNT_DOLLARS => (b"amount-dollars", b"Amount"),
+        KIND_NO_CHARGE => (b"no-charge", b"No Charge"),
+        _ => (b"deductible-then-coinsurance", b"Deductible then Coinsurance"),
+    }
+}
+
+pub fn validate_cost_value(kind: u8, value: u64) -> R<u32> {
+    match kind {
+        KIND_COPAY_CENTS => {
+            if value > MAX_COPAY_CENTS as u64 {
+                return Err(malformed("copay-cents value out of range"));
+            }
+            Ok(value as u32)
+        }
+        KIND_COINSURANCE_PCT | KIND_DED_THEN_COINS => {
+            if value > MAX_COINSURANCE_PCT as u64 {
+                return Err(malformed("coinsurance percentage must be 0..=100"));
+            }
+            Ok(value as u32)
+        }
+        KIND_AMOUNT_DOLLARS => {
+            if value > MAX_AMOUNT_DOLLARS as u64 {
+                return Err(malformed("amount-dollars value out of range"));
+            }
+            Ok(value as u32)
+        }
+        KIND_NO_CHARGE => {
+            if value != 0 {
+                return Err(malformed("no-charge value must be 0"));
+            }
+            Ok(0)
+        }
+        _ => Err(malformed("invalid costSharing.kind")),
+    }
+}

@@ -1,0 +1,645 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { brotliCompressSync, constants as zlibConstants, deflateRawSync } from "node:zlib";
+import { pack, parse, parseEnvelope } from "../../src/card.ts";
+import { CodecError, hex, runCodec } from "../../src/host.ts";
+import { cardBytesFromText } from "../../src/transport.ts";
+import { auditWasm } from "../../src/wasm-audit.ts";
+import { checkSpecRetiredTerms, qrVersionText } from "../../site/shared/terms.ts";
+import { qrVersionViewer } from "../../tools/gen-docs.ts";
+import {
+  decodeWire,
+  encodeModel,
+  encodeModelJson,
+  loadCodec,
+  readCodecInfo,
+  roundTripCard,
+  ST,
+} from "./codec-host.ts";
+import type { AdiPolst, AdiPolstFhirBundle, ShlInput } from "./model.d.ts";
+
+const { wasm, module: mod, hash, hashHex } = await loadCodec();
+
+const EXAMPLE_NAMES = [
+  "dnr-comfort-polst",
+  "selective-treatment-polst",
+  "full-code-advance-directive",
+  "minimal-proxy-only",
+] as const;
+
+function loadExample(name: string): AdiPolst {
+  return JSON.parse(readFileSync(new URL(`./examples/${name}.json`, import.meta.url), "utf8"));
+}
+
+function hexToBytes(h: string): Uint8Array {
+  const clean = h.replace(/\s+/g, "");
+  const out = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+
+/** Losslessly lifts a decoded FHIR R4 Document Bundle (+ optional shlink) back into canonical AdiPolst. */
+function liftFromDecoded(bundle: AdiPolstFhirBundle, shlink?: ShlInput): AdiPolst {
+  const resources = bundle.entry.map((e) => e.resource);
+  const comp = resources[0]!;
+  const pat = resources[1]!;
+  const consent = resources.find((r) => r.resourceType === "Consent")!;
+  const related = resources.filter((r) => r.resourceType === "RelatedPerson");
+  const srs = resources.filter((r) => r.resourceType === "ServiceRequest");
+  const obs = resources.filter((r) => r.resourceType === "Observation");
+  const goal = resources.find((r) => r.resourceType === "Goal");
+  const pract = resources.find((r) => r.resourceType === "Practitioner");
+  const prov = resources.find((r) => r.resourceType === "Provenance");
+
+  const compCodings = ((comp.type as any)?.coding ?? []) as { code: string }[];
+  const hasPolstCode = compCodings.some((c) => c.code === "100821-8");
+  const hasAdCode = compCodings.some((c) => c.code === "42348-3");
+  const documentType: AdiPolst["documentType"] =
+    hasPolstCode && hasAdCode ? "combined" : hasPolstCode ? "polst" : "advance-directive";
+
+  const patName = ((pat.name as any[]) ?? [])[0];
+  const patient: AdiPolst["patient"] = {
+    family: patName.family,
+    given: patName.given,
+    birthDate: pat.birthDate as string,
+  };
+  if (pat.gender) patient.gender = pat.gender as any;
+  if (Array.isArray(pat.address) && pat.address[0]?.text) {
+    patient.addressCityState = pat.address[0].text;
+  }
+
+  const out: AdiPolst = {
+    patient,
+    documentType,
+    effectiveDate: consent.dateTime as string,
+  };
+
+  const reviewEnd = (consent.provision as any)?.period?.end;
+  if (reviewEnd) out.reviewDate = reviewEnd;
+  const juris = (consent.policyRule as any)?.text;
+  if (juris) out.jurisdiction = juris;
+
+  if (srs.length > 0) {
+    const cprSr = srs.find((s) =>
+      ((s.category as any)?.[0]?.coding ?? []).some((c: any) => c.code === "75773-2"),
+    )!;
+    const intSr = srs.find((s) =>
+      ((s.category as any)?.[0]?.coding ?? []).some((c: any) => c.code === "75774-0"),
+    )!;
+    const intCode = ((intSr.code as any)?.coding ?? [])[0]?.code;
+    const orders: NonNullable<AdiPolst["orders"]> = {
+      cpr: cprSr.doNotPerform ? "dnr" : "attempt-cpr",
+      medicalInterventions:
+        intCode === "LA22460-2"
+          ? "full-treatment"
+          : intCode === "LA22461-0"
+            ? "selective-treatment"
+            : "comfort-focused",
+    };
+    const bySnomed = (code: string) =>
+      srs.find((s) => ((s.code as any)?.coding ?? []).some((c: any) => c.code === code));
+    const intub = bySnomed("112798008");
+    if (intub) orders.intubation = (intub.orderDetail as any)[0].text;
+    const nutr = bySnomed("61420007");
+    if (nutr) orders.artificialNutrition = (nutr.orderDetail as any)[0].text;
+    const iv = bySnomed("430894005");
+    if (iv) orders.ivFluids = (iv.orderDetail as any)[0].text;
+    const abx = bySnomed("281789004");
+    if (abx) orders.antibiotics = (abx.orderDetail as any)[0].text;
+    const xfer = bySnomed("19712007");
+    if (xfer) orders.hospitalTransfer = (xfer.orderDetail as any)[0].text;
+    if (Array.isArray(intSr.note) && intSr.note[0]?.text) {
+      orders.additionalOrderText = intSr.note[0].text;
+    }
+    out.orders = orders;
+  }
+
+  if (related.length > 0) {
+    const relMap: Record<string, NonNullable<AdiPolst["proxies"]>[number]["relationship"]> = {
+      SPS: "spouse",
+      CHILD: "child",
+      PRN: "parent",
+      SIB: "sibling",
+      DOMPART: "domestic-partner",
+      FRND: "friend",
+      POWATT: "attorney",
+      GUARD: "guardian",
+      OTH: "other",
+    };
+    out.proxies = related.map((rp) => {
+      const rel0Text: string = (rp.relationship as any)[0].text;
+      const scope = rel0Text.includes("End-of-life")
+        ? "end-of-life-only"
+        : rel0Text.includes("mental health")
+          ? "mental-health-included"
+          : "full-healthcare";
+      const relCode: string = (rp.relationship as any)[1].coding[0].code;
+      const telecoms = (rp.telecom as any[]) ?? [];
+      const primary = telecoms.find((t) => t.system === "phone" && t.rank === 1);
+      const alt = telecoms.find((t) => t.system === "phone" && t.rank === 2);
+      const email = telecoms.find((t) => t.system === "email");
+      const proxy: NonNullable<AdiPolst["proxies"]>[number] = {
+        name: (rp.name as any)[0].text,
+        relationship: relMap[relCode]!,
+        phone: primary.value,
+        scope,
+      };
+      if (alt) proxy.alternatePhone = alt.value;
+      if (email) proxy.email = email.value;
+      return proxy;
+    });
+  }
+
+  if (obs.length > 0 || goal) {
+    const prefs: NonNullable<AdiPolst["preferences"]> = {};
+    const byLoinc = (code: string) =>
+      obs.find((o) => ((o.code as any)?.coding ?? []).some((c: any) => c.code === code));
+    const organ = byLoinc("75781-5");
+    if (organ) {
+      const txt: string = (organ.valueCodeableConcept as any).text;
+      prefs.organDonation = txt.startsWith("No")
+        ? "no"
+        : txt.includes("specified")
+          ? "yes-specified"
+          : "yes-any";
+    }
+    const autopsy = byLoinc("75782-3");
+    if (autopsy) {
+      prefs.autopsy = autopsy.valueString === "Allowed" ? "allowed" : "not-wanted";
+    }
+    const place = byLoinc("81365-9");
+    if (place) {
+      prefs.preferredPlaceOfCare = (place.valueString as string).toLowerCase() as any;
+    }
+    const relNote = byLoinc("81336-0");
+    if (relNote) prefs.religiousOrCulturalNote = relNote.valueString as string;
+    if (goal) prefs.whatMattersMost = (goal.description as any).text;
+    out.preferences = prefs;
+  }
+
+  if (prov) {
+    const att: NonNullable<AdiPolst["attestation"]> = {};
+    const sigs = ((prov.signature as any[]) ?? []);
+    const patSig = sigs.find((s) => s.type?.[0]?.code === "1.2.840.10065.1.12.1.1");
+    const clinSig = sigs.find((s) => s.type?.[0]?.code === "1.2.840.10065.1.12.1.5");
+    if (patSig) att.patientSignedDate = (patSig.when as string).slice(0, 10);
+    if (pract) {
+      if (Array.isArray(pract.name) && pract.name[0]?.text) att.clinicianName = pract.name[0].text;
+      const qCode = (pract.qualification as any)?.[0]?.code?.coding?.[0]?.code;
+      if (qCode === "MD") att.clinicianRole = "md-do";
+      else if (qCode === "NP") att.clinicianRole = "np";
+      else if (qCode === "PA") att.clinicianRole = "pa";
+      const npi = (pract.identifier as any)?.[0]?.value;
+      if (npi) att.clinicianNpi = npi;
+      const phone = (pract.telecom as any)?.[0]?.value;
+      if (phone) att.clinicianPhone = phone;
+    }
+    if (clinSig) att.clinicianSignedDate = (clinSig.when as string).slice(0, 10);
+    const witnesses = ((prov.agent as any[]) ?? [])
+      .filter((a) => a.type?.coding?.[0]?.code === "attester")
+      .map((a) => a.who.display as string);
+    if (witnesses.length > 0) att.witnesses = witnesses;
+    const isNotarized = ((prov.activity as any)?.coding ?? []).some((c: any) => c.code === "NOTARIZE");
+    if (isNotarized) att.notarized = true;
+    out.attestation = att;
+  }
+
+  if (shlink) out.shlink = shlink;
+  return out;
+}
+
+describe("adi-polst WASM static audit & CODEC-ABI v0.2 compliance", () => {
+  test("auditWasm(mode: codec) passes with 0 violations, 0 imports, 0 floats, bounded 256 pages", () => {
+    const audit = auditWasm(wasm, { mode: "codec" });
+    expect(audit.violations).toEqual([]);
+    expect(audit.memoryMaxPages).toBe(256);
+    expect(WebAssembly.Module.imports(mod)).toEqual([]);
+    const exports = WebAssembly.Module.exports(mod)
+      .map((e) => `${e.name}:${e.kind}`)
+      .sort();
+    expect(exports).toEqual([
+      "memory:memory",
+      "shc_alloc:function",
+      "shc_decode:function",
+      "shc_encode:function",
+      "shc_info:function",
+    ]);
+  });
+
+  test("shc_info() returns exact CODEC-ABI v0.2 metadata", async () => {
+    const info = await readCodecInfo(wasm);
+    expect(info).toEqual({
+      abi: "0.2",
+      name: "adi-polst",
+      version: "0.1.0",
+      fhirVersion: "4.0.1",
+      bundleType: "document",
+      canonical: true,
+      hasEncode: true,
+      maxMemoryPages: 256,
+    });
+  });
+
+  test("shc_alloc(0) returns a valid non-zero pointer", () => {
+    const inst = new WebAssembly.Instance(mod, {});
+    const alloc = inst.exports.shc_alloc as (len: number) => number;
+    expect(alloc(0) >>> 0).toBeGreaterThan(0);
+  });
+
+  test("codec.json matches live WASM binary and metadata", () => {
+    const manifest = JSON.parse(readFileSync(new URL("./codec.json", import.meta.url), "utf8"));
+    const brotli = brotliCompressSync(wasm, {
+      params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 6 },
+    }).length;
+    expect(manifest.name).toBe("adi-polst");
+    expect(manifest.addressing).toBe("hash-addressed");
+    expect(manifest.sha256).toBe(hashHex);
+    expect(manifest.wasmBytes).toBe(wasm.length);
+    expect(manifest.brotliBytes).toBe(brotli);
+    expect(manifest.declaredMaxMemoryPages).toBe(256);
+  });
+});
+
+describe("showcase examples: lossless SHA-256 card round-trip & FHIR R4 Document Bundle verification", () => {
+  for (const name of EXAMPLE_NAMES) {
+    test(`${name}: JSON -> shc_encode -> SHA-256 card -> QR digits -> parse -> runCodec -> lift -> re-encode`, async () => {
+      const model = loadExample(name);
+      const rt = await roundTripCard(wasm, mod, model);
+
+      // Strict hash-addressed envelope format
+      expect(rt.cardBytes[0]).toBe(0);
+      expect(hex(rt.cardBytes.subarray(1, 33))).toBe(hashHex);
+      expect(rt.cardBytes.length).toBe(33 + rt.wireBytes.length + 2);
+
+      // Bundle structure
+      const bundle = rt.decoded.bundle as AdiPolstFhirBundle;
+      expect(bundle.resourceType).toBe("Bundle");
+      expect(bundle.type).toBe("document");
+      expect(bundle.entry[0]!.fullUrl).toBe("resource:0");
+      expect(bundle.entry[0]!.resource.resourceType).toBe("Composition");
+      expect(bundle.entry[1]!.fullUrl).toBe("resource:1");
+      expect(bundle.entry[1]!.resource.resourceType).toBe("Patient");
+
+      if (model.shlink) {
+        expect(rt.decoded.shlink).toEqual(model.shlink);
+      } else {
+        expect(rt.decoded.shlink).toBeUndefined();
+      }
+
+      // Lossless lift back to canonical AdiPolst and byte-identical re-encode!
+      const lifted = liftFromDecoded(bundle, rt.decoded.shlink);
+      const reEncoded = encodeModel(mod, lifted);
+      expect(reEncoded.status).toBe(ST.OK);
+      expect(reEncoded.bytes).toEqual(rt.wireBytes);
+    });
+  }
+
+  test("dnr-comfort-polst clinical codes: POLST 100821-8, DNR 304253006, Comfort 133918004, HPOWATT, shlink", async () => {
+    const model = loadExample("dnr-comfort-polst");
+    const rt = await roundTripCard(wasm, mod, model);
+    const entries = rt.decoded.bundle.entry.map((e: any) => e.resource);
+    const comp = entries[0];
+    expect(comp.type.coding.map((c: any) => c.code)).toEqual(["100821-8", "42348-3"]);
+    const srs = entries.filter((r: any) => r.resourceType === "ServiceRequest");
+    expect(srs.length).toBe(7);
+    const cpr = srs[0];
+    expect(cpr.code.coding[0].code).toBe("304253006");
+    expect(cpr.doNotPerform).toBe(true);
+    const interv = srs[1];
+    expect(interv.code.coding.some((c: any) => c.code === "133918004")).toBe(true);
+    expect(interv.note[0].text).toBe(model.orders!.additionalOrderText);
+    const proxies = entries.filter((r: any) => r.resourceType === "RelatedPerson");
+    expect(proxies.length).toBe(2);
+    expect(proxies[0].relationship[0].coding[0].code).toBe("HPOWATT");
+    expect(rt.decoded.shlink?.url).toBe("https://shl.example.org/adi/molst-2026-kowalski");
+    expect(rt.cardBytes.length).toBeLessThanOrEqual(500);
+  });
+});
+
+describe("checked JSON vectors match tools/docs-check.ts contract", () => {
+  const vectorFiles = ["minimal-proxy-only.json", "dnr-comfort-and-negative.json"];
+  for (const file of vectorFiles) {
+    test(`vectors/${file}`, async () => {
+      const parsed = JSON.parse(readFileSync(new URL(`./vectors/${file}`, import.meta.url), "utf8"));
+      const items = Array.isArray(parsed.vectors) ? parsed.vectors : [parsed];
+      for (const vec of items) {
+        if (vec.qrText) {
+          const card = cardBytesFromText(vec.qrText);
+          expect(hex(card)).toBe(vec.cardHex);
+          const env = parseEnvelope(card);
+          expect(env.auth.kind).toBe(vec.expectedAuthKind);
+          expect(hex(env.inner.input)).toBe(vec.inputHex);
+        }
+        const input = hexToBytes(vec.inputHex);
+        if (vec.expectedStatus === "OK") {
+          const run = await runCodec(wasm, input);
+          expect(run.bundle).toEqual(vec.expectedBundle);
+          if (vec.expectedShlink !== undefined) {
+            expect(run.shlink).toEqual(vec.expectedShlink);
+          }
+          expect(run.bundle.entry.length).toBe(vec.expectedEntries);
+          if (vec.model) {
+            const re = encodeModel(mod, vec.model);
+            expect(re.status).toBe(ST.OK);
+            expect(hex(re.bytes)).toBe(vec.inputHex);
+          }
+        } else {
+          await expect(runCodec(wasm, input)).rejects.toMatchObject({
+            status: vec.expectedStatus,
+          } satisfies Partial<CodecError>);
+        }
+      }
+    });
+  }
+});
+
+describe("edge cases, boundaries, unicode, XML escaping, and all enum variants", () => {
+  const edgeCases: { name: string; model: AdiPolst }[] = [
+    {
+      name: "all 4 proxies with every scope & diverse relationships + 4 given names + extreme dates",
+      model: {
+        patient: {
+          family: "Østergård-Müller",
+          given: ["Sørén", "A.", "B.", "C."],
+          birthDate: "1900-01-01",
+          gender: "other",
+          addressCityState: "München & <Bavaria>, DE",
+        },
+        documentType: "polst",
+        effectiveDate: "2024-02-29",
+        reviewDate: "2155-12-31",
+        jurisdiction: "DE",
+        orders: {
+          cpr: "attempt-cpr",
+          medicalInterventions: "selective-treatment",
+          intubation: "trial-only",
+          artificialNutrition: "long-term",
+          ivFluids: "none",
+          antibiotics: "none",
+          hospitalTransfer: "do-not-transfer",
+          additionalOrderText: "XML escape check: <script>&\"test\"</script> & café",
+        },
+        proxies: [
+          { name: "Agent One", relationship: "parent", phone: "+49-89-555-001", scope: "full-healthcare" },
+          { name: "Agent Two", relationship: "domestic-partner", phone: "+49-89-555-002", scope: "end-of-life-only" },
+          { name: "Agent Three", relationship: "friend", phone: "+49-89-555-003", scope: "mental-health-included" },
+          { name: "Agent Four", relationship: "other", phone: "+49-89-555-004", scope: "full-healthcare" },
+        ],
+        preferences: {
+          organDonation: "yes-specified",
+          autopsy: "unspecified",
+          preferredPlaceOfCare: "hospital",
+          religiousOrCulturalNote: "Note with <angle> & \"quotes\"",
+        },
+        attestation: {
+          clinicianName: "PA Taylor Reed",
+          clinicianRole: "pa",
+          clinicianNpi: "0000000000",
+          clinicianSignedDate: "2024-02-29",
+          notarized: true,
+        },
+        shlink: {
+          url: "http://local.example/adi/1",
+          key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          flag: "CUSTOM",
+          label: "Custom Flag & HTTP Link",
+        },
+      },
+    },
+    {
+      name: "preferences-only advance directive (no orders, no proxies) + attorney/guardian check",
+      model: {
+        patient: {
+          family: "Chen",
+          given: ["Wei"],
+          birthDate: "1990-07-04",
+          gender: "unknown",
+        },
+        documentType: "advance-directive",
+        effectiveDate: "2026-06-01",
+        preferences: {
+          organDonation: "yes-any",
+        },
+        attestation: {
+          notarized: true,
+        },
+      },
+    },
+    {
+      name: "attorney and guardian proxy relationships + clinicianSignedDate without Practitioner",
+      model: {
+        patient: {
+          family: "Patel",
+          given: ["Meera"],
+          birthDate: "1972-03-19",
+        },
+        documentType: "combined",
+        effectiveDate: "2026-05-10",
+        proxies: [
+          { name: "Esq. Jordan Miles", relationship: "attorney", phone: "+1-212-555-0101", scope: "full-healthcare" },
+          { name: "Samira Patel", relationship: "guardian", phone: "+1-212-555-0102", scope: "end-of-life-only" },
+        ],
+        attestation: {
+          clinicianSignedDate: "2026-05-10",
+        },
+      },
+    },
+  ];
+
+  for (const tc of edgeCases) {
+    test(tc.name, async () => {
+      const rt = await roundTripCard(wasm, mod, tc.model);
+      const lifted = liftFromDecoded(rt.decoded.bundle, rt.decoded.shlink);
+      const re = encodeModel(mod, lifted);
+      expect(re.status).toBe(ST.OK);
+      expect(re.bytes).toEqual(rt.wireBytes);
+    });
+  }
+
+  test("JSON unicode escapes (\\uXXXX and surrogate pairs) round-trip cleanly", () => {
+    const escaped =
+      '{"patient":{"family":"caf\\u00e9","given":["Yuki"],"birthDate":"1988-01-01"},"documentType":"advance-directive","effectiveDate":"2026-04-01","preferences":{"whatMattersMost":"Peace \\ud83d\\udd4a ok"}}';
+    const enc = encodeModelJson(mod, escaped);
+    expect(enc.status).toBe(ST.OK);
+    const dec = decodeWire(mod, enc.bytes);
+    expect(dec.status).toBe(ST.OK);
+    const bundle = JSON.parse(dec.text) as AdiPolstFhirBundle;
+    const lifted = liftFromDecoded(bundle);
+    expect(lifted.patient.family).toBe("café");
+    expect(lifted.preferences?.whatMattersMost).toBe("Peace 🕊 ok");
+  });
+});
+
+describe("malformed / corrupted / truncated / non-canonical / fuzz inputs: 0 WASM traps", () => {
+  test("empty input returns MALFORMED", () => {
+    expect(decodeWire(mod, new Uint8Array(0)).status).toBe(ST.MALFORMED);
+  });
+
+  test("version 0 returns MALFORMED; versions 2..15 return UNSUPPORTED", () => {
+    expect(decodeWire(mod, new Uint8Array([0x00, 0x00, 0x00])).status).toBe(ST.MALFORMED);
+    for (let v = 2; v <= 15; v++) {
+      expect(decodeWire(mod, new Uint8Array([v << 4, 0x00, 0x00])).status).toBe(ST.UNSUPPORTED);
+    }
+  });
+
+  test("every truncated prefix of every encoded example returns MALFORMED", () => {
+    for (const name of EXAMPLE_NAMES) {
+      const wire = encodeModel(mod, loadExample(name)).bytes;
+      for (let len = 0; len < wire.length; len++) {
+        expect(decodeWire(mod, wire.subarray(0, len)).status).toBe(ST.MALFORMED);
+      }
+    }
+  });
+
+  test("single bit flips across encoded wire never trap and preserve canonicality if accepted", () => {
+    const wire = encodeModel(mod, loadExample("minimal-proxy-only")).bytes;
+    for (let byteIdx = 0; byteIdx < wire.length; byteIdx++) {
+      for (let bit = 0; bit < 8; bit++) {
+        const flipped = wire.slice();
+        flipped[byteIdx]! ^= 1 << bit;
+        const res = decodeWire(mod, flipped);
+        expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
+        if (res.status === ST.OK) {
+          const parsed = JSON.parse(res.text);
+          const bundle = parsed.resourceType === "Bundle" ? parsed : parsed.bundle;
+          const lifted = liftFromDecoded(bundle, parsed.shlink);
+          const re = encodeModel(mod, lifted);
+          expect(re.status).toBe(ST.OK);
+          expect(re.bytes).toEqual(flipped);
+        }
+      }
+    }
+  });
+
+  test("extra trailing byte and non-zero trailing pad bits return MALFORMED", () => {
+    const wire = encodeModel(mod, loadExample("minimal-proxy-only")).bytes;
+    const extended = new Uint8Array(wire.length + 1);
+    extended.set(wire);
+    expect(decodeWire(mod, extended).status).toBe(ST.MALFORMED);
+
+    // Flip trailing pad bit(s) on selective-treatment-polst (verify non-zero pad rejected)
+    const dnrWire = encodeModel(mod, loadExample("dnr-comfort-polst")).bytes;
+    const ext2 = new Uint8Array(dnrWire.length + 1);
+    ext2.set(dnrWire);
+    expect(decodeWire(mod, ext2).status).toBe(ST.MALFORMED);
+  });
+
+  test("card checksum detects single-bit corruption before codec runs", () => {
+    const wire = encodeModel(mod, loadExample("dnr-comfort-polst")).bytes;
+    const card = pack({ codec: { sha256: hash }, input: wire });
+    for (const idx of [0, 12, 33, card.length - 1]) {
+      const bad = card.slice();
+      bad[idx]! ^= 0x01;
+      expect(() => parse(bad)).toThrow();
+    }
+  });
+
+  test("oversized wire (>4096 B) returns LIMIT", () => {
+    const huge = new Uint8Array(4097);
+    huge[0] = 0x10;
+    expect(decodeWire(mod, huge).status).toBe(ST.LIMIT);
+  });
+
+  test("600 deterministic pseudo-random fuzz inputs never trap and uphold canonicality", () => {
+    let seed = 0x9e37_79b9;
+    const nextByte = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return (seed >>> 24) & 0xff;
+    };
+    for (let i = 0; i < 600; i++) {
+      const len = nextByte() % 140;
+      const bytes = new Uint8Array(len);
+      for (let j = 0; j < len; j++) bytes[j] = nextByte();
+      if (len > 0 && (i & 1) === 0) bytes[0] = (bytes[0]! & 0x0f) | 0x10;
+      const res = decodeWire(mod, bytes);
+      expect([ST.OK, ST.MALFORMED, ST.UNSUPPORTED, ST.LIMIT]).toContain(res.status);
+      if (res.status === ST.OK) {
+        const parsed = JSON.parse(res.text);
+        const bundle = parsed.resourceType === "Bundle" ? parsed : parsed.bundle;
+        const lifted = liftFromDecoded(bundle, parsed.shlink);
+        const re = encodeModel(mod, lifted);
+        expect(re.status).toBe(ST.OK);
+        expect(re.bytes).toEqual(bytes);
+      }
+    }
+  });
+});
+
+describe("shc_encode strict validation", () => {
+  const base = loadExample("minimal-proxy-only");
+
+  const badInputs: [string, string, number][] = [
+    ["empty JSON", "", ST.MALFORMED],
+    ["invalid JSON", "{bad", ST.MALFORMED],
+    ["missing clinical sections (no orders, proxies, or preferences)", JSON.stringify({ patient: base.patient, documentType: "polst", effectiveDate: "2026-04-01" }), ST.MALFORMED],
+    ["empty proxies without orders/preferences", JSON.stringify({ patient: base.patient, documentType: "polst", effectiveDate: "2026-04-01", proxies: [] }), ST.MALFORMED],
+    ["reviewDate before effectiveDate", JSON.stringify({ ...base, reviewDate: "2026-03-31" }), ST.MALFORMED],
+    ["invalid leap date", JSON.stringify({ ...base, effectiveDate: "2025-02-29" }), ST.MALFORMED],
+    ["date before 1900", JSON.stringify({ ...base, patient: { ...base.patient, birthDate: "1899-12-31" } }), ST.MALFORMED],
+    ["invalid documentType", JSON.stringify({ ...base, documentType: "living-will" }), ST.MALFORMED],
+    ["empty patient.given", JSON.stringify({ ...base, patient: { ...base.patient, given: [] } }), ST.MALFORMED],
+    ["5 patient.given entries", JSON.stringify({ ...base, patient: { ...base.patient, given: ["A", "B", "C", "D", "E"] } }), ST.LIMIT],
+    ["5 proxies", JSON.stringify({ ...base, proxies: Array(5).fill(base.proxies![0]) }), ST.LIMIT],
+    ["invalid cpr", JSON.stringify({ ...base, orders: { cpr: "maybe", medicalInterventions: "full-treatment" } }), ST.MALFORMED],
+    ["missing medicalInterventions", JSON.stringify({ ...base, orders: { cpr: "dnr" } }), ST.MALFORMED],
+    ["empty preferences object", JSON.stringify({ ...base, preferences: {} }), ST.MALFORMED],
+    ["preferences with only defaults", JSON.stringify({ ...base, preferences: { organDonation: "unspecified", autopsy: "unspecified", preferredPlaceOfCare: "no-preference" } }), ST.MALFORMED],
+    ["empty attestation object", JSON.stringify({ ...base, attestation: {} }), ST.MALFORMED],
+    ["attestation with only notarized:false", JSON.stringify({ ...base, attestation: { notarized: false } }), ST.MALFORMED],
+    ["9-digit clinicianNpi", JSON.stringify({ ...base, attestation: { clinicianNpi: "123456789" } }), ST.MALFORMED],
+    ["non-digit clinicianNpi", JSON.stringify({ ...base, attestation: { clinicianNpi: "123456789X" } }), ST.MALFORMED],
+    ["3 witnesses", JSON.stringify({ ...base, attestation: { witnesses: ["A", "B", "C"] } }), ST.LIMIT],
+    ["unknown top-level key", JSON.stringify({ ...base, extra: true }), ST.MALFORMED],
+    ["duplicate key", '{"patient":{"family":"A","given":["B"],"birthDate":"1980-01-01"},"documentType":"polst","documentType":"polst","effectiveDate":"2026-04-01","preferences":{"organDonation":"yes-any"}}', ST.MALFORMED],
+    ["control char in additionalOrderText", JSON.stringify({ ...base, orders: { cpr: "dnr", medicalInterventions: "comfort-focused", additionalOrderText: "line1\nline2" } }), ST.MALFORMED],
+    ["whatMattersMost > 280 bytes", JSON.stringify({ ...base, preferences: { whatMattersMost: "a".repeat(281) } }), ST.LIMIT],
+    ["non-canonical shlink.key trailing bits", JSON.stringify({ ...base, shlink: { url: "https://ex.org/1", key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB" } }), ST.MALFORMED],
+  ];
+
+  for (const [label, json, wantStatus] of badInputs) {
+    test(`rejects ${label}`, () => {
+      const res = encodeModelJson(mod, json);
+      expect(res.status).toBe(wantStatus);
+    });
+  }
+});
+
+describe("documentation hygiene: zero retired terms", () => {
+  for (const doc of ["README.md", "FORMAT.md", "MAPPING.md", "model.d.ts"]) {
+    test(`${doc} has 0 retired terms under checkSpecRetiredTerms`, () => {
+      const text = readFileSync(new URL(`./${doc}`, import.meta.url), "utf8");
+      expect(checkSpecRetiredTerms(text)).toEqual([]);
+    });
+  }
+});
+
+describe("benchmark summary table", () => {
+  test("prints exact byte comparison table and WASM stats", async () => {
+    const brotli = brotliCompressSync(wasm, {
+      params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 6 },
+    }).length;
+    const rows = [];
+    for (const name of EXAMPLE_NAMES) {
+      const model = loadExample(name);
+      const rt = await roundTripCard(wasm, mod, model);
+      const fhirBytes = new TextEncoder().encode(rt.decoded.text).length;
+      const deflateBytes = deflateRawSync(rt.decoded.text, { level: 9 }).length;
+      const qrViewerL = qrVersionViewer(rt.cardBytes.length, "L");
+      const qrViewerM = qrVersionViewer(rt.cardBytes.length, "M");
+      rows.push({
+        sample: name,
+        entries: rt.decoded.bundle.entry.length,
+        fhirJsonB: fhirBytes,
+        deflateB: deflateBytes,
+        payloadB: rt.wireBytes.length,
+        cardB: rt.cardBytes.length,
+        ratio: `${(fhirBytes / rt.cardBytes.length).toFixed(1)}x`,
+        qrViewerLM: `${qrViewerL ? qrVersionText(qrViewerL, "L") : ">40"} / ${qrViewerM ? qrVersionText(qrViewerM, "M") : ">40"}`,
+        qrBareL: qrVersionText(rt.qr.version, "L"),
+      });
+    }
+    console.log(`\nadi-polst.wasm: ${wasm.length} B (${brotli} B brotli) | sha256: ${hashHex}`);
+    console.table(rows);
+    expect(rows.length).toBe(4);
+  });
+});

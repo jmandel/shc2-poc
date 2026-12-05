@@ -255,7 +255,15 @@ export function buildLlms(opts: {
   const clMaxCard = cycleSamples.length ? Math.max(...cycleSamples.map((s) => s.cardBytes)) : 2005;
   const clMinFhir = cycleSamples.length ? Math.min(...cycleSamples.map((s) => s.fhirBytes)) : 3000;
   const clMaxFhir = cycleSamples.length ? Math.max(...cycleSamples.map((s) => s.fhirBytes)) : 1_133_578;
-  const domainCount = 1 + (opts.extensions?.length ?? 7);
+  const extList = opts.extensions ?? [];
+  const extCount = extList.length;
+  const domainCount = 1 + extCount;
+  const totalCodecCount = opts.published.length + domainCount;
+  const extNamesMd = extList.map((e) => `\`${e.name}\``);
+  const extNamesSentence =
+    extNamesMd.length > 1
+      ? `${extNamesMd.slice(0, -1).join(", ")}, and ${extNamesMd.at(-1)}`
+      : (extNamesMd[0] ?? "domain codecs");
 
   const fgManifest = loadCodecManifest("fhir-generic");
   const clManifest = loadCodecManifest("cycle-log");
@@ -301,17 +309,34 @@ export function buildLlms(opts: {
     .join("\n");
 
   const learnDocLinks = docs
-    .filter((d) => d.group === "learn")
+    .filter((d) => d.group === "learn" && !d.out.startsWith("build/"))
     .map((d) => `- [${d.label}](${SITE}${d.out}): ${d.line}`)
     .join("\n");
 
   const llms = `# SMART Health Cards Lab (\`lab.smarthealth.cards\`)
 
-> Offline, server-free sharing of clinical FHIR records in a single phone-scannable QR code. The experimental registry publishes **1 registered baseline codec** (with a mandatory \`sha256\` pin in \`registry.json\`) plus **${domainCount} hash-addressed domain codecs** (\`0x00 || sha256(wasm)\`, needing no central registry):
+> Offline, server-free sharing of clinical FHIR records in a single phone-scannable QR code. The experimental registry publishes **${opts.published.length} registered baseline codec** (with a mandatory \`sha256\` pin in \`registry.json\`) plus **${domainCount} hash-addressed domain codecs** (\`0x00 || sha256(wasm)\`, needing no central registry — **${totalCodecCount} codecs total**):
 > - **\`fhir-generic\` (sole registered codec, registry id \`${fgId}\`, \`${fgHex}\`, \`codecs/${fgId}.wasm\`):** Universal, FHIR-version-agnostic (**R4 / R4B / R5 / R6**) FHIR Bundle + native embedded SMART Health Link baseline using Zstd + a trained 112 KiB multi-version FHIR dictionary (\`fhir112k.dict\`) and default deep \`resource:N\` reference rewriting (\`preserveIds: true\` opt-out). Try it live in [Compose](${SITE}compose/).
-> - **${domainCount} hash-addressed canonical domain codecs (\`${SITE}codecs/sha256/<hex>.wasm\`):** Including **\`cycle-log\`** (longitudinal menstrual-cycle and personal health tracking spanning up to \`10,000\` days / ~27 years, measured at ${clMinCard.toLocaleString("en-US")}–${clMaxCard.toLocaleString("en-US")} B cards expanding to ${fmtBytes(clMinFhir)}–${fmtBytes(clMaxFhir)} of FHIR R4 JSON across ${cycleSamples.length} sample records, \`${clModuleBySha256}\`), plus \`ecg-strip\`, \`cgm-agp\`, \`ips-full\`, \`ips-summary\`, \`dental-chart\`, \`pgx-cpic\`, and \`vision-rx\`.
+> - **${domainCount} hash-addressed canonical domain codecs (\`${SITE}codecs/sha256/<hex>.wasm\`):** Including **\`cycle-log\`** (longitudinal menstrual-cycle and personal health tracking spanning up to \`10,000\` days / ~27 years, measured at ${clMinCard.toLocaleString("en-US")}–${clMaxCard.toLocaleString("en-US")} B cards expanding to ${fmtBytes(clMinFhir)}–${fmtBytes(clMaxFhir)} of FHIR R4 JSON across ${cycleSamples.length} sample records, \`${clModuleBySha256}\`), plus ${extNamesSentence}.
 
-**Full bundled specification (for large-context agents):** ${SITE}llms-full.txt
+**Full bundled specification & authoring guides (for large-context agents):** ${SITE}llms-full.txt
+
+---
+
+## Building a New Codec & Visualization (Best-Practice Guides)
+
+Read these three guides **before** designing a new clinical codec, writing \`model.d.ts\`, or adding a Viewer plugin (all three are also bundled verbatim in [\`llms-full.txt\`](${SITE}llms-full.txt)):
+
+1. **Making a New Codec: End-to-End Playbook** — Published: ${SITE}build/codec/making-a-codec/ · Repo: \`docs/making-a-codec.md\` · Hub: ${SITE}build/codec/
+   - **Benchmark against \`fhir-generic\` (\`id: 1\`) FIRST before writing Rust:** Define the clinical input space in \`model.d.ts\`, author 4 realistic FHIR Bundle samples (minimal, typical, complex/high-density, hybrid with \`shlink\`), and pack them through \`fhir-generic\` (\`id: 1\`, Zstd level 19 + 112 KiB \`fhir112k.dict\` + automatic \`resource:N\` rewriting). **Stop and use \`fhir-generic\` directly** if it already fits your target QR budget (Screen \`<= Version 25-L\` / \`${cap25Viewer.toLocaleString("en-US")} B\`, Paper \`<= Version 35-L\` / \`2,237 B\`, hard QR ceiling \`Version 40-L\` / \`${cap40Viewer.toLocaleString("en-US")} B\`). Build a custom hash-addressed codec (\`0x00 || sha256(wasm)\`) only when \`fhir-generic\` exceeds your budget or you require strict canonicality (\`canonical: true\`) with 5×–100× further byte savings — and always retain the \`fhir-generic\` (\`id: 1\`) baseline alongside raw DEFLATE.
+   - **Enumerations & natural escape hatches:** An enumeration is a compression fast-path, never a clinical straitjacket. Promote only bounded, stable FHIR axes (\`N <= ~32–128\`) with high repetition and canonical server-free hydration. Distinguish closed structural enums from open clinical enums; accept genuine FHIR \`CodeableConcept\` (or text-only) escapes via a sentinel index + \`shc2-codec-kit::strpool\` (never invent fake app URIs or force lossy "closest match" mapping), preserve \`display\`/\`text\` for offline readability, canonically fold or reject duplicates of built-in terms, and provide record-level extensibility (\`custom[]\` and/or \`shlink\`).
+   - **Implementation & verification:** Reuse \`crates/shc2-codec-kit\` (\`strpool\`, \`bits\`, \`date\`, \`json\`, \`shlink\`, \`export_shc_codec!\`), compile \`#![no_std]\` zero-import zero-float \`wasm32-unknown-unknown\`, pass \`auditWasm\`, and run \`bun run docs:gen && bun run docs:check\`.
+2. **TypeScript \`model.d.ts\` Documentation Style Guide** — Published: ${SITE}build/codec/schema-guide/ · Repo: \`docs/model-dts-guide.md\`
+   - Required file-top JSDoc metadata banner (addressing, FHIR version/IG & \`Bundle.type\`, canonicality, wire precision, \`codec-derived\` artifacts, root entry type, runnable \`@example\`), top-down section ordering with the root interface first, strict JSDoc tags (\`@minimum\`, \`@maximum\`, \`@minItems\`, \`@maxItems\`, \`@maxLength\`, \`@code\`), exact UCUM units and fixed-step decimals (never raw IEEE-754 floats), explicit absence ("not recorded", never "no") vs. explicit negative semantics, and fencing off non-input helper/derived types at the bottom.
+3. **FHIR-Native Visualization & Viewer Plugin Best Practices Guide** — Published: ${SITE}build/codec/visualization-guide/ · Repo: \`docs/visualization-guide.md\`
+   - **Zero codec coupling:** Plugins inspect standard FHIR \`Bundle\` JSON only (never branch on \`ctx.codecId\`, \`ctx.codecName\`, or wire internals) using the \`canRender(bundle)\` priority ladder (\`100\` explicit IG profile/CodeSystem, \`85\` unambiguous resourceType/LOINC/SNOMED, \`75\` broader fallback, \`1\` universal fallback).
+   - **Clinical safety & honest rendering:** Put life-safety callouts (\`role="alert"\` for MRI-unsafe CIEDs, DNR/POLST, anaphylaxis allergies, CPIC avoid alerts, hypertensive crisis) at the top; explicitly label \`codec-derived\` and viewer-estimated values; never silently drop unknown/escape codes or render omission as \`"No"\`.
+   - **Inline SVG & responsive craft:** Pure inline \`<svg>\` plots on shared consistent scales with explicit clinical reference bands and colorblind-safe redundant encoding, strict XSS escaping via \`esc()\`, and zero horizontal overflow from \`320px\` to \`1280px\`.
 
 ---
 
@@ -325,8 +350,8 @@ Path 1 — Universal Multi-Version FHIR Bundle + Embedded Link (fhir-generic, so
     ──► pack({ codec: { id: ${fgId} }, input }) ──► [${fgHex}][payload][2B SHA-256]
     ──► QR / Link ──► codecs/${fgId}.wasm :: shc_decode() ──► FHIR Bundle and/or { shlink }
 
-Path 2 — Hash-Addressed Canonical Domain Codec (cycle-log + 7 other domains, 0x00 || sha256(wasm)):
-[Your App State / DB] ──(direct mapping; no FHIR needed)──► CycleLog JSON (validate + normalize)
+Path 2 — Hash-Addressed Canonical Domain Codec (cycle-log + ${extCount} other domains, 0x00 || sha256(wasm)):
+[Your App State / DB] ──(direct mapping; no FHIR needed)──► Codec Input Model JSON (validate + normalize)
                                                                │
                                                                ▼
                                      codecs/sha256/<sha256>.wasm :: shc_encode()
@@ -350,7 +375,7 @@ Path 2 — Hash-Addressed Canonical Domain Codec (cycle-log + 7 other domains, 0
 Key design guarantees:
 - **Zero server dependency:** Everything after \`#\` stays on-device; decoding runs locally in zero-import WebAssembly inside an isolated Web Worker.
 - **Sole registered baseline (\`fhir-generic\`, id \`${fgId}\`):** Compresses arbitrary FHIR R4/R4B/R5/R6 Bundles and/or embedded links with Zstd + \`fhir112k.dict\` and deep \`resource:N\` reference rewriting (\`canonical: false\`, \`preserveOriginalIds: true\`).
-- **${domainCount} hash-addressed canonical domain codecs (\`0x00 || sha256(wasm)\`):** \`cycle-log\` plus 7 clinical domains require no central registry and no FHIR on the sender; deterministic canonical byte sequence per dataset. All 8 domain codecs share the unified **\`shc2-codec-kit::strpool\`** free-text compression layer: a byte-aligned \`\\0\`-delimited sequential string pool with raw UTF-8, static canonical Huffman, and deterministic preset-dictionary RFC 1951 raw DEFLATE (\`spec/codec-kit.md\`).
+- **${domainCount} hash-addressed canonical domain codecs (\`0x00 || sha256(wasm)\`):** \`cycle-log\` plus ${extCount} clinical domains require no central registry and no FHIR on the sender; deterministic canonical byte sequence per dataset. All ${domainCount} domain codecs share the unified **\`shc2-codec-kit::strpool\`** free-text compression layer: a byte-aligned \`\\0\`-delimited sequential string pool with raw UTF-8, static canonical Huffman, and deterministic preset-dictionary RFC 1951 raw DEFLATE (\`spec/codec-kit.md\`).
 - **Unsigned default + composable algorithm-agile auth:** Cards carry no cryptographic signature by default for patient-reported records; optional authentication wrappers (\`0x80 0x00\`) support post-quantum FIPS 204 \`ML-DSA-65\` (\`AUTH_ALG.ML_DSA_65 = 1\`, QR hash lists, inline links/files, and \`BIND_TO_CARD\` linked records) plus classical transitional \`ES384\` (\`AUTH_ALG.ES384 = 4\`, 96 B raw \`r || s\`, ~+134 B offline QR today; rejectable by PQ-only readers via \`allowedAlgs\`), always checked before any codec runs.
 - **Explicit subset marking:** When a sender exports a trimmed subset of a record to fit a QR budget, set \`reduced: true\` (emitted as FHIR \`Bundle.meta.tag\` \`SUBSETTED\`) and never alter or round recorded clinical values.
 
@@ -496,9 +521,10 @@ ${buildHashAddressedSection({
 ### Guides & Walkthroughs
 - [Learn Hub](${SITE}learn/): Card anatomy (${SITE}learn/anatomy/), trust & verification (${SITE}learn/trust/), how codecs work (${SITE}learn/codecs/).
 - [Build Hub](${SITE}build/): Read a card (${SITE}build/read/), make a card (${SITE}build/make/), issue signed cards (${SITE}build/issue/), write a codec (${SITE}build/codec/).
+- [Codec & Visualization Authoring Guides](${SITE}build/codec/): Making a new codec (${SITE}build/codec/making-a-codec/ · \`docs/making-a-codec.md\`), TypeScript schema & \`model.d.ts\` guide (${SITE}build/codec/schema-guide/ · \`docs/model-dts-guide.md\`), FHIR-native visualization guide (${SITE}build/codec/visualization-guide/ · \`docs/visualization-guide.md\`).
 - [Tools](${SITE}view/): Universal Viewer (${SITE}view/), Card Composer (${SITE}compose/), QR Scan Test (${SITE}scan-test/).
-- [Codec Directory](${SITE}codecs/): All 9 codecs with uniform Overview / Model / Format / FHIR Mapping / Examples hubs.
-- [Evidence & Benchmarks](${SITE}evidence/): Dated research notes, cross-codec measurements, and generated sitemap.
+- [Codec Directory](${SITE}codecs/): All ${totalCodecCount} codecs (${opts.published.length} registered baseline + ${domainCount} hash-addressed domain codecs) with uniform Overview / Model / Format / FHIR Mapping / Examples hubs.
+- [Evidence & Benchmarks](${SITE}evidence/): Dated research notes, cross-codec measurements (including \`fhir-generic\` \`id: 1\` baseline comparisons), WASM sandbox audit (${totalCodecCount} + 1), and generated sitemap.
 
 ### Normative Specifications (Version 0.2)
 ${specDocLinks}
@@ -518,7 +544,14 @@ ${learnDocLinks}
     "spec/linked-records.md",
     "spec/reader.md",
   ];
-  const docFiles = ["docs/rationale.md", "docs/security.md", "docs/decisions.md"];
+  const docFiles = [
+    "docs/making-a-codec.md",
+    "docs/model-dts-guide.md",
+    "docs/visualization-guide.md",
+    "docs/rationale.md",
+    "docs/security.md",
+    "docs/decisions.md",
+  ];
 
   const appendices: string[] = [];
   for (const relPath of [...specFiles, ...docFiles]) {

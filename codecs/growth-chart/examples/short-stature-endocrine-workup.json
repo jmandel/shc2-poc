@@ -1,0 +1,26 @@
+{
+  "patient": {
+    "family": "Kowalski",
+    "given": ["Lucas"],
+    "birthDate": "2015-02-18",
+    "sex": "male",
+    "gestationalAgeWeeks": 40,
+    "midParentalHeightMm": 1745
+  },
+  "provider": {
+    "name": "Dr. Priya Subramanian, MD",
+    "clinicName": "Children's Pediatric Endocrinology"
+  },
+  "visits": [
+    { "date": "2017-02-20", "heightMm": 854, "weightDecagrams": 1190, "headCircumferenceMm": 482 },
+    { "date": "2018-02-19", "heightMm": 932, "weightDecagrams": 1380 },
+    { "date": "2019-02-18", "heightMm": 996, "weightDecagrams": 1540 },
+    { "date": "2020-02-18", "heightMm": 1051, "weightDecagrams": 1700 },
+    { "date": "2021-02-18", "heightMm": 1098, "weightDecagrams": 1860, "boneAgeMonths": 54, "note": "Height velocity 4.7 cm/yr; bone age delayed 18 mo" },
+    { "date": "2022-02-18", "heightMm": 1140, "weightDecagrams": 2030 },
+    { "date": "2023-02-20", "heightMm": 1179, "weightDecagrams": 2210, "boneAgeMonths": 72, "note": "Height velocity 3.9 cm/yr; IGF-1 low, referred to endocrinology" },
+    { "date": "2024-02-19", "heightMm": 1216, "weightDecagrams": 2410 },
+    { "date": "2025-02-18", "heightMm": 1255, "weightDecagrams": 2640, "boneAgeMonths": 96, "note": "Bone age 8y0m at CA 10y0m; GH stimulation workup initiated" },
+    { "date": "2026-02-18", "heightMm": 1334, "weightDecagrams": 2980, "note": "12m on somatropin: catch-up velocity 7.9 cm/yr" }
+  ]
+}

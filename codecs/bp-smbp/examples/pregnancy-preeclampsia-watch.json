@@ -1,0 +1,209 @@
+{
+  "patient": {
+    "family": "Alvarez",
+    "given": [
+      "Elena"
+    ],
+    "birthDate": "1994-02-11",
+    "gender": "female"
+  },
+  "device": {
+    "name": "Microlife WatchBP Home",
+    "manufacturer": "Microlife",
+    "modelNumber": "BP3MX1-3",
+    "serialNumber": "ML-WBH-77420"
+  },
+  "targetBp": {
+    "systolicMmHg": 140,
+    "diastolicMmHg": 90
+  },
+  "defaultArm": "left",
+  "defaultPosture": "sitting",
+  "defaultCuffSize": "standard",
+  "utcOffset": "-04:00",
+  "readings": [
+    {
+      "time": "2026-04-15T08:08-04:00",
+      "systolicMmHg": 121,
+      "diastolicMmHg": 75,
+      "heartRateBpm": 82,
+      "note": "32w2d gestation; baseline home BP monitoring started"
+    },
+    {
+      "time": "2026-04-15T20:22-04:00",
+      "systolicMmHg": 125,
+      "diastolicMmHg": 79,
+      "heartRateBpm": 85
+    },
+    {
+      "time": "2026-04-16T08:06-04:00",
+      "systolicMmHg": 125,
+      "diastolicMmHg": 75,
+      "heartRateBpm": 85
+    },
+    {
+      "time": "2026-04-16T20:07-04:00",
+      "systolicMmHg": 125,
+      "diastolicMmHg": 79,
+      "heartRateBpm": 88
+    },
+    {
+      "time": "2026-04-17T08:18-04:00",
+      "systolicMmHg": 125,
+      "diastolicMmHg": 78,
+      "heartRateBpm": 81
+    },
+    {
+      "time": "2026-04-17T20:13-04:00",
+      "systolicMmHg": 127,
+      "diastolicMmHg": 79,
+      "heartRateBpm": 84
+    },
+    {
+      "time": "2026-04-18T08:07-04:00",
+      "systolicMmHg": 127,
+      "diastolicMmHg": 79,
+      "heartRateBpm": 79
+    },
+    {
+      "time": "2026-04-18T20:11-04:00",
+      "systolicMmHg": 129,
+      "diastolicMmHg": 79,
+      "heartRateBpm": 85
+    },
+    {
+      "time": "2026-04-19T08:16-04:00",
+      "systolicMmHg": 127,
+      "diastolicMmHg": 79,
+      "heartRateBpm": 81
+    },
+    {
+      "time": "2026-04-19T20:03-04:00",
+      "systolicMmHg": 131,
+      "diastolicMmHg": 81,
+      "heartRateBpm": 85
+    },
+    {
+      "time": "2026-04-20T08:09-04:00",
+      "systolicMmHg": 129,
+      "diastolicMmHg": 80,
+      "heartRateBpm": 83
+    },
+    {
+      "time": "2026-04-20T20:18-04:00",
+      "systolicMmHg": 129,
+      "diastolicMmHg": 81,
+      "heartRateBpm": 89
+    },
+    {
+      "time": "2026-04-21T08:19-04:00",
+      "systolicMmHg": 131,
+      "diastolicMmHg": 79,
+      "heartRateBpm": 81
+    },
+    {
+      "time": "2026-04-21T20:14-04:00",
+      "systolicMmHg": 134,
+      "diastolicMmHg": 85,
+      "heartRateBpm": 85
+    },
+    {
+      "time": "2026-04-22T08:07-04:00",
+      "systolicMmHg": 136,
+      "diastolicMmHg": 84,
+      "heartRateBpm": 84
+    },
+    {
+      "time": "2026-04-22T20:09-04:00",
+      "systolicMmHg": 138,
+      "diastolicMmHg": 86,
+      "heartRateBpm": 86
+    },
+    {
+      "time": "2026-04-23T08:03-04:00",
+      "systolicMmHg": 136,
+      "diastolicMmHg": 87,
+      "heartRateBpm": 82
+    },
+    {
+      "time": "2026-04-23T20:00-04:00",
+      "systolicMmHg": 138,
+      "diastolicMmHg": 88,
+      "heartRateBpm": 83
+    },
+    {
+      "time": "2026-04-24T08:02-04:00",
+      "systolicMmHg": 140,
+      "diastolicMmHg": 89,
+      "heartRateBpm": 79,
+      "note": "Mild frontal headache on waking; no visual changes"
+    },
+    {
+      "time": "2026-04-24T20:13-04:00",
+      "systolicMmHg": 141,
+      "diastolicMmHg": 91,
+      "heartRateBpm": 86
+    },
+    {
+      "time": "2026-04-25T08:07-04:00",
+      "systolicMmHg": 143,
+      "diastolicMmHg": 91,
+      "heartRateBpm": 79
+    },
+    {
+      "time": "2026-04-25T20:10-04:00",
+      "systolicMmHg": 147,
+      "diastolicMmHg": 91,
+      "heartRateBpm": 90,
+      "arm": "right",
+      "note": "Right arm confirmation check"
+    },
+    {
+      "time": "2026-04-26T08:17-04:00",
+      "systolicMmHg": 144,
+      "diastolicMmHg": 89,
+      "heartRateBpm": 81,
+      "note": "Persistent headache and ankle swelling; called OB triage"
+    },
+    {
+      "time": "2026-04-26T20:18-04:00",
+      "systolicMmHg": 147,
+      "diastolicMmHg": 91,
+      "heartRateBpm": 90
+    },
+    {
+      "time": "2026-04-27T08:00-04:00",
+      "systolicMmHg": 149,
+      "diastolicMmHg": 94,
+      "heartRateBpm": 81
+    },
+    {
+      "time": "2026-04-27T20:03-04:00",
+      "systolicMmHg": 151,
+      "diastolicMmHg": 93,
+      "heartRateBpm": 87,
+      "posture": "supine",
+      "note": "Left-lateral resting check after nifedipine"
+    },
+    {
+      "time": "2026-04-28T08:03-04:00",
+      "systolicMmHg": 150,
+      "diastolicMmHg": 94,
+      "heartRateBpm": 84,
+      "note": "Severe range alert: frontal headache with photopsia; heading to L&D"
+    },
+    {
+      "time": "2026-04-28T20:12-04:00",
+      "systolicMmHg": 154,
+      "diastolicMmHg": 99,
+      "heartRateBpm": 88
+    }
+  ],
+  "shlink": {
+    "url": "https://lab.smarthealth.cards/demo-shl/ob-preeclampsia-chart.jwe",
+    "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+    "exp": 1807574400,
+    "flag": "L",
+    "label": "Full OB-GYN Prenatal Chart & Lab Results"
+  }
+}

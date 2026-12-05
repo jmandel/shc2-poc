@@ -5,8 +5,7 @@
  *  - Baseline codec (`fhir-generic`, FHIR R4–R6) presets with pre-compressed Zstd-19+112K
  *    (both `resource:#` rewritten and `preserveIds`) plus live browser encoding of any
  *    edited/custom FHIR R4–R6 Bundle (`compress: "none"` + `prepareBundle`)
- *  - 7 hash-addressed domain codecs (cycle-log + 6 more; `ips-summary` is
- *    covered by the fuller `ips-full` preset)
+ *  - All 14 hash-addressed domain codecs (`cycle-log` + 13 additional clinical domain codecs)
  *  - Embedded link composer (`No link` / `Summary with link` / `Link-only card`) with live
  *    in-browser signing & card-binding (`BIND_TO_CARD`) to `localStorage` (`shc2-demo-shl:local-*`)
  *  - Live browser FIPS 204 ML-DSA-65 signing via `verify/ml-dsa-65-demo-signer.wasm` +
@@ -986,7 +985,7 @@ function mountShell(): void {
       <label class="field-label" for="preset-select">Preset or custom FHIR Bundle</label>
       <select id="preset-select">${presetOptionsHtml()}</select>
       <p class="preset-desc" id="preset-desc"></p>
-      <p class="preset-help-note">Includes the registered baseline <code>fhir-generic</code> codec and 7 hash-addressed domain codecs including <code>cycle-log</code> (<code>ips-summary</code> is covered by the fuller <code>ips-full</code> preset).</p>
+      <p class="preset-help-note">Includes the registered baseline <code>fhir-generic</code> codec and all ${DOMAIN_PRESETS.length} hash-addressed domain codecs (15 codecs total, including <code>cycle-log</code>).</p>
 
       <div id="generic-controls">
         <label class="check-row" id="rewrite-toggle-wrap">

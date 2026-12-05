@@ -11,6 +11,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, posix, relative } from "node:path";
+import { EXTENSION_SPECS } from "./extensions.ts";
 import { REPO } from "./nav.ts";
 import { esc } from "./layout.ts";
 
@@ -25,7 +26,7 @@ export interface Doc {
   line: string;
   /** The page's h1, when the site's name for the document differs from its own first heading. */
   title?: string;
-  group: "spec" | "learn" | "codec" | "research";
+  group: "spec" | "learn" | "codec" | "research" | "build";
   /** Capability tag for spec pages (e.g. "Overview", "C1".."C9", "History"). */
   cap?: string;
   /** Standing line (e.g. "Normative · Version 0.2", "Explanation", "Reference (History)"). */
@@ -38,17 +39,11 @@ export interface Doc {
 
 const repo = join(import.meta.dir, "..");
 
-const ALL_CODEC_NAMES = [
+const ALL_CODEC_NAMES: readonly string[] = [
   "fhir-generic",
   "cycle-log",
-  "ecg-strip",
-  "cgm-agp",
-  "ips-full",
-  "ips-summary",
-  "dental-chart",
-  "pgx-cpic",
-  "vision-rx",
-] as const;
+  ...EXTENSION_SPECS.map((e) => e.name),
+];
 
 export function docList(): Doc[] {
   const docs: Doc[] = [
@@ -169,9 +164,34 @@ export function docList(): Doc[] {
       standing: "Explanation",
       line: "Settled architectural decisions (D1–D6) recorded so they are not reopened, plus open questions under investigation.",
     },
+    /* ---- 3 Codec Authoring Guides (docs/*.md -> build/codec/<slug>/) ---- */
+    {
+      src: "docs/making-a-codec.md",
+      out: "build/codec/making-a-codec/",
+      label: "So you want to make a new codec",
+      group: "build",
+      standing: "Guide",
+      line: "End-to-end six-step playbook for proving a custom codec is needed, designing the model, building #![no_std] WASM, and verifying against the repo gates.",
+    },
+    {
+      src: "docs/model-dts-guide.md",
+      out: "build/codec/schema-guide/",
+      label: "TypeScript schema & model.d.ts guide",
+      group: "build",
+      standing: "Guide",
+      line: "Conventions for self-contained codec model.d.ts files, top-down sections, JSDoc bounds, clinical @code tags, and zero drift from Rust.",
+    },
+    {
+      src: "docs/visualization-guide.md",
+      out: "build/codec/visualization-guide/",
+      label: "FHIR-native visualization guide",
+      group: "build",
+      standing: "Guide",
+      line: "Best practices for FHIR-native, clinically safe, XSS-hardened, responsive clinical viewer plugins across 320px–1280px viewports.",
+    },
   ];
 
-  /* ---- Codec Normative Docs (all 9 codecs!) ---- */
+  /* ---- Codec Normative Docs (all 15 codecs!) ---- */
   for (const name of ALL_CODEC_NAMES) {
     docs.push({
       src: `codecs/${name}/FORMAT.md`,

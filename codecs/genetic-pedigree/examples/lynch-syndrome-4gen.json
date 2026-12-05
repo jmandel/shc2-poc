@@ -1,0 +1,398 @@
+{
+  "recordedDate": "2026-04-12",
+  "counselorName": "Marcus Vance, MS, CGC",
+  "clinicName": "Midwest Gastrointestinal Genetics Clinic",
+  "indication": "4-generation Lynch syndrome cascade screening (MSH2)",
+  "ancestryNotes": "Central European and Polish ancestry",
+  "members": [
+    {
+      "id": "IV-1",
+      "displayLabel": "Proband",
+      "name": {
+        "family": "Kowalski",
+        "given": ["Daniel"]
+      },
+      "sex": "male",
+      "birthYear": 1986,
+      "vitalStatus": "living",
+      "ageYears": 40,
+      "relationToProband": "self",
+      "motherIndex": 1,
+      "fatherIndex": 2,
+      "conditions": [
+        {
+          "condition": "colorectal-cancer",
+          "customLabel": "MSI-high ascending colon adenocarcinoma",
+          "onsetAgeYears": 38
+        },
+        {
+          "condition": "lynch-syndrome",
+          "onsetAgeYears": 38
+        }
+      ],
+      "variants": [
+        {
+          "gene": "MSH2",
+          "variant": "c.942+3A>T",
+          "status": "pathogenic"
+        }
+      ]
+    },
+    {
+      "id": "III-2",
+      "displayLabel": "Mother",
+      "sex": "female",
+      "birthYear": 1958,
+      "vitalStatus": "living",
+      "ageYears": 68,
+      "relationToProband": "mother",
+      "motherIndex": 10,
+      "fatherIndex": 11
+    },
+    {
+      "id": "III-1",
+      "displayLabel": "Father",
+      "sex": "male",
+      "birthYear": 1956,
+      "vitalStatus": "deceased",
+      "ageYears": 54,
+      "deceasedYear": 2010,
+      "relationToProband": "father",
+      "motherIndex": 12,
+      "fatherIndex": 13,
+      "conditions": [
+        {
+          "condition": "colorectal-cancer",
+          "onsetAgeYears": 47,
+          "contributedToDeath": true
+        },
+        {
+          "condition": "lynch-syndrome",
+          "onsetAgeYears": 47
+        }
+      ],
+      "variants": [
+        {
+          "gene": "MSH2",
+          "variant": "c.942+3A>T",
+          "status": "pathogenic"
+        }
+      ]
+    },
+    {
+      "id": "IV-2",
+      "displayLabel": "Sister 1",
+      "sex": "female",
+      "birthYear": 1989,
+      "vitalStatus": "living",
+      "ageYears": 37,
+      "relationToProband": "sister",
+      "motherIndex": 1,
+      "fatherIndex": 2,
+      "conditions": [
+        {
+          "condition": "lynch-syndrome",
+          "onsetAgeYears": 36
+        }
+      ],
+      "variants": [
+        {
+          "gene": "MSH2",
+          "variant": "c.942+3A>T",
+          "status": "pathogenic"
+        }
+      ]
+    },
+    {
+      "id": "IV-3",
+      "displayLabel": "Brother 1",
+      "sex": "male",
+      "birthYear": 1992,
+      "vitalStatus": "living",
+      "ageYears": 34,
+      "relationToProband": "brother",
+      "motherIndex": 1,
+      "fatherIndex": 2,
+      "variants": [
+        {
+          "gene": "MSH2",
+          "variant": "c.942+3A>T",
+          "status": "negative-tested"
+        }
+      ]
+    },
+    {
+      "id": "IV-4",
+      "displayLabel": "Half-Sister",
+      "sex": "female",
+      "birthYear": 1981,
+      "vitalStatus": "living",
+      "ageYears": 45,
+      "relationToProband": "half-sister",
+      "fatherIndex": 2,
+      "conditions": [
+        {
+          "condition": "endometrial-cancer",
+          "onsetAgeYears": 43
+        }
+      ],
+      "variants": [
+        {
+          "gene": "MSH2",
+          "variant": "c.942+3A>T",
+          "status": "pathogenic"
+        }
+      ]
+    },
+    {
+      "id": "III-3",
+      "displayLabel": "Paternal Aunt 1",
+      "sex": "female",
+      "birthYear": 1953,
+      "vitalStatus": "deceased",
+      "ageYears": 61,
+      "deceasedYear": 2014,
+      "relationToProband": "paternal-aunt",
+      "motherIndex": 12,
+      "fatherIndex": 13,
+      "conditions": [
+        {
+          "condition": "endometrial-cancer",
+          "onsetAgeYears": 49
+        },
+        {
+          "condition": "colorectal-cancer",
+          "onsetAgeYears": 58,
+          "contributedToDeath": true
+        }
+      ],
+      "variants": [
+        {
+          "gene": "MSH2",
+          "variant": "c.942+3A>T",
+          "status": "pathogenic"
+        }
+      ]
+    },
+    {
+      "id": "III-4",
+      "displayLabel": "Paternal Uncle 1",
+      "sex": "male",
+      "birthYear": 1960,
+      "vitalStatus": "living",
+      "ageYears": 66,
+      "relationToProband": "paternal-uncle",
+      "motherIndex": 12,
+      "fatherIndex": 13,
+      "variants": [
+        {
+          "gene": "MSH2",
+          "variant": "c.942+3A>T",
+          "status": "negative-tested"
+        }
+      ]
+    },
+    {
+      "id": "IV-5",
+      "displayLabel": "Paternal Cousin 1",
+      "sex": "female",
+      "birthYear": 1980,
+      "vitalStatus": "living",
+      "ageYears": 46,
+      "relationToProband": "paternal-cousin",
+      "motherIndex": 6,
+      "conditions": [
+        {
+          "condition": "ovarian-cancer",
+          "onsetAgeYears": 44
+        }
+      ],
+      "variants": [
+        {
+          "gene": "MSH2",
+          "variant": "c.942+3A>T",
+          "status": "pathogenic"
+        }
+      ]
+    },
+    {
+      "id": "IV-6",
+      "displayLabel": "Paternal Cousin 2 (Adopted)",
+      "sex": "male",
+      "birthYear": 1984,
+      "vitalStatus": "living",
+      "ageYears": 42,
+      "relationToProband": "paternal-cousin",
+      "motherIndex": 6,
+      "adopted": true
+    },
+    {
+      "id": "II-3",
+      "displayLabel": "Maternal Grandmother",
+      "sex": "female",
+      "birthYear": 1933,
+      "vitalStatus": "living",
+      "ageYears": 93,
+      "relationToProband": "maternal-grandmother",
+      "conditions": [
+        {
+          "condition": "hypertension",
+          "onsetAgeYears": 68
+        }
+      ]
+    },
+    {
+      "id": "II-4",
+      "displayLabel": "Maternal Grandfather",
+      "sex": "male",
+      "birthYear": 1930,
+      "vitalStatus": "deceased",
+      "ageYears": 83,
+      "deceasedYear": 2013,
+      "relationToProband": "maternal-grandfather",
+      "conditions": [
+        {
+          "condition": "coronary-artery-disease",
+          "onsetAgeYears": 74,
+          "contributedToDeath": true
+        }
+      ]
+    },
+    {
+      "id": "II-1",
+      "displayLabel": "Paternal Grandmother",
+      "sex": "female",
+      "birthYear": 1931,
+      "vitalStatus": "deceased",
+      "ageYears": 57,
+      "deceasedYear": 1988,
+      "relationToProband": "paternal-grandmother",
+      "motherIndex": 14,
+      "fatherIndex": 15,
+      "conditions": [
+        {
+          "condition": "endometrial-cancer",
+          "onsetAgeYears": 52
+        },
+        {
+          "condition": "colorectal-cancer",
+          "onsetAgeYears": 55,
+          "contributedToDeath": true
+        }
+      ],
+      "variants": [
+        {
+          "gene": "MSH2",
+          "variant": "c.942+3A>T",
+          "status": "obligate-carrier"
+        }
+      ]
+    },
+    {
+      "id": "II-2",
+      "displayLabel": "Paternal Grandfather",
+      "sex": "male",
+      "birthYear": 1929,
+      "vitalStatus": "deceased",
+      "ageYears": 86,
+      "deceasedYear": 2015,
+      "relationToProband": "paternal-grandfather"
+    },
+    {
+      "id": "I-1",
+      "displayLabel": "Paternal Great-Grandmother",
+      "sex": "female",
+      "birthYear": 1906,
+      "vitalStatus": "deceased",
+      "ageYears": 51,
+      "deceasedYear": 1957,
+      "relationToProband": "other",
+      "conditions": [
+        {
+          "condition": "colorectal-cancer",
+          "onsetAgeYears": 49,
+          "contributedToDeath": true
+        }
+      ]
+    },
+    {
+      "id": "I-2",
+      "displayLabel": "Paternal Great-Grandfather",
+      "sex": "male",
+      "birthYear": 1904,
+      "vitalStatus": "deceased",
+      "ageYears": 75,
+      "deceasedYear": 1979,
+      "relationToProband": "other"
+    },
+    {
+      "id": "II-5",
+      "displayLabel": "Paternal Great-Uncle",
+      "sex": "male",
+      "birthYear": 1934,
+      "vitalStatus": "deceased",
+      "ageYears": 52,
+      "deceasedYear": 1986,
+      "relationToProband": "other",
+      "motherIndex": 14,
+      "fatherIndex": 15,
+      "conditions": [
+        {
+          "condition": "colorectal-cancer",
+          "onsetAgeYears": 48,
+          "contributedToDeath": true
+        }
+      ]
+    },
+    {
+      "id": "III-5",
+      "displayLabel": "Maternal Aunt 1",
+      "sex": "female",
+      "birthYear": 1962,
+      "vitalStatus": "living",
+      "ageYears": 64,
+      "relationToProband": "maternal-aunt",
+      "motherIndex": 10,
+      "fatherIndex": 11
+    },
+    {
+      "id": "IV-7",
+      "displayLabel": "Maternal Cousin 1",
+      "sex": "male",
+      "birthYear": 1990,
+      "vitalStatus": "living",
+      "ageYears": 36,
+      "relationToProband": "maternal-cousin",
+      "motherIndex": 17
+    },
+    {
+      "id": "IV-8",
+      "displayLabel": "Niece 1",
+      "sex": "female",
+      "birthYear": 2017,
+      "vitalStatus": "living",
+      "ageYears": 9,
+      "relationToProband": "niece",
+      "motherIndex": 3
+    },
+    {
+      "id": "IV-9",
+      "displayLabel": "Nephew 1",
+      "sex": "male",
+      "birthYear": 2019,
+      "vitalStatus": "living",
+      "ageYears": 7,
+      "relationToProband": "nephew",
+      "motherIndex": 3
+    },
+    {
+      "id": "IV-10",
+      "displayLabel": "Partner",
+      "sex": "female",
+      "birthYear": 1988,
+      "vitalStatus": "living",
+      "ageYears": 38,
+      "relationToProband": "partner"
+    }
+  ]
+}

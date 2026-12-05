@@ -44,7 +44,8 @@ export interface BuildPagesOutput {
   facts: DevFacts;
 }
 
-export async function buildPages(): Promise<BuildPagesOutput> {
+export async function buildPages(opts?: { codecCount?: number }): Promise<BuildPagesOutput> {
+  const codecCountLabel = opts?.codecCount ? `all ${opts.codecCount}` : "all";
   /* ---- Live measurements for /build/make/ (reusing EXAMPLE_MODEL from developers.ts) ---- */
   const mod = await load();
   const enc = encodeModel(mod, JSON.stringify(EXAMPLE_MODEL));
@@ -101,7 +102,8 @@ export async function buildPages(): Promise<BuildPagesOutput> {
 </article>
 <article class="card-tile">
 <h3><a href="codec/">Write a codec</a> <span class="tag">Codec author</span></h3>
-<p>Build a zero-import, integer-only WebAssembly codec with <code>shc2-codec-kit</code>, shared <code>strpool</code>, <code>shc_info()</code>, static audit compliance, checked test vectors, and <code>codec.json</code>.</p>
+<p>Start with your clinical data model, benchmark against <code>fhir-generic</code> (<code>id: 1</code>) first, then build a zero-import, integer-only WebAssembly codec with <code>shc2-codec-kit</code>, <code>model.d.ts</code>, and a FHIR-native viewer plugin.</p>
+<p class="note" style="margin:0 0 var(--space-2)"><b>Authoring guides:</b> <a href="codec/making-a-codec/">Making a codec</a> · <a href="codec/schema-guide/">Schema guide (<code>model.d.ts</code>)</a> · <a href="codec/visualization-guide/">Visualization guide</a></p>
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="codec/">Codec author guide</a></p>
 </article>
 </div>
@@ -331,54 +333,86 @@ document.body.dataset.ready = "1";
 <div class="pagehead">
 <p class="eyebrow">Guide · Codec author (C3–C6)</p>
 <h1>Write a codec</h1>
-<p class="lede">How to implement, audit, test, and publish a portable zero-import WebAssembly codec using <code>shc2-codec-kit</code> and <code>CODEC-ABI v0.2</code>.</p>
+<p class="lede">Start with your clinical data model and benchmark against <code>fhir-generic</code> (<code>id: 1</code>) first — then implement, document, visualize, audit, and publish a portable zero-import WebAssembly codec using <code>shc2-codec-kit</code> and <code>CODEC-ABI v0.2</code>.</p>
 </div>
 
+<section id="authoring-guides">
+<h2>Authoring &amp; best-practices guides</h2>
+<p class="prose">Three in-depth playbooks cover the complete authoring lifecycle from clinical modeling and baseline benchmarking through ambient TypeScript schemas and FHIR-native viewer plugins:</p>
+<div class="card-grid">
+<article class="card-tile">
+<h3><a href="making-a-codec/">So you want to make a new codec</a> <span class="tag">Playbook</span></h3>
+<p>Start with your data model, build 4 realistic FHIR Bundle samples, <strong>benchmark against <code>fhir-generic</code> (<code>id: 1</code>) first</strong> before writing Rust, and design clean enumerations with natural FHIR <code>CodeableConcept</code> escape hatches.</p>
+<p class="note" style="margin:0 0 var(--space-2)">Source: <a href="${REPO}/blob/main/docs/making-a-codec.md"><code>docs/making-a-codec.md</code></a></p>
+<p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="making-a-codec/">Read playbook</a></p>
+</article>
+<article class="card-tile">
+<h3><a href="schema-guide/">TypeScript schema &amp; <code>model.d.ts</code> guide</a> <span class="tag">Schema</span></h3>
+<p>How to document codec input models in idiomatic, self-contained ambient TypeScript: required metadata banner, top-down section order, JSDoc bounds, UCUM units, <code>@code</code> bindings, and absence vs. explicit negative semantics.</p>
+<p class="note" style="margin:0 0 var(--space-2)">Source: <a href="${REPO}/blob/main/docs/model-dts-guide.md"><code>docs/model-dts-guide.md</code></a></p>
+<p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="schema-guide/">Read schema guide</a></p>
+</article>
+<article class="card-tile">
+<h3><a href="visualization-guide/">FHIR-native visualization guide</a> <span class="tag">Viewer</span></h3>
+<p>Build zero-codec-coupling <code>canRender(bundle)</code> viewer plugins with clinical safety alerts, honest provenance, pure inline SVGs on shared scales, strict XSS escaping, and responsive <code>320px–1280px</code> layouts.</p>
+<p class="note" style="margin:0 0 var(--space-2)">Source: <a href="${REPO}/blob/main/docs/visualization-guide.md"><code>docs/visualization-guide.md</code></a></p>
+<p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="visualization-guide/">Read visualization guide</a></p>
+</article>
+</div>
+</section>
+
+<section id="benchmark-first">
+<h2>1. Model your data &amp; benchmark <code>fhir-generic</code> (<code>id: 1</code>) first</h2>
+<div class="prose">
+<p>Before writing any Rust, draft <code>codecs/&lt;name&gt;/model.d.ts</code> following the <a href="schema-guide/">TypeScript schema guide</a>, author four representative FHIR Bundle samples (minimal, typical, complex/high-density, and hybrid with <code>shlink</code>), and pack them with <a href="../../codecs/fhir-generic/"><code>fhir-generic</code></a> (<code>id: 1</code>, Zstd-19 + 112 KiB FHIR dictionary + <code>resource:N</code> rewriting).</p>
+<ul class="dense">
+<li><b>Decision gate (<a href="making-a-codec/">Making a new codec</a>):</b> if <code>fhir-generic</code> already fits your target QR budget (e.g., Screen <code>&lt;= Version 25-L</code> / 1,219 B or Paper <code>&lt;= Version 35-L</code> / 2,237 B), stop there and ship a FHIR-native visualization plugin directly. Build a custom hash-addressed codec when <code>fhir-generic</code> exceeds your QR budget or you need a strictly canonical binary profile with 5×–100× further byte savings — and keep the <code>fhir-generic</code> baseline alongside raw DEFLATE.</li>
+<li><b>Enumerations &amp; natural escape hatches:</b> promote only bounded, stable, high-repetition FHIR axes into built-in enumerations; keep open clinical slots lossless via genuine FHIR <code>CodeableConcept</code> (or text-only) escapes routed through <code>strpool</code> with preserved <code>display</code>/<code>text</code> and canonical folding.</li>
+</ul>
+</div>
+</section>
+
 <section id="class">
-<h2>1. Pick universal vs. canonical class</h2>
-<ul class="dense prose">
+<h2>2. Pick universal vs. canonical class &amp; build on <code>crates/shc2-codec-kit</code></h2>
+<div class="prose">
+<ul class="dense">
 <li><b>Every codec (<a href="../../spec/codec-abi/"><code>spec/codec-abi.md</code> §6.1</a>):</b> total (never traps on untrusted bytes — map invalid inputs to status <code>1 MALFORMED</code>, <code>2 UNSUPPORTED</code>, or <code>3 LIMIT</code>), deterministic, zero host imports, zero floating-point/SIMD/thread/table-bulk opcodes, no start section, declared linear memory maximum <code>&lt;= 1,024</code> pages (64 MiB), and valid <code>shc_info()</code> metadata.</li>
 <li><b>Canonical domain codecs (<code>canonical: true</code>):</b> define a closed TypeScript input model (<code>model.d.ts</code>), export <code>shc_encode</code>, guarantee one canonical byte sequence per dataset, and emit unique <code>resource:N</code> <code>fullUrl</code>s with all internal references rewritten to <code>resource:N</code>.</li>
 </ul>
-</section>
-
-<section id="kit">
-<h2>2. Build on <code>crates/shc2-codec-kit</code></h2>
-<div class="prose">
 <p>Reuse the shared <code>#![no_std]</code> Rust building blocks in <a href="${REPO}/tree/main/crates/shc2-codec-kit"><code>crates/shc2-codec-kit/</code></a> (<a href="../../spec/codec-kit/"><code>spec/codec-kit.md</code></a>):</p>
 <ul class="dense">
 <li><b>Unified string pool (<code>strpool</code>):</b> byte-aligned <code>\\0</code>-delimited pool with automatic selection across raw UTF-8, static canonical Huffman, and deterministic preset-dictionary RFC 1951 raw DEFLATE.</li>
-<li><b>Packed embedded links (<code>shlink</code>):</b> compact pooled encoding for optional SMART Health Links alongside or instead of a FHIR Bundle.</li>
-<li><b>Bit I/O &amp; <code>shc2-termpack</code>:</b> integer-only bit streams and block-compressed clinical terminology packs (<code>TPK1</code>).</li>
+<li><b>Packed embedded links (<code>shlink</code>):</b> compact pooled encoding for optional SMART Health Links alongside or instead of a FHIR Bundle, keeping the random 32-byte encryption key outside <code>strpool</code>.</li>
+<li><b>Bit I/O, civil dates, JSON &amp; <code>shc2-termpack</code>:</b> integer-only bit streams, zero-float calendar math, bounded RFC 8259 JSON, and block-compressed clinical terminology packs (<code>TPK1</code>).</li>
 </ul>
 <p>Build with <code>wasm32-unknown-unknown</code>, strip debug symbols, set <code>--max-memory</code> <code>&lt;= 67108864</code> (64 MiB), and verify exports: <code>memory</code>, <code>shc_alloc</code>, <code>shc_decode</code>, <code>shc_info</code>, and optional <code>shc_encode</code>.</p>
 </div>
 </section>
 
 <section id="template">
-<h2>3. Ship the fixed codec template &amp; vectors</h2>
+<h2>3. Ship the fixed codec template, vectors &amp; FHIR-native viewer plugin</h2>
 <pre tabindex="0"><code>codecs/&lt;name&gt;/
   README.md       Purpose, status, scope, generated identity &amp; size markers
-  model.d.ts      Normative TypeScript input model
+  model.d.ts      Normative TypeScript input model (see schema guide)
   FORMAT.md       Normative wire format written against the current code
   MAPPING.md      Normative model -&gt; FHIR mapping
   examples/       Sample model JSON files
   vectors/        Checked JSON test vectors verified by bun run docs:check
   codec.json      Generated manifest (written by bun run docs:gen)</code></pre>
-<p class="prose">Run <code>bun run docs:gen</code> to refresh <code>codec.json</code> and <code>measurements/codecs.json</code>, then run <code>bun run docs:check</code> to verify static audit (<code>auditWasm</code>), <code>shc_info()</code>, fresh markers, zero retired terms, and every test vector.</p>
+<p class="prose">Pair your codec with a FHIR-native viewer plugin in <code>viewer/src/plugins/</code> following the <a href="visualization-guide/">FHIR-native visualization guide</a> (scoring purely on FHIR Bundle contents in <code>canRender(bundle)</code> with zero codec coupling). Run <code>bun run docs:gen</code> to refresh <code>codec.json</code> and <code>measurements/codecs.json</code> (including <code>fhir-generic</code> baseline comparisons), then run <code>bun run docs:check</code> to verify static audit (<code>auditWasm</code>), <code>shc_info()</code>, fresh markers, zero retired terms, and every test vector.</p>
 </section>
 
 <section id="publish">
 <h2>4. Address by hash or request a registry ID</h2>
 <div class="prose">
 <p>You never need registry permission to deploy a codec: wrap cards with <code>0x00 || sha256(wasm)</code> (33-byte prefix) and serve the verified bytes at <code>codecs/sha256/&lt;hex&gt;.wasm</code>. Codecs that pass all universal ABI checks and admission criteria can also receive a compact 1-byte registry ID with a mandatory <code>sha256</code> pin in <a href="../../registry.json"><code>registry.json</code></a> (<a href="../../spec/registry/"><code>spec/registry.md</code></a>).</p>
-<p class="actions"><a class="button primary" href="../../spec/codec-abi/">CODEC-ABI v0.2</a> <a class="button" href="../../spec/codec-kit/">Codec Kit spec</a> <a class="button" href="../../spec/registry/">Registry spec</a> <a class="button" href="../../codecs/">Browse 9 reference codecs</a></p>
+<p class="actions"><a class="button primary" href="making-a-codec/">Making a new codec</a> <a class="button" href="../../spec/codec-abi/">CODEC-ABI v0.2</a> <a class="button" href="../../spec/codec-kit/">Codec Kit spec</a> <a class="button" href="../../codecs/">Browse ${codecCountLabel} reference codecs</a></p>
 </div>
 </section>`;
 
   const codec = page({
     title: "Write a codec: SMART Health Cards Lab",
-    description: "Codec author guide: shc2-codec-kit, strpool, shc_info(), universal vs canonical rules, static audit, test vectors, and codec.json.",
+    description: "Codec author guide: fhir-generic benchmark-first playbook, model.d.ts schema guide, FHIR-native visualization guide, shc2-codec-kit, static audit, test vectors, and codec.json.",
     current: "build",
     root: "../../",
     body: codecBody,

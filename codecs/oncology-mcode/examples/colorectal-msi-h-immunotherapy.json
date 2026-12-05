@@ -1,0 +1,83 @@
+{
+  "patient": {
+    "family": "Okafor",
+    "given": ["Samuel"],
+    "birthDate": "1955-03-29",
+    "gender": "male"
+  },
+  "oncologist": {
+    "name": "Dr. Hannah Lindqvist, MD",
+    "centerName": "Beacon GI Oncology Center",
+    "phone": "+1-617-555-0164"
+  },
+  "primaryCancer": {
+    "site": "colorectal",
+    "icd10Code": "C18.2",
+    "histology": "Poorly differentiated mucinous colon adenocarcinoma",
+    "laterality": "right",
+    "diagnosisDate": "2025-07-08",
+    "clinicalStatus": "active",
+    "staging": {
+      "stageGroup": "IIIB",
+      "tCategory": "pT3",
+      "nCategory": "pN2a",
+      "mCategory": "cM0",
+      "stagingKind": "pathologic",
+      "stagingDate": "2025-08-01"
+    }
+  },
+  "ecog": 1,
+  "ecogDate": "2026-03-11",
+  "biomarkers": [
+    {
+      "geneOrMarker": "MSI",
+      "status": "high",
+      "variantOrValue": "MSI-H (MLH1/PMS2 loss)",
+      "testDate": "2025-08-04"
+    },
+    {
+      "geneOrMarker": "BRAF",
+      "status": "mutated",
+      "variantOrValue": "p.V600E",
+      "testDate": "2025-08-08"
+    },
+    {
+      "geneOrMarker": "KRAS",
+      "status": "not-detected",
+      "testDate": "2025-08-08"
+    },
+    {
+      "geneOrMarker": "TMB",
+      "status": "high",
+      "variantOrValue": "28.4 mut/Mb",
+      "testDate": "2025-08-08"
+    }
+  ],
+  "regimens": [
+    {
+      "name": "Pembrolizumab 200 mg IV q3w",
+      "intent": "adjuvant",
+      "status": "active",
+      "startDate": "2025-10-14",
+      "cyclesCompleted": 7,
+      "cyclesPlanned": 17,
+      "immunotherapyAlert": true
+    },
+    {
+      "name": "FOLFOX (Oxaliplatin + Leucovorin + 5-FU)",
+      "intent": "adjuvant",
+      "status": "stopped-toxicity",
+      "startDate": "2025-08-25",
+      "endDate": "2025-09-29",
+      "cyclesCompleted": 3,
+      "cyclesPlanned": 12
+    }
+  ],
+  "surgeries": [
+    {
+      "procedure": "Laparoscopic right hemicolectomy with D3 lymphadenectomy",
+      "date": "2025-07-24",
+      "margins": "r0-clear"
+    }
+  ]
+}

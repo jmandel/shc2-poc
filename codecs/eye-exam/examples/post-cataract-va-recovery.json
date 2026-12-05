@@ -1,0 +1,101 @@
+{
+  "patient": {
+    "family": "Kowalski",
+    "given": ["Arthur"],
+    "birthDate": "1951-09-22",
+    "gender": "male"
+  },
+  "clinician": {
+    "name": "Dr. Priya Nair, MD",
+    "clinicName": "Midwest Anterior Segment Surgery Center",
+    "phone": "+1-312-555-0149"
+  },
+  "glaucomaDiagnosis": "none",
+  "visits": [
+    {
+      "date": "2025-10-06",
+      "od": {
+        "iopMmHgTenths": 150,
+        "tonometryMethod": "goldmann",
+        "vaUncorrectedLogMarHundredths": 70,
+        "vaCorrectedLogMarHundredths": 60,
+        "cupToDiscTenths": 3
+      },
+      "os": {
+        "iopMmHgTenths": 145,
+        "tonometryMethod": "goldmann",
+        "vaUncorrectedLogMarHundredths": 30,
+        "vaCorrectedLogMarHundredths": 10,
+        "cupToDiscTenths": 3
+      },
+      "note": "Pre-op evaluation: 3+ nuclear sclerotic cataract OD (20/80 BCVA)"
+    },
+    {
+      "date": "2025-10-21",
+      "timeHhMm": "09:30",
+      "od": {
+        "iopMmHgTenths": 165,
+        "tonometryMethod": "tonopen",
+        "vaUncorrectedLogMarHundredths": 30
+      },
+      "note": "POD1 phaco + monofocal IOL OD; clear cornea, centered IOL"
+    },
+    {
+      "date": "2025-11-04",
+      "od": {
+        "iopMmHgTenths": 140,
+        "tonometryMethod": "non-contact-air",
+        "vaUncorrectedLogMarHundredths": 10,
+        "vaCorrectedLogMarHundredths": 10
+      },
+      "os": {
+        "iopMmHgTenths": 145,
+        "tonometryMethod": "non-contact-air",
+        "vaCorrectedLogMarHundredths": 10
+      },
+      "note": "POW2 OD: quiet AC, tapering prednisolone acetate"
+    },
+    {
+      "date": "2025-12-02",
+      "od": {
+        "iopMmHgTenths": 135,
+        "tonometryMethod": "goldmann",
+        "vaUncorrectedLogMarHundredths": 0,
+        "vaCorrectedLogMarHundredths": 0,
+        "cupToDiscTenths": 3
+      },
+      "os": {
+        "iopMmHgTenths": 140,
+        "tonometryMethod": "goldmann",
+        "vaCorrectedLogMarHundredths": 10,
+        "cupToDiscTenths": 3
+      },
+      "note": "Final post-op refraction OD: 20/20 uncorrected and best-corrected"
+    }
+  ],
+  "prescriptions": [
+    {
+      "dateWritten": "2025-12-02",
+      "expires": "2027-12-02",
+      "pdMm": 65,
+      "lensSpecifications": [
+        {
+          "product": "lens",
+          "eye": "right",
+          "sphere": 0,
+          "add": 2.5,
+          "note": "Post-op reading/computer progressives; monofocal IOL OD"
+        },
+        {
+          "product": "lens",
+          "eye": "left",
+          "sphere": -0.5,
+          "cylinder": -0.25,
+          "axis": 180,
+          "add": 2.5,
+          "note": "Post-op reading/computer progressives; monofocal IOL OD"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,73 @@
+{
+  "patient": {
+    "family": "Alvarez",
+    "given": ["Roberto"],
+    "birthDate": "1949-01-30",
+    "gender": "male"
+  },
+  "generator": {
+    "deviceType": "icd",
+    "manufacturer": "Boston Scientific",
+    "model": "Resonate EL VR ICD D432",
+    "serialNumber": "BSX881420D",
+    "udiDi": "00802526598120",
+    "implantDate": "2023-08-22",
+    "implantSite": "left-pectoral",
+    "implantingCenter": "Texas Heart Institute",
+    "electrophysiologist": {
+      "name": "Dr. Priya Nair, MD",
+      "phone": "+1-713-555-0183"
+    }
+  },
+  "mriSafety": {
+    "status": "unsafe",
+    "wholeBodyAllowed": false,
+    "abandonedLeadsPresent": true,
+    "conditionsNote": "MRI UNSAFE: abandoned 2011 legacy RV defibrillation lead remains in situ. Do not enter MRI Zone III/IV."
+  },
+  "leads": [
+    {
+      "chamber": "rv",
+      "function": "defibrillation",
+      "status": "active",
+      "manufacturer": "Boston Scientific",
+      "model": "RELIANCE 4-FRONT 0673",
+      "serialNumber": "BSL602944N",
+      "implantDate": "2023-08-22",
+      "polarity": "integrated-bipolar"
+    },
+    {
+      "chamber": "rv",
+      "function": "defibrillation",
+      "status": "abandoned",
+      "manufacturer": "Abbott",
+      "model": "Durata 7120Q",
+      "serialNumber": "SJM109283X",
+      "implantDate": "2011-05-11",
+      "polarity": "bipolar"
+    }
+  ],
+  "settings": {
+    "pacingMode": "VVI",
+    "lowerRateBpm": 45,
+    "vtZoneBpm": 180,
+    "vfZoneBpm": 214,
+    "magnetResponse": "tachy-inhibit",
+    "pacemakerDependent": false
+  },
+  "interrogation": {
+    "date": "2026-02-10",
+    "batteryStatus": "ok",
+    "batteryPct": 72,
+    "batteryYearsRemainingTenths": 64,
+    "shockCount12m": 1,
+    "leadMeasurements": [
+      {
+        "chamber": "rv",
+        "impedanceOhms": 495,
+        "thresholdTenthsV": 10,
+        "sensingTenthsMv": 104
+      }
+    ]
+  }
+}

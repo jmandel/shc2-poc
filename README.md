@@ -23,18 +23,18 @@ bun site/build.ts           # build static site into site/dist/
 
 - **Normative specifications ([`spec/`](spec/overview.md)):**
   [`overview`](spec/overview.md) · [`transport`](spec/transport.md) · [`card`](spec/card.md) · [`codec-abi`](spec/codec-abi.md) · [`registry`](spec/registry.md) · [`codec-kit`](spec/codec-kit.md) · [`auth`](spec/auth.md) · [`linked-records`](spec/linked-records.md) · [`reader`](spec/reader.md) · [`vectors/`](spec/vectors/)
-- **Explanations ([`docs/`](docs/)):**
-  [`rationale.md`](docs/rationale.md) · [`security.md`](docs/security.md) · [`decisions.md`](docs/decisions.md)
+- **Explanations & authoring guides ([`docs/`](docs/)):**
+  [`rationale.md`](docs/rationale.md) · [`security.md`](docs/security.md) · [`decisions.md`](docs/decisions.md) · [`making-a-codec.md`](docs/making-a-codec.md) · [`model-dts-guide.md`](docs/model-dts-guide.md) · [`visualization-guide.md`](docs/visualization-guide.md)
 - **Project guides:** [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CHANGELOG.md`](CHANGELOG.md)
 
 ## Repository layout
 
 | Path | Purpose |
 |---|---|
-| `spec/`, `docs/` | Normative v0.2 protocol specs, executable test vectors, rationale, security model, decisions |
+| `spec/`, `docs/` | Normative v0.2 protocol specs, executable test vectors, rationale, security model, decisions, and codec authoring guides |
 | `src/` | Reference TypeScript library: transport, card framing, auth, SHL resolver, codec host, Worker sandbox, static WASM audit, registry |
 | `crates/` | Shared `#![no_std]` Rust crates: `shc2-codec-kit` (`strpool`, packed `shlink`, bit I/O, DEFLATE) and `shc2-termpack` (`TPK1`) |
-| `codecs/`, `registry.json` | Registered (`fhir-generic`, `cycle-log`) and hash-addressed domain codecs with pinned SHA-256 manifests (`codec.json`) |
+| `codecs/`, `registry.json` | 15 shipped codecs: 1 registered baseline (`fhir-generic`, id `1`) and 14 hash-addressed domain codecs with pinned SHA-256 manifests (`codec.json`) |
 | `verify/` | Policy-pinned FIPS 204 `ML-DSA-65` WASM verifier (`VERIFY-ABI v0.1`) and browser demo signer |
 | `viewer/`, `compose/` | Universal clinical viewer (check-then-show trust UI) and interactive Card Composer |
 | `import/`, `lab/`, `explain/`, `scan-test/` | `cycle-log` calendar importer, squeeze lab, bit-level explainer, and QR scan-density test |

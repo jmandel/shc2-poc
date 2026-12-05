@@ -1,0 +1,1483 @@
+{
+  "name": "family-ppo-full",
+  "description": "Full family PPO digital insurance card with RxBIN/RxPCN/RxGroup/RxId, payer contacts, claims address, 15 in/out-of-network cost-sharing rows (emitting InsurancePlan), and embedded SMART Health Link to the 2026 SBC.",
+  "codec": "insurance-card",
+  "model": {
+    "member": {
+      "family": "Rivera",
+      "given": [
+        "Sofia",
+        "Elena"
+      ],
+      "birthDate": "1991-08-19",
+      "gender": "female",
+      "memberId": "BPK-90218442-02",
+      "subscriberId": "BPK-90218442-01",
+      "relationship": "spouse",
+      "subscriberName": "Carlos Rivera"
+    },
+    "payerName": "BluePeak Health Plans",
+    "payerId": "60054",
+    "planName": "BluePeak Choice PPO 1500",
+    "planType": "ppo",
+    "groupNumber": "GRP-884120",
+    "groupName": "Northwind Robotics Inc.",
+    "effectiveStart": "2026-01-01",
+    "effectiveEnd": "2026-12-31",
+    "status": "active",
+    "pharmacy": {
+      "rxBin": "610014",
+      "rxPcn": "ADV",
+      "rxGroup": "RX884120",
+      "rxId": "RXM90218442",
+      "pbmName": "OptumRx"
+    },
+    "contacts": {
+      "memberServicesPhone": "1-800-555-0140",
+      "providerServicesPhone": "1-800-555-0141",
+      "pharmacyHelpPhone": "1-800-555-0142",
+      "behavioralHealthPhone": "1-800-555-0143",
+      "nurseLinePhone": "1-800-555-0144",
+      "claimsAddress": "PO Box 981106, El Paso, TX 79998-1106",
+      "payerWebsite": "https://members.bluepeak.example.org"
+    },
+    "costSharing": [
+      {
+        "benefit": "pcp",
+        "network": "in-network",
+        "kind": "copay-cents",
+        "value": 2500
+      },
+      {
+        "benefit": "specialist",
+        "network": "in-network",
+        "kind": "copay-cents",
+        "value": 5000
+      },
+      {
+        "benefit": "urgent-care",
+        "network": "in-network",
+        "kind": "copay-cents",
+        "value": 6000
+      },
+      {
+        "benefit": "er",
+        "network": "in-network",
+        "kind": "copay-cents",
+        "value": 25000,
+        "note": "Waived if admitted"
+      },
+      {
+        "benefit": "inpatient",
+        "network": "in-network",
+        "kind": "deductible-then-coinsurance",
+        "value": 20
+      },
+      {
+        "benefit": "generic-rx",
+        "network": "in-network",
+        "kind": "copay-cents",
+        "value": 1000
+      },
+      {
+        "benefit": "preferred-rx",
+        "network": "in-network",
+        "kind": "copay-cents",
+        "value": 3500
+      },
+      {
+        "benefit": "specialty-rx",
+        "network": "in-network",
+        "kind": "coinsurance-pct",
+        "value": 25,
+        "note": "Max $250/fill"
+      },
+      {
+        "benefit": "preventive",
+        "network": "in-network",
+        "kind": "no-charge",
+        "value": 0
+      },
+      {
+        "benefit": "mental-health",
+        "network": "in-network",
+        "kind": "copay-cents",
+        "value": 2500
+      },
+      {
+        "benefit": "deductible-ind",
+        "network": "in-network",
+        "kind": "amount-dollars",
+        "value": 1500
+      },
+      {
+        "benefit": "deductible-ind",
+        "network": "out-of-network",
+        "kind": "amount-dollars",
+        "value": 3000
+      },
+      {
+        "benefit": "deductible-fam",
+        "network": "in-network",
+        "kind": "amount-dollars",
+        "value": 3000
+      },
+      {
+        "benefit": "oop-max-ind",
+        "network": "in-network",
+        "kind": "amount-dollars",
+        "value": 5000
+      },
+      {
+        "benefit": "oop-max-fam",
+        "network": "in-network",
+        "kind": "amount-dollars",
+        "value": 10000
+      }
+    ],
+    "cardNote": "Prior authorization required for non-emergency inpatient admissions.",
+    "shlink": {
+      "url": "https://sbc.bluepeak.example.org/shl/ppo-2026-884120",
+      "key": "k7vM2pQ9rT4xW8yZ1aB3cD5eF6gH7iJ8kL9mN0oP1qQ",
+      "exp": 1798761599,
+      "flag": "L",
+      "label": "2026 Summary of Benefits & Coverage (SBC)"
+    }
+  },
+  "inputHex": "1fbfe4016d99c14ec3300c86fb283920c461194e484672cde08490a20ec1ae295ab58ab1540a137d7cec2ced28e2e8565165ab76fcfd7f4d5d10aa4d6c3b32da70ffac9c7fe216a4304a490ef24f2c08230e318d271d0e06bf0b1f638791aa9daa1580569777eb7d2459c3e340131a005bd37363142eb404845ffbef0e87411d9b48fecc59c9f699e8c389b2284e1c56a1e03ced5cc778e4bba9ef2e4036e59b906e1f5eb1a9ca97eaedf39806e972a7cf7aa80437005c6b8d89299887621eca7978370f150d6b1707668d10b05ab0c7036eb5292ed8cb96dd5b6b0da7e713099d593c2d1b2c518f255a16ed9df690ea2d74d9fd6a7332e44f21b90cec4a6ab86d49f24ccdfbbf27f34fdff79153fb8c15ceacf70b7c5d310ed9355b135704bc7b6e360e41fb0752a0aec1cacf156a6329dbdffe006209882209c81e05c61a8c3014414507403b02b06dc6660d20c413a26e05d52e05ec9702f848827d2482764eef336a50f6b4f8c56f32675681ddc0f9785ea01fb889f242fd98dd283f5a93ffec6dec8300",
+  "cardHex": "00594b7a612b188185cc64dbf4e879aca2b52bfd1eeb770ab4d2f5fb9d8c8333081fbfe4016d99c14ec3300c86fb283920c461194e484672cde08490a20ec1ae295ab58ab1540a137d7cec2ced28e2e8565165ab76fcfd7f4d5d10aa4d6c3b32da70ffac9c7fe216a4304a490ef24f2c08230e318d271d0e06bf0b1f638791aa9daa1580569777eb7d2459c3e340131a005bd37363142eb404845ffbef0e87411d9b48fecc59c9f699e8c389b2284e1c56a1e03ced5cc778e4bba9ef2e4036e59b906e1f5eb1a9ca97eaedf39806e972a7cf7aa80437005c6b8d89299887621eca7978370f150d6b1707668d10b05ab0c7036eb5292ed8cb96dd5b6b0da7e713099d593c2d1b2c518f255a16ed9df690ea2d74d9fd6a7332e44f21b90cec4a6ab86d49f24ccdfbbf27f34fdff79153fb8c15ceacf70b7c5d310ed9355b135704bc7b6e360e41fb0752a0aec1cacf156a6329dbdffe006209882209c81e05c61a8c3014414507403b02b06dc6660d20c413a26e05d52e05ec9702f848827d2482764eef336a50f6b4f8c56f32675681ddc0f9785ea01fb889f242fd98dd283f5a93ffec6dec8300562a",
+  "qrText": "shc2:/0009818071060764036457384907633896342482870062277426627750739410687544346066468347839641778649326752671352457276097974455275856750724722579492301925290894902211551721506002836179454799085115084865768913073349221294455937647935873285806704719659072216162921359247652594052402290343681533725039480672690758474100146576316834242634574783863235639652704981063233247856065577075627017126947012893437088805774812064332159796315143807976552599711068561464441617733581807475829482652726653990617344749685655747945205273452468321480612339838783461876254569915025223242373014314306077099225527116706526505131862178497401390384378559591970516938093333548837253579577172011301279485356031672264263300947176522300391270628917257086039746110258340906211475181228695369480148784251501831238809919531021682302584658452281436281951782791204702689699402682954564771333557612347930873010204094702933959028724882004222574016417685281564186988551950673573422218052289492660700228756019175696241814755191196751943069313767645113286573310557251015810119210",
+  "expectedAuthKind": "none",
+  "expectedStatus": "OK",
+  "expectedEntries": 4,
+  "expectedBundle": {
+    "resourceType": "Bundle",
+    "type": "collection",
+    "entry": [
+      {
+        "fullUrl": "resource:0",
+        "resource": {
+          "resourceType": "Patient",
+          "id": "0",
+          "meta": {
+            "profile": [
+              "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Patient"
+            ]
+          },
+          "identifier": [
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                    "code": "MB",
+                    "display": "Member Number"
+                  }
+                ]
+              },
+              "value": "BPK-90218442-02"
+            }
+          ],
+          "name": [
+            {
+              "family": "Rivera",
+              "given": [
+                "Sofia",
+                "Elena"
+              ]
+            }
+          ],
+          "gender": "female",
+          "birthDate": "1991-08-19"
+        }
+      },
+      {
+        "fullUrl": "resource:1",
+        "resource": {
+          "resourceType": "Organization",
+          "id": "1",
+          "meta": {
+            "profile": [
+              "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Organization"
+            ]
+          },
+          "identifier": [
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/us/insurance-card/CodeSystem/C4DICIdentifierType",
+                    "code": "payerid",
+                    "display": "Payer ID"
+                  }
+                ]
+              },
+              "value": "60054"
+            }
+          ],
+          "active": true,
+          "type": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/organization-type",
+                  "code": "pay",
+                  "display": "Payer"
+                }
+              ]
+            }
+          ],
+          "name": "BluePeak Health Plans",
+          "telecom": [
+            {
+              "extension": [
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-contact-role",
+                  "valueCode": "member-services"
+                }
+              ],
+              "system": "phone",
+              "value": "1-800-555-0140",
+              "use": "work"
+            },
+            {
+              "extension": [
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-contact-role",
+                  "valueCode": "provider-services"
+                }
+              ],
+              "system": "phone",
+              "value": "1-800-555-0141",
+              "use": "work"
+            },
+            {
+              "extension": [
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-contact-role",
+                  "valueCode": "pharmacy-help"
+                }
+              ],
+              "system": "phone",
+              "value": "1-800-555-0142",
+              "use": "work"
+            },
+            {
+              "extension": [
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-contact-role",
+                  "valueCode": "behavioral-health"
+                }
+              ],
+              "system": "phone",
+              "value": "1-800-555-0143",
+              "use": "work"
+            },
+            {
+              "extension": [
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-contact-role",
+                  "valueCode": "nurse-line"
+                }
+              ],
+              "system": "phone",
+              "value": "1-800-555-0144",
+              "use": "work"
+            },
+            {
+              "extension": [
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-contact-role",
+                  "valueCode": "payer-website"
+                }
+              ],
+              "system": "url",
+              "value": "https://members.bluepeak.example.org",
+              "use": "work"
+            }
+          ],
+          "address": [
+            {
+              "use": "billing",
+              "text": "PO Box 981106, El Paso, TX 79998-1106"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:2",
+        "resource": {
+          "resourceType": "Coverage",
+          "id": "2",
+          "meta": {
+            "profile": [
+              "http://hl7.org/fhir/us/insurance-card/StructureDefinition/C4DIC-Coverage"
+            ]
+          },
+          "extension": [
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-subscriber-name",
+              "valueString": "Carlos Rivera"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-pbm-name",
+              "valueString": "OptumRx"
+            },
+            {
+              "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-card-note",
+              "valueString": "Prior authorization required for non-emergency inpatient admissions."
+            }
+          ],
+          "status": "active",
+          "type": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+                "code": "PPO",
+                "display": "preferred provider organization policy"
+              },
+              {
+                "system": "https://lab.smarthealth.cards/CodeSystem/insurance-plan-type",
+                "code": "ppo",
+                "display": "PPO"
+              }
+            ],
+            "text": "PPO"
+          },
+          "subscriberId": "BPK-90218442-01",
+          "beneficiary": {
+            "reference": "resource:0"
+          },
+          "relationship": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/subscriber-relationship",
+                "code": "spouse",
+                "display": "Spouse"
+              }
+            ]
+          },
+          "period": {
+            "start": "2026-01-01",
+            "end": "2026-12-31"
+          },
+          "payor": [
+            {
+              "reference": "resource:1"
+            }
+          ],
+          "class": [
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                    "code": "group",
+                    "display": "Group"
+                  }
+                ]
+              },
+              "value": "GRP-884120",
+              "name": "Northwind Robotics Inc."
+            },
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                    "code": "plan",
+                    "display": "Plan"
+                  }
+                ]
+              },
+              "value": "BluePeak Choice PPO 1500"
+            },
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                    "code": "rxbin",
+                    "display": "RX BIN"
+                  }
+                ]
+              },
+              "value": "610014"
+            },
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                    "code": "rxpcn",
+                    "display": "RX PCN"
+                  }
+                ]
+              },
+              "value": "ADV"
+            },
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                    "code": "rxgroup",
+                    "display": "RX Group"
+                  }
+                ]
+              },
+              "value": "RX884120"
+            },
+            {
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/coverage-class",
+                    "code": "rxid",
+                    "display": "RX Id"
+                  }
+                ]
+              },
+              "value": "RXM90218442"
+            }
+          ],
+          "costToBeneficiary": [
+            {
+              "extension": [
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-network",
+                  "valueCode": "in-network"
+                },
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-kind",
+                  "valueCode": "copay-cents"
+                }
+              ],
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/coverage-copay-type",
+                    "code": "gpvisit",
+                    "display": "GP Office Visit"
+                  },
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                    "code": "pcp",
+                    "display": "Primary Care Visit"
+                  }
+                ],
+                "text": "Primary Care Visit"
+              },
+              "valueMoney": {
+                "value": 25,
+                "currency": "USD"
+              }
+            },
+            {
+              "extension": [
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-network",
+                  "valueCode": "in-network"
+                },
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-kind",
+                  "valueCode": "copay-cents"
+                }
+              ],
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/coverage-copay-type",
+                    "code": "spvisit",
+                    "display": "Specialist Office Visit"
+                  },
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                    "code": "specialist",
+                    "display": "Specialist Visit"
+                  }
+                ],
+                "text": "Specialist Visit"
+              },
+              "valueMoney": {
+                "value": 50,
+                "currency": "USD"
+              }
+            },
+            {
+              "extension": [
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-network",
+                  "valueCode": "in-network"
+                },
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-kind",
+                  "valueCode": "copay-cents"
+                }
+              ],
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/coverage-copay-type",
+                    "code": "urgentcare",
+                    "display": "Urgent Care"
+                  },
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                    "code": "urgent-care",
+                    "display": "Urgent Care"
+                  }
+                ],
+                "text": "Urgent Care"
+              },
+              "valueMoney": {
+                "value": 60,
+                "currency": "USD"
+              }
+            },
+            {
+              "extension": [
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-network",
+                  "valueCode": "in-network"
+                },
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-kind",
+                  "valueCode": "copay-cents"
+                },
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-note",
+                  "valueString": "Waived if admitted"
+                }
+              ],
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/coverage-copay-type",
+                    "code": "emergency",
+                    "display": "Emergency"
+                  },
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                    "code": "er",
+                    "display": "Emergency Room"
+                  }
+                ],
+                "text": "Emergency Room"
+              },
+              "valueMoney": {
+                "value": 250,
+                "currency": "USD"
+              }
+            },
+            {
+              "extension": [
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-network",
+                  "valueCode": "in-network"
+                },
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-kind",
+                  "valueCode": "deductible-then-coinsurance"
+                }
+              ],
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/coverage-copay-type",
+                    "code": "inpthosp",
+                    "display": "Inpatient Hospital"
+                  },
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                    "code": "inpatient",
+                    "display": "Inpatient Hospital"
+                  }
+                ],
+                "text": "Inpatient Hospital"
+              },
+              "valueQuantity": {
+                "value": 20,
+                "unit": "%",
+                "system": "http://unitsofmeasure.org",
+                "code": "%"
+              }
+            },
+            {
+              "extension": [
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-network",
+                  "valueCode": "in-network"
+                },
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-kind",
+                  "valueCode": "copay-cents"
+                }
+              ],
+              "type": {
+                "coding": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                    "code": "generic-rx",
+                    "display": "Generic Rx"
+                  }
+                ],
+                "text": "Generic Rx"
+              },
+              "valueMoney": {
+                "value": 10,
+                "currency": "USD"
+              }
+            },
+            {
+              "extension": [
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-network",
+                  "valueCode": "in-network"
+                },
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-kind",
+                  "valueCode": "copay-cents"
+                }
+              ],
+              "type": {
+                "coding": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                    "code": "preferred-rx",
+                    "display": "Preferred Brand Rx"
+                  }
+                ],
+                "text": "Preferred Brand Rx"
+              },
+              "valueMoney": {
+                "value": 35,
+                "currency": "USD"
+              }
+            },
+            {
+              "extension": [
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-network",
+                  "valueCode": "in-network"
+                },
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-kind",
+                  "valueCode": "coinsurance-pct"
+                },
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-note",
+                  "valueString": "Max $250/fill"
+                }
+              ],
+              "type": {
+                "coding": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                    "code": "specialty-rx",
+                    "display": "Specialty Rx"
+                  }
+                ],
+                "text": "Specialty Rx"
+              },
+              "valueQuantity": {
+                "value": 25,
+                "unit": "%",
+                "system": "http://unitsofmeasure.org",
+                "code": "%"
+              }
+            },
+            {
+              "extension": [
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-network",
+                  "valueCode": "in-network"
+                },
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-kind",
+                  "valueCode": "no-charge"
+                }
+              ],
+              "type": {
+                "coding": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                    "code": "preventive",
+                    "display": "Preventive Care"
+                  }
+                ],
+                "text": "Preventive Care"
+              },
+              "valueMoney": {
+                "value": 0,
+                "currency": "USD"
+              }
+            },
+            {
+              "extension": [
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-network",
+                  "valueCode": "in-network"
+                },
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-kind",
+                  "valueCode": "copay-cents"
+                }
+              ],
+              "type": {
+                "coding": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                    "code": "mental-health",
+                    "display": "Mental Health"
+                  }
+                ],
+                "text": "Mental Health"
+              },
+              "valueMoney": {
+                "value": 25,
+                "currency": "USD"
+              }
+            },
+            {
+              "extension": [
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-network",
+                  "valueCode": "in-network"
+                },
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-kind",
+                  "valueCode": "amount-dollars"
+                }
+              ],
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/coverage-copay-type",
+                    "code": "deductible",
+                    "display": "Deductible"
+                  },
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                    "code": "deductible-ind",
+                    "display": "Individual Deductible"
+                  }
+                ],
+                "text": "Individual Deductible"
+              },
+              "valueMoney": {
+                "value": 1500,
+                "currency": "USD"
+              }
+            },
+            {
+              "extension": [
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-network",
+                  "valueCode": "out-of-network"
+                },
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-kind",
+                  "valueCode": "amount-dollars"
+                }
+              ],
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/coverage-copay-type",
+                    "code": "deductible",
+                    "display": "Deductible"
+                  },
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                    "code": "deductible-ind",
+                    "display": "Individual Deductible"
+                  }
+                ],
+                "text": "Individual Deductible"
+              },
+              "valueMoney": {
+                "value": 3000,
+                "currency": "USD"
+              }
+            },
+            {
+              "extension": [
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-network",
+                  "valueCode": "in-network"
+                },
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-kind",
+                  "valueCode": "amount-dollars"
+                }
+              ],
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/coverage-copay-type",
+                    "code": "deductible",
+                    "display": "Deductible"
+                  },
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                    "code": "deductible-fam",
+                    "display": "Family Deductible"
+                  }
+                ],
+                "text": "Family Deductible"
+              },
+              "valueMoney": {
+                "value": 3000,
+                "currency": "USD"
+              }
+            },
+            {
+              "extension": [
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-network",
+                  "valueCode": "in-network"
+                },
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-kind",
+                  "valueCode": "amount-dollars"
+                }
+              ],
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/coverage-copay-type",
+                    "code": "maxoutofpocket",
+                    "display": "Maximum out of pocket"
+                  },
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                    "code": "oop-max-ind",
+                    "display": "Individual Out-of-Pocket Maximum"
+                  }
+                ],
+                "text": "Individual Out-of-Pocket Maximum"
+              },
+              "valueMoney": {
+                "value": 5000,
+                "currency": "USD"
+              }
+            },
+            {
+              "extension": [
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-network",
+                  "valueCode": "in-network"
+                },
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/insurance-cost-kind",
+                  "valueCode": "amount-dollars"
+                }
+              ],
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/coverage-copay-type",
+                    "code": "maxoutofpocket",
+                    "display": "Maximum out of pocket"
+                  },
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                    "code": "oop-max-fam",
+                    "display": "Family Out-of-Pocket Maximum"
+                  }
+                ],
+                "text": "Family Out-of-Pocket Maximum"
+              },
+              "valueMoney": {
+                "value": 10000,
+                "currency": "USD"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:3",
+        "resource": {
+          "resourceType": "InsurancePlan",
+          "id": "3",
+          "status": "active",
+          "type": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+                  "code": "PPO",
+                  "display": "preferred provider organization policy"
+                },
+                {
+                  "system": "https://lab.smarthealth.cards/CodeSystem/insurance-plan-type",
+                  "code": "ppo",
+                  "display": "PPO"
+                }
+              ],
+              "text": "PPO"
+            }
+          ],
+          "name": "BluePeak Choice PPO 1500",
+          "period": {
+            "start": "2026-01-01",
+            "end": "2026-12-31"
+          },
+          "ownedBy": {
+            "reference": "resource:1"
+          },
+          "plan": [
+            {
+              "identifier": [
+                {
+                  "value": "GRP-884120"
+                }
+              ],
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+                    "code": "PPO",
+                    "display": "preferred provider organization policy"
+                  },
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/insurance-plan-type",
+                    "code": "ppo",
+                    "display": "PPO"
+                  }
+                ],
+                "text": "PPO"
+              },
+              "generalCost": [
+                {
+                  "type": {
+                    "coding": [
+                      {
+                        "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                        "code": "deductible-ind",
+                        "display": "Individual Deductible"
+                      }
+                    ],
+                    "text": "Individual Deductible (In Network)"
+                  },
+                  "cost": {
+                    "value": 1500,
+                    "currency": "USD"
+                  },
+                  "comment": "In Network"
+                },
+                {
+                  "type": {
+                    "coding": [
+                      {
+                        "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                        "code": "deductible-ind",
+                        "display": "Individual Deductible"
+                      }
+                    ],
+                    "text": "Individual Deductible (Out of Network)"
+                  },
+                  "cost": {
+                    "value": 3000,
+                    "currency": "USD"
+                  },
+                  "comment": "Out of Network"
+                },
+                {
+                  "type": {
+                    "coding": [
+                      {
+                        "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                        "code": "deductible-fam",
+                        "display": "Family Deductible"
+                      }
+                    ],
+                    "text": "Family Deductible (In Network)"
+                  },
+                  "cost": {
+                    "value": 3000,
+                    "currency": "USD"
+                  },
+                  "comment": "In Network"
+                },
+                {
+                  "type": {
+                    "coding": [
+                      {
+                        "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                        "code": "oop-max-ind",
+                        "display": "Individual Out-of-Pocket Maximum"
+                      }
+                    ],
+                    "text": "Individual Out-of-Pocket Maximum (In Network)"
+                  },
+                  "cost": {
+                    "value": 5000,
+                    "currency": "USD"
+                  },
+                  "comment": "In Network"
+                },
+                {
+                  "type": {
+                    "coding": [
+                      {
+                        "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                        "code": "oop-max-fam",
+                        "display": "Family Out-of-Pocket Maximum"
+                      }
+                    ],
+                    "text": "Family Out-of-Pocket Maximum (In Network)"
+                  },
+                  "cost": {
+                    "value": 10000,
+                    "currency": "USD"
+                  },
+                  "comment": "In Network"
+                }
+              ],
+              "specificCost": [
+                {
+                  "category": {
+                    "coding": [
+                      {
+                        "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-category",
+                        "code": "medical",
+                        "display": "Medical"
+                      }
+                    ],
+                    "text": "Medical"
+                  },
+                  "benefit": [
+                    {
+                      "type": {
+                        "coding": [
+                          {
+                            "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                            "code": "pcp",
+                            "display": "Primary Care Visit"
+                          }
+                        ]
+                      },
+                      "cost": [
+                        {
+                          "type": {
+                            "coding": [
+                              {
+                                "system": "https://lab.smarthealth.cards/CodeSystem/insurance-cost-kind",
+                                "code": "copay-cents",
+                                "display": "Copay"
+                              }
+                            ]
+                          },
+                          "applicability": {
+                            "coding": [
+                              {
+                                "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                                "code": "in-network",
+                                "display": "In Network"
+                              }
+                            ]
+                          },
+                          "value": {
+                            "value": 25,
+                            "unit": "USD",
+                            "system": "urn:iso:std:iso:4217",
+                            "code": "USD"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": {
+                        "coding": [
+                          {
+                            "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                            "code": "specialist",
+                            "display": "Specialist Visit"
+                          }
+                        ]
+                      },
+                      "cost": [
+                        {
+                          "type": {
+                            "coding": [
+                              {
+                                "system": "https://lab.smarthealth.cards/CodeSystem/insurance-cost-kind",
+                                "code": "copay-cents",
+                                "display": "Copay"
+                              }
+                            ]
+                          },
+                          "applicability": {
+                            "coding": [
+                              {
+                                "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                                "code": "in-network",
+                                "display": "In Network"
+                              }
+                            ]
+                          },
+                          "value": {
+                            "value": 50,
+                            "unit": "USD",
+                            "system": "urn:iso:std:iso:4217",
+                            "code": "USD"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": {
+                        "coding": [
+                          {
+                            "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                            "code": "urgent-care",
+                            "display": "Urgent Care"
+                          }
+                        ]
+                      },
+                      "cost": [
+                        {
+                          "type": {
+                            "coding": [
+                              {
+                                "system": "https://lab.smarthealth.cards/CodeSystem/insurance-cost-kind",
+                                "code": "copay-cents",
+                                "display": "Copay"
+                              }
+                            ]
+                          },
+                          "applicability": {
+                            "coding": [
+                              {
+                                "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                                "code": "in-network",
+                                "display": "In Network"
+                              }
+                            ]
+                          },
+                          "value": {
+                            "value": 60,
+                            "unit": "USD",
+                            "system": "urn:iso:std:iso:4217",
+                            "code": "USD"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": {
+                        "coding": [
+                          {
+                            "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                            "code": "er",
+                            "display": "Emergency Room"
+                          }
+                        ]
+                      },
+                      "cost": [
+                        {
+                          "type": {
+                            "coding": [
+                              {
+                                "system": "https://lab.smarthealth.cards/CodeSystem/insurance-cost-kind",
+                                "code": "copay-cents",
+                                "display": "Copay"
+                              }
+                            ]
+                          },
+                          "applicability": {
+                            "coding": [
+                              {
+                                "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                                "code": "in-network",
+                                "display": "In Network"
+                              }
+                            ]
+                          },
+                          "qualifiers": [
+                            {
+                              "text": "Waived if admitted"
+                            }
+                          ],
+                          "value": {
+                            "value": 250,
+                            "unit": "USD",
+                            "system": "urn:iso:std:iso:4217",
+                            "code": "USD"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": {
+                        "coding": [
+                          {
+                            "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                            "code": "inpatient",
+                            "display": "Inpatient Hospital"
+                          }
+                        ]
+                      },
+                      "cost": [
+                        {
+                          "type": {
+                            "coding": [
+                              {
+                                "system": "https://lab.smarthealth.cards/CodeSystem/insurance-cost-kind",
+                                "code": "deductible-then-coinsurance",
+                                "display": "Deductible then Coinsurance"
+                              }
+                            ]
+                          },
+                          "applicability": {
+                            "coding": [
+                              {
+                                "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                                "code": "in-network",
+                                "display": "In Network"
+                              }
+                            ]
+                          },
+                          "value": {
+                            "value": 20,
+                            "unit": "%",
+                            "system": "http://unitsofmeasure.org",
+                            "code": "%"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": {
+                        "coding": [
+                          {
+                            "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                            "code": "preventive",
+                            "display": "Preventive Care"
+                          }
+                        ]
+                      },
+                      "cost": [
+                        {
+                          "type": {
+                            "coding": [
+                              {
+                                "system": "https://lab.smarthealth.cards/CodeSystem/insurance-cost-kind",
+                                "code": "no-charge",
+                                "display": "No Charge"
+                              }
+                            ]
+                          },
+                          "applicability": {
+                            "coding": [
+                              {
+                                "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                                "code": "in-network",
+                                "display": "In Network"
+                              }
+                            ]
+                          },
+                          "value": {
+                            "value": 0,
+                            "unit": "USD",
+                            "system": "urn:iso:std:iso:4217",
+                            "code": "USD"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": {
+                        "coding": [
+                          {
+                            "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                            "code": "mental-health",
+                            "display": "Mental Health"
+                          }
+                        ]
+                      },
+                      "cost": [
+                        {
+                          "type": {
+                            "coding": [
+                              {
+                                "system": "https://lab.smarthealth.cards/CodeSystem/insurance-cost-kind",
+                                "code": "copay-cents",
+                                "display": "Copay"
+                              }
+                            ]
+                          },
+                          "applicability": {
+                            "coding": [
+                              {
+                                "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                                "code": "in-network",
+                                "display": "In Network"
+                              }
+                            ]
+                          },
+                          "value": {
+                            "value": 25,
+                            "unit": "USD",
+                            "system": "urn:iso:std:iso:4217",
+                            "code": "USD"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "category": {
+                    "coding": [
+                      {
+                        "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-category",
+                        "code": "pharmacy",
+                        "display": "Pharmacy"
+                      }
+                    ],
+                    "text": "Pharmacy"
+                  },
+                  "benefit": [
+                    {
+                      "type": {
+                        "coding": [
+                          {
+                            "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                            "code": "generic-rx",
+                            "display": "Generic Rx"
+                          }
+                        ]
+                      },
+                      "cost": [
+                        {
+                          "type": {
+                            "coding": [
+                              {
+                                "system": "https://lab.smarthealth.cards/CodeSystem/insurance-cost-kind",
+                                "code": "copay-cents",
+                                "display": "Copay"
+                              }
+                            ]
+                          },
+                          "applicability": {
+                            "coding": [
+                              {
+                                "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                                "code": "in-network",
+                                "display": "In Network"
+                              }
+                            ]
+                          },
+                          "value": {
+                            "value": 10,
+                            "unit": "USD",
+                            "system": "urn:iso:std:iso:4217",
+                            "code": "USD"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": {
+                        "coding": [
+                          {
+                            "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                            "code": "preferred-rx",
+                            "display": "Preferred Brand Rx"
+                          }
+                        ]
+                      },
+                      "cost": [
+                        {
+                          "type": {
+                            "coding": [
+                              {
+                                "system": "https://lab.smarthealth.cards/CodeSystem/insurance-cost-kind",
+                                "code": "copay-cents",
+                                "display": "Copay"
+                              }
+                            ]
+                          },
+                          "applicability": {
+                            "coding": [
+                              {
+                                "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                                "code": "in-network",
+                                "display": "In Network"
+                              }
+                            ]
+                          },
+                          "value": {
+                            "value": 35,
+                            "unit": "USD",
+                            "system": "urn:iso:std:iso:4217",
+                            "code": "USD"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": {
+                        "coding": [
+                          {
+                            "system": "https://lab.smarthealth.cards/CodeSystem/insurance-benefit-type",
+                            "code": "specialty-rx",
+                            "display": "Specialty Rx"
+                          }
+                        ]
+                      },
+                      "cost": [
+                        {
+                          "type": {
+                            "coding": [
+                              {
+                                "system": "https://lab.smarthealth.cards/CodeSystem/insurance-cost-kind",
+                                "code": "coinsurance-pct",
+                                "display": "Coinsurance"
+                              }
+                            ]
+                          },
+                          "applicability": {
+                            "coding": [
+                              {
+                                "system": "http://terminology.hl7.org/CodeSystem/applicability",
+                                "code": "in-network",
+                                "display": "In Network"
+                              }
+                            ]
+                          },
+                          "qualifiers": [
+                            {
+                              "text": "Max $250/fill"
+                            }
+                          ],
+                          "value": {
+                            "value": 25,
+                            "unit": "%",
+                            "system": "http://unitsofmeasure.org",
+                            "code": "%"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expectedShlink": {
+    "url": "https://sbc.bluepeak.example.org/shl/ppo-2026-884120",
+    "key": "k7vM2pQ9rT4xW8yZ1aB3cD5eF6gH7iJ8kL9mN0oP1qQ",
+    "exp": 1798761599,
+    "flag": "L",
+    "label": "2026 Summary of Benefits & Coverage (SBC)"
+  }
+}

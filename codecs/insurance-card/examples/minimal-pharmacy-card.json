@@ -1,0 +1,23 @@
+{
+  "member": {
+    "family": "Tanaka",
+    "given": [
+      "Kenji"
+    ],
+    "birthDate": "1995-05-15",
+    "memberId": "PRN-772104",
+    "subscriberId": "PRN-772104",
+    "relationship": "self"
+  },
+  "payerName": "Pacific Rim Health",
+  "planName": "Pacific EPO Basic",
+  "planType": "epo",
+  "groupNumber": "G-10492",
+  "effectiveStart": "2026-01-01",
+  "status": "active",
+  "pharmacy": {
+    "rxBin": "015581",
+    "rxPcn": "PRX01",
+    "rxGroup": "GRP10492"
+  }
+}

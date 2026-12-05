@@ -54,7 +54,8 @@ async function buildTamperedSignedLink(validLinkBody: string): Promise<string> {
 
 /** Build a deliberately unlisted hash-listed card (valid wrapper & check, salt not published by issuer). */
 async function buildUnlistedHashCard(ext: MeasuredExtensionCodec): Promise<{ viewerHash: string; cardBytes: number }> {
-  const sample = ext.samples.find((s) => s.name === "simple-myopia") ?? ext.samples[0]!;
+  const sample =
+    ext.samples.find((s) => s.name === "glasses-and-contacts-rx" || s.name === "minimal-screening") ?? ext.samples[0]!;
   const inner = packInnerBody(parse(sample.cardRaw));
   const salt = (await sha256(utf8.encode("shc2-demo-unlisted-salt-v1"))).slice(0, 16);
   const card = packAuthHashCheck({ iss: DEMO_ISSUER, salt, inner });
@@ -190,10 +191,10 @@ ${archSections}`;
   const boundLinkedCard = pickDemo("ips-hybrid-full");
   const signedCard = pickDemo("ips-mode-d-inline-mldsa");
   const hashListedLinkCard = pickDemo("authenticated-shlink-only");
-  const visionExt = extensions.find((e) => e.name === "vision-rx") ?? extensions[0]!;
+  const unlistedExt = extensions.find((e) => e.name === "eye-exam") ?? extensions[0]!;
 
   const tamperedSignedHash = signedCard ? await buildTamperedSignedLink(signedCard.cardBody) : null;
-  const unlistedHashCard = await buildUnlistedHashCard(visionExt);
+  const unlistedHashCard = await buildUnlistedHashCard(unlistedExt);
   const truncatedDigitsHash = `#${SCHEME}${hero.digits.slice(0, -3)}`;
 
   const d2Rows: [string, string, string, "pos" | "neu" | "caut" | "loud", string, string][] = [
@@ -283,7 +284,7 @@ ${tamperedSignedHash ? `<article class="card-tile card-loud">
 </article>` : ""}
 <article class="card-tile card-loud">
 <h3>Unlisted hash-listed card <span class="treat treat-loud">Loud failure</span></h3>
-<p>Wraps a real <code>vision-rx</code> card (${num.format(unlistedHashCard.cardBytes)} B) naming <code>${DEMO_ISSUER}</code> with a salt never published in its hash lists. Triggers the non-dismissible banner: <em>"Issuer ${DEMO_ISSUER} does not list this card"</em>.</p>
+<p>Wraps a real <code>${esc(unlistedExt.name)}</code> card (${num.format(unlistedHashCard.cardBytes)} B) naming <code>${DEMO_ISSUER}</code> with a salt never published in its hash lists. Triggers the non-dismissible banner: <em>"Issuer ${DEMO_ISSUER} does not list this card"</em>.</p>
 <p class="actions" style="margin:var(--space-2) 0 0"><a class="button small" href="../../view/${unlistedHashCard.viewerHash}">Test unlisted card</a></p>
 </article>
 <article class="card-tile card-loud">
@@ -338,6 +339,9 @@ ${d2Rows.map(([n, sit, shown, cls, treat, label]) => `<tr>
   /* ---- /learn/codecs/ ---- */
   const measurements = loadMeasurements();
   const allCodecNames = [fhirGeneric.name, cycleLog.name, ...extensions.map((e) => e.name)];
+  const totalCodecs = allCodecNames.length;
+  const domainCount = totalCodecs - published.length;
+  const extraDomainCount = extensions.length;
   const compareRows = allCodecNames.map((name) => {
     const m = loadCodecManifest(name);
     const ms = measurements.codecs[name]?.samples ?? [];
@@ -372,9 +376,9 @@ ${d2Rows.map(([n, sit, shown, cls, treat, label]) => `<tr>
 <p class="actions"><a class="button small" href="../../codecs/fhir-generic/">Explore fhir-generic</a> <a class="button small" href="../../compose/">Try in Compose</a></p>
 </article>
 <article class="door-card">
-<h3>Hash-addressed canonical domain codecs (8 domains)</h3>
-<p>All 8 domain codecs — <code>cycle-log</code> plus 7 clinical domains — deploy without central registration via <code>0x00 || sha256(wasm)</code>. Each defines a closed clinical input model (<code>model.d.ts</code>) and deterministic wire format (range coding, LPC+Golomb-Rice, spatial prediction, or embedded terminology packs) — achieving 40×–1,000× compression over raw FHIR JSON.</p>
-<p class="actions"><a class="button small" href="../../codecs/">Browse all 9 codecs</a> <a class="button small" href="../../build/codec/">Write a codec</a></p>
+<h3>Hash-addressed canonical domain codecs (${domainCount} domains)</h3>
+<p>All ${domainCount} domain codecs — <code>cycle-log</code> plus ${extraDomainCount} clinical domains — deploy without central registration via <code>0x00 || sha256(wasm)</code>. Each defines a closed clinical input model (<code>model.d.ts</code>) and deterministic wire format (range coding, LPC+Golomb-Rice, spatial prediction, or embedded terminology packs) — achieving 40×–1,000× compression over raw FHIR JSON.</p>
+<p class="actions"><a class="button small" href="../../codecs/">Browse all ${totalCodecs} codecs</a> <a class="button small" href="../../build/codec/">Write a codec</a></p>
 </article>
 </div>
 </section>
@@ -387,21 +391,21 @@ ${d2Rows.map(([n, sit, shown, cls, treat, label]) => `<tr>
 <ul class="dense">
 <li><b>Expected content uses tight domain tables &amp; models:</b> built-in vocabularies, embedded terminology packs (like 732,411 active concepts in <code>ips-full</code>), and integer-only statistical or differential coders shrink common facts to a few bits.</li>
 <li><b>Unexpected content uses open escapes:</b> free-text notes, non-built-in <code>CodeableConcept</code> codings, and custom series remain expressible without dropping facts or inventing synthetic URIs.</li>
-<li><b>Shared <code>shc2-codec-kit::strpool</code>:</b> all 8 domain codecs share one byte-aligned <code>\\0</code>-delimited string pool supporting raw UTF-8, static canonical Huffman, and deterministic preset-dictionary RFC 1951 raw DEFLATE (<a href="../../spec/codec-kit/"><code>spec/codec-kit.md</code></a>), compressing names, displays, and embedded link URLs/labels in one pass while keeping high-entropy 32-byte link keys out of the pool.</li>
+<li><b>Shared <code>shc2-codec-kit::strpool</code>:</b> all ${domainCount} domain codecs share one byte-aligned <code>\\0</code>-delimited string pool supporting raw UTF-8, static canonical Huffman, and deterministic preset-dictionary RFC 1951 raw DEFLATE (<a href="../../spec/codec-kit/"><code>spec/codec-kit.md</code></a>), compressing names, displays, and embedded link URLs/labels in one pass while keeping high-entropy 32-byte link keys out of the pool.</li>
 </ul>
 </div>
 </section>
 
-<section id="all-nine">
-<h2>All 9 codecs compared</h2>
+<section id="all-codecs">
+<h2>All ${totalCodecs} codecs compared</h2>
 <p class="prose">Live numbers generated from <code>codecs/*/codec.json</code> and <code>measurements/codecs.json</code>:</p>
-<div class="tablewrap stacks" tabindex="0" role="region" aria-label="Comparison of all 9 codecs">
+<div class="tablewrap stacks" tabindex="0" role="region" aria-label="Comparison of all ${totalCodecs} codecs">
 <table>
 <thead><tr><th>Codec</th><th>Addressing</th><th>Class</th><th>FHIR</th><th class="n">WASM</th><th class="n">Card range</th><th class="n">Peak FHIR ÷ card</th></tr></thead>
 <tbody>${compareRows}</tbody>
 </table>
 </div>
-<p class="actions"><a class="button primary" href="../../codecs/">Open Codec Directory</a> <a class="button" href="../../spec/codec-abi/">CODEC-ABI v0.2</a> <a class="button" href="../../spec/codec-kit/">Codec Kit spec</a></p>
+<p class="actions"><a class="button primary" href="../../codecs/">Open Codec Directory</a> <a class="button" href="../../build/codec/making-a-codec/">Making a new codec</a> <a class="button" href="../../spec/codec-abi/">CODEC-ABI v0.2</a> <a class="button" href="../../spec/codec-kit/">Codec Kit spec</a></p>
 </section>`;
 
   const codecs = page({

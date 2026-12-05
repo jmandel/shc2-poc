@@ -1,0 +1,385 @@
+{
+  "name": "minimal-curve",
+  "description": "Compact 2-visit infant-to-toddler curve exercising recumbent-to-standing transition at 24 months, gestational age in weeks, delta/zigzag encoding, and pure-integer codec-derived BMI.",
+  "codec": "growth-chart",
+  "model": {
+    "patient": {
+      "family": "Rivera",
+      "given": [
+        "Sofia"
+      ],
+      "birthDate": "2024-03-15",
+      "sex": "female",
+      "gestationalAgeWeeks": 39
+    },
+    "visits": [
+      {
+        "date": "2024-03-15",
+        "heightMm": 495,
+        "weightDecagrams": 328,
+        "headCircumferenceMm": 342
+      },
+      {
+        "date": "2026-03-16",
+        "heightMm": 862,
+        "weightDecagrams": 1185,
+        "headCircumferenceMm": 476
+      }
+    ]
+  },
+  "inputHex": "014ad87c09861b57798c3c40cc21626910100e24e04a91db40bf7816c8363008",
+  "cardHex": "000f382060cb007c805a5a59c14232f3a9e8b4b527205e6446e83fad5e4e4ed9ba014ad87c09861b57798c3c40cc21626910100e24e04a91db40bf7816c836300888c9",
+  "qrText": "shc2:/0001673373579955235044022663364930143416599147123590911098403410730926544748378063178609349753159903933947274573980528904521252561635985617142109973238300805865673",
+  "expectedAuthKind": "none",
+  "expectedStatus": "OK",
+  "expectedEntries": 9,
+  "expectedBundle": {
+    "resourceType": "Bundle",
+    "type": "collection",
+    "entry": [
+      {
+        "fullUrl": "resource:0",
+        "resource": {
+          "resourceType": "Patient",
+          "id": "0",
+          "name": [
+            {
+              "family": "Rivera",
+              "given": [
+                "Sofia"
+              ]
+            }
+          ],
+          "gender": "female",
+          "birthDate": "2024-03-15"
+        }
+      },
+      {
+        "fullUrl": "resource:1",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "gestational-age",
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "exam",
+                  "display": "Exam"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "76516-4",
+                "display": "Gestational age--at birth"
+              },
+              {
+                "system": "http://loinc.org",
+                "code": "18185-9",
+                "display": "Gestational age"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2024-03-15",
+          "valueQuantity": {
+            "value": 39,
+            "unit": "wk",
+            "system": "http://unitsofmeasure.org",
+            "code": "wk"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:2",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-0-height",
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "8306-3",
+                "display": "Body height --lying"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2024-03-15",
+          "valueQuantity": {
+            "value": 49.5,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:3",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-0-weight",
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "29463-7",
+                "display": "Body weight"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2024-03-15",
+          "valueQuantity": {
+            "value": 3.28,
+            "unit": "kg",
+            "system": "http://unitsofmeasure.org",
+            "code": "kg"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:4",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-0-head-circ",
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "9843-4",
+                "display": "Head Occipital-frontal circumference"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2024-03-15",
+          "valueQuantity": {
+            "value": 34.2,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:5",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-1-height",
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "8302-2",
+                "display": "Body height"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-03-16",
+          "valueQuantity": {
+            "value": 86.2,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:6",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-1-weight",
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "29463-7",
+                "display": "Body weight"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-03-16",
+          "valueQuantity": {
+            "value": 11.85,
+            "unit": "kg",
+            "system": "http://unitsofmeasure.org",
+            "code": "kg"
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:7",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-1-bmi",
+          "meta": {
+            "tag": [
+              {
+                "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                "code": "codec-derived",
+                "display": "Computed deterministically by WASM codec from height and weight"
+              }
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "39156-5",
+                "display": "Body mass index (BMI) [Ratio]"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-03-16",
+          "valueQuantity": {
+            "value": 15.9,
+            "unit": "kg/m2",
+            "system": "http://unitsofmeasure.org",
+            "code": "kg/m2"
+          },
+          "derivedFrom": [
+            {
+              "reference": "resource:5"
+            },
+            {
+              "reference": "resource:6"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:8",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "v-1-head-circ",
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "9843-4",
+                "display": "Head Occipital-frontal circumference"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-03-16",
+          "valueQuantity": {
+            "value": 47.6,
+            "unit": "cm",
+            "system": "http://unitsofmeasure.org",
+            "code": "cm"
+          }
+        }
+      }
+    ]
+  }
+}

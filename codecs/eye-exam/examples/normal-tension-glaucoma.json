@@ -1,0 +1,171 @@
+{
+  "patient": {
+    "family": "Sato",
+    "given": ["Haruko"],
+    "birthDate": "1964-11-03",
+    "gender": "female"
+  },
+  "clinician": {
+    "name": "Dr. Kenji Watanabe, MD",
+    "npi": "1922334455",
+    "clinicName": "Cascade Ophthalmology Associates"
+  },
+  "targetIopOdMmHg": 11,
+  "targetIopOsMmHg": 11,
+  "pachymetryOdUm": 486,
+  "pachymetryOsUm": 491,
+  "glaucomaDiagnosis": "ntg",
+  "dropRegimen": "Travoprost 0.004% QHS OU; Brimonidine 0.15% BID OU",
+  "visits": [
+    {
+      "date": "2024-04-08",
+      "timeHhMm": "08:50",
+      "od": {
+        "iopMmHgTenths": 150,
+        "tonometryMethod": "goldmann",
+        "vaCorrectedLogMarHundredths": 0,
+        "cupToDiscTenths": 7,
+        "vfMdTenthsDb": -52,
+        "vfPsdTenthsDb": 64,
+        "rnflAvgUm": 74
+      },
+      "os": {
+        "iopMmHgTenths": 145,
+        "tonometryMethod": "goldmann",
+        "vaCorrectedLogMarHundredths": 10,
+        "cupToDiscTenths": 8,
+        "vfMdTenthsDb": -71,
+        "vfPsdTenthsDb": 82,
+        "rnflAvgUm": 69
+      },
+      "note": "Normal-tension glaucoma with thin corneas and optic disc hemorrhage OS"
+    },
+    {
+      "date": "2024-07-15",
+      "timeHhMm": "09:10",
+      "od": {
+        "iopMmHgTenths": 125,
+        "tonometryMethod": "goldmann",
+        "vaCorrectedLogMarHundredths": 0
+      },
+      "os": {
+        "iopMmHgTenths": 120,
+        "tonometryMethod": "goldmann",
+        "vaCorrectedLogMarHundredths": 10
+      }
+    },
+    {
+      "date": "2024-11-18",
+      "timeHhMm": "10:05",
+      "od": {
+        "iopMmHgTenths": 120,
+        "tonometryMethod": "perkins",
+        "vaCorrectedLogMarHundredths": 0,
+        "cupToDiscTenths": 7,
+        "vfMdTenthsDb": -55,
+        "vfPsdTenthsDb": 67,
+        "rnflAvgUm": 73
+      },
+      "os": {
+        "iopMmHgTenths": 125,
+        "tonometryMethod": "perkins",
+        "vaCorrectedLogMarHundredths": 10,
+        "cupToDiscTenths": 8,
+        "vfMdTenthsDb": -78,
+        "vfPsdTenthsDb": 88,
+        "rnflAvgUm": 67
+      },
+      "note": "Paracentral scotoma deepening OS; added brimonidine 0.15% BID OU"
+    },
+    {
+      "date": "2025-03-10",
+      "timeHhMm": "08:40",
+      "od": {
+        "iopMmHgTenths": 105,
+        "tonometryMethod": "goldmann",
+        "vaCorrectedLogMarHundredths": 0
+      },
+      "os": {
+        "iopMmHgTenths": 105,
+        "tonometryMethod": "goldmann",
+        "vaCorrectedLogMarHundredths": 10
+      }
+    },
+    {
+      "date": "2025-08-25",
+      "timeHhMm": "09:20",
+      "od": {
+        "iopMmHgTenths": 100,
+        "tonometryMethod": "goldmann",
+        "vaCorrectedLogMarHundredths": 0,
+        "cupToDiscTenths": 7,
+        "vfMdTenthsDb": -56,
+        "vfPsdTenthsDb": 68,
+        "rnflAvgUm": 73
+      },
+      "os": {
+        "iopMmHgTenths": 105,
+        "tonometryMethod": "goldmann",
+        "vaCorrectedLogMarHundredths": 10,
+        "cupToDiscTenths": 8,
+        "vfMdTenthsDb": -79,
+        "vfPsdTenthsDb": 89,
+        "rnflAvgUm": 67
+      }
+    },
+    {
+      "date": "2026-01-19",
+      "timeHhMm": "09:05",
+      "od": {
+        "iopMmHgTenths": 105,
+        "tonometryMethod": "goldmann",
+        "vaCorrectedLogMarHundredths": 0,
+        "cupToDiscTenths": 7,
+        "vfMdTenthsDb": -56,
+        "vfPsdTenthsDb": 67,
+        "rnflAvgUm": 72
+      },
+      "os": {
+        "iopMmHgTenths": 100,
+        "tonometryMethod": "goldmann",
+        "vaCorrectedLogMarHundredths": 10,
+        "cupToDiscTenths": 8,
+        "vfMdTenthsDb": -79,
+        "vfPsdTenthsDb": 89,
+        "rnflAvgUm": 67
+      },
+      "note": "IOP at 10-10.5 mmHg target; bilateral VF and RNFL stabilized"
+    }
+  ],
+  "prescriptions": [
+    {
+      "dateWritten": "2026-01-19",
+      "expires": "2028-01-19",
+      "prescriber": {
+        "name": "Dr. Naomi Takahashi, OD",
+        "npi": "1733445566"
+      },
+      "pdMm": 61,
+      "lensSpecifications": [
+        {
+          "product": "lens",
+          "eye": "right",
+          "sphere": -2.5,
+          "cylinder": -0.5,
+          "axis": 90,
+          "add": 2,
+          "note": "Anti-reflective progressive, UV400"
+        },
+        {
+          "product": "lens",
+          "eye": "left",
+          "sphere": -2.75,
+          "cylinder": -0.75,
+          "axis": 85,
+          "add": 2,
+          "note": "Anti-reflective progressive, UV400"
+        }
+      ]
+    }
+  ]
+}

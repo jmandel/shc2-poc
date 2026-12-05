@@ -1,0 +1,357 @@
+{
+  "recordedDate": "2026-04-12",
+  "counselorName": "Elena Rostova, MS, CGC",
+  "clinicName": "Pacific Hereditary Cancer Center",
+  "indication": "Hereditary breast and ovarian cancer assessment",
+  "ancestryNotes": "Ashkenazi Jewish (maternal); Northern European (paternal)",
+  "members": [
+    {
+      "id": "P0",
+      "displayLabel": "Proband",
+      "name": {
+        "family": "Goldstein",
+        "given": ["Hannah", "Rachel"]
+      },
+      "sex": "female",
+      "birthYear": 1989,
+      "vitalStatus": "living",
+      "ageYears": 37,
+      "relationToProband": "self",
+      "motherIndex": 1,
+      "fatherIndex": 2,
+      "twinGroup": 1,
+      "monozygotic": true,
+      "conditions": [
+        {
+          "condition": "breast-cancer",
+          "customLabel": "Triple-negative breast cancer",
+          "onsetAgeYears": 35
+        },
+        {
+          "condition": "brca-carrier"
+        }
+      ],
+      "variants": [
+        {
+          "gene": "BRCA1",
+          "variant": "c.5266dupC",
+          "status": "pathogenic"
+        }
+      ]
+    },
+    {
+      "id": "M1",
+      "displayLabel": "Mother",
+      "sex": "female",
+      "birthYear": 1961,
+      "vitalStatus": "living",
+      "ageYears": 65,
+      "relationToProband": "mother",
+      "motherIndex": 8,
+      "fatherIndex": 9,
+      "conditions": [
+        {
+          "condition": "breast-cancer",
+          "onsetAgeYears": 44
+        },
+        {
+          "condition": "ovarian-cancer",
+          "onsetAgeYears": 56
+        }
+      ],
+      "variants": [
+        {
+          "gene": "BRCA1",
+          "variant": "c.5266dupC",
+          "status": "pathogenic"
+        }
+      ]
+    },
+    {
+      "id": "F1",
+      "displayLabel": "Father",
+      "sex": "male",
+      "birthYear": 1959,
+      "vitalStatus": "living",
+      "ageYears": 67,
+      "relationToProband": "father",
+      "motherIndex": 10,
+      "fatherIndex": 11,
+      "conditions": [
+        {
+          "condition": "hypertension",
+          "onsetAgeYears": 54
+        }
+      ]
+    },
+    {
+      "id": "S1",
+      "displayLabel": "Identical Twin Sister",
+      "sex": "female",
+      "birthYear": 1989,
+      "vitalStatus": "living",
+      "ageYears": 37,
+      "relationToProband": "sister",
+      "motherIndex": 1,
+      "fatherIndex": 2,
+      "twinGroup": 1,
+      "monozygotic": true,
+      "conditions": [
+        {
+          "condition": "brca-carrier"
+        }
+      ],
+      "variants": [
+        {
+          "gene": "BRCA1",
+          "variant": "c.5266dupC",
+          "status": "pathogenic"
+        }
+      ]
+    },
+    {
+      "id": "B1",
+      "displayLabel": "Brother",
+      "sex": "male",
+      "birthYear": 1993,
+      "vitalStatus": "living",
+      "ageYears": 33,
+      "relationToProband": "brother",
+      "motherIndex": 1,
+      "fatherIndex": 2,
+      "variants": [
+        {
+          "gene": "BRCA1",
+          "variant": "c.5266dupC",
+          "status": "negative-tested"
+        }
+      ]
+    },
+    {
+      "id": "PT1",
+      "displayLabel": "Partner",
+      "sex": "male",
+      "birthYear": 1988,
+      "vitalStatus": "living",
+      "ageYears": 38,
+      "relationToProband": "partner"
+    },
+    {
+      "id": "D1",
+      "displayLabel": "Daughter",
+      "sex": "female",
+      "birthYear": 2018,
+      "vitalStatus": "living",
+      "ageYears": 8,
+      "relationToProband": "daughter",
+      "motherIndex": 0,
+      "fatherIndex": 5
+    },
+    {
+      "id": "SO1",
+      "displayLabel": "Son",
+      "sex": "male",
+      "birthYear": 2021,
+      "vitalStatus": "living",
+      "ageYears": 5,
+      "relationToProband": "son",
+      "motherIndex": 0,
+      "fatherIndex": 5
+    },
+    {
+      "id": "MGM1",
+      "displayLabel": "Maternal Grandmother",
+      "sex": "female",
+      "birthYear": 1934,
+      "vitalStatus": "deceased",
+      "ageYears": 54,
+      "deceasedYear": 1988,
+      "relationToProband": "maternal-grandmother",
+      "conditions": [
+        {
+          "condition": "ovarian-cancer",
+          "onsetAgeYears": 51,
+          "contributedToDeath": true
+        }
+      ],
+      "variants": [
+        {
+          "gene": "BRCA1",
+          "variant": "c.5266dupC",
+          "status": "obligate-carrier"
+        }
+      ]
+    },
+    {
+      "id": "MGF1",
+      "displayLabel": "Maternal Grandfather",
+      "sex": "male",
+      "birthYear": 1932,
+      "vitalStatus": "deceased",
+      "ageYears": 82,
+      "deceasedYear": 2014,
+      "relationToProband": "maternal-grandfather",
+      "conditions": [
+        {
+          "condition": "coronary-artery-disease",
+          "onsetAgeYears": 70
+        },
+        {
+          "condition": "stroke",
+          "onsetAgeYears": 82,
+          "contributedToDeath": true
+        }
+      ]
+    },
+    {
+      "id": "PGM1",
+      "displayLabel": "Paternal Grandmother",
+      "sex": "female",
+      "birthYear": 1935,
+      "vitalStatus": "living",
+      "ageYears": 91,
+      "relationToProband": "paternal-grandmother",
+      "conditions": [
+        {
+          "condition": "type2-diabetes",
+          "onsetAgeYears": 72
+        }
+      ]
+    },
+    {
+      "id": "PGF1",
+      "displayLabel": "Paternal Grandfather",
+      "sex": "male",
+      "birthYear": 1931,
+      "vitalStatus": "deceased",
+      "ageYears": 84,
+      "deceasedYear": 2015,
+      "relationToProband": "paternal-grandfather",
+      "conditions": [
+        {
+          "condition": "prostate-cancer",
+          "onsetAgeYears": 76
+        }
+      ]
+    },
+    {
+      "id": "MA1",
+      "displayLabel": "Maternal Aunt 1",
+      "sex": "female",
+      "birthYear": 1958,
+      "vitalStatus": "deceased",
+      "ageYears": 47,
+      "deceasedYear": 2005,
+      "relationToProband": "maternal-aunt",
+      "motherIndex": 8,
+      "fatherIndex": 9,
+      "conditions": [
+        {
+          "condition": "breast-cancer",
+          "customLabel": "Bilateral invasive ductal carcinoma",
+          "onsetAgeYears": 41,
+          "contributedToDeath": true
+        }
+      ],
+      "variants": [
+        {
+          "gene": "BRCA1",
+          "variant": "c.5266dupC",
+          "status": "pathogenic"
+        }
+      ]
+    },
+    {
+      "id": "MU1",
+      "displayLabel": "Maternal Uncle 1",
+      "sex": "male",
+      "birthYear": 1965,
+      "vitalStatus": "living",
+      "ageYears": 61,
+      "relationToProband": "maternal-uncle",
+      "motherIndex": 8,
+      "fatherIndex": 9,
+      "conditions": [
+        {
+          "condition": "pancreatic-cancer",
+          "onsetAgeYears": 59
+        }
+      ],
+      "variants": [
+        {
+          "gene": "BRCA1",
+          "variant": "c.5266dupC",
+          "status": "pathogenic"
+        }
+      ]
+    },
+    {
+      "id": "MC1",
+      "displayLabel": "Maternal Cousin 1",
+      "sex": "female",
+      "birthYear": 1985,
+      "vitalStatus": "living",
+      "ageYears": 41,
+      "relationToProband": "maternal-cousin",
+      "motherIndex": 12,
+      "variants": [
+        {
+          "gene": "BRCA1",
+          "variant": "c.5266dupC",
+          "status": "pathogenic"
+        }
+      ]
+    },
+    {
+      "id": "MC2",
+      "displayLabel": "Maternal Cousin 2",
+      "sex": "male",
+      "birthYear": 1987,
+      "vitalStatus": "living",
+      "ageYears": 39,
+      "relationToProband": "maternal-cousin",
+      "motherIndex": 12,
+      "variants": [
+        {
+          "gene": "BRCA1",
+          "variant": "c.5266dupC",
+          "status": "negative-tested"
+        }
+      ]
+    },
+    {
+      "id": "PA1",
+      "displayLabel": "Paternal Aunt 1",
+      "sex": "female",
+      "birthYear": 1963,
+      "vitalStatus": "living",
+      "ageYears": 63,
+      "relationToProband": "paternal-aunt",
+      "motherIndex": 10,
+      "fatherIndex": 11
+    },
+    {
+      "id": "PU1",
+      "displayLabel": "Paternal Uncle 1",
+      "sex": "male",
+      "birthYear": 1956,
+      "vitalStatus": "living",
+      "ageYears": 70,
+      "relationToProband": "paternal-uncle",
+      "motherIndex": 10,
+      "fatherIndex": 11,
+      "conditions": [
+        {
+          "condition": "melanoma",
+          "onsetAgeYears": 62
+        }
+      ]
+    }
+  ],
+  "shlink": {
+    "url": "https://lab.smarthealth.cards/demo-shl/hboc-pedigree-full.jwe",
+    "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+    "flag": "LP",
+    "label": "Full HBOC genetic counseling note & panel PDF"
+  }
+}

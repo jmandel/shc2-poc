@@ -1,6 +1,6 @@
 /**
  * codecs-page.ts — builds the platform Codec Directory (/codecs/) and uniform per-codec hub
- * pages (/codecs/fhir-generic/, /codecs/cycle-log/, and the 7 other hash-addressed domain codecs).
+ * pages (/codecs/fhir-generic/, /codecs/cycle-log/, and all other hash-addressed domain codecs).
  * Reads live manifests from codecs/<name>/codec.json and benchmarks from measurements/codecs.json.
  */
 import { existsSync, readFileSync } from "node:fs";
@@ -171,7 +171,7 @@ function safeQrVersion(card: Uint8Array, ecLevel: "L" | "M"): number | null {
   }
 }
 
-/** Measure all 5 showcase examples for fhir-generic in both default and preserveIds modes. */
+/** Measure all showcase examples for fhir-generic in both default and preserveIds modes. */
 export async function measureFhirGenericSamples(codecId = 1): Promise<{
   samples: FhirGenericSampleRow[];
   brotliBytes: number;
@@ -284,7 +284,12 @@ export function renderCodecReadme(
     const specMatch = /^(?:\.\.\/)+spec\/([a-z0-9-]+)\.md$/.exec(clean);
     if (specMatch) return `<a href="../../spec/${specMatch[1]}/"`;
     const docsMatch = /^(?:\.\.\/)+docs\/([a-z0-9-]+)\.md$/.exec(clean);
-    if (docsMatch) return `<a href="../../learn/${docsMatch[1]}/"`;
+    if (docsMatch) {
+      if (docsMatch[1] === "making-a-codec") return `<a href="../../build/codec/making-a-codec/"`;
+      if (docsMatch[1] === "model-dts-guide") return `<a href="../../build/codec/schema-guide/"`;
+      if (docsMatch[1] === "visualization-guide") return `<a href="../../build/codec/visualization-guide/"`;
+      return `<a href="../../learn/${docsMatch[1]}/"`;
+    }
     if (clean.startsWith("../")) {
       const resolved = clean.replace(/^(?:\.\.\/)+/, "");
       return `<a href="${REPO}/blob/main/${resolved}${suffix}"`;
@@ -522,8 +527,8 @@ ${extensionSection}
 <section id="authoring">
 <h2>Writing or adding a codec</h2>
 <div class="prose">
-<p>Every codec implements <a href="../spec/codec-abi/"><code>CODEC-ABI v0.2</code></a> (zero host imports, zero floats, bounded memory, deterministic output, and <code>shc_info()</code>) and ships with its own <code>model.d.ts</code>, <code>FORMAT.md</code>, <code>MAPPING.md</code>, and checked test vectors. Read the <a href="../learn/codecs/">codec explainer</a> or follow the <a href="../build/codec/">codec author guide</a>.</p>
-<p class="actions"><a class="button" href="../build/codec/">Write a codec</a> <a class="button" href="../spec/codec-abi/">Read CODEC-ABI v0.2</a> <a class="button" href="../learn/codecs/">How codecs work</a></p>
+<p>Every codec implements <a href="../spec/codec-abi/"><code>CODEC-ABI v0.2</code></a> (zero host imports, zero floats, bounded memory, deterministic output, and <code>shc_info()</code>) and ships with its own <code>model.d.ts</code>, <code>FORMAT.md</code>, <code>MAPPING.md</code>, and checked test vectors. Start with the <a href="../build/codec/making-a-codec/">Making a new codec playbook</a> (benchmark against <code>fhir-generic</code> first!), the <a href="../build/codec/schema-guide/">TypeScript <code>model.d.ts</code> guide</a>, and the <a href="../build/codec/visualization-guide/">FHIR-native visualization guide</a>.</p>
+<p class="actions"><a class="button primary" href="../build/codec/">Write a codec</a> <a class="button" href="../build/codec/making-a-codec/">Making a new codec</a> <a class="button" href="../spec/codec-abi/">Read CODEC-ABI v0.2</a> <a class="button" href="../learn/codecs/">How codecs work</a></p>
 </div>
 </section>`;
 

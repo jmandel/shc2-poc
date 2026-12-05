@@ -43,6 +43,8 @@ interface RawMeasurementSample {
   deflateBytes?: number;
   rawDeflateBytes?: number;
   deflateQrL?: number | null;
+  fhirGenericBytes?: number;
+  fhirGenericQrL?: number | null;
   ratio: number;
   decodeMs: number;
 }
@@ -80,15 +82,21 @@ const FLAGSHIP_SPECS: FlagshipSpec[] = [
   { codec: "fhir-generic", sample: "childhood-immunizations-2020", label: "Childhood vaccines (born 2020, 42 doses)" },
   { codec: "fhir-generic", sample: "lab-bmp-cbc", label: "BMP & CBC lab panel" },
   { codec: "fhir-generic", sample: "r5-medication-summary", label: "FHIR R5 medication summary" },
-  { codec: "ips-summary", sample: "complex-multimorbid", label: "Older adult IPS (41 resources)" },
   { codec: "ips-full", sample: "us-polypharmacy-ips", label: "US polypharmacy IPS (Elena Martinez)" },
   { codec: "cycle-log", sample: "copper-iud", label: "1-year cycle, BBT & mucus log" },
   { codec: "cycle-log", sample: "power-tracker", label: "Heavy fertility & cycle log" },
+  { codec: "bp-smbp", sample: "stage2-90d", label: "90-day Stage 2 home BP log (180 readings)" },
+  { codec: "cied-implant", sample: "icd-abandoned-lead-mri-unsafe", label: "ICD with abandoned lead (MRI-unsafe)" },
+  { codec: "adi-polst", sample: "dnr-comfort-polst", label: "DNR comfort POLST & 2 healthcare proxies" },
+  { codec: "insurance-card", sample: "family-ppo-full", label: "Family PPO insurance card (15 benefits)" },
+  { codec: "eye-exam", sample: "poag-glaucoma-3yr", label: "3-year POAG glaucoma exam & glasses Rx" },
+  { codec: "oncology-mcode", sample: "nsclc-egfr-targeted", label: "Stage IV NSCLC, 5 biomarkers & targeted tx" },
+  { codec: "growth-chart", sample: "full-childhood-0-to-18y", label: "Birth–18 yr pediatric growth curve (30 visits)" },
+  { codec: "genetic-pedigree", sample: "lynch-syndrome-4gen", label: "4-generation Lynch syndrome pedigree (22 relatives)" },
   { codec: "ecg-strip", sample: "afib", label: "Atrial fibrillation ECG (10 s, 360 Hz)" },
   { codec: "cgm-agp", sample: "libre-14d", label: "14-day FreeStyle Libre (4,019 readings)" },
   { codec: "dental-chart", sample: "stage3-periodontitis", label: "32-tooth periodontal & dental exam" },
   { codec: "pgx-cpic", sample: "high-risk-multi", label: "14-gene CPIC panel (16 alerts)" },
-  { codec: "vision-rx", sample: "progressive-prism", label: "Progressive glasses + prism" },
 ];
 
 interface FlagshipRow {
@@ -97,6 +105,8 @@ interface FlagshipRow {
   label: string;
   fhirBytes: number;
   deflateBytes: number;
+  fhirGenericBytes: number | null;
+  fhirGenericQrL: number | null;
   cardBytes: number;
   qrL: number | null;
   ratio: number;
@@ -159,7 +169,7 @@ function countConformanceVectors(): { totalVectors: number; totalSuites: number;
   return { totalVectors, totalSuites: protocolSuites + codecSuites, protocolSuites, codecSuites };
 }
 
-function renderCompressionSvg(rows: FlagshipRow[], cap22: number, cap40: number): string {
+function renderCompressionSvg(rows: FlagshipRow[], cap22: number, cap40: number, codecCount: number): string {
   const W = 820;
   const rowH = 34;
   const yTop = 44;
@@ -195,6 +205,13 @@ function renderCompressionSvg(rows: FlagshipRow[], cap22: number, cap40: number)
       const xCard = xPos(r.cardBytes);
       const xDef = xPos(r.deflateBytes);
       const xFhir = xPos(r.fhirBytes);
+      const fgMarker =
+        r.codec !== "fhir-generic" && r.fhirGenericBytes != null
+          ? (() => {
+              const xFg = xPos(r.fhirGenericBytes);
+              return `\n<polygon points="${xFg.toFixed(1)},${(cy - 5.2).toFixed(1)} ${(xFg + 5).toFixed(1)},${(cy + 4.2).toFixed(1)} ${(xFg - 5).toFixed(1)},${(cy + 4.2).toFixed(1)}" fill="#0A7B64" stroke="#FFFFFF" stroke-width="1.2"/>`;
+            })()
+          : "";
       const stripe = i % 2 === 1 ? `<rect x="0" y="${yRow}" width="${W}" height="${rowH}" fill="#F8FAFC"/>` : "";
 
       // Place compact card byte text on the open side so it never collides with DEFLATE or plot left edge.
@@ -207,15 +224,15 @@ function renderCompressionSvg(rows: FlagshipRow[], cap22: number, cap40: number)
 <text x="6" y="${(cy + 11).toFixed(1)}" fill="#5B6675" font-size="9.5" font-family="JetBrains Mono, monospace">${esc(r.sample)}</text>
 <line x1="${xCard.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${xFhir.toFixed(1)}" y2="${cy.toFixed(1)}" stroke="#CBD2D9" stroke-width="2"/>
 <rect x="${(xFhir - 4.5).toFixed(1)}" y="${(cy - 4.5).toFixed(1)}" width="9" height="9" rx="1.5" fill="#CBD2D9" stroke="#4B5563" stroke-width="1.5"/>
-<polygon points="${xDef.toFixed(1)},${(cy - 5.5).toFixed(1)} ${(xDef + 5.5).toFixed(1)},${cy.toFixed(1)} ${xDef.toFixed(1)},${(cy + 5.5).toFixed(1)} ${(xDef - 5.5).toFixed(1)},${cy.toFixed(1)}" fill="#FFFFFF" stroke="#4B5563" stroke-width="1.75"/>
+<polygon points="${xDef.toFixed(1)},${(cy - 5.5).toFixed(1)} ${(xDef + 5.5).toFixed(1)},${cy.toFixed(1)} ${xDef.toFixed(1)},${(cy + 5.5).toFixed(1)} ${(xDef - 5.5).toFixed(1)},${cy.toFixed(1)}" fill="#FFFFFF" stroke="#4B5563" stroke-width="1.75"/>${fgMarker}
 <circle cx="${xCard.toFixed(1)}" cy="${cy.toFixed(1)}" r="5.5" fill="#0E6FB8" stroke="#FFFFFF" stroke-width="1.5"/>
 <text x="${cardLblX.toFixed(1)}" y="${(cy + 3.5).toFixed(1)}" text-anchor="${cardLblAnchor}" fill="#094D80" font-size="10" font-weight="600" font-family="JetBrains Mono, monospace">${esc(fmtBytesCompact(r.cardBytes))}</text>
 <text x="${W - 6}" y="${(cy + 4).toFixed(1)}" text-anchor="end" fill="#1F2933" font-size="11" font-weight="700" font-family="JetBrains Mono, monospace">${num.format(r.ratio)}×</text>`;
     })
     .join("\n");
 
-  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Log-scale byte comparison across all 9 codecs showing SHC2 card bytes, Raw DEFLATE bytes, and FHIR JSON bytes relative to QR Version 22-L and Version 40-L capacities">
-<title>Compression benchmark across all 9 codecs (log10 byte scale)</title>
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Log-scale byte comparison across all ${codecCount} codecs showing SHC2 card bytes, fhir-generic (id: 1) baseline bytes, Raw DEFLATE bytes, and FHIR JSON bytes relative to QR Version 22-L and Version 40-L capacities">
+<title>Compression benchmark across all ${codecCount} codecs (log10 byte scale)</title>
 <rect x="${plotX0}" y="${yTop}" width="${(x22 - plotX0).toFixed(1)}" height="${yBottom - yTop}" fill="#EAF4FC"/>
 <rect x="${x22.toFixed(1)}" y="${yTop}" width="${(x40 - x22).toFixed(1)}" height="${yBottom - yTop}" fill="#F3F6FA"/>
 ${gridSvg}
@@ -238,10 +255,9 @@ interface AuthBudgetData {
   hashListedBytes: number;
   hashListedOverhead: number;
   hashListedQrL: number | null;
-  visionUnsignedBytes: number;
-  visionUnsignedQrL: number | null;
-  visionHashBytes: number;
-  visionHashQrL: number | null;
+  secondHashCodec: string | null;
+  secondHashBytes: number | null;
+  secondHashQrL: number | null;
   es384InnerBytes: number;
   es384InnerQrL: number | null;
   es384TotalBytes: number;
@@ -433,7 +449,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
 
   const vectors = countConformanceVectors();
 
-  /* ---- Live WASM Sandbox Audit for all 9 codecs + ml-dsa-65.wasm ---- */
+  /* ---- Live WASM Sandbox Audit for all codecs + ml-dsa-65.wasm ---- */
   interface SandboxRow {
     moduleLabel: string;
     href: string;
@@ -501,7 +517,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
   const signerCompiled = await WebAssembly.compile(mlDsaDemoSigner.wasm);
   const signerImports = WebAssembly.Module.imports(signerCompiled).length;
 
-  /* ---- Section 1: Compression Benchmark (Flagship rows across all 9 codecs) ---- */
+  /* ---- Section 1: Compression Benchmark (Flagship rows across all codecs) ---- */
   const cap16 = capacity(16, "viewer");
   const cap22 = capacity(22, "viewer");
   const cap30 = capacity(30, "viewer");
@@ -511,12 +527,15 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
     const sample = measurements.codecs[spec.codec]?.samples.find((s) => s.name === spec.sample);
     if (!sample) throw new Error(`Missing flagship sample ${spec.codec}/${spec.sample} in measurements/codecs.json`);
     const deflateBytes = sample.deflateBytes ?? sample.rawDeflateBytes ?? 0;
+    const isGeneric = spec.codec === "fhir-generic";
     return {
       codec: spec.codec,
       sample: spec.sample,
       label: spec.label,
       fhirBytes: sample.fhirBytes,
       deflateBytes,
+      fhirGenericBytes: isGeneric ? null : (sample.fhirGenericBytes ?? null),
+      fhirGenericQrL: isGeneric ? null : (sample.fhirGenericQrL ?? null),
       cardBytes: sample.cardBytes,
       qrL: sample.qrL,
       ratio: Math.round(sample.fhirBytes / sample.cardBytes),
@@ -538,20 +557,38 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
   const domMinVsDeflate = Math.min(...domainVsDeflate).toFixed(1);
   const domMaxVsDeflate = Math.round(Math.max(...domainVsDeflate));
 
+  const domainVsFg = allSamples
+    .filter((e) => e.codec !== "fhir-generic" && e.sample.entries > 0 && (e.sample.fhirGenericBytes ?? 0) > 0)
+    .map((e) => (e.sample.fhirGenericBytes ?? 0) / e.sample.cardBytes);
+  const domMinVsFg = domainVsFg.length ? Math.min(...domainVsFg).toFixed(1) : null;
+  const domMaxVsFg = domainVsFg.length ? Math.round(Math.max(...domainVsFg)) : null;
+
+  const fmtWinRatio = (baselineBytes: number | null, cardBytes: number): string => {
+    if (baselineBytes == null || cardBytes <= 0) return "—";
+    const win = baselineBytes / cardBytes;
+    return win >= 10 ? `${num.format(Math.round(win))}×` : `${win.toFixed(1)}×`;
+  };
+
   const flagshipTableRows = flagshipRows
-    .map(
-      (r) => `<tr>
+    .map((r) => {
+      const fgCell =
+        r.fhirGenericBytes != null
+          ? `${fmtBytesCompact(r.fhirGenericBytes)}<span class="note" style="display:block">${r.fhirGenericQrL ? esc(qrVersionText(r.fhirGenericQrL, "L")) : "over Version 40-L"}</span>`
+          : "—";
+      const winVsFg = fmtWinRatio(r.fhirGenericBytes, r.cardBytes);
+      return `<tr>
 <th scope="row"><a href="../codecs/${esc(r.codec)}/"><code>${esc(r.codec)}</code></a></th>
 <td data-label="Sample"><code>${esc(r.sample)}</code><span class="note" style="display:block">${esc(r.label)}</span></td>
 <td class="n" data-label="FHIR JSON">${fmtBytesCompact(r.fhirBytes)}</td>
 <td class="n" data-label="Raw DEFLATE">${fmtBytesCompact(r.deflateBytes)}</td>
-<td class="n" data-label="SHC2 Card"><strong>${num.format(r.cardBytes)} B</strong></td>
-<td class="n" data-label="QR L">${r.qrL ? esc(qrVersionText(r.qrL, "L")) : "—"}</td>
+<td class="n" data-label="fhir-generic (id: 1)">${fgCell}</td>
+<td class="n" data-label="SHC2 Card"><strong>${num.format(r.cardBytes)} B</strong><span class="note" style="display:block">${r.qrL ? esc(qrVersionText(r.qrL, "L")) : "—"}</span></td>
+<td class="n" data-label="Win vs. id: 1">${winVsFg === "—" ? "—" : `<strong>${winVsFg}</strong>`}</td>
 <td class="n" data-label="vs. FHIR"><strong>${num.format(r.ratio)}×</strong></td>
 <td class="n" data-label="Decode">${r.decodeMs.toFixed(1)} ms</td>
 <td class="n" data-label="Viewer"><a href="${r.viewerHref}">Open →</a></td>
-</tr>`,
-    )
+</tr>`;
+    })
     .join("\n");
 
   /* ---- Section 2: Post-Quantum Auth & Linked-Record Byte Budget (live from demo.cards) ---- */
@@ -568,11 +605,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
   const ipsUnsignedQrL = versionFor(ipsUnsignedBytes, "viewer");
   const hashListedOverhead = ipsHashRaw.length - ipsUnsignedBytes;
 
-  const visionHashCard = findDemoCard("vision-mode-e-hash-bucket");
-  const visionHashRaw = cardBytesFromText(visionHashCard.viewerHash);
-  const visionHashEnv = parseEnvelope(visionHashRaw);
-  const visionUnsignedBytes = visionHashEnv.inner.rawBody.length + CHECK_BYTES;
-  const visionUnsignedQrL = versionFor(visionUnsignedBytes, "viewer");
+  const secondHashCard = demo.cards.find((x) => x.kind === "hash-listed" && x.id !== "ips-mode-e-hash-bucket") ?? null;
 
   const es384Card = demo.cards.find((x) => x.id === "childhood-vaccines-es384");
   const es384Raw = es384Card ? cardBytesFromText(es384Card.viewerHash) : null;
@@ -604,10 +637,9 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
     hashListedBytes: ipsHashCard.cardBytes,
     hashListedOverhead,
     hashListedQrL: ipsHashCard.qrL,
-    visionUnsignedBytes,
-    visionUnsignedQrL,
-    visionHashBytes: visionHashCard.cardBytes,
-    visionHashQrL: visionHashCard.qrL,
+    secondHashCodec: secondHashCard?.codecName ?? null,
+    secondHashBytes: secondHashCard?.cardBytes ?? null,
+    secondHashQrL: secondHashCard?.qrL ?? null,
     es384InnerBytes,
     es384InnerQrL,
     es384TotalBytes,
@@ -660,6 +692,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
       const maxCard = samples.length ? Math.max(...samples.map((s) => s.cardBytes)) : 0;
       const maxRatio = samples.length ? Math.max(...samples.map((s) => Math.round(s.fhirBytes / s.cardBytes))) : 0;
 
+      const isGeneric = name === "fhir-generic";
       const rowsHtml = samples
         .map((s) => {
           const defBytes = s.deflateBytes ?? s.rawDeflateBytes ?? 0;
@@ -669,10 +702,22 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
               : s.title
             : "";
           const ratio = Math.round(s.fhirBytes / s.cardBytes);
+          const fgBaselineCells = isGeneric
+            ? ""
+            : (() => {
+                const fgBytes = s.fhirGenericBytes ?? null;
+                const fgCell =
+                  fgBytes != null
+                    ? `${fmtBytesCompact(fgBytes)}<span class="note" style="display:block">${s.fhirGenericQrL ? esc(qrVersionText(s.fhirGenericQrL, "L")) : "over Version 40-L"}</span>`
+                    : "—";
+                const win = fmtWinRatio(fgBytes, s.cardBytes);
+                return `<td class="n" data-label="fhir-generic (id: 1)">${fgCell}</td><td class="n" data-label="Win vs. id: 1">${win === "—" ? "—" : `<strong>${win}</strong>`}</td>`;
+              })();
           return `<tr>
 <th scope="row"><a href="${viewerHrefFor(name, s.name)}"><code>${esc(s.name)}</code></a>${cleanTitle ? `<span class="note" style="display:block;font-weight:400">${esc(cleanTitle)}</span>` : ""}</th>
 <td class="n" data-label="Card">${num.format(s.cardBytes)} B</td>
 <td class="n" data-label="QR L">${s.qrL ? esc(qrVersionText(s.qrL, "L")) : "—"}</td>
+${fgBaselineCells}
 <td class="n" data-label="FHIR JSON">${fmtBytesCompact(s.fhirBytes)}</td>
 <td class="n" data-label="Raw DEFLATE">${defBytes ? fmtBytesCompact(defBytes) : "—"}</td>
 <td class="n" data-label="FHIR ÷ card">${num.format(ratio)}×</td>
@@ -686,7 +731,7 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
 <p class="note" style="margin-bottom:var(--space-2)">Full wire format, FHIR mapping, and downloadable files: <a href="../codecs/${esc(name)}/"><code>/codecs/${esc(name)}/</code></a></p>
 <div class="tablewrap stacks" tabindex="0" role="region" aria-label="${esc(`${name} measured samples`)}">
 <table>
-<thead><tr><th>Sample</th><th class="n">Card</th><th class="n">QR L</th><th class="n">FHIR JSON</th><th class="n">Raw DEFLATE</th><th class="n">FHIR ÷ card</th><th class="n">Decode</th></tr></thead>
+<thead><tr><th>Sample</th><th class="n">Card</th><th class="n">QR L</th>${isGeneric ? "" : `<th class="n">fhir-generic (id: 1)</th><th class="n">Win vs. id: 1</th>`}<th class="n">FHIR JSON</th><th class="n">Raw DEFLATE</th><th class="n">FHIR ÷ card</th><th class="n">Decode</th></tr></thead>
 <tbody>${rowsHtml}</tbody>
 </table>
 </div>
@@ -817,24 +862,25 @@ ${bullets}
 </div>
 
 <section id="compression">
-<h2>Compression benchmark: FHIR JSON vs. Raw DEFLATE vs. SHC2</h2>
-<p class="prose">Representative samples across all ${allCodecNames.length} codecs comparing minified FHIR JSON, raw DEFLATE level 9 (the baseline compression style used by SMART Health Cards 1.x), and the full framed SHC2 card (codec reference + encoded payload + ${CHECK_BYTES}-byte SHA-256 check). Every QR version shown uses the full viewer link at Error Correction Level L.</p>
+<h2>Compression benchmark: FHIR JSON → Raw DEFLATE → <code>fhir-generic</code> (<code>id: 1</code>) → Domain Codec</h2>
+<p class="prose">Representative samples across all ${allCodecNames.length} codecs comparing minified FHIR JSON, raw DEFLATE level 9 (the baseline compression style used by SMART Health Cards 1.x), the universal <code>fhir-generic</code> (<code>id: 1</code>) baseline, and each hash-addressed domain codec (full framed SHC2 card including codec reference, payload, and ${CHECK_BYTES}-byte SHA-256 check). Every QR version shown uses the full viewer link at Error Correction Level L.</p>
 
 <figure class="ev-chart">
 <figcaption>Byte sizes on a shared logarithmic scale (<code>100 B</code> to <code>1 MB</code>). The shaded bands mark single-QR viewer-link capacity at Error Correction Level L: Version 22-L (${num.format(cap22)} B) and Version 40-L (${num.format(cap40)} B).</figcaption>
 <p class="ev-legend" aria-hidden="true">
 <span class="ev-legend-item"><i class="ev-dot"></i>SHC2 Card</span>
+<span class="ev-legend-item"><svg width="11" height="10" viewBox="0 0 11 10" aria-hidden="true"><polygon points="5.5,1 10.5,9.2 0.5,9.2" fill="#0A7B64" stroke="#FFFFFF" stroke-width="1.2"/></svg>fhir-generic (id: 1)</span>
 <span class="ev-legend-item"><i class="ev-diamond"></i>Raw DEFLATE (level 9)</span>
 <span class="ev-legend-item"><i class="ev-square"></i>FHIR JSON</span>
 <span class="ev-legend-item"><i class="ev-swatch ev-swatch-22"></i>≤ Version 22-L</span>
 <span class="ev-legend-item"><i class="ev-swatch ev-swatch-40"></i>Version 23–40 (L)</span>
 </p>
-${renderCompressionSvg(flagshipRows, cap22, cap40)}
+${renderCompressionSvg(flagshipRows, cap22, cap40, allCodecNames.length)}
 </figure>
 
 <div class="tablewrap stacks" tabindex="0" role="region" aria-label="Flagship cross-codec compression benchmark">
 <table>
-<thead><tr><th>Codec</th><th>Sample</th><th class="n">FHIR JSON</th><th class="n">Raw DEFLATE</th><th class="n">SHC2 Card</th><th class="n">QR L</th><th class="n">vs. FHIR</th><th class="n">Decode</th><th class="n">Viewer</th></tr></thead>
+<thead><tr><th>Codec</th><th>Sample</th><th class="n">FHIR JSON</th><th class="n">Raw DEFLATE</th><th class="n"><code>fhir-generic</code> (<code>id: 1</code>)</th><th class="n">SHC2 Card</th><th class="n">Win vs. <code>id: 1</code></th><th class="n">vs. FHIR</th><th class="n">Decode</th><th class="n">Viewer</th></tr></thead>
 <tbody>${flagshipTableRows}</tbody>
 </table>
 </div>
@@ -842,8 +888,8 @@ ${renderCompressionSvg(flagshipRows, cap22, cap40)}
 <div class="notice ev-takeaways">
 <p><strong>Key takeaways</strong></p>
 <ul>
-<li><code>fhir-generic</code> (registry <code>id: 1</code>, Zstd + 112 KiB FHIR dictionary + <code>resource:N</code> rewriting) shrinks arbitrary FHIR R4–R6 Bundles <strong>${fgMinVsDeflate}–${fgMaxVsDeflate}× smaller than raw DEFLATE</strong> with zero schema coupling.</li>
-<li>Hash-addressed domain codecs (<code>0x00 || sha256</code>) go <strong>another ${domMinVsDeflate}–${num.format(domMaxVsDeflate)}× smaller than raw DEFLATE</strong>, fitting clinical ECG rhythm strips, 14-day CGM traces, full IPS charts, and year-long daily health logs inside a single QR code.</li>
+<li><code>fhir-generic</code> (registry <code>id: 1</code>, Zstd + 112 KiB FHIR dictionary + <code>resource:N</code> rewriting) shrinks arbitrary FHIR R4–R6 Bundles <strong>${fgMinVsDeflate}–${fgMaxVsDeflate}× smaller than raw DEFLATE</strong> with zero schema coupling — <a href="../build/codec/making-a-codec/">benchmark here first</a> before writing a custom codec.</li>
+<li>Hash-addressed domain codecs (<code>0x00 || sha256</code>) go <strong>${domMinVsDeflate}–${num.format(domMaxVsDeflate)}× smaller than raw DEFLATE</strong>${domMinVsFg && domMaxVsFg ? ` (and <strong>${domMinVsFg}–${num.format(domMaxVsFg)}× smaller than <code>fhir-generic</code></strong>)` : ""}, fitting clinical ECG rhythm strips, 14-day CGM traces, full IPS charts, 90-day BP logs, 30-visit growth charts, 4-generation pedigrees, and year-long daily health logs inside a single QR code.</li>
 </ul>
 </div>
 </section>
@@ -872,9 +918,9 @@ ${renderAuthBudgetSvg(authBudget, cap22, cap40)}
 <tr>
 <th scope="row">Hash-listed card (Post-quantum · <code>ML-DSA-65</code>)</th>
 <td data-label="Wire wrapper"><code>0x80 0x00 0x01</code> (<code>+${authBudget.hashListedOverhead} B</code> for <code>${esc(demo.issuer)}</code>)</td>
-<td data-label="Measured demo card"><code>us-polypharmacy-ips</code> &amp; <code>progressive-prism</code></td>
-<td class="n" data-label="Total bytes">${num.format(authBudget.hashListedBytes)} B / ${num.format(authBudget.visionHashBytes)} B</td>
-<td data-label="QR / carrier">${authBudget.hashListedQrL ? esc(qrVersionText(authBudget.hashListedQrL, "L")) : "—"} / ${authBudget.visionHashQrL ? esc(qrVersionText(authBudget.visionHashQrL, "L")) : "—"} (<strong>+1 QR version</strong>)</td>
+<td data-label="Measured demo card"><code>us-polypharmacy-ips</code>${authBudget.secondHashCodec ? ` &amp; <code>${esc(authBudget.secondHashCodec)}</code>` : ""}</td>
+<td class="n" data-label="Total bytes">${num.format(authBudget.hashListedBytes)} B${authBudget.secondHashBytes != null ? ` / ${num.format(authBudget.secondHashBytes)} B` : ""}</td>
+<td data-label="QR / carrier">${authBudget.hashListedQrL ? esc(qrVersionText(authBudget.hashListedQrL, "L")) : "—"}${authBudget.secondHashBytes != null ? ` / ${authBudget.secondHashQrL ? esc(qrVersionText(authBudget.secondHashQrL, "L")) : "—"}` : ""} (<strong>+1 QR version</strong>)</td>
 <td data-label="Trust &amp; revocation">Post-quantum (<code>ML-DSA-65</code>) authenticity via signed 4-hex prefix bucket + immediate revocation by omission.</td>
 </tr>
 <tr>
@@ -1014,8 +1060,7 @@ ${researchCards}
 
   return page({
     title: "Evidence: SMART Health Cards Lab",
-    description:
-      "Live compression benchmarks across all 9 codecs, post-quantum authentication byte budgets, QR scan density findings, WebAssembly sandbox audits, and conformance counts.",
+    description: `Live compression benchmarks across all ${allCodecNames.length} codecs, post-quantum authentication byte budgets, QR scan density findings, WebAssembly sandbox audits, and conformance counts.`,
     current: "evidence",
     root: "../",
     body,

@@ -1,0 +1,334 @@
+{
+  "description": "Minimal Stage IA prostate adenocarcinoma summary plus negative wire rejection vectors.",
+  "vectors": [
+    {
+      "name": "minimal-early-prostate",
+      "description": "Minimal Stage IA prostate adenocarcinoma on active surveillance with ECOG 0 and no embedded link.",
+      "codec": "oncology-mcode",
+      "model": {
+        "patient": {
+          "family": "Chen",
+          "given": [
+            "David"
+          ],
+          "birthDate": "1957-04-18",
+          "gender": "male"
+        },
+        "primaryCancer": {
+          "site": "prostate",
+          "histology": "Prostate acinar adenocarcinoma, Gleason 3+3 (Grade Group 1)",
+          "diagnosisDate": "2025-09-12",
+          "clinicalStatus": "active",
+          "staging": {
+            "stageGroup": "IA",
+            "tCategory": "cT1c",
+            "nCategory": "cN0",
+            "mCategory": "cM0",
+            "stagingKind": "clinical",
+            "stagingDate": "2025-09-12"
+          }
+        },
+        "ecog": 0,
+        "ecogDate": "2026-01-20"
+      },
+      "inputHex": "017acf7924340f039435b2d5c5c8062682c03224588b44d1683e60f64c86aa81f0fdb3e10f27b186441ec65b601cbe5847b796308f572423d3c90f10aa0393884013ec2c9e7d8583f04c0000",
+      "cardHex": "00283c6fbfd4f1f6094ed69a97ecf564328c52d3511d78822d76213b129bbb149a017acf7924340f039435b2d5c5c8062682c03224588b44d1683e60f64c86aa81f0fdb3e10f27b186441ec65b601cbe5847b796308f572423d3c90f10aa0393884013ec2c9e7d8583f04c0000e86e",
+      "qrText": "shc2:/000442400379916656925307848337610869071537559491409082952748284070990523777738761868258398516578288532151148049816632703680306856306566858942887256542342479936180893698711117271431831714727053201614682006136684033133659610424044704114489605607700939244931264209208240238",
+      "expectedAuthKind": "none",
+      "expectedStatus": "OK",
+      "expectedEntries": 4,
+      "expectedBundle": {
+        "resourceType": "Bundle",
+        "type": "collection",
+        "entry": [
+          {
+            "fullUrl": "resource:0",
+            "resource": {
+              "resourceType": "Patient",
+              "id": "0",
+              "meta": {
+                "profile": [
+                  "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-cancer-patient"
+                ]
+              },
+              "name": [
+                {
+                  "family": "Chen",
+                  "given": [
+                    "David"
+                  ]
+                }
+              ],
+              "gender": "male",
+              "birthDate": "1957-04-18"
+            }
+          },
+          {
+            "fullUrl": "resource:1",
+            "resource": {
+              "resourceType": "Condition",
+              "id": "1",
+              "meta": {
+                "profile": [
+                  "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-primary-cancer-condition"
+                ]
+              },
+              "clinicalStatus": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                    "code": "active",
+                    "display": "Active"
+                  }
+                ]
+              },
+              "verificationStatus": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+                    "code": "confirmed",
+                    "display": "Confirmed"
+                  }
+                ]
+              },
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                      "code": "problem-list-item",
+                      "display": "Problem List Item"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "399068003",
+                    "display": "Malignant tumor of prostate"
+                  },
+                  {
+                    "system": "http://hl7.org/fhir/sid/icd-10-cm",
+                    "code": "C61",
+                    "display": "Prostate acinar adenocarcinoma, Gleason 3+3 (Grade Group 1)"
+                  }
+                ],
+                "text": "Prostate acinar adenocarcinoma, Gleason 3+3 (Grade Group 1)"
+              },
+              "bodySite": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "41216001",
+                      "display": "Prostatic structure"
+                    }
+                  ],
+                  "text": "Prostatic structure"
+                }
+              ],
+              "subject": {
+                "reference": "resource:0"
+              },
+              "onsetDateTime": "2025-09-12",
+              "stage": [
+                {
+                  "summary": {
+                    "coding": [
+                      {
+                        "system": "http://snomed.info/sct",
+                        "code": "261612004",
+                        "display": "Stage IA"
+                      }
+                    ],
+                    "text": "Stage IA (cT1c cN0 cM0)"
+                  },
+                  "assessment": [
+                    {
+                      "reference": "resource:2"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:2",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "2",
+              "meta": {
+                "profile": [
+                  "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-tnm-stage-group"
+                ]
+              },
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                      "code": "exam",
+                      "display": "Exam"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "21908-9",
+                    "display": "Stage group.clinical Cancer"
+                  }
+                ]
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "focus": [
+                {
+                  "reference": "resource:1"
+                }
+              ],
+              "effectiveDateTime": "2025-09-12",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "261612004",
+                    "display": "Stage IA"
+                  }
+                ],
+                "text": "IA"
+              },
+              "component": [
+                {
+                  "code": {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "21905-5",
+                        "display": "Primary tumor.clinical [Class] Cancer"
+                      }
+                    ]
+                  },
+                  "valueCodeableConcept": {
+                    "text": "cT1c"
+                  }
+                },
+                {
+                  "code": {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "21906-3",
+                        "display": "Regional lymph nodes.clinical [Class] Cancer"
+                      }
+                    ]
+                  },
+                  "valueCodeableConcept": {
+                    "text": "cN0"
+                  }
+                },
+                {
+                  "code": {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "21907-1",
+                        "display": "Distant metastases.clinical [Class] Cancer"
+                      }
+                    ]
+                  },
+                  "valueCodeableConcept": {
+                    "text": "cM0"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:3",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "3",
+              "meta": {
+                "profile": [
+                  "http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-ecog-performance-status"
+                ]
+              },
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                      "code": "survey",
+                      "display": "Survey"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "89247-1",
+                    "display": "ECOG Performance Status score"
+                  }
+                ]
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "effectiveDateTime": "2026-01-20",
+              "valueInteger": 0,
+              "interpretation": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "LA9622-7",
+                      "display": "Fully active, able to carry on all pre-disease performance without restriction"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "unsupported-version-2",
+      "description": "Wire version byte 0x02 must be rejected as UNSUPPORTED.",
+      "codec": "oncology-mcode",
+      "inputHex": "027acf7924340f039435b2d5c5c8062682c03224588b44d1683e60f64c86aa81f0fdb3e10f27b186441ec65b601cbe5847b796308f572423d3c90f10aa0393884013ec2c9e7d8583f04c0000",
+      "expectedStatus": "UNSUPPORTED"
+    },
+    {
+      "name": "reserved-pool-mode-3",
+      "description": "Reserved string pool mode 3 must be rejected as UNSUPPORTED.",
+      "codec": "oncology-mcode",
+      "inputHex": "01c26100cf7924340f039435b2d5c5c8062682c03224588b44d1683e60f64c86aa81f0fdb3e10f27b186441ec65b601cbe5847b796308f572423d3c90f10aa0393884013ec2c9e7d8583f04c0000",
+      "expectedStatus": "UNSUPPORTED"
+    },
+    {
+      "name": "truncated-payload",
+      "description": "Truncated wire payload must be rejected as MALFORMED.",
+      "codec": "oncology-mcode",
+      "inputHex": "017acf7924340f03",
+      "expectedStatus": "MALFORMED"
+    },
+    {
+      "name": "trailing-byte",
+      "description": "Trailing byte after structured bit-stream must be rejected as MALFORMED.",
+      "codec": "oncology-mcode",
+      "inputHex": "017acf7924340f039435b2d5c5c8062682c03224588b44d1683e60f64c86aa81f0fdb3e10f27b186441ec65b601cbe5847b796308f572423d3c90f10aa0393884013ec2c9e7d8583f04c000000",
+      "expectedStatus": "MALFORMED"
+    }
+  ]
+}

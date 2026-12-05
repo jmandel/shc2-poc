@@ -1,0 +1,10 @@
+[package]
+name = "oncology_mcode_core"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+shc2-codec-kit = { path = "../../../../crates/shc2-codec-kit", default-features = false, features = ["dict-8k"] }

@@ -17,7 +17,7 @@ import { qrDataCapacityBits, qrSegmentsBitLength, type QrSegment } from "../src/
 import { validateRegistryEntry, type RegistryEntry } from "../src/registry.ts";
 import { bytesToDigits, SCHEME, VIEWER } from "../src/transport.ts";
 import { auditWasm } from "../src/wasm-audit.ts";
-import { encodeGenericCard } from "../codecs/fhir-generic/encode.ts";
+import { encodeGenericCard, loadFhirDict } from "../codecs/fhir-generic/encode.ts";
 import { normalize } from "../codecs/cycle-log/model.ts";
 import { SAMPLES as CYCLE_LOG_SAMPLES } from "../codecs/cycle-log/sample.ts";
 import { EXTENSION_SPECS } from "../site/extensions.ts";
@@ -29,13 +29,19 @@ export const REPO_ROOT = join(import.meta.dir, "..");
 export const ALL_CODECS = [
   "fhir-generic",
   "cycle-log",
+  "ips-full",
   "ecg-strip",
   "cgm-agp",
-  "ips-full",
-  "ips-summary",
   "dental-chart",
   "pgx-cpic",
-  "vision-rx",
+  "bp-smbp",
+  "cied-implant",
+  "adi-polst",
+  "insurance-card",
+  "eye-exam",
+  "oncology-mcode",
+  "growth-chart",
+  "genetic-pedigree",
 ] as const;
 
 export type CodecName = (typeof ALL_CODECS)[number];
@@ -99,6 +105,8 @@ export interface DomainSampleMeasurement {
   entries: number;
   deflateBytes: number;
   deflateQrL: number | null;
+  fhirGenericBytes: number;
+  fhirGenericQrL: number | null;
   ratio: number;
   decodeMs: number;
 }
@@ -122,13 +130,19 @@ export interface MeasurementsFile {
   codecs: {
     "fhir-generic": { samples: FhirGenericSampleMeasurement[] };
     "cycle-log": { samples: DomainSampleMeasurement[] };
+    "ips-full": { samples: DomainSampleMeasurement[] };
     "ecg-strip": { samples: DomainSampleMeasurement[] };
     "cgm-agp": { samples: DomainSampleMeasurement[] };
-    "ips-full": { samples: DomainSampleMeasurement[] };
-    "ips-summary": { samples: DomainSampleMeasurement[] };
     "dental-chart": { samples: DomainSampleMeasurement[] };
     "pgx-cpic": { samples: DomainSampleMeasurement[] };
-    "vision-rx": { samples: DomainSampleMeasurement[] };
+    "bp-smbp": { samples: DomainSampleMeasurement[] };
+    "cied-implant": { samples: DomainSampleMeasurement[] };
+    "adi-polst": { samples: DomainSampleMeasurement[] };
+    "insurance-card": { samples: DomainSampleMeasurement[] };
+    "eye-exam": { samples: DomainSampleMeasurement[] };
+    "oncology-mcode": { samples: DomainSampleMeasurement[] };
+    "growth-chart": { samples: DomainSampleMeasurement[] };
+    "genetic-pedigree": { samples: DomainSampleMeasurement[] };
   };
   demoCards: DemoCardMeasurement[];
 }
@@ -219,7 +233,7 @@ function sampleCountFor(name: CodecName): number {
   return ext.samples.length;
 }
 
-/** Builds deterministic `codec.json` manifests for all 9 codecs from disk `.wasm` files. */
+/** Builds deterministic `codec.json` manifests for all 15 codecs from disk `.wasm` files. */
 export async function buildCodecManifests(root: string = REPO_ROOT): Promise<Map<CodecName, CodecManifest>> {
   const registry = loadRegistryEntries(root);
   const regByName = new Map(registry.map((r) => [r.name, r]));
@@ -268,13 +282,31 @@ export async function buildCodecManifests(root: string = REPO_ROOT): Promise<Map
   return manifests;
 }
 
-/** Measures all 9 codecs (all showcase samples) and all 7 demo issuer cards live via WASM. */
+/** Measures all 15 codecs (all showcase samples) and all demo issuer cards live via WASM. */
 export async function buildMeasurements(root: string = REPO_ROOT): Promise<MeasurementsFile> {
   const registry = loadRegistryEntries(root);
   const regByName = new Map(registry.map((r) => [r.name, r]));
 
-  // 1. fhir-generic (5 samples)
+  // 1. fhir-generic (6 samples)
   const fgId = regByName.get("fhir-generic")!.id;
+  const fgDict = loadFhirDict();
+  const measureFhirGenericBaseline = (parsed: { bundle?: any; shlink?: any }): {
+    fhirGenericBytes: number;
+    fhirGenericQrL: number | null;
+  } => {
+    const fgInput =
+      parsed.bundle && parsed.shlink
+        ? { bundle: parsed.bundle, shlink: parsed.shlink }
+        : parsed.bundle
+          ? parsed.bundle
+          : { shlink: parsed.shlink! };
+    const fgEnc = encodeGenericCard(fgInput, { dictionary: fgDict, preserveIds: false });
+    const fgCard = pack({ codec: { id: fgId }, input: fgEnc.payload });
+    return {
+      fhirGenericBytes: fgCard.length,
+      fhirGenericQrL: qrVersionViewer(fgCard.length, "L"),
+    };
+  };
   const fgWasm = new Uint8Array(readFileSync(join(root, "codecs/fhir-generic/fhir-generic.wasm")));
   const fgMod = await WebAssembly.compile(fgWasm);
   const fgSamples: FhirGenericSampleMeasurement[] = [];
@@ -328,6 +360,7 @@ export async function buildMeasurements(root: string = REPO_ROOT): Promise<Measu
     const parsed = parseDecodedOutput(decUtf8.decode(decBytes));
     const entries = Array.isArray(parsed.bundle?.entry) ? parsed.bundle.entry.length : 0;
     const deflateBytes = Bun.deflateSync(decBytes, { level: 9 }).length;
+    const { fhirGenericBytes, fhirGenericQrL } = measureFhirGenericBaseline(parsed);
     clSamples.push({
       name: s.name,
       title: s.title,
@@ -339,12 +372,14 @@ export async function buildMeasurements(root: string = REPO_ROOT): Promise<Measu
       entries,
       deflateBytes,
       deflateQrL: qrVersionViewer(deflateBytes, "L"),
+      fhirGenericBytes,
+      fhirGenericQrL,
       ratio: Number((decBytes.length / card.length).toFixed(1)),
       decodeMs,
     });
   }
 
-  // 3. Remaining 7 hash-addressed domain codecs
+  // 3. Remaining 13 hash-addressed domain codecs
   const extResults = {} as Record<
     Exclude<CodecName, "fhir-generic" | "cycle-log">,
     { samples: DomainSampleMeasurement[] }
@@ -365,6 +400,7 @@ export async function buildMeasurements(root: string = REPO_ROOT): Promise<Measu
       const parsed = parseDecodedOutput(decUtf8.decode(decBytes));
       const entries = Array.isArray(parsed.bundle?.entry) ? parsed.bundle.entry.length : 0;
       const deflateBytes = Bun.deflateSync(decBytes, { level: 9 }).length;
+      const { fhirGenericBytes, fhirGenericQrL } = measureFhirGenericBaseline(parsed);
       samples.push({
         name: s.name,
         title: s.title,
@@ -377,6 +413,8 @@ export async function buildMeasurements(root: string = REPO_ROOT): Promise<Measu
         entries,
         deflateBytes,
         deflateQrL: qrVersionViewer(deflateBytes, "L"),
+        fhirGenericBytes,
+        fhirGenericQrL,
         ratio: Number((decBytes.length / card.length).toFixed(1)),
         decodeMs,
       });

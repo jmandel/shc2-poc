@@ -68,7 +68,7 @@ When a card body starts with `0x00 || sha256(32 B)`:
 
 ## 6. Current registry & shipped codecs
 
-`fhir-generic` (registry id `1`) is the sole registered baseline codec in [`registry.json`](../registry.json). All eight canonical domain codecs — including `cycle-log` and seven other clinical domains — are hash-addressed directly by `0x00 || sha256(wasm)` without requiring central registry assignment.
+`fhir-generic` (registry id `1`) is the sole registered baseline codec in [`registry.json`](../registry.json). All 14 canonical domain codecs — including `cycle-log` and 13 other clinical domains (15 total codecs) — are hash-addressed directly by `0x00 || sha256(wasm)` without requiring central registry assignment.
 
 The tables below are generated directly from [`registry.json`](../registry.json) and each codec's `codec.json` manifest by `bun run docs:gen`.
 
@@ -87,11 +87,17 @@ The tables below are generated directly from [`registry.json`](../registry.json)
 |---|---|---|---|---|---:|---:|---|---:|
 | `fhir-generic` | registered (id `1`) | `false` | `any` | `any` | 168,394 | 52,477 | 512 pages (32 MiB) | 6 |
 | `cycle-log` | hash-addressed | `true` | `4.0.1` | `collection` | 385,371 | 119,994 | 1,024 pages (64 MiB) | 20 |
+| `ips-full` | hash-addressed | `true` | `4.0.1` | `document` | 6,996,932 | 6,790,455 | 512 pages (32 MiB) | 5 |
 | `ecg-strip` | hash-addressed | `true` | `4.0.1` | `collection` | 59,200 | 26,195 | 256 pages (16 MiB) | 8 |
 | `cgm-agp` | hash-addressed | `true` | `4.0.1` | `collection` | 66,682 | 29,056 | 512 pages (32 MiB) | 5 |
-| `ips-full` | hash-addressed | `true` | `4.0.1` | `document` | 6,996,932 | 6,790,455 | 512 pages (32 MiB) | 5 |
-| `ips-summary` | hash-addressed | `true` | `4.0.1` | `document` | 275,333 | 148,333 | 512 pages (32 MiB) | 4 |
 | `dental-chart` | hash-addressed | `true` | `4.0.1` | `collection` | 59,456 | 27,987 | 256 pages (16 MiB) | 4 |
 | `pgx-cpic` | hash-addressed | `true` | `4.0.1` | `collection` | 76,724 | 32,063 | 256 pages (16 MiB) | 5 |
-| `vision-rx` | hash-addressed | `true` | `4.0.1` | `collection` | 46,480 | 22,890 | 256 pages (16 MiB) | 4 |
+| `bp-smbp` | hash-addressed | `true` | `4.0.1` | `collection` | 79,997 | 32,714 | 512 pages (32 MiB) | 4 |
+| `cied-implant` | hash-addressed | `true` | `4.0.1` | `collection` | 88,222 | 35,701 | 256 pages (16 MiB) | 4 |
+| `adi-polst` | hash-addressed | `true` | `4.0.1` | `document` | 85,829 | 34,545 | 256 pages (16 MiB) | 4 |
+| `insurance-card` | hash-addressed | `true` | `4.0.1` | `collection` | 77,560 | 32,339 | 256 pages (16 MiB) | 4 |
+| `eye-exam` | hash-addressed | `true` | `4.0.1` | `collection` | 109,847 | 41,593 | 256 pages (16 MiB) | 5 |
+| `oncology-mcode` | hash-addressed | `true` | `4.0.1` | `collection` | 96,552 | 38,907 | 256 pages (16 MiB) | 4 |
+| `growth-chart` | hash-addressed | `true` | `4.0.1` | `collection` | 64,439 | 27,306 | 256 pages (16 MiB) | 4 |
+| `genetic-pedigree` | hash-addressed | `true` | `4.0.1` | `collection` | 79,664 | 33,503 | 256 pages (16 MiB) | 4 |
 <!-- /gen -->

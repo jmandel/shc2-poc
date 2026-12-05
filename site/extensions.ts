@@ -1,6 +1,7 @@
 /**
- * extensions.ts — build-time registry and measurement harness for the seven additional
- * hash-addressed domain codecs (`0x00 || sha256(wasm)`, alongside `cycle-log`). Used by both
+ * extensions.ts — build-time registry and measurement harness for the thirteen additional
+ * hash-addressed domain codecs (`0x00 || sha256(wasm)`, alongside `cycle-log`, for 14 hash-addressed
+ * domain codecs and 15 total codecs with registered baseline `fhir-generic`). Used by both
  * `viewer/build.ts` and `site/build.ts` so the viewer manifest, `/codecs/` directory, per-codec
  * hub pages, home page, `/learn/`, `/evidence/`, and `llms.txt` all read from one source of truth.
  */
@@ -129,23 +130,6 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
     ],
   },
   {
-    name: "ips-summary",
-    title: "IPS Lite (IPS Free Set)",
-    paradigm: "Embedded 8,207-concept SNOMED CT IPS Free Set + EDQM + LOINC dictionary",
-    summary:
-      "Compact HL7 FHIR R4 International Patient Summary codec embedding the 8,207-concept SNOMED CT IPS Free Set, EDQM, and LOINC terms inside WebAssembly.",
-    featuredSample: "complex-multimorbid",
-    module: "codecs/ips-summary/ips-summary.wasm",
-    readme: "codecs/ips-summary/README.md",
-    modelDts: "codecs/ips-summary/model.d.ts",
-    samples: [
-      { name: "complex-multimorbid", title: "Complex older adult traveler (68 yo, 41 FHIR resources)", file: "codecs/ips-summary/examples/complex-multimorbid.model.json" },
-      { name: "pediatric-asthma", title: "Pediatric asthma & severe peanut allergy (9 yo)", file: "codecs/ips-summary/examples/pediatric-asthma.model.json" },
-      { name: "prenatal-summary", title: "Pregnant traveler IPS with obstetrics & Rh status (31 yo)", file: "codecs/ips-summary/examples/prenatal-summary.model.json" },
-      { name: "healthy-minimal", title: "Healthy adult traveler minimal IPS (34 yo)", file: "codecs/ips-summary/examples/healthy-minimal.model.json" },
-    ],
-  },
-  {
     name: "dental-chart",
     title: "Dental & Periodontal Exam",
     paradigm: "2D spatial anatomical differential coding (32 teeth × 6 sites)",
@@ -181,20 +165,140 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
     ],
   },
   {
-    name: "vision-rx",
-    title: "Vision Prescription",
-    paradigm: "Bit-packed clinical quantizer (quarter-diopter optical fields)",
+    name: "bp-smbp",
+    title: "Home Blood Pressure (SMBP)",
+    paradigm: "AM/PM delta-predicted Rice time-series + CardX summary synthesizer",
     summary:
-      "Bit-packed eyeglasses and contact lens prescriptions (sphere, cylinder, axis, add, prism, base curve, diameter, PD) expanding to FHIR R4 VisionPrescription + LOINC 79886-8 Observation.",
-    featuredSample: "progressive-prism",
-    module: "codecs/vision-rx/vision-rx.wasm",
-    readme: "codecs/vision-rx/README.md",
-    modelDts: "codecs/vision-rx/model.d.ts",
+      "Lossless 7–90 day home blood pressure logs (up to 512 readings) with cuff UDI metadata and clinician targets, expanding to CardX/US Core FHIR R4 Bundles with integer-computed overall, 7-day, AM/PM averages and ACC/AHA 2017 category.",
+    featuredSample: "stage2-90d",
+    module: "codecs/bp-smbp/bp-smbp.wasm",
+    readme: "codecs/bp-smbp/README.md",
+    modelDts: "codecs/bp-smbp/model.d.ts",
     samples: [
-      { name: "progressive-prism", title: "Progressive eyeglasses with astigmatism & vertical prism", file: "codecs/vision-rx/examples/progressive-prism.model.json" },
-      { name: "toric-contacts", title: "Daily toric contact lenses (OD/OS)", file: "codecs/vision-rx/examples/toric-contacts.model.json" },
-      { name: "glasses-plus-contacts", title: "Dual prescription (eyeglasses + multifocal contacts)", file: "codecs/vision-rx/examples/glasses-plus-contacts.model.json" },
-      { name: "simple-myopia", title: "Single-vision myopia eyeglasses (70 B, Version 5-L)", file: "codecs/vision-rx/examples/simple-myopia.model.json" },
+      { name: "stage2-90d", title: "90-day Stage 2 morning-surge hypertension log (180 readings, Omron UDI)", file: "codecs/bp-smbp/examples/stage2-90d.json" },
+      { name: "controlled-30d", title: "30-day treated hypertension log well-controlled on lisinopril (60 readings)", file: "codecs/bp-smbp/examples/controlled-30d.json" },
+      { name: "pregnancy-preeclampsia-watch", title: "14-day third-trimester preeclampsia watch + embedded SMART Health Link", file: "codecs/bp-smbp/examples/pregnancy-preeclampsia-watch.json" },
+      { name: "minimal-7d", title: "7-day normal home blood pressure log (14 readings)", file: "codecs/bp-smbp/examples/minimal-7d.json" },
+    ],
+  },
+  {
+    name: "cied-implant",
+    title: "Cardiac Implantable Device (CIED)",
+    paradigm: "Bit-packed device telemetry & MRI-safety wallet card (CardX CIED)",
+    summary:
+      "Emergency-ready pacemaker, ICD, CRT-D/P, leadless, and ILR wallet cards with UDI identity, implanted and abandoned leads, MRI safety conditions, pacing/shock zones, and interrogation telemetry expanding to CardX CIED & IEEE 11073 FHIR R4 Bundles.",
+    featuredSample: "crt-d-heart-failure",
+    module: "codecs/cied-implant/cied-implant.wasm",
+    readme: "codecs/cied-implant/README.md",
+    modelDts: "codecs/cied-implant/model.d.ts",
+    samples: [
+      { name: "crt-d-heart-failure", title: "Biventricular CRT-D defibrillator (3 leads, VT/VF zones, 1.5 T MR Conditional + SHLink)", file: "codecs/cied-implant/examples/crt-d-heart-failure.json" },
+      { name: "dual-chamber-pacemaker", title: "Dual-chamber DDD pacemaker (1.5/3.0 T MR Conditional, full telemetry)", file: "codecs/cied-implant/examples/dual-chamber-pacemaker.json" },
+      { name: "icd-abandoned-lead-mri-unsafe", title: "Single-chamber ICD with abandoned legacy lead (MR Unsafe red alert)", file: "codecs/cied-implant/examples/icd-abandoned-lead-mri-unsafe.json" },
+      { name: "leadless-micra", title: "Minimal intracardiac leadless pacemaker (VVIR, 0 leads, 3.0 T MR Conditional)", file: "codecs/cied-implant/examples/leadless-micra.json" },
+    ],
+  },
+  {
+    name: "adi-polst",
+    title: "Advance Directives & POLST (ADI)",
+    paradigm: "Bit-packed resuscitation orders, proxy & care-preference document",
+    summary:
+      "Emergency-ready Advance Directives, Healthcare Agent/Proxy designations, and Portable Medical Orders (POLST) with attestation metadata and optional wet-signed PDF link, expanding to PACIO ADI & National POLST FHIR R4 document Bundles.",
+    featuredSample: "dnr-comfort-polst",
+    module: "codecs/adi-polst/adi-polst.wasm",
+    readme: "codecs/adi-polst/README.md",
+    modelDts: "codecs/adi-polst/model.d.ts",
+    samples: [
+      { name: "dnr-comfort-polst", title: "Comfort-focused DNR/DNI POLST with proxies, clinician NPI & wet-signed PDF link", file: "codecs/adi-polst/examples/dnr-comfort-polst.json" },
+      { name: "selective-treatment-polst", title: "Selective-treatment DNR POLST (IV fluids & antibiotics, no ICU intubation)", file: "codecs/adi-polst/examples/selective-treatment-polst.json" },
+      { name: "full-code-advance-directive", title: "Full-code advance directive with proxies, organ donation & notarized attestation", file: "codecs/adi-polst/examples/full-code-advance-directive.json" },
+      { name: "minimal-proxy-only", title: "Minimal healthcare proxy card (single primary healthcare agent)", file: "codecs/adi-polst/examples/minimal-proxy-only.json" },
+    ],
+  },
+  {
+    name: "insurance-card",
+    title: "Health Insurance & Benefit Card",
+    paradigm: "Structured CARIN C4DIC coverage + pharmacy routing & cost-sharing grid",
+    summary:
+      "Digital health insurance wallet cards carrying member/subscriber identity, NCPDP pharmacy routing (RxBIN/RxPCN/RxGroup/RxId), payer contacts, up to 16 benefit cost-sharing rows, and optional SBC link expanding to CARIN Digital Insurance Card FHIR R4 Bundles.",
+    featuredSample: "family-ppo-full",
+    module: "codecs/insurance-card/insurance-card.wasm",
+    readme: "codecs/insurance-card/README.md",
+    modelDts: "codecs/insurance-card/model.d.ts",
+    samples: [
+      { name: "family-ppo-full", title: "Full family PPO card (RxBIN/PCN, 15 cost-sharing rows + 2026 SBC link)", file: "codecs/insurance-card/examples/family-ppo-full.json" },
+      { name: "hdhp-hsa-individual", title: "Individual HSA-eligible high-deductible health plan with preventive tier", file: "codecs/insurance-card/examples/hdhp-hsa-individual.json" },
+      { name: "medicare-advantage-hmo", title: "Medicare Advantage HMO with assigned PCP and Part D pharmacy routing", file: "codecs/insurance-card/examples/medicare-advantage-hmo.json" },
+      { name: "minimal-pharmacy-card", title: "Minimal medical and pharmacy routing card (3 FHIR resources)", file: "codecs/insurance-card/examples/minimal-pharmacy-card.json" },
+    ],
+  },
+  {
+    name: "eye-exam",
+    title: "Eye Exam & Vision Prescription",
+    paradigm: "Bilateral OD/OS longitudinal delta coding + quarter-diopter optical quantizer",
+    summary:
+      "Unified HL7 Eyes on FHIR codec packing longitudinal glaucoma/ophthalmic visits (IOP, LogMAR VA, C/D, visual field MD/PSD, OCT RNFL, pachymetry) together with eyeglasses and contact lens VisionPrescriptions into FHIR R4 Bundles.",
+    featuredSample: "poag-glaucoma-3yr",
+    module: "codecs/eye-exam/eye-exam.wasm",
+    readme: "codecs/eye-exam/README.md",
+    modelDts: "codecs/eye-exam/model.d.ts",
+    samples: [
+      { name: "poag-glaucoma-3yr", title: "3-year POAG glaucoma trajectory (12 visits, diurnal IOP, VF/OCT, progressive Rx + SHLink)", file: "codecs/eye-exam/examples/poag-glaucoma-3yr.json" },
+      { name: "normal-tension-glaucoma", title: "Normal-tension glaucoma (6 visits, thin corneas, 11 mmHg target IOP & progressive Rx)", file: "codecs/eye-exam/examples/normal-tension-glaucoma.json" },
+      { name: "post-cataract-va-recovery", title: "Post-cataract VA recovery (4 visits, 20/80 to 20/20 + reading/computer glasses Rx)", file: "codecs/eye-exam/examples/post-cataract-va-recovery.json" },
+      { name: "glasses-and-contacts-rx", title: "Dual optical prescription (progressive prism glasses + daily toric contacts)", file: "codecs/eye-exam/examples/glasses-and-contacts-rx.json" },
+      { name: "minimal-screening", title: "Minimal bilateral eye screening (iCare IOP & 20/20 BCVA)", file: "codecs/eye-exam/examples/minimal-screening.json" },
+    ],
+  },
+  {
+    name: "oncology-mcode",
+    title: "Oncology & Biomarker Passport (mCODE)",
+    paradigm: "Structured cancer staging, genomics & therapy summary + irAE Flag synthesis",
+    summary:
+      "Portable oncology treatment and survivorship passport covering primary diagnosis, AJCC TNM staging, metastases, ECOG/Karnofsky status, somatic biomarkers, systemic/radiation/surgical therapies, and derived immunotherapy irAE emergency Flags expanding to HL7 mCODE FHIR R4 Bundles.",
+    featuredSample: "nsclc-egfr-targeted",
+    module: "codecs/oncology-mcode/oncology-mcode.wasm",
+    readme: "codecs/oncology-mcode/README.md",
+    modelDts: "codecs/oncology-mcode/model.d.ts",
+    samples: [
+      { name: "nsclc-egfr-targeted", title: "Stage IVA EGFR+ lung adenocarcinoma (osimertinib, prior IO irAE Flag, SBRT + SHLink)", file: "codecs/oncology-mcode/examples/nsclc-egfr-targeted.json" },
+      { name: "breast-cancer-survivorship", title: "Stage IIA ER+/PR+/HER2- breast cancer survivorship (AC-T cardiotoxicity, IMRT, letrozole)", file: "codecs/oncology-mcode/examples/breast-cancer-survivorship.json" },
+      { name: "colorectal-msi-h-immunotherapy", title: "Stage IIIB MSI-H colon cancer on active pembrolizumab (emergency irAE Flag)", file: "codecs/oncology-mcode/examples/colorectal-msi-h-immunotherapy.json" },
+      { name: "minimal-early-prostate", title: "Stage IA prostate adenocarcinoma on active surveillance (ECOG 0)", file: "codecs/oncology-mcode/examples/minimal-early-prostate.json" },
+    ],
+  },
+  {
+    name: "growth-chart",
+    title: "Pediatric Growth Curves",
+    paradigm: "Longitudinal monotonic anthropometric delta coding + integer BMI synthesis",
+    summary:
+      "Birth-to-21 pediatric anthropometric trajectories (up to 128 visits with height/length, weight, head circumference, gestational age, mid-parental target, and bone age) expanding to US Core Pediatric Vital Signs FHIR R4 Bundles with pure-integer derived BMI.",
+    featuredSample: "full-childhood-0-to-18y",
+    module: "codecs/growth-chart/growth-chart.wasm",
+    readme: "codecs/growth-chart/README.md",
+    modelDts: "codecs/growth-chart/model.d.ts",
+    samples: [
+      { name: "full-childhood-0-to-18y", title: "Full childhood 0–18y curve (30 well-child visits, 19 derived BMI observations)", file: "codecs/growth-chart/examples/full-childhood-0-to-18y.json" },
+      { name: "preterm-catchup-0-to-3y", title: "Preterm 31w4d catch-up curve 0–3y (14 visits + NICU discharge link)", file: "codecs/growth-chart/examples/preterm-catchup-0-to-3y.json" },
+      { name: "short-stature-endocrine-workup", title: "Short-stature endocrine workup (10 visits, delayed bone age & mid-parental target)", file: "codecs/growth-chart/examples/short-stature-endocrine-workup.json" },
+      { name: "minimal-newborn-6m", title: "Minimal newborn-to-6-month curve (4 visits)", file: "codecs/growth-chart/examples/minimal-newborn-6m.json" },
+    ],
+  },
+  {
+    name: "genetic-pedigree",
+    title: "Family History & Genetic Pedigree",
+    paradigm: "DAG adjacency graph + ACMG gene table & familial HGVS deduplication",
+    summary:
+      "3- to 4-generation family health history and genetic pedigree graphs (up to 48 relatives) with embedded v3-RoleCode, SNOMED hereditary condition, and 31 ACMG/HGNC gene tables expanding to FHIR R4 FamilyMemberHistory, Group, Condition, and Genomics Observation Bundles.",
+    featuredSample: "brca1-hboc-3gen",
+    module: "codecs/genetic-pedigree/genetic-pedigree.wasm",
+    readme: "codecs/genetic-pedigree/README.md",
+    modelDts: "codecs/genetic-pedigree/model.d.ts",
+    samples: [
+      { name: "brca1-hboc-3gen", title: "3-generation BRCA1 HBOC pedigree (18 members, twins, variant segregation + SHLink)", file: "codecs/genetic-pedigree/examples/brca1-hboc-3gen.json" },
+      { name: "lynch-syndrome-4gen", title: "4-generation Lynch syndrome pedigree (22 members, MSH2 splice variant)", file: "codecs/genetic-pedigree/examples/lynch-syndrome-4gen.json" },
+      { name: "hcm-cardiomyopathy-family", title: "3-generation HCM & sudden cardiac death family (14 members, MYBPC3 + escape gene)", file: "codecs/genetic-pedigree/examples/hcm-cardiomyopathy-family.json" },
+      { name: "minimal-nuclear-trio", title: "Minimal 3-member nuclear trio family health history", file: "codecs/genetic-pedigree/examples/minimal-nuclear-trio.json" },
     ],
   },
 ];
@@ -234,7 +338,7 @@ function qrVersion(card: Uint8Array, ecLevel: "L" | "M"): number | null {
 
 let cachedPromise: Promise<MeasuredExtensionCodec[]> | null = null;
 
-/** Measure the 7 additional hash-addressed domain codecs and every showcase sample through its real WASM module. */
+/** Measure the 13 additional hash-addressed domain codecs and every showcase sample through its real WASM module. */
 export function measureExtensions(): Promise<MeasuredExtensionCodec[]> {
   return (cachedPromise ??= (async () => {
     const results: MeasuredExtensionCodec[] = [];

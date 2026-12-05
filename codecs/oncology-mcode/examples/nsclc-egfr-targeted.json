@@ -1,0 +1,99 @@
+{
+  "patient": {
+    "family": "Nakamura",
+    "given": ["Kenji"],
+    "birthDate": "1962-08-24",
+    "gender": "male"
+  },
+  "oncologist": {
+    "name": "Dr. Elena Vasquez, MD",
+    "centerName": "Pacific Thoracic Oncology Center",
+    "phone": "+1-206-555-0148"
+  },
+  "primaryCancer": {
+    "site": "lung-nsclc",
+    "icd10Code": "C34.11",
+    "histology": "Lung adenocarcinoma, acinar-predominant",
+    "laterality": "right",
+    "diagnosisDate": "2025-02-14",
+    "clinicalStatus": "active",
+    "staging": {
+      "stageGroup": "IVA",
+      "tCategory": "cT2b",
+      "nCategory": "cN2",
+      "mCategory": "cM1b",
+      "stagingKind": "clinical",
+      "stagingDate": "2025-02-20"
+    },
+    "metastaticSites": ["bone", "brain"]
+  },
+  "ecog": 1,
+  "ecogDate": "2026-03-04",
+  "karnofsky": 80,
+  "biomarkers": [
+    {
+      "geneOrMarker": "EGFR",
+      "status": "mutated",
+      "variantOrValue": "p.L858R (exon 21)",
+      "testDate": "2025-02-25"
+    },
+    {
+      "geneOrMarker": "PD-L1",
+      "status": "high",
+      "variantOrValue": "TPS 70%",
+      "testDate": "2025-02-22"
+    },
+    {
+      "geneOrMarker": "TMB",
+      "status": "low",
+      "variantOrValue": "4.2 mut/Mb",
+      "testDate": "2025-02-25"
+    },
+    {
+      "geneOrMarker": "ALK",
+      "status": "not-detected",
+      "testDate": "2025-02-25"
+    },
+    {
+      "geneOrMarker": "KRAS",
+      "status": "not-detected",
+      "testDate": "2025-02-25"
+    }
+  ],
+  "regimens": [
+    {
+      "name": "Osimertinib 80 mg PO daily",
+      "intent": "palliative",
+      "status": "active",
+      "startDate": "2025-06-02",
+      "cyclesCompleted": 10
+    },
+    {
+      "name": "Pembrolizumab + Carboplatin + Pemetrexed",
+      "intent": "palliative",
+      "status": "stopped-toxicity",
+      "startDate": "2025-03-05",
+      "endDate": "2025-05-12",
+      "cyclesCompleted": 3,
+      "cyclesPlanned": 4,
+      "immunotherapyAlert": true
+    }
+  ],
+  "radiation": [
+    {
+      "targetSite": "Right parietal brain oligometastasis",
+      "modality": "sbrt",
+      "totalDoseCgy": 2700,
+      "fractions": 3,
+      "startDate": "2025-03-18",
+      "endDate": "2025-03-22"
+    }
+  ],
+  "shlink": {
+    "url": "https://lab.smarthealth.cards/demo-shl/nsclc-ngs-tumor-board.jwe",
+    "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+    "exp": 1805000000,
+    "flag": "LP",
+    "label": "Full NGS Genomics Panel & Tumor Board Notes"
+  }
+}

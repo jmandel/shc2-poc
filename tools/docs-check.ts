@@ -8,7 +8,7 @@
 // Enforces:
 //   1. registry.json pins: every entry has a valid 64-hex sha256 matching both the .wasm file
 //      on disk and codecs/<name>/codec.json.
-//   2. All 9 codecs have up-to-date codecs/<name>/codec.json, pass auditWasm with 0 violations,
+//   2. All 15 codecs have up-to-date codecs/<name>/codec.json, pass auditWasm with 0 violations,
 //      and export valid shc_info().
 //   3. measurements/codecs.json is up to date (ignoring non-deterministic decodeMs jitter).
 //   4. Every <!-- gen:... -->...<!-- /gen --> block in README.md, spec/*.md, docs/*.md, and
@@ -336,8 +336,8 @@ async function main() {
     }
   }
 
-  if (hashAddressedCount !== 8) {
-    failures.push(`expected 8 hash-addressed domain codecs (cycle-log + 7 others), verified ${hashAddressedCount}`);
+  if (hashAddressedCount !== 14) {
+    failures.push(`expected 14 hash-addressed domain codecs (cycle-log + 13 others), verified ${hashAddressedCount}`);
   }
 
   // -------------------------------------------------------------------------
@@ -411,7 +411,7 @@ async function main() {
   console.log(
     `  - registry.json: ${registry.length} pinned registered codec (${registry.map((r) => r.name).join(", ")}) + ${hashAddressedCount} hash-addressed domain codecs verified against .wasm & codec.json`,
   );
-  console.log(`  - codecs: ${ALL_CODECS.length}/9 manifests fresh, auditWasm 0 violations, shc_info() valid`);
+  console.log(`  - codecs: ${ALL_CODECS.length}/15 manifests fresh, auditWasm 0 violations, shc_info() valid`);
   console.log(`  - measurements/codecs.json: fresh (${genCheck.measurements.demoCards.length} demo cards)`);
   console.log(`  - markdown markers: ${genCheck.markersChecked} marker block(s) verified`);
   console.log(

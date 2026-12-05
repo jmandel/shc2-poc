@@ -1,0 +1,142 @@
+{
+  "member": {
+    "family": "Rivera",
+    "given": [
+      "Sofia",
+      "Elena"
+    ],
+    "birthDate": "1991-08-19",
+    "gender": "female",
+    "memberId": "BPK-90218442-02",
+    "subscriberId": "BPK-90218442-01",
+    "relationship": "spouse",
+    "subscriberName": "Carlos Rivera"
+  },
+  "payerName": "BluePeak Health Plans",
+  "payerId": "60054",
+  "planName": "BluePeak Choice PPO 1500",
+  "planType": "ppo",
+  "groupNumber": "GRP-884120",
+  "groupName": "Northwind Robotics Inc.",
+  "effectiveStart": "2026-01-01",
+  "effectiveEnd": "2026-12-31",
+  "status": "active",
+  "pharmacy": {
+    "rxBin": "610014",
+    "rxPcn": "ADV",
+    "rxGroup": "RX884120",
+    "rxId": "RXM90218442",
+    "pbmName": "OptumRx"
+  },
+  "contacts": {
+    "memberServicesPhone": "1-800-555-0140",
+    "providerServicesPhone": "1-800-555-0141",
+    "pharmacyHelpPhone": "1-800-555-0142",
+    "behavioralHealthPhone": "1-800-555-0143",
+    "nurseLinePhone": "1-800-555-0144",
+    "claimsAddress": "PO Box 981106, El Paso, TX 79998-1106",
+    "payerWebsite": "https://members.bluepeak.example.org"
+  },
+  "costSharing": [
+    {
+      "benefit": "pcp",
+      "network": "in-network",
+      "kind": "copay-cents",
+      "value": 2500
+    },
+    {
+      "benefit": "specialist",
+      "network": "in-network",
+      "kind": "copay-cents",
+      "value": 5000
+    },
+    {
+      "benefit": "urgent-care",
+      "network": "in-network",
+      "kind": "copay-cents",
+      "value": 6000
+    },
+    {
+      "benefit": "er",
+      "network": "in-network",
+      "kind": "copay-cents",
+      "value": 25000,
+      "note": "Waived if admitted"
+    },
+    {
+      "benefit": "inpatient",
+      "network": "in-network",
+      "kind": "deductible-then-coinsurance",
+      "value": 20
+    },
+    {
+      "benefit": "generic-rx",
+      "network": "in-network",
+      "kind": "copay-cents",
+      "value": 1000
+    },
+    {
+      "benefit": "preferred-rx",
+      "network": "in-network",
+      "kind": "copay-cents",
+      "value": 3500
+    },
+    {
+      "benefit": "specialty-rx",
+      "network": "in-network",
+      "kind": "coinsurance-pct",
+      "value": 25,
+      "note": "Max $250/fill"
+    },
+    {
+      "benefit": "preventive",
+      "network": "in-network",
+      "kind": "no-charge",
+      "value": 0
+    },
+    {
+      "benefit": "mental-health",
+      "network": "in-network",
+      "kind": "copay-cents",
+      "value": 2500
+    },
+    {
+      "benefit": "deductible-ind",
+      "network": "in-network",
+      "kind": "amount-dollars",
+      "value": 1500
+    },
+    {
+      "benefit": "deductible-ind",
+      "network": "out-of-network",
+      "kind": "amount-dollars",
+      "value": 3000
+    },
+    {
+      "benefit": "deductible-fam",
+      "network": "in-network",
+      "kind": "amount-dollars",
+      "value": 3000
+    },
+    {
+      "benefit": "oop-max-ind",
+      "network": "in-network",
+      "kind": "amount-dollars",
+      "value": 5000
+    },
+    {
+      "benefit": "oop-max-fam",
+      "network": "in-network",
+      "kind": "amount-dollars",
+      "value": 10000
+    }
+  ],
+  "cardNote": "Prior authorization required for non-emergency inpatient admissions.",
+  "shlink": {
+    "url": "https://sbc.bluepeak.example.org/shl/ppo-2026-884120",
+    "key": "k7vM2pQ9rT4xW8yZ1aB3cD5eF6gH7iJ8kL9mN0oP1qQ",
+    "exp": 1798761599,
+    "flag": "L",
+    "label": "2026 Summary of Benefits & Coverage (SBC)"
+  }
+}

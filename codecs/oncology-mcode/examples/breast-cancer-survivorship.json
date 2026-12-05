@@ -1,0 +1,96 @@
+{
+  "patient": {
+    "family": "Alvarez",
+    "given": ["Maria", "Elena"],
+    "birthDate": "1971-11-09",
+    "gender": "female"
+  },
+  "oncologist": {
+    "name": "Dr. Priya Ramanathan, MD",
+    "centerName": "Midwest Comprehensive Breast Cancer Institute",
+    "phone": "+1-312-555-0192"
+  },
+  "primaryCancer": {
+    "site": "breast",
+    "icd10Code": "C50.412",
+    "histology": "Invasive ductal carcinoma, Nottingham Grade 2",
+    "laterality": "left",
+    "diagnosisDate": "2023-05-10",
+    "clinicalStatus": "remission",
+    "staging": {
+      "stageGroup": "IIA",
+      "tCategory": "pT2",
+      "nCategory": "pN0(sn)",
+      "mCategory": "cM0",
+      "stagingKind": "pathologic",
+      "stagingDate": "2023-06-22"
+    }
+  },
+  "ecog": 0,
+  "ecogDate": "2026-02-18",
+  "biomarkers": [
+    {
+      "geneOrMarker": "ER",
+      "status": "positive",
+      "variantOrValue": "95% strong nuclear staining",
+      "testDate": "2023-05-15"
+    },
+    {
+      "geneOrMarker": "PR",
+      "status": "positive",
+      "variantOrValue": "80% moderate-strong staining",
+      "testDate": "2023-05-15"
+    },
+    {
+      "geneOrMarker": "ERBB2/HER2",
+      "status": "negative",
+      "variantOrValue": "1+ IHC (ISH non-amplified)",
+      "testDate": "2023-05-15"
+    },
+    {
+      "geneOrMarker": "BRCA1",
+      "status": "not-detected",
+      "testDate": "2023-05-24"
+    },
+    {
+      "geneOrMarker": "BRCA2",
+      "status": "not-detected",
+      "testDate": "2023-05-24"
+    }
+  ],
+  "regimens": [
+    {
+      "name": "AC-T (Doxorubicin + Cyclophosphamide -> Paclitaxel)",
+      "intent": "adjuvant",
+      "status": "completed",
+      "startDate": "2023-07-17",
+      "endDate": "2023-12-04",
+      "cyclesCompleted": 8,
+      "cyclesPlanned": 8,
+      "cumulativeCardiotoxicNote": "Doxorubicin 240 mg/m2"
+    },
+    {
+      "name": "Letrozole 2.5 mg PO daily",
+      "intent": "adjuvant",
+      "status": "active",
+      "startDate": "2024-02-12"
+    }
+  ],
+  "radiation": [
+    {
+      "targetSite": "Left whole breast",
+      "modality": "external-beam-imrt",
+      "totalDoseCgy": 5000,
+      "fractions": 25,
+      "startDate": "2024-01-08",
+      "endDate": "2024-02-09"
+    }
+  ],
+  "surgeries": [
+    {
+      "procedure": "Left breast lumpectomy with sentinel lymph node biopsy",
+      "date": "2023-06-14",
+      "margins": "r0-clear"
+    }
+  ]
+}

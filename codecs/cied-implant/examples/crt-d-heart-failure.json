@@ -1,0 +1,109 @@
+{
+  "patient": {
+    "family": "Vance",
+    "given": ["Arthur", "James"],
+    "birthDate": "1956-09-27",
+    "gender": "male"
+  },
+  "generator": {
+    "deviceType": "crt-d",
+    "manufacturer": "Medtronic",
+    "model": "Cobalt XT HF Quad CRT-D DTPA2QQ",
+    "serialNumber": "PZR704219S",
+    "udiDi": "00643169769854",
+    "udiHr": "(01)00643169769854(11)250312(21)PZR704219S",
+    "implantDate": "2025-03-12",
+    "implantSite": "left-pectoral",
+    "implantingCenter": "Massachusetts General Hospital Heart Center",
+    "electrophysiologist": {
+      "name": "Dr. Elena Rostova, MD, FHRS",
+      "phone": "+1-617-555-0192"
+    }
+  },
+  "mriSafety": {
+    "status": "conditional",
+    "maxFieldTeslaTenths": 15,
+    "wholeBodyAllowed": true,
+    "maxSarTenthWPerKg": 20,
+    "mriModeRequired": true,
+    "abandonedLeadsPresent": false,
+    "conditionsNote": "1.5T MR Conditional whole-body <=2.0 W/kg SAR; disable tachy therapies & enable DOO MRI mode."
+  },
+  "leads": [
+    {
+      "chamber": "ra",
+      "function": "pacing-sensing",
+      "status": "active",
+      "manufacturer": "Medtronic",
+      "model": "CapSureFix Novus MRI 5076",
+      "serialNumber": "PJN902311A",
+      "implantDate": "2025-03-12",
+      "polarity": "bipolar"
+    },
+    {
+      "chamber": "rv",
+      "function": "defibrillation",
+      "status": "active",
+      "manufacturer": "Medtronic",
+      "model": "Sprint Quattro Secure MRI 6935M",
+      "serialNumber": "TDG492011V",
+      "implantDate": "2025-03-12",
+      "polarity": "bipolar"
+    },
+    {
+      "chamber": "lv-cs",
+      "function": "pacing-sensing",
+      "status": "active",
+      "manufacturer": "Medtronic",
+      "model": "Attain Stability Quad MRI 4798",
+      "serialNumber": "LVQ318405L",
+      "implantDate": "2025-03-12",
+      "polarity": "bipolar"
+    }
+  ],
+  "settings": {
+    "pacingMode": "CRT-DDDR",
+    "lowerRateBpm": 60,
+    "upperTrackBpm": 130,
+    "upperSensorBpm": 130,
+    "vtZoneBpm": 171,
+    "vfZoneBpm": 207,
+    "magnetResponse": "tachy-inhibit",
+    "pacemakerDependent": true
+  },
+  "interrogation": {
+    "date": "2026-04-02",
+    "batteryStatus": "ok",
+    "batteryPct": 84,
+    "batteryYearsRemainingTenths": 78,
+    "atrialBurdenPct": 4,
+    "shockCount12m": 0,
+    "leadMeasurements": [
+      {
+        "chamber": "ra",
+        "impedanceOhms": 460,
+        "thresholdTenthsV": 7,
+        "sensingTenthsMv": 28
+      },
+      {
+        "chamber": "rv",
+        "impedanceOhms": 540,
+        "thresholdTenthsV": 9,
+        "sensingTenthsMv": 136
+      },
+      {
+        "chamber": "lv-cs",
+        "impedanceOhms": 710,
+        "thresholdTenthsV": 12,
+        "sensingTenthsMv": 152
+      }
+    ]
+  },
+  "shlink": {
+    "url": "https://cardiology.example.org/shl/cied-vance-20260402",
+    "key": "q83v_R7sT2uV4wX6yZ8aB0cD2eF4gH6iJ8kL0mN2oPA",
+    "exp": 1806624000,
+    "flag": "L",
+    "label": "Full CRT-D Interrogation PDF & Electrograms"
+  }
+}
