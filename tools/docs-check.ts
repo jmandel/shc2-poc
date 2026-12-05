@@ -367,7 +367,7 @@ async function main() {
 
   let skippedLegacyCodecDocs = 0;
   for (const name of ALL_CODECS) {
-    for (const doc of ["README.md", "FORMAT.md", "MAPPING.md"]) {
+    for (const doc of ["README.md", "FORMAT.md", "MAPPING.md", "model.d.ts"]) {
       const p = join(REPO_ROOT, "codecs", name, doc);
       if (!existsSync(p)) continue;
       const text = readFileSync(p, "utf8");
