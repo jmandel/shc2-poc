@@ -430,6 +430,7 @@ write(
   codecsDirectoryPage({
     note: registry.note,
     published,
+    fhirGenericSamples: fhirGenericMeasured.samples,
     cycleLog: cycleLogPublished,
     cycleLogRows: home.rows,
     extensions,

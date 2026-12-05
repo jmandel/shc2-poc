@@ -343,115 +343,149 @@ function medianMs(name: string): string {
 export function codecsDirectoryPage(opts: {
   note: string;
   published: PublishedCodecEntry[];
+  fhirGenericSamples?: FhirGenericSampleRow[];
   cycleLog: HashAddressedCodecEntry;
   cycleLogRows: PersonaRow[];
   extensions?: MeasuredExtensionCodec[];
 }): string {
-  const { note, published, cycleLog, cycleLogRows, extensions = [] } = opts;
+  const { note, published, fhirGenericSamples = [], cycleLog, cycleLogRows, extensions = [] } = opts;
   const measurements = loadMeasurements();
 
-  const cards = published.map((c) => {
+  interface UnifiedCodecItem {
+    idAttr: string;
+    name: string;
+    title: string;
+    addressBadgeHtml: string;
+    addressCellHtml: string;
+    paradigm: string;
+    fhirVersion: string;
+    summary: string;
+    wasmBytes: number;
+    sampleCount: number;
+    minCard: number | null;
+    maxCard: number | null;
+    qrRange: string;
+    maxRatio: number | null;
+    sha256: string;
+    wasmHref: string;
+    viewerHref: string;
+  }
+
+  const renderCodecTile = (item: UnifiedCodecItem): string => `<article class="card-tile" id="${esc(item.idAttr)}">
+<h3><a href="${esc(item.name)}/">${esc(item.title)}</a> ${item.addressBadgeHtml}</h3>
+<p class="note"><code>${esc(item.name)}</code> · ${esc(item.paradigm)} · ${esc(item.fhirVersion)}</p>
+<p>${esc(item.summary)}</p>
+<div class="tile-meta">
+<span title="${num.format(item.wasmBytes)} B"><b>WASM:</b> ${formatWasmSize(item.wasmBytes)}</span>
+<span><b>Card:</b> ${item.minCard != null && item.maxCard != null ? `${num.format(item.minCard)}–${num.format(item.maxCard)} B` : "—"}</span>
+<span><b>Max FHIR ÷ card:</b> ${item.maxRatio != null ? `${num.format(item.maxRatio)}×` : "—"}</span>
+<span><b>SHA-256:</b> <code>${item.sha256.slice(0, 12)}…</code></span>
+</div>
+<p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="${esc(item.viewerHref)}">Try in Viewer</a> <a class="button small" href="${esc(item.name)}/">Codec hub</a> <a class="button small" href="${esc(item.name)}/format/">Format</a> <a class="button small" href="${esc(item.wasmHref)}" download>WASM</a></p>
+</article>`;
+
+  const renderCodecRow = (item: UnifiedCodecItem): string => `<tr>
+<th scope="row"><a href="${esc(item.name)}/"><code>${esc(item.name)}</code></a><span class="note" style="display:block;font-weight:400">${esc(item.title)}</span></th>
+<td data-label="Addressing">${item.addressCellHtml}</td>
+<td data-label="FHIR">${esc(item.fhirVersion)}</td>
+<td class="n" data-label="WASM size" title="${num.format(item.wasmBytes)} B">${formatWasmSize(item.wasmBytes)}</td>
+<td class="n" data-label="Samples">${item.sampleCount}</td>
+<td class="n" data-label="Card bytes">${item.minCard != null && item.maxCard != null ? `${num.format(item.minCard)}–${num.format(item.maxCard)} B` : "—"}</td>
+<td class="n" data-label="QR L range">${esc(item.qrRange)}</td>
+<td class="n" data-label="Max FHIR ÷ card">${item.maxRatio != null ? `${num.format(item.maxRatio)}×` : "—"}</td>
+<td data-label="Docs"><a href="${esc(item.name)}/format/">Format</a> · <a href="${esc(item.name)}/mapping/">Mapping</a></td>
+<td data-label="SHA-256"><a href="${esc(item.wasmHref)}" download><code>${item.sha256.slice(0, 16)}…</code></a></td>
+</tr>`;
+
+  const registeredItems: UnifiedCodecItem[] = published.map((c) => {
     const idHex = `0x${c.id.toString(16).padStart(2, "0")}`;
     const manifest = loadCodecManifest(c.name);
-    const extraBtn = c.name === "fhir-generic" ? ` <a class="button small" href="../compose/">Compose</a>` : "";
-    return `<article class="card-tile" id="codec-${c.id}">
-<h3><a href="${esc(c.name)}/">${esc(c.name)}</a> <span class="tag">Registry ID ${c.id} · <code>${idHex}</code></span></h3>
-<p>${esc(c.summary)}</p>
-<div class="tile-meta">
-<span title="${num.format(c.bytes)} B"><b>WASM:</b> ${formatWasmSize(c.bytes)}</span>
-<span><b>Canonical:</b> ${c.canonical ? "Yes" : "No"}</span>
-<span><b>FHIR:</b> ${esc(manifest?.fhirVersion ?? "4.0.1")}</span>
-<span><b>SHA-256:</b> <code>${c.sha256.slice(0, 12)}…</code></span>
-</div>
-<p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="${esc(c.name)}/">Open codec hub</a>${extraBtn} <a class="button small" href="${esc(c.name)}/format/">Format</a> <a class="button small" href="../${c.module}" download>WASM</a></p>
-</article>`;
-  }).join("\n");
-
-  const tableRows = published.map((c) => {
-    const manifest = loadCodecManifest(c.name);
     const ms = measurements.codecs[c.name]?.samples ?? [];
+    const fgFeatured =
+      fhirGenericSamples.find((s) => s.name === "childhood-immunizations-2020") ?? fhirGenericSamples[0];
     const minCard = ms.length ? Math.min(...ms.map((s) => s.cardBytes)) : null;
     const maxCard = ms.length ? Math.max(...ms.map((s) => s.cardBytes)) : null;
-    return `<tr>
-<th scope="row"><a href="${esc(c.name)}/"><code>${esc(c.name)}</code></a></th>
-<td class="n" data-label="Registry ID">${c.id} (<code>0x${c.id.toString(16).padStart(2, "0")}</code>)</td>
-<td data-label="Canonical">${c.canonical ? "Yes" : "No"}</td>
-<td data-label="FHIR">${esc(manifest?.fhirVersion ?? "4.0.1")}</td>
-<td class="n" data-label="WASM size" title="${num.format(c.bytes)} B">${formatWasmSize(c.bytes)}</td>
-<td class="n" data-label="Card range">${minCard != null && maxCard != null ? `${num.format(minCard)}–${num.format(maxCard)} B` : "—"}</td>
-<td data-label="Docs"><a href="${esc(c.name)}/format/">Format</a> · <a href="${esc(c.name)}/mapping/">Mapping</a></td>
-<td data-label="SHA-256"><a href="../${c.moduleBySha256}" download><code>${c.sha256.slice(0, 16)}…</code></a></td>
-</tr>`;
-  }).join("\n");
+    const maxRatio = ms.length ? Math.max(...ms.map((s) => Math.round(s.ratio))) : null;
+    return {
+      idAttr: `codec-${c.id}`,
+      name: c.name,
+      title: c.name === "fhir-generic" ? "Universal FHIR Bundle" : c.name,
+      addressBadgeHtml: `<span class="tag">Registry ID ${c.id} · <code>${idHex}</code></span>`,
+      addressCellHtml: `ID ${c.id} (<code>${idHex}</code>)`,
+      paradigm: c.name === "fhir-generic" ? "Zstd + 112 KiB FHIR dictionary" : "Registered baseline",
+      fhirVersion: manifest?.fhirVersion ?? "4.0.1",
+      summary: c.summary,
+      wasmBytes: c.bytes,
+      sampleCount: ms.length,
+      minCard,
+      maxCard,
+      qrRange: qrRangeText(ms),
+      maxRatio,
+      sha256: c.sha256,
+      wasmHref: `../${c.module}`,
+      viewerHref: fgFeatured ? `../view/${fgFeatured.linkHash}` : `${c.name}/`,
+    };
+  });
 
+  const clManifest = loadCodecManifest("cycle-log");
   const clMinCard = Math.min(...cycleLogRows.map((r) => r.cardBytes));
   const clMaxCard = Math.max(...cycleLogRows.map((r) => r.cardBytes));
   const clMaxRatio = Math.max(...cycleLogRows.map((r) => Math.round(r.bundleBytes / r.cardBytes)));
-  const cycleLogCardTile = `<article class="card-tile" id="ext-cycle-log">
-<h3><a href="cycle-log/">${esc(cycleLog.title)}</a> <span class="tag">Hash-addressed · <code>0x00</code></span></h3>
-<p class="note"><code>cycle-log</code> · ${esc(cycleLog.paradigm)}</p>
-<p>${esc(cycleLog.summary)}</p>
-<div class="tile-meta">
-<span title="${num.format(cycleLog.bytes)} B"><b>WASM:</b> ${formatWasmSize(cycleLog.bytes)}</span>
-<span><b>Card:</b> ${num.format(clMinCard)}–${num.format(clMaxCard)} B</span>
-<span><b>Max FHIR ÷ card:</b> ${num.format(clMaxRatio)}×</span>
-<span><b>SHA-256:</b> <code>${cycleLog.sha256.slice(0, 12)}…</code></span>
-</div>
-<p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="../view/#sample=copper-iud">Try in Viewer</a> <a class="button small" href="cycle-log/">Codec hub</a> <a class="button small" href="cycle-log/format/">Format</a></p>
-</article>`;
+  const clFeatured = cycleLogRows.find((r) => r.name === "copper-iud") ?? cycleLogRows[0];
 
-  const cycleLogTableRow = `<tr>
-<th scope="row"><a href="cycle-log/"><code>cycle-log</code></a><span class="note" style="display:block;font-weight:400">${esc(cycleLog.title)}</span></th>
-<td class="n" data-label="WASM size" title="${num.format(cycleLog.bytes)} B">${formatWasmSize(cycleLog.bytes)}</td>
-<td class="n" data-label="Samples">${cycleLogRows.length}</td>
-<td class="n" data-label="Card bytes">${num.format(clMinCard)}–${num.format(clMaxCard)} B</td>
-<td class="n" data-label="QR L range">${esc(qrRangeText(cycleLogRows))}</td>
-<td class="n" data-label="Max FHIR ÷ card">${num.format(clMaxRatio)}×</td>
-<td data-label="Docs"><a href="cycle-log/format/">Format</a> · <a href="cycle-log/mapping/">Mapping</a></td>
-<td data-label="SHA-256"><a href="../${cycleLog.moduleBySha256}" download><code>${cycleLog.sha256.slice(0, 16)}…</code></a></td>
-</tr>`;
-
-  const domainCount = 1 + extensions.length;
-  const extCards = [
-    cycleLogCardTile,
-    ...extensions.map((ext) => {
+  const domainItems: UnifiedCodecItem[] = [
+    {
+      idAttr: "ext-cycle-log",
+      name: "cycle-log",
+      title: cycleLog.title,
+      addressBadgeHtml: `<span class="tag">Hash-addressed · <code>0x00</code></span>`,
+      addressCellHtml: `<code>0x00</code> · sha256`,
+      paradigm: cycleLog.paradigm,
+      fhirVersion: clManifest?.fhirVersion ?? "4.0.1",
+      summary: cycleLog.summary,
+      wasmBytes: cycleLog.bytes,
+      sampleCount: cycleLogRows.length,
+      minCard: clMinCard,
+      maxCard: clMaxCard,
+      qrRange: qrRangeText(cycleLogRows),
+      maxRatio: clMaxRatio,
+      sha256: cycleLog.sha256,
+      wasmHref: `../${cycleLog.moduleBySha256}`,
+      viewerHref: clFeatured ? `../view/#sample=${clFeatured.name}` : "../view/#sample=copper-iud",
+    },
+    ...extensions.map((ext): UnifiedCodecItem => {
+      const manifest = loadCodecManifest(ext.name);
       const featured = ext.samples.find((s) => s.name === ext.featuredSample) ?? ext.samples[0]!;
       const minCard = Math.min(...ext.samples.map((s) => s.cardBytes));
       const maxCard = Math.max(...ext.samples.map((s) => s.cardBytes));
       const maxRatio = Math.max(...ext.samples.map((s) => Math.round(s.bundleBytes / s.cardBytes)));
-      return `<article class="card-tile" id="ext-${esc(ext.name)}">
-<h3><a href="${esc(ext.name)}/">${esc(ext.title)}</a> <span class="tag">Hash-addressed · <code>0x00</code></span></h3>
-<p class="note"><code>${esc(ext.name)}</code> · ${esc(ext.paradigm)}</p>
-<p>${esc(ext.summary)}</p>
-<div class="tile-meta">
-<span title="${num.format(ext.wasmBytes)} B"><b>WASM:</b> ${formatWasmSize(ext.wasmBytes)}</span>
-<span><b>Card:</b> ${num.format(minCard)}–${num.format(maxCard)} B</span>
-<span><b>Max FHIR ÷ card:</b> ${num.format(maxRatio)}×</span>
-<span><b>SHA-256:</b> <code>${ext.sha256.slice(0, 12)}…</code></span>
-</div>
-<p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="../view/${toLinkText(featured.cardRaw, "#")}">Try in Viewer</a> <a class="button small" href="${esc(ext.name)}/">Codec hub</a> <a class="button small" href="${esc(ext.name)}/format/">Format</a></p>
-</article>`;
+      return {
+        idAttr: `ext-${ext.name}`,
+        name: ext.name,
+        title: ext.title,
+        addressBadgeHtml: `<span class="tag">Hash-addressed · <code>0x00</code></span>`,
+        addressCellHtml: `<code>0x00</code> · sha256`,
+        paradigm: ext.paradigm,
+        fhirVersion: manifest?.fhirVersion ?? "4.0.1",
+        summary: ext.summary,
+        wasmBytes: ext.wasmBytes,
+        sampleCount: ext.samples.length,
+        minCard,
+        maxCard,
+        qrRange: qrRangeText(ext.samples),
+        maxRatio,
+        sha256: ext.sha256,
+        wasmHref: `../${ext.moduleBySha256}`,
+        viewerHref: `../view/${toLinkText(featured.cardRaw, "#")}`,
+      };
     }),
-  ].join("\n");
+  ];
 
-  const extRows = [
-    cycleLogTableRow,
-    ...extensions.map((ext) => {
-      const minCard = Math.min(...ext.samples.map((s) => s.cardBytes));
-      const maxCard = Math.max(...ext.samples.map((s) => s.cardBytes));
-      const maxRatio = Math.max(...ext.samples.map((s) => Math.round(s.bundleBytes / s.cardBytes)));
-      return `<tr>
-<th scope="row"><a href="${esc(ext.name)}/"><code>${esc(ext.name)}</code></a><span class="note" style="display:block;font-weight:400">${esc(ext.title)}</span></th>
-<td class="n" data-label="WASM size" title="${num.format(ext.wasmBytes)} B">${formatWasmSize(ext.wasmBytes)}</td>
-<td class="n" data-label="Samples">${ext.samples.length}</td>
-<td class="n" data-label="Card bytes">${num.format(minCard)}–${num.format(maxCard)} B</td>
-<td class="n" data-label="QR L range">${esc(qrRangeText(ext.samples))}</td>
-<td class="n" data-label="Max FHIR ÷ card">${num.format(maxRatio)}×</td>
-<td data-label="Docs"><a href="${esc(ext.name)}/format/">Format</a> · <a href="${esc(ext.name)}/mapping/">Mapping</a></td>
-<td data-label="SHA-256"><a href="../${ext.moduleBySha256}" download><code>${ext.sha256.slice(0, 16)}…</code></a></td>
-</tr>`;
-    }),
-  ].join("\n");
+  const allItems = [...registeredItems, ...domainItems];
+  const cards = registeredItems.map(renderCodecTile).join("\n");
+  const extCards = domainItems.map(renderCodecTile).join("\n");
+  const allRows = allItems.map(renderCodecRow).join("\n");
+  const domainCount = domainItems.length;
 
   const extensionSection = `<section id="hash-addressed">
 <h2>Hash-addressed domain codecs (${domainCount})</h2>
@@ -459,10 +493,14 @@ export function codecsDirectoryPage(opts: {
 <p>All ${domainCount} domain codecs — including <code>cycle-log</code> and ${extensions.length} clinical domains — deploy without central registry approval using hash-addressed framing: a leading <code>0x00</code> byte followed by the 32-byte <code>sha256(wasm)</code> digest. When a card opens, any reader fetches the module by hash and verifies its exact bytes before running it inside the zero-import WebAssembly sandbox.</p>
 </div>
 <div class="card-grid">${extCards}</div>
-<div class="tablewrap stacks" tabindex="0" role="region" aria-label="Hash-addressed domain codecs comparison table">
+</section>
+
+<section id="compare">
+<h2>All ${allItems.length} codecs compared</h2>
+<div class="tablewrap stacks" tabindex="0" role="region" aria-label="All codecs comparison table">
 <table>
-<thead><tr><th>Codec</th><th class="n">WASM size</th><th class="n">Samples</th><th class="n">Card bytes</th><th class="n">QR L range</th><th class="n">Max FHIR ÷ card</th><th>Docs</th><th>SHA-256</th></tr></thead>
-<tbody>${extRows}</tbody>
+<thead><tr><th>Codec</th><th>Addressing</th><th>FHIR</th><th class="n">WASM size</th><th class="n">Samples</th><th class="n">Card bytes</th><th class="n">QR L range</th><th class="n">Max FHIR ÷ card</th><th>Docs</th><th>SHA-256</th></tr></thead>
+<tbody>${allRows}</tbody>
 </table>
 </div>
 </section>`;
@@ -477,12 +515,6 @@ export function codecsDirectoryPage(opts: {
 <section id="directory">
 <h2>Registered baseline codec (${published.length})</h2>
 <div class="card-grid">${cards}</div>
-<div class="tablewrap stacks" tabindex="0" role="region" aria-label="Registered baseline codec table">
-<table>
-<thead><tr><th>Codec</th><th class="n">Registry ID</th><th>Canonical</th><th>FHIR</th><th class="n">WASM size</th><th class="n">Card range</th><th>Docs</th><th>SHA-256</th></tr></thead>
-<tbody>${tableRows}</tbody>
-</table>
-</div>
 </section>
 
 ${extensionSection}
