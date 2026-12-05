@@ -12,6 +12,9 @@ dependencies = [
 [[package]]
 name = "cycle_log_v2_core"
 version = "0.1.0"
+dependencies = [
+ "shc2-codec-kit",
+]
 
 [[package]]
 name = "cycle_log_v2_tools"
@@ -19,3 +22,7 @@ version = "0.1.0"
 dependencies = [
  "cycle_log_v2_core",
 ]
+
+[[package]]
+name = "shc2-codec-kit"
+version = "0.2.0"

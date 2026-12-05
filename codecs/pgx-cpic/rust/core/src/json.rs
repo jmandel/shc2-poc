@@ -3,7 +3,7 @@
 
 use crate::cpic::{find_diplotype, find_gene, GENES};
 use crate::util::*;
-use crate::wire::{GeneCall, Panel};
+use crate::wire::{GeneCall, Panel, ShLink, MAX_SHL_FLAG, MAX_SHL_KEY, MAX_SHL_LABEL, MAX_SHL_URL};
 
 struct J<'a> {
     s: &'a [u8],
@@ -134,6 +134,42 @@ impl<'a> J<'a> {
         }
         Err(malformed("unterminated JSON string"))
     }
+
+    #[inline(never)]
+    fn parse_u64(&mut self) -> R<u64> {
+        self.ws();
+        let first = self.s.get(self.p).copied().ok_or(malformed("expected integer"))?;
+        if !first.is_ascii_digit() {
+            return Err(malformed("expected non-negative integer"));
+        }
+        self.p += 1;
+        if first == b'0' {
+            if let Some(&next) = self.s.get(self.p) {
+                if next.is_ascii_digit() || next == b'.' || next == b'e' || next == b'E' {
+                    return Err(malformed("invalid integer literal"));
+                }
+            }
+            return Ok(0);
+        }
+        let mut v = (first - b'0') as u64;
+        while let Some(&b) = self.s.get(self.p) {
+            if b.is_ascii_digit() {
+                self.p += 1;
+                v = v
+                    .checked_mul(10)
+                    .and_then(|x| x.checked_add((b - b'0') as u64))
+                    .ok_or(malformed("integer overflow"))?;
+                if v > MAX_SAFE_INT {
+                    return Err(malformed("integer exceeds JS safe integer range"));
+                }
+            } else if b == b'.' || b == b'e' || b == b'E' {
+                return Err(malformed("integer cannot have fraction or exponent"));
+            } else {
+                break;
+            }
+        }
+        Ok(v)
+    }
 }
 
 fn push_utf8<M: Mem>(m: &mut M, buf: &mut Buf, cp: u32) -> R<()> {
@@ -165,6 +201,7 @@ pub fn parse_panel<M: Mem>(m: &mut M, input: &[u8]) -> R<Panel> {
     let mut seen_lab = false;
     let mut seen_date = false;
     let mut seen_res = false;
+    let mut seen_shl = false;
 
     if !j.eat(b'}') {
         loop {
@@ -199,6 +236,13 @@ pub fn parse_panel<M: Mem>(m: &mut M, input: &[u8]) -> R<Panel> {
                     }
                     seen_res = true;
                     parse_results(m, &mut j, &mut panel)?;
+                }
+                b"shlink" => {
+                    if seen_shl {
+                        return Err(malformed("duplicate key: shlink"));
+                    }
+                    seen_shl = true;
+                    panel.shlink = Some(parse_shlink(m, &mut j)?);
                 }
                 _ => return Err(malformed("unknown top-level field in PgxPanel")),
             }
@@ -381,4 +425,76 @@ fn parse_results<M: Mem>(m: &mut M, j: &mut J<'_>, panel: &mut Panel) -> R<()> {
         break;
     }
     Ok(())
+}
+
+fn parse_shlink<M: Mem>(m: &mut M, j: &mut J<'_>) -> R<ShLink> {
+    j.expect(b'{')?;
+    let mut url_opt: Option<&'static [u8]> = None;
+    let mut key_opt: Option<&'static [u8]> = None;
+    let mut exp_opt: Option<u64> = None;
+    let mut flag_opt: Option<&'static [u8]> = None;
+    let mut label_opt: Option<&'static [u8]> = None;
+
+    if !j.eat(b'}') {
+        loop {
+            let key = j.string(m, 32)?;
+            j.expect(b':')?;
+            match key {
+                b"url" => {
+                    if url_opt.is_some() {
+                        return Err(malformed("duplicate key: shlink.url"));
+                    }
+                    let s = j.string(m, MAX_SHL_URL)?;
+                    validate_text(s, MAX_SHL_URL)?;
+                    url_opt = Some(s);
+                }
+                b"key" => {
+                    if key_opt.is_some() {
+                        return Err(malformed("duplicate key: shlink.key"));
+                    }
+                    let s = j.string(m, MAX_SHL_KEY)?;
+                    validate_text(s, MAX_SHL_KEY)?;
+                    key_opt = Some(s);
+                }
+                b"exp" => {
+                    if exp_opt.is_some() {
+                        return Err(malformed("duplicate key: shlink.exp"));
+                    }
+                    exp_opt = Some(j.parse_u64()?);
+                }
+                b"flag" => {
+                    if flag_opt.is_some() {
+                        return Err(malformed("duplicate key: shlink.flag"));
+                    }
+                    let s = j.string(m, MAX_SHL_FLAG)?;
+                    validate_text(s, MAX_SHL_FLAG)?;
+                    flag_opt = Some(s);
+                }
+                b"label" => {
+                    if label_opt.is_some() {
+                        return Err(malformed("duplicate key: shlink.label"));
+                    }
+                    let s = j.string(m, MAX_SHL_LABEL)?;
+                    validate_text(s, MAX_SHL_LABEL)?;
+                    label_opt = Some(s);
+                }
+                _ => return Err(malformed("unknown field in shlink")),
+            }
+            if j.eat(b',') {
+                continue;
+            }
+            j.expect(b'}')?;
+            break;
+        }
+    }
+
+    let url = url_opt.ok_or(malformed("shlink missing required field: url"))?;
+    let key = key_opt.ok_or(malformed("shlink missing required field: key"))?;
+    Ok(ShLink {
+        url,
+        key,
+        exp: exp_opt,
+        flag: flag_opt,
+        label: label_opt,
+    })
 }

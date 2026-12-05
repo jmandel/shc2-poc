@@ -424,7 +424,7 @@ Notes on choices:
 - **Sexual activity.** 364316005 is an observable entity, used as Observation.code. Its findings are the values: 63537005 protected, 2314005 unprotected, and 70256003, their common parent, when protection is not recorded.
 - **Sleep.** 93832-4 "Sleep duration" is unqualified (main sleep vs total). The model attributes it to the wake day.
 
-### 5.3 Proposed codes (`https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log`, `CodeSystem-cycle-log.json`)
+### 5.3 Proposed codes (`https://lab.smarthealth.cards/CodeSystem/cycle-log`, `CodeSystem-cycle-log.json`)
 
 The URL is the constant `CYCLE_LOG_CS` in `vocab.ts`. The CodeSystem is `experimental: true` with `content: complete`, and `make-codesystem.ts` writes it.
 
@@ -485,8 +485,8 @@ Information-level notes:
 2. **BBT without a subject fails R4 bodytemp**, and R4 `MedicationStatement.subject` and `Procedure.subject` are 1..1. The Patient therefore always exists, and every fact references it as `resource:0`.
 3. **The validator applies R4 vital-signs profiles to about 90 LOINC codes,** not just the 13 in the R4 ValueSet. For example, 40443-4 "Heart rate --resting" triggers the heart-rate profile. A custom series with any of these codes is therefore written as a vital sign, with the category and, for a code with its own profile, the profile's unit or components (§2); intervals may not use them (`R4_VITAL_SIGN_CODES`, taken from the validator's own `BasePolicyAdvisorForFullValidation`).
 4. **Code systems under example.org (and example.com) are an error**: "Example URLs are not allowed in this context". The samples' fictitious app systems therefore use the reserved `.invalid` TLD.
-   - The proposed concepts are therefore at **`https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log`**, where the CodeSystem JSON is served.
-   - Validated *without* `CodeSystem-cycle-log.json` loaded (a receiver that has never seen it), the combined-pill sample gives **0 errors** and 541 warnings "A definition for CodeSystem 'https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log' could not be found, so the code cannot be validated". The near-empty sample gives 0 errors and 1 such warning.
+   - The proposed concepts are therefore at **`https://lab.smarthealth.cards/CodeSystem/cycle-log`**, where the CodeSystem JSON is served.
+   - Validated *without* `CodeSystem-cycle-log.json` loaded (a receiver that has never seen it), the combined-pill sample gives **0 errors** and 541 warnings "A definition for CodeSystem 'https://lab.smarthealth.cards/CodeSystem/cycle-log' could not be found, so the code cannot be validated". The near-empty sample gives 0 errors and 1 such warning.
    - With the CodeSystem loaded, all sixteen samples give 0 errors.
 5. **A `Coding.display` on a SNOMED CT, LOINC or RxNorm concept that does not match an official display is a "Wrong Display Name" error.** Built-in concepts therefore omit custom displays and `text` (their displays are canonical); non-built-in escape concepts *may* carry `coding[0].display` (which must be an official display for standard terminologies) and/or plain-text `CodeableConcept.text` for offline readability (demonstrated in `offline-displays`).
 

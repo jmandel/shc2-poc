@@ -493,3 +493,69 @@ pub fn valid_text(s: &[u8], max_len: usize) -> bool {
     }
     true
 }
+
+pub const MAX_SAFE_INT: u64 = (1u64 << 53) - 1;
+
+fn b64url_val(b: u8) -> Option<u8> {
+    match b {
+        b'A'..=b'Z' => Some(b - b'A'),
+        b'a'..=b'z' => Some(b - b'a' + 26),
+        b'0'..=b'9' => Some(b - b'0' + 52),
+        b'-' => Some(62),
+        b'_' => Some(63),
+        _ => None,
+    }
+}
+
+/// Decodes a canonical 43-character unpadded base64url string representing 32 raw bytes.
+pub fn try_decode_b64url_32(s: &[u8]) -> Option<[u8; 32]> {
+    if s.len() != 43 {
+        return None;
+    }
+    let mut out = [0u8; 32];
+    let mut i = 0usize;
+    let mut o = 0usize;
+    while i < 40 {
+        let v0 = b64url_val(at(s, i))?;
+        let v1 = b64url_val(at(s, i + 1))?;
+        let v2 = b64url_val(at(s, i + 2))?;
+        let v3 = b64url_val(at(s, i + 3))?;
+        put(&mut out, o, (v0 << 2) | (v1 >> 4));
+        put(&mut out, o + 1, (v1 << 4) | (v2 >> 2));
+        put(&mut out, o + 2, (v2 << 6) | v3);
+        i += 4;
+        o += 3;
+    }
+    let v0 = b64url_val(at(s, 40))?;
+    let v1 = b64url_val(at(s, 41))?;
+    let v2 = b64url_val(at(s, 42))?;
+    if (v2 & 0x03) != 0 {
+        return None;
+    }
+    put(&mut out, 30, (v0 << 2) | (v1 >> 4));
+    put(&mut out, 31, (v1 << 4) | (v2 >> 2));
+    Some(out)
+}
+
+/// Encodes 32 raw bytes into a canonical 43-character unpadded base64url string.
+pub fn encode_b64url_32(raw: &[u8; 32], out: &mut [u8; 43]) {
+    const ALPHA: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut i = 0usize;
+    let mut o = 0usize;
+    while i < 30 {
+        let b0 = at(raw, i);
+        let b1 = at(raw, i + 1);
+        let b2 = at(raw, i + 2);
+        put(out, o, at(ALPHA, (b0 >> 2) as usize));
+        put(out, o + 1, at(ALPHA, (((b0 & 0x03) << 4) | (b1 >> 4)) as usize));
+        put(out, o + 2, at(ALPHA, (((b1 & 0x0F) << 2) | (b2 >> 6)) as usize));
+        put(out, o + 3, at(ALPHA, (b2 & 0x3F) as usize));
+        i += 3;
+        o += 4;
+    }
+    let b0 = at(raw, 30);
+    let b1 = at(raw, 31);
+    put(out, 40, at(ALPHA, (b0 >> 2) as usize));
+    put(out, 41, at(ALPHA, (((b0 & 0x03) << 4) | (b1 >> 4)) as usize));
+    put(out, 42, at(ALPHA, ((b1 & 0x0F) << 2) as usize));
+}

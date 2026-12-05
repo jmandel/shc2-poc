@@ -269,6 +269,29 @@ describe("malformed, corrupted, truncated, unsupported, and fuzz inputs (0 WASM 
       expect(decodeInput(loaded.module, padded).status).toBe(ST.MALFORMED);
     }
 
+    // Extra unconsumed string in string pool must be rejected as MALFORMED
+    const emptyChart: DentalChart = { patient: {}, examDate: "2026-01-01", teeth: [] };
+    const emptyEnc = encodeModel(loaded.module, emptyChart);
+    expect(emptyEnc.status).toBe(ST.OK);
+    expect(emptyEnc.bytes[0]).toBe(1); // version 1
+    expect(emptyEnc.bytes[1]).toBe(0); // empty pool section
+    const withExtraStr = new Uint8Array([
+      emptyEnc.bytes[0]!,
+      6, // raw pool: "extra\0"
+      0x65, 0x78, 0x74, 0x72, 0x61, 0x00,
+      ...emptyEnc.bytes.subarray(2),
+    ]);
+    expect(decodeInput(loaded.module, withExtraStr).status).toBe(ST.MALFORMED);
+
+    // Unsupported string pool mode 3 must be rejected as UNSUPPORTED
+    const badPoolMode = new Uint8Array([
+      emptyEnc.bytes[0]!,
+      0b11_000001,
+      0x00,
+      ...emptyEnc.bytes.subarray(2),
+    ]);
+    expect(decodeInput(loaded.module, badPoolMode).status).toBe(ST.UNSUPPORTED);
+
     // Corrupting SHA-256 card check bytes fails before codec runs
     const badCard = card.slice();
     badCard[badCard.length - 1]! ^= 0x01;

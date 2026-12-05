@@ -1,19 +1,19 @@
 # Design notes
 
-Proof of concept for the QR form of SMART Health Cards vNext. Experimental and unsigned. All sample data is synthetic.
+SMART Health Cards Lab (`lab.smarthealth.cards`) — experimental workbench for portable WebAssembly QR codecs, `1A` embedded SMART Health Links, and composable post-quantum `ML-DSA-65` authentication. All sample data is synthetic.
 
 ## The idea
 
 A QR code carries a compact, purpose-built encoding of a dataset. A small WebAssembly module, the codec, turns those bytes into an ordinary FHIR Bundle on the receiving device. The person showing the code needs very little screen; whoever scans it gets FHIR. No server holds the data.
 
 ```
-https://joshuamandel.com/shc2-poc/#shc2:/0059945165226113...     text in the QR
+https://lab.smarthealth.cards/#shc2:/0059945165226113...     text in the QR
         │  digits → bytes (17 digits per 7 bytes)
         ▼
-[ codec reference ][ codec input ][ check ]                       1 + 288 + 2 bytes
+[ codec reference ][ codec input ][ check ]                  1 + 288 + 2 bytes
         │  look the codec up; run it in a sandbox
         ▼
-FHIR Bundle                                                       695 entries, 248 KB of JSON
+FHIR Bundle                                                  695 entries, 248 KB of JSON
 ```
 
 The example is a tracking history (365 days) for one synthetic person.
@@ -37,7 +37,7 @@ A QR symbol can switch modes partway through, so the text starts with a short pr
 Two forms of the text:
 
 - `shc2:/` followed by the digits, for a receiver with its own scanner.
-- `https://joshuamandel.com/shc2-poc/#shc2:/` followed by the digits. Any phone camera opens this as a web page, which decodes the card on the device. The part after `#` is never sent to a server. A receiver that knows the format ignores everything before `shc2:/`.
+- `https://lab.smarthealth.cards/#shc2:/` followed by the digits. Any phone camera opens this as a web page, which decodes the card on the device. The part after `#` is never sent to a server. A receiver that knows the format ignores everything before `shc2:/`.
 
 A third form is for links that are pasted or sent, not scanned: `shc2:/b/` followed by the card in base64url. Digits are the densest thing a QR can hold but a poor way to write bytes as text, at 2.43 characters per byte; base64url takes 1.33. A 291-byte card is 748 characters as a digit link and 430 as a base64url link. What follows `shc2:/` starts with a digit in the QR form and with `b/` in the link form, so a receiver tells them apart by the first character. A QR code always uses digits.
 
@@ -57,19 +57,21 @@ The check exists because a codec's input is not self-checking. The cycle-log inp
 
 A codec is a WebAssembly module with no imports. It cannot reach the network, the clock, storage or the host; it can only compute. The interface is in `CODEC-ABI.md`.
 
-The registry holds only constrained codecs. Each publishes three things:
+The experimental registry reserves **Codec #1 (`0x01`, `fhir-generic`)** as the universal, non-canonical multi-FHIR-version (R4/R4B/R5/R6) baseline using Zstd with a trained 112 KiB multi-version FHIR dictionary (`fhir112k.dict`), default deep `resource:#` reference rewriting (`preserveIds: true` opt-out), and native `1A` embedded SMART Health Link support.
+
+Constrained domain codecs start at **Codec #2 (`0x02`, `cycle-log`)**. Each constrained domain codec publishes three things:
 
 1. **An input model**: a small, closed description of exactly the facts it can carry. Developers write against this and never construct FHIR.
 2. **A wire format**: the bytes, with exactly one encoding per dataset.
 3. **An output mapping**: the FHIR Bundle the decoder emits for each model.
 
-An encoder refuses anything its model cannot represent exactly. It never drops or approximates. Data that no codec fits goes in a SMART Health Link.
+A constrained encoder refuses anything its model cannot represent exactly. It never drops or approximates. Arbitrary FHIR Bundles that do not fit a constrained domain codec can use Codec #1 (`fhir-generic`) or a SMART Health Link.
 
 Built-in tables and scales make expected content cheap; they are not the limit of what can be said. Any code from any system can be used where a concept goes, and a card can declare its own per-day series.
 
 ## The cycle-log codec
 
-Codec 1 (`cycle-log`) carries menstrual-cycle and health tracking spanning up to 10,000 days (~27 years), bounded naturally by QR capacity. Built-in slots use readable string keywords (`SymptomKind`, `MedicationKind`, `ConditionKind`, `Mucus`, `Sex`, `Mood`, `Energy`, `ProcedureKind`, `IntervalKind`, `ExcludeReason`, etc.) expanding on decode to canonical SNOMED CT / LOINC / `cycle-log` codings. Every daily series is a uniform flat array of `{ date, ... }` entries using standard FHIR `DateTime` (`YYYY-MM-DD` or full date with time and UTC offset, accepting `Z` and `:00`), genuine FHIR R4 `CodeableConcept` escapes (`{ coding: [{ system, code, display? }], text? }` or text-only `{ text }` without synthetic app URIs), and natural JSON decimals (no date-string map keys, no `start`/`days`/`DayIndex`, no root `labels`, no `scale` field, and no synthetic `tracking-window` Observation):
+Codec #2 (`0x02`, `cycle-log`) carries menstrual-cycle and health tracking spanning up to 10,000 days (~27 years), bounded naturally by QR capacity. Built-in slots use readable string keywords (`SymptomKind`, `MedicationKind`, `ConditionKind`, `Mucus`, `Sex`, `Mood`, `Energy`, `ProcedureKind`, `IntervalKind`, `ExcludeReason`, etc.) expanding on decode to canonical SNOMED CT / LOINC / `cycle-log` codings. Every daily series is a uniform flat array of `{ date, ... }` entries using standard FHIR `DateTime` (`YYYY-MM-DD` or full date with time and UTC offset, accepting `Z` and `:00`), genuine FHIR R4 `CodeableConcept` escapes (`{ coding: [{ system, code, display? }], text? }` or text-only `{ text }` without synthetic app URIs), and natural JSON decimals (no date-string map keys, no `start`/`days`/`DayIndex`, no root `labels`, no `scale` field, and no synthetic `tracking-window` Observation):
 
 - bleeding and flow, with "explicitly none" kept distinct from "not recorded";
 - pain score, symptoms (`SymptomKind` + `CodeableConcept` escapes), basal body temperature (with optional disturbance/exclusion flags and reasons);
@@ -157,26 +159,35 @@ These are per-frame rates from a model of the camera, not measurements on phones
 
 Working lines for the lab: up to Version 25 comfortable, up to Version 30 a stretch. The simulation suggests the comfortable line belongs nearer Version 22; the lines will be set from phone tests.
 
-## Linking a card to remote data
+## Linking a card to remote data (`1A` Embedded SHLinks)
 
-Not built. A card may later carry one SMART Health Link, in a block between the codec reference and the codec input, read by the host and not by the codec. Carrying an arbitrary link takes a flags byte, an optional 4-byte expiry, the URL at about 0.8 bytes per character, and the 32-byte key: about 100 bytes for a typical link, which is under half of the same link as `shlink:/` text. The card would be a snapshot that the link supersedes when it resolves.
+Built in `CODEC-ABI v0.2`. A codec's `shc_decode()` may return either a bare FHIR `Bundle` or a `1A` envelope `{ bundle?, shlink? }` containing an offline FHIR snapshot, an embedded SMART Health Link (`{ url, key, exp?, flag?, label?, v? }`), or both (**Hybrid** progressive enhancement).
 
-## Signatures
+- **Hybrid cards** open an offline clinical snapshot immediately with zero network (e.g., Elena Rosa Martinez's 35-resource IPS in a single QR), while an embedded AES-256-GCM SMART Health Link upgrades on demand to a 100-resource longitudinal EHR IPS signed with `ML-DSA-65` and bound to the exact QR bytes via `shc2_sha256`.
+- **SHLink-only cards** carry zero inline PHI and can be wrapped in a Mode E hash-bucket envelope so the Health Link URL + decryption key are authenticated **before** any HTTP fetch.
+- Across all 8 domain codecs (`cycle-log` plus the 7 SHA-256 extensions), `shc2-codec-kit::strpool` compresses free text, escape-hatch displays, and `shlink.url` / `shlink.label` into a unified byte-aligned `\0`-delimited string pool (`00` Raw, `01` Static Canonical Huffman, `10` deterministic `#![no_std]` RFC 1951 Raw DEFLATE + held-out clinical preset dictionary) while keeping the random 32-byte `shlink.key` outside the pool.
 
-Out of scope. The experiment is unsigned, which fits patient-reported data. No approved post-quantum signature is small enough for a QR code, and binding a new format to an algorithm that is being retired was judged not worth it. When a small-signature algorithm is standardized, signing can follow whatever SMART Health Cards vNext adopts for it.
+## Signatures & Post-Quantum Agility (Modes A / D / E / F)
+
+Baseline cards remain **Mode A (unsigned)**, which fits patient-reported sharing without issuer infrastructure. Because Layer 2 uses an illegal LEB128 sentinel (`0x80 0x00`) that can never collide with a valid codec reference, any card can be wrapped orthogonally in a post-quantum authentication envelope without changing any codec:
+
+- **Mode E (`0x80 0x00 0x01`, ~40 B overhead) — Online `ML-DSA-65` Hash Bucket:** carries an issuer domain + 16-byte random salt; the viewer checks `SHA-256("shc2-hash-v1\0" || salt || inner)` against k-anonymous `ML-DSA-65`-signed static buckets at `<iss>/.well-known/shc2-hashes/<4-hex>.json`, giving issuer authentication and live revocation in a QR-sized card with zero server logic.
+- **Mode D (`0x80 0x00 0x02`, `shc2:/b/` link form) — Inline Agile Signature:** carries a 3,309-byte FIPS 204 `ML-DSA-65` signature directly inside the link, verified 100% offline **before** any codec WASM runs.
+- **Mode F — SHLink-Anchored `.smart-health-card`:** an encrypted SHLink delivers an `ML-DSA-65`-signed `.smart-health-card` JWS with `shc2_sha256 = base64url(SHA-256(inner))` cryptographically binding the offline QR preview to the full remote record.
+- **Policy-Pinned Verifier (`VERIFY-ABI v0.1`):** browsers without native WebCrypto `ML-DSA-65` transparently fall back to the pinned 14.0 KB zero-import `verify/ml-dsa-65.wasm`.
 
 ## Where things are published
 
-| Path under `https://joshuamandel.com/shc2-poc/` | What is there |
+| Path under `https://lab.smarthealth.cards/` | What is there |
 |---|---|
 | `/` | The site. Opened with `#shc2:/…`, it sends the browser to the viewer, which decodes and shows the record. |
-| `view/`, `lab/`, `explain/`, `scan-test/` | The viewer, the squeeze lab, the bit-level explainer, the scanning test |
-| `import/` | Make a card from a calendar export |
-| `fit/` | Lift a FHIR Bundle into the model and reduce it to a target QR size |
+| `view/`, `compose/`, `scan-test/` | The universal viewer, the interactive Card Composer, and the scanning test |
+| `codecs/`, `codecs/fhir-generic/`, `codecs/cycle-log/` | Codec directory & registry (`0x01 = fhir-generic`, `0x02 = cycle-log`, plus 7 SHA-256 extensions) and per-codec hubs |
+| `codecs/cycle-log/import/`, `lab/`, `explain/`, `fit/` | Cycle-log tools: calendar import, squeeze lab, bit-level explainer, and FHIR lifter/planner |
 | `developers/`, `reference/` | How to make and read a code; the documents, rendered |
 | `codecs/cycle-log/input-model/` | The cycle-log input model: types, schema, example models |
 | `registry.json` | The codec registry |
-| `codecs/<id>.wasm`, `codecs/sha256/<hex>.wasm` | Modules by id and by hash |
+| `codecs/<id>.wasm`, `codecs/sha256/<hex>.wasm` | Modules by id (`1.wasm`, `2.wasm`) and by hash |
 | `CodeSystem/cycle-log` | The proposed concepts the cycle-log codec uses where no standard code exists |
 
 ## Open questions

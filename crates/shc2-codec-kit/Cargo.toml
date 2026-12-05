@@ -1,0 +1,15 @@
+[package]
+name = "shc2-codec-kit"
+version = "0.2.0"
+edition = "2021"
+description = "Shared #![no_std], zero-float, zero-panic building blocks for SHC2 dense-QR WASM codecs"
+license = "MIT"
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+default = ["deflate"]
+deflate = []
+dict-8k = ["deflate"]
+dict-32k = ["deflate"]

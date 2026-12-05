@@ -104,7 +104,7 @@ pub fn render_bundle<M: Mem>(m: &mut M, rx: &VisionRx) -> R<&'static [u8]> {
         format_date_days(rx.date_written_days + rx.expires_offset as u32, &mut exp_db)?;
         b.s(
             m,
-            b",\"extension\":[{\"url\":\"https://joshuamandel.com/shc2-poc/StructureDefinition/vision-rx-expires\",\"valueDate\":\"",
+            b",\"extension\":[{\"url\":\"https://lab.smarthealth.cards/StructureDefinition/vision-rx-expires\",\"valueDate\":\"",
         );
         b.s(m, &exp_db);
         b.s(m, b"\"}]");

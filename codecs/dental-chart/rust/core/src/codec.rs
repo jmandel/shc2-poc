@@ -2,8 +2,10 @@
 //!
 //! Wire format v1:
 //!   Byte 0: version = 0x01
-//!   Bytes 1..: canonical 16-bit binary range-coded bitstream:
-//!     1. Exam date + optional patient/provider/note metadata (adaptive UTF-8 ByteTree)
+//!   Pool section: `shc2_codec_kit::strpool` (`PoolProfile::Deflate8k`: smallest of Raw, Static Huffman, or 8K-dict DEFLATE)
+//!     containing all free-text metadata strings in canonical order (family, given[], provider, note)
+//!   Structured bytes: canonical 16-bit binary range-coded bitstream:
+//!     1. Exam date + optional patient/provider/note presence flags & birthDate
 //!     2. 32-tooth status vector (wisdom vs non-wisdom adaptive context)
 //!     3. Feature presence modes (probing, margin, bop, mobility, furcation, caries, restorations)
 //!     4. 2D Spatial Arch Differential Coding for probing depths (0..15 mm) along the 4 continuous
@@ -17,11 +19,27 @@ use crate::model::*;
 use crate::rc::*;
 use crate::tooth::{ARCH_WALK, TEETH};
 use crate::util::*;
+use shc2_codec_kit::mem::{E as KitE, St as KitSt};
+use shc2_codec_kit::strpool::{
+    read_pool_section, write_versioned_pooled_into, PoolProfile, StrPoolReader, StrPoolWriter,
+};
 
 pub const FORMAT_VERSION: u8 = 1;
+const POOL_PROFILE: PoolProfile = PoolProfile::Deflate8k;
+/// Upper bound on uncompressed NUL-terminated string pool:
+/// (64+1) + 4*(48+1) + (80+1) + (128+1) = 471 bytes <= 512.
+const MAX_POOL_RAW: usize = 512;
+
+fn kit_err(e: KitE) -> E {
+    let st = match e.st {
+        KitSt::Ok | KitSt::Malformed => St::Malformed,
+        KitSt::Unsupported => St::Unsupported,
+        KitSt::Limit => St::Limit,
+    };
+    E { st, msg: e.msg }
+}
 
 struct Models {
-    text: ByteTree,
     // Tooth status: [0] = non-wisdom, [1] = wisdom; symbols 0..6 (omitted, present, missing, implant, unerupted, root-tip)
     status: [FreqModel<6>; 2],
     // Probing delta [-15..=+15] shifted by +15 -> 0..31; 3 transition contexts:
@@ -107,7 +125,6 @@ impl Models {
         ];
 
         Self {
-            text: ByteTree::new(),
             status: [st_regular, st_wisdom],
             probe_delta: [
                 FreqModel::from_init(pd0),
@@ -181,25 +198,20 @@ fn transition_ctx(prev_mid: bool, cur_mid: bool) -> usize {
     }
 }
 
-fn enc_text(e: &mut Enc, bt: &mut ByteTree, s: &[u8], max_len: usize) {
-    e.uniform((s.len().saturating_sub(1)) as u32, max_len as u32);
-    for &b in s {
-        bt.enc_byte(e, b);
-    }
-}
-
-fn dec_text(d: &mut Dec<'_>, bt: &mut ByteTree, out: &mut [u8], max_len: usize) -> R<usize> {
-    let len = d.uniform(max_len as u32) as usize + 1;
-    if len > out.len() {
+fn dec_pool_text(pool: &mut StrPoolReader<'_>, out: &mut [u8], max_len: usize) -> R<usize> {
+    let s = pool.next().map_err(kit_err)?;
+    if s.is_empty() || s.len() > max_len || s.len() > out.len() {
         return Err(malformed("decoded string length out of bounds"));
     }
-    for i in 0..len {
-        put(out, i, bt.dec_byte(d));
-    }
-    if !is_valid_text(out.get(..len).unwrap_or(&[])) {
+    if !is_valid_text(s) {
         return Err(malformed("decoded string is not valid UTF-8"));
     }
-    Ok(len)
+    if let Some(dst) = out.get_mut(..s.len()) {
+        for (d, &b) in dst.iter_mut().zip(s.iter()) {
+            *d = b;
+        }
+    }
+    Ok(s.len())
 }
 
 fn enc_surf_mask(e: &mut Enc, ms: &mut [BitModel; 5], mask: u8) {
@@ -241,10 +253,12 @@ fn dec_surf_mask(d: &mut Dec<'_>, ms: &mut [BitModel; 5]) -> u8 {
     mask
 }
 
-/// Encodes `chart` into a freshly allocated buffer (`[FORMAT_VERSION, ...rc_bytes]`).
+/// Encodes `chart` into a freshly allocated buffer (`[FORMAT_VERSION, ...pool_section, ...rc_bytes]`).
 pub fn encode_chart<M: Mem>(m: &mut M, c: &Chart) -> R<&'static [u8]> {
-    let raw = alloc::<M, u8>(m, MAX_CARD)?;
-    let mut e = Enc::new_with_version(raw, FORMAT_VERSION);
+    let pool_raw = alloc::<M, u8>(m, MAX_POOL_RAW)?;
+    let mut pool = StrPoolWriter::new(pool_raw);
+    let rc_raw = alloc::<M, u8>(m, MAX_CARD)?;
+    let mut e = Enc::new(rc_raw);
     let mut md = Models::new();
 
     // 1. Metadata
@@ -252,13 +266,14 @@ pub fn encode_chart<M: Mem>(m: &mut M, c: &Chart) -> R<&'static [u8]> {
     let has_family = c.family_len > 0;
     e.bit(8192, has_family);
     if has_family {
-        enc_text(&mut e, &mut md.text, c.family.get(..c.family_len as usize).unwrap_or(&[]), MAX_FAMILY);
+        pool.push(c.family.get(..c.family_len as usize).unwrap_or(&[]))
+            .map_err(kit_err)?;
     }
     e.uniform(c.given_count as u32, (MAX_GIVEN_COUNT + 1) as u32);
     for i in 0..(c.given_count as usize).min(MAX_GIVEN_COUNT) {
         let gl = at(&c.given_lens, i) as usize;
         if let Some(g) = c.given.get(i) {
-            enc_text(&mut e, &mut md.text, g.get(..gl).unwrap_or(&[]), MAX_GIVEN_LEN);
+            pool.push(g.get(..gl).unwrap_or(&[])).map_err(kit_err)?;
         }
     }
     e.bit(8192, c.has_birth_date);
@@ -268,12 +283,14 @@ pub fn encode_chart<M: Mem>(m: &mut M, c: &Chart) -> R<&'static [u8]> {
     let has_provider = c.provider_len > 0;
     e.bit(16384, has_provider);
     if has_provider {
-        enc_text(&mut e, &mut md.text, c.provider.get(..c.provider_len as usize).unwrap_or(&[]), MAX_PROVIDER);
+        pool.push(c.provider.get(..c.provider_len as usize).unwrap_or(&[]))
+            .map_err(kit_err)?;
     }
     let has_note = c.note_len > 0;
     e.bit(24576, has_note);
     if has_note {
-        enc_text(&mut e, &mut md.text, c.note.get(..c.note_len as usize).unwrap_or(&[]), MAX_NOTE);
+        pool.push(c.note.get(..c.note_len as usize).unwrap_or(&[]))
+            .map_err(kit_err)?;
     }
 
     // 2. 32-tooth status vector
@@ -532,11 +549,26 @@ pub fn encode_chart<M: Mem>(m: &mut M, c: &Chart) -> R<&'static [u8]> {
     if e.over || nz > MAX_CARD {
         return Err(limit("encoded card exceeds 4096 bytes"));
     }
-    Ok(e.out.get(..nz).unwrap_or(&[]))
+    let rc_bytes = e.out.get(..nz).unwrap_or(&[]);
+    let out = alloc::<M, u8>(m, MAX_CARD)?;
+    let scratch = alloc::<M, u8>(m, POOL_PROFILE.encode_scratch_bytes(MAX_POOL_RAW))?;
+    let total = write_versioned_pooled_into(
+        out,
+        FORMAT_VERSION,
+        &pool,
+        rc_bytes,
+        POOL_PROFILE,
+        scratch,
+    )
+    .map_err(kit_err)?;
+    if total > MAX_CARD {
+        return Err(limit("encoded card exceeds 4096 bytes"));
+    }
+    Ok(out.get(..total).unwrap_or(&[]))
 }
 
-/// Decodes a binary codec payload into a canonical `Chart`, verifying version and
-/// bijective canonicality (`encode_chart(decoded) == inp`).
+/// Decodes a binary codec payload into a canonical `Chart`, verifying version,
+/// complete string-pool consumption, and bijective canonicality (`encode_chart(decoded) == inp`).
 pub fn decode_chart<M: Mem>(m: &mut M, inp: &[u8]) -> R<Chart> {
     if inp.is_empty() {
         return Err(malformed("empty codec input"));
@@ -551,7 +583,15 @@ pub fn decode_chart<M: Mem>(m: &mut M, inp: &[u8]) -> R<Chart> {
     if ver != FORMAT_VERSION {
         return Err(unsupported("unsupported dental-chart format version"));
     }
-    let body = inp.get(1..).unwrap_or(&[]);
+    let pool_out = alloc::<M, u8>(m, MAX_POOL_RAW)?;
+    let scratch = alloc::<M, u8>(m, POOL_PROFILE.decode_scratch_bytes())?;
+    let (mut pool, body) = read_pool_section(
+        inp.get(1..).unwrap_or(&[]),
+        POOL_PROFILE,
+        pool_out,
+        scratch,
+    )
+    .map_err(kit_err)?;
     let mut d = Dec::new(body)?;
     let mut md = Models::new();
     let mut c = Chart::default();
@@ -559,12 +599,12 @@ pub fn decode_chart<M: Mem>(m: &mut M, inp: &[u8]) -> R<Chart> {
     // 1. Metadata
     c.exam_date_days = d.uniform(DAYS_2000_TO_2099 + 1) as u16;
     if d.bit(8192) {
-        c.family_len = dec_text(&mut d, &mut md.text, &mut c.family, MAX_FAMILY)? as u8;
+        c.family_len = dec_pool_text(&mut pool, &mut c.family, MAX_FAMILY)? as u8;
     }
     c.given_count = d.uniform((MAX_GIVEN_COUNT + 1) as u32) as u8;
     for i in 0..(c.given_count as usize).min(MAX_GIVEN_COUNT) {
         let mut gb = [0u8; MAX_GIVEN_LEN];
-        let gl = dec_text(&mut d, &mut md.text, &mut gb, MAX_GIVEN_LEN)?;
+        let gl = dec_pool_text(&mut pool, &mut gb, MAX_GIVEN_LEN)?;
         if let Some(slot) = c.given.get_mut(i) {
             *slot = gb;
         }
@@ -575,11 +615,12 @@ pub fn decode_chart<M: Mem>(m: &mut M, inp: &[u8]) -> R<Chart> {
         c.birth_date_days = d.uniform(DAYS_1900_TO_2099 + 1);
     }
     if d.bit(16384) {
-        c.provider_len = dec_text(&mut d, &mut md.text, &mut c.provider, MAX_PROVIDER)? as u8;
+        c.provider_len = dec_pool_text(&mut pool, &mut c.provider, MAX_PROVIDER)? as u8;
     }
     if d.bit(24576) {
-        c.note_len = dec_text(&mut d, &mut md.text, &mut c.note, MAX_NOTE)? as u8;
+        c.note_len = dec_pool_text(&mut pool, &mut c.note, MAX_NOTE)? as u8;
     }
+    pool.finish().map_err(kit_err)?;
 
     // 2. 32-tooth status vector
     let all_32 = d.bit(12000);

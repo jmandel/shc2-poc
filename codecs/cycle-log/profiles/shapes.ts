@@ -16,7 +16,7 @@ import {
 } from "../model.ts";
 import { DEVICE_REF, SUBJECT, SUBSETTED } from "../to-bundle.ts";
 
-export const BASE_URL = "https://joshuamandel.com/shc2-poc";
+export const BASE_URL = "https://lab.smarthealth.cards";
 export const SD_URL = (name: string) => `${BASE_URL}/StructureDefinition/${name}`;
 export const VS_URL = (name: string) => `${BASE_URL}/ValueSet/${name}`;
 export const PREFIX = "cycle-log-";

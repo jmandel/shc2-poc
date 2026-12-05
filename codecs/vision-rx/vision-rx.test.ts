@@ -244,8 +244,8 @@ describe("malformed / corrupted / truncated / fuzz inputs return clean status wi
     expect(decodeWire(mod, extended).status).toBe(ST.MALFORMED);
   });
 
-  test("non-zero trailing padding bits return MALFORMED", () => {
-    // Minimal model: header(8b) + date(17b) + nspecs(2b) + spec(15b + 8b sphere) = 50 bits -> 6 pad bits in byte 6.
+  test("non-zero trailing padding bits, extra pool string, and reserved pool mode", () => {
+    // Minimal model: header(1B) + empty_pool(1B) + date(17b) + nspecs(2b) + spec(15b + 8b sphere) = 42 bits -> 6 pad bits.
     const minimal: VisionRx = {
       patient: {},
       dateWritten: "2026-01-01",
@@ -255,6 +255,14 @@ describe("malformed / corrupted / truncated / fuzz inputs return clean status wi
     const tampered = wire.slice();
     tampered[tampered.length - 1] |= 0x01; // flip lowest pad bit
     expect(decodeWire(mod, tampered).status).toBe(ST.MALFORMED);
+
+    // Extra unconsumed string in pool -> MALFORMED
+    const extraPool = new Uint8Array([wire[0]!, 6, 0x65, 0x78, 0x74, 0x72, 0x61, 0x00, ...wire.subarray(2)]);
+    expect(decodeWire(mod, extraPool).status).toBe(ST.MALFORMED);
+
+    // Reserved pool mode 3 -> UNSUPPORTED
+    const badPoolMode = new Uint8Array([wire[0]!, (3 << 6) | 2, 0x61, 0x00, ...wire.subarray(2)]);
+    expect(decodeWire(mod, badPoolMode).status).toBe(ST.UNSUPPORTED);
   });
 
   test("card checksum detects single-bit corruption before codec runs", () => {

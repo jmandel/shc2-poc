@@ -19,7 +19,7 @@ pub fn encode<M: Mem>(m: &mut M, input: &[u8]) -> Out {
 
 pub fn decode<M: Mem>(m: &mut M, input: &[u8]) -> Out {
     let mut rx = model::VisionRx::empty();
-    match wire::decode_wire(input, &mut rx).and_then(|()| bundle::render_bundle(m, &rx)) {
+    match wire::decode_wire(m, input, &mut rx).and_then(|()| bundle::render_bundle(m, &rx)) {
         Ok(json_bytes) => Out::ok(json_bytes),
         Err(e) => Out::err(e),
     }

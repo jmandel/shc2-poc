@@ -4,7 +4,7 @@ use crate::model::*;
 use crate::tooth::{ToothMeta, TEETH, TOOTH_KINDS};
 use crate::util::*;
 
-const CS: &[u8] = b"https://joshuamandel.com/shc2-poc/CodeSystem/dental-chart";
+const CS: &[u8] = b"https://lab.smarthealth.cards/CodeSystem/dental-chart";
 const SNOMED: &[u8] = b"http://snomed.info/sct";
 const FDI: &[u8] = b"urn:iso:std:iso:3950";
 const UNIVERSAL: &[u8] = b"http://terminology.hl7.org/CodeSystem/ada-universal-tooth-designation";

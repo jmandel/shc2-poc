@@ -1,5 +1,6 @@
-//! Simple 2-level KT chains, adaptive Elias-gamma integers, and script-neutral LZ77 TextModel.
-//! Bit-identical to src/cm.ts; zero floats, zero panics.
+//! Simple 2-level KT chains and adaptive Elias-gamma integers.
+//! Free-text strings are carried in the leading `shc2-codec-kit::strpool` section.
+//! Zero floats, zero panics.
 
 use crate::rc::{self, Dec, Enc, PROB_ONE};
 use crate::util::*;
@@ -99,13 +100,16 @@ pub const CAT_NAMES: [&str; 25] = [
     "sleep", "pill", "medications", "custom", "times",
 ];
 pub const CAT_DECL: usize = 25;
-pub const NCATS: usize = 26;
+pub const CAT_STRPOOL: usize = 26;
+pub const NCATS: usize = 27;
 
 pub fn cat_name(idx: usize) -> &'static str {
     if idx < CAT_NAMES.len() {
         at(&CAT_NAMES, idx)
-    } else {
+    } else if idx == CAT_DECL {
         "declarations"
+    } else {
+        "stringPool"
     }
 }
 
@@ -132,6 +136,9 @@ pub struct SymTracer {
     pub pend_cost: u64,
     pub loose: [u64; NCATS],
     pub cat_bits256: [u64; NCATS],
+    pub pool_bytes: usize,
+    pub pool_mode: &'static str,
+    pub pool_raw: Sref,
 }
 
 impl SymTracer {
@@ -148,7 +155,24 @@ impl SymTracer {
             pend_cost: 0,
             loose: [0; NCATS],
             cat_bits256: [0; NCATS],
+            pool_bytes: 0,
+            pool_mode: "none",
+            pool_raw: Sref::default(),
         })
+    }
+    pub fn set_strpool<M: Mem>(
+        &mut self,
+        mem: &mut M,
+        pool_bytes: usize,
+        pool_mode: &'static str,
+        pool_raw: &[u8],
+    ) -> R<()> {
+        self.pool_bytes = pool_bytes;
+        self.pool_mode = pool_mode;
+        self.pool_raw = self.strs.add(mem, pool_raw)?;
+        let cost = (pool_bytes as u64).saturating_mul(2048);
+        self.cat_bits256[CAT_STRPOOL] += cost;
+        Ok(())
     }
     #[inline]
     pub fn charge(&mut self, cur_cat: usize, cost: u64) {
@@ -228,8 +252,45 @@ impl SymTracer {
         b.s(mem, b"{\"bytes\":")?;
         b.u(mem, card_len as u64)?;
         b.s(mem, b",\"symbols\":[")?;
+        let mut emitted = false;
+        if self.pool_bytes > 0 {
+            let raw = self.strs.get(self.pool_raw);
+            let mut count = 0u64;
+            for &ch in raw {
+                if ch == 0 { count += 1; }
+            }
+            let mut wb = Buf::new(mem, 96)?;
+            if count == 0 {
+                wb.s(mem, b"string pool: empty (")?;
+                wb.u(mem, self.pool_bytes as u64)?;
+                wb.s(mem, b" B)")?;
+            } else {
+                let mode_label: &[u8] = match self.pool_mode {
+                    "raw" => b"raw UTF-8",
+                    "huffman" => b"static Huffman",
+                    "deflate" => b"preset-dict DEFLATE",
+                    _ => b"empty",
+                };
+                wb.s(mem, b"string pool: ")?;
+                wb.u(mem, self.pool_bytes as u64)?;
+                wb.s(mem, b" B (")?;
+                wb.s(mem, mode_label)?;
+                wb.s(mem, b", ")?;
+                wb.u(mem, count)?;
+                wb.s(mem, if count == 1 { b" string, " } else { b" strings, " })?;
+                wb.u(mem, raw.len() as u64)?;
+                wb.s(mem, b" B raw)")?;
+            }
+            b.s(mem, b"{\"cat\":\"stringPool\",\"day\":-1,\"what\":")?;
+            b.json_str(mem, wb.as_slice())?;
+            b.s(mem, b",\"cost\":")?;
+            b.u(mem, (self.pool_bytes as u64).saturating_mul(2048))?;
+            b.byte(mem, b'}')?;
+            emitted = true;
+        }
         for i in 0..self.syms.n {
-            if i > 0 { b.byte(mem, b',')?; }
+            if emitted || i > 0 { b.byte(mem, b',')?; }
+            emitted = true;
             let s = self.syms.get(i);
             let cname = cat_name(s.cat as usize);
             b.s(mem, b"{\"cat\":\"")?;
@@ -283,7 +344,25 @@ impl SymTracer {
         b.i(mem, card_bits256 as i64 - total as i64)?;
         b.s(mem, b",\"mode\":\"")?;
         b.s(mem, if plain { b"plain" as &[u8] } else { b"modelled" })?;
-        b.s(mem, b"\",\"decisions\":")?;
+        b.s(mem, b"\",\"poolBytes\":")?;
+        b.u(mem, self.pool_bytes as u64)?;
+        b.s(mem, b",\"poolMode\":\"")?;
+        b.s(mem, self.pool_mode.as_bytes())?;
+        b.s(mem, b"\",\"poolRawBytes\":")?;
+        b.u(mem, self.pool_raw.len as u64)?;
+        b.s(mem, b",\"poolStrings\":[")?;
+        let raw = self.strs.get(self.pool_raw);
+        let mut s_start = 0usize;
+        let mut first_s = true;
+        for (idx, &ch) in raw.iter().enumerate() {
+            if ch == 0 {
+                if !first_s { b.byte(mem, b',')?; }
+                first_s = false;
+                b.json_str(mem, raw.get(s_start..idx).unwrap_or(&[]))?;
+                s_start = idx + 1;
+            }
+        }
+        b.s(mem, b"],\"decisions\":")?;
         b.u(mem, decisions)?;
         b.s(mem, b",\"work\":")?;
         b.u(mem, work)?;
@@ -451,130 +530,5 @@ impl<I: Io> Coder<I> {
         let mag = self.uint(im, ctx, max_bits, val.unsigned_abs().saturating_sub(1))?.saturating_add(1);
         let a = mag.min(i64::MAX as u64) as i64;
         Ok(if neg { -a } else { a })
-    }
-}
-
-fn utf8_class(prev: Option<u8>) -> usize {
-    match prev {
-        None => 0,
-        Some(b'a'..=b'z') => 1,
-        Some(b'A'..=b'Z') => 2,
-        Some(b'0'..=b'9') => 3,
-        Some(b'-' | b'_' | b'.' | b'/' | b':') => 4,
-        Some(b' ') => 5,
-        Some(0..=0x7F) => 6,
-        Some(0xC0..=0xFF) => 7,
-        Some(_) => 8,
-    }
-}
-
-const LZ_MAX_WIN: usize = 4096;
-const LZ_MAX_LEN: usize = 255;
-
-pub struct TextModel {
-    end_ch: Chain,
-    match_ch: Chain,
-    byte_ch: Chain,
-    len_im: IntModel,
-    dist_im: IntModel,
-    history: Av<u8>,
-}
-
-impl TextModel {
-    pub fn new<M: Mem>(m: &mut M, plain: bool) -> R<Self> {
-        Ok(Self {
-            end_ch: Chain::new(m, plain, 36, 1)?,
-            match_ch: Chain::new(m, plain, 2, 1)?,
-            byte_ch: Chain::new(m, plain, 257, 512)?,
-            len_im: IntModel::new(m, plain, 1, 9)?,
-            dist_im: IntModel::new(m, plain, 1, 13)?,
-            history: Av::with_cap(m, 512)?,
-        })
-    }
-    fn find_best_match(&self, src: &[u8], pos: usize) -> (usize, usize) {
-        let h_len = self.history.n;
-        let rem = LZ_MAX_LEN.min(src.len().saturating_sub(pos));
-        if rem < 3 || h_len < 3 { return (0, 0); }
-        let max_dist = h_len.min(LZ_MAX_WIN);
-        let hs = self.history.as_slice();
-        let b0 = at(src, pos);
-        let b1 = at(src, pos + 1);
-        let b2 = at(src, pos + 2);
-        let mut best_len = 0usize;
-        let mut best_dist = 0usize;
-        for dist in 1..=max_dist {
-            let start = h_len - dist;
-            if at(hs, start) != b0 { continue; }
-            let h1 = if start + 1 < h_len { at(hs, start + 1) } else { at(src, pos + (start + 1 - h_len)) };
-            if h1 != b1 { continue; }
-            let h2 = if start + 2 < h_len { at(hs, start + 2) } else { at(src, pos + (start + 2 - h_len)) };
-            if h2 != b2 { continue; }
-            let mut len = 3usize;
-            while len < rem {
-                let hb = if start + len < h_len { at(hs, start + len) } else { at(src, pos + (start + len - h_len)) };
-                if hb != at(src, pos + len) { break; }
-                len += 1;
-            }
-            if len > best_len {
-                best_len = len;
-                best_dist = dist;
-                if best_len == rem { break; }
-            }
-        }
-        if best_len >= 4 || (best_len == 3 && best_dist <= 128) {
-            (best_dist, best_len)
-        } else {
-            (0, 0)
-        }
-    }
-    pub fn code<M: Mem, I: Io>(
-        &mut self,
-        m: &mut M,
-        c: &mut Coder<I>,
-        src: &[u8],
-        out: &mut Buf,
-        max_bytes: usize,
-        use_history: bool,
-    ) -> R<()> {
-        out.n = 0;
-        let mut prev_was_match = false;
-        while out.n < max_bytes {
-            let prev_b = if out.n == 0 { None } else { Some(at(out.as_slice(), out.n - 1)) };
-            let cl = utf8_class(prev_b);
-            let lb = if out.n == 0 { 0 } else if out.n <= 4 { 1 } else if out.n <= 16 { 2 } else { 3 };
-            let is_end = c.bit(&mut self.end_ch, cl * 4 + lb, I::ENC && out.n >= src.len(), 0)?;
-            if is_end { break; }
-            let can_match = use_history && self.history.n >= 3;
-            let (mdist, mlen) = if can_match && I::ENC { self.find_best_match(src, out.n) } else { (0, 0) };
-            let is_match = if can_match { c.bit(&mut self.match_ch, prev_was_match as usize, mlen > 0, 0)? } else { false };
-            if is_match {
-                let len = c.uint(&mut self.len_im, 0, 9, mlen.saturating_sub(3) as u64)? as usize + 3;
-                let max_dist = self.history.n.min(LZ_MAX_WIN);
-                let dist = c.uint(&mut self.dist_im, 0, 13, mdist.saturating_sub(1) as u64)? as usize + 1;
-                if dist < 1 || dist > max_dist || out.n + len > max_bytes {
-                    return Err(malformed("malformed text back-reference"));
-                }
-                c.work += len as u64;
-                for _ in 0..len {
-                    let b = self.history.get(self.history.n - dist);
-                    out.byte(m, b)?;
-                    self.history.push(m, b)?;
-                }
-                prev_was_match = true;
-            } else {
-                let ctx = match prev_b { Some(x) => x as usize, None => 256 };
-                let b = c.sym(&mut self.byte_ch, ctx, 256, if I::ENC { at(src, out.n) as usize } else { 0 })? as u8;
-                out.byte(m, b)?;
-                if use_history { self.history.push(m, b)?; }
-                prev_was_match = false;
-            }
-        }
-        if use_history && out.n > 0 {
-            self.history.push(m, 0)?;
-        }
-        if !I::ENC && core::str::from_utf8(out.as_slice()).is_err() {
-            return Err(malformed("invalid UTF-8 text"));
-        }
-        Ok(())
     }
 }

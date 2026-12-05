@@ -1,0 +1,34 @@
+{
+  "patient": {
+    "family": "Vance",
+    "given": ["Elena", "M."],
+    "birthDate": "1974-08-19"
+  },
+  "lab": {
+    "name": "Meridian Clinical Genomics Lab"
+  },
+  "testDate": "2026-04-12",
+  "results": [
+    { "gene": "CYP2C19", "diplotype": "*2/*2" },
+    { "gene": "CYP2D6", "diplotype": "*4/*4" },
+    { "gene": "CYP2C9", "diplotype": "*1/*3" },
+    { "gene": "VKORC1", "diplotype": "A/A" },
+    { "gene": "SLCO1B1", "diplotype": "*5/*5" },
+    { "gene": "DPYD", "diplotype": "*1/*2A" },
+    { "gene": "TPMT", "diplotype": "*1/*3A" },
+    { "gene": "NUDT15", "diplotype": "*1/*3" },
+    { "gene": "UGT1A1", "diplotype": "*28/*28" },
+    { "gene": "CYP3A5", "diplotype": "*1/*3" },
+    { "gene": "HLA-B*57:01", "diplotype": "positive" },
+    { "gene": "HLA-B*58:01", "diplotype": "negative" },
+    { "gene": "HLA-B*15:02", "diplotype": "negative" },
+    { "gene": "G6PD", "diplotype": "deficient" }
+  ],
+  "shlink": {
+    "url": "https://labs.meridian-genomics.example/shl/pgx-2026-vance-mldsa65",
+    "key": "cGd4LWNwaWMtMjAyNi1zaGwtbWwtZHNhLTY1LWtleSE",
+    "exp": 1807574400,
+    "flag": "L",
+    "label": "Full 14-Gene PGx Lab Report & ML-DSA-65 Signature"
+  }
+}

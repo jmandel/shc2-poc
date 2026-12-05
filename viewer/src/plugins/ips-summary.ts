@@ -23,6 +23,7 @@ interface AllergyRec {
   clinicalStatus: string;
   reactions: { text: string; severity: string }[];
   onset: string;
+  note: string;
 }
 
 interface ProblemRec {
@@ -31,6 +32,7 @@ interface ProblemRec {
   verificationStatus: string;
   severity: string;
   onset: string;
+  note: string;
 }
 
 interface MedRec {
@@ -54,17 +56,37 @@ interface ResultRec {
   isBloodGroup: boolean;
 }
 
+interface ReportRec {
+  report: CodedLabel;
+  category: string;
+  date: string;
+  status: string;
+  performer: string;
+  conclusion: string;
+}
+
+interface CarePlanRec {
+  title: string;
+  status: string;
+  description: string;
+  start: string;
+  author: string;
+  activities: { status: string; description: string }[];
+}
+
 interface ImmRec {
   vaccine: CodedLabel;
   date: string;
   status: string;
   lotNumber: string;
+  note: string;
 }
 
 interface ProcRec {
   procedure: CodedLabel;
   date: string;
   status: string;
+  note: string;
 }
 
 interface DeviceRec {
@@ -89,6 +111,8 @@ interface IpsModel {
   problems: ProblemRec[];
   medications: MedRec[];
   results: ResultRec[];
+  reports: ReportRec[];
+  carePlans: CarePlanRec[];
   immunizations: ImmRec[];
   procedures: ProcRec[];
   devices: DeviceRec[];
@@ -111,6 +135,8 @@ function shortSystem(system?: string): string {
   if (system.includes("rxnorm")) return "RxNorm";
   if (system.includes("icd-10")) return "ICD-10";
   if (system.includes("whocc.no/atc")) return "ATC";
+  if (system.includes("/cvx")) return "CVX";
+  if (system.includes("HCPCS") || system.includes("hcpcs")) return "HCPCS";
   if (system.includes("absent-unknown")) return "IPS";
   const tail = system.split("/").pop() ?? "";
   return tail.length > 14 ? tail.slice(0, 14) : tail;
@@ -130,9 +156,12 @@ function formatPersonName(p: any): string {
   const n = Array.isArray(p?.name) ? p.name[0] : null;
   if (!n) return "";
   if (n.text) return String(n.text);
+  const prefix = Array.isArray(n.prefix) ? n.prefix.filter(Boolean).join(" ") : "";
   const given = Array.isArray(n.given) ? n.given.filter(Boolean).join(" ") : "";
   const family = n.family ? String(n.family) : "";
-  return [given, family].filter(Boolean).join(" ");
+  const suffix = Array.isArray(n.suffix) ? n.suffix.filter(Boolean).join(", ") : "";
+  const main = [prefix, given, family].filter(Boolean).join(" ");
+  return suffix ? `${main}, ${suffix}` : main;
 }
 
 function formatUnit(unit: string): string {
@@ -149,6 +178,16 @@ function formatOrg(o: any): string {
   const name = o.name ? String(o.name) : "";
   const country = o.address?.[0]?.country ? String(o.address[0].country) : "";
   return country && name ? `${name} (${country})` : name;
+}
+
+function extractNotes(r: any): string {
+  return Array.isArray(r?.note) ? r.note.map((n: any) => n?.text).filter(Boolean).join("; ") : "";
+}
+
+function formatActor(res: any, fallbackDisplay?: string): string {
+  if (res?.resourceType === "Organization") return formatOrg(res);
+  if (res?.resourceType === "Practitioner") return formatPersonName(res);
+  return fallbackDisplay ? String(fallbackDisplay) : "";
 }
 
 function interpDisplay(code: string, fallbackDisplay: string): { code: string; label: string } {
@@ -185,7 +224,17 @@ function parseBundle(bundle: any): IpsModel {
 
   const comp = resources.find((r) => r.resourceType === "Composition");
   const pat = resolveRef(comp?.subject?.reference) ?? resources.find((r) => r.resourceType === "Patient");
-  const authorOrg = resolveRef(comp?.author?.[0]?.reference) ?? resources.find((r) => r.resourceType === "Organization");
+  const authorParts: string[] = [];
+  if (Array.isArray(comp?.author)) {
+    for (const a of comp.author) {
+      const resolved = resolveRef(a?.reference);
+      const label = formatActor(resolved, a?.display);
+      if (label && !authorParts.includes(label)) authorParts.push(label);
+    }
+  }
+  const authorStr = authorParts.length
+    ? authorParts.join(" · ")
+    : formatOrg(resources.find((r) => r.resourceType === "Organization"));
   const custodianOrg = resolveRef(comp?.custodian?.reference);
 
   const emptyReasons: Record<string, string> = {};
@@ -217,6 +266,7 @@ function parseBundle(bundle: any): IpsModel {
         clinicalStatus: String(r.clinicalStatus?.coding?.[0]?.code ?? r.clinicalStatus?.text ?? ""),
         reactions,
         onset: String(r.onsetDateTime ?? r.recordedDate ?? ""),
+        note: extractNotes(r),
       };
     });
 
@@ -229,6 +279,7 @@ function parseBundle(bundle: any): IpsModel {
       verificationStatus: String(r.verificationStatus?.coding?.[0]?.code ?? ""),
       severity: extractCoded(r.severity, "").display,
       onset: String(r.onsetDateTime ?? r.onsetPeriod?.start ?? ""),
+      note: extractNotes(r),
     }));
 
   // Medications
@@ -255,7 +306,7 @@ function parseBundle(bundle: any): IpsModel {
       const route = d0?.route ? extractCoded(d0.route, "").display : "";
       const frequency = d0?.text ? String(d0.text) : "";
       const start = String(r.effectivePeriod?.start ?? r.effectiveDateTime ?? "");
-      const note = Array.isArray(r.note) ? r.note.map((n: any) => n?.text).filter(Boolean).join("; ") : "";
+      const note = extractNotes(r);
       return {
         medication: extractCoded(medConcept, "Medication"),
         doseForm,
@@ -268,7 +319,7 @@ function parseBundle(bundle: any): IpsModel {
       };
     });
 
-  // Observations (Results & Vitals + Blood Group extraction)
+  // Observations (Results & Vitals + Blood Group extraction), sorted newest first
   let bloodGroup = "";
   const results: ResultRec[] = resources
     .filter((r) => r.resourceType === "Observation")
@@ -309,6 +360,47 @@ function parseBundle(bundle: any): IpsModel {
         date: String(r.effectiveDateTime ?? r.effectivePeriod?.start ?? ""),
         isBloodGroup,
       };
+    })
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  // Diagnostic Reports (Imaging, Cardiology, Pathology)
+  const reports: ReportRec[] = resources
+    .filter((r) => r.resourceType === "DiagnosticReport")
+    .map((r) => {
+      const perfParts = (Array.isArray(r.performer) ? r.performer : [])
+        .map((p: any) => formatActor(resolveRef(p?.reference), p?.display))
+        .filter(Boolean);
+      const catLabel = Array.isArray(r.category) && r.category[0] ? extractCoded(r.category[0], "").display : "";
+      return {
+        report: extractCoded(r.code, "Diagnostic Report"),
+        category: catLabel,
+        date: String(r.effectiveDateTime ?? r.effectivePeriod?.start ?? r.issued ?? "").slice(0, 10),
+        status: String(r.status ?? ""),
+        performer: perfParts.join(" · "),
+        conclusion: String(r.conclusion ?? ""),
+      };
+    })
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  // Care Plans
+  const carePlans: CarePlanRec[] = resources
+    .filter((r) => r.resourceType === "CarePlan")
+    .map((r) => {
+      const activities = (Array.isArray(r.activity) ? r.activity : [])
+        .map((act: any) => ({
+          status: String(act?.detail?.status ?? ""),
+          description: String(act?.detail?.description ?? extractCoded(act?.detail?.code, "").display ?? ""),
+        }))
+        .filter((a: any) => a.description);
+      const authorLabel = formatActor(resolveRef(r.author?.reference), r.author?.display);
+      return {
+        title: String(r.title || extractCoded(r.category?.[0], "Care Plan").display || "Care Plan"),
+        status: String(r.status ?? ""),
+        description: String(r.description ?? ""),
+        start: String(r.period?.start ?? r.created ?? "").slice(0, 10),
+        author: authorLabel,
+        activities,
+      };
     });
 
   // Immunizations
@@ -319,6 +411,7 @@ function parseBundle(bundle: any): IpsModel {
       date: String(r.occurrenceDateTime ?? r.occurrenceString ?? ""),
       status: String(r.status ?? ""),
       lotNumber: r.lotNumber ? String(r.lotNumber) : "",
+      note: extractNotes(r),
     }));
 
   // Procedures
@@ -328,6 +421,7 @@ function parseBundle(bundle: any): IpsModel {
       procedure: extractCoded(r.code, "Procedure"),
       date: String(r.performedDateTime ?? r.performedPeriod?.start ?? ""),
       status: String(r.status ?? ""),
+      note: extractNotes(r),
     }));
 
   // Devices (join DeviceUseStatement -> Device, plus any standalone Devices not referenced)
@@ -360,13 +454,15 @@ function parseBundle(bundle: any): IpsModel {
       gender: pat?.gender ? String(pat.gender) : "",
       identifier: pat?.identifier?.[0]?.value ? String(pat.identifier[0].value) : "",
     },
-    author: formatOrg(authorOrg),
+    author: authorStr,
     custodian: formatOrg(custodianOrg),
     bloodGroup,
     allergies,
     problems,
     medications,
     results,
+    reports,
+    carePlans,
     immunizations,
     procedures,
     devices,
@@ -446,7 +542,7 @@ function renderAllergiesSection(m: IpsModel): string {
 <td data-label="Category">${esc(a.category ? capFirst(a.category) : "—")}</td>
 <td data-label="Criticality"><span class="ips-badge ${critCls}">${esc(critTxt)}</span></td>
 <td data-label="Status">${esc(a.clinicalStatus ? capFirst(a.clinicalStatus) : "—")}</td>
-<td data-label="Reaction &amp; severity">${rxHtml}</td>
+<td data-label="Reaction &amp; severity">${rxHtml}${a.note ? `<div class="ips-med-note">${esc(a.note)}</div>` : ""}</td>
 <td data-label="Onset" class="mono">${esc(a.onset || "—")}</td>
 </tr>`;
   }).join("\n");
@@ -473,7 +569,7 @@ function renderProblemsSection(m: IpsModel): string {
     const st = p.clinicalStatus.toLowerCase();
     const stCls = st === "active" ? "ips-b-brand" : st === "resolved" || st === "inactive" ? "ips-b-muted" : "ips-b-warn";
     return `<tr>
-<th scope="row"><span class="ips-term">${esc(p.condition.display)}</span><br>${renderCodeChip(p.condition)}</th>
+<th scope="row"><span class="ips-term">${esc(p.condition.display)}</span><br>${renderCodeChip(p.condition)}${p.note ? `<div class="ips-med-note">${esc(p.note)}</div>` : ""}</th>
 <td data-label="Clinical status"><span class="ips-badge ${stCls}">${esc(p.clinicalStatus ? capFirst(p.clinicalStatus) : "—")}</span></td>
 <td data-label="Severity">${esc(p.severity || "—")}</td>
 <td data-label="Onset" class="mono">${esc(p.onset || "—")}</td>
@@ -558,11 +654,71 @@ function renderResultsSection(m: IpsModel): string {
 </section>`;
 }
 
+function renderReportsSection(m: IpsModel): string {
+  if (!m.reports.length) return "";
+
+  const cards = m.reports.map((rep) => {
+    const st = rep.status.toLowerCase();
+    const stCls = st === "final" ? "ips-b-norm" : st === "preliminary" ? "ips-b-warn" : "ips-b-muted";
+    return `<article class="ips-report-card">
+<div class="ips-report-head">
+  <div>
+    <h3 class="ips-report-title">${esc(rep.report.display)}</h3>
+    <div class="ips-report-meta">
+      ${renderCodeChip(rep.report)}
+      ${rep.category ? `<span class="ips-cat ips-cat-rep">${esc(rep.category)}</span>` : ""}
+      ${rep.performer ? `<span class="ips-report-perf">${esc(rep.performer)}</span>` : ""}
+    </div>
+  </div>
+  <div class="ips-report-right">
+    ${rep.date ? `<span class="mono ips-nowrap ips-report-date">${esc(rep.date)}</span>` : ""}
+    <span class="ips-badge ${stCls}">${esc(rep.status ? capFirst(rep.status) : "Final")}</span>
+  </div>
+</div>
+${rep.conclusion ? `<p class="ips-report-conclusion">${esc(rep.conclusion)}</p>` : ""}
+</article>`;
+  }).join("\n");
+
+  return `<section id="ips-reports">
+<h2>Imaging &amp; Diagnostic Reports (${m.reports.length})</h2>
+<div class="ips-report-list">${cards}</div>
+</section>`;
+}
+
+function renderCarePlanSection(m: IpsModel): string {
+  if (!m.carePlans.length) return "";
+
+  const blocks = m.carePlans.map((cp) => {
+    const st = cp.status.toLowerCase();
+    const stCls = st === "active" ? "ips-b-brand" : st === "completed" ? "ips-b-norm" : "ips-b-muted";
+    const metaBits = [cp.author ? `Author: ${cp.author}` : "", cp.start ? `Active since ${cp.start}` : ""].filter(Boolean);
+    const items = cp.activities
+      .map((act) => `<li>${act.status ? `<span class="ips-cat ips-cat-plan">${esc(capFirst(act.status))}</span> ` : ""}${esc(act.description)}</li>`)
+      .join("\n");
+    return `<article class="ips-careplan-card">
+<div class="ips-report-head">
+  <div>
+    <h3 class="ips-report-title">${esc(cp.title)}</h3>
+    ${metaBits.length ? `<div class="ips-report-meta"><span class="ips-report-perf">${esc(metaBits.join(" · "))}</span></div>` : ""}
+  </div>
+  <span class="ips-badge ${stCls}">${esc(cp.status ? capFirst(cp.status) : "Active")}</span>
+</div>
+${cp.description ? `<p class="ips-careplan-desc">${esc(cp.description)}</p>` : ""}
+${items ? `<ul class="ips-careplan-list">${items}</ul>` : ""}
+</article>`;
+  }).join("\n");
+
+  return `<section id="ips-careplan">
+<h2>Active Care Plan (${m.carePlans.length})</h2>
+<div class="ips-report-list">${blocks}</div>
+</section>`;
+}
+
 function renderImmunizationsSection(m: IpsModel): string {
   if (!m.immunizations.length) return "";
 
   const rows = m.immunizations.map((im) => `<tr>
-<th scope="row"><span class="ips-term">${esc(im.vaccine.display)}</span><br>${renderCodeChip(im.vaccine)}</th>
+<th scope="row"><span class="ips-term">${esc(im.vaccine.display)}</span><br>${renderCodeChip(im.vaccine)}${im.note ? `<div class="ips-med-note">${esc(im.note)}</div>` : ""}</th>
 <td data-label="Date" class="mono ips-nowrap">${esc(im.date || "—")}</td>
 <td data-label="Status"><span class="ips-badge ${im.status === "completed" ? "ips-b-norm" : "ips-b-muted"}">${esc(im.status ? capFirst(im.status) : "—")}</span></td>
 <td data-label="Lot number" class="mono ips-nowrap">${esc(im.lotNumber || "—")}</td>
@@ -581,7 +737,7 @@ function renderProceduresSection(m: IpsModel): string {
   if (!m.procedures.length) return "";
 
   const rows = m.procedures.map((pr) => `<tr>
-<th scope="row"><span class="ips-term">${esc(pr.procedure.display)}</span><br>${renderCodeChip(pr.procedure)}</th>
+<th scope="row"><span class="ips-term">${esc(pr.procedure.display)}</span><br>${renderCodeChip(pr.procedure)}${pr.note ? `<div class="ips-med-note">${esc(pr.note)}</div>` : ""}</th>
 <td data-label="Date" class="mono">${esc(pr.date || "—")}</td>
 <td data-label="Status"><span class="ips-badge ${pr.status === "completed" ? "ips-b-norm" : "ips-b-brand"}">${esc(pr.status ? capFirst(pr.status) : "—")}</span></td>
 </tr>`).join("\n");
@@ -659,6 +815,21 @@ const STYLE = `<style>
 .ips-cat { display: inline-block; padding: 0 6px; border-radius: 3px; font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; margin-right: 4px; vertical-align: middle; }
 .ips-cat-vital { background: #ede9fe; color: #5b21b6; border: 1px solid #c4b5fd; }
 .ips-cat-lab { background: #e0f2fe; color: #075985; border: 1px solid #bae6fd; }
+.ips-cat-rep { background: #ecfeff; color: #155e75; border: 1px solid #a5f3fc; margin-left: 6px; }
+.ips-cat-plan { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+.ips-report-list { display: flex; flex-direction: column; gap: var(--space-3); }
+.ips-report-card, .ips-careplan-card { border: 1px solid var(--border-strong); border-left: 4px solid var(--brand); border-radius: var(--radius-md); background: var(--surface); padding: var(--space-3) var(--space-4); }
+.ips-careplan-card { border-left-color: #0f766e; background: var(--bg-alt); }
+.ips-report-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-2); }
+.ips-report-title { margin: 0; font-size: var(--fs-md); font-weight: 700; color: var(--fg-1); }
+.ips-report-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
+.ips-report-perf { font-size: var(--fs-xs); color: var(--fg-2); }
+.ips-report-right { display: flex; align-items: center; gap: var(--space-2); }
+.ips-report-date { font-size: var(--fs-xs); color: var(--fg-2); font-weight: 600; }
+.ips-report-conclusion { margin: var(--space-2) 0 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--fg-1); }
+.ips-careplan-desc { margin: var(--space-1) 0 var(--space-2); font-size: var(--fs-sm); color: var(--fg-2); }
+.ips-careplan-list { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); color: var(--fg-1); }
+.ips-careplan-list li { line-height: 1.45; }
 .ips-val { color: var(--fg-1); font-size: var(--fs-sm); }
 .ips-nowrap { white-space: nowrap; }
 #ips-allergies table, #ips-problems table, #ips-meds table, #ips-results table, #ips-imms table, #ips-procs table, #ips-devices table { width: 100%; }
@@ -669,13 +840,30 @@ export const renderIpsSummary: CodecRenderer = (ctx: RenderContext): RenderedVie
   const m = parseBundle(ctx.bundle);
 
   const heading = m.patient.name ? `${m.patient.name} — ${m.title}` : m.title;
-  const badge = `<p class="codec-head-tags"><span class="tag">Codec · ${esc(ctx.codecName ?? "ips-summary")}</span><span class="tag">HL7 FHIR R4 IPS</span></p>`;
+  const badge = `<p class="codec-head-tags">${ctx.codecName ? `<span class="tag">Codec · ${esc(ctx.codecName)}</span>` : ""}<span class="tag">HL7 FHIR R4 IPS</span></p>`;
 
   const highAllergies = m.allergies.filter((a) => a.criticality === "high").length;
   const activeProblems = m.problems.filter((p) => p.clinicalStatus.toLowerCase() === "active").length;
   const activeMeds = m.medications.filter((med) => med.status.toLowerCase() === "active").length;
   const abnormalResults = m.results.filter((r) => ["H", "HH", "L", "LL", "A", "AA"].includes(r.interpCode)).length;
   const ratio = ctx.cardBytes && ctx.cardBytes > 0 ? Math.max(1, Math.round(ctx.bundleBytes / ctx.cardBytes)) : null;
+
+  const historyTotal =
+    m.results.length + m.reports.length + m.immunizations.length + m.procedures.length + m.devices.length + m.carePlans.length;
+  const historyParts = [
+    `${m.results.length} results${abnormalResults ? ` (${abnormalResults} abn)` : ""}`,
+    ...(m.reports.length ? [`${m.reports.length} reports`] : []),
+    `${m.immunizations.length} imm`,
+    `${m.procedures.length} proc`,
+    `${m.devices.length} dev`,
+    ...(m.carePlans.length ? [`${m.carePlans.length} care plan`] : []),
+  ];
+  const termpackNote =
+    ctx.codecName === "ips-full"
+      ? "732,411 terms (10 terminologies)"
+      : ctx.codecName === "ips-summary"
+        ? "8,207 SNOMED/LOINC/EDQM terms"
+        : `${fmtBytesShort(ctx.bundleBytes)} FHIR JSON`;
 
   const kpis = `<div class="kpi-strip" id="summary">
 <div class="kpi-tile">
@@ -695,13 +883,13 @@ export const renderIpsSummary: CodecRenderer = (ctx: RenderContext): RenderedVie
 </div>
 <div class="kpi-tile">
   <span class="k">Clinical history</span>
-  <span class="v">${countFmt.format(m.results.length + m.immunizations.length + m.procedures.length + m.devices.length)}</span>
-  <span class="d">${m.results.length} results${abnormalResults ? ` (${abnormalResults} abn)` : ""} · ${m.immunizations.length} imm · ${m.procedures.length} proc · ${m.devices.length} dev</span>
+  <span class="v">${countFmt.format(historyTotal)}</span>
+  <span class="d">${historyParts.join(" · ")}</span>
 </div>
 ${ctx.cardBytes != null ? `<div class="kpi-tile ips-kpi-accent">
   <span class="k">QR card size</span>
   <span class="v">${countFmt.format(ctx.cardBytes)} B</span>
-  <span class="d">${ctx.qrVersion ? `Version ${ctx.qrVersion}-L · ` : ""}${ratio ? `${countFmt.format(ratio)}× smaller · ` : ""}8,207 SNOMED/LOINC/EDQM terms</span>
+  <span class="d">${ctx.qrVersion ? `Version ${ctx.qrVersion}-L · ` : ""}${ratio ? `${countFmt.format(ratio)}× smaller · ` : ""}${esc(termpackNote)}</span>
 </div>` : ""}
 </div>`;
 
@@ -711,9 +899,11 @@ ${ctx.cardBytes != null ? `<div class="kpi-tile ips-kpi-accent">
     ["ips-problems", "Problems", m.problems.length],
     ["ips-meds", "Medications", m.medications.length],
   ];
+  if (m.reports.length) jumpItems.push(["ips-reports", "Diagnostic Reports", m.reports.length]);
   if (m.results.length) jumpItems.push(["ips-results", "Results & Vitals", m.results.length]);
   if (m.immunizations.length) jumpItems.push(["ips-imms", "Immunizations", m.immunizations.length]);
   if (m.procedures.length) jumpItems.push(["ips-procs", "Procedures", m.procedures.length]);
+  if (m.carePlans.length) jumpItems.push(["ips-careplan", "Care Plan", m.carePlans.length]);
   if (m.devices.length) jumpItems.push(["ips-devices", "Devices", m.devices.length]);
 
   const jumpNav = `<nav class="ips-jump" aria-label="IPS clinical sections"><ul>${jumpItems
@@ -732,9 +922,11 @@ ${jumpNav}
 ${renderAllergiesSection(m)}
 ${renderProblemsSection(m)}
 ${renderMedsSection(m)}
+${renderReportsSection(m)}
 ${renderResultsSection(m)}
 ${renderImmunizationsSection(m)}
 ${renderProceduresSection(m)}
+${renderCarePlanSection(m)}
 ${renderDevicesSection(m)}`;
 
   const slug = m.patient.name ? m.patient.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") : "patient";

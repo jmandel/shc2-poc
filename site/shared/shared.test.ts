@@ -10,8 +10,12 @@ import { capacity, digitCount, qrFor, versionFor } from "./qrfit.ts";
 import { categoryName, categoryRows, cycleRows, cycleSpans, moments, onsets, parseTrace, reconcile, symbolsForDay } from "./trace.ts";
 import { PAGE_NAMES, retiredTerms, sampleTitle, TERMS } from "./terms.ts";
 import { FILE_NAME, safeFileName } from "./share.ts";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { MODULE, TOOLS } from "../../codecs/cycle-log/codec-host.ts";
 import { CHECK_BYTES, pack } from "../../src/card.ts";
+
+const CYCLE_LOG_ID = (JSON.parse(readFileSync(join(import.meta.dir, "../../registry.json"), "utf8")).codecs as { id: number; name: string }[]).find((c) => c.name === "cycle-log")!.id;
 
 const sample = (name: string) => structuredClone(SAMPLES.find((s) => s.name === name)!.model);
 const codec = await compile(new Uint8Array(await Bun.file(MODULE).arrayBuffer()));
@@ -164,7 +168,7 @@ describe("byte accounting from the trace", () => {
       const r = reconcile(t, e.bytes.length);
       expect(r.problems).toEqual([]);
       expect(r.ok).toBe(true);
-      expect(r.cardBytes).toBe(pack({ codec: { id: 1 }, input: e.bytes }).length);
+      expect(r.cardBytes).toBe(pack({ codec: { id: CYCLE_LOG_ID }, input: e.bytes }).length);
       const rows = categoryRows(t);
       expect(rows.reduce((a, x) => a + x.cost, 0) + t.terminationBits256 + 2048 + CHECK_BYTES * 2048).toBe(r.cardBytes * 2048);
       expect(rows.reduce((a, x) => a + x.symbols, 0)).toBe(t.symbols.length);
@@ -223,6 +227,27 @@ describe("byte map", () => {
       expect(m.runs[0]!.from).toBe(0);
       expect(m.runs.at(-1)!.to).toBe(e.bytes.length);
       for (let k = 1; k < m.runs.length; k++) { expect(m.runs[k]!.from).toBe(m.runs[k - 1]!.to + 1); expect(m.runs[k]!.cat).not.toBe(m.runs[k - 1]!.cat); }
+    }
+  });
+  test("string pool bytes sit at exact card offsets 1..poolBytes before the range coder", async () => {
+    for (const name of ["near-empty", "copper-iud", "own-vocabulary", "offline-displays"]) {
+      const e = await encodeModelJson(codec, JSON.stringify(sample(name)));
+      const t = parseTrace((await traceInput(tools, e.bytes)).text) as ReturnType<typeof parseTrace> & { poolBytes?: number; poolMode?: string; poolRawBytes?: number; poolStrings?: string[] };
+      expect(t.poolBytes).toBeGreaterThanOrEqual(1);
+      const m = byteMap(t, e.bytes.length, CHECK_BYTES);
+      expect(m.poolBytes).toBe(t.poolBytes!);
+      for (let o = 1; o <= t.poolBytes!; o++) {
+        expect(m.bytes[o]!.cat).toBe("stringPool");
+        expect(m.bytes[o]!.shares).toEqual([{ i: 0, cost256: 2048 }]);
+      }
+      if (name === "near-empty") {
+        expect(t.poolBytes).toBe(1);
+        expect(t.poolMode).toBe("none");
+        expect(t.poolStrings).toEqual([]);
+      } else {
+        expect(t.poolRawBytes).toBeGreaterThan(0);
+        expect(t.poolStrings!.length).toBeGreaterThan(0);
+      }
     }
   });
   test("long stretches of cheap symbols fold into one line", async () => {

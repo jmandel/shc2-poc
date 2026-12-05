@@ -26,6 +26,7 @@ pub enum E {
     BadNumber,
     // UNSUPPORTED (status 2)
     UnsupportedVersion,
+    UnsupportedPoolMode,
     // LIMIT (status 3)
     OutOfMemory,
 }
@@ -33,7 +34,7 @@ pub enum E {
 impl E {
     pub const fn status(self) -> u32 {
         match self {
-            E::UnsupportedVersion => 2,
+            E::UnsupportedVersion | E::UnsupportedPoolMode => 2,
             E::OutOfMemory => 3,
             _ => 1,
         }
@@ -62,6 +63,7 @@ impl E {
             E::MissingField => "missing required field",
             E::BadNumber => "number out of range or not an exact step multiple",
             E::UnsupportedVersion => "unsupported vision-rx format version",
+            E::UnsupportedPoolMode => "unsupported string pool mode",
             E::OutOfMemory => "out of memory",
         }
     }

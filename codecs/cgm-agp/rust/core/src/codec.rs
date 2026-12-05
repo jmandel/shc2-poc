@@ -1,18 +1,34 @@
-//! Lossless predictive + 5-context adaptive range coder for CGM histories.
-//! Wire format v1 is 100% canonical: every accepted byte string re-encodes identically.
+//! Lossless predictive + 5-context adaptive range coder for CGM histories,
+//! with shared `shc2-codec-kit::strpool` (`PoolProfile::Deflate8k`) string pool.
+//! Wire format v1: `[MAGIC_V1 (1B)][strpool section][structured header + range-coded body]`.
+//! 100% canonical: every accepted byte string re-encodes identically.
 
 use crate::model::*;
 use crate::rc::*;
 use crate::util::*;
+use shc2_codec_kit::{
+    read_pool_section, write_pool_section, PoolProfile, StrPoolReader, StrPoolWriter,
+};
 
 const MAGIC_V1: u8 = 0x01;
+const MAX_STR_POOL_BYTES: usize = 2048;
 
 const FLAG_SECOND_PREC: u8 = 0x01;
 const FLAG_PRED_DAMPED2: u8 = 0x02;
 const FLAG_HAS_PATIENT: u8 = 0x04;
 const FLAG_HAS_DEVICE: u8 = 0x08;
 const FLAG_ALL_NOMINAL_DT: u8 = 0x10;
-const FLAG_RESERVED_MASK: u8 = 0xE0;
+const FLAG_HAS_SHLINK: u8 = 0x20;
+const FLAG_RESERVED_MASK: u8 = 0xC0;
+
+const SHL_FLAG_EXP: u8 = 0x01;
+const SHL_FLAG_FLAG: u8 = 0x02;
+const SHL_FLAG_LABEL: u8 = 0x04;
+const SHL_FLAG_RAW_KEY32: u8 = 0x08;
+const SHL_FLAG_HTTPS: u8 = 0x10;
+const SHL_FLAG_KIND_SHIFT: u8 = 5;
+const SHL_FLAG_KIND_MASK: u8 = 0x60;
+const SHL_FLAG_RESERVED: u8 = 0x80;
 
 const PFLAG_FAMILY: u8 = 0x01;
 const PFLAG_GIVEN_SHIFT: u8 = 1;
@@ -22,6 +38,14 @@ const PFLAG_RESERVED_MASK: u8 = 0xE0;
 
 const DFLAG_SERIAL: u8 = 0x01;
 const DFLAG_RESERVED_MASK: u8 = 0xFE;
+
+fn map_kit_err(e: shc2_codec_kit::E) -> E {
+    match e.st {
+        shc2_codec_kit::St::Unsupported => unsupported(e.msg),
+        shc2_codec_kit::St::Limit => limit(e.msg),
+        _ => malformed(e.msg),
+    }
+}
 
 #[inline]
 fn zigzag_enc(v: i64) -> u64 {
@@ -88,6 +112,20 @@ fn write_uleb<M: Mem>(mem: &mut M, b: &mut Buf, mut v: u32) -> R<()> {
     }
 }
 
+fn write_uleb64<M: Mem>(mem: &mut M, b: &mut Buf, mut v: u64) -> R<()> {
+    loop {
+        let mut byte = (v & 0x7F) as u8;
+        v >>= 7;
+        if v != 0 {
+            byte |= 0x80;
+        }
+        b.byte(mem, byte)?;
+        if v == 0 {
+            return Ok(());
+        }
+    }
+}
+
 fn write_u16_le<M: Mem>(mem: &mut M, b: &mut Buf, v: u16) -> R<()> {
     b.byte(mem, (v & 0xFF) as u8)?;
     b.byte(mem, (v >> 8) as u8)
@@ -106,9 +144,11 @@ fn write_u32_le<M: Mem>(mem: &mut M, b: &mut Buf, v: u32) -> R<()> {
     b.byte(mem, ((v >> 24) & 0xFF) as u8)
 }
 
-fn write_header<M: Mem>(
+/// Write the structured header into `b` while pushing all free-text strings into `str_pool`.
+fn write_structured_header<M: Mem>(
     mem: &mut M,
     b: &mut Buf,
+    str_pool: &mut StrPoolWriter,
     rec: &Record,
     damped2: bool,
     all_nominal: bool,
@@ -129,7 +169,9 @@ fn write_header<M: Mem>(
     if all_nominal {
         flags |= FLAG_ALL_NOMINAL_DT;
     }
-    b.byte(mem, MAGIC_V1)?;
+    if rec.shlink.is_some() {
+        flags |= FLAG_HAS_SHLINK;
+    }
     b.byte(mem, flags)?;
     b.byte(mem, rec.nominal_interval_min)?;
     let off_enc = (rec.utc_offset_min + 720) as u16;
@@ -148,13 +190,11 @@ fn write_header<M: Mem>(
         }
         b.byte(mem, pf)?;
         if !rec.pat_family.is_empty() {
-            b.byte(mem, rec.pat_family.len() as u8)?;
-            b.s(mem, rec.pat_family)?;
+            str_pool.push(rec.pat_family).map_err(map_kit_err)?;
         }
         for k in 0..rec.pat_ngiven {
             let g = at(&rec.pat_given, k);
-            b.byte(mem, g.len() as u8)?;
-            b.s(mem, g)?;
+            str_pool.push(g).map_err(map_kit_err)?;
         }
         if rec.pat_birth_day != BIRTH_DATE_NONE {
             write_u24_le(mem, b, rec.pat_birth_day)?;
@@ -168,14 +208,92 @@ fn write_header<M: Mem>(
             0
         };
         b.byte(mem, df)?;
-        b.byte(mem, rec.dev_name.len() as u8)?;
-        b.s(mem, rec.dev_name)?;
+        str_pool.push(rec.dev_name).map_err(map_kit_err)?;
         if !rec.dev_serial.is_empty() {
-            b.byte(mem, rec.dev_serial.len() as u8)?;
-            b.s(mem, rec.dev_serial)?;
+            str_pool.push(rec.dev_serial).map_err(map_kit_err)?;
         }
     }
 
+    if let Some(shl) = rec.shlink {
+        write_shlink(mem, b, str_pool, &shl)?;
+    }
+
+    Ok(())
+}
+
+fn write_shlink<M: Mem>(
+    mem: &mut M,
+    b: &mut Buf,
+    str_pool: &mut StrPoolWriter,
+    shl: &ShLink,
+) -> R<()> {
+    if !valid_text(shl.url, MAX_SHL_URL) || !valid_text(shl.key, MAX_SHL_KEY) {
+        return Err(malformed("invalid shlink url or key"));
+    }
+    let is_https = shl.url.len() > 8 && shl.url.get(..8) == Some(b"https://");
+    let url_rest = if is_https {
+        shl.url.get(8..).unwrap_or(b"")
+    } else {
+        shl.url
+    };
+    let raw_key = try_decode_b64url_32(shl.key);
+
+    let mut sflags = 0u8;
+    if let Some(exp) = shl.exp {
+        if exp > MAX_SAFE_INT {
+            return Err(malformed("shlink.exp out of range"));
+        }
+        sflags |= SHL_FLAG_EXP;
+    }
+    let mut custom_flag: Option<&[u8]> = None;
+    if let Some(fl) = shl.flag {
+        if !valid_text(fl, MAX_SHL_FLAG) {
+            return Err(malformed("invalid shlink.flag"));
+        }
+        sflags |= SHL_FLAG_FLAG;
+        let kind: u8 = match fl {
+            b"L" => 0,
+            b"P" => 1,
+            b"LP" => 2,
+            _ => {
+                custom_flag = Some(fl);
+                3
+            }
+        };
+        sflags |= kind << SHL_FLAG_KIND_SHIFT;
+    }
+    if let Some(lbl) = shl.label {
+        if !valid_text(lbl, MAX_SHL_LABEL) {
+            return Err(malformed("invalid shlink.label"));
+        }
+        sflags |= SHL_FLAG_LABEL;
+    }
+    if raw_key.is_some() {
+        sflags |= SHL_FLAG_RAW_KEY32;
+    }
+    if is_https {
+        sflags |= SHL_FLAG_HTTPS;
+    }
+
+    b.byte(mem, sflags)?;
+    str_pool.push(url_rest).map_err(map_kit_err)?;
+
+    // Random 32-byte key (or fallback key) ALWAYS stays outside the string pool.
+    if let Some(rk) = raw_key {
+        b.s(mem, &rk)?;
+    } else {
+        b.byte(mem, shl.key.len() as u8)?;
+        b.s(mem, shl.key)?;
+    }
+    if let Some(exp) = shl.exp {
+        write_uleb64(mem, b, exp)?;
+    }
+    if let Some(fl) = custom_flag {
+        str_pool.push(fl).map_err(map_kit_err)?;
+    }
+    if let Some(lbl) = shl.label {
+        str_pool.push(lbl).map_err(map_kit_err)?;
+    }
     Ok(())
 }
 
@@ -264,10 +382,28 @@ pub fn encode_record<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         }
     }
 
-    // Measure header length first (same regardless of predictor bit).
-    let mut hdr_probe = Buf::new(mem, 128)?;
-    write_header(mem, &mut hdr_probe, rec, false, all_nominal)?;
-    let hdr_len = hdr_probe.n;
+    // Build structured header + string pool ONCE (damped2 only flips bit 1 of structured byte 0).
+    let pool_raw = alloc::<M, u8>(mem, MAX_STR_POOL_BYTES)?;
+    let mut str_pool = StrPoolWriter::new(pool_raw);
+    let mut struct_hdr = Buf::new(mem, 128)?;
+    write_structured_header(mem, &mut struct_hdr, &mut str_pool, rec, false, all_nominal)?;
+
+    let scratch_len = PoolProfile::Deflate8k.encode_scratch_bytes(MAX_STR_POOL_BYTES);
+    let scratch = alloc::<M, u8>(mem, scratch_len)?;
+    let pool_sec_cap = 11usize.saturating_add(str_pool.len());
+    let pool_sec_buf = alloc::<M, u8>(mem, pool_sec_cap)?;
+    let pool_sec_len = write_pool_section(
+        pool_sec_buf,
+        &str_pool,
+        PoolProfile::Deflate8k,
+        scratch,
+    )
+    .map_err(map_kit_err)?;
+    let pool_sec = pool_sec_buf.get(..pool_sec_len).unwrap_or(&[]);
+
+    let hdr_len = 1usize
+        .saturating_add(pool_sec_len)
+        .saturating_add(struct_hdr.n);
     if hdr_len > MAX_CARD {
         return Err(limit("encoded card exceeds 4096 bytes"));
     }
@@ -296,12 +432,20 @@ pub fn encode_record<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         (false, body0)
     };
 
-    let mut out = Buf::new(mem, hdr_len + chosen_body.len())?;
-    write_header(mem, &mut out, rec, chosen_damped2, all_nominal)?;
-    out.s(mem, chosen_body)?;
-    if out.n > MAX_CARD {
+    if chosen_damped2 {
+        let cur = at(struct_hdr.b, 0);
+        put(struct_hdr.b, 0, cur | FLAG_PRED_DAMPED2);
+    }
+
+    let total = hdr_len.saturating_add(chosen_body.len());
+    if total > MAX_CARD {
         return Err(limit("encoded card exceeds 4096 bytes"));
     }
+    let mut out = Buf::new(mem, total)?;
+    out.byte(mem, MAGIC_V1)?;
+    out.s(mem, pool_sec)?;
+    out.s(mem, struct_hdr.as_slice())?;
+    out.s(mem, chosen_body)?;
     Ok(out.into_slice())
 }
 
@@ -362,6 +506,29 @@ impl<'a> Reader<'a> {
             shift += 7;
         }
     }
+    fn uleb64(&mut self) -> R<u64> {
+        let mut val = 0u64;
+        let mut shift = 0u32;
+        let mut nbytes = 0u32;
+        loop {
+            let byte = self.u8()?;
+            nbytes += 1;
+            if nbytes > 8 {
+                return Err(malformed("varint exceeds safe integer range"));
+            }
+            val |= ((byte & 0x7F) as u64) << shift;
+            if (byte & 0x80) == 0 {
+                if nbytes > 1 && byte == 0 {
+                    return Err(malformed("non-canonical varint"));
+                }
+                if val > MAX_SAFE_INT {
+                    return Err(malformed("varint exceeds JS safe integer"));
+                }
+                return Ok(val);
+            }
+            shift += 7;
+        }
+    }
     fn slice(&mut self, len: usize) -> R<&'a [u8]> {
         let end = self.i.checked_add(len).ok_or(malformed("length overflow"))?;
         let s = self.b.get(self.i..end).ok_or(malformed("truncated string"))?;
@@ -381,6 +548,106 @@ fn copy_to_arena<M: Mem>(mem: &mut M, s: &[u8]) -> R<&'static [u8]> {
     Ok(dst)
 }
 
+fn read_pool_text<M: Mem>(
+    mem: &mut M,
+    str_pool: &mut StrPoolReader<'_>,
+    max_len: usize,
+    err_msg: &'static str,
+) -> R<&'static [u8]> {
+    let s = str_pool.next().map_err(map_kit_err)?;
+    if !valid_text(s, max_len) {
+        return Err(malformed(err_msg));
+    }
+    copy_to_arena(mem, s)
+}
+
+fn read_shlink<M: Mem>(
+    mem: &mut M,
+    r: &mut Reader<'_>,
+    str_pool: &mut StrPoolReader<'_>,
+) -> R<ShLink> {
+    let sflags = r.u8()?;
+    if (sflags & SHL_FLAG_RESERVED) != 0 {
+        return Err(malformed("reserved shlink flags set"));
+    }
+    if (sflags & SHL_FLAG_FLAG) == 0 && (sflags & SHL_FLAG_KIND_MASK) != 0 {
+        return Err(malformed("non-canonical shlink flag kind bits set"));
+    }
+    let is_https = (sflags & SHL_FLAG_HTTPS) != 0;
+    let max_rest = if is_https { MAX_SHL_URL - 8 } else { MAX_SHL_URL };
+    let url_rest = str_pool.next().map_err(map_kit_err)?;
+    if !valid_text(url_rest, max_rest) {
+        return Err(malformed("invalid shlink url"));
+    }
+    let url = if is_https {
+        let mut ub = Buf::new(mem, url_rest.len() + 8)?;
+        ub.s(mem, b"https://")?;
+        ub.s(mem, url_rest)?;
+        ub.into_slice()
+    } else {
+        if url_rest.len() > 8 && url_rest.get(..8) == Some(b"https://") {
+            return Err(malformed("non-canonical https shlink url"));
+        }
+        copy_to_arena(mem, url_rest)?
+    };
+
+    let key = if (sflags & SHL_FLAG_RAW_KEY32) != 0 {
+        let kslice = r.slice(32)?;
+        let mut raw = [0u8; 32];
+        for k in 0..32 {
+            put(&mut raw, k, at(kslice, k));
+        }
+        let mut b64 = [0u8; 43];
+        encode_b64url_32(&raw, &mut b64);
+        copy_to_arena(mem, &b64)?
+    } else {
+        let klen = r.u8()? as usize;
+        let ks = r.slice(klen)?;
+        if !valid_text(ks, MAX_SHL_KEY) {
+            return Err(malformed("invalid shlink key"));
+        }
+        if try_decode_b64url_32(ks).is_some() {
+            return Err(malformed("non-canonical shlink key"));
+        }
+        copy_to_arena(mem, ks)?
+    };
+
+    let exp = if (sflags & SHL_FLAG_EXP) != 0 {
+        Some(r.uleb64()?)
+    } else {
+        None
+    };
+    let flag = if (sflags & SHL_FLAG_FLAG) != 0 {
+        match (sflags & SHL_FLAG_KIND_MASK) >> SHL_FLAG_KIND_SHIFT {
+            0 => Some(b"L" as &'static [u8]),
+            1 => Some(b"P" as &'static [u8]),
+            2 => Some(b"LP" as &'static [u8]),
+            _ => {
+                let fl = read_pool_text(mem, str_pool, MAX_SHL_FLAG, "invalid shlink flag")?;
+                if fl == b"L" || fl == b"P" || fl == b"LP" {
+                    return Err(malformed("non-canonical custom shlink flag"));
+                }
+                Some(fl)
+            }
+        }
+    } else {
+        None
+    };
+    let label = if (sflags & SHL_FLAG_LABEL) != 0 {
+        Some(read_pool_text(mem, str_pool, MAX_SHL_LABEL, "invalid shlink label")?)
+    } else {
+        None
+    };
+
+    Ok(ShLink {
+        url,
+        key,
+        exp,
+        flag,
+        label,
+    })
+}
+
 pub fn decode_record<M: Mem>(mem: &mut M, inp: &'static [u8]) -> R<Record> {
     if inp.is_empty() {
         return Err(malformed("empty input"));
@@ -389,8 +656,7 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &'static [u8]) -> R<Record> {
         return Err(limit("input exceeds 4096 bytes"));
     }
 
-    let mut r = Reader::new(inp);
-    let ver = r.u8()?;
+    let ver = at(inp, 0);
     if ver == 0 || ver >= 0x80 {
         return Err(malformed("invalid magic/version byte"));
     }
@@ -398,6 +664,17 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &'static [u8]) -> R<Record> {
         return Err(unsupported("unsupported cgm-agp format version"));
     }
 
+    let pool_out = alloc::<M, u8>(mem, MAX_STR_POOL_BYTES)?;
+    let scratch = alloc::<M, u8>(mem, PoolProfile::Deflate8k.decode_scratch_bytes())?;
+    let (mut str_pool, rest) = read_pool_section(
+        inp.get(1..).unwrap_or(&[]),
+        PoolProfile::Deflate8k,
+        pool_out,
+        scratch,
+    )
+    .map_err(map_kit_err)?;
+
+    let mut r = Reader::new(rest);
     let flags = r.u8()?;
     if (flags & FLAG_RESERVED_MASK) != 0 {
         return Err(malformed("reserved header flags set"));
@@ -407,6 +684,7 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &'static [u8]) -> R<Record> {
     let has_patient = (flags & FLAG_HAS_PATIENT) != 0;
     let has_device = (flags & FLAG_HAS_DEVICE) != 0;
     let all_nominal = (flags & FLAG_ALL_NOMINAL_DT) != 0;
+    let has_shlink = (flags & FLAG_HAS_SHLINK) != 0;
 
     let nominal_interval_min = r.u8()?;
     if nominal_interval_min < MIN_INTERVAL_MIN || nominal_interval_min > MAX_INTERVAL_MIN {
@@ -466,21 +744,12 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &'static [u8]) -> R<Record> {
             return Err(malformed("invalid patient flags"));
         }
         if has_fam {
-            let ln = r.u8()? as usize;
-            let s = r.slice(ln)?;
-            if !valid_text(s, MAX_NAME_LEN) {
-                return Err(malformed("invalid patient.family"));
-            }
-            rec.pat_family = copy_to_arena(mem, s)?;
+            rec.pat_family = read_pool_text(mem, &mut str_pool, MAX_NAME_LEN, "invalid patient.family")?;
         }
         rec.pat_ngiven = ngiven;
         for k in 0..ngiven {
-            let ln = r.u8()? as usize;
-            let s = r.slice(ln)?;
-            if !valid_text(s, MAX_NAME_LEN) {
-                return Err(malformed("invalid patient.given"));
-            }
-            put(&mut rec.pat_given, k, copy_to_arena(mem, s)?);
+            let g = read_pool_text(mem, &mut str_pool, MAX_NAME_LEN, "invalid patient.given")?;
+            put(&mut rec.pat_given, k, g);
         }
         if has_bd {
             let bd = r.u24_le()?;
@@ -497,21 +766,17 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &'static [u8]) -> R<Record> {
             return Err(malformed("reserved device flags set"));
         }
         let has_serial = (df & DFLAG_SERIAL) != 0;
-        let nlen = r.u8()? as usize;
-        let ns = r.slice(nlen)?;
-        if !valid_text(ns, MAX_DEVICE_NAME_LEN) {
-            return Err(malformed("invalid device.name"));
-        }
-        rec.dev_name = copy_to_arena(mem, ns)?;
+        rec.dev_name = read_pool_text(mem, &mut str_pool, MAX_DEVICE_NAME_LEN, "invalid device.name")?;
         if has_serial {
-            let slen = r.u8()? as usize;
-            let ss = r.slice(slen)?;
-            if !valid_text(ss, MAX_SERIAL_LEN) {
-                return Err(malformed("invalid device.serialNumber"));
-            }
-            rec.dev_serial = copy_to_arena(mem, ss)?;
+            rec.dev_serial = read_pool_text(mem, &mut str_pool, MAX_SERIAL_LEN, "invalid device.serialNumber")?;
         }
     }
+
+    if has_shlink {
+        rec.shlink = Some(read_shlink(mem, &mut r, &mut str_pool)?);
+    }
+
+    str_pool.finish().map_err(map_kit_err)?;
 
     rec.times = Av::with_cap(mem, count)?;
     rec.values = Av::with_cap(mem, count)?;
@@ -523,66 +788,65 @@ pub fn decode_record<M: Mem>(mem: &mut M, inp: &'static [u8]) -> R<Record> {
         if !body.is_empty() {
             return Err(malformed("trailing bytes after single-reading header"));
         }
-        return Ok(rec);
-    }
+    } else {
+        let mut dec = Dec::new(body)?;
+        let nominal = rec.nominal_step() as i64;
+        let gap_thresh = nominal * 2;
+        let mut t_trees = [BitTree16::new(); 2];
+        let mut g_trees = [BitTree16::new(); 5];
 
-    let mut dec = Dec::new(body)?;
-    let nominal = rec.nominal_step() as i64;
-    let gap_thresh = nominal * 2;
-    let mut t_trees = [BitTree16::new(); 2];
-    let mut g_trees = [BitTree16::new(); 5];
+        let mut prev_t = t0 as i64;
+        let mut prev_g = g0 as i32;
+        let mut prev2_g = prev_g;
+        let mut prev_abs_delta = 0i32;
+        let mut prev_non_nom = false;
 
-    let mut prev_t = t0 as i64;
-    let mut prev_g = g0 as i32;
-    let mut prev2_g = prev_g;
-    let mut prev_abs_delta = 0i32;
-    let mut prev_non_nom = false;
-
-    for i in 1..count {
-        let dt = if all_nominal {
-            nominal
-        } else {
-            let tctx = if prev_non_nom { 1 } else { 0 };
-            let tz = match t_trees.get_mut(tctx) {
-                Some(tree) => decode_zigzag(tree, &mut dec, 33)?,
-                None => return Err(malformed("invalid timestamp context")),
+        for i in 1..count {
+            let dt = if all_nominal {
+                nominal
+            } else {
+                let tctx = if prev_non_nom { 1 } else { 0 };
+                let tz = match t_trees.get_mut(tctx) {
+                    Some(tree) => decode_zigzag(tree, &mut dec, 33)?,
+                    None => return Err(malformed("invalid timestamp context")),
+                };
+                let err = zigzag_dec(tz);
+                prev_non_nom = err != 0;
+                nominal.saturating_add(err)
             };
-            let err = zigzag_dec(tz);
-            prev_non_nom = err != 0;
-            nominal.saturating_add(err)
-        };
-        if dt <= 0 {
-            return Err(malformed("decoded timestamp delta must be positive"));
-        }
-        let next_t = prev_t.saturating_add(dt);
-        if next_t > max_t as i64 {
-            return Err(malformed("decoded timestamp out of range"));
-        }
+            if dt <= 0 {
+                return Err(malformed("decoded timestamp delta must be positive"));
+            }
+            let next_t = prev_t.saturating_add(dt);
+            if next_t > max_t as i64 {
+                return Err(malformed("decoded timestamp out of range"));
+            }
 
-        let is_gap = dt > gap_thresh;
-        let pred = predict_glucose(i, prev_g, prev2_g, damped2, is_gap);
-        let gctx = glucose_ctx(prev_abs_delta, is_gap);
-        let gz = match g_trees.get_mut(gctx) {
-            Some(tree) => decode_zigzag(tree, &mut dec, 10)?,
-            None => return Err(malformed("invalid glucose context")),
-        };
-        let resid = zigzag_dec(gz);
-        let next_g = (pred as i64).saturating_add(resid);
-        if next_g < MIN_MGDL as i64 || next_g > MAX_MGDL as i64 {
-            return Err(malformed("decoded glucose value out of range 20..600"));
+            let is_gap = dt > gap_thresh;
+            let pred = predict_glucose(i, prev_g, prev2_g, damped2, is_gap);
+            let gctx = glucose_ctx(prev_abs_delta, is_gap);
+            let gz = match g_trees.get_mut(gctx) {
+                Some(tree) => decode_zigzag(tree, &mut dec, 10)?,
+                None => return Err(malformed("invalid glucose context")),
+            };
+            let resid = zigzag_dec(gz);
+            let next_g = (pred as i64).saturating_add(resid);
+            if next_g < MIN_MGDL as i64 || next_g > MAX_MGDL as i64 {
+                return Err(malformed("decoded glucose value out of range 20..600"));
+            }
+
+            let g_i32 = next_g as i32;
+            rec.times.push(mem, next_t as u32)?;
+            rec.values.push(mem, g_i32 as u16)?;
+
+            prev_abs_delta = (g_i32 - prev_g).abs();
+            prev2_g = prev_g;
+            prev_g = g_i32;
+            prev_t = next_t;
         }
-
-        let g_i32 = next_g as i32;
-        rec.times.push(mem, next_t as u32)?;
-        rec.values.push(mem, g_i32 as u16)?;
-
-        prev_abs_delta = (g_i32 - prev_g).abs();
-        prev2_g = prev_g;
-        prev_g = g_i32;
-        prev_t = next_t;
     }
 
-    // Strict CODEC-ABI v0.1 canonicality check: re-encoding must yield identical bytes.
+    // Strict CODEC-ABI canonicality check: re-encoding must yield identical bytes.
     let reenc = encode_record(mem, &rec)?;
     if reenc != inp {
         return Err(malformed("non-canonical encoding"));

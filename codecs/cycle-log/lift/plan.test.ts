@@ -31,7 +31,7 @@ describe("capacity", () => {
   test("matches the design table and grows with the version", () => {
     expect(capacity(22, "L", "bare")).toBe(983); // DESIGN.md: 983 bytes at 22-L
     expect(capacity(22, "M", "bare")).toBe(762);
-    expect(capacity(22, "L", "viewer")).toBe(949);
+    expect(capacity(22, "L", "viewer")).toBe(952);
     for (let v = 2; v <= 40; v++) expect(capacity(v, "L", "viewer")).toBeGreaterThanOrEqual(capacity(v - 1, "L", "viewer"));
     for (let v = 5; v <= 40; v++) expect(capacity(v, "L", "viewer")).toBeGreaterThan(capacity(v - 1, "L", "viewer"));
     expect(versionFor(capacity(25, "L", "bare"), "L", "bare")).toBe(25);

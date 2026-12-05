@@ -1,0 +1,87 @@
+{
+  "patient": {
+    "family": "Okafor",
+    "given": ["Chidi"],
+    "birthDate": "1971-05-14",
+    "gender": "male",
+    "identifier": "PAT-902411"
+  },
+  "author": {
+    "name": "Cleveland Clinic Cardiology",
+    "country": "US"
+  },
+  "date": "2026-04-04",
+  "problems": [
+    {
+      "code": {
+        "coding": [
+          { "system": "http://snomed.info/sct", "code": "49436004" },
+          { "system": "http://hl7.org/fhir/sid/icd-10-cm", "code": "I48.91" }
+        ]
+      },
+      "clinicalStatus": "active",
+      "verificationStatus": "confirmed",
+      "onset": "2022-04"
+    },
+    {
+      "code": { "coding": [{ "system": "http://snomed.info/sct", "code": "44054006" }] },
+      "clinicalStatus": "active",
+      "verificationStatus": "confirmed",
+      "onset": "2019"
+    }
+  ],
+  "allergies": [
+    {
+      "code": { "coding": [{ "system": "http://snomed.info/sct", "code": "764146007" }] },
+      "clinicalStatus": "active",
+      "category": "medication",
+      "criticality": "high",
+      "reaction": { "coding": [{ "system": "http://snomed.info/sct", "code": "39579001" }] },
+      "severity": "severe"
+    }
+  ],
+  "medications": [
+    {
+      "code": { "coding": [{ "system": "http://www.nlm.nih.gov/research/umls/rxnorm", "code": "1364445" }] },
+      "status": "active",
+      "dose": { "value": 5, "unit": "mg" },
+      "route": { "coding": [{ "system": "http://standardterms.edqm.eu", "code": "20053000" }] },
+      "frequency": "BID"
+    },
+    {
+      "code": { "coding": [{ "system": "http://www.nlm.nih.gov/research/umls/rxnorm", "code": "861007" }] },
+      "status": "active",
+      "dose": { "value": 500, "unit": "mg" },
+      "route": { "coding": [{ "system": "http://standardterms.edqm.eu", "code": "20053000" }] },
+      "frequency": "BID"
+    }
+  ],
+  "devices": [
+    {
+      "code": { "coding": [{ "system": "http://snomed.info/sct", "code": "14106009" }] },
+      "status": "active",
+      "start": "2023-02-11"
+    }
+  ],
+  "results": [
+    {
+      "code": { "coding": [{ "system": "http://loinc.org", "code": "4548-4" }] },
+      "date": "2026-03-20",
+      "valueQuantity": { "value": 6.8, "unit": "%" },
+      "interpretation": "N"
+    },
+    {
+      "code": { "coding": [{ "system": "http://loinc.org", "code": "2160-0" }] },
+      "date": "2026-03-20",
+      "valueQuantity": { "value": 1.04, "unit": "mg/dL" },
+      "interpretation": "N"
+    }
+  ],
+  "shlink": {
+    "url": "https://shl.example.org/m/8f2c9a71b4e04d3c9f1a6b2e",
+    "key": "c2VjcmV0LWtleS0zMi1ieXRlcy1mb3Itc2hsLTIwMjY",
+    "exp": 1798761600,
+    "flag": "L",
+    "label": "Full ML-DSA-65 Cardiology EHR Record"
+  }
+}

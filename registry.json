@@ -1,8 +1,16 @@
 {
-  "note": "Experimental codec registry. Only constrained codecs are registered: each has a published input model, one encoding per dataset, and a defined mapping to FHIR. Nothing here has been shared for use; ids may still change.",
+  "note": "Experimental codec registry. Codec #1 (fhir-generic) is the universal multi-FHIR-version Zstd+dictionary + 1A SHLink baseline; constrained domain codecs start at Codec #2 (cycle-log), each with a published input model, canonical encoding, and defined FHIR mapping. Nothing here has been shared for production use; ids may still change.",
   "codecs": [
     {
       "id": 1,
+      "name": "fhir-generic",
+      "module": "codecs/fhir-generic/fhir-generic.wasm",
+      "format": "codecs/fhir-generic/README.md",
+      "canonical": false,
+      "summary": "Universal FHIR-version-agnostic (R4/R4B/R5/R6) baseline codec using Zstd with a trained 112 KiB multi-version FHIR dictionary, default deep resource:# reference rewriting (with preserveIds opt-out), and native 1A embedded SHLink support."
+    },
+    {
+      "id": 2,
       "name": "cycle-log",
       "module": "codecs/cycle-log/cycle-log.wasm",
       "format": "codecs/cycle-log/FORMAT.md",

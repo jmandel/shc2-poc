@@ -19,8 +19,7 @@ pub struct Enc {
 }
 
 impl Enc {
-    pub fn new_with_version(out: &'static mut [u8], version: u8) -> Self {
-        put(out, 0, version);
+    pub fn new(out: &'static mut [u8]) -> Self {
         Self {
             low: 0,
             range: 0xFFFF_FFFF,
@@ -28,8 +27,8 @@ impl Enc {
             cache_size: 1,
             first: true,
             out,
-            n: 1,
-            nz: 1,
+            n: 0,
+            nz: 0,
             over: false,
         }
     }
@@ -334,80 +333,5 @@ impl<const N: usize> FreqModel<N> {
     #[inline(always)]
     pub fn dec(&mut self, d: &mut Dec<'_>, step: u16) -> usize {
         freq_dec_range(d, &mut self.freq, 0, N, step)
-    }
-}
-
-/// 256-symbol adaptive binary tree model for UTF-8 strings (initialized with English/ASCII clinical text prior).
-pub struct ByteTree {
-    /// Segment tree: leaves at indices 256..512, internal nodes at 1..256.
-    tree: [u16; 512],
-}
-
-impl ByteTree {
-    pub fn new() -> Self {
-        let mut t = Self { tree: [0u16; 512] };
-        for b in 0usize..256 {
-            let w: u16 = match b as u8 {
-                b'a'..=b'z' | b' ' => 20,
-                b'A'..=b'Z' | b'0'..=b'9' => 10,
-                b'.' | b',' | b'-' | b';' | b':' | b'/' | b'#' | b'(' | b')' => 8,
-                32..=126 => 3,
-                _ => 1,
-            };
-            put(&mut t.tree, 256 + b, w);
-        }
-        t.rebuild();
-        t
-    }
-
-    fn rebuild(&mut self) {
-        for i in (1..256).rev() {
-            let sum = at(&self.tree, 2 * i).saturating_add(at(&self.tree, 2 * i + 1));
-            put(&mut self.tree, i, sum);
-        }
-    }
-
-    fn update(&mut self, b: u8) {
-        let mut node = 256 + b as usize;
-        while node > 0 {
-            let v = at(&self.tree, node).saturating_add(6);
-            put(&mut self.tree, node, v);
-            node >>= 1;
-        }
-        if at(&self.tree, 1) >= 16384 {
-            for i in 256..512 {
-                let v = ((at(&self.tree, i) as u32 + 1) >> 1).max(1) as u16;
-                put(&mut self.tree, i, v);
-            }
-            self.rebuild();
-        }
-    }
-
-    pub fn enc_byte(&mut self, e: &mut Enc, b: u8) {
-        let mut node = 1usize;
-        for shift in (0..8).rev() {
-            let left = at(&self.tree, 2 * node) as u64;
-            let tot = (at(&self.tree, node) as u64).max(1);
-            let p0 = ((left * PROB_ONE as u64) / tot) as u32;
-            let bit = ((b >> shift) & 1) != 0;
-            e.bit(p0, bit);
-            node = 2 * node + if bit { 1 } else { 0 };
-        }
-        self.update(b);
-    }
-
-    pub fn dec_byte(&mut self, d: &mut Dec<'_>) -> u8 {
-        let mut node = 1usize;
-        let mut b = 0u8;
-        for _ in 0..8 {
-            let left = at(&self.tree, 2 * node) as u64;
-            let tot = (at(&self.tree, node) as u64).max(1);
-            let p0 = ((left * PROB_ONE as u64) / tot) as u32;
-            let bit = d.bit(p0);
-            b = (b << 1) | if bit { 1 } else { 0 };
-            node = 2 * node + if bit { 1 } else { 0 };
-        }
-        self.update(b);
-        b
     }
 }

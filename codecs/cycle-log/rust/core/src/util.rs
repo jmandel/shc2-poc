@@ -18,8 +18,21 @@ pub type R<T> = Result<T, E>;
 pub const fn malformed(msg: &'static str) -> E {
     E { st: St::Malformed, msg }
 }
+pub const fn unsupported(msg: &'static str) -> E {
+    E { st: St::Unsupported, msg }
+}
 pub const fn limit(msg: &'static str) -> E {
     E { st: St::Limit, msg }
+}
+
+pub fn map_kit_err(e: shc2_codec_kit::E) -> E {
+    let st = match e.st {
+        shc2_codec_kit::St::Malformed => St::Malformed,
+        shc2_codec_kit::St::Unsupported => St::Unsupported,
+        shc2_codec_kit::St::Limit => St::Limit,
+        shc2_codec_kit::St::Ok => St::Malformed,
+    };
+    E { st, msg: e.msg }
 }
 
 /// Marker trait for types where all-zero bytes are valid.

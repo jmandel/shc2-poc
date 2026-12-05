@@ -137,7 +137,7 @@ function splitConceptKey(key: string): { system: string; code: string } {
   const code = key.slice(i + 1);
   if (sys === "http://loinc.org") return { system: "LOINC", code };
   if (sys === "http://snomed.info/sct") return { system: "SNOMED CT", code };
-  if (sys === "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log") return { system: "cycle-log", code };
+  if (sys === "https://lab.smarthealth.cards/CodeSystem/cycle-log") return { system: "cycle-log", code };
   if (sys === "http://unitsofmeasure.org") return { system: "UCUM", code };
   return { system: sys.replace(/^https?:\/\//, ""), code };
 }

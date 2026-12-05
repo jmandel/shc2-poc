@@ -1,15 +1,57 @@
-//! Compact bit-level wire encoder and decoder for IpsSummaryModel.
+//! Compact bit-level wire encoder and decoder for IpsSummaryModel
+//! backed by `shc2-codec-kit::strpool` (`PoolProfile::Deflate32k`).
 //! Strict bounds, zero floats, zero panics, canonical form enforced.
+//!
+//! Wire layout: `[header byte][strpool section][structured bit-stream]`
+//! - Header byte: `version (4b) | has_custodian (1b) | has_patient_id (1b) | has_author_country (1b) | has_problems (1b)`
+//! - `strpool` section: byte-aligned compressed sequential `\0`-terminated UTF-8 string pool
+//! - Structured bit-stream: remaining 6 section presence flags + dates, concept IDs, enums, decimals
 
 use crate::bits::*;
 use crate::model::*;
 use crate::util::*;
 use crate::vocab::*;
 use crate::vocab_data::TOTAL_CONCEPTS;
+use shc2_codec_kit::strpool::{
+    read_pool_section, write_versioned_pooled_into, PoolProfile, StrPoolReader, StrPoolWriter,
+};
 
-const WIRE_VERSION: u64 = 1;
+const WIRE_VERSION: u8 = 1;
+const POOL_PROFILE: PoolProfile = PoolProfile::Deflate32k;
+const MAX_STRPOOL_BYTES: usize = 16_384;
 
-fn write_compact_date(w: &mut BitWriter, pool: &Buf, d: CompactDate) -> R<()> {
+#[inline]
+fn map_kit_err(e: shc2_codec_kit::E) -> E {
+    let st = match e.st {
+        shc2_codec_kit::St::Ok | shc2_codec_kit::St::Malformed => St::Malformed,
+        shc2_codec_kit::St::Unsupported => St::Unsupported,
+        shc2_codec_kit::St::Limit => St::Limit,
+    };
+    E { st, msg: e.msg }
+}
+
+#[inline]
+fn pool_push(str_pool: &mut StrPoolWriter, s: &[u8]) -> R<()> {
+    str_pool.push(s).map_err(map_kit_err)
+}
+
+#[inline]
+fn pool_next_ref<M: Mem>(
+    str_pool: &mut StrPoolReader,
+    m: &mut M,
+    dst: &mut Buf,
+    max_len: usize,
+) -> R<StrRef> {
+    let s = str_pool.next_with_max(max_len).map_err(map_kit_err)?;
+    dst.push_str(m, s)
+}
+
+fn write_compact_date(
+    w: &mut BitWriter,
+    pool: &Buf,
+    d: CompactDate,
+    str_pool: &mut StrPoolWriter,
+) -> R<()> {
     match d.kind {
         1 => {
             w.write_bits(0, 2)?;
@@ -28,13 +70,18 @@ fn write_compact_date(w: &mut BitWriter, pool: &Buf, d: CompactDate) -> R<()> {
         }
         4 => {
             w.write_bits(3, 2)?;
-            w.write_bytes(pool.slice_ref(d.raw))
+            pool_push(str_pool, pool.slice_ref(d.raw))
         }
         _ => Err(malformed("cannot write empty date")),
     }
 }
 
-fn read_compact_date<M: Mem>(r: &mut BitReader, m: &mut M, pool: &mut Buf) -> R<CompactDate> {
+fn read_compact_date<M: Mem>(
+    r: &mut BitReader,
+    m: &mut M,
+    pool: &mut Buf,
+    str_pool: &mut StrPoolReader,
+) -> R<CompactDate> {
     let tag = r.read_bits(2)?;
     match tag {
         0 => {
@@ -59,7 +106,7 @@ fn read_compact_date<M: Mem>(r: &mut BitReader, m: &mut M, pool: &mut Buf) -> R<
             Ok(CompactDate { kind: 3, year_off: y, month: mo, day: d, raw: StrRef::EMPTY })
         }
         3 => {
-            let raw = r.read_str(m, pool, 64)?;
+            let raw = pool_next_ref(str_pool, m, pool, 64)?;
             let s = pool.slice_ref(raw);
             if s.len() < 4 {
                 return Err(malformed("invalid raw date"));
@@ -146,25 +193,35 @@ fn read_decimal(r: &mut BitReader) -> R<Decimal> {
     Ok(d)
 }
 
-fn write_quantity(w: &mut BitWriter, pool: &Buf, q: Quantity) -> R<()> {
+fn write_quantity(
+    w: &mut BitWriter,
+    pool: &Buf,
+    q: Quantity,
+    str_pool: &mut StrPoolWriter,
+) -> R<()> {
     write_decimal(w, q.value)?;
     let unit = pool.slice_ref(q.unit);
     if let Some(uid) = lookup_ucum_unit(unit) {
         w.write_bits(uid as u64, 5)
     } else {
         w.write_bits(31, 5)?;
-        w.write_bytes(unit)
+        pool_push(str_pool, unit)
     }
 }
 
-fn read_quantity<M: Mem>(r: &mut BitReader, m: &mut M, pool: &mut Buf) -> R<Quantity> {
+fn read_quantity<M: Mem>(
+    r: &mut BitReader,
+    m: &mut M,
+    pool: &mut Buf,
+    str_pool: &mut StrPoolReader,
+) -> R<Quantity> {
     let value = read_decimal(r)?;
     let uid = r.read_bits(5)? as u8;
     let unit = if uid < 31 {
         let u = UCUM_UNITS.get(uid as usize).copied().ok_or(malformed("invalid unit id"))?;
         pool.push_str(m, u)?
     } else {
-        let u = r.read_str(m, pool, 64)?;
+        let u = pool_next_ref(str_pool, m, pool, 64)?;
         if lookup_ucum_unit(pool.slice_ref(u)).is_some() {
             return Err(malformed("non-canonical raw unit"));
         }
@@ -174,7 +231,13 @@ fn read_quantity<M: Mem>(r: &mut BitReader, m: &mut M, pool: &mut Buf) -> R<Quan
 }
 
 #[inline(never)]
-fn write_cc(w: &mut BitWriter, model: &Model, cc: CodeableConcept, domain: Domain) -> R<()> {
+fn write_cc(
+    w: &mut BitWriter,
+    model: &Model,
+    cc: CodeableConcept,
+    domain: Domain,
+    str_pool: &mut StrPoolWriter,
+) -> R<()> {
     if cc.coding_len == 1 {
         let c = model.codings.get(cc.coding_start as usize);
         if c.has_system && c.has_code {
@@ -195,11 +258,11 @@ fn write_cc(w: &mut BitWriter, model: &Model, cc: CodeableConcept, domain: Domai
                 w.write_bits(gid as u64, 14)?;
                 w.write_bit(!is_canon_disp)?;
                 if !is_canon_disp {
-                    w.write_bytes(model.pool.slice_ref(c.display))?;
+                    pool_push(str_pool, model.pool.slice_ref(c.display))?;
                 }
                 w.write_bit(cc.has_text)?;
                 if cc.has_text {
-                    w.write_bytes(model.pool.slice_ref(cc.text))?;
+                    pool_push(str_pool, model.pool.slice_ref(cc.text))?;
                 }
                 return Ok(());
             }
@@ -209,7 +272,7 @@ fn write_cc(w: &mut BitWriter, model: &Model, cc: CodeableConcept, domain: Domai
     if cc.coding_len == 0 && cc.has_text {
         // Tag 110: Text-only CodeableConcept
         w.write_bits(0b110, 3)?;
-        return w.write_bytes(model.pool.slice_ref(cc.text));
+        return pool_push(str_pool, model.pool.slice_ref(cc.text));
     }
 
     // Tag 111: General escape CodeableConcept (1..=8 codings + optional text)
@@ -227,21 +290,21 @@ fn write_cc(w: &mut BitWriter, model: &Model, cc: CodeableConcept, domain: Domai
                 w.write_bits(sid as u64, 4)?;
             } else {
                 w.write_bits(15, 4)?;
-                w.write_bytes(sys)?;
+                pool_push(str_pool, sys)?;
             }
         }
         w.write_bit(c.has_code)?;
         if c.has_code {
-            w.write_bytes(model.pool.slice_ref(c.code))?;
+            pool_push(str_pool, model.pool.slice_ref(c.code))?;
         }
         w.write_bit(c.has_display)?;
         if c.has_display {
-            w.write_bytes(model.pool.slice_ref(c.display))?;
+            pool_push(str_pool, model.pool.slice_ref(c.display))?;
         }
     }
     w.write_bit(cc.has_text)?;
     if cc.has_text {
-        w.write_bytes(model.pool.slice_ref(cc.text))?;
+        pool_push(str_pool, model.pool.slice_ref(cc.text))?;
     }
     Ok(())
 }
@@ -291,7 +354,13 @@ fn push_hydrated_gid<M: Mem>(
 }
 
 #[inline(never)]
-fn read_cc<M: Mem>(r: &mut BitReader, m: &mut M, model: &mut Model, domain: Domain) -> R<CodeableConcept> {
+fn read_cc<M: Mem>(
+    r: &mut BitReader,
+    m: &mut M,
+    model: &mut Model,
+    domain: Domain,
+    str_pool: &mut StrPoolReader,
+) -> R<CodeableConcept> {
     let t0 = r.read_bit()?;
     if !t0 {
         // Tag 0: Primary subset hit
@@ -308,13 +377,13 @@ fn read_cc<M: Mem>(r: &mut BitReader, m: &mut M, model: &mut Model, domain: Doma
         }
         let has_custom = r.read_bit()?;
         let custom_disp = if has_custom {
-            Some(r.read_str(m, &mut model.pool, MAX_STR_LEN)?)
+            Some(pool_next_ref(str_pool, m, &mut model.pool, MAX_STR_LEN)?)
         } else {
             None
         };
         let has_text = r.read_bit()?;
         let text = if has_text {
-            Some(r.read_str(m, &mut model.pool, MAX_STR_LEN)?)
+            Some(pool_next_ref(str_pool, m, &mut model.pool, MAX_STR_LEN)?)
         } else {
             None
         };
@@ -323,7 +392,7 @@ fn read_cc<M: Mem>(r: &mut BitReader, m: &mut M, model: &mut Model, domain: Doma
     let t2 = r.read_bit()?;
     if !t2 {
         // Tag 110: Text-only CodeableConcept
-        let text = r.read_str(m, &mut model.pool, MAX_STR_LEN)?;
+        let text = pool_next_ref(str_pool, m, &mut model.pool, MAX_STR_LEN)?;
         return Ok(CodeableConcept {
             coding_start: model.codings.n as u32,
             coding_len: 0,
@@ -343,16 +412,16 @@ fn read_cc<M: Mem>(r: &mut BitReader, m: &mut M, model: &mut Model, domain: Doma
                 let u = system_uri_bytes(sid).ok_or(malformed("invalid system uri id"))?;
                 c.system = model.pool.push_str(m, u)?;
             } else {
-                c.system = r.read_str(m, &mut model.pool, MAX_STR_LEN)?;
+                c.system = pool_next_ref(str_pool, m, &mut model.pool, MAX_STR_LEN)?;
             }
         }
         c.has_code = r.read_bit()?;
         if c.has_code {
-            c.code = r.read_str(m, &mut model.pool, MAX_STR_LEN)?;
+            c.code = pool_next_ref(str_pool, m, &mut model.pool, MAX_STR_LEN)?;
         }
         c.has_display = r.read_bit()?;
         if c.has_display {
-            c.display = r.read_str(m, &mut model.pool, MAX_STR_LEN)?;
+            c.display = pool_next_ref(str_pool, m, &mut model.pool, MAX_STR_LEN)?;
         }
         if !c.has_system && !c.has_code && !c.has_display {
             return Err(malformed("empty escape Coding"));
@@ -361,7 +430,7 @@ fn read_cc<M: Mem>(r: &mut BitReader, m: &mut M, model: &mut Model, domain: Doma
     }
     let has_text = r.read_bit()?;
     let text = if has_text {
-        r.read_str(m, &mut model.pool, MAX_STR_LEN)?
+        pool_next_ref(str_pool, m, &mut model.pool, MAX_STR_LEN)?
     } else {
         StrRef::EMPTY
     };
@@ -373,7 +442,13 @@ fn read_cc<M: Mem>(r: &mut BitReader, m: &mut M, model: &mut Model, domain: Doma
     })
 }
 
-fn write_opt_date(w: &mut BitWriter, pool: &Buf, d: CompactDate, prev: Option<CompactDate>) -> R<()> {
+fn write_opt_date(
+    w: &mut BitWriter,
+    pool: &Buf,
+    d: CompactDate,
+    prev: Option<CompactDate>,
+    str_pool: &mut StrPoolWriter,
+) -> R<()> {
     let has = d.kind != 0;
     w.write_bit(has)?;
     if has {
@@ -381,10 +456,10 @@ fn write_opt_date(w: &mut BitWriter, pool: &Buf, d: CompactDate, prev: Option<Co
             let same = eq_date(pool, d, pd);
             w.write_bit(same)?;
             if !same {
-                write_compact_date(w, pool, d)?;
+                write_compact_date(w, pool, d, str_pool)?;
             }
         } else {
-            write_compact_date(w, pool, d)?;
+            write_compact_date(w, pool, d, str_pool)?;
         }
     }
     Ok(())
@@ -395,6 +470,7 @@ fn read_opt_date<M: Mem>(
     m: &mut M,
     pool: &mut Buf,
     prev: Option<CompactDate>,
+    str_pool: &mut StrPoolReader,
 ) -> R<CompactDate> {
     let has = r.read_bit()?;
     if !has {
@@ -405,18 +481,24 @@ fn read_opt_date<M: Mem>(
             return Ok(pd);
         }
     }
-    read_compact_date(r, m, pool)
+    read_compact_date(r, m, pool, str_pool)
 }
 
-fn write_req_date(w: &mut BitWriter, pool: &Buf, d: CompactDate, prev: Option<CompactDate>) -> R<()> {
+fn write_req_date(
+    w: &mut BitWriter,
+    pool: &Buf,
+    d: CompactDate,
+    prev: Option<CompactDate>,
+    str_pool: &mut StrPoolWriter,
+) -> R<()> {
     if let Some(pd) = prev {
         let same = eq_date(pool, d, pd);
         w.write_bit(same)?;
         if !same {
-            write_compact_date(w, pool, d)?;
+            write_compact_date(w, pool, d, str_pool)?;
         }
     } else {
-        write_compact_date(w, pool, d)?;
+        write_compact_date(w, pool, d, str_pool)?;
     }
     Ok(())
 }
@@ -426,59 +508,15 @@ fn read_req_date<M: Mem>(
     m: &mut M,
     pool: &mut Buf,
     prev: Option<CompactDate>,
+    str_pool: &mut StrPoolReader,
 ) -> R<CompactDate> {
     if let Some(pd) = prev {
         if r.read_bit()? {
             return Ok(pd);
         }
     }
-    read_compact_date(r, m, pool)
+    read_compact_date(r, m, pool, str_pool)
 }
-
-pub fn encode_model<M: Mem>(m: &mut M, model: &Model) -> R<&'static [u8]> {
-    let mut w = BitWriter::new(m, MAX_CARD_BYTES)?;
-
-    // Header: 4-bit version + 10 presence flags
-    w.write_bits(WIRE_VERSION, 4)?;
-    w.write_bit(model.custodian.present)?;
-    w.write_bit(model.patient.has_identifier)?;
-    w.write_bit(model.author.has_country)?;
-    w.write_bit(model.problems.n > 0)?;
-    w.write_bit(model.allergies.n > 0)?;
-    w.write_bit(model.medications.n > 0)?;
-    w.write_bit(model.immunizations.n > 0)?;
-    w.write_bit(model.procedures.n > 0)?;
-    w.write_bit(model.results.n > 0)?;
-    w.write_bit(model.devices.n > 0)?;
-
-    // Composition date
-    write_compact_date(&mut w, &model.pool, model.date)?;
-
-    // Patient
-    w.write_bytes(model.pool.slice_ref(model.patient.family))?;
-    w.write_bits(model.patient.given_len as u64, 4)?;
-    for i in 0..(model.patient.given_len as usize) {
-        let g = model.givens.get(model.patient.given_start as usize + i);
-        w.write_bytes(model.pool.slice_ref(g))?;
-    }
-    write_compact_date(&mut w, &model.pool, model.patient.birth_date)?;
-    w.write_bits(model.patient.gender as u64, 2)?;
-    if model.patient.has_identifier {
-        w.write_bytes(model.pool.slice_ref(model.patient.identifier))?;
-    }
-
-    // Author & optional Custodian
-    w.write_bytes(model.pool.slice_ref(model.author.name))?;
-    if model.author.has_country {
-        w.write_bytes(model.pool.slice_ref(model.author.country))?;
-    }
-    if model.custodian.present {
-        w.write_bytes(model.pool.slice_ref(model.custodian.name))?;
-        w.write_bit(model.custodian.has_country)?;
-        if model.custodian.has_country {
-            w.write_bytes(model.pool.slice_ref(model.custodian.country))?;
-        }
-    }
 
 fn eq_cc(model: &Model, a: CodeableConcept, b: CodeableConcept) -> bool {
     if a.coding_len != b.coding_len || a.has_text != b.has_text {
@@ -490,7 +528,10 @@ fn eq_cc(model: &Model, a: CodeableConcept, b: CodeableConcept) -> bool {
     for i in 0..(a.coding_len as usize) {
         let ca = model.codings.get(a.coding_start as usize + i);
         let cb = model.codings.get(b.coding_start as usize + i);
-        if ca.has_system != cb.has_system || ca.has_code != cb.has_code || ca.has_display != cb.has_display {
+        if ca.has_system != cb.has_system
+            || ca.has_code != cb.has_code
+            || ca.has_display != cb.has_display
+        {
             return false;
         }
         if ca.has_system && model.pool.slice_ref(ca.system) != model.pool.slice_ref(cb.system) {
@@ -506,13 +547,63 @@ fn eq_cc(model: &Model, a: CodeableConcept, b: CodeableConcept) -> bool {
     true
 }
 
+pub fn encode_model<M: Mem>(m: &mut M, model: &Model) -> R<&'static [u8]> {
+    let pool_buf = alloc::<M, u8>(m, MAX_STRPOOL_BYTES)?;
+    let pool_scratch = alloc::<M, u8>(m, POOL_PROFILE.encode_scratch_bytes(MAX_STRPOOL_BYTES))?;
+    let mut str_pool = StrPoolWriter::new(pool_buf);
+    let mut w = BitWriter::new(m, MAX_CARD_BYTES)?;
+
+    // Header byte: 4-bit version + first 4 presence flags
+    let hdr = (WIRE_VERSION << 4)
+        | if model.custodian.present { 0x08 } else { 0 }
+        | if model.patient.has_identifier { 0x04 } else { 0 }
+        | if model.author.has_country { 0x02 } else { 0 }
+        | if model.problems.n > 0 { 0x01 } else { 0 };
+
+    // Remaining 6 section presence flags in structured bit-stream
+    w.write_bit(model.allergies.n > 0)?;
+    w.write_bit(model.medications.n > 0)?;
+    w.write_bit(model.immunizations.n > 0)?;
+    w.write_bit(model.procedures.n > 0)?;
+    w.write_bit(model.results.n > 0)?;
+    w.write_bit(model.devices.n > 0)?;
+
+    // Composition date
+    write_compact_date(&mut w, &model.pool, model.date, &mut str_pool)?;
+
+    // Patient
+    pool_push(&mut str_pool, model.pool.slice_ref(model.patient.family))?;
+    w.write_bits(model.patient.given_len as u64, 4)?;
+    for i in 0..(model.patient.given_len as usize) {
+        let g = model.givens.get(model.patient.given_start as usize + i);
+        pool_push(&mut str_pool, model.pool.slice_ref(g))?;
+    }
+    write_compact_date(&mut w, &model.pool, model.patient.birth_date, &mut str_pool)?;
+    w.write_bits(model.patient.gender as u64, 2)?;
+    if model.patient.has_identifier {
+        pool_push(&mut str_pool, model.pool.slice_ref(model.patient.identifier))?;
+    }
+
+    // Author & optional Custodian
+    pool_push(&mut str_pool, model.pool.slice_ref(model.author.name))?;
+    if model.author.has_country {
+        pool_push(&mut str_pool, model.pool.slice_ref(model.author.country))?;
+    }
+    if model.custodian.present {
+        pool_push(&mut str_pool, model.pool.slice_ref(model.custodian.name))?;
+        w.write_bit(model.custodian.has_country)?;
+        if model.custodian.has_country {
+            pool_push(&mut str_pool, model.pool.slice_ref(model.custodian.country))?;
+        }
+    }
+
     // Problems
     if model.problems.n > 0 {
         w.write_bits((model.problems.n - 1) as u64, 6)?;
         let mut prev_d: Option<CompactDate> = None;
         for i in 0..model.problems.n {
             let x = model.problems.get(i);
-            write_cc(&mut w, model, x.code, Domain::Problems)?;
+            write_cc(&mut w, model, x.code, Domain::Problems, &mut str_pool)?;
             let fast = x.clinical_status == 1 && x.verification_status == 1 && x.severity == 0;
             w.write_bit(fast)?;
             if !fast {
@@ -520,7 +611,7 @@ fn eq_cc(model: &Model, a: CodeableConcept, b: CodeableConcept) -> bool {
                 w.write_bits(x.verification_status as u64, 2)?;
                 w.write_bits(x.severity as u64, 2)?;
             }
-            write_opt_date(&mut w, &model.pool, x.onset, prev_d)?;
+            write_opt_date(&mut w, &model.pool, x.onset, prev_d, &mut str_pool)?;
             if x.onset.kind != 0 {
                 prev_d = Some(x.onset);
             }
@@ -533,7 +624,7 @@ fn eq_cc(model: &Model, a: CodeableConcept, b: CodeableConcept) -> bool {
         let mut prev_d: Option<CompactDate> = None;
         for i in 0..model.allergies.n {
             let x = model.allergies.get(i);
-            write_cc(&mut w, model, x.code, Domain::Allergens)?;
+            write_cc(&mut w, model, x.code, Domain::Allergens, &mut str_pool)?;
             w.write_bit(x.clinical_status == 1)?;
             if x.clinical_status != 1 {
                 w.write_bits(x.clinical_status as u64, 2)?;
@@ -542,10 +633,10 @@ fn eq_cc(model: &Model, a: CodeableConcept, b: CodeableConcept) -> bool {
             w.write_bits(x.criticality as u64, 2)?;
             w.write_bit(x.has_reaction)?;
             if x.has_reaction {
-                write_cc(&mut w, model, x.reaction, Domain::Reactions)?;
+                write_cc(&mut w, model, x.reaction, Domain::Reactions, &mut str_pool)?;
             }
             w.write_bits(x.severity as u64, 2)?;
-            write_opt_date(&mut w, &model.pool, x.onset, prev_d)?;
+            write_opt_date(&mut w, &model.pool, x.onset, prev_d, &mut str_pool)?;
             if x.onset.kind != 0 {
                 prev_d = Some(x.onset);
             }
@@ -560,14 +651,14 @@ fn eq_cc(model: &Model, a: CodeableConcept, b: CodeableConcept) -> bool {
         let mut prev_form: Option<CodeableConcept> = None;
         for i in 0..model.medications.n {
             let x = model.medications.get(i);
-            write_cc(&mut w, model, x.code, Domain::Meds)?;
+            write_cc(&mut w, model, x.code, Domain::Meds, &mut str_pool)?;
             w.write_bit(x.status == 1)?;
             if x.status != 1 {
                 w.write_bits(x.status as u64, 3)?;
             }
             w.write_bit(x.dose.present)?;
             if x.dose.present {
-                write_quantity(&mut w, &model.pool, x.dose)?;
+                write_quantity(&mut w, &model.pool, x.dose, &mut str_pool)?;
             }
             w.write_bit(x.has_route)?;
             if x.has_route {
@@ -575,10 +666,10 @@ fn eq_cc(model: &Model, a: CodeableConcept, b: CodeableConcept) -> bool {
                     let same = eq_cc(model, x.route, pr);
                     w.write_bit(same)?;
                     if !same {
-                        write_cc(&mut w, model, x.route, Domain::Route)?;
+                        write_cc(&mut w, model, x.route, Domain::Route, &mut str_pool)?;
                     }
                 } else {
-                    write_cc(&mut w, model, x.route, Domain::Route)?;
+                    write_cc(&mut w, model, x.route, Domain::Route, &mut str_pool)?;
                 }
                 prev_route = Some(x.route);
             }
@@ -588,10 +679,10 @@ fn eq_cc(model: &Model, a: CodeableConcept, b: CodeableConcept) -> bool {
                     let same = eq_cc(model, x.dose_form, pf);
                     w.write_bit(same)?;
                     if !same {
-                        write_cc(&mut w, model, x.dose_form, Domain::DoseForm)?;
+                        write_cc(&mut w, model, x.dose_form, Domain::DoseForm, &mut str_pool)?;
                     }
                 } else {
-                    write_cc(&mut w, model, x.dose_form, Domain::DoseForm)?;
+                    write_cc(&mut w, model, x.dose_form, Domain::DoseForm, &mut str_pool)?;
                 }
                 prev_form = Some(x.dose_form);
             }
@@ -602,16 +693,16 @@ fn eq_cc(model: &Model, a: CodeableConcept, b: CodeableConcept) -> bool {
                     w.write_bits(fid as u64, 4)?;
                 } else {
                     w.write_bits(15, 4)?;
-                    w.write_bytes(f)?;
+                    pool_push(&mut str_pool, f)?;
                 }
             }
-            write_opt_date(&mut w, &model.pool, x.start, prev_d)?;
+            write_opt_date(&mut w, &model.pool, x.start, prev_d, &mut str_pool)?;
             if x.start.kind != 0 {
                 prev_d = Some(x.start);
             }
             w.write_bit(x.has_note)?;
             if x.has_note {
-                w.write_bytes(model.pool.slice_ref(x.note))?;
+                pool_push(&mut str_pool, model.pool.slice_ref(x.note))?;
             }
         }
     }
@@ -622,8 +713,8 @@ fn eq_cc(model: &Model, a: CodeableConcept, b: CodeableConcept) -> bool {
         let mut prev_d: Option<CompactDate> = None;
         for i in 0..model.immunizations.n {
             let x = model.immunizations.get(i);
-            write_cc(&mut w, model, x.vaccine, Domain::Vaccines)?;
-            write_req_date(&mut w, &model.pool, x.date, prev_d)?;
+            write_cc(&mut w, model, x.vaccine, Domain::Vaccines, &mut str_pool)?;
+            write_req_date(&mut w, &model.pool, x.date, prev_d, &mut str_pool)?;
             prev_d = Some(x.date);
             w.write_bit(x.status == 1)?;
             if x.status != 1 {
@@ -631,7 +722,7 @@ fn eq_cc(model: &Model, a: CodeableConcept, b: CodeableConcept) -> bool {
             }
             w.write_bit(x.has_lot)?;
             if x.has_lot {
-                w.write_bytes(model.pool.slice_ref(x.lot_number))?;
+                pool_push(&mut str_pool, model.pool.slice_ref(x.lot_number))?;
             }
         }
     }
@@ -642,8 +733,8 @@ fn eq_cc(model: &Model, a: CodeableConcept, b: CodeableConcept) -> bool {
         let mut prev_d: Option<CompactDate> = None;
         for i in 0..model.procedures.n {
             let x = model.procedures.get(i);
-            write_cc(&mut w, model, x.code, Domain::Procedures)?;
-            write_req_date(&mut w, &model.pool, x.date, prev_d)?;
+            write_cc(&mut w, model, x.code, Domain::Procedures, &mut str_pool)?;
+            write_req_date(&mut w, &model.pool, x.date, prev_d, &mut str_pool)?;
             prev_d = Some(x.date);
             w.write_bit(x.status == 1)?;
             if x.status != 1 {
@@ -658,14 +749,14 @@ fn eq_cc(model: &Model, a: CodeableConcept, b: CodeableConcept) -> bool {
         let mut prev_d: Option<CompactDate> = None;
         for i in 0..model.results.n {
             let x = model.results.get(i);
-            write_cc(&mut w, model, x.code, Domain::ResultCode)?;
-            write_req_date(&mut w, &model.pool, x.date, prev_d)?;
+            write_cc(&mut w, model, x.code, Domain::ResultCode, &mut str_pool)?;
+            write_req_date(&mut w, &model.pool, x.date, prev_d, &mut str_pool)?;
             prev_d = Some(x.date);
             w.write_bits(x.val_kind as u64, 2)?;
             match x.val_kind {
-                1 => write_quantity(&mut w, &model.pool, x.val_qty)?,
-                2 => write_cc(&mut w, model, x.val_cc, Domain::ResultVal)?,
-                3 => w.write_bytes(model.pool.slice_ref(x.val_str))?,
+                1 => write_quantity(&mut w, &model.pool, x.val_qty, &mut str_pool)?,
+                2 => write_cc(&mut w, model, x.val_cc, Domain::ResultVal, &mut str_pool)?,
+                3 => pool_push(&mut str_pool, model.pool.slice_ref(x.val_str))?,
                 _ => {}
             }
             w.write_bits(x.interpretation as u64, 3)?;
@@ -678,16 +769,31 @@ fn eq_cc(model: &Model, a: CodeableConcept, b: CodeableConcept) -> bool {
         let mut prev_d: Option<CompactDate> = None;
         for i in 0..model.devices.n {
             let x = model.devices.get(i);
-            write_cc(&mut w, model, x.code, Domain::Devices)?;
+            write_cc(&mut w, model, x.code, Domain::Devices, &mut str_pool)?;
             w.write_bits(x.status as u64, 2)?;
-            write_opt_date(&mut w, &model.pool, x.start, prev_d)?;
+            write_opt_date(&mut w, &model.pool, x.start, prev_d, &mut str_pool)?;
             if x.start.kind != 0 {
                 prev_d = Some(x.start);
             }
         }
     }
 
-    let out = w.finish();
+    let structured = w.finish();
+    let cap = 1usize
+        .saturating_add(11)
+        .saturating_add(str_pool.len())
+        .saturating_add(structured.len());
+    let dst = alloc::<M, u8>(m, cap)?;
+    let n = write_versioned_pooled_into(
+        dst,
+        hdr,
+        &str_pool,
+        structured,
+        POOL_PROFILE,
+        pool_scratch,
+    )
+    .map_err(map_kit_err)?;
+    let out = dst.get(..n).unwrap_or(&[]);
     if out.len() > MAX_CARD_BYTES {
         return Err(limit("encoded card exceeds 4096 bytes"));
     }
@@ -701,17 +807,30 @@ pub fn decode_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
     if input.len() > MAX_CARD_BYTES {
         return Err(limit("card exceeds 4096 bytes"));
     }
-    let mut r = BitReader::new(input);
-    let mut model = Model::new(m)?;
 
-    let ver = r.read_bits(4)?;
+    let hdr = at(input, 0);
+    let ver = hdr >> 4;
     if ver != WIRE_VERSION {
         return Err(unsupported("unsupported ips-summary format version"));
     }
-    let has_custodian = r.read_bit()?;
-    let has_patient_id = r.read_bit()?;
-    let has_author_country = r.read_bit()?;
-    let has_problems = r.read_bit()?;
+    let has_custodian = (hdr & 0x08) != 0;
+    let has_patient_id = (hdr & 0x04) != 0;
+    let has_author_country = (hdr & 0x02) != 0;
+    let has_problems = (hdr & 0x01) != 0;
+
+    let pool_out = alloc::<M, u8>(m, MAX_STRPOOL_BYTES)?;
+    let pool_scratch = alloc::<M, u8>(m, POOL_PROFILE.decode_scratch_bytes())?;
+    let (mut str_pool, structured) = read_pool_section(
+        input.get(1..).unwrap_or(&[]),
+        POOL_PROFILE,
+        pool_out,
+        pool_scratch,
+    )
+    .map_err(map_kit_err)?;
+
+    let mut r = BitReader::new(structured);
+    let mut model = Model::new(m)?;
+
     let has_allergies = r.read_bit()?;
     let has_medications = r.read_bit()?;
     let has_immunizations = r.read_bit()?;
@@ -719,10 +838,10 @@ pub fn decode_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
     let has_results = r.read_bit()?;
     let has_devices = r.read_bit()?;
 
-    model.date = read_compact_date(&mut r, m, &mut model.pool)?;
+    model.date = read_compact_date(&mut r, m, &mut model.pool, &mut str_pool)?;
 
     // Patient
-    model.patient.family = r.read_str(m, &mut model.pool, MAX_STR_LEN)?;
+    model.patient.family = pool_next_ref(&mut str_pool, m, &mut model.pool, MAX_STR_LEN)?;
     let glen = r.read_bits(4)? as usize;
     if glen > MAX_GIVEN {
         return Err(malformed("too many given names"));
@@ -730,37 +849,37 @@ pub fn decode_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
     model.patient.given_start = model.givens.n as u32;
     model.patient.given_len = glen as u16;
     for _ in 0..glen {
-        let g = r.read_str(m, &mut model.pool, MAX_STR_LEN)?;
+        let g = pool_next_ref(&mut str_pool, m, &mut model.pool, MAX_STR_LEN)?;
         model.givens.push(m, g)?;
     }
-    model.patient.birth_date = read_compact_date(&mut r, m, &mut model.pool)?;
+    model.patient.birth_date = read_compact_date(&mut r, m, &mut model.pool, &mut str_pool)?;
     model.patient.gender = r.read_bits(2)? as u8;
     model.patient.has_identifier = has_patient_id;
     if has_patient_id {
-        model.patient.identifier = r.read_str(m, &mut model.pool, MAX_STR_LEN)?;
+        model.patient.identifier = pool_next_ref(&mut str_pool, m, &mut model.pool, MAX_STR_LEN)?;
     }
 
     // Author
     model.author.present = true;
-    model.author.name = r.read_str(m, &mut model.pool, MAX_STR_LEN)?;
+    model.author.name = pool_next_ref(&mut str_pool, m, &mut model.pool, MAX_STR_LEN)?;
     if model.author.name.is_empty() {
         return Err(malformed("empty author name"));
     }
     model.author.has_country = has_author_country;
     if has_author_country {
-        model.author.country = r.read_str(m, &mut model.pool, 64)?;
+        model.author.country = pool_next_ref(&mut str_pool, m, &mut model.pool, 64)?;
     }
 
     // Custodian
     if has_custodian {
         model.custodian.present = true;
-        model.custodian.name = r.read_str(m, &mut model.pool, MAX_STR_LEN)?;
+        model.custodian.name = pool_next_ref(&mut str_pool, m, &mut model.pool, MAX_STR_LEN)?;
         if model.custodian.name.is_empty() {
             return Err(malformed("empty custodian name"));
         }
         model.custodian.has_country = r.read_bit()?;
         if model.custodian.has_country {
-            model.custodian.country = r.read_str(m, &mut model.pool, 64)?;
+            model.custodian.country = pool_next_ref(&mut str_pool, m, &mut model.pool, 64)?;
         }
     }
 
@@ -770,7 +889,7 @@ pub fn decode_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
         let mut prev_d: Option<CompactDate> = None;
         for _ in 0..cnt {
             let mut x = Problem::default();
-            x.code = read_cc(&mut r, m, &mut model, Domain::Problems)?;
+            x.code = read_cc(&mut r, m, &mut model, Domain::Problems, &mut str_pool)?;
             if r.read_bit()? {
                 x.clinical_status = 1;
                 x.verification_status = 1;
@@ -783,7 +902,7 @@ pub fn decode_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                 x.verification_status = r.read_bits(2)? as u8;
                 x.severity = r.read_bits(2)? as u8;
             }
-            x.onset = read_opt_date(&mut r, m, &mut model.pool, prev_d)?;
+            x.onset = read_opt_date(&mut r, m, &mut model.pool, prev_d, &mut str_pool)?;
             if x.onset.kind != 0 {
                 prev_d = Some(x.onset);
             }
@@ -797,7 +916,7 @@ pub fn decode_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
         let mut prev_d: Option<CompactDate> = None;
         for _ in 0..cnt {
             let mut x = Allergy::default();
-            x.code = read_cc(&mut r, m, &mut model, Domain::Allergens)?;
+            x.code = read_cc(&mut r, m, &mut model, Domain::Allergens, &mut str_pool)?;
             x.clinical_status = if r.read_bit()? { 1 } else { r.read_bits(2)? as u8 };
             x.category = r.read_bits(3)? as u8;
             if x.category > 4 {
@@ -806,10 +925,10 @@ pub fn decode_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
             x.criticality = r.read_bits(2)? as u8;
             x.has_reaction = r.read_bit()?;
             if x.has_reaction {
-                x.reaction = read_cc(&mut r, m, &mut model, Domain::Reactions)?;
+                x.reaction = read_cc(&mut r, m, &mut model, Domain::Reactions, &mut str_pool)?;
             }
             x.severity = r.read_bits(2)? as u8;
-            x.onset = read_opt_date(&mut r, m, &mut model.pool, prev_d)?;
+            x.onset = read_opt_date(&mut r, m, &mut model.pool, prev_d, &mut str_pool)?;
             if x.onset.kind != 0 {
                 prev_d = Some(x.onset);
             }
@@ -825,7 +944,7 @@ pub fn decode_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
         let mut prev_form: Option<CodeableConcept> = None;
         for _ in 0..cnt {
             let mut x = Medication::default();
-            x.code = read_cc(&mut r, m, &mut model, Domain::Meds)?;
+            x.code = read_cc(&mut r, m, &mut model, Domain::Meds, &mut str_pool)?;
             x.status = if r.read_bit()? {
                 1
             } else {
@@ -836,7 +955,7 @@ pub fn decode_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                 st
             };
             if r.read_bit()? {
-                x.dose = read_quantity(&mut r, m, &mut model.pool)?;
+                x.dose = read_quantity(&mut r, m, &mut model.pool, &mut str_pool)?;
             }
             x.has_route = r.read_bit()?;
             if x.has_route {
@@ -844,10 +963,10 @@ pub fn decode_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                     if r.read_bit()? {
                         x.route = pr;
                     } else {
-                        x.route = read_cc(&mut r, m, &mut model, Domain::Route)?;
+                        x.route = read_cc(&mut r, m, &mut model, Domain::Route, &mut str_pool)?;
                     }
                 } else {
-                    x.route = read_cc(&mut r, m, &mut model, Domain::Route)?;
+                    x.route = read_cc(&mut r, m, &mut model, Domain::Route, &mut str_pool)?;
                 }
                 prev_route = Some(x.route);
             }
@@ -857,10 +976,11 @@ pub fn decode_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
                     if r.read_bit()? {
                         x.dose_form = pf;
                     } else {
-                        x.dose_form = read_cc(&mut r, m, &mut model, Domain::DoseForm)?;
+                        x.dose_form =
+                            read_cc(&mut r, m, &mut model, Domain::DoseForm, &mut str_pool)?;
                     }
                 } else {
-                    x.dose_form = read_cc(&mut r, m, &mut model, Domain::DoseForm)?;
+                    x.dose_form = read_cc(&mut r, m, &mut model, Domain::DoseForm, &mut str_pool)?;
                 }
                 prev_form = Some(x.dose_form);
             }
@@ -868,19 +988,22 @@ pub fn decode_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
             if x.has_frequency {
                 let fid = r.read_bits(4)? as u8;
                 if fid < 15 {
-                    let f = FREQUENCIES.get(fid as usize).copied().ok_or(malformed("invalid freq id"))?;
+                    let f = FREQUENCIES
+                        .get(fid as usize)
+                        .copied()
+                        .ok_or(malformed("invalid freq id"))?;
                     x.frequency = model.pool.push_str(m, f)?;
                 } else {
-                    x.frequency = r.read_str(m, &mut model.pool, MAX_STR_LEN)?;
+                    x.frequency = pool_next_ref(&mut str_pool, m, &mut model.pool, MAX_STR_LEN)?;
                 }
             }
-            x.start = read_opt_date(&mut r, m, &mut model.pool, prev_d)?;
+            x.start = read_opt_date(&mut r, m, &mut model.pool, prev_d, &mut str_pool)?;
             if x.start.kind != 0 {
                 prev_d = Some(x.start);
             }
             x.has_note = r.read_bit()?;
             if x.has_note {
-                x.note = r.read_str(m, &mut model.pool, MAX_STR_LEN)?;
+                x.note = pool_next_ref(&mut str_pool, m, &mut model.pool, MAX_STR_LEN)?;
             }
             model.medications.push(m, x)?;
         }
@@ -892,8 +1015,8 @@ pub fn decode_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
         let mut prev_d: Option<CompactDate> = None;
         for _ in 0..cnt {
             let mut x = Immunization::default();
-            x.vaccine = read_cc(&mut r, m, &mut model, Domain::Vaccines)?;
-            x.date = read_req_date(&mut r, m, &mut model.pool, prev_d)?;
+            x.vaccine = read_cc(&mut r, m, &mut model, Domain::Vaccines, &mut str_pool)?;
+            x.date = read_req_date(&mut r, m, &mut model.pool, prev_d, &mut str_pool)?;
             prev_d = Some(x.date);
             x.status = if r.read_bit()? {
                 1
@@ -906,7 +1029,7 @@ pub fn decode_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
             };
             x.has_lot = r.read_bit()?;
             if x.has_lot {
-                x.lot_number = r.read_str(m, &mut model.pool, 128)?;
+                x.lot_number = pool_next_ref(&mut str_pool, m, &mut model.pool, 128)?;
             }
             model.immunizations.push(m, x)?;
         }
@@ -918,8 +1041,8 @@ pub fn decode_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
         let mut prev_d: Option<CompactDate> = None;
         for _ in 0..cnt {
             let mut x = Procedure::default();
-            x.code = read_cc(&mut r, m, &mut model, Domain::Procedures)?;
-            x.date = read_req_date(&mut r, m, &mut model.pool, prev_d)?;
+            x.code = read_cc(&mut r, m, &mut model, Domain::Procedures, &mut str_pool)?;
+            x.date = read_req_date(&mut r, m, &mut model.pool, prev_d, &mut str_pool)?;
             prev_d = Some(x.date);
             x.status = if r.read_bit()? {
                 1
@@ -940,15 +1063,15 @@ pub fn decode_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
         let mut prev_d: Option<CompactDate> = None;
         for _ in 0..cnt {
             let mut x = LabResult::default();
-            x.code = read_cc(&mut r, m, &mut model, Domain::ResultCode)?;
-            x.date = read_req_date(&mut r, m, &mut model.pool, prev_d)?;
+            x.code = read_cc(&mut r, m, &mut model, Domain::ResultCode, &mut str_pool)?;
+            x.date = read_req_date(&mut r, m, &mut model.pool, prev_d, &mut str_pool)?;
             prev_d = Some(x.date);
             x.val_kind = r.read_bits(2)? as u8;
             match x.val_kind {
                 0 => {}
-                1 => x.val_qty = read_quantity(&mut r, m, &mut model.pool)?,
-                2 => x.val_cc = read_cc(&mut r, m, &mut model, Domain::ResultVal)?,
-                3 => x.val_str = r.read_str(m, &mut model.pool, MAX_STR_LEN)?,
+                1 => x.val_qty = read_quantity(&mut r, m, &mut model.pool, &mut str_pool)?,
+                2 => x.val_cc = read_cc(&mut r, m, &mut model, Domain::ResultVal, &mut str_pool)?,
+                3 => x.val_str = pool_next_ref(&mut str_pool, m, &mut model.pool, MAX_STR_LEN)?,
                 _ => return Err(malformed("invalid result value kind")),
             }
             x.interpretation = r.read_bits(3)? as u8;
@@ -965,12 +1088,12 @@ pub fn decode_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
         let mut prev_d: Option<CompactDate> = None;
         for _ in 0..cnt {
             let mut x = MedicalDevice::default();
-            x.code = read_cc(&mut r, m, &mut model, Domain::Devices)?;
+            x.code = read_cc(&mut r, m, &mut model, Domain::Devices, &mut str_pool)?;
             x.status = r.read_bits(2)? as u8;
             if x.status > 2 {
                 return Err(malformed("invalid device status"));
             }
-            x.start = read_opt_date(&mut r, m, &mut model.pool, prev_d)?;
+            x.start = read_opt_date(&mut r, m, &mut model.pool, prev_d, &mut str_pool)?;
             if x.start.kind != 0 {
                 prev_d = Some(x.start);
             }
@@ -978,6 +1101,7 @@ pub fn decode_model<M: Mem>(m: &mut M, input: &[u8]) -> R<Model> {
         }
     }
 
+    str_pool.finish().map_err(map_kit_err)?;
     r.finish()?;
     Ok(model)
 }

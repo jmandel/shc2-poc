@@ -5,8 +5,10 @@
  *   import { run as reviewViewer } from "./review-viewer.ts";
  *   await reviewViewer({ p, base, check, out, shots });
  *
- * `p` is a cdp.ts Page; `base` the site URL ending in /shc2-poc/. Every wait is bounded.
+ * `p` is a cdp.ts Page; `base` the site URL ending in `/`. Every wait is bounded.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { CYCLE_LOG_CS } from "../../../codecs/cycle-log/vocab.ts";
 import type { Page } from "./cdp.ts";
 import { SAMPLES } from "../../../codecs/cycle-log/sample.ts";
@@ -24,12 +26,13 @@ export interface Ctx { p: Page; base: string; check: Check; out: string; shots: 
 
 const READY = "!!document.querySelector('#summary') && !!document.querySelector('#day .dp-body')";
 const CYC = CYCLE_LOG_CS;
+const CYCLE_LOG_ID = (JSON.parse(readFileSync(join(import.meta.dir, "../../../registry.json"), "utf8")).codecs as { id: number; name: string }[]).find((c) => c.name === "cycle-log")!.id;
 
-/** A card of a model, as the viewer's samples are made (registered codec 1). */
+/** A card of a model, as the viewer's samples are made (registered cycle-log codec). */
 function cardDigits(codec: Awaited<ReturnType<typeof load>>, model: any): string {
   const enc = encodeModel(codec, JSON.stringify(normalize(model)));
   if (enc.status !== 0) throw new Error(`the codec refused the model: ${enc.text}`);
-  return bytesToDigits(pack({ codec: { id: 1 }, input: enc.bytes }));
+  return bytesToDigits(pack({ codec: { id: CYCLE_LOG_ID }, input: enc.bytes }));
 }
 
 /** power-tracker reduced far down: explicit negatives and most parts left out by the planner's steps, and (as another sender might) the flow amounts not sent. */
@@ -213,7 +216,7 @@ export async function run({ p, base, check, out, shots }: Ctx): Promise<void> {
     const m = normalize(repeatsModel());
     const enc = encodeModel(codec, JSON.stringify(m));
     const b = JSON.parse(decodeCard(codec, enc.bytes).text);
-    await open(`#shc2:/${bytesToDigits(pack({ codec: { id: 1 }, input: enc.bytes }))}`);
+    await open(`#shc2:/${bytesToDigits(pack({ codec: { id: CYCLE_LOG_ID }, input: enc.bytes }))}`);
     const code = (r: any) => r.code?.coding?.[0]?.code ?? (r.resourceType === "MedicationStatement" ? "med" : "");
     const LABEL: Record<string, string> = { "menstrual-bleeding": "Bleeding", "72514-3": "Pain, 0–10", symptom: "Symptoms", "8310-5": "Basal temperature", med: "Medications", "85354-9": "Blood pressure" };
     const bad: string[] = [];

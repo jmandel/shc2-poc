@@ -1,13 +1,13 @@
 #!/usr/bin/env bun
 /**
- * Serves the built site (site/dist, from `bun site/build.ts`) under the sub-path it has when
- * published, for local checks:
- *   bun site/shared/scripts/serve.ts [port]        http://localhost:<port>/shc2-poc/
+ * Serves the built site (site/dist, from `bun site/build.ts`) at origin root `/` as published on
+ * lab.smarthealth.cards, for local checks:
+ *   bun site/shared/scripts/serve.ts [port]        http://localhost:<port>/
  * Also importable: serveSite(port) returns the server.
  */
 import { join } from "node:path";
 const dist = join(import.meta.dir, "../../dist");
-export const PREFIX = "/shc2-poc/";
+export const PREFIX = "/";
 
 export function serveSite(port = 0) {
   return Bun.serve({

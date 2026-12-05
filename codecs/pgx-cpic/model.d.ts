@@ -44,12 +44,27 @@ export interface PgxGeneResult {
   diplotype: string;
 }
 
+export interface ShLink {
+  /** HTTPS manifest URL for the SMART Health Link (1..512 UTF-8 bytes). */
+  url: string;
+  /** Base64url-encoded 32-byte AES-256-GCM decryption key (1..64 UTF-8 bytes). */
+  key: string;
+  /** Optional Unix epoch expiration timestamp in seconds. */
+  exp?: number;
+  /** Optional SMART Health Link flags (e.g. "L", "P", "U"; 1..16 UTF-8 bytes). */
+  flag?: string;
+  /** Optional human-readable label (1..80 UTF-8 bytes). */
+  label?: string;
+}
+
 export interface PgxPanel {
   patient: PgxPatient;
   lab?: PgxLab;
   /** ISO calendar date YYYY-MM-DD (1900-01-01 to 2079-06-06). */
   testDate: string;
   results: PgxGeneResult[];
+  /** Optional embedded 1A SMART Health Link pointing to full report / PQ provenance. */
+  shlink?: ShLink;
 }
 
 export interface CpicDrugAlert {

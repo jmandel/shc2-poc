@@ -17,7 +17,14 @@ export const EXAMPLE_PATH = "codecs/cycle-log/examples/minimal-teaching.model.js
 const exampleText = readFileSync(join(import.meta.dir, "..", EXAMPLE_PATH), "utf8");
 export const EXAMPLE_MODEL = JSON.parse(exampleText);
 
-const PROD = VIEWER.replace(/#$/, ""); // https://joshuamandel.com/shc2-poc/
+const PROD = VIEWER.replace(/#$/, ""); // https://lab.smarthealth.cards/
+const registryCodecs = JSON.parse(readFileSync(join(import.meta.dir, "..", "registry.json"), "utf8")).codecs as {
+  id: number;
+  name: string;
+}[];
+const FHIR_GENERIC_ID = registryCodecs.find((c) => c.name === "fhir-generic")!.id;
+const CYCLE_LOG_ID = registryCodecs.find((c) => c.name === "cycle-log")!.id;
+const hexByte = (n: number) => `0x${n.toString(16).padStart(2, "0")}`;
 
 /** The example's code, with the site's address and the library's address filled in. */
 export function exampleCode(site: string, lib: string): string {
@@ -29,8 +36,8 @@ const SITE = "${site}";
 //    Here, the published teaching example; an app builds this object from its own data.
 const model = await (await fetch(SITE + "${EXAMPLE_PATH}")).json();
 
-// 2. Load the codec by its registry id (1, cycle-log) and encode the model.
-const wasm = new Uint8Array(await (await fetch(SITE + "codecs/1.wasm")).arrayBuffer());
+// 2. Load the codec by its registry id (${CYCLE_LOG_ID}, cycle-log) and encode the model.
+const wasm = new Uint8Array(await (await fetch(SITE + "codecs/${CYCLE_LOG_ID}.wasm")).arrayBuffer());
 const { instance } = await WebAssembly.instantiate(wasm, {}); // no imports: it can only compute
 const { memory, shc_alloc, shc_encode } = instance.exports;
 const json = new TextEncoder().encode(JSON.stringify(model));
@@ -45,9 +52,9 @@ if (status !== 0) {
   throw new Error(\`refused (\${status}): \${new TextDecoder().decode(output)}\`);
 }
 
-// 3. The card: the codec reference (id 1 is the single byte 0x01), the codec's input, and a
+// 3. The card: the codec reference (id ${CYCLE_LOG_ID} is the single byte ${hexByte(CYCLE_LOG_ID)}), the codec's input, and a
 //    2-byte check (the first 2 bytes of the SHA-256 of the rest), which pack() appends.
-const card = pack({ codec: { id: 1 }, input: output });
+const card = pack({ codec: { id: ${CYCLE_LOG_ID} }, input: output });
 
 // 4. The QR text: the site's address, "#shc2:/", then 17 digits for every 7 bytes.
 const prefix = SITE + "#shc2:/";
@@ -56,7 +63,7 @@ const qr = encodeQr([{ mode: "byte", data: prefix }, { mode: "numeric", data: di
 const svg = qrToSvg(qr); // an <svg> string: dark modules on white, with the quiet zone
 
 // Receiving: digits -> card -> codec by id -> FHIR Bundle.
-const received = parse(digitsToBytes(digits)); // checks the check, then { codec: { id: 1 }, input }
+const received = parse(digitsToBytes(digits)); // checks the check, then { codec: { id: ${CYCLE_LOG_ID} }, input }
 const { bundle } = await runCodec(wasm, received.input); // checks the module, runs a fresh instance
 console.log(\`card \${card.length} bytes, \${digits.length} digits, QR Version \${qr.version}; read back: \${bundle.entry.length} entries\`);
 `;
@@ -70,7 +77,7 @@ export async function developerPages(): Promise<{ index: string; example: string
   if (enc.status !== 0) throw new Error(`the developer example model is refused: ${enc.text}`);
   const dec = decodeCard(mod, enc.bytes);
   if (dec.status !== 0) throw new Error(`the developer example card does not decode: ${dec.text}`);
-  const card = pack({ codec: { id: 1 }, input: enc.bytes });
+  const card = pack({ codec: { id: CYCLE_LOG_ID }, input: enc.bytes });
   const digits = bytesToDigits(card);
   const qr = toViewerQr(card, { ecLevel: "L" });
   const refusals = [
@@ -88,7 +95,10 @@ export async function developerPages(): Promise<{ index: string; example: string
   const body = `<div class="pagehead">
 <h1>For developers</h1>
 <p class="lede">What an app does to show a tracking history as one of these codes, and what an app does to read one.</p>
-<p>The sending app fills in a small input model and calls the codec's encoder; it never builds FHIR or bytes by hand. The receiving app runs the same codec to get a FHIR Bundle. Both sides use one WebAssembly module, published here as <a href="../codecs/1.wasm"><code>codecs/1.wasm</code></a>.</p>
+<p>The walkthrough below uses <b>Codec #${CYCLE_LOG_ID} (<code>cycle-log</code>, <code>${hexByte(CYCLE_LOG_ID)}</code>)</b>: the sending app fills in a small input model and calls the codec's encoder; it never builds FHIR or bytes by hand. The receiving app runs the same codec to get a FHIR Bundle. Both sides use one WebAssembly module, published here as <a href="../codecs/${CYCLE_LOG_ID}.wasm"><code>codecs/${CYCLE_LOG_ID}.wasm</code></a>.</p>
+<aside class="notice" aria-label="Universal FHIR Bundle codec">
+<p><b>Encoding an arbitrary FHIR Bundle (R4, R4B, R5, or R6) or a <code>1A</code> SHLink?</b> Use <b>Codec #${FHIR_GENERIC_ID} (<a href="../codecs/fhir-generic/"><code>fhir-generic</code></a>, <a href="../codecs/${FHIR_GENERIC_ID}.wasm"><code>codecs/${FHIR_GENERIC_ID}.wasm</code></a>, <code>${hexByte(FHIR_GENERIC_ID)}</code>)</b> — Zstd with a trained 112 KiB multi-version FHIR dictionary, default deep <code>resource:#</code> reference rewriting, and native <code>1A</code> embedded SHLink support. You can test it live (including browser <code>ML-DSA-65</code> signing) in the <a href="../compose/">Card Composer</a>.</p>
+</aside>
 </div>
 
 <section id="model">
@@ -141,13 +151,13 @@ ${refusals.map((r) => `<tr><td><code>${esc(r.change)}</code></td><td><code>${esc
 <section id="limits">
 <h2>Limits and what is not available yet</h2>
 <ul class="dense prose">
-<li>One registered codec, cycle-log: uniform dated arrays whose recorded dates fall in 2000 to 2099 and span up to 10,000 days (~27 years), with multiple entries per date and optional FHIR <code>dateTime</code> timestamps allowed, bounded naturally by QR capacity (at most ${num.format(v40)} bytes of card with this site's link in front).</li>
-<li>The codec runs wherever WebAssembly runs: browsers, Node, Bun, and WebAssembly runtimes for iOS and Android. There are no native iOS or Android encoder packages. The codec's Rust core could be compiled natively, but that has not been done.</li>
-<li>Nothing is signed. The registry, its ids and the <code>${SCHEME}</code> prefix are provisional.</li>
+<li>Two registered codecs: <b>Codec #${FHIR_GENERIC_ID} (<code>fhir-generic</code>)</b> for arbitrary R4/R4B/R5/R6 FHIR Bundles and optional <code>1A</code> SHLinks, and <b>Codec #${CYCLE_LOG_ID} (<code>cycle-log</code>)</b> for uniform dated arrays whose recorded dates fall in 2000 to 2099 and span up to 10,000 days (~27 years), with multiple entries per date and optional FHIR <code>dateTime</code> timestamps allowed, bounded naturally by QR capacity (at most ${num.format(v40)} bytes of card with this site's link in front). Plus seven SHA-256 content-addressed extension codecs in the <a href="../codecs/">codec directory</a>.</li>
+<li>The codecs run wherever WebAssembly runs: browsers, Node, Bun, and WebAssembly runtimes for iOS and Android. There are no native iOS or Android encoder packages. The codecs' Rust cores could be compiled natively, but that has not been done.</li>
+<li>Baseline cards are unsigned (optional outer <code>0x80 0x00</code> envelopes and <code>1A</code> SHLinks demonstrate FIPS 204 <code>ML-DSA-65</code> auth with a demo-only keypair). The registry, its ids and the <code>${SCHEME}</code> prefix are provisional.</li>
 </ul>
 </section>`;
 
-  const index = page({ title: "For developers: SHC vNext QR proof of concept", description: "How an app encodes a tracking history into a QR code with the cycle-log codec, and how an app reads one.", current: "developers", root: "../", body });
+  const index = page({ title: "For developers: SMART Health Cards Lab", description: "How an app encodes a tracking history into a QR code with the cycle-log codec, and how an app reads one.", current: "developers", root: "../", body });
 
   const exampleBody = `<div class="pagehead"><h1>The developer example, running</h1>
 <p class="prose">This page runs the code from <a href="../">For developers</a>, with the module and library loaded from this site.</p></div>

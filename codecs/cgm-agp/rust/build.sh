@@ -10,6 +10,11 @@ if [ -d "$TC" ]; then
 fi
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$(pwd)/target}
 cargo build --release --target wasm32-unknown-unknown -j 2 -p cgm_agp_wasm
-cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/cgm_agp_wasm.wasm" ../cgm-agp.wasm
+RAW="$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/cgm_agp_wasm.wasm"
+if command -v wasm-opt >/dev/null 2>&1; then
+  wasm-opt -Oz --enable-mutable-globals --enable-sign-ext --enable-bulk-memory --enable-multivalue "$RAW" -o ../cgm-agp.wasm
+else
+  cp "$RAW" ../cgm-agp.wasm
+fi
 ls -l ../cgm-agp.wasm
 sha256sum ../cgm-agp.wasm

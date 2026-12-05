@@ -45,6 +45,8 @@ export const TERMS = {
   inputModel: "Input model",
   /** MODEL.md, rendered: the reasoning behind the model */
   modelDesign: "Model design",
+  /** unified shc2-codec-kit string pool section */
+  stringPool: "String pool",
 } as const;
 
 /** A QR size, written the same way everywhere: "Version 22" in prose, "Version 22-L" with its level. */

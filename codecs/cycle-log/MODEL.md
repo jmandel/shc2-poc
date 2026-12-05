@@ -24,7 +24,7 @@ What remains unrepresentable is listed, with the reason, in EXPRESSIVENESS.md §
 | `to-bundle.ts` | `toBundle`, `stringify` (canonical bytes), `fromBundle` |
 | `MAPPING.md` | FHIR representation, entry order, canonical form, code evidence, validation status |
 | `EXPRESSIVENESS.md` | field-by-field audit of HealthKit, Clue, Flo, Natural Cycles, Fitbit, Samsung and drip; the "not representable" list |
-| `CodeSystem-cycle-log.json` | the proposed concepts, `https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log` (`CYCLE_LOG_CS` in vocab.ts), with definitions (written by `make-codesystem.ts`) |
+| `CodeSystem-cycle-log.json` | the proposed concepts, `https://lab.smarthealth.cards/CodeSystem/cycle-log` (`CYCLE_LOG_CS` in vocab.ts), with definitions (written by `make-codesystem.ts`) |
 | `codes-verified.json` | tx.fhir.org `$lookup` evidence for every standard code (`bun verify-codes.ts`) |
 | `sample.ts` | `generate(options)`, `SAMPLES` (14 personas); re-exports `coarsen` |
 | `coarsen.ts` | `coarsen(model, options)`: a coarser grid for sleep, mood, BBT, skin temperature and volume |
@@ -599,7 +599,7 @@ Built-in symptom keywords (SNOMED CT, plus `hot-flash` in `cycle-log`). The firs
 | `dizziness` | Dizziness. (404640003) |
 | `food-craving` | Craving for food or drink. (248132003) |
 | `vaginal-clots` | Passing clots vaginally. (289532003) |
-| `hot-flash` | Hot flash (cause not stated); a proposed code. (https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|hot-flash) |
+| `hot-flash` | Hot flash (cause not stated); a proposed code. (https://lab.smarthealth.cards/CodeSystem/cycle-log|hot-flash) |
 | `night-sweats` | Night sweats. (42984000) |
 | `insomnia` | Insomnia. (193462001) |
 | `vaginal-dryness` | Vaginal dryness. (31908003) |
@@ -677,7 +677,7 @@ The card distinguishes three things for every day and every field:
     - the system is an absolute URI of printable ASCII without spaces or `|`, at most 255 characters;
     - the code follows FHIR `code` syntax, 1–128 characters, any Unicode except control characters and unpaired surrogates.
 - **Well-known systems.** These get small indices in a codec: SNOMED CT, LOINC, RxNorm, UCUM, cycle, cycle-log (the proposed concepts), ATC, ICD-10-CM, NDC. Any other system is spelled out once per card.
-- **Canonical spelling.** A concept equal to a built-in level, interval pair or procedure is written as that built-in. For example, `https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|valence-neutral` becomes `"neutral"`.
+- **Canonical spelling.** A concept equal to a built-in level, interval pair or procedure is written as that built-in. For example, `https://lab.smarthealth.cards/CodeSystem/cycle-log|valence-neutral` becomes `"neutral"`.
 - **Order.** Built-in table index first, then SNOMED CT numerically, then code-point order.
 - **Labels.** At most 200 characters, at most 512 per card. Labels are allowed only on concepts in code systems *outside* the well-known terminologies, so never on built-ins, SNOMED CT, LOINC or RxNorm. Receivers look those displays up, and a label that differs from the official display fails validation. Unused labels are dropped by `normalize`, with a warning. App code systems should not be under example.org: the HL7 validator rejects "example URLs" (MAPPING.md §6).
 
@@ -755,8 +755,8 @@ The tests check that every invalid case in the rejection table is either rejecte
 
 | file | what | where |
 |---|---|---|
-| `model.d.ts` | the normative definition (TypeScript types with TSDoc) | https://joshuamandel.com/shc2-poc/codecs/cycle-log/model.d.ts |
-| `model.schema.json` | JSON Schema 2020-12, derived from `model.d.ts` | its `$id`, https://joshuamandel.com/shc2-poc/codecs/cycle-log/model.schema.json |
+| `model.d.ts` | the normative definition (TypeScript types with TSDoc) | https://lab.smarthealth.cards/codecs/cycle-log/model.d.ts |
+| `model.schema.json` | JSON Schema 2020-12, derived from `model.d.ts` | its `$id`, https://lab.smarthealth.cards/codecs/cycle-log/model.schema.json |
 | `examples/<persona>.model.json` | the sixteen personas of §12 as normalized models | `examples/` beside the schema |
 | `examples/minimal-teaching.model.json`, `.md` | the hand-written teaching example and its explanation | `examples/` |
 

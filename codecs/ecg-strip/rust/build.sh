@@ -11,6 +11,17 @@ if [ -d "$TC" ]; then
 fi
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$(pwd)/target}
 cargo build --release --target wasm32-unknown-unknown -j 2 -p ecg_strip_wasm
-cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/ecg_strip_wasm.wasm" ../ecg-strip.wasm
+OUT="$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/ecg_strip_wasm.wasm"
+if command -v wasm-opt >/dev/null 2>&1; then
+  wasm-opt -Oz \
+    --mvp-features \
+    --enable-mutable-globals \
+    --enable-sign-ext \
+    --enable-bulk-memory \
+    --enable-multivalue \
+    "$OUT" -o ../ecg-strip.wasm
+else
+  cp "$OUT" ../ecg-strip.wasm
+fi
 ls -l ../ecg-strip.wasm
 sha256sum ../ecg-strip.wasm

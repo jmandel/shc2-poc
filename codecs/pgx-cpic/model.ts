@@ -2,7 +2,16 @@
  * pgx-cpic model specification, canonical bit-packed wire encoder/decoder,
  * and FHIR R4 Bundle -> PgxPanel lossless round-trip extractor.
  */
-import type { GeneSpec, PgxGene, PgxGeneResult, PgxPanel } from "./model.d.ts";
+import type { GeneSpec, PgxGene, PgxGeneResult, PgxPanel, ShLink } from "./model.d.ts";
+export type { ShLink } from "./model.d.ts";
+
+export const CODEC_PROVENANCE_SYSTEM = "https://lab.smarthealth.cards/CodeSystem/codec-provenance";
+export const CPIC_PROVENANCE_TAG = {
+  system: CODEC_PROVENANCE_SYSTEM,
+  code: "codec-derived",
+  display: "Synthesized by deterministic WASM codec from CPIC guideline snapshot",
+} as const;
+export const CPIC_SNAPSHOT_LABEL = "CPIC guideline snapshot 2026-03 (immutable codec table)";
 
 export const PGX_GENES = [
   "CYP2C19",
@@ -360,6 +369,100 @@ function checkTextBytes(label: string, text: string, maxBytes: number): Uint8Arr
   return bytes;
 }
 
+const B64URL_ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+const MAX_SAFE_INT = Number.MAX_SAFE_INTEGER;
+const SHL_FLAG_EXP = 0x01;
+const SHL_FLAG_FLAG = 0x02;
+const SHL_FLAG_LABEL = 0x04;
+const SHL_FLAG_RAW_KEY32 = 0x08;
+const SHL_FLAG_HTTPS = 0x10;
+const SHL_FLAG_RESERVED = 0xe0;
+
+function b64urlVal(c: number): number {
+  if (c >= 65 && c <= 90) return c - 65;
+  if (c >= 97 && c <= 122) return c - 97 + 26;
+  if (c >= 48 && c <= 57) return c - 48 + 52;
+  if (c === 45) return 62;
+  if (c === 95) return 63;
+  return -1;
+}
+
+function tryDecodeB64Url32(bytes: Uint8Array): Uint8Array | null {
+  if (bytes.length !== 43) return null;
+  const out = new Uint8Array(32);
+  let i = 0;
+  let o = 0;
+  while (i < 40) {
+    const v0 = b64urlVal(bytes[i]!);
+    const v1 = b64urlVal(bytes[i + 1]!);
+    const v2 = b64urlVal(bytes[i + 2]!);
+    const v3 = b64urlVal(bytes[i + 3]!);
+    if ((v0 | v1 | v2 | v3) < 0) return null;
+    out[o++] = (v0 << 2) | (v1 >> 4);
+    out[o++] = ((v1 & 0x0f) << 4) | (v2 >> 2);
+    out[o++] = ((v2 & 0x03) << 6) | v3;
+    i += 4;
+  }
+  const v0 = b64urlVal(bytes[40]!);
+  const v1 = b64urlVal(bytes[41]!);
+  const v2 = b64urlVal(bytes[42]!);
+  if ((v0 | v1 | v2) < 0 || (v2 & 0x03) !== 0) return null;
+  out[30] = (v0 << 2) | (v1 >> 4);
+  out[31] = ((v1 & 0x0f) << 4) | (v2 >> 2);
+  return out;
+}
+
+function encodeB64Url32(raw: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < 30; i += 3) {
+    const b0 = raw[i]!;
+    const b1 = raw[i + 1]!;
+    const b2 = raw[i + 2]!;
+    s += B64URL_ALPHA[b0 >> 2];
+    s += B64URL_ALPHA[((b0 & 0x03) << 4) | (b1 >> 4)];
+    s += B64URL_ALPHA[((b1 & 0x0f) << 2) | (b2 >> 6)];
+    s += B64URL_ALPHA[b2 & 0x3f];
+  }
+  const b0 = raw[30]!;
+  const b1 = raw[31]!;
+  s += B64URL_ALPHA[b0 >> 2];
+  s += B64URL_ALPHA[((b0 & 0x03) << 4) | (b1 >> 4)];
+  s += B64URL_ALPHA[(b1 & 0x0f) << 2];
+  return s;
+}
+
+function pushUleb64(out: number[], v: number): void {
+  if (!Number.isInteger(v) || v < 0 || v > MAX_SAFE_INT) throw new Error(`invalid uint: ${v}`);
+  let n = BigInt(v);
+  while (true) {
+    let byte = Number(n & 0x7fn);
+    n >>= 7n;
+    if (n !== 0n) byte |= 0x80;
+    out.push(byte);
+    if (n === 0n) break;
+  }
+}
+
+function readUleb64(bytes: Uint8Array, posRef: { pos: number }): number {
+  let val = 0n;
+  let shift = 0n;
+  let nbytes = 0;
+  while (true) {
+    if (posRef.pos >= bytes.length) throw new Error("truncated varint");
+    const byte = bytes[posRef.pos++]!;
+    nbytes++;
+    if (nbytes > 8) throw new Error("varint exceeds safe integer range");
+    val |= BigInt(byte & 0x7f) << shift;
+    if ((byte & 0x80) === 0) {
+      if (nbytes > 1 && byte === 0) throw new Error("non-canonical varint");
+      const num = Number(val);
+      if (num > MAX_SAFE_INT) throw new Error("varint exceeds safe integer");
+      return num;
+    }
+    shift += 7n;
+  }
+}
+
 /**
  * Encodes a PgxPanel into the canonical bit-packed pgx-cpic wire format.
  * Matches `shc_encode` in pgx-cpic.wasm byte-for-byte.
@@ -409,9 +512,12 @@ export function encodePanel(panel: PgxPanel): Uint8Array {
     labBytes = checkTextBytes("lab.name", panel.lab.name, 128);
     flags |= 1 << 3;
   }
+  if (panel.shlink !== undefined) {
+    flags |= 1 << 4;
+  }
 
   const out: number[] = [];
-  out.push(flags); // version 0 in bits 7..5, reserved bit 4 = 0
+  out.push(flags); // version 0 in bits 7..5, bit 4 = has_shlink
   out.push(testDays & 0xff, (testDays >> 8) & 0xff);
   out.push(geneMask & 0xff, (geneMask >> 8) & 0xff);
 
@@ -449,6 +555,46 @@ export function encodePanel(panel: PgxPanel): Uint8Array {
   }
   if (birthDays !== undefined) out.push(birthDays & 0xff, (birthDays >> 8) & 0xff);
   if (labBytes) out.push(labBytes.length, ...labBytes);
+  if (panel.shlink !== undefined) {
+    const shl = panel.shlink;
+    const urlBytes = checkTextBytes("shlink.url", shl.url, 512);
+    const keyBytes = checkTextBytes("shlink.key", shl.key, 64);
+    const isHttps = shl.url.startsWith("https://") && urlBytes.length > 8;
+    const urlRest = isHttps ? urlBytes.subarray(8) : urlBytes;
+    const rawKey = tryDecodeB64Url32(keyBytes);
+
+    let sflags = 0;
+    let flagBytes: Uint8Array | undefined;
+    let labelBytes: Uint8Array | undefined;
+    if (shl.exp !== undefined) {
+      if (!Number.isInteger(shl.exp) || shl.exp < 0 || shl.exp > MAX_SAFE_INT) {
+        throw new Error("shlink.exp must be a non-negative safe integer");
+      }
+      sflags |= SHL_FLAG_EXP;
+    }
+    if (shl.flag !== undefined) {
+      flagBytes = checkTextBytes("shlink.flag", shl.flag, 16);
+      sflags |= SHL_FLAG_FLAG;
+    }
+    if (shl.label !== undefined) {
+      labelBytes = checkTextBytes("shlink.label", shl.label, 80);
+      sflags |= SHL_FLAG_LABEL;
+    }
+    if (rawKey) sflags |= SHL_FLAG_RAW_KEY32;
+    if (isHttps) sflags |= SHL_FLAG_HTTPS;
+
+    out.push(sflags);
+    pushUleb64(out, urlRest.length);
+    out.push(...urlRest);
+    if (rawKey) {
+      out.push(...rawKey);
+    } else {
+      out.push(keyBytes.length, ...keyBytes);
+    }
+    if (shl.exp !== undefined) pushUleb64(out, shl.exp);
+    if (flagBytes) out.push(flagBytes.length, ...flagBytes);
+    if (labelBytes) out.push(labelBytes.length, ...labelBytes);
+  }
 
   return new Uint8Array(out);
 }
@@ -460,7 +606,6 @@ export function decodeWire(bytes: Uint8Array): PgxPanel {
   if (bytes.length < 5) throw new Error("wire input too short");
   const header = bytes[0]!;
   if ((header >> 5) !== 0) throw new Error("unsupported format version");
-  if ((header & 0x10) !== 0) throw new Error("reserved header bit set");
   const testDays = bytes[1]! | (bytes[2]! << 8);
   const geneMask = bytes[3]! | (bytes[4]! << 8);
   if ((geneMask & 0xc000) !== 0) throw new Error("reserved geneMask bits set");
@@ -535,19 +680,62 @@ export function decodeWire(bytes: Uint8Array): PgxPanel {
   }
   let lab: PgxPanel["lab"];
   if (header & 8) lab = { name: readStr(128) };
+  let shlink: ShLink | undefined;
+  if (header & 16) {
+    if (pos >= bytes.length) throw new Error("truncated shlink flags");
+    const sflags = bytes[pos++]!;
+    if ((sflags & SHL_FLAG_RESERVED) !== 0) throw new Error("reserved shlink flags set");
+    const posRef = { pos };
+    const urlLen = readUleb64(bytes, posRef);
+    pos = posRef.pos;
+    const isHttps = (sflags & SHL_FLAG_HTTPS) !== 0;
+    const maxRest = isHttps ? 504 : 512;
+    if (urlLen === 0 || urlLen > maxRest || pos + urlLen > bytes.length) throw new Error("invalid shlink url length");
+    const urlSlice = bytes.subarray(pos, pos + urlLen);
+    for (const b of urlSlice) if (b < 0x20 || b === 0x7f) throw new Error("control character in shlink.url");
+    pos += urlLen;
+    const urlRest = dec.decode(urlSlice);
+    if (!isHttps && urlRest.startsWith("https://") && urlSlice.length > 8) {
+      throw new Error("non-canonical https shlink url");
+    }
+    const url = isHttps ? `https://${urlRest}` : urlRest;
+
+    let key: string;
+    if ((sflags & SHL_FLAG_RAW_KEY32) !== 0) {
+      if (pos + 32 > bytes.length) throw new Error("truncated shlink raw key");
+      key = encodeB64Url32(bytes.subarray(pos, pos + 32));
+      pos += 32;
+    } else {
+      key = readStr(64);
+      if (tryDecodeB64Url32(enc.encode(key)) !== null) {
+        throw new Error("non-canonical shlink key");
+      }
+    }
+    shlink = { url, key };
+    if ((sflags & SHL_FLAG_EXP) !== 0) {
+      const p2 = { pos };
+      shlink.exp = readUleb64(bytes, p2);
+      pos = p2.pos;
+    }
+    if ((sflags & SHL_FLAG_FLAG) !== 0) shlink.flag = readStr(16);
+    if ((sflags & SHL_FLAG_LABEL) !== 0) shlink.label = readStr(80);
+  }
 
   if (pos !== bytes.length) throw new Error("trailing bytes");
 
   const panel: PgxPanel = { patient, testDate: daysToYmd(testDays), results };
   if (lab) panel.lab = lab;
+  if (shlink) panel.shlink = shlink;
   return panel;
 }
 
 /**
- * Extracts a PgxPanel back out of a decoded FHIR R4 Genomics Reporting Bundle
- * to verify 100% lossless round-trip of patient, lab, testDate, and every gene/diplotype.
+ * Extracts a PgxPanel back out of a decoded FHIR R4 Bundle OR 1A `{ bundle, shlink }` envelope
+ * to verify 100% lossless round-trip of patient, lab, testDate, every gene/diplotype, and shlink.
  */
-export function extractPanelFromBundle(bundle: any): PgxPanel {
+export function extractPanelFromBundle(output: any): PgxPanel {
+  const isEnvelope = output && typeof output === "object" && !("resourceType" in output) && "bundle" in output;
+  const bundle = isEnvelope ? output.bundle : output;
   if (bundle?.resourceType !== "Bundle" || !Array.isArray(bundle.entry)) {
     throw new Error("not a FHIR Bundle");
   }
@@ -579,6 +767,15 @@ export function extractPanelFromBundle(bundle: any): PgxPanel {
 
   const panel: PgxPanel = { patient, testDate: report.effectiveDateTime, results };
   if (org?.name) panel.lab = { name: org.name };
+  if (isEnvelope && output.shlink) {
+    panel.shlink = {
+      url: output.shlink.url,
+      key: output.shlink.key,
+      ...(output.shlink.exp !== undefined ? { exp: output.shlink.exp } : {}),
+      ...(output.shlink.flag !== undefined ? { flag: output.shlink.flag } : {}),
+      ...(output.shlink.label !== undefined ? { label: output.shlink.label } : {}),
+    };
+  }
   return panel;
 }
 
@@ -596,5 +793,14 @@ export function canonicalizePanel(panel: PgxPanel): PgxPanel {
     results: sorted.map((r) => ({ gene: r.gene, diplotype: r.diplotype })),
   };
   if (panel.lab) out.lab = { name: panel.lab.name };
+  if (panel.shlink) {
+    out.shlink = {
+      url: panel.shlink.url,
+      key: panel.shlink.key,
+      ...(panel.shlink.exp !== undefined ? { exp: panel.shlink.exp } : {}),
+      ...(panel.shlink.flag !== undefined ? { flag: panel.shlink.flag } : {}),
+      ...(panel.shlink.label !== undefined ? { label: panel.shlink.label } : {}),
+    };
+  }
   return out;
 }

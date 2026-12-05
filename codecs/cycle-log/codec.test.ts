@@ -911,7 +911,7 @@ describe("trace", () => {
     const t = JSON.parse(traceCard(tools, encodeModel(mod, json(m)).bytes).text);
     expect(Object.keys(t.categories).sort()).toEqual(["header", "patient", "source", "conditions", "intervals", "procedures",
       "answers", "bleeding", "volume", "pain", "symptoms", "bbt", "skinTemp", "mucus", "ovulationTest", "progesteroneTest",
-      "pregnancyTest", "sex", "mood", "energy", "sleep", "pill", "medications", "custom", "times", "declarations"].sort());
+      "pregnancyTest", "sex", "mood", "energy", "sleep", "pill", "medications", "custom", "times", "declarations", "stringPool"].sort());
     for (const c of ["source", "conditions", "answers", "volume", "skinTemp", "procedures"]) {
       expect(t.categories[c]).toBeGreaterThan(0);
       expect(t.symbols.some((x: any) => x.cat === c && x.what.length > 0)).toBe(true);

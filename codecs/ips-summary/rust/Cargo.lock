@@ -5,6 +5,9 @@ version = 4
 [[package]]
 name = "ips_summary_core"
 version = "0.1.0"
+dependencies = [
+ "shc2-codec-kit",
+]
 
 [[package]]
 name = "ips_summary_wasm"
@@ -12,3 +15,7 @@ version = "0.1.0"
 dependencies = [
  "ips_summary_core",
 ]
+
+[[package]]
+name = "shc2-codec-kit"
+version = "0.2.0"

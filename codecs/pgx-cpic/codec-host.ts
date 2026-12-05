@@ -1,11 +1,14 @@
 /**
- * codec-host.ts — Loads and executes pgx-cpic.wasm via CODEC-ABI v0.1,
- * including SHA-256 content-addressed extension card framing (0x00 || sha256(wasm)).
+ * codec-host.ts — Loads and executes pgx-cpic.wasm via CODEC-ABI v0.2,
+ * including shc_info() introspection, optional 1A shlink envelopes, and
+ * SHA-256 content-addressed extension card framing (0x00 || sha256(wasm)).
  */
 import { pack, parse } from "../../src/card.ts";
-import { hex, runCodec, sha256, type CodecRun } from "../../src/host.ts";
+import { hex, readCodecInfo, runCodec, sha256, type CodecInfo, type CodecRun } from "../../src/host.ts";
 import { fromQrText, toQr, toQrText } from "../../src/transport.ts";
 import type { PgxPanel } from "./model.d.ts";
+
+export { readCodecInfo, type CodecInfo };
 
 export const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 } as const;
 export const MODULE_URL = new URL("./pgx-cpic.wasm", import.meta.url);

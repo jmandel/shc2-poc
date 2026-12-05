@@ -1,10 +1,11 @@
-// Static audit of a codec .wasm against the codec ABI v0.1 determinism and
-// limit rules. Zero dependencies.
+// Static audit of a codec or verifier .wasm against CODEC-ABI v0.2 / VERIFY-ABI v0.1
+// determinism and limit rules. Zero dependencies.
 //
 // What it checks:
 //  - magic/version, every section well-formed and in bounds;
 //  - import section: absent or zero entries; no start section (id 8);
-//  - memory section: exactly one memory, with a declared maximum <= 16384 pages (1 GiB),
+//  - memory section: exactly one memory, with a declared maximum <= maxMemoryPages
+//    (default 16384 pages = 1 GiB for v0.1 compatibility; runtime host enforces 64 MiB),
 //    not shared;
 //  - type section: no f32/f64/v128/reference value types in any signature;
 //  - global section: integer types only, init expressions scanned like code;
@@ -16,7 +17,7 @@
 //    truncations), 0xFD (SIMD), 0xFE (threads/atomics), reference-type and
 //    table instructions (0x25, 0x26, 0x1C, 0xD0-0xD2, 0xFC 15-17), exception
 //    handling / tail calls / any unknown opcode (unknown = violation).
-//  - file size <= 8 MiB; no export other than memory, shc_alloc, shc_decode and the optional shc_encode.
+//  - file size <= 16 MiB (default); no unexpected exports beyond the allowed ABI set.
 // What it does NOT check:
 //  - element and data segment offset expressions (only their presence in the
 //    section list is reported); custom sections are ignored;
@@ -33,18 +34,52 @@ export interface AuditResult {
   opcodesSeen: Set<string>;
 }
 
+export interface AuditOptions {
+  /** Which ABI export set to allow: "codec", "verifier", or "any" (default: "any"). */
+  mode?: "codec" | "verifier" | "any";
+  /** Maximum allowed module size in bytes (default: 16 MiB). */
+  maxModuleBytes?: number;
+  /** Maximum allowed declared memory pages (default: 16384 = 1 GiB). */
+  maxMemoryPages?: number;
+}
+
 const INT_TYPES = new Set([0x7f, 0x7e]); // i32, i64
 
-export function auditWasm(buf: Uint8Array): AuditResult {
+const CODEC_EXPORTS = new Map<string, number>([
+  ["memory", 2],
+  ["shc_alloc", 0],
+  ["shc_decode", 0],
+  ["shc_encode", 0],
+  ["shc_info", 0],
+]);
+
+const VERIFIER_EXPORTS = new Map<string, number>([
+  ["memory", 2],
+  ["shc_alloc", 0],
+  ["shc_verify", 0],
+]);
+
+const ANY_EXPORTS = new Map<string, number>([
+  ...CODEC_EXPORTS,
+  ...VERIFIER_EXPORTS,
+]);
+
+export function auditWasm(buf: Uint8Array, opts?: AuditOptions): AuditResult {
+  const mode = opts?.mode ?? "any";
+  const maxModuleBytes = opts?.maxModuleBytes ?? 16 * 1024 * 1024;
+  const maxMemoryPages = opts?.maxMemoryPages ?? 16384;
+  const allowedExports =
+    mode === "codec" ? CODEC_EXPORTS : mode === "verifier" ? VERIFIER_EXPORTS : ANY_EXPORTS;
+
   const v: string[] = [];
   const res: AuditResult = { violations: v, sections: [], functionCount: 0, instructionCount: 0, opcodesSeen: new Set() };
   let p = 0;
   const byte = () => {
     if (p >= buf.length) throw new Error("unexpected end");
-    return buf[p++];
+    return buf[p++]!;
   };
   const uleb = () => {
-    let r = 0, shift = 0, b;
+    let r = 0, shift = 0, b: number;
     do {
       b = byte();
       if (shift < 35) r += (b & 0x7f) * 2 ** shift;
@@ -53,7 +88,7 @@ export function auditWasm(buf: Uint8Array): AuditResult {
     return r;
   };
   const sleb = () => {
-    let b;
+    let b: number;
     do b = byte();
     while (b & 0x80);
   };
@@ -62,7 +97,7 @@ export function auditWasm(buf: Uint8Array): AuditResult {
     if (!INT_TYPES.has(t)) v.push(`${where}: non-integer value type 0x${t.toString(16)}`);
   };
 
-  if (buf.length > 8 * 1024 * 1024) v.push(`module is ${buf.length} bytes (> 8 MiB)`);
+  if (buf.length > maxModuleBytes) v.push(`module is ${buf.length} bytes (> ${maxModuleBytes} bytes)`);
   if (buf.length < 8 || buf[0] !== 0 || buf[1] !== 0x61 || buf[2] !== 0x73 || buf[3] !== 0x6d) throw new Error("not wasm");
   if (buf[4] !== 1 || buf[5] || buf[6] || buf[7]) v.push("wasm binary version is not 1");
   p = 8;
@@ -80,7 +115,7 @@ export function auditWasm(buf: Uint8Array): AuditResult {
         if (--depth === 0) return;
       } else if (op === 0x02 || op === 0x03 || op === 0x04) {
         depth++;
-        const bt = buf[p];
+        const bt = buf[p]!;
         if (bt === 0x40) p++;
         else if (bt >= 0x6f && bt <= 0x7f) valtype(`${where} blocktype`);
         else sleb(); // multi-value type index
@@ -150,13 +185,6 @@ export function auditWasm(buf: Uint8Array): AuditResult {
     v.push(`${where}: expression does not end inside its bounds`);
   };
 
-  const allowedExports = new Map([
-    ["memory", 2],
-    ["shc_alloc", 0],
-    ["shc_decode", 0],
-    ["shc_encode", 0],
-  ]);
-
   while (p < buf.length) {
     const id = byte();
     const size = uleb();
@@ -186,7 +214,7 @@ export function auditWasm(buf: Uint8Array): AuditResult {
         if (flags & 4) v.push("memory64");
         if (flags & 1) {
           res.memoryMaxPages = uleb();
-          if (res.memoryMaxPages > 16384) v.push(`memory maximum ${res.memoryMaxPages} pages > 16384`);
+          if (res.memoryMaxPages > maxMemoryPages) v.push(`memory maximum ${res.memoryMaxPages} pages > ${maxMemoryPages}`);
         } else v.push("memory has no declared maximum");
       }
     } else if (id === 6) {

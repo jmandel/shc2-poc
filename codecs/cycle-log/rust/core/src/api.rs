@@ -6,7 +6,14 @@ use crate::json;
 use crate::model::*;
 use crate::rc::{Dec, Enc, MAX_CARD};
 use crate::util::*;
-use crate::walk::Walk;
+use crate::walk::{PoolState, Walk};
+use shc2_codec_kit::{
+    read_pool_section, write_pool_section, PoolProfile, StrPoolWriter, MODE_DEFLATE, MODE_HUFF,
+    MODE_RAW,
+};
+
+const POOL_PROFILE: PoolProfile = PoolProfile::Deflate32k;
+const MAX_DECODE_POOL_BYTES: usize = 512 * 1024;
 
 pub struct Out {
     pub status: u32,
@@ -25,6 +32,30 @@ fn fail<M: Mem>(mem: &mut M, e: E) -> Out {
     }
 }
 
+fn encode_pool_section<M: Mem>(mem: &mut M, raw_pool: &[u8]) -> R<&'static [u8]> {
+    if raw_pool.is_empty() {
+        let dst = alloc::<M, u8>(mem, 1)?;
+        put(dst, 0, 0x00);
+        return Ok(dst);
+    }
+    let wbuf = alloc::<M, u8>(mem, raw_pool.len())?;
+    let mut writer = StrPoolWriter::new(wbuf);
+    let mut start = 0usize;
+    for (i, &b) in raw_pool.iter().enumerate() {
+        if b == 0 {
+            let s = raw_pool.get(start..i).unwrap_or(&[]);
+            writer.push(s).map_err(map_kit_err)?;
+            start = i + 1;
+        }
+    }
+    let scratch_len = POOL_PROFILE.encode_scratch_bytes(raw_pool.len());
+    let scratch = alloc::<M, u8>(mem, scratch_len)?;
+    let cap = 11usize.saturating_add(raw_pool.len());
+    let dst = alloc::<M, u8>(mem, cap)?;
+    let n = write_pool_section(dst, &writer, POOL_PROFILE, scratch).map_err(map_kit_err)?;
+    Ok(dst.get(..n).unwrap_or(&[]))
+}
+
 fn encode_pass<M: Mem>(
     mem: &mut M,
     m: &mut Model,
@@ -32,29 +63,69 @@ fn encode_pass<M: Mem>(
     plain: bool,
     abort_at: usize,
     max_out: usize,
-) -> R<(Option<&'static [u8]>, usize, u64)> {
-    let out = alloc::<M, u8>(mem, max_out + 64)?;
-    let mut c = Coder::new(EncIo { e: Enc::new(out) }, plain, None);
-    c.abort_at = abort_at;
+    pre_pool: Option<&'static [u8]>,
+) -> R<(Option<&'static [u8]>, usize, u64, Option<&'static [u8]>)> {
+    let rc_out = alloc::<M, u8>(mem, max_out + 64)?;
+    let mut c = Coder::new(EncIo { e: Enc::new(rc_out) }, plain, None);
+    c.abort_at = match pre_pool {
+        Some(p) => abort_at.saturating_sub(p.len()),
+        None => abort_at,
+    };
     c.raw(32768, plain)?;
-    let mut w = Walk::new(c, mem, m, cs)?;
-    match w.run() {
-        Ok(()) => {}
-        Err(_) if w.c.aborted => return Ok((None, usize::MAX, w.c.decisions)),
-        Err(e) => return Err(e),
+    let pool_state = match pre_pool {
+        Some(_) => PoolState::Enc { buf: Buf::new(mem, 16)?, record: false },
+        None => PoolState::Enc { buf: Buf::new(mem, 512)?, record: true },
+    };
+    let (rc_len, decs, over, rc_buf, raw_pool_buf) = {
+        let mut w = Walk::new(c, mem, m, cs, pool_state)?;
+        match w.run() {
+            Ok(()) => {}
+            Err(_) if w.c.aborted => return Ok((None, usize::MAX, w.c.decisions, pre_pool)),
+            Err(e) => return Err(e),
+        }
+        let rc_len = w.c.io.e.finish();
+        let decs = w.c.decisions;
+        let over = w.c.io.e.over;
+        let rc_buf: &'static mut [u8] = core::mem::take(&mut w.c.io.e.out);
+        let raw_pool_buf = match w.pool {
+            PoolState::Enc { buf, .. } => buf,
+            PoolState::Dec(_) => Buf { b: &mut [], n: 0 },
+        };
+        (rc_len, decs, over, rc_buf, raw_pool_buf)
+    };
+    let pool_sec = match pre_pool {
+        Some(p) => p,
+        None => encode_pool_section(mem, raw_pool_buf.as_slice())?,
+    };
+    let total = pool_sec.len().saturating_add(rc_len);
+    if over || total > max_out {
+        return Ok((None, total, decs, Some(pool_sec)));
     }
-    let len = w.c.io.e.finish();
-    let decs = w.c.decisions;
-    if w.c.io.e.over || len > max_out {
-        return Ok((None, len, decs));
+    let full = alloc::<M, u8>(mem, total)?;
+    if let Some(dst) = full.get_mut(..pool_sec.len()) {
+        for (d, &s) in dst.iter_mut().zip(pool_sec.iter()) {
+            *d = s;
+        }
     }
-    let buf: &'static mut [u8] = core::mem::take(&mut w.c.io.e.out);
-    Ok((Some(buf.get(..len).unwrap_or(&[])), len, decs))
+    if let (Some(dst), Some(src)) = (full.get_mut(pool_sec.len()..total), rc_buf.get(..rc_len)) {
+        for (d, &s) in dst.iter_mut().zip(src.iter()) {
+            *d = s;
+        }
+    }
+    Ok((Some(full), total, decs, Some(pool_sec)))
 }
 
 fn encode_model_canonical<M: Mem>(mem: &mut M, m: &mut Model, cs: &mut Concepts) -> R<&'static [u8]> {
-    let (a, la, _) = encode_pass(mem, m, cs, false, MAX_CARD, MAX_CARD)?;
-    let (b, lb, _) = encode_pass(mem, m, cs, true, if a.is_some() { la.min(MAX_CARD) } else { MAX_CARD }, MAX_CARD)?;
+    let (a, la, _, pool_sec) = encode_pass(mem, m, cs, false, MAX_CARD, MAX_CARD, None)?;
+    let (b, lb, _, _) = encode_pass(
+        mem,
+        m,
+        cs,
+        true,
+        if a.is_some() { la.min(MAX_CARD) } else { MAX_CARD },
+        MAX_CARD,
+        pool_sec,
+    )?;
     match (a, b) {
         (Some(x), Some(y)) => Ok(if lb < la { y } else { x }),
         (Some(x), None) => Ok(x),
@@ -79,9 +150,9 @@ pub fn encode_forced<M: Mem>(mem: &mut M, input: &[u8], plain: bool) -> Out {
         Ok(x) => x,
         Err(e) => return fail(mem, e),
     };
-    match encode_pass(mem, &mut m, &mut cs, plain, MAX_CARD, MAX_CARD) {
-        Ok((Some(bytes), _, _)) => Out { status: 0, data: bytes },
-        Ok((None, _, _)) => fail(mem, limit("card exceeds 4096 bytes")),
+    match encode_pass(mem, &mut m, &mut cs, plain, MAX_CARD, MAX_CARD, None) {
+        Ok((Some(bytes), _, _, _)) => Out { status: 0, data: bytes },
+        Ok((None, _, _, _)) => fail(mem, limit("card exceeds 4096 bytes")),
         Err(e) => fail(mem, e),
     }
 }
@@ -92,11 +163,11 @@ pub fn sizes<M: Mem>(mem: &mut M, input: &[u8]) -> Out {
         Err(e) => return fail(mem, e),
     };
     let big = 65536usize;
-    let (_, la, decs) = match encode_pass(mem, &mut m, &mut cs, false, big, big) {
+    let (_, la, decs, pool_sec) = match encode_pass(mem, &mut m, &mut cs, false, big, big, None) {
         Ok(x) => x,
         Err(e) => return fail(mem, e),
     };
-    let (_, lb, _) = match encode_pass(mem, &mut m, &mut cs, true, big, big) {
+    let (_, lb, _, _) = match encode_pass(mem, &mut m, &mut cs, true, big, big, pool_sec) {
         Ok(x) => x,
         Err(e) => return fail(mem, e),
     };
@@ -123,20 +194,48 @@ fn decode_checked<M: Mem>(mem: &mut M, card: &[u8], trace_on: bool) -> R<(Model,
     if card.len() > MAX_CARD {
         return Err(limit("card exceeds 4096 bytes"));
     }
-    let dec = Dec::new(card)?;
-    let tracer = if trace_on { Some(SymTracer::new(mem)?) } else { None };
-    let mut c = Coder::new(DecIo { d: dec }, false, tracer);
-    c.tr_begin(0, -1);
-    let mode = c.raw(32768, false)?;
-    c.tr_end(mem, if mode { b"coding mode: plain" } else { b"coding mode: modelled" }, false)?;
-    c.plain = mode;
+    let &hdr = card.first().ok_or(malformed("empty card"))?;
+    let (pool_mode_str, pool_out_cap, need_dict_scratch) = if hdr == 0x00 {
+        ("none", 0usize, false)
+    } else {
+        match hdr >> 6 {
+            MODE_RAW => ("raw", card.len(), false),
+            MODE_HUFF => ("huffman", card.len().saturating_mul(8).max(64), false),
+            MODE_DEFLATE => ("deflate", MAX_DECODE_POOL_BYTES, true),
+            _ => return Err(unsupported("unsupported string pool mode")),
+        }
+    };
+    let pool_out: &'static mut [u8] = if pool_out_cap > 0 { alloc::<M, u8>(mem, pool_out_cap)? } else { &mut [] };
+    let scratch: &'static mut [u8] = if need_dict_scratch {
+        alloc::<M, u8>(mem, POOL_PROFILE.decode_scratch_bytes())?
+    } else {
+        &mut []
+    };
+
     let mut m = Model::new();
     let mut cs = Concepts::new(mem)?;
-    let (work, decisions, tracer_out) = {
-        let mut w = Walk::new(c, mem, &mut m, &mut cs)?;
+    let (pool_bytes, pool_raw_len, mut work, decisions, mode, mut tracer_out) = {
+        let (pool_reader, rc_bytes) = read_pool_section(card, POOL_PROFILE, pool_out, scratch).map_err(map_kit_err)?;
+        let pool_bytes = card.len().saturating_sub(rc_bytes.len());
+        let pool_raw_len = pool_reader.remaining();
+        let dec = Dec::new(rc_bytes)?;
+        let tracer = if trace_on { Some(SymTracer::new(mem)?) } else { None };
+        let mut c = Coder::new(DecIo { d: dec }, false, tracer);
+        c.tr_begin(0, -1);
+        let mode = c.raw(32768, false)?;
+        c.tr_end(mem, if mode { b"coding mode: plain" } else { b"coding mode: modelled" }, false)?;
+        c.plain = mode;
+        let mut w = Walk::new(c, mem, &mut m, &mut cs, PoolState::Dec(pool_reader))?;
         w.run()?;
-        (w.c.work, w.c.decisions, w.c.tracer)
+        w.pool.finish()?;
+        (pool_bytes, pool_raw_len, w.c.work, w.c.decisions, mode, w.c.tracer)
     };
+    if pool_raw_len > 0 {
+        work = work.saturating_add(pool_raw_len as u64).saturating_add(2048);
+    }
+    if let Some(tr) = tracer_out.as_mut() {
+        tr.set_strpool(mem, pool_bytes, pool_mode_str, pool_out.get(..pool_raw_len).unwrap_or(&[]))?;
+    }
     m.normalize(mem, &mut cs)?;
     if m.has_dated {
         match m.dated_min_max() {

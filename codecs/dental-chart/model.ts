@@ -8,7 +8,7 @@ import type {
   ToothStatus,
 } from "./model.d.ts";
 
-export const CODE_SYSTEM = "https://joshuamandel.com/shc2-poc/CodeSystem/dental-chart";
+export const CODE_SYSTEM = "https://lab.smarthealth.cards/CodeSystem/dental-chart";
 export const SNOMED_SYSTEM = "http://snomed.info/sct";
 export const FDI_SYSTEM = "urn:iso:std:iso:3950";
 export const UNIVERSAL_SYSTEM = "http://terminology.hl7.org/CodeSystem/ada-universal-tooth-designation";

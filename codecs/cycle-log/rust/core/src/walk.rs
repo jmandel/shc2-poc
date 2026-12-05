@@ -5,6 +5,55 @@ use crate::cm::*;
 use crate::model::*;
 use crate::util::*;
 use crate::vocab::*;
+use shc2_codec_kit::StrPoolReader;
+
+pub enum PoolState<'p> {
+    /// Encoder collects `\0`-terminated UTF-8 strings into a growable Buf (or skips if `record == false`).
+    Enc { buf: Buf, record: bool },
+    /// Decoder streams `\0`-terminated UTF-8 strings from `StrPoolReader`.
+    Dec(StrPoolReader<'p>),
+}
+
+impl<'p> PoolState<'p> {
+    pub fn code<M: Mem, I: Io>(
+        &mut self,
+        mem: &mut M,
+        c: &mut Coder<I>,
+        src: &[u8],
+        out: &mut Buf,
+        max_bytes: usize,
+    ) -> R<()> {
+        out.n = 0;
+        match self {
+            PoolState::Enc { buf, record } => {
+                out.s(mem, src)?;
+                if *record {
+                    buf.s(mem, src)?;
+                    buf.byte(mem, 0)?;
+                }
+                Ok(())
+            }
+            PoolState::Dec(reader) => {
+                let s = reader.next_with_max(max_bytes).map_err(map_kit_err)?;
+                c.work = c.work.saturating_add(s.len() as u64);
+                out.s(mem, s)?;
+                Ok(())
+            }
+        }
+    }
+    pub fn raw_bytes(&self) -> &[u8] {
+        match self {
+            PoolState::Enc { buf, .. } => buf.as_slice(),
+            PoolState::Dec(_) => &[],
+        }
+    }
+    pub fn finish(&self) -> R<()> {
+        match self {
+            PoolState::Enc { .. } => Ok(()),
+            PoolState::Dec(reader) => reader.finish().map_err(map_kit_err),
+        }
+    }
+}
 
 const NUM_GRIDS: [i64; 10] = [1, 2, 5, 10, 15, 25, 30, 50, 60, 100];
 const TIME_GRIDS: [u32; 6] = [1, 5, 10, 15, 30, 60];
@@ -89,15 +138,15 @@ struct ActiveSer {
 }
 impl Pod for ActiveSer {}
 
-pub struct Walk<'a, M: Mem, I: Io> {
+pub struct Walk<'a, 'p, M: Mem, I: Io> {
     pub c: Coder<I>,
     pub mem: &'a mut M,
     pub m: &'a mut Model,
     pub cs: &'a mut Concepts,
+    pub pool: PoolState<'p>,
     pres_ch: Chain,
     count_im: IntModel,
     int_im: IntModel,
-    text: TextModel,
     seen_c: Av<u32>,
     decl_sys: Av<u16>,
     c_choice4: Chain,
@@ -128,14 +177,14 @@ pub struct Walk<'a, M: Mem, I: Io> {
     comp_meta: [[NumMeta; MAX_COMP]; MAX_CUSTOM],
 }
 
-impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
-    pub fn new(c: Coder<I>, mem: &'a mut M, m: &'a mut Model, cs: &'a mut Concepts) -> R<Self> {
+impl<'a, 'p, M: Mem, I: Io> Walk<'a, 'p, M, I> {
+    pub fn new(c: Coder<I>, mem: &'a mut M, m: &'a mut Model, cs: &'a mut Concepts, pool: PoolState<'p>) -> R<Self> {
         let pl = c.plain;
         Ok(Self {
             pres_ch: Chain::new(mem, pl, 0, 1)?,
             count_im: IntModel::new(mem, pl, 16, 16)?,
             int_im: IntModel::new(mem, pl, 32, 56)?,
-            text: TextModel::new(mem, pl)?,
+            pool,
             seen_c: Av::with_cap(mem, 64)?,
             decl_sys: Av::with_cap(mem, 8)?,
             c_choice4: Chain::new(mem, pl, 12, tree_nodes(4))?,
@@ -254,7 +303,7 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
         if sys_choice == 3 {
             let src = if I::ENC { self.cs.text_bytes(val) } else { &[] };
             let mut tb = Buf::new(self.mem, 128)?;
-            self.text.code(self.mem, &mut self.c, src, &mut tb, 800, true)?;
+            self.pool.code(self.mem, &mut self.c, src, &mut tb, 800)?;
             if !I::ENC && !is_valid_text(tb.as_slice(), 128) {
                 return Err(malformed("invalid decoded text-only concept"));
             }
@@ -271,7 +320,7 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
         } else {
             let src = if I::ENC { self.cs.sys_bytes(val) } else { &[] };
             let mut sb = Buf::new(self.mem, 128)?;
-            self.text.code(self.mem, &mut self.c, src, &mut sb, 255, true)?;
+            self.pool.code(self.mem, &mut self.c, src, &mut sb, 255)?;
             if !I::ENC {
                 if !is_valid_uri(sb.as_slice()) { return Err(malformed("invalid decoded URI")); }
                 if well_known_idx(sb.as_slice()).is_some() { return Err(malformed("well-known system spelled as custom")); }
@@ -331,7 +380,7 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
                 cbuf.byte(self.mem, b'-')?;
                 cbuf.byte(self.mem, b'0' + chk)?;
             } else {
-                self.text.code(self.mem, &mut self.c, code_b, &mut cbuf, 512, true)?;
+                self.pool.code(self.mem, &mut self.c, code_b, &mut cbuf, 512)?;
                 if !I::ENC && !is_valid_fhir_code(cbuf.as_slice()) { return Err(malformed("invalid decoded code")); }
             }
         }
@@ -347,7 +396,7 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
             let has_lbl = self.c.bit(&mut self.c_has_lbl, slot_kind, !lbl_enc.is_empty(), 0)?;
             if has_lbl {
                 let mut lb = Buf::new(self.mem, 128)?;
-                self.text.code(self.mem, &mut self.c, lbl_enc, &mut lb, 800, true)?;
+                self.pool.code(self.mem, &mut self.c, lbl_enc, &mut lb, 800)?;
                 if !I::ENC {
                     if !is_valid_text(lb.as_slice(), 128) { return Err(malformed("invalid decoded display")); }
                     let prev = self.cs.label_bytes(cid);
@@ -361,7 +410,7 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
             let has_txt = self.c.bit(&mut self.c_has_text, slot_kind, !txt_enc.is_empty(), 0)?;
             if has_txt {
                 let mut tb = Buf::new(self.mem, 128)?;
-                self.text.code(self.mem, &mut self.c, txt_enc, &mut tb, 800, true)?;
+                self.pool.code(self.mem, &mut self.c, txt_enc, &mut tb, 800)?;
                 if !I::ENC {
                     if !is_valid_text(tb.as_slice(), 128) { return Err(malformed("invalid decoded text")); }
                     let prev = self.cs.text_bytes(cid);
@@ -426,7 +475,7 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
         } else {
             let u_src = if I::ENC { self.cs.st.get(d_enc.unit) } else { &[] };
             let mut ub = Buf::new(self.mem, 32)?;
-            self.text.code(self.mem, &mut self.c, u_src, &mut ub, 64, true)?;
+            self.pool.code(self.mem, &mut self.c, u_src, &mut ub, 64)?;
             if !I::ENC && !is_valid_unit(ub.as_slice()) { return Err(malformed("invalid decoded dose unit")); }
             let scale = self.c.uni(7, if I::ENC { d_enc.scale as u64 } else { 0 })? as u8;
             let val = self.c.uint(&mut self.dose_im, 0, 52, if I::ENC { (d_enc.val - 1) as u64 } else { 0 })? as i64 + 1;
@@ -684,7 +733,7 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
             if has_f {
                 let src = if I::ENC { self.cs.st.get(self.m.pat_family) } else { &[] };
                 let mut fb = Buf::new(self.mem, 64)?;
-                self.text.code(self.mem, &mut self.c, src, &mut fb, 256, true)?;
+                self.pool.code(self.mem, &mut self.c, src, &mut fb, 256)?;
                 if !I::ENC {
                     if !is_valid_text(fb.as_slice(), 64) { return Err(malformed("invalid decoded family")); }
                     self.m.pat_family = self.cs.st.add(self.mem, fb.as_slice())?;
@@ -695,7 +744,7 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
             for i in 0..ng {
                 let src = if I::ENC { self.cs.st.get(at(&self.m.pat_given, i)) } else { &[] };
                 let mut gb = Buf::new(self.mem, 64)?;
-                self.text.code(self.mem, &mut self.c, src, &mut gb, 256, true)?;
+                self.pool.code(self.mem, &mut self.c, src, &mut gb, 256)?;
                 if !I::ENC {
                     if !is_valid_text(gb.as_slice(), 64) { return Err(malformed("invalid decoded given")); }
                     let sr = self.cs.st.add(self.mem, gb.as_slice())?;
@@ -716,7 +765,7 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
             self.m.src_on = true;
             let ns = if I::ENC { self.cs.st.get(self.m.src_name) } else { &[] };
             let mut nb = Buf::new(self.mem, 64)?;
-            self.text.code(self.mem, &mut self.c, ns, &mut nb, 256, false)?;
+            self.pool.code(self.mem, &mut self.c, ns, &mut nb, 256)?;
             if !I::ENC {
                 if !is_valid_text(nb.as_slice(), 64) { return Err(malformed("invalid decoded source.name")); }
                 self.m.src_name = self.cs.st.add(self.mem, nb.as_slice())?;
@@ -725,7 +774,7 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
             if has_v {
                 let vs = if I::ENC { self.cs.st.get(self.m.src_ver) } else { &[] };
                 let mut vb = Buf::new(self.mem, 32)?;
-                self.text.code(self.mem, &mut self.c, vs, &mut vb, 128, false)?;
+                self.pool.code(self.mem, &mut self.c, vs, &mut vb, 128)?;
                 if !I::ENC {
                     if !is_valid_text(vb.as_slice(), 32) { return Err(malformed("invalid decoded source.version")); }
                     self.m.src_ver = self.cs.st.add(self.mem, vb.as_slice())?;
@@ -1129,7 +1178,7 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
         let sid = 16 + ci as u8;
         let u_src = if I::ENC { self.cs.st.get(self.m.cust(ci).unit) } else { &[] };
         let mut ub = Buf::new(self.mem, 32)?;
-        self.text.code(self.mem, &mut self.c, u_src, &mut ub, 64, true)?;
+        self.pool.code(self.mem, &mut self.c, u_src, &mut ub, 64)?;
         if !I::ENC {
             if !is_valid_unit(ub.as_slice()) { return Err(malformed("invalid decoded custom unit")); }
             self.m.cust_mut(ci).unit = self.cs.st.add(self.mem, ub.as_slice())?;
@@ -1406,7 +1455,7 @@ impl<'a, M: Mem, I: Io> Walk<'a, M, I> {
             if ksh == 2 {
                 let u_src = if I::ENC { self.cs.st.get(kc_enc.unit) } else { &[] };
                 let mut ub = Buf::new(self.mem, 32)?;
-                self.text.code(self.mem, &mut self.c, u_src, &mut ub, 64, true)?;
+                self.pool.code(self.mem, &mut self.c, u_src, &mut ub, 64)?;
                 if !I::ENC {
                     if !is_valid_unit(ub.as_slice()) { return Err(malformed("bad decoded comp unit")); }
                     unit = self.cs.st.add(self.mem, ub.as_slice())?;

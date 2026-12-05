@@ -8,7 +8,7 @@ import { esc } from "./layout.ts";
 import { PAGE_NAMES } from "./shared/terms.ts";
 
 type Json = any;
-const BASE = "https://joshuamandel.com/shc2-poc/";
+const BASE = "https://lab.smarthealth.cards/";
 /** A canonical URL as a link relative to codecs/cycle-log/profiles/. */
 const local = (url: string) => (url.startsWith(BASE) ? `../../../${url.slice(BASE.length)}` : url);
 const anchor = (name: string) => `p-${name.replace(/^cycle-log-/, "")}`;

@@ -71,7 +71,7 @@ describe("ecg-strip WASM static audit (CODEC-ABI v0.1)", () => {
     const audit = auditWasm(WASM_BYTES);
     expect(audit.violations).toEqual([]);
     expect(WebAssembly.Module.imports(WASM_MOD)).toEqual([]);
-    expect(WASM_BYTES.length).toBeLessThan(50_000);
+    expect(WASM_BYTES.length).toBeLessThan(65_536);
     expect(audit.memoryMaxPages).toBe(16384);
   });
 
@@ -315,7 +315,7 @@ describe("canonicality, error handling, and fuzz resilience (0 WASM traps)", () 
     badRes[0] |= 0x40;
     expect(callWasm("shc_decode", badRes).status).toBe(1);
 
-    // 5. Non-compact UTC timestamp (tag 0 with 20-byte ASCII instead of tag 1 + 4-byte epoch)
+    // 5. Non-compact UTC timestamp (tag 0 with 20-byte ASCII in raw strpool instead of tag 1 + 4-byte epoch)
     const tiny: EcgStrip = {
       recordedAt: "2026-04-12T08:15:00Z",
       sampleRateHz: 250,
@@ -323,15 +323,31 @@ describe("canonicality, error handling, and fuzz resilience (0 WASM traps)", () 
       leads: [{ lead: "I", samples: [0, 0, 0, 0, 0] }],
     };
     const tinyValid = encodeStrip(tiny);
-    expect(tinyValid[1]).toBe(1); // compact UTC tag
+    expect(tinyValid[1]).toBe(0); // empty string pool section
+    expect(tinyValid[2]).toBe(1); // compact UTC tag
     const nonCompact = new Uint8Array([
       tinyValid[0]!,
-      0, // literal tag instead of compact tag 1
-      20,
+      21, // raw string pool of 21 bytes (20 ASCII + NUL)
       ...enc.encode(tiny.recordedAt),
-      ...tinyValid.slice(6),
+      0,
+      0, // literal tag instead of compact tag 1
+      ...tinyValid.slice(7),
     ]);
     expect(callWasm("shc_decode", nonCompact).status).toBe(1);
+
+    // 6. Extra unconsumed string in pool -> MALFORMED (1)
+    const extraStr = new Uint8Array([
+      tinyValid[0]!,
+      6, // raw string pool of 6 bytes ("extra\0")
+      ...enc.encode("extra"),
+      0,
+      ...tinyValid.slice(2),
+    ]);
+    expect(callWasm("shc_decode", extraStr).status).toBe(1);
+
+    // 7. Reserved string pool mode 3 -> UNSUPPORTED (2)
+    const badPoolMode = new Uint8Array([tinyValid[0]!, 0b11_000001, 0x00, ...tinyValid.slice(2)]);
+    expect(callWasm("shc_decode", badPoolMode).status).toBe(2);
   });
 
   test("rejects invalid models cleanly on shc_encode", () => {

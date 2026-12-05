@@ -7,6 +7,7 @@ use crate::util::*;
 
 const OBS_LAB_CAT: &[u8] = b",\"category\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/observation-category\",\"code\":\"laboratory\",\"display\":\"Laboratory\"}]}]";
 const CGM_SYS: &[u8] = b"http://hl7.org/uv/cgm/CodeSystem/cgm-summary-codes-temporary";
+const CGM_DERIVED_META: &[u8] = b",\"meta\":{\"tag\":[{\"system\":\"https://lab.smarthealth.cards/CodeSystem/codec-provenance\",\"code\":\"codec-derived\",\"display\":\"Computed deterministically by WASM codec from raw CGM readings\"}]}";
 
 fn emit_summary_header<M: Mem>(
     mem: &mut M,
@@ -24,7 +25,9 @@ fn emit_summary_header<M: Mem>(
     b.u(mem, *entry_idx as u64)?;
     b.s(mem, b"\",\"resource\":{\"resourceType\":\"Observation\",\"id\":\"")?;
     b.s(mem, id)?;
-    b.s(mem, b"\",\"status\":\"final\"")?;
+    b.byte(mem, b'"')?;
+    b.s(mem, CGM_DERIVED_META)?;
+    b.s(mem, b",\"status\":\"final\"")?;
     b.s(mem, OBS_LAB_CAT)?;
     b.s(mem, b",\"code\":{\"coding\":[")?;
     b.s(mem, code_json)?;
@@ -94,9 +97,12 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
     );
     let end_ts = end_buf.get(..end_len).unwrap_or(&[]);
 
-    // Pre-size output buffer generously (~450 bytes per reading + 6 KB header/summary).
-    let init_cap = n.saturating_mul(480).saturating_add(6144);
+    // Pre-size output buffer generously (~450 bytes per reading + 8 KB header/summary/shlink).
+    let init_cap = n.saturating_mul(480).saturating_add(8192);
     let mut b = Buf::new(mem, init_cap)?;
+    if rec.shlink.is_some() {
+        b.s(mem, b"{\"bundle\":")?;
+    }
     b.s(mem, b"{\"resourceType\":\"Bundle\",\"type\":\"collection\",\"entry\":[")?;
 
     let mut entry_idx = 0usize;
@@ -328,5 +334,30 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
     }
 
     b.s(mem, b"]}")?;
+    if let Some(ref shl) = rec.shlink {
+        b.s(mem, b",\"shlink\":")?;
+        emit_shlink(mem, &mut b, shl)?;
+        b.byte(mem, b'}')?;
+    }
     Ok(b.into_slice())
+}
+
+fn emit_shlink<M: Mem>(mem: &mut M, b: &mut Buf, shl: &ShLink) -> R<()> {
+    b.s(mem, b"{\"url\":")?;
+    b.json_str(mem, shl.url)?;
+    b.s(mem, b",\"key\":")?;
+    b.json_str(mem, shl.key)?;
+    if let Some(exp) = shl.exp {
+        b.s(mem, b",\"exp\":")?;
+        b.u(mem, exp)?;
+    }
+    if let Some(fl) = shl.flag {
+        b.s(mem, b",\"flag\":")?;
+        b.json_str(mem, fl)?;
+    }
+    if let Some(lbl) = shl.label {
+        b.s(mem, b",\"label\":")?;
+        b.json_str(mem, lbl)?;
+    }
+    b.byte(mem, b'}')
 }

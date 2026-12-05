@@ -8,6 +8,11 @@ TC=${RUST_TOOLCHAIN_BIN:-$HOME/.rustup/toolchains/stable-x86_64-unknown-linux-gn
 export PATH="$TC:$PATH" RUSTC="$TC/rustc"
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$(pwd)/target}
 cargo build --release --target wasm32-unknown-unknown -j 2 -p vision_rx_wasm
-cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/vision_rx_wasm.wasm" ../vision-rx.wasm
+RAW="$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/vision_rx_wasm.wasm"
+if command -v wasm-opt >/dev/null 2>&1; then
+  wasm-opt -Oz --enable-mutable-globals --enable-sign-ext --enable-bulk-memory --enable-multivalue "$RAW" -o ../vision-rx.wasm
+else
+  cp "$RAW" ../vision-rx.wasm
+fi
 ls -l ../vision-rx.wasm
 sha256sum ../vision-rx.wasm

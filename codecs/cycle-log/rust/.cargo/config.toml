@@ -4,6 +4,6 @@ rustflags = [
   "-C", "target-cpu=mvp",
   "-C", "target-feature=+mutable-globals,+sign-ext,+bulk-memory,+multivalue,-nontrapping-fptoint,-reference-types,-simd128,-tail-call,-extended-const",
   "-C", "link-arg=--max-memory=1073741824",
-  "-C", "link-arg=-zstack-size=131072",
+  "-C", "link-arg=-zstack-size=524288",
   "-C", "link-arg=--strip-all",
 ]

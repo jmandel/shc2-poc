@@ -1,0 +1,210 @@
+{
+  "resourceType": "Bundle",
+  "type": "document",
+  "timestamp": "2026-03-18T16:45:00Z",
+  "link": [
+    {
+      "relation": "self",
+      "url": "https://ehr.example.org/fhir/Bundle/ips-summary-20260318"
+    }
+  ],
+  "entry": [
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Composition/comp-ips-901",
+      "resource": {
+        "resourceType": "Composition",
+        "id": "comp-ips-901",
+        "status": "final",
+        "type": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "60591-5",
+              "display": "Patient summary Document"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "https://ehr.example.org/fhir/Patient/pat-ips-901"
+        },
+        "date": "2026-03-18T16:45:00Z",
+        "author": [
+          {
+            "reference": "#author-prac-1"
+          },
+          {
+            "reference": "https://external.directory.example.org/Organization/org-999"
+          }
+        ],
+        "contained": [
+          {
+            "resourceType": "Practitioner",
+            "id": "author-prac-1",
+            "name": [{ "family": "Kowalski", "given": ["Anna"], "prefix": ["Dr."] }]
+          }
+        ],
+        "title": "International Patient Summary",
+        "section": [
+          {
+            "title": "Allergies and Intolerances",
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "48765-2",
+                  "display": "Allergies and adverse reactions Document"
+                }
+              ]
+            },
+            "entry": [
+              {
+                "reference": "https://ehr.example.org/fhir/AllergyIntolerance/alg-penicillin-1"
+              }
+            ]
+          },
+          {
+            "title": "Medication Summary",
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "10160-0",
+                  "display": "History of Medication use Narrative"
+                }
+              ]
+            },
+            "entry": [
+              {
+                "reference": "https://ehr.example.org/fhir/MedicationStatement/medstmt-atorva-1"
+              }
+            ]
+          },
+          {
+            "title": "Problem List",
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "11450-4",
+                  "display": "Problem list - Reported"
+                }
+              ]
+            },
+            "entry": [
+              {
+                "reference": "https://ehr.example.org/fhir/Condition/cond-htn-1"
+              }
+            ]
+          },
+          {
+            "title": "History of Immunizations",
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "11369-6",
+                  "display": "History of Immunization Narrative"
+                }
+              ]
+            },
+            "entry": [
+              {
+                "reference": "https://ehr.example.org/fhir/Immunization/imm-tdap-1"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Patient/pat-ips-901",
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pat-ips-901",
+        "name": [{ "family": "Lindholm", "given": ["Sofia"] }],
+        "gender": "female",
+        "birthDate": "1982-04-27"
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/AllergyIntolerance/alg-penicillin-1",
+      "resource": {
+        "resourceType": "AllergyIntolerance",
+        "id": "alg-penicillin-1",
+        "clinicalStatus": {
+          "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical", "code": "active" }]
+        },
+        "verificationStatus": {
+          "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification", "code": "confirmed" }]
+        },
+        "criticality": "high",
+        "code": {
+          "coding": [{ "system": "http://snomed.info/sct", "code": "764146007", "display": "Penicillin" }]
+        },
+        "patient": { "reference": "https://ehr.example.org/fhir/Patient/pat-ips-901" },
+        "reaction": [
+          {
+            "manifestation": [
+              { "coding": [{ "system": "http://snomed.info/sct", "code": "247472004", "display": "Hives" }] }
+            ],
+            "severity": "severe"
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/MedicationStatement/medstmt-atorva-1",
+      "resource": {
+        "resourceType": "MedicationStatement",
+        "id": "medstmt-atorva-1",
+        "status": "active",
+        "medicationCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+              "code": "617312",
+              "display": "atorvastatin 20 MG Oral Tablet"
+            }
+          ]
+        },
+        "subject": { "reference": "Patient/pat-ips-901" },
+        "effectivePeriod": { "start": "2023-06-01" },
+        "dosage": [{ "text": "20 mg once daily in the evening" }]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Condition/cond-htn-1",
+      "resource": {
+        "resourceType": "Condition",
+        "id": "cond-htn-1",
+        "clinicalStatus": {
+          "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/condition-clinical", "code": "active" }]
+        },
+        "verificationStatus": {
+          "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status", "code": "confirmed" }]
+        },
+        "code": {
+          "coding": [
+            { "system": "http://snomed.info/sct", "code": "38341003", "display": "Essential hypertension" },
+            { "system": "http://hl7.org/fhir/sid/icd-10-cm", "code": "I10", "display": "Essential (primary) hypertension" }
+          ]
+        },
+        "subject": { "reference": "https://ehr.example.org/fhir/Patient/pat-ips-901/_history/3" },
+        "onsetDateTime": "2021-08-15"
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-tdap-1",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-tdap-1",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [{ "system": "http://hl7.org/fhir/sid/cvx", "code": "115", "display": "Tdap" }]
+        },
+        "patient": { "reference": "./Patient/pat-ips-901" },
+        "occurrenceDateTime": "2024-09-10"
+      }
+    }
+  ]
+}

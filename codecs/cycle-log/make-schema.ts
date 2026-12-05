@@ -24,8 +24,8 @@ import {
   VOLUME_MAX_ML, answerKey, answerNames, conceptKey, isCodedQuestion, normalize, parseConcept, type CycleLog,
 } from "./model.ts";
 
-export const SCHEMA_ID = "https://joshuamandel.com/shc2-poc/codecs/cycle-log/model.schema.json";
-export const TYPES_URL = "https://joshuamandel.com/shc2-poc/codecs/cycle-log/model.d.ts";
+export const SCHEMA_ID = "https://lab.smarthealth.cards/codecs/cycle-log/model.schema.json";
+export const TYPES_URL = "https://lab.smarthealth.cards/codecs/cycle-log/model.d.ts";
 const DIR = import.meta.dir;
 
 /* ------------------------------------------------------------------ */

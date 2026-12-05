@@ -1,0 +1,137 @@
+{
+  "resourceType": "Bundle",
+  "type": "collection",
+  "timestamp": "2026-03-10T14:30:00Z",
+  "entry": [
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Patient/pat-8f91a2c4-5d0e-4b3a-9c71-2a4e8f6b1d03",
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pat-8f91a2c4-5d0e-4b3a-9c71-2a4e8f6b1d03",
+        "name": [
+          {
+            "family": "Anyperson",
+            "given": ["John", "B."]
+          }
+        ],
+        "birthDate": "1951-01-20"
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-covid-dose-1-9a1b2c3d",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-covid-dose-1-9a1b2c3d",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "207",
+              "display": "COVID-19, mRNA, LNP-S, PF, 100 mcg/0.5mL dose"
+            }
+          ]
+        },
+        "patient": {
+          "reference": "https://ehr.example.org/fhir/Patient/pat-8f91a2c4-5d0e-4b3a-9c71-2a4e8f6b1d03"
+        },
+        "occurrenceDateTime": "2021-01-01",
+        "lotNumber": "0000001",
+        "performer": [
+          {
+            "actor": {
+              "display": "ABC General Hospital"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-covid-dose-2-4e5f6a7b",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-covid-dose-2-4e5f6a7b",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "207",
+              "display": "COVID-19, mRNA, LNP-S, PF, 100 mcg/0.5mL dose"
+            }
+          ]
+        },
+        "patient": {
+          "reference": "https://ehr.example.org/fhir/Patient/pat-8f91a2c4-5d0e-4b3a-9c71-2a4e8f6b1d03"
+        },
+        "occurrenceDateTime": "2021-01-29",
+        "lotNumber": "0000007",
+        "performer": [
+          {
+            "actor": {
+              "display": "ABC General Hospital"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-flu-2025-8c9d0e1f",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-flu-2025-8c9d0e1f",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "197",
+              "display": "influenza, high-dose, quadrivalent"
+            }
+          ]
+        },
+        "patient": {
+          "reference": "https://ehr.example.org/fhir/Patient/pat-8f91a2c4-5d0e-4b3a-9c71-2a4e8f6b1d03"
+        },
+        "occurrenceDateTime": "2025-10-14",
+        "lotNumber": "FL25-4419",
+        "performer": [
+          {
+            "actor": {
+              "display": "Community Pharmacy #42"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-rsv-2025-2a3b4c5d",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-rsv-2025-2a3b4c5d",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "303",
+              "display": "RSV, recombinant, protein subunit RSVpreF, adjuvant reconstituted, 0.5 mL, PF"
+            }
+          ]
+        },
+        "patient": {
+          "reference": "https://ehr.example.org/fhir/Patient/pat-8f91a2c4-5d0e-4b3a-9c71-2a4e8f6b1d03"
+        },
+        "occurrenceDateTime": "2025-10-14",
+        "lotNumber": "RSV25-882",
+        "performer": [
+          {
+            "actor": {
+              "display": "Community Pharmacy #42"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

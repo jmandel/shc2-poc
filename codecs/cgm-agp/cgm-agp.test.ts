@@ -9,8 +9,9 @@ import { pack, parse } from "../../src/card.ts";
 import { hex, runCodec, sha256 } from "../../src/host.ts";
 import { bytesToDigits, digitsToBytes, toQr } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
-import { decodeInput, encodeModel, loadModule, loadWasmBytes, ST } from "./codec-host.ts";
+import { decodeInput, encodeModel, loadModule, loadWasmBytes, readCodecInfo, ST } from "./codec-host.ts";
 import {
+  CGM_PROVENANCE_TAG,
   CGM_SUMMARY_SYSTEM,
   computeSummaryMetrics,
   fromBundle,
@@ -29,6 +30,7 @@ const EXAMPLE_NAMES = [
   "libre-7d-exact",
   "t1d-variable-14d",
   "clinic-3d-compact",
+  "clinic-3d-hybrid-shl",
 ] as const;
 
 async function loadExample(name: string): Promise<CgmRecord> {
@@ -44,6 +46,21 @@ function getObs(bundle: any, id: string): any {
 
 function assertSummaryMatches(bundle: any, rec: CgmRecord) {
   const want = computeSummaryMetrics(rec);
+
+  // Every codec-computed AGP summary Observation MUST carry derived-artifact provenance meta.tag
+  const summaryIds = [
+    "cgm-summary",
+    "mean-glucose-mass-per-volume",
+    "times-in-ranges",
+    "gmi",
+    "cv",
+    "days-of-wear",
+    "sensor-active-percentage",
+  ];
+  for (const sid of summaryIds) {
+    const sObs = getObs(bundle, sid);
+    expect(sObs.meta?.tag).toEqual([CGM_PROVENANCE_TAG]);
+  }
 
   const panel = getObs(bundle, "cgm-summary");
   expect(panel.status).toBe("final");
@@ -110,18 +127,31 @@ function assertSummaryMatches(bundle: any, rec: CgmRecord) {
   expect(activeObs.valueQuantity.value).toBeLessThanOrEqual(100);
 }
 
-describe("static audit (CODEC-ABI v0.1)", () => {
-  test("cgm-agp.wasm passes auditWasm with 0 violations, 0 imports, strict exports", () => {
+describe("static audit (CODEC-ABI v0.2)", () => {
+  test("cgm-agp.wasm passes auditWasm with 0 violations, 0 imports, strict v0.2 exports, 512 max pages", () => {
     const audit = auditWasm(wasmBytes);
     expect(audit.violations).toEqual([]);
     expect(wasmBytes.length).toBeLessThanOrEqual(8 * 1024 * 1024);
-    expect(audit.memoryMaxPages).toBeLessThanOrEqual(16384);
+    expect(audit.memoryMaxPages).toBe(512);
     expect(WebAssembly.Module.imports(wasmMod)).toEqual([]);
     expect(
       WebAssembly.Module.exports(wasmMod)
         .map((e) => e.name)
         .sort(),
-    ).toEqual(["memory", "shc_alloc", "shc_decode", "shc_encode"]);
+    ).toEqual(["memory", "shc_alloc", "shc_decode", "shc_encode", "shc_info"]);
+  });
+
+  test("shc_info() returns exact CODEC-ABI v0.2 metadata from static .rodata", async () => {
+    const info = await readCodecInfo(wasmBytes);
+    expect(info).toEqual({
+      abi: "0.2",
+      name: "cgm-agp",
+      version: "1.1.0",
+      fhirVersion: "4.0.1",
+      profileHints: ["http://hl7.org/fhir/uv/cgm/StructureDefinition/cgm-summary"],
+      maxMemoryPages: 512,
+      hasEncode: true,
+    });
   });
 });
 
@@ -172,6 +202,13 @@ describe("showcase samples: 100% lossless round-trip & benchmarks", () => {
       const bundle = run.bundle;
       expect(bundle.resourceType).toBe("Bundle");
       expect(bundle.type).toBe("collection");
+      if (rec.shlink) {
+        expect(run.text.startsWith('{"bundle":{"resourceType":"Bundle"')).toBe(true);
+        expect(run.shlink).toEqual(rec.shlink);
+      } else {
+        expect(run.text.startsWith('{"resourceType":"Bundle"')).toBe(true);
+        expect(run.shlink).toBeUndefined();
+      }
 
       // Check Patient & Device
       const pat = bundle.entry[0].resource;
@@ -205,6 +242,7 @@ describe("showcase samples: 100% lossless round-trip & benchmarks", () => {
         const o = gluObs[i];
         const want = rec.readings[i]!;
         expect(o.id).toBe(`g-${i}`);
+        expect(o.meta).toBeUndefined(); // raw recorded 99504-3 glucose measurements must NOT be tagged codec-derived
         expect(o.effectiveDateTime).toBe(want.time);
         expect(o.valueQuantity.value).toBe(want.mgdl);
         expect(o.valueQuantity.code).toBe("mg/dL");
@@ -212,15 +250,16 @@ describe("showcase samples: 100% lossless round-trip & benchmarks", () => {
         if (rec.device) expect(o.device).toEqual({ reference: "Device/1" });
       }
 
-      // 8. Verify canonicality: Bundle -> CgmRecord -> shc_encode gives identical bytes
-      const extracted = fromBundle(bundle, rec.nominalIntervalMin);
+      // 8. Verify canonicality: decoded output -> CgmRecord -> shc_encode gives identical bytes
+      const extracted = fromBundle(JSON.parse(run.text), rec.nominalIntervalMin);
+      expect(extracted).toEqual(rec);
       const reenc = encodeModel(wasmMod, JSON.stringify(extracted));
       expect(reenc.status).toBe(ST.OK);
       expect(reenc.bytes).toEqual(encRes.bytes);
 
       // Record benchmark stats
       const fhirJsonBytes = run.outputBytes;
-      const deflateBytes = deflateRawSync(new TextEncoder().encode(JSON.stringify(bundle)), {
+      const deflateBytes = deflateRawSync(new TextEncoder().encode(run.text), {
         level: 9,
       }).length;
       rows.push({
@@ -255,6 +294,12 @@ describe("showcase samples: 100% lossless round-trip & benchmarks", () => {
     const row = rows.find((r) => r.name === "clinic-3d-compact");
     expect(row).toBeDefined();
     expect(row!.qrVersion).toBeLessThanOrEqual(16);
+  });
+
+  test("clinic-3d-hybrid-shl fits comfortably in a crisp <= Version 18 QR code", () => {
+    const row = rows.find((r) => r.name === "clinic-3d-hybrid-shl");
+    expect(row).toBeDefined();
+    expect(row!.qrVersion).toBeLessThanOrEqual(18);
   });
 
   test("print benchmark comparison table", () => {
@@ -343,6 +388,110 @@ describe("edge cases", () => {
       expect(fromBundle(run.bundle, 5)).toEqual(rec);
     }
   });
+
+  test("1-reading record with minimal 1A shlink & non-https/non-43-char fallback key round-trips cleanly", async () => {
+    const rec: CgmRecord = {
+      utcOffset: "+00:00",
+      timePrecision: "minute",
+      nominalIntervalMin: 5,
+      readings: [{ time: "2026-04-12T08:00+00:00", mgdl: 112 }],
+      shlink: {
+        url: "http://localhost:8080/shl/cgm-trace",
+        key: "short-test-key",
+      },
+    };
+    const e = encodeModel(wasmMod, JSON.stringify(rec));
+    expect(e.status).toBe(ST.OK);
+    const run = await runCodec(wasmBytes, e.bytes);
+    expect(run.text.startsWith('{"bundle":{"resourceType":"Bundle"')).toBe(true);
+    expect(run.shlink).toEqual(rec.shlink);
+    expect(fromBundle(JSON.parse(run.text), 5)).toEqual(rec);
+    assertSummaryMatches(run.bundle, rec);
+  });
+
+  test("shlink rejects malformed JSON & non-canonical wire encodings cleanly", () => {
+    const base = {
+      utcOffset: "+00:00",
+      timePrecision: "minute",
+      nominalIntervalMin: 5,
+      readings: [{ time: "2026-04-12T08:00+00:00", mgdl: 112 }],
+    };
+    const badJson = [
+      JSON.stringify({ ...base, shlink: {} }),
+      JSON.stringify({ ...base, shlink: { url: "https://example.org/a" } }),
+      JSON.stringify({ ...base, shlink: { key: "abc" } }),
+      JSON.stringify({ ...base, shlink: { url: "https://example.org/a", key: "abc", exp: -1 } }),
+      JSON.stringify({ ...base, shlink: { url: "https://example.org/a", key: "abc", exp: 1.5 } }),
+      JSON.stringify({ ...base, shlink: { url: "https://example.org/a", key: "abc", extra: "x" } }),
+    ];
+    for (const s of badJson) {
+      expect(encodeModel(wasmMod, s).status).toBe(ST.MALFORMED);
+    }
+
+    // Non-canonical wire: https:// without SHL_FLAG_HTTPS bit set
+    // bare has [MAGIC_V1, 0x00 (empty pool), flags, ...rest]
+    const bare = encodeModel(wasmMod, JSON.stringify(base)).bytes;
+    const enc = new TextEncoder();
+    const rawPool = (...strs: string[]) => {
+      const parts: number[] = [];
+      for (const s of strs) parts.push(...enc.encode(s), 0);
+      return [parts.length, ...parts];
+    };
+
+    const nonCanonHttps = new Uint8Array([
+      bare[0]!,
+      ...rawPool("https://a.example"),
+      bare[2]! | 0x20, // FLAG_HAS_SHLINK
+      ...bare.subarray(3),
+      0x00, // sflags without HTTPS bit
+      3,
+      ...enc.encode("key"),
+    ]);
+    expect(decodeInput(wasmMod, nonCanonHttps).status).toBe(ST.MALFORMED);
+
+    // Non-canonical wire: 43-char canonical base64url key without SHL_FLAG_RAW_KEY32 bit
+    const b64Key = "Y2dtLWFncC0yMDI2LWxpYnJlMTRkLW1sZHNhNjUtayE";
+    const nonCanonKey = new Uint8Array([
+      bare[0]!,
+      ...rawPool("a.example"),
+      bare[2]! | 0x20,
+      ...bare.subarray(3),
+      0x10, // HTTPS set, RAW_KEY32 clear
+      43,
+      ...enc.encode(b64Key),
+    ]);
+    expect(decodeInput(wasmMod, nonCanonKey).status).toBe(ST.MALFORMED);
+
+    // Reserved sflags bit set
+    const badSflags = new Uint8Array([
+      bare[0]!,
+      ...rawPool("a.example"),
+      bare[2]! | 0x20,
+      ...bare.subarray(3),
+      0x80,
+      3,
+      ...enc.encode("key"),
+    ]);
+    expect(decodeInput(wasmMod, badSflags).status).toBe(ST.MALFORMED);
+
+    // Extra unconsumed string in pool -> MALFORMED
+    const extraPool = new Uint8Array([
+      bare[0]!,
+      ...rawPool("extra"),
+      ...bare.subarray(2),
+    ]);
+    expect(decodeInput(wasmMod, extraPool).status).toBe(ST.MALFORMED);
+
+    // Reserved pool mode 3 -> UNSUPPORTED
+    const badPoolMode = new Uint8Array([
+      bare[0]!,
+      (3 << 6) | 2,
+      0x61,
+      0x00,
+      ...bare.subarray(2),
+    ]);
+    expect(decodeInput(wasmMod, badPoolMode).status).toBe(ST.UNSUPPORTED);
+  });
 });
 
 describe("malformed, corrupted, truncated, and fuzz inputs (0 WASM traps)", () => {
@@ -364,9 +513,12 @@ describe("malformed, corrupted, truncated, and fuzz inputs (0 WASM traps)", () =
     const padded = new Uint8Array(valid.length + 1);
     padded.set(valid);
     expect(decodeInput(wasmMod, padded).status).toBe(ST.MALFORMED);
-    // Flip predictor bit -> non-canonical -> MALFORMED
+    // Flip predictor bit in structured header flags -> non-canonical -> MALFORMED
+    const poolHdr = valid[1]!;
+    const poolLen = poolHdr === 0 ? 0 : (poolHdr & 0x3f);
+    const flagsOff = 2 + poolLen; // valid for clinic-3d-compact whose poolLen < 63
     const badPred = valid.slice();
-    badPred[1] ^= 0x02;
+    badPred[flagsOff]! ^= 0x02;
     expect(decodeInput(wasmMod, badPred).status).toBe(ST.MALFORMED);
 
     // Every truncation of the packed SHA-256 card is rejected by the card's 2-byte SHA-256 check

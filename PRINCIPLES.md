@@ -31,6 +31,7 @@ How a codec, its model, and the path from an existing FHIR Bundle to a card shou
 16. **An absence must be interpretable.** "Not recorded" and "explicitly none" are different and stay different. On a reduced card, an absence may also mean "not carried"; the card says only that it was reduced, not how. 
 17. **A reader never says more than the card does.** Retracted, provisional or negated data is shown as such or not at all. Anything computed is labelled as computed.
 18. **Damage is refused.** A card that was cut or altered fails its check before any codec runs.
+19. **Derived clinical decision support carries explicit provenance.** Any clinical guidance, risk score, phenotype classification, or dosing recommendation computed from source observations or genotypes (whether emitted by a codec or derived by a viewer) is a derived artifact, never a primary clinical record. It must be labelled as derived with its rule/guideline provenance (codec identity and version, knowledge-base version, and source inputs), never silently presented as an issuer-attested clinical assertion. When a card is cryptographically authenticated (Modes D, E, or F), the issuer's signature covers the compact source facts while derived outputs remain traceable to the deterministic codec version that computed them.
 
 ## Not yet true
 

@@ -1,0 +1,176 @@
+{
+  "patient": {
+    "family": "Kowalski",
+    "given": ["Marcus", "J"],
+    "birthDate": "1949-11-03",
+    "gender": "male",
+    "identifier": "TRAUMA-2026-4418"
+  },
+  "author": {
+    "name": "Harborview Regional Trauma Center ED",
+    "country": "US"
+  },
+  "date": "2026-04-03",
+  "problems": [
+    {
+      "code": { "coding": [{ "system": "http://hl7.org/fhir/sid/icd-10-cm", "code": "S72.001A" }] },
+      "clinicalStatus": "active",
+      "verificationStatus": "confirmed",
+      "severity": "severe",
+      "onset": "2026-04-03"
+    },
+    {
+      "code": { "coding": [{ "system": "http://hl7.org/fhir/sid/icd-10-cm", "code": "S22.41XA" }] },
+      "clinicalStatus": "active",
+      "verificationStatus": "confirmed",
+      "severity": "moderate",
+      "onset": "2026-04-03"
+    },
+    {
+      "code": { "coding": [{ "system": "http://hl7.org/fhir/sid/icd-10-cm", "code": "S06.5X0A" }] },
+      "clinicalStatus": "active",
+      "verificationStatus": "provisional",
+      "severity": "severe",
+      "onset": "2026-04-03"
+    },
+    {
+      "code": { "coding": [{ "system": "http://hl7.org/fhir/sid/icd-10-cm", "code": "I21.4" }] },
+      "clinicalStatus": "active",
+      "verificationStatus": "confirmed",
+      "onset": "2026-04-03"
+    }
+  ],
+  "allergies": [
+    {
+      "code": { "coding": [{ "system": "http://snomed.info/sct", "code": "764146007" }] },
+      "clinicalStatus": "active",
+      "category": "medication",
+      "criticality": "high",
+      "reaction": { "coding": [{ "system": "http://snomed.info/sct", "code": "39579001" }] },
+      "severity": "severe"
+    },
+    {
+      "code": { "coding": [{ "system": "http://snomed.info/sct", "code": "426722004" }] },
+      "clinicalStatus": "active",
+      "category": "medication",
+      "criticality": "high"
+    }
+  ],
+  "medications": [
+    {
+      "code": { "coding": [{ "system": "http://www.nlm.nih.gov/research/umls/rxnorm", "code": "1789851" }] },
+      "status": "completed",
+      "dose": { "value": 1000, "unit": "mg" },
+      "route": { "coding": [{ "system": "http://standardterms.edqm.eu", "code": "20045000" }] },
+      "frequency": "IV bolus over 10 min",
+      "start": "2026-04-03"
+    },
+    {
+      "code": { "coding": [{ "system": "http://www.nlm.nih.gov/research/umls/rxnorm", "code": "1364445" }] },
+      "status": "stopped",
+      "dose": { "value": 5, "unit": "mg" },
+      "route": { "coding": [{ "system": "http://standardterms.edqm.eu", "code": "20053000" }] },
+      "note": "Held on trauma admission"
+    }
+  ],
+  "procedures": [
+    {
+      "code": { "coding": [{ "system": "http://www.cms.gov/Medicare/Coding/HCPCSReleaseCodeSets", "code": "A0427" }] },
+      "date": "2026-04-03",
+      "status": "completed"
+    }
+  ],
+  "results": [
+    {
+      "code": { "coding": [{ "system": "http://loinc.org", "code": "89579-7" }] },
+      "date": "2026-04-03",
+      "valueQuantity": { "value": 184, "unit": "ng/L" },
+      "interpretation": "HH"
+    },
+    {
+      "code": { "coding": [{ "system": "http://loinc.org", "code": "2524-7" }] },
+      "date": "2026-04-03",
+      "valueQuantity": { "value": 3.8, "unit": "mmol/L" },
+      "interpretation": "H"
+    },
+    {
+      "code": { "coding": [{ "system": "http://loinc.org", "code": "2744-1" }] },
+      "date": "2026-04-03",
+      "valueQuantity": { "value": 7.31, "unit": "[pH]" },
+      "interpretation": "L"
+    },
+    {
+      "code": { "coding": [{ "system": "http://loinc.org", "code": "2703-7" }] },
+      "date": "2026-04-03",
+      "valueQuantity": { "value": 88, "unit": "mm[Hg]" },
+      "interpretation": "N"
+    },
+    {
+      "code": { "coding": [{ "system": "http://loinc.org", "code": "2019-8" }] },
+      "date": "2026-04-03",
+      "valueQuantity": { "value": 49, "unit": "mm[Hg]" },
+      "interpretation": "H"
+    },
+    {
+      "code": { "coding": [{ "system": "http://loinc.org", "code": "718-7" }] },
+      "date": "2026-04-03",
+      "valueQuantity": { "value": 9.4, "unit": "g/dL" },
+      "interpretation": "L"
+    },
+    {
+      "code": { "coding": [{ "system": "http://loinc.org", "code": "777-3" }] },
+      "date": "2026-04-03",
+      "valueQuantity": { "value": 162, "unit": "10*3/uL" },
+      "interpretation": "N"
+    },
+    {
+      "code": { "coding": [{ "system": "http://loinc.org", "code": "6301-6" }] },
+      "date": "2026-04-03",
+      "valueQuantity": { "value": 1.4, "unit": "1" },
+      "interpretation": "H"
+    },
+    {
+      "code": { "coding": [{ "system": "http://loinc.org", "code": "36643-5" }] },
+      "date": "2026-04-03",
+      "valueString": "Right 4th-6th rib fractures, no pneumothorax",
+      "category": "imaging"
+    }
+  ],
+  "vitalSigns": [
+    {
+      "code": { "coding": [{ "system": "http://loinc.org", "code": "8480-6" }] },
+      "date": "2026-04-03",
+      "valueQuantity": { "value": 98, "unit": "mm[Hg]" },
+      "interpretation": "L"
+    },
+    {
+      "code": { "coding": [{ "system": "http://loinc.org", "code": "8867-4" }] },
+      "date": "2026-04-03",
+      "valueQuantity": { "value": 112, "unit": "/min" },
+      "interpretation": "H"
+    },
+    {
+      "code": { "coding": [{ "system": "http://loinc.org", "code": "59408-5" }] },
+      "date": "2026-04-03",
+      "valueQuantity": { "value": 95, "unit": "%" },
+      "interpretation": "N"
+    }
+  ],
+  "devices": [
+    {
+      "code": { "coding": [{ "system": "http://snomed.info/sct", "code": "14106009" }] },
+      "status": "active",
+      "start": "2019-06-14"
+    }
+  ],
+  "alerts": [
+    {
+      "code": { "coding": [{ "system": "http://hl7.org/fhir/sid/icd-10-cm", "code": "Z95.0" }] },
+      "status": "active"
+    },
+    {
+      "code": { "coding": [{ "system": "http://hl7.org/fhir/sid/icd-10-cm", "code": "Z79.01" }] },
+      "status": "active"
+    }
+  ]
+}

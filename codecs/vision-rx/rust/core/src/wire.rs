@@ -1,43 +1,61 @@
-//! Canonical bit-packed wire format v1 for `VisionRx`.
+//! Canonical bit-packed wire format v1 for `VisionRx` with shared `shc2-codec-kit::strpool`.
+//! Wire layout: `[header byte (ver:4 | flags:4)][strpool section (Deflate8k)][structured bit-stream]`.
 
 use crate::model::*;
 use crate::util::*;
+use shc2_codec_kit::{
+    read_pool_section, write_versioned_pooled_into, PoolProfile, StrPoolReader, StrPoolWriter,
+};
 
-pub const FORMAT_VERSION: u64 = 1;
+pub const FORMAT_VERSION: u8 = 1;
 pub const MAX_NPI: u64 = 9_999_999_999;
+pub const MAX_CARD_BYTES: usize = 4096;
+pub const MAX_STR_POOL_BYTES: usize = 2048;
 
-#[inline(never)]
-fn write_str_slice<M: Mem>(w: &mut BitWriter, m: &mut M, slice: &[u8], len_bits: u8) {
-    if slice.is_empty() {
-        return;
+fn map_kit_err(e: shc2_codec_kit::E) -> E {
+    match e.st {
+        shc2_codec_kit::St::Unsupported => E::UnsupportedPoolMode,
+        shc2_codec_kit::St::Limit => E::OutOfMemory,
+        _ => E::BadText,
     }
-    w.write_bits(m, (slice.len() - 1) as u64, len_bits);
-    w.write_bytes(m, slice);
 }
 
 #[inline(never)]
-fn read_str_into(r: &mut BitReader, dst: &mut [u8], len_out: &mut u8, len_bits: u8) -> R<()> {
-    let len = (r.read_bits(len_bits)? as usize) + 1;
-    if len > dst.len() {
+fn push_pool_str(pool: &mut StrPoolWriter, slice: &[u8]) -> R<()> {
+    if slice.is_empty() {
         return Err(E::BadText);
     }
-    r.read_bytes(dst, len)?;
-    validate_text(dst.get(..len).unwrap_or(&[]), dst.len())?;
-    *len_out = len as u8;
+    pool.push(slice).map_err(map_kit_err)
+}
+
+#[inline(never)]
+fn read_pool_str_into(
+    pool: &mut StrPoolReader<'_>,
+    dst: &mut [u8],
+    len_out: &mut u8,
+) -> R<()> {
+    let s = pool.next().map_err(map_kit_err)?;
+    validate_text(s, dst.len())?;
+    for (i, &b) in s.iter().enumerate() {
+        put(dst, i, b);
+    }
+    *len_out = s.len() as u8;
     Ok(())
 }
 
 #[inline(never)]
 pub fn encode_wire<M: Mem>(m: &mut M, rx: &VisionRx) -> R<&'static [u8]> {
-    let mut w = BitWriter::new(m, 256)?;
-
-    w.write_bits(m, FORMAT_VERSION, 4);
     let has_patient = !rx.patient.is_empty();
     let has_pd = rx.has_any_pd();
-    w.write_bits(m, has_patient as u64, 1);
-    w.write_bits(m, rx.has_prescriber as u64, 1);
-    w.write_bits(m, rx.has_expires as u64, 1);
-    w.write_bits(m, has_pd as u64, 1);
+    let header: u8 = (FORMAT_VERSION << 4)
+        | ((has_patient as u8) << 3)
+        | ((rx.has_prescriber as u8) << 2)
+        | ((rx.has_expires as u8) << 1)
+        | (has_pd as u8);
+
+    let pool_raw = alloc::<M, u8>(m, MAX_STR_POOL_BYTES)?;
+    let mut str_pool = StrPoolWriter::new(pool_raw);
+    let mut w = BitWriter::new(m, 128)?;
 
     w.write_bits(m, rx.date_written_days as u64, 17);
     if rx.has_expires {
@@ -50,11 +68,11 @@ pub fn encode_wire<M: Mem>(m: &mut M, rx: &VisionRx) -> R<&'static [u8]> {
         w.write_bits(m, p.ngiven as u64, 3);
         w.write_bits(m, p.has_birth_date as u64, 1);
         if !p.family.is_empty() {
-            write_str_slice(&mut w, m, p.family.as_slice(), 6);
+            push_pool_str(&mut str_pool, p.family.as_slice())?;
         }
         for i in 0..p.ngiven as usize {
             if let Some(g) = p.given.get(i) {
-                write_str_slice(&mut w, m, g.as_slice(), 6);
+                push_pool_str(&mut str_pool, g.as_slice())?;
             }
         }
         if p.has_birth_date {
@@ -79,15 +97,15 @@ pub fn encode_wire<M: Mem>(m: &mut M, rx: &VisionRx) -> R<&'static [u8]> {
         w.write_bits(m, qual_kind, 2);
         w.write_bits(m, p.has_npi as u64, 1);
         if !p.family.is_empty() {
-            write_str_slice(&mut w, m, p.family.as_slice(), 6);
+            push_pool_str(&mut str_pool, p.family.as_slice())?;
         }
         for i in 0..p.ngiven as usize {
             if let Some(g) = p.given.get(i) {
-                write_str_slice(&mut w, m, g.as_slice(), 6);
+                push_pool_str(&mut str_pool, g.as_slice())?;
             }
         }
         if qual_kind == 3 {
-            write_str_slice(&mut w, m, q_slice, 5);
+            push_pool_str(&mut str_pool, q_slice)?;
         }
         if p.has_npi {
             w.write_bits(m, p.npi, 34);
@@ -172,10 +190,10 @@ pub fn encode_wire<M: Mem>(m: &mut M, rx: &VisionRx) -> R<&'static [u8]> {
                     w.write_bits(m, 1, 1);
                 } else {
                     w.write_bits(m, 0, 1);
-                    write_str_slice(&mut w, m, s.color.as_slice(), 5);
+                    push_pool_str(&mut str_pool, s.color.as_slice())?;
                 }
             } else {
-                write_str_slice(&mut w, m, s.color.as_slice(), 5);
+                push_pool_str(&mut str_pool, s.color.as_slice())?;
             }
         }
         if !s.brand.is_empty() {
@@ -184,10 +202,10 @@ pub fn encode_wire<M: Mem>(m: &mut M, rx: &VisionRx) -> R<&'static [u8]> {
                     w.write_bits(m, 1, 1);
                 } else {
                     w.write_bits(m, 0, 1);
-                    write_str_slice(&mut w, m, s.brand.as_slice(), 6);
+                    push_pool_str(&mut str_pool, s.brand.as_slice())?;
                 }
             } else {
-                write_str_slice(&mut w, m, s.brand.as_slice(), 6);
+                push_pool_str(&mut str_pool, s.brand.as_slice())?;
             }
         }
         if !s.note.is_empty() {
@@ -196,24 +214,45 @@ pub fn encode_wire<M: Mem>(m: &mut M, rx: &VisionRx) -> R<&'static [u8]> {
                     w.write_bits(m, 1, 1);
                 } else {
                     w.write_bits(m, 0, 1);
-                    write_str_slice(&mut w, m, s.note.as_slice(), 7);
+                    push_pool_str(&mut str_pool, s.note.as_slice())?;
                 }
             } else {
-                write_str_slice(&mut w, m, s.note.as_slice(), 7);
+                push_pool_str(&mut str_pool, s.note.as_slice())?;
             }
         }
     }
 
-    w.finish(m)
+    let structured = w.finish(m)?;
+    let scratch_len = PoolProfile::Deflate8k.encode_scratch_bytes(MAX_STR_POOL_BYTES);
+    let scratch = alloc::<M, u8>(m, scratch_len)?;
+    let cap = 1usize
+        .saturating_add(11)
+        .saturating_add(str_pool.len())
+        .saturating_add(structured.len());
+    let dst = alloc::<M, u8>(m, cap)?;
+    let total = write_versioned_pooled_into(
+        dst,
+        header,
+        &str_pool,
+        structured,
+        PoolProfile::Deflate8k,
+        scratch,
+    )
+    .map_err(map_kit_err)?;
+
+    if total > MAX_CARD_BYTES {
+        return Err(E::OutOfMemory);
+    }
+    Ok(dst.get(..total).unwrap_or(&[]))
 }
 
 #[inline(never)]
-fn read_dedup_str(
+fn read_dedup_pool_str(
     r: &mut BitReader,
+    pool: &mut StrPoolReader<'_>,
     dst: &mut [u8],
     len_out: &mut u8,
     prev: &[u8],
-    len_bits: u8,
 ) -> R<()> {
     if !prev.is_empty() {
         if r.read_bits(1)? != 0 {
@@ -223,35 +262,50 @@ fn read_dedup_str(
             *len_out = prev.len() as u8;
             return Ok(());
         }
-        read_str_into(r, dst, len_out, len_bits)?;
+        read_pool_str_into(pool, dst, len_out)?;
         if dst.get(..*len_out as usize).unwrap_or(&[]) == prev {
             return Err(E::NonCanonical);
         }
         Ok(())
     } else {
-        read_str_into(r, dst, len_out, len_bits)
+        read_pool_str_into(pool, dst, len_out)
     }
 }
 
 #[inline(never)]
-pub fn decode_wire(input: &[u8], rx: &mut VisionRx) -> R<()> {
+pub fn decode_wire<M: Mem>(m: &mut M, input: &[u8], rx: &mut VisionRx) -> R<()> {
     *rx = VisionRx::empty();
     if input.is_empty() {
         return Err(E::EmptyInput);
     }
-    let mut r = BitReader::new(input);
-    let version = r.read_bits(4)?;
+    if input.len() > MAX_CARD_BYTES {
+        return Err(E::OutOfMemory);
+    }
+
+    let header = at(input, 0);
+    let version = header >> 4;
     if version == 0 {
         return Err(E::InvalidVersion0);
     }
     if version != FORMAT_VERSION {
         return Err(E::UnsupportedVersion);
     }
+    let has_patient = (header & 0x08) != 0;
+    let has_prescriber = (header & 0x04) != 0;
+    let has_expires = (header & 0x02) != 0;
+    let has_pd = (header & 0x01) != 0;
 
-    let has_patient = r.read_bits(1)? != 0;
-    let has_prescriber = r.read_bits(1)? != 0;
-    let has_expires = r.read_bits(1)? != 0;
-    let has_pd = r.read_bits(1)? != 0;
+    let pool_out = alloc::<M, u8>(m, MAX_STR_POOL_BYTES)?;
+    let scratch = alloc::<M, u8>(m, PoolProfile::Deflate8k.decode_scratch_bytes())?;
+    let (mut str_pool, rest) = read_pool_section(
+        input.get(1..).unwrap_or(&[]),
+        PoolProfile::Deflate8k,
+        pool_out,
+        scratch,
+    )
+    .map_err(map_kit_err)?;
+
+    let mut r = BitReader::new(rest);
 
     let dw = r.read_bits(17)? as u32;
     if dw > MAX_DATE_DAYS {
@@ -279,12 +333,12 @@ pub fn decode_wire(input: &[u8], rx: &mut VisionRx) -> R<()> {
             return Err(E::NonCanonical);
         }
         if has_family {
-            read_str_into(&mut r, &mut rx.patient.family.bytes, &mut rx.patient.family.len, 6)?;
+            read_pool_str_into(&mut str_pool, &mut rx.patient.family.bytes, &mut rx.patient.family.len)?;
         }
         rx.patient.ngiven = ngiven;
         for i in 0..ngiven as usize {
             if let Some(g) = rx.patient.given.get_mut(i) {
-                read_str_into(&mut r, &mut g.bytes, &mut g.len, 6)?;
+                read_pool_str_into(&mut str_pool, &mut g.bytes, &mut g.len)?;
             }
         }
         if has_bd {
@@ -310,12 +364,12 @@ pub fn decode_wire(input: &[u8], rx: &mut VisionRx) -> R<()> {
             return Err(E::NonCanonical);
         }
         if has_family {
-            read_str_into(&mut r, &mut rx.prescriber.family.bytes, &mut rx.prescriber.family.len, 6)?;
+            read_pool_str_into(&mut str_pool, &mut rx.prescriber.family.bytes, &mut rx.prescriber.family.len)?;
         }
         rx.prescriber.ngiven = ngiven;
         for i in 0..ngiven as usize {
             if let Some(g) = rx.prescriber.given.get_mut(i) {
-                read_str_into(&mut r, &mut g.bytes, &mut g.len, 6)?;
+                read_pool_str_into(&mut str_pool, &mut g.bytes, &mut g.len)?;
             }
         }
         match qual_kind {
@@ -323,11 +377,10 @@ pub fn decode_wire(input: &[u8], rx: &mut VisionRx) -> R<()> {
             1 => rx.prescriber.qualification.set(b"OD")?,
             2 => rx.prescriber.qualification.set(b"MD")?,
             _ => {
-                read_str_into(
-                    &mut r,
+                read_pool_str_into(
+                    &mut str_pool,
                     &mut rx.prescriber.qualification.bytes,
                     &mut rx.prescriber.qualification.len,
-                    5,
                 )?;
                 let q = rx.prescriber.qualification.as_slice();
                 if q == b"OD" || q == b"MD" {
@@ -382,7 +435,9 @@ pub fn decode_wire(input: &[u8], rx: &mut VisionRx) -> R<()> {
     rx.nspecs = nspecs;
 
     for i in 0..nspecs as usize {
-        let (prev_slice, cur_slice) = rx.specs.split_at_mut(i);
+        let Some((prev_slice, cur_slice)) = rx.specs.split_at_mut_checked(i) else {
+            return Err(E::BadSpecCount);
+        };
         let prev = if i > 0 { prev_slice.get(i - 1) } else { None };
         let Some(s) = cur_slice.get_mut(0) else {
             return Err(E::BadSpecCount);
@@ -481,18 +536,26 @@ pub fn decode_wire(input: &[u8], rx: &mut VisionRx) -> R<()> {
         }
         if has_color {
             let prev_c = prev.map(|p| p.color.as_slice()).unwrap_or(&[]);
-            read_dedup_str(&mut r, &mut s.color.bytes, &mut s.color.len, prev_c, 5)?;
+            read_dedup_pool_str(&mut r, &mut str_pool, &mut s.color.bytes, &mut s.color.len, prev_c)?;
         }
         if has_brand {
             let prev_b = prev.map(|p| p.brand.as_slice()).unwrap_or(&[]);
-            read_dedup_str(&mut r, &mut s.brand.bytes, &mut s.brand.len, prev_b, 6)?;
+            read_dedup_pool_str(&mut r, &mut str_pool, &mut s.brand.bytes, &mut s.brand.len, prev_b)?;
         }
         if has_note {
             let prev_n = prev.map(|p| p.note.as_slice()).unwrap_or(&[]);
-            read_dedup_str(&mut r, &mut s.note.bytes, &mut s.note.len, prev_n, 7)?;
+            read_dedup_pool_str(&mut r, &mut str_pool, &mut s.note.bytes, &mut s.note.len, prev_n)?;
         }
     }
 
     r.finish()?;
+    str_pool.finish().map_err(map_kit_err)?;
+
+    // Strict canonicality check: guarantees optimal pool mode & exact deterministic encoding.
+    let reenc = encode_wire(m, rx)?;
+    if reenc != input {
+        return Err(E::NonCanonical);
+    }
+
     Ok(())
 }

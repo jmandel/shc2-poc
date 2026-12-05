@@ -56,7 +56,7 @@ const shownText = (r: Result) => (r.width ? `; code shown ${count.format(r.width
 /** The results on this device as plain text, for the tester to paste into a message or an issue. */
 function resultsText(all: Result[] = sorted()): string {
   const lines = [
-    "SHC vNext QR scan test: results",
+    "SMART Health Cards Lab QR scan test: results",
     `Page: ${location.origin + location.pathname}`,
     `Copied: ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`,
     `Scanning device (user agent): ${navigator.userAgent}`,

@@ -29,7 +29,7 @@ export type {
 };
 
 export const EXPIRES_EXTENSION_URL =
-  "https://joshuamandel.com/shc2-poc/StructureDefinition/vision-rx-expires";
+  "https://lab.smarthealth.cards/StructureDefinition/vision-rx-expires";
 export const PRODUCT_SYSTEM =
   "http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct";
 export const NPI_SYSTEM = "http://hl7.org/fhir/sid/us-npi";

@@ -190,6 +190,41 @@ impl<'a> Parser<'a> {
         }
         Ok(v as u32)
     }
+
+    /// Parses a non-negative JS safe integer (0..=2^53-1; no floats, no leading zeros, no sign).
+    fn parse_u64(&mut self) -> R<u64> {
+        self.ws();
+        let first = self.bump().ok_or(malformed("expected integer"))?;
+        if !first.is_ascii_digit() {
+            return Err(malformed("expected non-negative integer"));
+        }
+        let mut v = (first - b'0') as u64;
+        if first == b'0' {
+            if let Some(next) = self.peek() {
+                if next.is_ascii_digit() || next == b'.' || next == b'e' || next == b'E' {
+                    return Err(malformed("integer must not have leading zeros or fraction"));
+                }
+            }
+            return Ok(0);
+        }
+        while let Some(b) = self.peek() {
+            if b.is_ascii_digit() {
+                self.i += 1;
+                v = v
+                    .checked_mul(10)
+                    .and_then(|x| x.checked_add((b - b'0') as u64))
+                    .ok_or(malformed("integer out of range"))?;
+                if v > MAX_SAFE_INT {
+                    return Err(malformed("integer exceeds JS safe integer"));
+                }
+            } else if b == b'.' || b == b'e' || b == b'E' {
+                return Err(malformed("integer value cannot be fractional or exponential"));
+            } else {
+                break;
+            }
+        }
+        Ok(v)
+    }
 }
 
 pub fn parse_record<M: Mem>(mem: &mut M, inp: &[u8]) -> R<Record> {
@@ -201,6 +236,7 @@ pub fn parse_record<M: Mem>(mem: &mut M, inp: &[u8]) -> R<Record> {
 
     let mut seen_pat = false;
     let mut seen_dev = false;
+    let mut seen_shl = false;
     let mut seen_off = false;
     let mut seen_prec = false;
     let mut seen_int = false;
@@ -237,6 +273,13 @@ pub fn parse_record<M: Mem>(mem: &mut M, inp: &[u8]) -> R<Record> {
                 }
                 seen_dev = true;
                 parse_device(mem, &mut p, &mut rec)?;
+            }
+            b"shlink" => {
+                if seen_shl {
+                    return Err(malformed("duplicate shlink field"));
+                }
+                seen_shl = true;
+                rec.shlink = Some(parse_shlink(mem, &mut p)?);
             }
             b"utcOffset" => {
                 if seen_off {
@@ -539,4 +582,87 @@ fn parse_readings<M: Mem>(
         }
     }
     Ok(())
+}
+
+fn parse_shlink<M: Mem>(mem: &mut M, p: &mut Parser) -> R<ShLink> {
+    p.expect(b'{')?;
+    p.ws();
+    if p.peek() == Some(b'}') {
+        return Err(malformed("shlink requires url and key"));
+    }
+    let mut url_opt: Option<&'static [u8]> = None;
+    let mut key_opt: Option<&'static [u8]> = None;
+    let mut exp_opt: Option<u64> = None;
+    let mut flag_opt: Option<&'static [u8]> = None;
+    let mut label_opt: Option<&'static [u8]> = None;
+    loop {
+        let mut kbuf = [0u8; 24];
+        let klen = p.parse_ascii_str(&mut kbuf)?;
+        let key = kbuf.get(..klen).unwrap_or(&[]);
+        p.expect(b':')?;
+        match key {
+            b"url" => {
+                if url_opt.is_some() {
+                    return Err(malformed("duplicate shlink.url"));
+                }
+                let s = p.parse_str(mem, MAX_SHL_URL)?;
+                if !valid_text(s, MAX_SHL_URL) {
+                    return Err(malformed("invalid shlink.url"));
+                }
+                url_opt = Some(s);
+            }
+            b"key" => {
+                if key_opt.is_some() {
+                    return Err(malformed("duplicate shlink.key"));
+                }
+                let s = p.parse_str(mem, MAX_SHL_KEY)?;
+                if !valid_text(s, MAX_SHL_KEY) {
+                    return Err(malformed("invalid shlink.key"));
+                }
+                key_opt = Some(s);
+            }
+            b"exp" => {
+                if exp_opt.is_some() {
+                    return Err(malformed("duplicate shlink.exp"));
+                }
+                exp_opt = Some(p.parse_u64()?);
+            }
+            b"flag" => {
+                if flag_opt.is_some() {
+                    return Err(malformed("duplicate shlink.flag"));
+                }
+                let s = p.parse_str(mem, MAX_SHL_FLAG)?;
+                if !valid_text(s, MAX_SHL_FLAG) {
+                    return Err(malformed("invalid shlink.flag"));
+                }
+                flag_opt = Some(s);
+            }
+            b"label" => {
+                if label_opt.is_some() {
+                    return Err(malformed("duplicate shlink.label"));
+                }
+                let s = p.parse_str(mem, MAX_SHL_LABEL)?;
+                if !valid_text(s, MAX_SHL_LABEL) {
+                    return Err(malformed("invalid shlink.label"));
+                }
+                label_opt = Some(s);
+            }
+            _ => return Err(malformed("unknown field in shlink")),
+        }
+        p.ws();
+        match p.bump() {
+            Some(b',') => continue,
+            Some(b'}') => break,
+            _ => return Err(malformed("expected ',' or '}' in shlink")),
+        }
+    }
+    let url = url_opt.ok_or(malformed("shlink.url is required"))?;
+    let key = key_opt.ok_or(malformed("shlink.key is required"))?;
+    Ok(ShLink {
+        url,
+        key,
+        exp: exp_opt,
+        flag: flag_opt,
+        label: label_opt,
+    })
 }

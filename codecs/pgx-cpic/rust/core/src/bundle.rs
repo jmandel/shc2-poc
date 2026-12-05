@@ -3,7 +3,10 @@
 
 use crate::cpic::{alerts_for, AlertRule, GeneDef, Phenotype, GENES, NUM_GENES};
 use crate::util::*;
-use crate::wire::Panel;
+use crate::wire::{Panel, ShLink};
+
+const CPIC_DERIVED_META: &[u8] = b",\"meta\":{\"tag\":[{\"system\":\"https://lab.smarthealth.cards/CodeSystem/codec-provenance\",\"code\":\"codec-derived\",\"display\":\"Synthesized by deterministic WASM codec from CPIC guideline snapshot\"}]}";
+const CPIC_SNAPSHOT_NOTE: &[u8] = b" [CPIC guideline snapshot 2026-03 (immutable codec table)]";
 
 pub fn render_bundle<M: Mem>(m: &mut M, p: &Panel) -> R<&'static [u8]> {
     let mut b = Buf::new(m, 8192)?;
@@ -60,6 +63,9 @@ pub fn render_bundle<M: Mem>(m: &mut M, p: &Panel) -> R<&'static [u8]> {
         i += 1;
     }
 
+    if p.shlink.is_some() {
+        b.ws(m, b"{\"bundle\":");
+    }
     b.ws(m, b"{\"resourceType\":\"Bundle\",\"type\":\"collection\",\"entry\":[");
     let mut entry_idx: usize = 0;
 
@@ -192,7 +198,33 @@ pub fn render_bundle<M: Mem>(m: &mut M, p: &Panel) -> R<&'static [u8]> {
     }
 
     b.ws(m, b"]}");
+    if let Some(ref shl) = p.shlink {
+        b.ws(m, b",\"shlink\":");
+        emit_shlink(m, &mut b, shl);
+        b.wb(m, b'}');
+    }
     b.into_result()
+}
+
+#[inline(never)]
+fn emit_shlink<M: Mem>(m: &mut M, b: &mut Buf, shl: &ShLink) {
+    b.ws(m, b"{\"url\":");
+    b.wj(m, shl.url);
+    b.ws(m, b",\"key\":");
+    b.wj(m, shl.key);
+    if let Some(exp) = shl.exp {
+        b.ws(m, b",\"exp\":");
+        b.wu(m, exp);
+    }
+    if let Some(fl) = shl.flag {
+        b.ws(m, b",\"flag\":");
+        b.wj(m, fl);
+    }
+    if let Some(lbl) = shl.label {
+        b.ws(m, b",\"label\":");
+        b.wj(m, lbl);
+    }
+    b.wb(m, b'}');
 }
 
 #[inline(never)]
@@ -207,6 +239,7 @@ fn start_entry<M: Mem>(m: &mut M, b: &mut Buf, idx: &mut usize) {
 }
 
 #[inline(never)]
+#[allow(clippy::too_many_arguments)]
 fn emit_obs_head<M: Mem>(
     m: &mut M,
     b: &mut Buf,
@@ -216,11 +249,16 @@ fn emit_obs_head<M: Mem>(
     loinc_display: &[u8],
     test_date: &[u8; 10],
     has_lab: bool,
+    derived: bool,
 ) {
     b.ws(m, b"{\"resourceType\":\"Observation\",\"id\":\"");
     b.ws(m, prefix);
     b.ws(m, slug);
-    b.ws(m, b"\",\"status\":\"final\",\"category\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/observation-category\",\"code\":\"laboratory\",\"display\":\"Laboratory\"}]},{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/v2-0074\",\"code\":\"GE\",\"display\":\"Genetics\"}]}],\"code\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"");
+    b.wb(m, b'"');
+    if derived {
+        b.ws(m, CPIC_DERIVED_META);
+    }
+    b.ws(m, b",\"status\":\"final\",\"category\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/observation-category\",\"code\":\"laboratory\",\"display\":\"Laboratory\"}]},{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/v2-0074\",\"code\":\"GE\",\"display\":\"Genetics\"}]}],\"code\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"");
     b.ws(m, loinc_code);
     b.ws(m, b"\",\"display\":\"");
     b.ws(m, loinc_display);
@@ -253,7 +291,7 @@ fn emit_genotype_obs<M: Mem>(
     test_date: &[u8; 10],
     has_lab: bool,
 ) {
-    emit_obs_head(m, b, b"geno-", g.slug.as_bytes(), b"84413-4", b"Genotype display name", test_date, has_lab);
+    emit_obs_head(m, b, b"geno-", g.slug.as_bytes(), b"84413-4", b"Genotype display name", test_date, has_lab, false);
     b.ws(m, b",\"valueCodeableConcept\":{");
     if is_builtin {
         b.ws(m, b"\"coding\":[{\"system\":\"https://cpicpgx.org/diplotype\",\"code\":\"");
@@ -284,7 +322,7 @@ fn emit_phenotype_obs<M: Mem>(
     has_lab: bool,
 ) {
     let pm = pheno.meta();
-    emit_obs_head(m, b, b"pheno-", g.slug.as_bytes(), b"53040-2", b"Genetic variant interpretation", test_date, has_lab);
+    emit_obs_head(m, b, b"pheno-", g.slug.as_bytes(), b"53040-2", b"Genetic variant interpretation", test_date, has_lab, true);
     b.ws(m, b",\"valueCodeableConcept\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"");
     b.ws(m, pm.loinc_code.as_bytes());
     b.ws(m, b"\",\"display\":\"");
@@ -319,7 +357,9 @@ fn emit_detected_issue<M: Mem>(
     let pm = pheno.meta();
     b.ws(m, b"{\"resourceType\":\"DetectedIssue\",\"id\":\"alert-");
     b.wu(m, alert_num);
-    b.ws(m, b"\",\"status\":\"final\",\"code\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/v3-ActCode\",\"code\":\"DRG\",\"display\":\"Drug-Gene Interaction\"}],\"text\":\"CPIC Drug-Gene Alert: ");
+    b.wb(m, b'"');
+    b.ws(m, CPIC_DERIVED_META);
+    b.ws(m, b",\"status\":\"final\",\"code\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/v3-ActCode\",\"code\":\"DRG\",\"display\":\"Drug-Gene Interaction\"}],\"text\":\"CPIC Drug-Gene Alert: ");
     b.ws(m, rule.drug.as_bytes());
     b.ws(m, b" / ");
     b.ws(m, g.gene.as_bytes());
@@ -361,6 +401,7 @@ fn emit_detected_issue<M: Mem>(
     b.ws(m, rule.implication.as_bytes());
     b.ws(m, b" Recommendation: ");
     b.ws(m, rule.recommendation.as_bytes());
+    b.ws(m, CPIC_SNAPSHOT_NOTE);
     b.ws(m, b"\",\"reference\":\"https://cpicpgx.org/guidelines/");
     b.ws(m, rule.guideline_url.as_bytes());
     b.ws(m, b"\",\"mitigation\":[{\"action\":{\"text\":\"");

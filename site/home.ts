@@ -16,7 +16,9 @@ import { capacity, versionFor } from "./shared/qrfit.ts";
 import { OUT_OF_VOCABULARY } from "./shared/build-page.ts";
 import { esc, num, page } from "./layout.ts";
 import { PAGE_NAMES, qrVersionText, sampleTitle, TERMS } from "./shared/terms.ts";
+import { formatWasmSize } from "./codecs-page.ts";
 import type { MeasuredExtensionCodec } from "./extensions.ts";
+import type { DemoIssuerBundle } from "./demo-issuer.ts";
 
 const repo = join(import.meta.dir, "..");
 const utf8 = new TextEncoder();
@@ -46,8 +48,23 @@ function qrVersion(card: Uint8Array, ecLevel: "L" | "M"): number | null {
   try { return toViewerQr(card, { ecLevel, maxVersion: 40 }).version; } catch { return null; }
 }
 
-export async function measure(): Promise<{ rows: PersonaRow[]; codecId: number; moduleBytes: number; exports: string[]; imports: number }> {
-  const registry = JSON.parse(readFileSync(join(repo, "registry.json"), "utf8")).codecs as { id: number; name: string }[];
+export async function measure(): Promise<{
+  rows: PersonaRow[];
+  codecId: number;
+  fhirGenericId: number;
+  fhirGenericBytes: number;
+  moduleBytes: number;
+  exports: string[];
+  imports: number;
+}> {
+  const registry = JSON.parse(readFileSync(join(repo, "registry.json"), "utf8")).codecs as {
+    id: number;
+    name: string;
+    module: string;
+  }[];
+  const fhirGenericEntry = registry.find((c) => c.name === "fhir-generic")!;
+  const fhirGenericId = fhirGenericEntry.id;
+  const fhirGenericBytes = readFileSync(join(repo, fhirGenericEntry.module)).length;
   const codecId = registry.find((c) => c.name === "cycle-log")!.id;
   const mod = await load();
   const rows: PersonaRow[] = SAMPLES.map((s) => {
@@ -76,7 +93,15 @@ export async function measure(): Promise<{ rows: PersonaRow[]; codecId: number; 
   });
   const wasm = new Uint8Array(readFileSync(MODULE));
   const compiled = await WebAssembly.compile(wasm);
-  return { rows, codecId, moduleBytes: wasm.length, exports: WebAssembly.Module.exports(compiled).map((e) => e.name), imports: WebAssembly.Module.imports(compiled).length };
+  return {
+    rows,
+    codecId,
+    fhirGenericId,
+    fhirGenericBytes,
+    moduleBytes: wasm.length,
+    exports: WebAssembly.Module.exports(compiled).map((e) => e.name),
+    imports: WebAssembly.Module.imports(compiled).length,
+  };
 }
 
 /* ---------------------------------------------------------------- */
@@ -139,6 +164,8 @@ function extensionHeadline(ext: MeasuredExtensionCodec): string {
       const readings = m.readings?.length ?? featured.entries;
       return `14-day CGM (${num.format(readings)} readings, ${kb(featured.bundleBytes)} FHIR) → ${num.format(featured.cardBytes)} B (${num.format(ratio)}×) with deterministic AGP summary metrics.`;
     }
+    case "ips-full":
+      return `732,411 active concepts across 10 terminologies — 100% SNOMED US + LOINC 2.83 + RxNorm + ICD-10-CM + ATC/EDQM/CVX in ${formatWasmSize(ext.wasmBytes)} WASM → ${num.format(featured.cardBytes)} B (${featuredQr}, ${num.format(featured.entries)} FHIR resources) + 1A SHLink.`;
     case "ips-summary":
       return `8,207 SNOMED CT IPS, EDQM & LOINC terms in WASM → ${num.format(featured.cardBytes)} B (${featuredQr}, ${num.format(featured.entries)} FHIR resources).`;
     case "dental-chart":
@@ -152,7 +179,10 @@ function extensionHeadline(ext: MeasuredExtensionCodec): string {
   }
 }
 
-function extensionsSection(extensions: MeasuredExtensionCodec[]): string {
+const normalizeQrTerms = (s: string) =>
+  s.replace(/\bV([1-9]|[1-3]\d|40)(-[LMQH])?\b/g, "Version $1$2");
+
+function extensionsSection(extensions: MeasuredExtensionCodec[], fhirGenericId: number, cycleLogId: number): string {
   if (!extensions.length) return "";
   const cards = extensions.map((ext) => {
     const featured = ext.samples.find((s) => s.name === ext.featuredSample) ?? ext.samples[0]!;
@@ -161,7 +191,7 @@ function extensionsSection(extensions: MeasuredExtensionCodec[]): string {
 <p class="note"><code>${esc(ext.name)}</code> · ${esc(ext.paradigm)}</p>
 <p>${esc(extensionHeadline(ext))}</p>
 <div class="tile-meta">
-<span><b>WASM:</b> ${num.format(ext.wasmBytes)} B</span>
+<span title="${num.format(ext.wasmBytes)} B"><b>WASM:</b> ${formatWasmSize(ext.wasmBytes)}</span>
 <span><b>Samples:</b> ${ext.samples.length}</span>
 <span><b>SHA-256:</b> <code>${ext.sha256.slice(0, 10)}…</code></span>
 </div>
@@ -171,15 +201,51 @@ function extensionsSection(extensions: MeasuredExtensionCodec[]): string {
 
   return `<section id="extensions">
 <h2>SHA-256 extension codecs: ${words(extensions.length).toLowerCase()} domains in one QR</h2>
-<p class="prose">Beyond registered Codec #1, any clinical domain can publish a zero-import WebAssembly codec addressed directly by <code>0x00 || sha256(wasm)</code> — no central registry approval required. Each codec below opens directly in the universal viewer from its real QR card.</p>
+<p class="prose">Beyond registered Codec #${fhirGenericId} (<code>fhir-generic</code>) and Codec #${cycleLogId} (<code>cycle-log</code>), any clinical domain can publish a zero-import WebAssembly codec addressed directly by <code>0x00 || sha256(wasm)</code> — no central registry approval required. Each codec below opens directly in the universal viewer from its real QR card.</p>
 <div class="card-grid">${cards}</div>
 <p class="actions"><a class="button" href="codecs/#extensions">Compare all ${extensions.length} extension codecs</a></p>
 </section>`;
 }
 
-export async function homePage(opts?: { extensions?: MeasuredExtensionCodec[] }): Promise<{ html: string; rows: PersonaRow[]; summary: Record<string, unknown> }> {
+function pqAuthDemosSection(demo?: DemoIssuerBundle): string {
+  if (!demo || !demo.cards.length) return "";
+  const cards = demo.cards.map((c) => {
+    const transport = c.isLinkForm
+      ? `Link (<code>${SCHEME}b/</code>)`
+      : c.qrL != null
+        ? esc(qrVersionText(c.qrL, "L"))
+        : "QR";
+    const extras: string[] = [];
+    if (c.hashPrefix) extras.push(`<span><b>Bucket:</b> <code>${esc(c.hashPrefix)}.json</code></span>`);
+    if (c.shlPath) extras.push(`<span><b>SHL:</b> <code>${esc(c.shlPath.replace(/^demo-shl\//, ""))}</code></span>`);
+    return `<article class="card-tile" id="demo-${esc(c.id)}">
+<h3><a href="view/${c.viewerHash}">${esc(normalizeQrTerms(c.title))}</a> <span class="tag">${esc(normalizeQrTerms(c.modeBadge))}</span></h3>
+<p>${esc(normalizeQrTerms(c.subtitle))}</p>
+<div class="tile-meta">
+<span><b>Codec:</b> <code>${esc(c.codecName)}</code></span>
+<span><b>Card:</b> ${num.format(c.cardBytes)} B</span>
+<span><b>Transport:</b> ${transport}</span>
+${extras.join("\n")}
+</div>
+<p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="view/${c.viewerHash}">Verify &amp; open in Viewer</a> <a class="button small" href="codecs/${esc(c.codecName)}/">Codec hub</a></p>
+</article>`;
+  }).join("\n");
+
+  return `<section id="pq-auth">
+<h2>Post-Quantum Auth &amp; 1A Embedded SHLink Demos</h2>
+<div class="prose">
+<p><code>CODEC-ABI v0.2</code> separates <b><code>1A</code> codec output</b> (an optional FHIR Bundle plus an optional embedded SMART Health Link) from a <b>dumb Russian-doll outer auth envelope</b> (prefixed by the non-canonical LEB128 sentinel <code>0x80 0x00</code>). Together they support five composable patterns with zero coupling between codecs and cryptography: Unsigned (<b>Mode A</b>), Online <code>ML-DSA-65</code> k-anonymous hash buckets (<b>Mode E</b>), SHLink-anchored <code>ML-DSA-65</code> (<b>Mode F</b>), Authenticated SHLink-only (<b>Mode E+F</b>), and Air-gapped Inline <code>ML-DSA-65</code> links (<b>Mode D</b>).</p>
+<p>Every signature below is issued by this site's static FIPS 204 <code>ML-DSA-65</code> demo issuer (<code>${esc(demo.issuer)}</code>, <code>kid</code> <code>${esc(demo.kid.slice(0, 12))}…</code>) and verified right in your browser via native WebCrypto or our 14 KB zero-import <a href="verify/ml-dsa-65.wasm" download><code>verify/ml-dsa-65.wasm</code></a> (<code>VERIFY-ABI v0.1</code>). Want to build and sign your own card live? Open the <a href="compose/">Card Composer</a> to toggle <code>resource:#</code> rewriting, attach a <code>1A</code> SHLink, and sign with FIPS 204 <code>ML-DSA-65</code> right in your browser.</p>
+</div>
+<div class="card-grid">${cards}</div>
+<p class="actions"><a class="button primary" href="compose/">Open Card Composer</a> <a class="button" href=".well-known/jwks.json">Demo Issuer JWKS</a> <a class="button" href="verify/ml-dsa-65.wasm" download>ML-DSA-65 Verifier WASM (14 KB)</a> <a class="button" href="reference/codec-abi/">CODEC-ABI v0.2 &amp; VERIFY-ABI</a></p>
+</section>`;
+}
+
+export async function homePage(opts?: { extensions?: MeasuredExtensionCodec[]; demo?: DemoIssuerBundle }): Promise<{ html: string; rows: PersonaRow[]; summary: Record<string, unknown> }> {
   const extensions = opts?.extensions ?? [];
-  const { rows, codecId, moduleBytes, exports, imports } = await measure();
+  const demo = opts?.demo;
+  const { rows, codecId, fhirGenericId, fhirGenericBytes, moduleBytes, exports, imports } = await measure();
   const hero = rows.find((r) => r.name === HERO)!;
   const prefix = VIEWER + SCHEME;
   const qr = toViewerQr(hero.firstBytes, { ecLevel: "L", maxVersion: 40 });
@@ -208,15 +274,15 @@ export async function homePage(opts?: { extensions?: MeasuredExtensionCodec[] })
   const body = `
 <div class="hero">
 <div class="hero-text">
-<p class="eyebrow">Proof of concept for SMART Health Cards vNext</p>
+<p class="eyebrow">SMART Health Cards Lab · lab.smarthealth.cards</p>
 <h1>Rich clinical records in one QR code</h1>
-<p class="lede">A phone camera scans a compact code, and a small sandboxed WebAssembly codec runs on the receiving device to rebuild a complete, standard FHIR R4 Bundle. No server holds the data, and no network is needed to read it.</p>
-<p>The platform separates QR transport and card framing from domain-specific compression so dozens of clinical use cases can ship their own codecs and visualizations. <b>Featured codec #1 (<a href="codecs/cycle-log/">cycle-log</a>)</b> proves the approach on longitudinal menstrual-cycle and daily health tracking: ${num.format(minCard)} to ${num.format(maxCard)} bytes in a card expanding to ${kb(minFhir)} to ${kb(maxFhir)} of FHIR JSON. Everything on this site is synthetic sample data, and cards are unsigned.</p>
+<p class="lede">A phone camera scans a compact code, and a small sandboxed WebAssembly codec runs on the receiving device to rebuild a complete, standard FHIR Bundle. No server holds the data, and no network is needed to read it.</p>
+<p>The platform separates QR transport and card framing from compression so both universal and domain-specific codecs plug into the same viewer. <b>Codec #${fhirGenericId} (<a href="codecs/fhir-generic/">fhir-generic</a>, <code>0x${hex2(fhirGenericId)}</code>)</b> is the universal multi-FHIR-version (R4/R4B/R5/R6) baseline (${(fhirGenericBytes / 1024).toFixed(1)} KiB WASM, Zstd + 112 KiB dictionary + default deep <code>resource:#</code> rewriting + native <code>1A</code> SHLink). <b>Featured Codec #${codecId} (<a href="codecs/cycle-log/">cycle-log</a>, <code>0x${hex2(codecId)}</code>)</b> proves extreme domain density on longitudinal menstrual-cycle and daily health tracking: ${num.format(minCard)} to ${num.format(maxCard)} bytes in a card expanding to ${kb(minFhir)} to ${kb(maxFhir)} of FHIR JSON across ${rows.length} ${TERMS.samples}. Everything on this site is synthetic sample data; baseline cards are unsigned, while optional outer envelopes and <code>1A</code> SHLinks demonstrate live post-quantum <code>ML-DSA-65</code> verification below.</p>
 </div>
 <figure class="hero-qr">
 <div class="qr" role="img" aria-label="${esc(heroAlt)}">${qrToSvg(qr, { border: 4 }).replace("<svg ", '<svg aria-hidden="true" ')}</div></figure>
 <div class="hero-facts">
-<p class="hero-who"><b>Featured codec #1 · cycle-log</b> — the <b>${HERO}</b> ${TERMS.sample}: ${esc(hero.title)}.</p>
+<p class="hero-who"><b>Featured Codec #${codecId} · cycle-log</b> — the <b>${HERO}</b> ${TERMS.sample}: ${esc(hero.title)}.</p>
 <ol class="stages">
 <li><span class="k">The QR code</span><span class="v">Version ${qr.version}-${qr.ecLevel}</span><span class="d">${qr.size} modules a side; a symbol of this version and level holds ${num.format(qrDataCapacityBits(qr.version, qr.ecLevel) / 8)} bytes of data</span></li>
 <li><span class="k">The card</span><span class="v">${num.format(hero.cardBytes)} bytes</span><span class="d">1 byte naming codec #${codecId}, ${num.format(hero.cardBytes - 1 - CHECK_BYTES)} bytes of codec input, ${CHECK_BYTES} bytes of check</span></li>
@@ -279,15 +345,23 @@ ${[
 <section id="try">
 <h2>Explore the platform</h2>
 <dl class="facts todo">
-<div><dt><a href="view/">${PAGE_NAMES.viewer}</a></dt><dd>Universal <code>${SCHEME}</code> card decoder with codec-specific visualization plugins. Open a scanned card, paste a FHIR Bundle, or inspect any of Codec #1's ${words(rows.length).toLowerCase()} ${TERMS.samples}: ${rows.map((r) => `<a href="view/#sample=${r.name}">${esc(r.name)}</a>`).join(", ")}.</dd></div>
-<div><dt><a href="codecs/">${PAGE_NAMES.codecs}</a></dt><dd>Directory and registry of WebAssembly codecs: registered <a href="codecs/cycle-log/">Codec #1 (cycle-log)</a> plus ${extensions.length ? `${extensions.length} SHA-256 extension codecs (${extensions.map((e) => `<a href="codecs/${esc(e.name)}/">${esc(e.name)}</a>`).join(", ")})` : "content-addressed SHA-256 extension codecs"}.</dd></div>
+<div><dt><a href="view/">${PAGE_NAMES.viewer}</a></dt><dd>Universal <code>${SCHEME}</code> card decoder with codec-specific visualization plugins. Open a scanned card, paste a FHIR Bundle, or inspect any of Codec #${codecId}'s ${words(rows.length).toLowerCase()} ${TERMS.samples}: ${rows.map((r) => `<a href="view/#sample=${r.name}">${esc(r.name)}</a>`).join(", ")}.</dd></div>
+<div><dt><a href="compose/">Compose</a></dt><dd>Interactive Card Composer for <a href="codecs/fhir-generic/">Codec #${fhirGenericId} (<code>fhir-generic</code>)</a>: paste any FHIR R4/R4B/R5/R6 Bundle, toggle deep <code>resource:#</code> reference rewriting, attach a <code>1A</code> SHLink, and sign live FIPS 204 <code>ML-DSA-65</code> cards (Modes A, D, E, F) right in your browser.</dd></div>
+<div><dt><a href="codecs/">${PAGE_NAMES.codecs}</a></dt><dd>Directory and registry of WebAssembly codecs: registered <a href="codecs/fhir-generic/">Codec #${fhirGenericId} (fhir-generic)</a> and <a href="codecs/cycle-log/">Codec #${codecId} (cycle-log)</a> plus ${extensions.length ? `${extensions.length} SHA-256 extension codecs (${extensions.map((e) => `<a href="codecs/${esc(e.name)}/">${esc(e.name)}</a>`).join(", ")})` : "content-addressed SHA-256 extension codecs"}.</dd></div>
 <div><dt><a href="scan-test/">${PAGE_NAMES.scan}</a></dt><dd>Test what your phone can scan: codes from Version 15 to 40 that link back to a page which checks every digit arrived.</dd></div>
-<div><dt><a href="developers/">${PAGE_NAMES.developers}</a></dt><dd>Build SHC vNext QR into an app: encode an input model, pack a card, draw the QR code, and decode any registered codec. Includes a runnable browser example.</dd></div>
+<div><dt><a href="developers/">${PAGE_NAMES.developers}</a></dt><dd>Build SMART Health Cards Lab codecs into an app: encode an input model, pack a card, draw the QR code, and decode any registered or SHA-256 codec. Includes a runnable browser example.</dd></div>
 <div><dt><a href="reference/">${PAGE_NAMES.reference}</a></dt><dd><a href="reference/architecture/">Architecture &amp; data flow</a>, <a href="reference/principles/">Principles</a>, <a href="reference/design/">Design</a>, <a href="reference/codec-abi/">Codec interface (ABI)</a>, <a href="llms.txt">llms.txt</a>, and research notes.</dd></div>
 <div><dt><a href="https://github.com/jmandel/shc2-poc">Get the source</a></dt><dd>Everything on this site, the Rust codec source, and the test suites, under the MIT licence.</dd></div>
 </dl>
+<p class="actions"><a class="button primary" href="compose/">Open Card Composer</a> <a class="button" href="codecs/fhir-generic/">Codec #${fhirGenericId} (fhir-generic) hub</a> <a class="button" href="codecs/cycle-log/">Codec #${codecId} (cycle-log) hub</a></p>
 
-<h3>Featured codec #1: <a href="codecs/cycle-log/">cycle-log</a> tools</h3>
+<h3>Universal baseline Codec #${fhirGenericId}: <a href="codecs/fhir-generic/">fhir-generic</a></h3>
+<dl class="facts todo">
+<div><dt><a href="codecs/fhir-generic/">fhir-generic codec hub</a></dt><dd>Multi-FHIR-version (R4/R4B/R5/R6) Zstd + 112 KiB dictionary baseline with default deep <code>resource:#</code> reference rewriting, native <code>1A</code> SHLink framing, and 5 showcase benchmarks.</dd></div>
+<div><dt><a href="compose/">Card Composer</a></dt><dd>Encode arbitrary FHIR Bundles, compare <code>resource:#</code> vs. <code>preserveIds</code> live, embed a <code>1A</code> SHLink, and sign with FIPS 204 <code>ML-DSA-65</code> in the browser.</dd></div>
+</dl>
+
+<h3>Featured Codec #${codecId}: <a href="codecs/cycle-log/">cycle-log</a> tools</h3>
 <dl class="facts todo">
 <div><dt><a href="codecs/cycle-log/">cycle-log codec hub</a></dt><dd>Input model, 38 FHIR R4 profiles, CodeSystem, wire format, sample files, and all cycle-log tools in one place.</dd></div>
 <div><dt><a href="codecs/cycle-log/import/">${PAGE_NAMES.import}</a></dt><dd>Turn the period days in a calendar export (.ics) into a cycle-log card and QR code. The file never leaves your browser.</dd></div>
@@ -297,10 +371,12 @@ ${[
 </dl>
 </section>
 
-${extensionsSection(extensions)}
+${extensionsSection(extensions, fhirGenericId, codecId)}
+
+${pqAuthDemosSection(demo)}
 
 <section id="results">
-<h2>Codec #1 (cycle-log): ${words(rows.length).toLowerCase()} ${TERMS.samples}, measured</h2>
+<h2>Codec #${codecId} (cycle-log): ${words(rows.length).toLowerCase()} ${TERMS.samples}, measured</h2>
 <div class="prose">
 <p>Each record below was encoded by the codec, decoded back, and checked byte for byte against a FHIR Bundle built independently from the same data. QR versions are for the full text, this site's link and the digits, at error correction level L (the level SMART Health Cards 1.x uses) and M. SMART Health Cards 1.x treats Version 22 (${num.format(v22)} bytes in this form) as the practical limit; Version 40, the largest QR code, holds ${num.format(v40)} bytes.</p>
 <p>${overV22.length ? `${overV22.length} of the ${rows.length} records need more than Version 22 at level L: ${overV22.map((r) => `${esc(r.name)} (Version ${r.qrL})`).join(", ")}.` : `Every record fits within Version 22 at level L.`} The ${["no", "one", "two", "three", "four"][rows.filter((r) => r.outOfVocabulary).length] ?? rows.filter((r) => r.outOfVocabulary).length} records marked “own vocabulary” keep most of their data in an app's own codes and scales, which a card can carry but must spell out once. DEFLATE, the usual general-purpose compression, fits ${deflateFits.length ? listJoin(deflateFits.map((r) => `${esc(r.name)} (Version ${r.deflateQr})`)) : "none of them"} into a QR code${deflateFits.length ? " and none of the others" : ""}.</p>
@@ -320,17 +396,17 @@ ${sizePlot(rows, v22, v40)}
 <h2>Status and limits</h2>
 <ul class="dense prose">
 <li><b>An experiment.</b> Not a standard and not a published SMART specification. The <code>${SCHEME}</code> prefix, the registry numbers and the proposed codes in the <a href="CodeSystem/cycle-log.json">cycle-log CodeSystem</a> are provisional.</li>
-<li><b>Unsigned, patient-reported data.</b> A card carries no signature, so a receiver cannot tell who made it. That suits data a person reports about themselves; it is not a verified record.</li>
+<li><b>Unsigned baseline (Mode A) + optional post-quantum auth (Modes D, E, F).</b> Baseline cards carry no signature, which suits patient-reported sharing; optional outer envelopes (<code>0x80 0x00</code>) and embedded <code>1A</code> SHLinks add FIPS 204 <code>ML-DSA-65</code> issuer verification via a demo-only keypair.</li>
 <li><b>Synthetic samples only.</b> Every record here is synthetic: generated by a simulator, or imported from a synthetic calendar. Sizes on real tracking data are not yet known.</li>
-<li><b>Days and entries.</b> Codec #1 (<code>cycle-log</code>) models calendar-day entries with optional timestamps; continuous wearable streams belong in a different codec or transport.</li>
+<li><b>Days and entries.</b> Codec #${codecId} (<code>cycle-log</code>) models calendar-day entries with optional timestamps; continuous wearable streams belong in a different codec or transport, while arbitrary R4/R4B/R5/R6 FHIR Bundles can use universal Codec #${fhirGenericId} (<code>fhir-generic</code>).</li>
 <li><b>Scanning.</b> Not yet tested systematically on physical phones. The <a href="scan-test/">scan test</a> checks your own phone; its results stay on that phone.</li>
 <li><b>The receiving side.</b> The universal viewer ships the registered codecs with the page and can load additional modules from the <a href="codecs/">codec directory</a>. Each codec can provide its own domain-specific viewer plugin, falling back to a generic FHIR Bundle inspector.</li>
 </ul>
 </section>`;
 
   const html = page({
-    title: "SHC vNext QR proof of concept: portable WebAssembly codecs for clinical QR cards",
-    description: `Proof of concept for SMART Health Cards vNext QR: portable zero-import WebAssembly codecs expand compact QR cards into standard FHIR R4 Bundles on the receiving device.`,
+    title: "SMART Health Cards Lab: portable WebAssembly codecs for clinical QR cards",
+    description: `SMART Health Cards Lab (lab.smarthealth.cards): portable zero-import WebAssembly codecs expand compact QR cards into standard FHIR Bundles on the receiving device.`,
     current: "home",
     root: "",
     // A scanned link is this page's address with "#shc2:/<digits>"; send it to the viewer before anything renders.

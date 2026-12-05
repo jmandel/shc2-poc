@@ -15,7 +15,7 @@
  */
 
 /** URL of the CodeSystem holding this codec's proposed concepts (CodeSystem-cycle-log.json). The only place it is spelled out. */
-export const CYCLE_LOG_CS = "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log";
+export const CYCLE_LOG_CS = "https://lab.smarthealth.cards/CodeSystem/cycle-log";
 
 export const SYS = {
   sct: "http://snomed.info/sct",

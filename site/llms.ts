@@ -14,10 +14,13 @@ import { VIEWER, SCHEME } from "../src/transport.ts";
 import { docList } from "./docs.ts";
 import { REPO } from "./nav.ts";
 import { measureExtensions, type MeasuredExtensionCodec } from "./extensions.ts";
+import { buildDemoIssuer, type DemoIssuerBundle } from "./demo-issuer.ts";
+import { formatWasmSize } from "./codecs-page.ts";
+import { ML_DSA_65_WASM_SHA256 } from "../verify/verifier.ts";
 import type { PersonaRow } from "./home.ts";
 
 const root = join(import.meta.dir, "..");
-const SITE = VIEWER.replace(/#$/, ""); // https://joshuamandel.com/shc2-poc/
+const SITE = VIEWER.replace(/#$/, ""); // https://lab.smarthealth.cards/
 
 export interface PublishedCodec {
   id: number;
@@ -104,23 +107,26 @@ function buildFieldCheatSheet(schema: SchemaNode): string {
   return lines.join("\n");
 }
 
+const normalizeQrTerms = (s: string) =>
+  s.replace(/\bV([1-9]|[1-3]\d|40)(-[LMQH])?\b/g, "Version $1$2");
+
 function buildExtensionsSection(extensions: MeasuredExtensionCodec[]): string {
   if (!extensions.length) return "";
   const rows = extensions.map((ext) => {
     const minCard = Math.min(...ext.samples.map((s) => s.cardBytes));
     const maxCard = Math.max(...ext.samples.map((s) => s.cardBytes));
     const sampleNames = ext.samples.map((s) => `\`${s.name}\``).join(", ");
-    return `| \`${ext.name}\` | ${ext.wasmBytes.toLocaleString("en-US")} B | ${minCard.toLocaleString("en-US")}–${maxCard.toLocaleString("en-US")} B | \`${ext.sha256}\` | ${SITE}codecs/${ext.name}/ | ${sampleNames} |`;
+    return `| \`${ext.name}\` | ${formatWasmSize(ext.wasmBytes)} (${ext.wasmBytes.toLocaleString("en-US")} B) | ${minCard.toLocaleString("en-US")}–${maxCard.toLocaleString("en-US")} B | \`${ext.sha256}\` | ${SITE}codecs/${ext.name}/ | ${sampleNames} |`;
   });
   const bullets = extensions.map(
     (ext) =>
-      `- **\`${ext.name}\` (${ext.title})** — ${ext.paradigm}. WASM (${ext.wasmBytes.toLocaleString("en-US")} B): ${SITE}${ext.moduleBySha256} · Hub: ${SITE}codecs/${ext.name}/ · Model: ${SITE}codecs/${ext.name}/model.d.ts.txt`,
+      `- **\`${ext.name}\` (${ext.title})** — ${ext.paradigm}. WASM (${formatWasmSize(ext.wasmBytes)}, ${ext.wasmBytes.toLocaleString("en-US")} B): ${SITE}${ext.moduleBySha256} · Hub: ${SITE}codecs/${ext.name}/ · Model: ${SITE}codecs/${ext.name}/model.d.ts.txt`,
   );
   return `---
 
-## SHA-256 Extension Codecs (\`0x00 || sha256(wasm)\`)
+## SHA-256 Extension Codecs (${extensions.length} Domains, \`0x00 || sha256(wasm)\`)
 
-Any unregistered clinical domain can ship a zero-import WebAssembly codec addressed directly by SHA-256 (\`pack({ codec: { sha256 }, input })\`, 33-byte header + 2-byte SHA-256 check). Viewers fetch the module from \`${SITE}codecs/sha256/<hex>.wasm\`, verify its SHA-256 digest, and run it in the same sandbox:
+Any unregistered clinical domain can ship a zero-import WebAssembly codec addressed directly by SHA-256 (\`pack({ codec: { sha256 }, input })\`, 33-byte header + 2-byte SHA-256 check). Viewers fetch the module from \`${SITE}codecs/sha256/<hex>.wasm\`, verify its SHA-256 digest, and run it in the same sandbox (including \`ips-full\`, embedding 732,411 active concepts across 10 clinical terminologies — SNOMED US, LOINC 2.83, RxNorm, ICD-10-CM, ATC, EDQM, CVX — in a 6.65 MiB zero-import WASM with optional \`1A\` embedded SHLinks):
 
 | Codec | WASM Size | Card Size Range | SHA-256 | Hub URL | Samples |
 |---|---:|---:|---|---|---|
@@ -130,12 +136,89 @@ ${bullets.join("\n")}
 `;
 }
 
+function buildCodecAbiV02AndDemoSection(opts: {
+  demo?: DemoIssuerBundle;
+  verifierBytes: number;
+}): string {
+  const { demo, verifierBytes } = opts;
+  const demoCardTable = demo?.cards.length
+    ? [
+        "",
+        `### Live Demo Issuer Cards (${demo.cards.length} cards, issuer \`${demo.issuer}\`, \`kid\` \`${demo.kid}\`)`,
+        "",
+        "| ID | Mode | Codec | Card Size | Transport | Viewer URL / Notes |",
+        "|---|---|---|---:|---|---|",
+        ...demo.cards.map((c) => {
+          const transport = c.isLinkForm
+            ? `Link (\`${SCHEME}b/\`)`
+            : c.qrL != null
+              ? `Version ${c.qrL}-L`
+              : "QR";
+          const notes = [
+            normalizeQrTerms(c.title),
+            c.hashPrefix ? `bucket \`.well-known/shc2-hashes/${c.hashPrefix}.json\`` : "",
+            c.shlPath ? `SHL \`${c.shlPath}\`` : "",
+          ]
+            .filter(Boolean)
+            .join(" — ");
+          return `| \`${c.id}\` | ${normalizeQrTerms(c.modeBadge)} | \`${c.codecName}\` | ${c.cardBytes.toLocaleString("en-US")} B | ${transport} | ${notes} |`;
+        }),
+      ].join("\n")
+    : "";
+
+  const bucketPaths = demo?.files
+    .filter((f) => f.path.startsWith(".well-known/shc2-hashes/"))
+    .map((f) => `\`${f.path}\``)
+    .join(", ");
+  const shlPaths = demo?.files
+    .filter((f) => f.path.startsWith("demo-shl/"))
+    .map((f) => `\`${f.path}\``)
+    .join(", ");
+
+  return `---
+
+## CODEC-ABI v0.2, 1A Embedded SHLinks & Post-Quantum Demo Issuer
+
+\`CODEC-ABI v0.2\` is 100% backward compatible with v0.1 codecs and unsigned cards while adding:
+
+1. **\`1A\` Decoded Card Envelope (\`{ bundle?, shlink? }\`):** \`shc_decode()\` may return either a bare FHIR R4 \`Bundle\` (v0.1/v0.2) or a v0.2 envelope \`{ "bundle"?: Bundle, "shlink"?: ShlPayload }\` containing at least one of \`bundle\` (offline FHIR preview/record) or \`shlink\` (\`{ url, key, exp?, flag?, label?, v? }\` for hybrid or SHLink-only cards).
+2. **Optional \`shc_info() -> i32\` metadata export:** Returns a 12-byte result record (\`status = 0\`, \`out_len <= 4096\`) with UTF-8 JSON declaring \`abi\`, \`name\`, \`version\`, \`fhirVersion\`, and optional \`canonical\`, \`profileHints\`, \`maxMemoryPages\`, and \`hasEncode\`. Hosts return \`null\` if absent.
+3. **Worker isolation & unified host safety rails (\`src/worker-host.ts\`):**
+   - **Time budget:** \`2,000 ms\` hard wall-clock timeout enforced by terminating an isolated Web Worker (\`LIMIT\` on timeout, \`MALFORMED\` on trap).
+   - **Live linear memory ceiling:** \`64 MiB\` (mobile-safe runtime cap).
+   - **Max WASM module size:** \`16 MiB\` (accommodates large clinical terminology packs like \`ips-full\` at 6.65 MiB).
+   - **Max decoded JSON output:** \`16 MiB\`.
+   - **Max card input:** \`4,096 B\`.
+4. **Composable Layer 2 Post-Quantum Auth Envelopes (\`0x80 0x00\` sentinel):** Non-canonical LEB128 prefix \`0x80 0x00\` wraps any inner card body without touching codec logic:
+   - **Mode A (Unsigned):** \`inner_card_body || check(2 B)\`.
+   - **Mode E (\`0x80 0x00 0x01\`) — Online Issuer Hash Check (~40 B overhead):** \`0x80 0x00 0x01 || iss_len(1 B) || iss_utf8 || salt(16 B) || inner_card_body || check(2 B)\`. Checks \`SHA-256("shc2-hash-v1\\0" || salt || inner_card_body)\` against k-anonymous \`ML-DSA-65\`-signed static buckets at \`<iss>/.well-known/shc2-hashes/<4-hex>.json\`.
+   - **Mode D (\`0x80 0x00 0x02\`) — Inline Agile Signature (Link Form \`shc2:/b/\`):** \`0x80 0x00 0x02 || alg_id(1 B) || key_ref || sig_len(LEB128) || sig || inner_card_body || check(2 B)\`. Verifies FIPS 204 \`ML-DSA-65\` (3,309 B signature) over \`"shc2-sig-v1\\0" || alg_id || key_ref_bytes || inner_card_body\` **before** any codec WASM runs.
+   - **Mode F — SHLink-Anchored \`.smart-health-card\`:** Unsigned card whose decoded \`1A\` envelope contains a \`shlink\` pointing to an AES-256-GCM encrypted JWE carrying an \`ML-DSA-65\`-signed \`.smart-health-card\` JWS with \`shc2_sha256 = base64url(SHA-256(inner_card_body))\`.
+   - **Mode E+F — Authenticated SHLink-Only:** Wraps a zero-PHI \`1A\` SHLink-only card inside a Mode E hash-check envelope so the Health Link URL + decryption key are verified via \`ML-DSA-65\` **before** any HTTP fetch.
+5. **Policy-Pinned Verifier Interface (\`VERIFY-ABI v0.1\`):** For browsers without native WebCrypto \`ML-DSA-65\`, hosts fall back transparently to \`verify/ml-dsa-65.wasm\` (${verifierBytes.toLocaleString("en-US")} bytes, zero imports, zero floats, pinned SHA-256 \`${ML_DSA_65_WASM_SHA256}\`), exporting only \`memory\`, \`shc_alloc(len)\`, and \`shc_verify(pk_ptr, pk_len, msg_ptr, msg_len, sig_ptr, sig_len) -> 0|1|2\`.
+
+### Live Demo Issuer Endpoints
+
+- **Issuer JWKS (\`kty: "AKP"\`, \`alg: "ML-DSA-65"\`):** ${SITE}.well-known/jwks.json${demo ? ` (\`kid\`: \`${demo.kid}\`)` : ""}
+- **Policy-Pinned \`ML-DSA-65\` WASM Verifier (\`VERIFY-ABI v0.1\`):** ${SITE}verify/ml-dsa-65.wasm (${verifierBytes.toLocaleString("en-US")} B, SHA-256 \`${ML_DSA_65_WASM_SHA256}\`)
+- **Mode E k-Anonymous Signed Hash Buckets:** ${bucketPaths || `\`${SITE}.well-known/shc2-hashes/<4-hex>.json\``}
+- **Mode F Encrypted SHL JWE Payloads:** ${shlPaths || `\`${SITE}demo-shl/<slug>.jwe\``}${demoCardTable}
+`;
+}
+
 export function buildLlms(opts: {
   published: PublishedCodec[];
   rows?: PersonaRow[];
   extensions?: MeasuredExtensionCodec[];
+  demo?: DemoIssuerBundle;
 }): { llms: string; llmsFull: string } {
+  const fhirGeneric = opts.published.find((c) => c.name === "fhir-generic");
   const codec = opts.published.find((c) => c.name === "cycle-log") ?? opts.published[0]!;
+  const fgId = fhirGeneric?.id ?? 1;
+  const fgHex = `0x${fgId.toString(16).padStart(2, "0")}`;
+  const clHex = `0x${codec.id.toString(16).padStart(2, "0")}`;
+  const verifierBytes = readFileSync(join(root, "verify/ml-dsa-65.wasm")).length;
+  const demoSignerBytes = readFileSync(join(root, "verify/ml-dsa-65-demo-signer.wasm")).length;
   const schema = JSON.parse(readFileSync(join(root, "codecs/cycle-log/model.schema.json"), "utf8")) as SchemaNode;
   const modelDts = readFileSync(join(root, "codecs/cycle-log/model.d.ts"), "utf8");
   const codecAbi = readFileSync(join(root, "CODEC-ABI.md"), "utf8");
@@ -163,9 +246,21 @@ export function buildLlms(opts: {
       ].join("\n")
     : "";
 
-  const llms = `# SHC vNext QR Proof of Concept (\`cycle-log\` Codec)
+  const fhirGenericArtifactBlock = fhirGeneric
+    ? `- **Codec #${fhirGeneric.id} WASM (\`${fhirGeneric.name}\`, \`${fgHex}\` — universal multi-FHIR-version R4/R4B/R5/R6 + \`1A\` SHLink baseline):** ${SITE}${fhirGeneric.module}
+  - Size: **${fhirGeneric.bytes.toLocaleString("en-US")} bytes** (~${(fhirGeneric.bytes / 1024).toFixed(1)} KiB raw, zero imports, zero floats, \`#![forbid(unsafe_code)]\` core)
+  - SHA-256: \`${fhirGeneric.sha256}\`
+  - Immutable URL by hash: ${SITE}${fhirGeneric.moduleBySha256}
+  - Hub & 5 benchmarks: ${SITE}codecs/fhir-generic/ · Model: ${SITE}codecs/fhir-generic/model.d.ts.txt · 112 KiB FHIR Zstd dict: ${SITE}codecs/fhir-generic/fhir112k.dict
+  - Interactive browser Card Composer (live \`resource:#\` toggle, \`1A\` SHLinks, and browser \`ML-DSA-65\` signing): ${SITE}compose/
+`
+    : "";
 
-> Offline, server-free sharing of menstrual-cycle and personal health tracking spanning up to \`10,000\` days (~27 years), bounded naturally by QR byte capacity (~250 KB–1+ MB of FHIR R4 JSON inside a single phone-scannable QR code of 300–1,960 bytes). A sparse bleeding calendar fits 10+ years in one QR code, while a dense multi-series log trims smoothly to fit your chosen QR version. A sending app writes a compact typed JSON object (\`CycleLog\`, using readable built-in keywords, uniform \`{ date, ... }[]\` arrays, standard FHIR R4 \`CodeableConcept\` escapes, FHIR \`dateTime\`/\`instant\`, and natural decimals), runs one zero-import WebAssembly codec (\`codecs/1.wasm\`), frames the bytes with a 2-byte SHA-256 check, and renders a numeric-mode QR code. Any receiving app or the browser viewer decodes the QR completely offline back into a canonical FHIR R4 Bundle.
+  const llms = `# SMART Health Cards Lab (\`lab.smarthealth.cards\` — \`fhir-generic\` & \`cycle-log\` Codecs)
+
+> Offline, server-free sharing of clinical FHIR records in a single phone-scannable QR code. The experimental registry publishes two registered zero-import WebAssembly codecs plus seven SHA-256 content-addressed extension codecs:
+> - **Codec #${fgId} (\`fhir-generic\`, \`${fgHex}\`, \`codecs/${fgId}.wasm\`):** Universal, FHIR-version-agnostic (**R4 / R4B / R5 / R6**) FHIR Bundle + native \`1A\` SMART Health Link baseline using Zstd + a trained 112 KiB multi-version FHIR dictionary (\`fhir112k.dict\`) and default deep \`resource:#\` reference rewriting (\`preserveIds: true\` opt-out). Try it live in the [Card Composer](${SITE}compose/).
+> - **Codec #${codec.id} (\`cycle-log\`, \`${clHex}\`, \`codecs/${codec.id}.wasm\`):** Canonical longitudinal menstrual-cycle and personal health tracking codec spanning up to \`10,000\` days (~27 years), bounded naturally by QR byte capacity (~250 KB–1+ MB of FHIR R4 JSON inside 300–1,960 bytes).
 
 **Full bundled specification (for large-context agents):** ${SITE}llms-full.txt
 
@@ -174,6 +269,14 @@ export function buildLlms(opts: {
 ## Architecture at a Glance
 
 \`\`\`
+Path 1 — Universal Multi-Version FHIR Bundle + 1A SHLink (Codec #${fgId}, fhir-generic):
+[Any FHIR R4/R4B/R5/R6 Bundle &/or 1A SHLink]
+    ──► prepareBundle() (default deep resource:# rewrite; preserveIds opt-out)
+    ──► Zstd + 112 KiB FHIR dict (or raw uncompressed flag 0x04 in browser)
+    ──► pack({ codec: { id: ${fgId} }, input }) ──► [${fgHex}][payload][2B SHA-256]
+    ──► QR / Link ──► codecs/${fgId}.wasm :: shc_decode() ──► FHIR Bundle and/or { shlink }
+
+Path 2 — Constrained Canonical Domain Codec (Codec #${codec.id}, cycle-log):
 [Your App State / DB]  ──(direct mapping; no FHIR needed)──┐
                                                            ▼
 [Existing FHIR R4 Bundle] ──(lift.ts, checks isModifier)──► CycleLog JSON (validate + normalize)
@@ -181,10 +284,10 @@ export function buildLlms(opts: {
                                          (if > QR budget) ◄────┴────► plan.ts (omission-only; sets reduced: true)
                                                                │
                                                                ▼
-                                          codecs/1.wasm :: shc_encode()
+                                          codecs/${codec.id}.wasm :: shc_encode()
                                                                │
                                                                ▼
-                              pack({ codec: { id: 1 }, input }) ──► [0x01][payload][2B SHA-256]
+                              pack({ codec: { id: ${codec.id} }, input }) ──► [${clHex}][payload][2B SHA-256]
                                                                │
                                                                ▼
                               QR Code: "${SITE}#${SCHEME}" + bytesToDigits(card)
@@ -193,43 +296,56 @@ export function buildLlms(opts: {
                                          ══════════ camera scan (100% offline) ══════════
                                                                │
                                                                ▼
-                              cardBytesFromText() -> parse() -> codecs/1.wasm :: shc_decode()
+                              cardBytesFromText() -> parse() -> codecs/${codec.id}.wasm :: shc_decode()
                                                                │
                                                                ▼
                                           Canonical FHIR R4 Bundle JSON ──► Viewer / EHR
 \`\`\`
 
 Key design guarantees:
-- **Zero server dependency:** Everything after \`#\` stays on-device; both encoding and decoding run locally in WebAssembly.
-- **No FHIR required on the sender:** Native tracking apps populate \`CycleLog\` JSON directly; \`shc_decode()\` synthesizes a standards-compliant FHIR R4 Bundle on the receiver.
-- **Deterministic & canonical:** One exact byte sequence per dataset. \`shc_decode()\` verifies canonical form by re-encoding internally.
-- **Unsigned, patient-reported data:** Cards carry no cryptographic signature today; receivers must display them as patient-reported records.
+- **Zero server dependency:** Everything after \`#\` stays on-device; decoding runs locally in zero-import WebAssembly.
+- **Universal baseline (Codec #${fgId}, \`fhir-generic\`):** Compresses arbitrary FHIR R4/R4B/R5/R6 Bundles and/or \`1A\` SHLinks with Zstd + \`fhir112k.dict\` and deep \`resource:#\` reference rewriting (non-canonical; decoder-only WASM with TypeScript/browser encoders).
+- **Constrained domain codecs (Codec #${codec.id}, \`cycle-log\`, and 7 SHA-256 extensions):** No FHIR required on the sender; deterministic canonical byte sequence per dataset (\`cycle-log\` verifies canonical form by re-encoding internally). All 8 domain codecs share the unified **\`shc2-codec-kit::strpool\`** free-text compression layer: a byte-aligned \`\\0\`-delimited sequential string pool with a 2-bit mode selector (\`00\` Raw UTF-8, \`01\` Static Order-0 Canonical Huffman, \`10\` deterministic \`#![no_std]\` RFC 1951 Raw DEFLATE with a held-out 8 KiB or 32 KiB clinical preset dictionary) that compresses names, notes, escape-hatch displays, and \`shlink.url\`/\`shlink.label\` (keeping high-entropy 32-byte \`shlink.key\` values outside the pool).
+- **Unsigned baseline (Mode A) + optional post-quantum auth (Modes D/E/F):** Baseline cards carry no cryptographic signature for patient-reported records; optional outer envelopes (\`0x80 0x00\`) and \`1A\` embedded SHLinks add FIPS 204 \`ML-DSA-65\` verification.
 - **Strictly omission-only fitting:** When data exceeds a QR budget, never round recorded values (preserve exact \`0.01°\` temperatures, exact sleep minutes, exact BP readings, exact times or drop times whole). Set \`reduced: true\` (emitted as FHIR \`Bundle.meta.tag\` \`SUBSETTED\`).
+
+---
+
+## Codec #${fgId} (\`fhir-generic\`, \`${fgHex}\`) — Universal Multi-Version FHIR + \`1A\` SHLink Codec
+
+Use Codec #${fgId} when you already have an arbitrary FHIR Bundle (R4, R4B, R5, or R6) or want a zero-PHI \`1A\` SHLink-only or hybrid Bundle+SHLink card without defining a custom domain codec:
+- **Wire format:** Byte 0 is \`flags\` (\`0x01\` \`has_bundle\`, \`0x02\` \`has_shlink\`, \`0x04\` \`raw_uncompressed\`; bits 3–7 must be 0), followed by optional bit-packed \`shlink\` (byte-aligned), followed by Zstd-compressed (with \`fhir112k.dict\`) or raw UTF-8 minified FHIR Bundle JSON.
+- **Default deep \`resource:#\` rewriting (\`codecs/fhir-generic/prepare.ts\`):** Rewrites internal \`entry[i].fullUrl\` to \`"resource:" + i\`, strips top-level \`resource.id\` (preserving \`contained[].id\`), and recursively rewrites internal \`Reference.reference\` values (including R5 \`CodeableReference\`) — saving 16%–28% of compressed payload size. Pass \`{ preserveIds: true }\` to opt out cleanly.
+- **Decoding (\`codecs/${fgId}.wasm\`):** Exports \`memory\`, \`shc_alloc\`, \`shc_decode\`, \`shc_info\` (\`fhirVersion: "any"\`, \`hasEncode: false\`, \`maxMemoryPages: 512\`). Emits bare Bundle JSON, \`{"shlink":{...}}\`, or \`{"bundle":{...},"shlink":{...}}\`.
+- **Interactive Card Composer:** ${SITE}compose/ lets you paste any FHIR Bundle, toggle \`resource:#\` vs. \`preserveIds\`, attach a \`1A\` SHLink, and sign live Mode A / D / E / F cards in any browser using \`verify/ml-dsa-65-demo-signer.wasm\`.
 
 ---
 
 ## Live Published Artifacts
 
-- **Codec WASM (registry id \`${codec.id}\`, \`${codec.name}\`):** ${SITE}${codec.module}
+${fhirGenericArtifactBlock}- **Codec #${codec.id} WASM (\`${codec.name}\`, \`${clHex}\` — canonical longitudinal cycle/health tracking):** ${SITE}${codec.module}
   - Size: **${codec.bytes.toLocaleString("en-US")} bytes** (zero imports, zero floats, link-time zero-panic)
   - SHA-256: \`${codec.sha256}\`
   - Immutable URL by hash: ${SITE}${codec.moduleBySha256}
 - **Browser / Node / Bun helper library (ES module):** ${SITE}lib/shc2.js
   - Exports: \`bytesToDigits\`, \`digitsToBytes\`, \`cardBytesFromText\`, \`toLinkText\`, \`SCHEME\`, \`pack\`, \`parse\`, \`runCodec\`, \`CodecError\`, \`LIMITS\`, \`encodeQr\`, \`qrToSvg\`
 - **Registry JSON:** ${SITE}registry.json
-- **Normative Input Model (TypeScript):** ${SITE}codecs/cycle-log/model.d.ts.txt
+- **Normative Input Model for \`cycle-log\` (TypeScript):** ${SITE}codecs/cycle-log/model.d.ts.txt
 - **Derived JSON Schema (2020-12):** ${SITE}codecs/cycle-log/model.schema.json
 - **FHIR CodeSystem:** ${SITE}CodeSystem/cycle-log.json
 - **Closed FHIR R4 Profiles Index:** ${SITE}codecs/cycle-log/profiles/index.json
+- **Policy-Pinned FIPS 204 \`ML-DSA-65\` Verifier WASM (\`VERIFY-ABI v0.1\`):** ${SITE}verify/ml-dsa-65.wasm (${verifierBytes.toLocaleString("en-US")} bytes, zero imports, zero floats, SHA-256 \`${ML_DSA_65_WASM_SHA256}\`)
+- **Browser FIPS 204 \`ML-DSA-65\` Demo Signer WASM (for \`/compose/\`):** ${SITE}verify/ml-dsa-65-demo-signer.wasm (${demoSignerBytes.toLocaleString("en-US")} bytes) + ${SITE}verify/demo-key.jwk.json
+- **Demo Issuer JWKS (\`ML-DSA-65\` \`kty: "AKP"\`):** ${SITE}.well-known/jwks.json
 - **Source Repository (MIT):** ${REPO}
 
 ---
 
-## Implementing Offline Sharing in an Existing App
+## Implementing Offline Sharing in an Existing App (\`cycle-log\`, Codec #${codec.id})
 
 ### Path A: Add "Share via QR" to an Existing App (JS / TypeScript / Web / React Native / Electron)
 
-Bundle \`codecs/1.wasm\` and \`lib/shc2.js\` locally with your app so sharing works completely offline (airplane mode).
+Bundle \`codecs/${codec.id}.wasm\` and \`lib/shc2.js\` locally with your app so sharing works completely offline (airplane mode).
 
 #### Step 1: Map your app's data into a \`CycleLog\` object
 
@@ -314,7 +430,7 @@ const model = {
 };
 \`\`\`
 
-#### Step 2: Encode with \`codecs/1.wasm\` and render an SVG QR code
+#### Step 2: Encode with \`codecs/${codec.id}.wasm\` and render an SVG QR code
 
 \`\`\`ts
 import { bytesToDigits, encodeQr, pack, qrToSvg, toLinkText } from "./shc2.js";
@@ -352,7 +468,7 @@ export async function encodeCycleLog(wasmModule: WebAssembly.Module, model: unkn
     throw new Error(\`shc_encode refused (status \${status}): \${msg}\`);
   }
 
-  const card = pack({ codec: { id: 1 }, input: payload }); // [0x01][payload][2B SHA-256]
+  const card = pack({ codec: { id: ${codec.id} }, input: payload }); // [${clHex}][payload][2B SHA-256]
   const digits = bytesToDigits(card);
   const qr = encodeQr(
     [{ mode: "byte", data: VIEWER_PREFIX }, { mode: "numeric", data: digits }],
@@ -395,7 +511,7 @@ export async function decodeShc2(scannedText: string, wasmBytes: Uint8Array) {
   // Accepts bare "shc2:/...", viewer URL "https://...#shc2:/...", or link form "shc2:/b/..."
   const cardBytes = cardBytesFromText(scannedText);
   const { codec, input } = parse(cardBytes); // verifies 2-byte SHA-256 check
-  if (!("id" in codec) || codec.id !== 1) {
+  if (!("id" in codec) || codec.id !== ${codec.id}) {
     throw new Error(\`Unsupported codec: \${JSON.stringify(codec)}\`);
   }
   const { bundle } = await runCodec(wasmBytes, input); // static audit + fresh WASM instance + JSON parse
@@ -413,14 +529,14 @@ Receiver checklist:
 
 ### Path C: Native / Non-JS Hosts (Swift, Kotlin, Rust, Python, Go)
 
-No JS library is required. Any WebAssembly MVP+bulk-memory runtime (Wasmtime, Wasmer, WAMR, Wasm3, WebView) can host \`codecs/1.wasm\` directly:
-1. **Instantiate with zero imports** (\`{}\`). Static audit requires: 0 imports, 0 floats, 0 SIMD/threads, no start function, exports \`memory\`, \`shc_alloc\`, \`shc_encode\`, \`shc_decode\`.
+No JS library is required. Any WebAssembly MVP+bulk-memory runtime (Wasmtime, Wasmer, WAMR, Wasm3, WebView) can host \`codecs/${fgId}.wasm\` (\`fhir-generic\`) or \`codecs/${codec.id}.wasm\` (\`cycle-log\`) directly:
+1. **Instantiate with zero imports** (\`{}\`). Static audit requires: 0 imports, 0 floats, 0 SIMD/threads, no start function, exports \`memory\`, \`shc_alloc\`, \`shc_decode\` (plus optional \`shc_encode\` and \`shc_info\`).
 2. **Call ABI:**
    - \`ptr = shc_alloc(input.len)\` → copy input bytes into \`memory[ptr..ptr+len]\`.
-   - \`rec = shc_encode(ptr, len)\` (JSON → compressed payload) or \`shc_decode(ptr, len)\` (compressed payload → canonical FHIR Bundle JSON).
+   - \`rec = shc_encode(ptr, len)\` (JSON → compressed payload, when exported) or \`shc_decode(ptr, len)\` (compressed payload → FHIR Bundle or \`1A\` envelope JSON).
    - Read 12 little-endian bytes at \`memory[rec..rec+12]\`: \`status: i32\`, \`out_ptr: u32\`, \`out_len: u32\`.
    - \`status == 0\`: success; \`1\`: malformed input; \`2\`: unsupported; \`3\`: size/work limit exceeded. On error, \`out\` is a UTF-8 diagnostic message.
-3. **Card framing:** \`[LEB128(codec_id)][payload][SHA256(header + payload)[0..2]]\`. For codec id \`1\`, header is the single byte \`0x01\`.
+3. **Card framing:** \`[LEB128(codec_id)][payload][SHA256(header + payload)[0..2]]\`. For codec id \`${fgId}\` (\`fhir-generic\`), header is \`${fgHex}\`; for codec id \`${codec.id}\` (\`cycle-log\`), header is \`${clHex}\`.
 4. **QR numeric transport (7 bytes ↔ 17 digits):**
    - Split card bytes into 7-byte big-endian unsigned integers; format each full 7-byte block as 17 zero-padded decimal digits.
    - Final partial block of \`n ∈ 1..6\` bytes uses \`TAIL_DIGITS[n]\` digits: \`1→3, 2→5, 3→8, 4→10, 5→13, 6→15\`.
@@ -454,7 +570,7 @@ ${buildFieldCheatSheet(schema)}
 ## Integration Verification Checklist (For Agents)
 
 After adding offline sharing to an app, verify all of the following:
-1. **Offline check:** Disconnect network / block external fetches; confirm \`codecs/1.wasm\` and QR generation work from local app assets.
+1. **Offline check:** Disconnect network / block external fetches; confirm \`codecs/${codec.id}.wasm\` (or \`codecs/${fgId}.wasm\`) and QR generation work from local app assets.
 2. **Round-trip check:** Encode your app's exported \`CycleLog\` JSON → \`pack()\` → \`bytesToDigits()\` → \`digitsToBytes()\` → \`parse()\` → \`shc_decode()\`; verify status \`0\`, expected FHIR resource counts, dates, exact \`0.01°\` temps, doses, and exclusion flags.
 3. **Refusal handling:** Confirm your UI gracefully surfaces \`shc_encode\` status \`1\` (invalid field) and status \`3\` (card exceeds budget) without crashing.
 4. **QR density check:** Test with a realistic user dataset across your target date span (days, months, or years); verify card bytes fit your target QR version (≤ ${cap22Viewer} B for Version 22-L or ≤ ${cap25Viewer} B for Version 25-L with viewer link) or trigger omission-only reduction with \`reduced: true\`.
@@ -466,7 +582,7 @@ ${sampleTable ? `---
 
 ${sampleTable}
 ` : ""}
-${buildExtensionsSection(opts.extensions ?? [])}---
+${buildExtensionsSection(opts.extensions ?? [])}${buildCodecAbiV02AndDemoSection({ demo: opts.demo, verifierBytes })}---
 
 ## Docs
 
@@ -474,7 +590,9 @@ ${buildExtensionsSection(opts.extensions ?? [])}---
 - [Architecture & Data Flow](${SITE}reference/architecture/): Four SVG diagrams covering end-to-end flow, lifting vs. input model vs. omission-only planning, codec internals, and benchmarks.
 - [Input Model Reference](${SITE}codecs/cycle-log/input-model/): Visual inventory diagram, grouped field cards, object shapes, built-in vocabularies, and validation rules.
 - [For Developers](${SITE}developers/): Runnable browser/Node/Bun end-to-end example (\`developers/example/\`), refusal table, and receiver steps.
-- [Codec Directory & Registry](${SITE}codecs/): Registered codec IDs, module SHA-256 hashes, and per-codec hubs.
+- [Card Composer](${SITE}compose/): Interactive browser composer for Codec #${fgId} (\`fhir-generic\`), deep \`resource:#\` toggling, \`1A\` SHLinks, and live FIPS 204 \`ML-DSA-65\` signing.
+- [Codec Directory & Registry](${SITE}codecs/): Registered codec IDs (\`0x01 = fhir-generic\`, \`0x02 = cycle-log\`), module SHA-256 hashes, and per-codec hubs.
+- [fhir-generic Codec Hub](${SITE}codecs/fhir-generic/): Universal multi-FHIR-version (R4/R4B/R5/R6) Zstd + 112 KiB dictionary baseline, wire format, and 5 showcase benchmarks.
 - [cycle-log Codec Hub](${SITE}codecs/cycle-log/): Interactive tools (\`import/\`, \`lab/\`, \`explain/\`, \`fit/\`), sample records, and \`cycle-log\` CodeSystem.
 - [FHIR Profiles (cycle-log)](${SITE}codecs/cycle-log/profiles/): Closed FHIR R4 StructureDefinitions and ValueSets defining the exact Bundle contract.
 ${docs
@@ -484,11 +602,17 @@ ${docs
 
 ## Raw Machine-Readable Files
 
-- [codecs/1.wasm](${SITE}codecs/1.wasm): Production \`cycle-log\` WebAssembly codec (${codec.bytes.toLocaleString("en-US")} bytes, SHA-256 \`${codec.sha256}\`).
+${fhirGeneric ? `- [codecs/${fhirGeneric.id}.wasm](${SITE}codecs/${fhirGeneric.id}.wasm): Universal \`fhir-generic\` WebAssembly codec (${fhirGeneric.bytes.toLocaleString("en-US")} bytes, SHA-256 \`${fhirGeneric.sha256}\`).
+- [codecs/fhir-generic/fhir112k.dict](${SITE}codecs/fhir-generic/fhir112k.dict): Trained 112 KiB multi-version FHIR Zstd dictionary.
+- [codecs/fhir-generic/model.d.ts.txt](${SITE}codecs/fhir-generic/model.d.ts.txt): TypeScript types for \`fhir-generic\` inputs, outputs, and \`prepareBundle()\`.
+` : ""}- [codecs/${codec.id}.wasm](${SITE}codecs/${codec.id}.wasm): Canonical \`cycle-log\` WebAssembly codec (${codec.bytes.toLocaleString("en-US")} bytes, SHA-256 \`${codec.sha256}\`).
 - [lib/shc2.js](${SITE}lib/shc2.js): Zero-dependency ES module for QR digits, card framing, codec host, and SVG QR rendering.
 - [codecs/cycle-log/model.d.ts.txt](${SITE}codecs/cycle-log/model.d.ts.txt): Normative TypeScript type definitions (${modelDts.split("\n").length} lines).
 - [codecs/cycle-log/model.schema.json](${SITE}codecs/cycle-log/model.schema.json): Derived JSON Schema 2020-12.
 - [CodeSystem/cycle-log.json](${SITE}CodeSystem/cycle-log.json): FHIR R4 CodeSystem for \`cycle-log\` concepts.
+- [verify/ml-dsa-65.wasm](${SITE}verify/ml-dsa-65.wasm): Policy-pinned \`VERIFY-ABI v0.1\` FIPS 204 \`ML-DSA-65\` verifier (${verifierBytes.toLocaleString("en-US")} bytes, zero imports, zero floats, SHA-256 \`${ML_DSA_65_WASM_SHA256}\`).
+- [verify/ml-dsa-65-demo-signer.wasm](${SITE}verify/ml-dsa-65-demo-signer.wasm): Browser FIPS 204 \`ML-DSA-65\` demo signer (${demoSignerBytes.toLocaleString("en-US")} bytes) used by \`/compose/\`.
+- [.well-known/jwks.json](${SITE}.well-known/jwks.json): Demo issuer \`ML-DSA-65\` public key (\`kty: "AKP"\`).
 - [registry.json](${SITE}registry.json): Machine-readable codec registry.
 - [GitHub Repository](${REPO}): Full Rust codec source, TypeScript lifter/planner, profiles generator, and test suites (MIT license).
 `;
@@ -547,7 +671,8 @@ if (import.meta.main) {
     });
   }
   const extensions = await measureExtensions();
-  const { llms, llmsFull } = buildLlms({ published, extensions });
+  const demo = await buildDemoIssuer(extensions);
+  const { llms, llmsFull } = buildLlms({ published, extensions, demo });
   const outDir = join(import.meta.dir, "dist");
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, "llms.txt"), llms);

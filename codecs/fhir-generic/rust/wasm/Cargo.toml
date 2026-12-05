@@ -1,0 +1,11 @@
+[package]
+name = "fhir_generic_wasm"
+version = "1.0.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+fhir_generic_core = { path = "../core" }
+shc2-codec-kit = { path = "../../../../crates/shc2-codec-kit" }

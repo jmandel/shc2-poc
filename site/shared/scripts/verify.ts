@@ -1,15 +1,17 @@
 #!/usr/bin/env bun
 /**
  * Drives headless Chromium over the built lab and explainer, served as on the site
- * (bun site/build.ts, then serve.ts: /shc2-poc/ home, view/, lab/, explain/).
+ * (bun site/build.ts, then serve.ts: / home, view/, codecs/cycle-log/lab/, codecs/cycle-log/explain/).
  *
- *   bun site/shared/scripts/verify.ts <base URL, e.g. http://localhost:8931/shc2-poc/> <output dir>
+ *   bun site/shared/scripts/verify.ts <base URL, e.g. http://localhost:8931/> <output dir>
  *
  * Checks: every persona on both pages at 390 px / 16 px and 320 px / 24 px with no console errors
  * and no horizontal overflow; every lab control, with the displayed card size equal to an
  * independent encode here in Bun; the lab's QR scanned with zbarimg and opened in the viewer; the
  * explainer's totals and symbol count against the trace computed here. Writes screenshots.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { launch, type Page } from "./cdp.ts";
 import { SAMPLES } from "../../../codecs/cycle-log/sample.ts";
 import { normalize } from "../../../codecs/cycle-log/model.ts";
@@ -25,6 +27,7 @@ if (!base || !out) { console.error("usage: verify.ts <base URL> <output dir>"); 
 await Bun.$`mkdir -p ${out}`;
 const overall = setTimeout(() => { console.error("OVERALL TIMEOUT"); process.exit(3); }, 8 * 60_000);
 
+const CYCLE_LOG_ID = (JSON.parse(readFileSync(join(import.meta.dir, "../../../registry.json"), "utf8")).codecs as { id: number; name: string }[]).find((c) => c.name === "cycle-log")!.id;
 const mod = await load(MODULE), tools = await load(TOOLS);
 const results: { name: string; ok: boolean; detail?: string }[] = [];
 const check = (name: string, ok: boolean, detail?: string) => { results.push({ name, ok, detail }); console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`); };
@@ -33,7 +36,7 @@ function independent(persona: string, s: LabSettings) {
   const m = editModel(normalize(SAMPLES.find((x) => x.name === persona)!.model), s);
   const e = encodeModel(mod, JSON.stringify(m));
   if (e.status !== 0) throw new Error(`independent encode refused: ${e.text}`);
-  return { input: e.bytes, card: pack({ codec: { id: 1 }, input: e.bytes }) };
+  return { input: e.bytes, card: pack({ codec: { id: CYCLE_LOG_ID }, input: e.bytes }) };
 }
 
 const page = await launch(out);
@@ -70,7 +73,7 @@ for (const { w, f } of SIZES) {
       await p.goto(`${base}${pg}/#p=${s.name}`, "document.body.dataset.ready", 20000);
       await Bun.sleep(pg === "explain" ? 400 : 200);
       const problems = await layoutProblems();
-      const foreign = p.requests.filter((u) => !u.startsWith("data:") && !new RegExp(`^/shc2-poc/(${pg}/(index\\.html|app\\.js|style\\.css)?|common\\.css|fonts/[\\w-]+\\.woff2)$`).test(new URL(u).pathname));
+      const foreign = p.requests.filter((u) => !u.startsWith("data:") && !new RegExp(`^/(?:codecs/cycle-log/)?(${pg}/(index\\.html|app\\.js|style\\.css)?|common\\.css|fonts/[\\w-]+\\.woff2)$`).test(new URL(u).pathname));
       check(`${pg} ${s.name} at ${w}px/${f}px`, p.logs.length === 0 && !problems && foreign.length === 0, [p.logs.join(" | "), problems, foreign.join(" ")].filter(Boolean).join(" ; "));
       if (["power-tracker", "copper-iud", "wellness-diary"].includes(s.name) || w === 320 && s.name === "own-vocabulary") await p.shot(`${out}/${pg}-${s.name}-${w}.png`, { full: true });
     }

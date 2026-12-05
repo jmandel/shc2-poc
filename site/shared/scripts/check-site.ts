@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Checks the whole built site (bun site/build.ts first), served as published under /shc2-poc/:
+ * Checks the whole built site (bun site/build.ts first), served at origin root `/` (https://lab.smarthealth.cards/):
  *
  *   bun site/shared/scripts/check-site.ts <output dir> [sizes, default 390x16,320x24,1280x16] [--no-shots]
  *
@@ -116,10 +116,11 @@ for (const f of htmlFiles) {
 check(`links in the built pages (${linkCount} links, ${htmlFiles.length} pages)`, linkProblems.length === 0, linkProblems.slice(0, 12).join("; "));
 check("the CodeSystem is at CodeSystem/cycle-log and CodeSystem/cycle-log.json", existsSync(join(dist, "CodeSystem/cycle-log")) && readFileSync(join(dist, "CodeSystem/cycle-log"), "utf8") === readFileSync(join(dist, "CodeSystem/cycle-log.json"), "utf8"));
 const registry = JSON.parse(readFileSync(join(dist, "registry.json"), "utf8"));
+const cycleLogId = (registry.codecs as { id: number; name: string }[]).find((c) => c.name === "cycle-log")!.id;
 {
   const schemaText = readFileSync(join(import.meta.dir, "../../../codecs/cycle-log/model.schema.json"), "utf8");
   const id = JSON.parse(schemaText).$id as string;
-  const served = join(dist, id.replace("https://joshuamandel.com/shc2-poc/", ""));
+  const served = join(dist, id.replace("https://lab.smarthealth.cards/", ""));
   let parses = false;
   try { parses = JSON.parse(readFileSync(served, "utf8")).$id === id; } catch { /* reported below */ }
   check("the input-model schema is published at its $id path and parses", parses, served.replace(dist, ""));
@@ -128,7 +129,7 @@ const registry = JSON.parse(readFileSync(join(dist, "registry.json"), "utf8"));
 {
   // the FHIR profiles and value sets: every canonical URL in the published index is served, with and without .json,
   // parses, and says it is where it is served
-  const BASE_URL = "https://joshuamandel.com/shc2-poc/";
+  const BASE_URL = "https://lab.smarthealth.cards/";
   const idx = JSON.parse(readFileSync(join(dist, "codecs/cycle-log/profiles/index.json"), "utf8"));
   const urls: string[] = [...idx.profiles.map((p: any) => p.url), ...idx.valueSets.map((v: any) => v.url)];
   const bad: string[] = [];
@@ -149,7 +150,7 @@ const p = await launch(out);
 const codec = await load();
 const cards = new Map(SAMPLES.map((s) => {
   const e = encodeModel(codec, JSON.stringify(normalize(s.model)));
-  const card = pack({ codec: { id: 1 }, input: e.bytes });
+  const card = pack({ codec: { id: cycleLogId }, input: e.bytes });
   return [s.name, { digits: bytesToDigits(card), text: decodeCard(codec, e.bytes).text }];
 }));
 
@@ -273,7 +274,7 @@ await jsonActions("explainer, copper-iud", `${base}codecs/cycle-log/explain/#p=c
 /* ---------------- 6. the developer example ---------------- */
 {
   const e = encodeModel(codec, JSON.stringify(EXAMPLE_MODEL));
-  const digits = bytesToDigits(pack({ codec: { id: 1 }, input: e.bytes }));
+  const digits = bytesToDigits(pack({ codec: { id: cycleLogId }, input: e.bytes }));
   p.logs.length = 0;
   await p.goto("about:blank");
   await p.goto(`${base}developers/example/`);
@@ -289,7 +290,7 @@ await jsonActions("explainer, copper-iud", `${base}codecs/cycle-log/explain/#p=c
   for (const sname of SAMPLES.map((x) => x.name)) {
     const text = await p.ev<string>(`fetch(${JSON.stringify(`${base}codecs/cycle-log/examples/${sname}.model.json`)}).then(r => r.ok ? r.text() : "")`).catch(() => "");
     const e = text ? encodeModel(codec, text) : null;
-    const digits = e && e.status === 0 ? bytesToDigits(pack({ codec: { id: 1 }, input: e.bytes })) : "";
+    const digits = e && e.status === 0 ? bytesToDigits(pack({ codec: { id: cycleLogId }, input: e.bytes })) : "";
     const shown = await p.ev<string>(`fetch(${JSON.stringify(`${base}codecs/cycle-log/examples/${sname}.card.txt`)}).then(r => r.ok ? r.text() : "")`);
     if (!digits || digits !== cards.get(sname)!.digits || shown.trim() !== `shc2:/${digits}`) bad.push(sname);
   }
@@ -312,7 +313,7 @@ await jsonActions("explainer, copper-iud", `${base}codecs/cycle-log/explain/#p=c
   await p.ev("document.querySelector('.bm-key[data-cat=\"bleeding\"]').click()");
   const linked = await p.ev<boolean>("document.getElementById('bm-map').classList.contains('hl') && document.querySelector('details.cat[data-cat=\"bleeding\"]').classList.contains('sel')");
   check("explain: the byte map has a cell per byte; arrow keys move, Enter pins the symbols, a category links both ways",
-    cells === pack({ codec: { id: 1 }, input: e.bytes }).length && read.startsWith("Byte 5:") && panelText.startsWith("Byte 5") && linked && !p.logs.length, `${cells} cells; "${read.slice(0, 40)}"; panel ${panelText.length} chars; linked ${linked} ${p.logs.join(" ")}`);
+    cells === pack({ codec: { id: cycleLogId }, input: e.bytes }).length && read.startsWith("Byte 5:") && panelText.startsWith("Byte 5") && linked && !p.logs.length, `${cells} cells; "${read.slice(0, 40)}"; panel ${panelText.length} chars; linked ${linked} ${p.logs.join(" ")}`);
 }
 
 /* ---------------- 7. the calendar import ---------------- */
@@ -321,7 +322,7 @@ await jsonActions("explainer, copper-iud", `${base}codecs/cycle-log/explain/#p=c
   const { CALENDAR_YEAR_ICS } = await import("../../../codecs/cycle-log/calendar-sample.ts");
   const { model } = importIcs(CALENDAR_YEAR_ICS, { window: { start: "2026-01-01", days: 365 } });
   const e = encodeModel(codec, JSON.stringify(model));
-  const expected = e.status === 0 ? bytesToDigits(pack({ codec: { id: 1 }, input: e.bytes })) : `(refused: ${e.text})`;
+  const expected = e.status === 0 ? bytesToDigits(pack({ codec: { id: cycleLogId }, input: e.bytes })) : `(refused: ${e.text})`;
   await p.viewport(390, 16);
   p.logs.length = 0;
   await p.goto("about:blank");

@@ -40,7 +40,7 @@ export function digitsToBytes(digits: string): Uint8Array {
 /** Working URI scheme: the second generation of shc:/. Lower case, because Android matches schemes case-sensitively. */
 export const SCHEME = "shc2:/";
 /** The default viewer. A prefixed code is VIEWER + SCHEME + digits; the part after "#" never reaches the server. */
-export const VIEWER = "https://joshuamandel.com/shc2-poc/#";
+export const VIEWER = "https://lab.smarthealth.cards/#";
 
 export const toQrText = (bytes: Uint8Array) => SCHEME + bytesToDigits(bytes);
 export function fromQrText(text: string): Uint8Array {

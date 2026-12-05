@@ -296,7 +296,7 @@ const OBS_CODE_DISPLAY = new Map<string, string>(
   Object.values(OBS).filter((c: Code) => c.display).map((c: Code) => [key(c), c.display!]));
 
 /** The canonical URL of a cycle-log profile (profiles/shapes.ts SD_URL). */
-export const PROFILE_URL = (name: string) => `https://joshuamandel.com/shc2-poc/StructureDefinition/cycle-log-${name}`;
+export const PROFILE_URL = (name: string) => `https://lab.smarthealth.cards/StructureDefinition/cycle-log-${name}`;
 const kebab = (s: string) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 const OBS_NAME = new Map<string, string>(Object.entries(OBS).map(([n, c]) => [key(c), n]));
 const QUESTION_OF = new Map<string, string>(QUESTION_NAMES.map((q) => [QUESTIONS[q].code, q]));

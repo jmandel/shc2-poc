@@ -1,0 +1,8 @@
+[package]
+name = "ips_full_core"
+version = "1.0.0"
+edition = "2021"
+
+[dependencies]
+shc2-codec-kit = { path = "../../../../crates/shc2-codec-kit", features = ["dict-32k"] }
+shc2-termpack = { path = "../../../../crates/shc2-termpack" }

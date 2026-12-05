@@ -20,7 +20,7 @@ export const CONFORMANT = [
   { id: "C1", text: "Entry order, JSON key order and whitespace; trailing decimal zeros (JSON numbers)." },
   { id: "C2", text: "Any distinct fullUrl and Resource.id, and a reference that R4 resolves inside the Bundle to the right entry: the entry's exact fullUrl (urn:uuid, absolute URL, resource:N), a relative Type/id against the referring entry's RESTful fullUrl base, or #id for a contained resource. Addressing, not content." },
   { id: "C3", text: "Bundle.meta.tag SUBSETTED (v3-ObservationValue) with or without its display." },
-  { id: "C4", text: "meta.profile naming the resource's own profile of this project (https://joshuamandel.com/shc2-poc/StructureDefinition/cycle-log-<name>, as to-bundle.ts profileNameOf names it; cycle-log-bundle on the Bundle), once." },
+  { id: "C4", text: "meta.profile naming the resource's own profile of this project (https://lab.smarthealth.cards/StructureDefinition/cycle-log-<name>, as to-bundle.ts profileNameOf names it; cycle-log-bundle on the Bundle), once." },
   { id: "C5", text: "A display identical to the one the decoder writes (the fixed displays of built-in Observation codes and of the vital-signs category; a concept's label)." },
 ] as const;
 /** The same content written another way: a named change that loses nothing (the card is not flagged; strict mode refuses). */

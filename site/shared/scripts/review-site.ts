@@ -6,7 +6,7 @@
  *   import { run } from "./review-site.ts";
  *   await run({ p, base, check, out, shots, dist });
  *
- * `p` is a page from cdp.ts, `base` the site's address as served (…/shc2-poc/), `dist` the built
+ * `p` is a page from cdp.ts, `base` the site's address as served (https://lab.smarthealth.cards/ or http://localhost:<port>/), `dist` the built
  * site. Uses one browser page, in turn; changes its viewport and script settings and restores them.
  *
  * TERMS_SKIP lists the pages left out of the retired-names check while their own fixes are pending;
@@ -251,7 +251,7 @@ export async function run({ p, base, check, out, shots, dist }: ReviewContext): 
     const link = await p.ev<string>(`document.querySelector('.qr').dataset.link`);
     const width = await p.ev<number>(`Math.round(document.querySelector('.qr').getBoundingClientRect().width)`);
     await p.ev(`localStorage.removeItem('shc2-scan-test')`);
-    const path = link.slice(link.indexOf("/shc2-poc/") + "/shc2-poc/".length);
+    const path = link.startsWith(base) ? link.slice(base.length) : new URL(link).pathname.replace(/^\/+/, "") + new URL(link).hash;
     const digits = path.slice(path.indexOf("#") + 1);
     // the intact link, then one cut short at another version
     await go(path, "document.querySelector('.verdict')");

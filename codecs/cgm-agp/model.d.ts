@@ -21,6 +21,19 @@ export interface CgmReading {
   mgdl: number;
 }
 
+export interface ShLink {
+  /** HTTPS manifest URL for the SMART Health Link (1..512 UTF-8 bytes). */
+  url: string;
+  /** Base64url-encoded 32-byte AES-256-GCM decryption key (1..64 UTF-8 bytes). */
+  key: string;
+  /** Optional Unix epoch expiration timestamp in seconds. */
+  exp?: number;
+  /** Optional SMART Health Link flags (e.g. "L", "P", "U"; 1..16 UTF-8 bytes). */
+  flag?: string;
+  /** Optional human-readable label (1..80 UTF-8 bytes). */
+  label?: string;
+}
+
 export interface CgmRecord {
   patient?: CgmPatient;
   device?: CgmDevice;
@@ -32,6 +45,8 @@ export interface CgmRecord {
   nominalIntervalMin: number;
   /** Readings in strictly chronological order: exact integer mg/dL (20..600). */
   readings: CgmReading[];
+  /** Optional embedded 1A SMART Health Link pointing to full trace / PQ provenance. */
+  shlink?: ShLink;
 }
 
 export interface CgmSummaryMetrics {

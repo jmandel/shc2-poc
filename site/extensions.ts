@@ -107,14 +107,33 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
       { name: "libre-7d-exact", title: "7-day exact 1-second timestamp trace (2,016 readings)", file: "codecs/cgm-agp/examples/libre-7d-exact.json" },
       { name: "t1d-variable-14d", title: "14-day high-variability Type 1 diabetes trace (3,792 readings)", file: "codecs/cgm-agp/examples/t1d-variable-14d.json" },
       { name: "clinic-3d-compact", title: "3-day compact clinic snapshot (864 readings)", file: "codecs/cgm-agp/examples/clinic-3d-compact.json" },
+      { name: "clinic-3d-hybrid-shl", title: "Hybrid: 3-day offline preview + embedded SHLink to 14-day trace", file: "codecs/cgm-agp/examples/clinic-3d-hybrid-shl.json" },
+    ],
+  },
+  {
+    name: "ips-full",
+    title: "IPS Full (732k Big-4 Termpack)",
+    paradigm: "732,411 active concepts (SNOMED US + LOINC 2.83 + RxNorm + ICD-10-CM + ATC/EDQM/CVX) + 1A SHLink",
+    summary:
+      "Full HL7 IPS 2.0.1 + Big-4 US Clinical codec embedding 732,411 active concepts across 10 terminologies in a 6.65 MiB zero-import WASM, with deterministic check-digit reconstruction and optional 1A embedded SHLinks.",
+    featuredSample: "us-polypharmacy-ips",
+    module: "codecs/ips-full/ips-full.wasm",
+    readme: "codecs/ips-full/README.md",
+    modelDts: "codecs/ips-full/model.d.ts",
+    samples: [
+      { name: "us-polypharmacy-ips", title: "Complex US polypharmacy IPS (RxNorm SCD, ICD-10-CM, rare SNOMED, LOINC 2.83)", file: "codecs/ips-full/examples/us-polypharmacy-ips.model.json" },
+      { name: "ed-trauma-transfer", title: "ED trauma transfer IPS with blood gas, troponin, devices & allergies", file: "codecs/ips-full/examples/ed-trauma-transfer.model.json" },
+      { name: "oncology-traveler", title: "Oncology traveler IPS with antineoplastics, pathology & EDQM IV routes", file: "codecs/ips-full/examples/oncology-traveler.model.json" },
+      { name: "hybrid-ips-with-shlink", title: "Hybrid 1A: offline IPS snapshot + embedded SHLink to full EHR", file: "codecs/ips-full/examples/hybrid-ips-with-shlink.model.json" },
+      { name: "shlink-only-compact", title: "SHLink-only 1A card (compact remote pointer, no inline Bundle)", file: "codecs/ips-full/examples/shlink-only-compact.model.json" },
     ],
   },
   {
     name: "ips-summary",
-    title: "International Patient Summary (IPS)",
-    paradigm: "Embedded 8,207-concept SNOMED CT IPS + EDQM + LOINC dictionary",
+    title: "IPS Lite (IPS Free Set)",
+    paradigm: "Embedded 8,207-concept SNOMED CT IPS Free Set + EDQM + LOINC dictionary (244 KB)",
     summary:
-      "HL7 FHIR R4 International Patient Summary (document Bundle + Composition) with 8,207 verified SNOMED CT IPS Free Set, EDQM, and LOINC terms BPE-compressed right inside the WASM module.",
+      "Lightweight 244 KB HL7 FHIR R4 International Patient Summary with the 8,207-concept SNOMED CT IPS Free Set, EDQM, and LOINC terms BPE-compressed inside WASM.",
     featuredSample: "complex-multimorbid",
     module: "codecs/ips-summary/ips-summary.wasm",
     readme: "codecs/ips-summary/README.md",
@@ -158,6 +177,7 @@ export const EXTENSION_SPECS: ExtensionCodecSpec[] = [
       { name: "cardio-warfarin", title: "Cardiology & anticoagulation panel (CYP2C19, VKORC1, SLCO1B1)", file: "codecs/pgx-cpic/examples/cardio-warfarin.model.json" },
       { name: "oncology-immuno", title: "Oncology & transplant safety panel (DPYD, TPMT, UGT1A1, CYP3A5)", file: "codecs/pgx-cpic/examples/oncology-immuno.model.json" },
       { name: "all-normal-14", title: "All 14 CPIC genes tested — normal metabolizer baseline", file: "codecs/pgx-cpic/examples/all-normal-14.model.json" },
+      { name: "high-risk-hybrid-shl", title: "Hybrid 1A: 14-gene high-risk panel + embedded SHLink to full report", file: "codecs/pgx-cpic/examples/high-risk-hybrid-shl.model.json" },
     ],
   },
   {
@@ -241,8 +261,10 @@ export function measureExtensions(): Promise<MeasuredExtensionCodec[]> {
         }
         const bundleText = decUtf8.decode(dec.bytes);
         const parsed = JSON.parse(bundleText);
-        if (parsed?.resourceType !== "Bundle") {
-          throw new Error(`${spec.name}/${s.name}: decoded output is not a FHIR Bundle`);
+        const bundleObj = parsed?.resourceType === "Bundle" ? parsed : parsed?.bundle?.resourceType === "Bundle" ? parsed.bundle : null;
+        const hasShlink = !!(parsed?.shlink && typeof parsed.shlink.url === "string" && typeof parsed.shlink.key === "string");
+        if (!bundleObj && !hasShlink) {
+          throw new Error(`${spec.name}/${s.name}: decoded output is neither a FHIR Bundle nor a 1A { bundle?, shlink? } envelope`);
         }
         const cardRaw = pack({ codec: { sha256: sha256Bytes }, input: enc.bytes });
         const digits = bytesToDigits(cardRaw);
@@ -260,7 +282,7 @@ export function measureExtensions(): Promise<MeasuredExtensionCodec[]> {
           qrM: qrVersion(cardRaw, "M"),
           bundleBytes: dec.bytes.length,
           bundleText,
-          entries: Array.isArray(parsed.entry) ? parsed.entry.length : 0,
+          entries: Array.isArray(bundleObj?.entry) ? bundleObj.entry.length : 0,
           deflateBytes,
           deflateQr: versionFor(deflateBytes, "viewer"),
         });

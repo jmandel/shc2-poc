@@ -1,12 +1,12 @@
 # cycle-log: wire format
 
-This document specifies the bytes of a cycle-log card (the codec input that follows the codec reference). Together with `model.ts` (what a card can say) and `MAPPING.md` (the Bundle it stands for), it is meant to be enough to write an independent encoder and decoder that agree bit for bit with `cycle-log.wasm`. The reference implementation is `rust/core/src/` (`walk.rs` is the format as code, shared by encoder and decoder; `rc.rs` is the range coder; `cm.rs` holds the 2-level KT chains, Elias integer coder and LZ77 UTF-8 text model).
+This document specifies the bytes of a cycle-log card (the codec input that follows the codec reference). Together with `model.ts` (what a card can say) and `MAPPING.md` (the Bundle it stands for), it is meant to be enough to write an independent encoder and decoder that agree bit for bit with `cycle-log.wasm`. The reference implementation is `rust/core/src/` (`walk.rs` is the format as code, shared by encoder and decoder; `rc.rs` is the range coder; `cm.rs` holds the 2-level KT chains and Elias integer coder; free-text strings use `shc2-codec-kit::strpool`).
 
-> **v2 codec architecture notes:** Compared with the initial prototype, `cycle-log.wasm` (~370 KiB, zero imports, zero floats, link-time zero-panic) replaces multi-level Bayesian mixtures and cycle-phase prediction with three small integer primitives and four structural improvements:
+> **v2 codec architecture notes:** Compared with the initial prototype, `cycle-log.wasm` (~385 KiB, zero imports, zero floats, link-time zero-panic) replaces multi-level Bayesian mixtures and cycle-phase prediction with three small integer primitives and four structural improvements:
 > 1. **Dominant grid + per-value `onGrid` bit** (for both numeric series and times of day): selects a dominant grid when ≥ 75% of values lie on it instead of collapsing to GCD = 1 on a single outlier.
 > 2. **Per-entry seconds bit**: a single non-zero `:SS` entry in a series no longer forces `uni(60)` on every other entry.
 > 3. **Circular midnight-safe clock (mod 1440)**: time-of-day habit tracking wraps cleanly across 23:59 → 00:01 via signed deltas in `[−720, +719]`.
-> 4. **Script-neutral LZ77 shared UTF-8 text model**: compresses repeated codes, free-text labels and non-Latin strings without English-only assumptions.
+> 4. **Unified `shc2-codec-kit::strpool` (`PoolProfile::Deflate32k`)**: packs all distinct free-text strings (names, source app, custom system URIs, non-numeric codes, display labels, text tags, and dose/quantity units) into a leading byte-aligned string-pool section before the range coder, picking the strictly smallest of Raw UTF-8, Static Order-0 Canonical Huffman, or RFC 1951 raw DEFLATE with the 32 KiB clinical preset dictionary.
 > It also adds compact coding for `TempEntry` exclusion flags/reasons (`bbt` and `skinTemp`) and optional `MedDose` quantities on `medications`.
 
 Everything is integer arithmetic. Unless stated otherwise:
@@ -19,7 +19,19 @@ Everything is integer arithmetic. Unless stated otherwise:
 
 ### 1.1 The card
 
-The card is the output of one binary range coder (section 2). There is no header byte, version or length. The first coded decision is the **mode** (section 5.2). Then follows the **walk** of section 4, a fixed sequence of binary decisions that describes the normalized model.
+A cycle-log codec input consists of two byte-aligned sections in order:
+
+1. **String pool (`shc2-codec-kit::strpool`, `PoolProfile::Deflate32k`)**: starts at codec-input byte 0 (card byte 1, immediately after the SHC2 codec reference byte):
+   - `0x00`: empty pool (`0` strings, `0` payload bytes follow).
+   - Non-empty: lead byte `(mode << 6) | low6`:
+     - `mode = 0` (`0b00`): Raw UTF-8 (`\0`-terminated sequential strings).
+     - `mode = 1` (`0b01`): Static Order-0 Canonical Huffman (257 symbols: `0..=255` + `EOF=256`, MSB-first, zero-padded to byte boundary).
+     - `mode = 2` (`0b10`): RFC 1951 raw DEFLATE with the 32 KiB clinical preset dictionary.
+     - `mode = 3` (`0b11`): Reserved — strictly rejected as `UNSUPPORTED`.
+     - `low6 < 63`: encoded pool byte length is `low6` (`low6 == 0` with `mode != 0` is `MALFORMED`).
+     - `low6 == 63`: followed by canonical ULEB128 `extra`; encoded byte length is `63 + extra`.
+   - Followed immediately by `len` encoded pool bytes. The encoder always chooses the strictly smallest mode (ties: Raw < Huffman < DEFLATE); the decoder inflates the pool once up front, streams strings in walk order, and rejects any unconsumed trailing strings or non-canonical pool encoding.
+2. **Range-coder stream (section 2)**: starts immediately after the string pool section. The first coded decision is the **mode** (`0` = modelled, `1` = plain; section 5.2). Then follows the **walk** of section 4, a fixed sequence of binary decisions that describes the normalized model.
 
 ### 1.2 The model that is coded
 
@@ -329,21 +341,11 @@ Then, for coded concepts, the code:
 
 For any non-built-in coded escape concept (regardless of whether its system is well-known or an app URI), optional `coding[0].display` and optional `CodeableConcept.text` flags follow; when set, each string is coded in the label family (≤ 128 code points, up to 512 distinct escape labels per card). Built-in concepts carry neither `display` nor `text` on the wire.
 
-### 4.3 Text
+### 4.3 Text (`shc2-codec-kit::strpool`)
 
-There are three text families: codes (also used for units), URIs, and labels (also used for patient names and the source). Each family has two chains, allocated on first use:
-- end: 1 node; levels root, previous-byte class (9), class·8 + length bucket (72);
-- byte: a 256-symbol tree; levels root, previous-byte class (9), previous byte (256).
+All free-text strings encountered during the walk — patient family/given names, source application name/version, custom system URIs, arbitrary non-numeric codes, non-built-in concept `display` and `text` strings, text-only concept `text`, and medication dose / custom quantity UCUM units — are stored sequentially as `\0`-terminated UTF-8 strings in the leading `strpool` section (section 1.1) rather than bit-coded inside the range coder.
 
-The byte tree's root level does not start from 1/2: its prior at tree node n is `BYTE_PRIOR[n]`, the share of the lower half of the node's leaves under fixed byte weights, with weight 64 (16 counts) instead of the root's usual 4. That is, the root computes `(4·n0·65536 + 64·BYTE_PRIOR[n]) / (4·(n0+n1) + 64)`, and the deeper levels take it as their parent's p as usual. The byte weights (`byte_weight` in `cm.rs`) are English letter frequencies (per mille ×10: a 820, b 150, c 280, d 430, e 1270, f 220, g 200, h 610, i 700, j 15, k 80, l 400, m 240, n 670, o 750, p 190, q 10, r 600, s 630, t 910, u 280, v 100, w 240, x 15, y 200, z 7) for a–z, and: space 1500; `-` 600; `.` and `/` 300; `:` and `_` 150; `(` and `)` 100; each digit 300; each of A–Z 120; any other printable ASCII 60; each byte ≥ 0x80 8; every other byte 1. `BYTE_PRIOR[n]` = ⌊65536 · (weight of the lower half) / (weight of the node)⌋, clamped to [64, 65472]; node n at depth d covers the leaves from (n − 2^d)·2^(8−d). So a short text such as an app name costs about 6 bits a character from the start instead of 8.
-
-The byte classes are: start, a–z, A–Z, 0–9, `-`, `_./:`, space, other ASCII, ≥ 0x80. The length buckets are 0, 1, 2, 3–4, 5–8, 9–16, 17–32, 33+.
-
-If there is a previous string, `uint(lcp, IC_LCP, 11)` comes first. Here lcp is the longest common prefix, in bytes, with the previous string. The prefix is copied, and the lcp is counted as work (section 5.3). Then, for each further byte:
-- an end flag;
-- if not at the end, the byte.
-
-At the maximum length the end is implicit. The decoder checks the result later: it must be valid UTF-8 and pass the model's code and label rules.
+Structured identifiers that have compact integer encodings (built-in concept tables, `seen_c` and `decl_sys` back-references, well-known system URIs, SNOMED CT Verhoeff IDs, LOINC Luhn dash-codes, and plain numeric codes) remain coded in the range coder. During decoding, each text slot reads the next `\0`-terminated UTF-8 string via `StrPoolReader::next_with_max`, validates it against the field's rules (`is_valid_text`, `is_valid_uri`, `is_valid_fhir_code`, or `is_valid_unit`), and after the walk finishes `StrPoolReader::finish()` requires that zero unconsumed bytes remain in the pool.
 
 ### 4.4 Intervals, procedures and answers
 

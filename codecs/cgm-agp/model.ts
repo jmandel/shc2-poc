@@ -5,7 +5,7 @@
 
 import type { CgmRecord, CgmSummaryMetrics } from "./model.d.ts";
 
-export type { CgmDevice, CgmPatient, CgmReading, CgmRecord, CgmSummaryMetrics } from "./model.d.ts";
+export type { CgmDevice, CgmPatient, CgmReading, CgmRecord, CgmSummaryMetrics, ShLink } from "./model.d.ts";
 
 export const MAX_READINGS = 16_384;
 export const MIN_MGDL = 20;
@@ -19,6 +19,13 @@ export const LOINC_SYSTEM = "http://loinc.org";
 export const UCUM_SYSTEM = "http://unitsofmeasure.org";
 export const OBS_CAT_SYSTEM =
   "http://terminology.hl7.org/CodeSystem/observation-category";
+export const CODEC_PROVENANCE_SYSTEM =
+  "https://lab.smarthealth.cards/CodeSystem/codec-provenance";
+export const CGM_PROVENANCE_TAG = {
+  system: CODEC_PROVENANCE_SYSTEM,
+  code: "codec-derived",
+  display: "Computed deterministically by WASM codec from raw CGM readings",
+} as const;
 
 /** Parse ±HH:MM UTC offset into signed minutes (-720..+840). Rejects -00:00. */
 export function parseUtcOffset(off: string): number | null {
@@ -152,6 +159,25 @@ export function validateCgmRecord(rec: CgmRecord): string[] {
       errs.push("device.serialNumber must be 1..64 bytes");
     }
   }
+  if (rec.shlink !== undefined) {
+    const s = rec.shlink;
+    const te = new TextEncoder();
+    const urlLen = typeof s.url === "string" ? te.encode(s.url).length : 0;
+    const keyLen = typeof s.key === "string" ? te.encode(s.key).length : 0;
+    if (urlLen < 1 || urlLen > 512) errs.push("shlink.url must be 1..512 bytes");
+    if (keyLen < 1 || keyLen > 64) errs.push("shlink.key must be 1..64 bytes");
+    if (s.exp !== undefined && (!Number.isInteger(s.exp) || s.exp < 0 || s.exp > Number.MAX_SAFE_INTEGER)) {
+      errs.push("shlink.exp must be a non-negative safe integer");
+    }
+    if (s.flag !== undefined) {
+      const fl = te.encode(s.flag).length;
+      if (fl < 1 || fl > 16) errs.push("shlink.flag must be 1..16 bytes");
+    }
+    if (s.label !== undefined) {
+      const ll = te.encode(s.label).length;
+      if (ll < 1 || ll > 80) errs.push("shlink.label must be 1..80 bytes");
+    }
+  }
   let prevTick = -1;
   for (let i = 0; i < rec.readings.length; i++) {
     const r = rec.readings[i]!;
@@ -248,8 +274,11 @@ export function computeSummaryMetrics(rec: CgmRecord): CgmSummaryMetrics {
   };
 }
 
-/** Extract a CgmRecord back out of a decoded FHIR R4 Bundle (for canonical round-trip testing). */
-export function fromBundle(bundle: any, nominalIntervalMin = 5): CgmRecord {
+/** Extract a CgmRecord back out of a decoded FHIR R4 Bundle OR 1A `{ bundle, shlink }` envelope. */
+export function fromBundle(output: any, nominalIntervalMin = 5): CgmRecord {
+  const isEnvelope =
+    output && typeof output === "object" && !("resourceType" in output) && "bundle" in output;
+  const bundle = isEnvelope ? output.bundle : output;
   const entries: any[] = bundle.entry ?? [];
   const patRes = entries.find((e) => e.resource?.resourceType === "Patient")?.resource;
   const devRes = entries.find((e) => e.resource?.resourceType === "Device")?.resource;
@@ -286,6 +315,16 @@ export function fromBundle(bundle: any, nominalIntervalMin = 5): CgmRecord {
   if (devRes && devRes.deviceName?.[0]?.name) {
     rec.device = { name: devRes.deviceName[0].name };
     if (devRes.serialNumber) rec.device.serialNumber = devRes.serialNumber;
+  }
+
+  if (isEnvelope && output.shlink) {
+    rec.shlink = {
+      url: output.shlink.url,
+      key: output.shlink.key,
+      ...(output.shlink.exp !== undefined ? { exp: output.shlink.exp } : {}),
+      ...(output.shlink.flag !== undefined ? { flag: output.shlink.flag } : {}),
+      ...(output.shlink.label !== undefined ? { label: output.shlink.label } : {}),
+    };
   }
 
   return rec;

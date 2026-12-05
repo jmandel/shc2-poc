@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="text-scale" content="scale">
+<title>Card Composer: SMART Health Cards Lab</title>
+<meta name="description" content="Zero-server interactive SMART Health Cards Lab composer: build Codec #1 (fhir-generic), Codec #2 (cycle-log), and SHA-256 extension cards with 1A Embedded SHLinks and live browser FIPS 204 ML-DSA-65 signing.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../common.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!--site-header-->
+<main id="main" class="compose-page">
+  <div id="app">
+    <p class="loading-msg" role="status">Loading interactive Card Composer…</p>
+    <noscript>
+      <div class="error">
+        <p><b>The Card Composer needs JavaScript.</b></p>
+        <p>Everything encodes, hashes, and signs with FIPS 204 ML-DSA-65 locally in this browser with zero server calls.</p>
+      </div>
+    </noscript>
+  </div>
+</main>
+<!--site-footer-->
+<script type="module" src="app.js"></script>
+</body>
+</html>

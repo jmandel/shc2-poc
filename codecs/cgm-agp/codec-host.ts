@@ -1,7 +1,11 @@
 /**
- * codec-host.ts — Runs cgm-agp.wasm via CODEC-ABI v0.1:
- * fresh instance per call, zero imports, input via shc_alloc, 12-byte result record.
+ * codec-host.ts — Runs cgm-agp.wasm via CODEC-ABI v0.2:
+ * fresh instance per call, zero imports, input via shc_alloc, 12-byte result record,
+ * plus shc_info() introspection.
  */
+
+import { readCodecInfo, type CodecInfo } from "../../src/host.ts";
+export { readCodecInfo, type CodecInfo };
 
 export const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 } as const;
 export const MODULE = new URL("./cgm-agp.wasm", import.meta.url);

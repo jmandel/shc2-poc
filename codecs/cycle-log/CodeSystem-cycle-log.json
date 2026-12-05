@@ -1,7 +1,7 @@
 {
   "resourceType": "CodeSystem",
   "id": "cycle-log",
-  "url": "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log",
+  "url": "https://lab.smarthealth.cards/CodeSystem/cycle-log",
   "version": "0.1.0",
   "name": "CycleLogProposedConcepts",
   "title": "Cycle-log dense-card codec concepts",

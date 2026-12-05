@@ -9,4 +9,6 @@ explain/dist/
 site/shared/generated/
 import/dist/
 fit/dist/
+compose/dist/
+compose/src/generated/
 .claude/

@@ -295,7 +295,7 @@ describe("ips-summary WASM codec ABI & security audit", () => {
     expect(recovered.results?.[1]?.valueQuantity).toEqual({ value: -0.05, unit: "mmol/L" });
     expect(recovered.devices).toEqual(customModel.devices);
 
-    // Check embedded concept hit is vastly smaller than an escape concept
+    // Check embedded concept hit is much smaller than an escape concept (even with strpool Deflate32k)
     const hitModel: IpsSummaryModel = {
       patient: { family: "Doe", given: ["Jane"], birthDate: "1990-01-01", gender: "female" },
       author: { name: "Clinic" },
@@ -312,7 +312,7 @@ describe("ips-summary WASM codec ABI & security audit", () => {
     const escEnc = encodeModel(wasmMod, escModel);
     expect(hitEnc.status).toBe(ST.OK);
     expect(escEnc.status).toBe(ST.OK);
-    expect(escEnc.bytes.length - hitEnc.bytes.length).toBeGreaterThan(40);
+    expect(escEnc.bytes.length - hitEnc.bytes.length).toBeGreaterThan(20);
 
     // Verify all 4 embedded systems hydrate official canonical displays (including IPS absent-unknown)
     const sysTest: IpsSummaryModel = {
@@ -339,8 +339,28 @@ describe("ips-summary WASM codec ABI & security audit", () => {
     // Empty payload
     expect(decodePayload(wasmMod, new Uint8Array()).status).toBe(ST.MALFORMED);
 
-    // Unsupported version nibble (version 2)
+    // Unsupported version nibble (version 2) & reserved strpool mode 3
     expect(decodePayload(wasmMod, new Uint8Array([0x20, 0x00, 0x00])).status).toBe(ST.UNSUPPORTED);
+    expect(decodePayload(wasmMod, new Uint8Array([0x10, 0xc1, 0x00])).status).toBe(ST.UNSUPPORTED);
+
+    // Unconsumed trailing string in strpool must be rejected as MALFORMED
+    {
+      const tiny = encodeModel(wasmMod, {
+        patient: { family: "A", given: ["B"], birthDate: "1990-01-01", gender: "male" },
+        author: { name: "C" },
+        date: "2026-06-15",
+      }).bytes;
+      expect(tiny[1]! >> 6).toBe(0); // raw pool for tiny 6-byte pool ("A\0B\0C\0")
+      const low6 = tiny[1]! & 0x3f;
+      const withExtraStr = new Uint8Array(tiny.length + 2);
+      withExtraStr[0] = tiny[0]!;
+      withExtraStr[1] = low6 + 2;
+      withExtraStr.set(tiny.subarray(2, 2 + low6), 2);
+      withExtraStr[2 + low6] = 0x78; // 'x'
+      withExtraStr[2 + low6 + 1] = 0x00;
+      withExtraStr.set(tiny.subarray(2 + low6), 2 + low6 + 2);
+      expect(decodePayload(wasmMod, withExtraStr).status).toBe(ST.MALFORMED);
+    }
 
     // Every truncated prefix of healthy-minimal must fail cleanly
     const valid = encodeModel(wasmMod, SAMPLES[3]!.model).bytes;

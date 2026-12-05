@@ -61,7 +61,7 @@ Per-frame success also understates per-attempt success. A scanner sees about 10�
 
 ## 1. Test symbols [measured]
 
-Symbols come from `toQr` / `toViewerQr` in `dense-qr/src/transport.ts`. That gives a byte segment for `shc2:/` (or `https://joshuamandel.com/shc2-poc/#shc2:/`), then a numeric segment of 7-byte→17-digit blocks. Each symbol carries the largest payload of pseudo-random bytes that fits the target version.
+Symbols come from `toQr` / `toViewerQr` in `dense-qr/src/transport.ts`. That gives a byte segment for `shc2:/` (or `https://lab.smarthealth.cards/#shc2:/`), then a numeric segment of 7-byte→17-digit blocks. Each symbol carries the largest payload of pseudo-random bytes that fits the target version.
 
 | Version | Modules | L: card bytes / text chars | M: card bytes / text chars |
 |---|---|---|---|

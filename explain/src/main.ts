@@ -19,7 +19,7 @@ import {
   type CycleSpan, type Trace, type TraceSymbol,
 } from "../../site/shared/trace.ts";
 import { bindFhirJson, fhirJsonActions } from "../../site/shared/fhir-json.ts";
-import { bindByteMap, byteMapSection, highlight } from "./bytemap-view.ts";
+import { bindByteMap, byteMapSection, highlight, type TraceWithPool } from "./bytemap-view.ts";
 import { PAGE_NAMES, TERMS } from "../../site/shared/terms.ts";
 import { CODEC_ID, esc, loadModules, missingFeatures, num, PERSONA_LIST, personaModel, type Modules } from "../../site/shared/runtime.ts";
 
@@ -35,7 +35,7 @@ interface Card {
   input: Uint8Array;
   card: Uint8Array;
   digits: string;
-  trace: Trace;
+  trace: TraceWithPool;
   bundleBytes: number;
   bundleText: string;
   entries: number;
@@ -105,6 +105,53 @@ function bars(rows: { label: string; cost: number; extra?: string; attrs?: strin
 /* Sections                                                            */
 /* ------------------------------------------------------------------ */
 
+function secPipeline(): string {
+  const qr = qrFor(cur.card, "bare");
+  const totalChars = SCHEME.length + cur.digits.length;
+  const poolBytes = cur.trace.poolBytes ?? 0;
+  const rcBytes = Math.max(0, cur.input.length - poolBytes);
+  const multBundle = cur.card.length > 0 ? Math.round(cur.bundleBytes / cur.card.length) : 0;
+  const multModel = cur.modelJsonBytes > 0 ? (cur.bundleBytes / cur.modelJsonBytes).toFixed(1) : "1.0";
+  const modelPct = Math.max(2, Math.min(100, (100 * cur.modelJsonBytes) / Math.max(1, cur.bundleBytes)));
+  const cardPct = Math.max(1.5, Math.min(100, (100 * cur.card.length) / Math.max(1, cur.bundleBytes)));
+  const poolW = Math.max(3, Math.round((100 * poolBytes) / Math.max(1, cur.card.length)));
+  const rcW = Math.max(3, Math.round((100 * rcBytes) / Math.max(1, cur.card.length)));
+  const arrowSvg = `<span class="pipe-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></span>`;
+  return `<div class="pipe-strip" role="region" aria-label="Compression pipeline summary">
+  <div class="pipe-stage">
+    <span class="pipe-step">Stage 1</span>
+    <strong class="pipe-name">FHIR Bundle JSON</strong>
+    <div class="pipe-val mono">${num.format(cur.bundleBytes)} B</div>
+    <div class="pipe-sub">${num.format(cur.entries)} resources</div>
+    <div class="pipe-bar" aria-hidden="true"><span style="width:100%"></span></div>
+  </div>
+  ${arrowSvg}
+  <div class="pipe-stage">
+    <span class="pipe-step">Stage 2</span>
+    <strong class="pipe-name">${TERMS.inputModel}</strong>
+    <div class="pipe-val mono">${num.format(cur.modelJsonBytes)} B</div>
+    <div class="pipe-sub">${multModel}× smaller than FHIR</div>
+    <div class="pipe-bar" aria-hidden="true"><span style="width:${modelPct.toFixed(1)}%"></span></div>
+  </div>
+  ${arrowSvg}
+  <div class="pipe-stage pipe-stage--accent">
+    <span class="pipe-step">Stage 3</span>
+    <strong class="pipe-name">String pool + Range coder</strong>
+    <div class="pipe-val mono">${num.format(cur.card.length)} B</div>
+    <div class="pipe-sub"><b>${num.format(multBundle)}× smaller</b> · ${num.format(poolBytes)} B pool + ${num.format(rcBytes)} B coded</div>
+    <div class="pipe-bar pipe-bar--split" aria-hidden="true"><span class="p-pool" style="width:${poolW}%"></span><span class="p-rc" style="width:${rcW}%"></span></div>
+  </div>
+  ${arrowSvg}
+  <div class="pipe-stage">
+    <span class="pipe-step">Stage 4</span>
+    <strong class="pipe-name">QR digits</strong>
+    <div class="pipe-val mono">${num.format(totalChars)} chars</div>
+    <div class="pipe-sub">${qr ? `Version ${qr.version}-L (${qr.size}×${qr.size} modules)` : "Over Version 40-L"}</div>
+    <div class="pipe-bar" aria-hidden="true"><span style="width:${cardPct.toFixed(1)}%"></span></div>
+  </div>
+</div>`;
+}
+
 function secQr(): string {
   const qr = qrFor(cur.card, "bare");
   const qrHtml = qr ? `<div class="qr small" role="img" aria-label="QR code, Version ${qr.version}">${qrToSvg(qr, { border: 4 })}</div>` : "";
@@ -138,7 +185,7 @@ function secDigits(): string {
 }
 
 function secBytes(): string {
-  return byteMapSection({ card: cur.card, trace: cur.trace, spans: cur.spans, dateOf, gloss, codecId: CODEC_ID });
+  return byteMapSection({ card: cur.card, trace: cur.trace, spans: cur.spans, days: cur.span?.days ?? 0, dateOf, gloss, codecId: CODEC_ID });
 }
 
 const SERIES_LABELS: [keyof CycleLog, string][] = [
@@ -194,7 +241,7 @@ function secBits(): string {
     : `<p class="error" id="reconcile">The trace does not add up: ${esc(rec.problems.join("; "))}</p>`;
   const learn = bestLearning();
   return `<h2>5. Where the bits go</h2>
-<p>The codec input is one stream from an adaptive range coder. Every decision gets a probability from a model of what usually comes next, and costs −log<sub>2</sub> of that probability: a decision the model expected at 99% costs 0.01 bits, one it gave 1% costs 6.6 bits. The trace below is the codec's own record of all ${num.format(t.symbols.length)} coded symbols (runs of unrecorded days are merged into one), with their cost in bits.</p>
+<p>The codec input starts with a byte-aligned string pool (carrying distinct names, custom URIs, display labels and units) followed by one stream from an adaptive range coder. Every range-coder decision gets a probability from a model of what usually comes next, and costs −log<sub>2</sub> of that probability: a decision the model expected at 99% costs 0.01 bits, one it gave 1% costs 6.6 bits. The trace below is the codec's own record of all ${num.format(t.symbols.length)} entries (runs of unrecorded days are merged into one), with their cost in bits.</p>
 ${ok}
 <p>Open a category for its symbols, grouped by cycle, with running totals.</p>
 <div id="cats">${cats}</div>
@@ -488,7 +535,7 @@ async function show(persona: string, day: number | null) {
   const d = day != null && day >= 0 && day < maxDays ? day : firstOnset;
   (document.getElementById("persona") as HTMLSelectElement).value = persona;
   document.getElementById("ptitle")!.textContent = PERSONA_LIST.find((p) => p.name === persona)?.title ?? "";
-  document.getElementById("body")!.innerHTML = [secQr(), secDigits(), secBytes(), secInput(), secBits(), secCycles(), secMoments(), secDay(d), secNumbers(), secDeclarations(), secAll(), secLimits()]
+  document.getElementById("body")!.innerHTML = secPipeline() + [secQr(), secDigits(), secBytes(), secInput(), secBits(), secCycles(), secMoments(), secDay(d), secNumbers(), secDeclarations(), secAll(), secLimits()]
     .filter(Boolean).map((s) => `<section>${s}</section>`).join("");
   contents();
   setHash(d);

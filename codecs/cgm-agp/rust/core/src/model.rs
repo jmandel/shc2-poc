@@ -12,6 +12,19 @@ pub const MAX_GIVEN: usize = 4;
 pub const MAX_DEVICE_NAME_LEN: usize = 80;
 pub const MAX_SERIAL_LEN: usize = 64;
 pub const BIRTH_DATE_NONE: u32 = u32::MAX;
+pub const MAX_SHL_URL: usize = 512;
+pub const MAX_SHL_KEY: usize = 64;
+pub const MAX_SHL_FLAG: usize = 16;
+pub const MAX_SHL_LABEL: usize = 80;
+
+#[derive(Clone, Copy)]
+pub struct ShLink {
+    pub url: &'static [u8],
+    pub key: &'static [u8],
+    pub exp: Option<u64>,
+    pub flag: Option<&'static [u8]>,
+    pub label: Option<&'static [u8]>,
+}
 
 pub struct Record {
     pub has_patient: bool,
@@ -23,6 +36,8 @@ pub struct Record {
     pub has_device: bool,
     pub dev_name: &'static [u8],
     pub dev_serial: &'static [u8],
+
+    pub shlink: Option<ShLink>,
 
     pub utc_offset_min: i16, // -720..=+840
     pub second_prec: bool,   // false = minute, true = second
@@ -45,6 +60,7 @@ impl Record {
             has_device: false,
             dev_name: &[],
             dev_serial: &[],
+            shlink: None,
             utc_offset_min: 0,
             second_prec: false,
             nominal_interval_min: 5,

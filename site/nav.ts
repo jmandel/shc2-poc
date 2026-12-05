@@ -10,7 +10,7 @@
  */
 import { PAGE_NAMES } from "./shared/terms.ts";
 
-export type SitePage = "home" | "viewer" | "codecs" | "scan" | "developers" | "reference";
+export type SitePage = "home" | "viewer" | "compose" | "codecs" | "scan" | "developers" | "reference";
 
 export const REPO = "https://github.com/jmandel/shc2-poc";
 
@@ -21,6 +21,7 @@ export const REPO = "https://github.com/jmandel/shc2-poc";
  */
 export const SITE_LINKS: { page: SitePage; label: string; href: string }[] = [
   { page: "viewer", label: PAGE_NAMES.viewer, href: "view/" },
+  { page: "compose", label: "Compose", href: "compose/" },
   { page: "codecs", label: PAGE_NAMES.codecs, href: "codecs/" },
   { page: "scan", label: PAGE_NAMES.scan, href: "scan-test/" },
   { page: "developers", label: PAGE_NAMES.developers, href: "developers/" },
@@ -81,7 +82,7 @@ export function siteHeader(current: SitePage, root = ""): string {
   return `<a class="skip" href="#main">Skip to content</a>
 <header class="site">${SPECTRUM}
 <div class="rail bar">
-<a class="mark-link" href="${root || "./"}"${current === "home" ? ' aria-current="page"' : ""}>${MARK}<span class="mark-title"><b>SHC vNext QR</b> <span>proof of concept</span></span></a>
+<a class="mark-link" href="${root || "./"}"${current === "home" ? ' aria-current="page"' : ""}>${MARK}<span class="mark-title"><b>SMART Health Cards Lab</b> <span>lab.smarthealth.cards</span></span></a>
 <nav class="sections" aria-label="Sections"><ul>${items}</ul></nav>
 <details class="menu"><summary><span class="menu-lbl-mobile">Menu</span><span class="menu-lbl-desk">More</span> ${CARET}</summary><nav aria-label="Site menu"><ul>${menuItems}</ul></nav></details>
 </div>
@@ -98,7 +99,7 @@ ${col("Platform", [{ label: PAGE_NAMES.home, href: "" }, ...SITE_LINKS.filter((l
 ${col("Specification", [{ label: PAGE_NAMES.reference, href: "reference/" }, ...DOC_LINKS.filter((l) => l.href !== "codecs/")])}
 ${col("Project", [{ label: "llms.txt", href: "llms.txt" }, { label: "llms-full.txt", href: "llms-full.txt" }, { label: "registry.json", href: "registry.json" }, { label: "Source on GitHub", href: REPO }, { label: "MIT licence", href: `${REPO}/blob/main/LICENSE` }, { label: "Fonts and their licences", href: "reference/#fonts" }])}
 </div>
-<div class="foot-fine"><p>An experiment towards the QR form of SMART Health Cards vNext; not a published SMART specification. Every record on this site is synthetic. Cards are unsigned and carry patient-reported data.</p><p>MIT</p></div>
+<div class="foot-fine"><p>SMART Health Cards Lab (<code>lab.smarthealth.cards</code>) — an experimental R&amp;D workbench for portable WebAssembly QR codecs, embedded SHLinks, and post-quantum auth; not a published SMART specification. Every record on this site is synthetic.</p><p>MIT</p></div>
 </div>
 </footer>`;
 }

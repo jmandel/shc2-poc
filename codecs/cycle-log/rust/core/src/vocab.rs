@@ -2,7 +2,7 @@
 
 use crate::util::*;
 
-pub const CS_V2: &str = "https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log";
+pub const CS_V2: &str = "https://lab.smarthealth.cards/CodeSystem/cycle-log";
 pub const SYS_SCT: &str = "http://snomed.info/sct";
 pub const SYS_LOINC: &str = "http://loinc.org";
 pub const SYS_RXNORM: &str = "http://www.nlm.nih.gov/research/umls/rxnorm";

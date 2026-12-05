@@ -6,7 +6,7 @@
  * up to 10,000 days. It contains only types and their documentation.
  * `model.schema.json` (JSON Schema 2020-12) is derived from it; where the two
  * differ, this file and `validate()` in `model.ts` win.
- * Published at https://joshuamandel.com/shc2-poc/codecs/cycle-log/model.d.ts
+ * Published at https://lab.smarthealth.cards/codecs/cycle-log/model.d.ts
  *
  * Conventions
  * - Per-day series are flat arrays of `{ date, ... }` entries, where `date` is a
@@ -920,7 +920,7 @@ export type SymptomKind =
   | "food-craving"
   /** Passing clots vaginally. @code 289532003 */
   | "vaginal-clots"
-  /** Hot flash (cause not stated); a proposed code. @code https://joshuamandel.com/shc2-poc/CodeSystem/cycle-log|hot-flash */
+  /** Hot flash (cause not stated); a proposed code. @code https://lab.smarthealth.cards/CodeSystem/cycle-log|hot-flash */
   | "hot-flash"
   /** Night sweats. @code 42984000 */
   | "night-sweats"

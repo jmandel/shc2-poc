@@ -13,7 +13,7 @@
  *   import I1  titles the rule does not match are listed with the reason and can be ticked; the
  *              rule is stated; a file that is not a calendar is called that
  *
- * Exported for check-site.ts: run({ p, base, check, out, shots }), with base ending in /shc2-poc/.
+ * Exported for check-site.ts: run({ p, base, check, out, shots }), with base ending in `/`.
  */
 import type { Page } from "./cdp.ts";
 import { SAMPLES } from "../../../codecs/cycle-log/sample.ts";

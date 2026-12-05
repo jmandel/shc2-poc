@@ -21,16 +21,26 @@ export interface ByteInfo {
   days: [number, number] | null;
 }
 export interface Run { cat: string; from: number; to: number }
-export interface ByteMap { bytes: ByteInfo[]; runs: Run[]; scale: number; symbolBits256: number; inputBits256: number }
+export interface ByteMap { bytes: ByteInfo[]; runs: Run[]; scale: number; symbolBits256: number; inputBits256: number; poolBytes: number }
 
 /** `checkBytes`: the card's check after the codec input (src/card.ts); labelled "check", outside the scaling. */
 export function byteMap(t: Trace, inputBytes: number, checkBytes = 0): ByteMap {
+  const rawPoolBytes = (t as Trace & { poolBytes?: number }).poolBytes ?? 0;
+  const hasPoolSym = rawPoolBytes > 0 && t.symbols[0]?.cat === "stringPool" && rawPoolBytes <= inputBytes;
+  const poolBytes = hasPoolSym ? rawPoolBytes : 0;
+  const rcStartSym = hasPoolSym ? 1 : 0;
   const symbolBits256 = t.symbols.reduce((a, s) => a + s.cost, 0);
   const inputBits256 = inputBytes * 2048;
-  const scale = symbolBits256 > 0 ? inputBits256 / symbolBits256 : 1;
+  const rcSymbolBits256 = t.symbols.slice(rcStartSym).reduce((a, s) => a + s.cost, 0);
+  const rcInputBytes = inputBytes - poolBytes;
+  const rcInputBits256 = rcInputBytes * 2048;
+  const scale = rcSymbolBits256 > 0 ? rcInputBits256 / rcSymbolBits256 : 1;
   const bytes: ByteInfo[] = [{ offset: 0, cat: "reference", shares: [], days: null }];
-  let k = 0, at = 0; // symbol index and its start on the scaled axis
-  for (let j = 0; j < inputBytes; j++) {
+  for (let p = 0; p < poolBytes; p++) {
+    bytes.push({ offset: 1 + p, cat: "stringPool", shares: [{ i: 0, cost256: 2048 }], days: null });
+  }
+  let k = rcStartSym, at = 0; // symbol index and its start on the scaled range-coder axis
+  for (let j = 0; j < rcInputBytes; j++) {
     const lo = j * 2048, hi = lo + 2048;
     const shares: Share[] = [];
     const byCat = new Map<string, number>();
@@ -52,7 +62,7 @@ export function byteMap(t: Trace, inputBytes: number, checkBytes = 0): ByteMap {
       a = b; kk++;
     }
     const cat = [...byCat.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] ?? (shares.length ? t.symbols[shares[0]!.i]!.cat : "termination");
-    bytes.push({ offset: j + 1, cat, shares, days: d0 <= d1 ? [d0, d1] : null });
+    bytes.push({ offset: 1 + poolBytes + j, cat, shares, days: d0 <= d1 ? [d0, d1] : null });
   }
   for (let k = 0; k < checkBytes; k++) bytes.push({ offset: inputBytes + 1 + k, cat: "check", shares: [], days: null });
   const runs: Run[] = [];
@@ -61,7 +71,7 @@ export function byteMap(t: Trace, inputBytes: number, checkBytes = 0): ByteMap {
     if (last && last.cat === b.cat) last.to = b.offset;
     else runs.push({ cat: b.cat, from: b.offset, to: b.offset });
   }
-  return { bytes, runs, scale, symbolBits256, inputBits256 };
+  return { bytes, runs, scale, symbolBits256, inputBits256, poolBytes };
 }
 
 /** A byte's overlapping symbols for display: long stretches of cheap symbols folded into one line. */
