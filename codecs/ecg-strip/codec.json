@@ -1,0 +1,33 @@
+{
+  "name": "ecg-strip",
+  "addressing": "hash-addressed",
+  "id": null,
+  "module": "codecs/ecg-strip/ecg-strip.wasm",
+  "sha256": "89182e79b94f64f33e771ec259e20a9be5a505bf562d33834f4debdaa77985a7",
+  "wasmBytes": 59200,
+  "brotliBytes": 26195,
+  "exports": [
+    "memory",
+    "shc_alloc",
+    "shc_decode",
+    "shc_encode",
+    "shc_info"
+  ],
+  "declaredMaxMemoryPages": 256,
+  "canonical": true,
+  "fhirVersion": "4.0.1",
+  "bundleType": "collection",
+  "hasEncode": true,
+  "preserveOriginalIds": false,
+  "shcInfo": {
+    "abi": "0.2",
+    "name": "ecg-strip",
+    "version": "0.2.0",
+    "fhirVersion": "4.0.1",
+    "bundleType": "collection",
+    "canonical": true,
+    "hasEncode": true,
+    "maxMemoryPages": 256
+  },
+  "sampleCount": 8
+}

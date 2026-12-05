@@ -1,18 +1,18 @@
 // Renders the repository's Markdown documents as pages of the site, at build time, with
-// Bun.markdown.html (Bun 1.4; tables, fenced code and strikethrough built in). Added here:
+// Bun.markdown.html (tables, fenced code and strikethrough built in). Added here:
 //   - heading ids (GitHub's slugs) and a contents list per page;
 //   - links between documents: a Markdown link to another document, a code span naming one
-//     (`MAPPING.md`), and a section reference after it ("MAPPING.md §6", "FORMAT.md 5.1") or on its
-//     own ("§4.2", within the same document) become links to the rendered page and heading;
-//   - a code span naming a file of the repository (`model.ts`, `rust/core/src/walk.rs`) links to
-//     that file on GitHub;
+//     (`MAPPING.md`, `spec/card.md`), and a section reference after it ("MAPPING.md §6",
+//     "FORMAT.md 5.1") or on its own ("§4.2", within the same document) become links to the
+//     rendered page and heading;
+//   - a Markdown link or code span naming a repository file or directory links to GitHub (or to
+//     its published site URL for codec hubs and model.d.ts.txt);
 //   - tables in a scrolling wrapper, code blocks reachable by keyboard.
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, posix, relative } from "node:path";
 import { REPO } from "./nav.ts";
 import { esc } from "./layout.ts";
-import { TERMS } from "./shared/terms.ts";
 
 export interface Doc {
   /** Repository path of the Markdown source. */
@@ -21,58 +21,259 @@ export interface Doc {
   out: string;
   /** Short name for lists and the breadcrumb. */
   label: string;
-  /** One factual line for the Reference page. */
+  /** One factual line for hub listings and meta description. */
   line: string;
   /** The page's h1, when the site's name for the document differs from its own first heading. */
   title?: string;
-  group: "project" | "codec" | "research";
+  group: "spec" | "learn" | "codec" | "research";
+  /** Capability tag for spec pages (e.g. "Overview", "C1".."C9", "History"). */
+  cap?: string;
+  /** Standing line (e.g. "Normative · Version 0.2", "Explanation", "Reference (History)"). */
+  standing?: string;
+  /** Codec directory name when group === "codec". */
+  codecName?: string;
+  /** Uniform codec hub tab when group === "codec". */
+  codecTab?: "format" | "mapping" | "notes";
 }
 
 const repo = join(import.meta.dir, "..");
 
+const ALL_CODEC_NAMES = [
+  "fhir-generic",
+  "cycle-log",
+  "ecg-strip",
+  "cgm-agp",
+  "ips-full",
+  "ips-summary",
+  "dental-chart",
+  "pgx-cpic",
+  "vision-rx",
+] as const;
+
 export function docList(): Doc[] {
   const docs: Doc[] = [
-    { src: "DESIGN.md", out: "reference/design/", label: "Card format & design", group: "project", line: "The design: digits in the QR, the card, the codec, what has been measured and what is still open." },
-    { src: "CODEC-ABI.md", out: "reference/codec-abi/", label: "Codec interface (ABI)", group: "project", line: "What a codec module must export and guarantee, 1A envelopes, shared strpool compression, and what a host does to run one." },
-    { src: "SIGNING.md", out: "reference/signing/", label: "Signing & SHLinks", group: "project", line: "Post-quantum ML-DSA-65 signing (hash buckets, self-hosted application/shc2 behind direct or manifest SHLinks, inline signatures), binds_sha256 preview binding, AKP JWKS, and VERIFY-ABI." },
-    { src: "PRINCIPLES.md", out: "reference/principles/", label: "Principles", group: "project", line: "How this is meant to work: the statements the design, the model, the profiles and the pages are held to." },
-    { src: "codecs/cycle-log/README.md", out: "codecs/cycle-log/readme/", label: "Build & files (README)", group: "codec", line: "The cycle-log codec's source layout, build commands, tests, and measurements for each sample record." },
-    { src: "codecs/cycle-log/MODEL.md", out: "codecs/cycle-log/model/", label: TERMS.modelDesign, title: `cycle-log: ${TERMS.modelDesign.toLowerCase()}`, group: "codec", line: "The model's design: what it carries and why, the evidence for the built-in vocabulary, the samples and the measurements." },
-    { src: "codecs/cycle-log/MAPPING.md", out: "codecs/cycle-log/mapping/", label: "FHIR mapping", group: "codec", line: "How each fact of the model becomes FHIR resources, with every code used and how it was checked." },
-    { src: "codecs/cycle-log/FORMAT.md", out: "codecs/cycle-log/format/", label: "Wire format", group: "codec", line: "The bit-level format: the range coder, its probability models and the order of the walk, precise enough to reimplement." },
-    { src: "codecs/cycle-log/EXPRESSIVENESS.md", out: "codecs/cycle-log/expressiveness/", label: "What the model carries", group: "codec", line: "What common tracking apps record, field by field, and which of it the model carries, approximates or leaves out." },
-    { src: "codecs/cycle-log/lift/LIFT.md", out: "codecs/cycle-log/lift/", label: "Lifting and fitting", group: "codec", line: "Reading any FHIR Bundle into the model with a report on every resource, and reducing a record step by step to fit a QR code (experimental)." },
-    { src: "codecs/cycle-log/lift/REDUCTIONS.md", out: "codecs/cycle-log/reductions/", label: "Reductions measured", group: "codec", line: "Each kind of reduction step measured on the samples: the bytes it saves and what it changes or leaves out." },
+    /* ---- 9 Normative Specifications (spec/*.md -> spec/<slug>/) ---- */
+    {
+      src: "spec/overview.md",
+      out: "spec/overview/",
+      label: "Specification overview",
+      group: "spec",
+      cap: "Overview",
+      standing: "Normative · Version 0.2",
+      line: "Roles (issuer, sending app, reader, codec author, registry), canonical structure names, conformance rules, versioning, and glossary.",
+    },
+    {
+      src: "spec/transport.md",
+      out: "spec/transport/",
+      label: "Transport: bytes, QR & link text",
+      group: "spec",
+      cap: "C1",
+      standing: "Normative · Version 0.2",
+      line: "7-byte to 17-digit QR numeric coding, shc2:/ and viewer link prefixes, shc2:/b/ link text, and QR version/EC guidance.",
+    },
+    {
+      src: "spec/card.md",
+      out: "spec/card/",
+      label: "Card framing, check & reserved tags",
+      group: "spec",
+      cap: "C2",
+      standing: "Normative · Version 0.2",
+      line: "Card body, codec reference, 2-byte SHA-256 check, 0x80 0x00 authentication wrapper sentinel, exact parse order, and reserved tags.",
+    },
+    {
+      src: "spec/codec-abi.md",
+      out: "spec/codec-abi/",
+      label: "Codec interface (CODEC-ABI v0.2)",
+      group: "spec",
+      cap: "C3",
+      standing: "Normative · Version 0.2",
+      line: "Required WebAssembly exports, status codes, card contents ({ bundle?, shlink? }), resource:N references, universal vs canonical rules, and static sandbox audit.",
+    },
+    {
+      src: "spec/registry.md",
+      out: "spec/registry/",
+      label: "Codec registry & hash addressing",
+      group: "spec",
+      cap: "C4",
+      standing: "Normative · Version 0.2",
+      line: "registry.json schema with mandatory sha256 pins and canonical attribute, id rules, admission, and hash-addressed module lookup.",
+    },
+    {
+      src: "spec/codec-kit.md",
+      out: "spec/codec-kit/",
+      label: "Shared codec kit wire sections",
+      group: "spec",
+      cap: "C5",
+      standing: "Normative · Version 0.2",
+      line: "Unified string pool (strpool), packed embedded link (shlink), canonical bit-stream primitives, and TPK1 terminology pack tables.",
+    },
+    {
+      src: "spec/auth.md",
+      out: "spec/auth/",
+      label: "Issuer authentication & VERIFY-ABI",
+      group: "spec",
+      cap: "C7",
+      standing: "Normative · Version 0.2",
+      line: "Hash-listed cards, inline ML-DSA-65 signed cards, key references, RFC 9964 AKP JWKS, hash lists, revocation, and VERIFY-ABI v0.1.",
+    },
+    {
+      src: "spec/linked-records.md",
+      out: "spec/linked-records/",
+      label: "Linked records & application/shc2",
+      group: "spec",
+      cap: "C8",
+      standing: "Normative · Version 0.2",
+      line: "Embedded SMART Health Links, AES-256-GCM application/shc2, card binding (binds_sha256), direct U-flag and manifest POST resolution, and inflate caps.",
+    },
+    {
+      src: "spec/reader.md",
+      out: "spec/reader/",
+      label: "Reader behavior, trust states & refusals",
+      group: "spec",
+      cap: "C9",
+      standing: "Normative · Version 0.2",
+      line: "Fixed check order (D1), all 11 reader trust states and loud untrusted rules (D2), outright refusals (D3), and derived clinical data labelling.",
+    },
+    {
+      src: "CHANGELOG.md",
+      out: "spec/changelog/",
+      label: "Changelog",
+      group: "spec",
+      cap: "History",
+      standing: "Reference (History)",
+      line: "Dated record of every wire, ABI, registry, model, and reader change across versions.",
+    },
+
+    /* ---- 3 Explanations (docs/*.md -> learn/<slug>/) ---- */
+    {
+      src: "docs/rationale.md",
+      out: "learn/rationale/",
+      label: "Design rationale",
+      group: "learn",
+      standing: "Explanation",
+      line: "Goals, non-goals, why decimal-digit QR transport, why zero-import WebAssembly, and why closed input models.",
+    },
+    {
+      src: "docs/security.md",
+      out: "learn/security/",
+      label: "Security & privacy model",
+      group: "learn",
+      standing: "Explanation",
+      line: "Threat model, the WebAssembly sandbox boundary, check-then-show, honest hash-list anonymity sets, link privacy, and revocation limits.",
+    },
+    {
+      src: "docs/decisions.md",
+      out: "learn/decisions/",
+      label: "Design decisions & open questions",
+      group: "learn",
+      standing: "Explanation",
+      line: "Settled architectural decisions (D1–D6) recorded so they are not reopened, plus open questions under investigation.",
+    },
   ];
+
+  /* ---- Codec Normative Docs (all 9 codecs!) ---- */
+  for (const name of ALL_CODEC_NAMES) {
+    docs.push({
+      src: `codecs/${name}/FORMAT.md`,
+      out: `codecs/${name}/format/`,
+      label: "Wire format",
+      title: `${name}: wire format`,
+      group: "codec",
+      standing: "Normative",
+      codecName: name,
+      codecTab: "format",
+      line: `Normative bit- and byte-level wire format specification and checked test vectors for the ${name} codec.`,
+    });
+    docs.push({
+      src: `codecs/${name}/MAPPING.md`,
+      out: `codecs/${name}/mapping/`,
+      label: "FHIR mapping",
+      title: `${name}: FHIR mapping`,
+      group: "codec",
+      standing: "Normative",
+      codecName: name,
+      codecTab: "mapping",
+      line: `Normative mapping from the ${name} input model to standard FHIR resources and codings.`,
+    });
+  }
+
+  docs.push({
+    src: "codecs/cycle-log/NOTES.md",
+    out: "codecs/cycle-log/notes/",
+    label: "Design notes",
+    title: "cycle-log: design notes & expressiveness",
+    group: "codec",
+    standing: "Explanation",
+    codecName: "cycle-log",
+    codecTab: "notes",
+    line: "Expressiveness survey across common tracking apps, built-in vocabulary evidence, and model design rationale.",
+  });
+
+  /* ---- Research (research/*.md -> evidence/research/<slug>/) ---- */
   const research = join(repo, "research");
   if (existsSync(research)) {
     for (const f of readdirSync(research).filter((f) => f.endsWith(".md")).sort()) {
       const text = readFileSync(join(research, f), "utf8");
       const title = /^#\s+(.+)$/m.exec(text)?.[1] ?? f;
-      docs.push({ src: `research/${f}`, out: `reference/research/${f.replace(/\.md$/, "")}/`, label: title.replace(/`/g, ""), group: "research", line: RESEARCH_LINES[f] ?? firstSentence(text) });
+      const dateMatch = /Research date:\s*(\d{4}-\d{2}-\d{2})/i.exec(text);
+      docs.push({
+        src: `research/${f}`,
+        out: `evidence/research/${f.replace(/\.md$/, "")}/`,
+        label: title.replace(/`/g, ""),
+        group: "research",
+        standing: dateMatch ? `Evidence · ${dateMatch[1]}` : "Evidence",
+        line: RESEARCH_LINES[f] ?? firstSentence(text),
+      });
     }
   }
+
   return docs.filter((d) => existsSync(join(repo, d.src)));
 }
 
 const RESEARCH_LINES: Record<string, string> = {
-  "qr-interop-and-prior-art.md": "What scanners and platforms do with binary and digits, prior dense encodings, practical scanning limits, and decoders that ship as code; each fact marked verified or not.",
+  "qr-interop-and-prior-art.md":
+    "What scanners and platforms do with binary and digits, prior dense encodings, practical scanning limits, and decoders that ship as code; each fact marked verified or not.",
+  "scan-density.md":
+    "Practical on-screen QR scan density limits for commodity Android devices, module sizes, and camera framing constraints.",
+  "adversarial-histories-prompt.md":
+    "Prompt and methodology for discovering edge-case longitudinal tracking histories that stress the cycle-log codec.",
 };
 
 function firstSentence(md: string): string {
-  const para = md.split(/\n\s*\n/).map((p) => p.trim()).find((p) => p && !p.startsWith("#")) ?? "";
+  const para = md
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .find((p) => p && !p.startsWith("#")) ?? "";
   return (para.replace(/[*_`]/g, "").split(/(?<=\.)\s/)[0] ?? "").slice(0, 200);
 }
 
 /* ---------------------------------------------------------------- */
 
 export function slugify(text: string): string {
-  return text.toLowerCase().trim().replace(/<[^>]+>/g, "").replace(/&[a-z]+;|&#\d+;/g, "").replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s/g, "-");
+  return text
+    .toLowerCase()
+    .trim()
+    .replace(/<[^>]+>/g, "")
+    .replace(/&[a-z]+;|&#\d+;/g, "")
+    .replace(/[^\p{L}\p{N}\s_-]/gu, "")
+    .replace(/\s/g, "-");
 }
 
-const decode = (s: string) => s.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+const decode = (s: string) =>
+  s
+    .replace(/<[^>]+>/g, "")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&");
 
-interface Heading { level: number; id: string; text: string; html: string }
+export interface Heading {
+  level: number;
+  id: string;
+  text: string;
+  html: string;
+}
 
 /** The headings of a rendered document, with GitHub-style unique ids. */
 function headings(html: string): Heading[] {
@@ -110,7 +311,9 @@ function repoFiles(): string[] {
 function resolveFile(name: string, docDir: string): string | null {
   const files = repoFiles();
   const clean = name.replace(/^\.\//, "");
-  for (const cand of [posix.normalize(posix.join(docDir, clean)), posix.normalize(clean)]) if (files.includes(cand)) return cand;
+  for (const cand of [posix.normalize(posix.join(docDir, clean)), posix.normalize(clean)]) {
+    if (files.includes(cand)) return cand;
+  }
   if (!clean.includes("/")) {
     const byName = files.filter((f) => basename(f) === clean);
     const near = byName.filter((f) => f.startsWith(docDir + "/"));
@@ -119,6 +322,18 @@ function resolveFile(name: string, docDir: string): string | null {
   } else {
     const tail = files.filter((f) => f.endsWith("/" + clean));
     if (tail.length === 1) return tail[0]!;
+  }
+  return null;
+}
+
+/** Resolve a repository directory referenced by a relative Markdown link (e.g. "../crates/shc2-codec-kit/" or "spec/"). */
+function resolveDir(name: string, docDir: string): string | null {
+  const clean = name.replace(/^\.\//, "").replace(/\/+$/, "");
+  if (!clean || clean.startsWith("/")) return null;
+  for (const cand of [posix.normalize(posix.join(docDir, clean)), posix.normalize(clean)]) {
+    if (cand.startsWith("..")) continue;
+    const abs = join(repo, cand);
+    if (existsSync(abs) && statSync(abs).isDirectory()) return cand;
   }
   return null;
 }
@@ -132,7 +347,12 @@ export function rel(from: string, to: string): string {
   return r + (frag !== undefined ? "#" + frag : "");
 }
 
-export interface Rendered { doc: Doc; title: string; body: string; toc: Heading[] }
+export interface Rendered {
+  doc: Doc;
+  title: string;
+  body: string;
+  toc: Heading[];
+}
 
 export function renderDocs(docs: Doc[]): Rendered[] {
   const bySrc = new Map(docs.map((d) => [d.src, d]));
@@ -161,14 +381,33 @@ export function renderDocs(docs: Doc[]): Rendered[] {
     // code blocks are left exactly as written: set them aside while links are added
     const blocks: string[] = [];
     html = html.replace(/<pre>[\s\S]*?<\/pre>/g, (m) => `\u0000${blocks.push(m) - 1}\u0000`);
-    // Markdown links to other documents or repository files
+    // Markdown links to other documents, published codec pages, or repository files/directories
     html = html.replace(/<a href="([^"]+)"/g, (m, href: string) => {
       if (/^[a-z]+:|^#|^\//i.test(href)) return m;
       const [path, frag] = href.split("#") as [string, string | undefined];
+      const fragSuffix = frag ? "#" + frag : "";
       const target = docFor(path, docDir);
-      if (target) return `<a href="${rel(d.out, target.out + (frag ? "#" + frag : ""))}"`;
+      if (target) {
+        // Validate fragment against target headings so no dead anchor is ever emitted.
+        const targetHeads = raw.get(target.src)!.heads;
+        const validFrag = frag && targetHeads.some((h) => h.id === frag) ? `#${frag}` : "";
+        return `<a href="${rel(d.out, target.out + validFrag)}"`;
+      }
       const file = resolveFile(path, docDir);
-      return file ? `<a href="${REPO}/blob/main/${file}${frag ? "#" + frag : ""}"` : m;
+      if (file) {
+        const codecReadme = /^codecs\/([a-z0-9-]+)\/README\.md$/.exec(file);
+        if (codecReadme) return `<a href="${rel(d.out, `codecs/${codecReadme[1]}/`)}"`;
+        const codecModel = /^codecs\/([a-z0-9-]+)\/model\.d\.ts$/.exec(file);
+        if (codecModel) return `<a href="${rel(d.out, `codecs/${codecModel[1]}/model.d.ts.txt`)}"`;
+        return `<a href="${REPO}/blob/main/${file}${fragSuffix}"`;
+      }
+      const dir = resolveDir(path, docDir);
+      if (dir) {
+        if (dir === "spec") return `<a href="${rel(d.out, "spec/")}"`;
+        if (dir === "docs") return `<a href="${rel(d.out, "learn/")}"`;
+        return `<a href="${REPO}/tree/main/${dir}${fragSuffix}"`;
+      }
+      return m;
     });
     // code spans naming a document, with an optional section number after them; code spans naming a file
     html = html.replace(/(<a [^>]*>[\s\S]*?<\/a>)|<code>([^<\s]+?)<\/code>(\s+(?:§\s?)?(\d+(?:\.\d+)*[a-z]?)\b\.?)?/g, (m, anchor, name, after, number) => {
@@ -181,7 +420,11 @@ export function renderDocs(docs: Doc[]): Rendered[] {
       }
       if (/^[\w./-]+\.[a-z]{1,5}$/i.test(name) && !/^https?:/.test(name)) {
         const file = resolveFile(name, docDir);
-        if (file) return `<a href="${REPO}/blob/main/${file}"><code>${name}</code></a>${after ?? ""}`;
+        if (file) {
+          const codecModel = /^codecs\/([a-z0-9-]+)\/model\.d\.ts$/.exec(file);
+          if (codecModel) return `<a href="${rel(d.out, `codecs/${codecModel[1]}/model.d.ts.txt`)}"><code>${name}</code></a>${after ?? ""}`;
+          return `<a href="${REPO}/blob/main/${file}"><code>${name}</code></a>${after ?? ""}`;
+        }
       }
       return m;
     });
@@ -201,17 +444,20 @@ export function renderDocs(docs: Doc[]): Rendered[] {
     });
     html = html.replace(/\u0000(\d+)\u0000/g, (_m, n) => blocks[Number(n)]!);
     // tables scroll inside a wrapper; code blocks can be reached and scrolled by keyboard
-    // Each scrolling table is a region named after the heading it sits under ("Table: Sizes"), numbered
-    // when one heading has several, so no two landmarks share a name.
     {
       let heading = heads.find((h) => h.level === 1)?.text ?? d.label;
       const seen = new Map<string, number>();
-      html = html.replace(/<h[2-6] id="[^"]*">([\s\S]*?)<\/h[2-6]>|<table>/g, (m, inner: string | undefined) => {
-        if (inner !== undefined) { heading = decode(inner).trim(); return m; }
-        const n = (seen.get(heading) ?? 0) + 1;
-        seen.set(heading, n);
-        return `<div class="tablewrap" tabindex="0" role="region" aria-label="${esc(`Table: ${heading}${n > 1 ? ` (${n})` : ""}`)}">\n<table>`;
-      }).replace(/<\/table>/g, "</table>\n</div>");
+      html = html
+        .replace(/<h[2-6] id="[^"]*">([\s\S]*?)<\/h[2-6]>|<table>/g, (m, inner: string | undefined) => {
+          if (inner !== undefined) {
+            heading = decode(inner).trim();
+            return m;
+          }
+          const n = (seen.get(heading) ?? 0) + 1;
+          seen.set(heading, n);
+          return `<div class="tablewrap" tabindex="0" role="region" aria-label="${esc(`Table: ${heading}${n > 1 ? ` (${n})` : ""}`)}">\n<table>`;
+        })
+        .replace(/<\/table>/g, "</table>\n</div>");
     }
     html = html.replace(/<pre>/g, `<pre tabindex="0">`);
     // the document's own title becomes the page's h1
@@ -232,7 +478,10 @@ export function tocHtml(toc: Heading[]): string {
       out += `<li><a href="#${h.id}">${inlineText(h.html)}</a>`;
       open = false;
       const next = toc[toc.indexOf(h) + 1];
-      if (next && next.level === 3) { out += "<ol>"; open = true; } else out += "</li>";
+      if (next && next.level === 3) {
+        out += "<ol>";
+        open = true;
+      } else out += "</li>";
     } else out += `<li><a href="#${h.id}">${inlineText(h.html)}</a></li>`;
   }
   if (open) out += "</ol></li>";

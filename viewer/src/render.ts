@@ -17,14 +17,9 @@ const recWord = (vm: ViewModel) => (vm.reduced ? "on this card" : "recorded");
 /** A sentence for section notes on a reduced card. */
 const reducedLine = (vm: ViewModel) => (vm.reduced ? " The record was reduced to fit: what follows is what the card holds, which may be coarser or less than was logged." : "");
 
-/** How a pasted Bundle became the record shown: the lifter's counts, by resource. */
-/** `exact`: nothing lost (resources carried as written or written differently); `spelling`: how many were written differently, listed in `spellingHtml`. */
-export interface PastedInfo { exact: boolean; resources: number; carried: number; changed: number; excluded: number; spelling?: number; spellingHtml?: string }
 /** What the page knows about where the Bundle came from. */
 export interface RenderCtx {
   origin?: "sample" | "card" | "pasted";
-  /** for a pasted Bundle: what the lifter carried (the record shown is the codec's Bundle for the lifted model) */
-  pasted?: PastedInfo;
   /** the page shows the record as a QR code (the jump list gets an entry for it) */
   hasCard?: boolean;
   /** compressed card bytes, raw FHIR JSON bytes, and QR version when available */
@@ -271,19 +266,13 @@ function header(vm: ViewModel, a: Analysis, sourceLabel: string, ctx: RenderCtx)
     } else parts.push("birth date not given");
     who = `${parts.join(", ")}. ${asGiven}; confirm identity before importing.`;
   } else who = "No name or birth date in this record. Confirm identity before importing.";
-  const p2 = ctx.pasted;
-  const pasted = !p2 ? "" : p2.exact
-    ? p2.spelling
-      ? `<details class="meta pasted-spelling" id="pasted-line"><summary>Read from a pasted Bundle with ${plural(p2.spelling, "difference")} in how it is written; nothing was lost. Shown as the codec writes the record back.</summary>${p2.spellingHtml ?? ""}</details>`
-      : `<p class="meta" id="pasted-line">Read from a pasted Bundle: all ${plural(p2.resources, "resource")} carried as written. Shown as the codec writes the record back.</p>`
-    : `<p class="meta" id="pasted-line">This record came from a pasted Bundle that holds more than a card can: of its ${plural(p2.resources, "resource")}, ${p2.carried} carried as written, ${p2.changed} written differently (nothing lost) and ${p2.excluded} not carried in full. Shown as the codec writes the reduced record back. <a href="../codecs/cycle-log/fit/#from=pasted" data-fit-open>Open the same Bundle in the fit page</a> to see each difference.</p>`;
   const spanText = w.days > 0 ? `${fmtRange(w.start, w.end)} (${numFmt.format(w.days)} ${w.days === 1 ? "day" : "days"})` : "No dated entries";
   const exportedText = vm.exportedAt ? ` · exported ${fmtDate(vm.exportedAt.slice(0, 10))}` : "";
   return `<header class="top">
 <h1 tabindex="-1">Menstrual cycle record</h1>
 <p class="who">${who}</p>
 ${vm.reduced ? `<p class="reduced-note" id="reduced-note"><b>This record was reduced to fit:</b> some series, entries, times of day or labels may have been omitted; everything present is verbatim as recorded.</p>` : ""}
-${pasted}<p class="meta">${esc(spanText)}${esc(exportedText)} · patient-reported</p>
+<p class="meta">${esc(spanText)}${esc(exportedText)} · patient-reported</p>
 <p class="meta">Source: ${esc(sourceLabel)}${vm.source ? `. Source app: ${esc(vm.source.name)}${vm.source.version ? ` ${esc(vm.source.version)}` : ""}` : ""}</p>
 ${snapshotBlock(vm, a, ctx)}
 </header>`;

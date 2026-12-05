@@ -1,21 +1,22 @@
 // A dense card is a codec reference, that codec's input, and a 2-byte check — optionally wrapped
-// in a Russian-doll outer authentication envelope (Protocol v0.2).
+// in an outer authentication wrapper (Protocol v0.2).
 //
-// Layer 1 (unsigned / v0.1, 100% backward compatible):
+// Unsigned card (v0.1, 100% backward compatible):
 //   codec reference   a canonical LEB128 unsigned integer: the codec's id in the registry.
 //                     Ids 1..127 take one byte, ids up to 16,383 take two, and so on.
-//                     The value 0 means "not registered": the 32-byte SHA-256 of the module follows.
+//                     The value 0 means "hash-addressed": the 32-byte SHA-256 of the module follows.
 //   codec input       every byte between the reference and the check, passed to the codec untouched.
 //   check             the first 2 bytes of the SHA-256 of everything before it. A card that was cut
 //                     short or altered is refused before any codec runs (1 in 65,536 slips through).
 //
-// Layer 2 (outer auth envelopes, v0.2):
-//   Uses the 2-byte non-canonical LEB128 prefix `0x80 0x00`, which can NEVER start any valid v0.1
-//   card (0 is encoded as `0x00`, and every canonical multi-byte LEB128 has a non-zero final byte):
-//   - Mode E (0x80 0x00 0x01) — Online Issuer Hash Check:
+// Authentication wrappers (v0.2):
+//   Use the 2-byte non-canonical LEB128 sentinel `0x80 0x00`, which can NEVER start any valid
+//   unsigned card (0 is encoded as `0x00`, and every canonical multi-byte LEB128 has a non-zero
+//   final byte):
+//   - Hash-listed card (0x80 0x00 0x01):
 //       0x80 0x00 0x01 || iss_len(1 B) || iss_utf8(implicit https://) || salt(16 B) || inner_body || check(2 B)
-//   - Mode D (0x80 0x00 0x02) — Inline Agile Signature (standalone or preview-bound):
-//       0x80 0x00 0x02 || alg_id(1 B) || key_ref || bind_kind(1 B) [|| preview_sha256(32 B)]
+//   - Signed card (0x80 0x00 0x02) — standalone or bound to another card's body:
+//       0x80 0x00 0x02 || alg_id(1 B) || key_ref || bind_kind(1 B) [|| bound_card_sha256(32 B)]
 //       || sig_len(LEB128) || sig(sig_len B) || inner_body || check(2 B)
 
 import { sha256Sync } from "./sha256.ts";
@@ -23,15 +24,19 @@ import { sha256Sync } from "./sha256.ts";
 /** Bytes a card adds at the end as a truncation/corruption check. */
 export const CHECK_BYTES = 2;
 
-/** Outer authentication envelope tags following the non-canonical LEB128 prefix 0x80 0x00. */
-export const AUTH_TAG_HASH_CHECK = 0x01;
-export const AUTH_TAG_INLINE_SIG = 0x02;
+/** Non-canonical LEB128 2-byte sentinel prefix introducing an authentication wrapper. */
+export const ENVELOPE_SENTINEL_0 = 0x80;
+export const ENVELOPE_SENTINEL_1 = 0x00;
 
-/** Mode D preview-binding tags (`bind_kind`). */
-export const AUTH_BIND_NONE = 0x00;
-export const AUTH_BIND_PREVIEW_SHA256 = 0x01;
+/** Authentication wrapper kind tags following the sentinel `0x80 0x00`. */
+export const ENVELOPE_HASH_LISTED = 0x01;
+export const ENVELOPE_SIGNED = 0x02;
 
-/** Registered signature algorithm IDs for Mode D inline signatures. */
+/** Signed-card binding tags (`bind_kind`). */
+export const BIND_NONE = 0x00;
+export const BIND_TO_CARD = 0x01;
+
+/** Registered signature algorithm IDs for signed cards. */
 export const AUTH_ALG = {
   ML_DSA_65: 1,
   ES256: 2,
@@ -187,7 +192,7 @@ export function parse(card: Uint8Array): Card {
   return { codec: { sha256: bytes.subarray(at, at + 32) }, input: bytes.subarray(at + 32) };
 }
 
-/** Encodes a Mode D key reference (`0x00 || iss_len || iss || kid8` or `0x01 || hint8`). */
+/** Encodes a signed-card key reference (`0x00 || iss_len || iss || kid8` or `0x01 || hint8`). */
 export function encodeKeyRef(keyRef: KeyRef): Uint8Array {
   if (keyRef.kind === "iss-kid") {
     if (keyRef.kidPrefix.length !== 8) throw new Error("keyRef.kidPrefix must be 8 bytes");
@@ -225,16 +230,16 @@ function decodeKeyRef(bytes: Uint8Array, start: number): { keyRef: KeyRef; keyRe
     const hint = bytes.subarray(start + 1, end);
     return { keyRef: { kind: "key-hint", hint }, keyRefBytes: bytes.subarray(start, end), next: end };
   }
-  throw new Error(`unsupported key_ref tag 0x${tag.toString(16)}`);
+  throw new Error(`unsupported reserved key_ref tag 0x${tag.toString(16)}`);
 }
 
-/** Encodes the Mode D preview-binding field: `0x00` (standalone) or `0x01 || preview_sha256(32 B)`. */
+/** Encodes the signed-card binding field: `0x00` (standalone) or `0x01 || bound_card_sha256(32 B)`. */
 export function encodeBindBytes(bindsSha256?: Uint8Array): Uint8Array {
-  if (bindsSha256 === undefined) return Uint8Array.of(AUTH_BIND_NONE);
+  if (bindsSha256 === undefined) return Uint8Array.of(BIND_NONE);
   if (bindsSha256.length !== 32) {
     throw new Error(`bindsSha256 must be 32 bytes, got ${bindsSha256.length}`);
   }
-  return concatBytes(Uint8Array.of(AUTH_BIND_PREVIEW_SHA256), bindsSha256);
+  return concatBytes(Uint8Array.of(BIND_TO_CARD), bindsSha256);
 }
 
 function decodeBindBytes(
@@ -243,10 +248,10 @@ function decodeBindBytes(
 ): { bindsSha256?: Uint8Array; bindBytes: Uint8Array; next: number } {
   const bindKind = bytes[start];
   if (bindKind === undefined) throw new Error("truncated bind_kind");
-  if (bindKind === AUTH_BIND_NONE) {
+  if (bindKind === BIND_NONE) {
     return { bindsSha256: undefined, bindBytes: bytes.subarray(start, start + 1), next: start + 1 };
   }
-  if (bindKind === AUTH_BIND_PREVIEW_SHA256) {
+  if (bindKind === BIND_TO_CARD) {
     const end = start + 1 + 32;
     if (end > bytes.length) throw new Error("truncated preview binding sha256");
     return {
@@ -258,16 +263,16 @@ function decodeBindBytes(
   throw new Error(`unsupported bind_kind 0x${bindKind.toString(16)}`);
 }
 
-/** Domain-separated Mode E hash-bucket input: `"shc2-hash-v1\0" || salt(16 B) || rawBody`. */
+/** Domain-separated hash-listed card digest input: `"shc2-hash-v1\0" || salt(16 B) || rawBody`. */
 export function buildHashDigestInput(salt: Uint8Array, rawBody: Uint8Array): Uint8Array {
   if (salt.length !== 16) throw new Error("salt must be 16 bytes");
   return concatBytes(HASH_DOMAIN, salt, rawBody);
 }
 
 /**
- * Domain-separated Mode D signature input:
+ * Domain-separated signed-card signature input:
  * `"shc2-sig-v1\0" || alg_id(1 B) || key_ref_bytes || bind_bytes || inner_card_body`
- * where `bind_bytes` is `0x00` (standalone) or `0x01 || preview_sha256(32 B)`.
+ * where `bind_bytes` is `0x00` (standalone) or `0x01 || bound_card_sha256(32 B)`.
  */
 export function buildInlineSigInput(
   algId: number,
@@ -282,7 +287,7 @@ export function buildInlineSigInput(
 }
 
 /**
- * Mode E — Packs an online issuer hash-check envelope:
+ * Packs a hash-listed card authentication wrapper:
  * `0x80 0x00 0x01 || iss_len(1 B) || iss_utf8(implicit https://) || salt(16 B) || inner_card_body || check(2 B)`
  */
 export function packAuthHashCheck(opts: {
@@ -295,9 +300,9 @@ export function packAuthHashCheck(opts: {
   const rawBody = opts.inner instanceof Uint8Array ? opts.inner : packInnerBody(opts.inner);
   parseInnerBody(rawBody); // validate inner body structure before packing
   const head = new Uint8Array(3 + 1 + issBytes.length + 16);
-  head[0] = 0x80;
-  head[1] = 0x00;
-  head[2] = AUTH_TAG_HASH_CHECK;
+  head[0] = ENVELOPE_SENTINEL_0;
+  head[1] = ENVELOPE_SENTINEL_1;
+  head[2] = ENVELOPE_HASH_LISTED;
   head[3] = issBytes.length;
   head.set(issBytes, 4);
   head.set(opts.salt, 4 + issBytes.length);
@@ -305,8 +310,8 @@ export function packAuthHashCheck(opts: {
 }
 
 /**
- * Mode D — Packs an inline agile signature envelope (standalone or preview-bound):
- * `0x80 0x00 0x02 || alg_id(1 B) || key_ref || bind_kind(1 B) [|| preview_sha256(32 B)] || sig_len(LEB128) || sig(sig_len B) || inner_card_body || check(2 B)`
+ * Packs a signed-card authentication wrapper (standalone or bound to another card's body):
+ * `0x80 0x00 0x02 || alg_id(1 B) || key_ref || bind_kind(1 B) [|| bound_card_sha256(32 B)] || sig_len(LEB128) || sig(sig_len B) || inner_card_body || check(2 B)`
  */
 export function packAuthInline(opts: {
   algId: number;
@@ -324,7 +329,7 @@ export function packAuthInline(opts: {
   const sigLenBytes = Uint8Array.from(encodeUleb128(opts.sig.length, "sig_len"));
   const rawBody = opts.inner instanceof Uint8Array ? opts.inner : packInnerBody(opts.inner);
   parseInnerBody(rawBody); // validate inner body structure before packing
-  const prefix = Uint8Array.of(0x80, 0x00, AUTH_TAG_INLINE_SIG, opts.algId);
+  const prefix = Uint8Array.of(ENVELOPE_SENTINEL_0, ENVELOPE_SENTINEL_1, ENVELOPE_SIGNED, opts.algId);
   return appendCheck(concatBytes(prefix, keyRefBytes, bindBytes, sigLenBytes, opts.sig, rawBody));
 }
 
@@ -332,18 +337,19 @@ export function packAuthInline(opts: {
 export const packAuthSigned = packAuthInline;
 
 /**
- * Parses either an unsigned v0.1 card or a v0.2 Russian-doll auth envelope (Mode E / Mode D).
- * Always verifies the outer 2-byte SHA-256 check first.
+ * Parses either an unsigned card or an authentication-wrapped card (hash-listed or signed).
+ * Always verifies the outer 2-byte SHA-256 check first, and rejects any reserved
+ * envelope tag, key_ref tag, or bind_kind tag.
  */
 export function parseEnvelope(bytes: Uint8Array): ParsedEnvelope {
   const body = verifyAndStripCheck(bytes);
 
   // Check for the non-canonical LEB128 sentinel `0x80 0x00`.
-  if (body.length >= 2 && body[0] === 0x80 && body[1] === 0x00) {
+  if (body.length >= 2 && body[0] === ENVELOPE_SENTINEL_0 && body[1] === ENVELOPE_SENTINEL_1) {
     const tag = body[2];
     if (tag === undefined) throw new Error("truncated auth envelope tag");
 
-    if (tag === AUTH_TAG_HASH_CHECK) {
+    if (tag === ENVELOPE_HASH_LISTED) {
       const issLen = body[3];
       if (issLen === undefined || issLen === 0) throw new Error("invalid auth issuer length");
       const issEnd = 4 + issLen;
@@ -360,7 +366,7 @@ export function parseEnvelope(bytes: Uint8Array): ParsedEnvelope {
       };
     }
 
-    if (tag === AUTH_TAG_INLINE_SIG) {
+    if (tag === ENVELOPE_SIGNED) {
       const algId = body[3];
       if (algId === undefined) throw new Error("truncated inline-sig alg_id");
       const { keyRef, keyRefBytes, next: afterKeyRef } = decodeKeyRef(body, 4);
@@ -389,7 +395,7 @@ export function parseEnvelope(bytes: Uint8Array): ParsedEnvelope {
     throw new Error(`unsupported auth envelope tag 0x${tag.toString(16)}`);
   }
 
-  // Standard unsigned v0.1 card (Mode A, or Mode F when codec output includes shlink).
+  // Standard unsigned card.
   const inner = parseInnerBody(body);
   return {
     auth: { kind: "none" },

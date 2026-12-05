@@ -1,0 +1,15 @@
+{
+  "name": "shlink-only",
+  "description": "Link-only card (flags=0x02) carrying an embedded SMART Health Link with https:// elision and raw 32-byte key.",
+  "codec": "fhir-generic",
+  "expectedAuthKind": "none",
+  "cardHex": "0102fc0dcda1b0b995e185b5c1b194b9bdc99cbdb4bce598e194dd90d98cd588d184ccc8c4c1d195cdd0b5cda1b1a5b9adccb4ccc8b589e5d194b5ad95e4b5d985b1d594b4c3c058f7c3039450617469656e742053756d6d617279204c696e6b7d50",
+  "inputHex": "02fc0dcda1b0b995e185b5c1b194b9bdc99cbdb4bce598e194dd90d98cd588d184ccc8c4c1d195cdd0b5cda1b1a5b9adccb4ccc8b589e5d194b5ad95e4b5d985b1d594b4c3c058f7c3039450617469656e742053756d6d617279204c696e6b",
+  "expectedShlink": {
+    "url": "https://shl.example.org/m/9f8e7d6c5b4a3210",
+    "key": "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA",
+    "exp": 1893456000,
+    "flag": "L",
+    "label": "Patient Summary Link"
+  }
+}

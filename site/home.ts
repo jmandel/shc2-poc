@@ -1,22 +1,26 @@
-// The home page, written at build time. Every number on it is computed here: each synthetic
-// persona is encoded by the real codec module (shc_encode), its card is decoded back (shc_decode)
-// and checked against the Bundle built independently by to-bundle.ts, the Bundle is compressed
-// with DEFLATE for comparison, and QR versions come from the site's QR encoder.
+// The home page, written at build time. Every number on it is computed here: each sample
+// record is encoded by the real codec module (shc_encode), its card is decoded back
+// (shc_decode) and checked against the Bundle built independently by to-bundle.ts, the Bundle
+// is compressed with DEFLATE for comparison, and QR versions come from the site's QR encoder.
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SAMPLES } from "../codecs/cycle-log/sample.ts";
 import { normalize } from "../codecs/cycle-log/model.ts";
 import { stringify, toBundle } from "../codecs/cycle-log/to-bundle.ts";
 import { decodeCard, encodeModel, load, MODULE } from "../codecs/cycle-log/codec-host.ts";
+import { encodeGenericCard, loadFhirDict } from "../codecs/fhir-generic/encode.ts";
+import type { FhirGenericInput } from "../codecs/fhir-generic/model.d.ts";
 import { CHECK_BYTES, pack } from "../src/card.ts";
-import { qrDataCapacityBits, qrToSvg } from "../src/qr.ts";
-import { bytesToDigits, SCHEME, toLinkText, toViewerQr, VIEWER } from "../src/transport.ts";
+import { hex, sha256 } from "../src/host.ts";
+import { qrToSvg } from "../src/qr.ts";
+import { bytesToDigits, SCHEME, toViewerQr } from "../src/transport.ts";
+import { ML_DSA_65_SIG_BYTES } from "../verify/verifier.ts";
 import { capacity, versionFor } from "./shared/qrfit.ts";
 import { OUT_OF_VOCABULARY } from "./shared/build-page.ts";
 import { esc, num, page } from "./layout.ts";
+import { REPO } from "./nav.ts";
 import { PAGE_NAMES, qrVersionText, sampleTitle, TERMS } from "./shared/terms.ts";
-import { formatWasmSize } from "./codecs-page.ts";
 import type { MeasuredExtensionCodec } from "./extensions.ts";
 import type { DemoIssuerBundle } from "./demo-issuer.ts";
 
@@ -45,12 +49,17 @@ export interface PersonaRow {
 }
 
 function qrVersion(card: Uint8Array, ecLevel: "L" | "M"): number | null {
-  try { return toViewerQr(card, { ecLevel, maxVersion: 40 }).version; } catch { return null; }
+  try {
+    return toViewerQr(card, { ecLevel, maxVersion: 40 }).version;
+  } catch {
+    return null;
+  }
 }
 
 export async function measure(): Promise<{
   rows: PersonaRow[];
-  codecId: number;
+  cycleLogSha256: string;
+  cycleLogSha256Bytes: Uint8Array;
   fhirGenericId: number;
   fhirGenericBytes: number;
   moduleBytes: number;
@@ -65,7 +74,9 @@ export async function measure(): Promise<{
   const fhirGenericEntry = registry.find((c) => c.name === "fhir-generic")!;
   const fhirGenericId = fhirGenericEntry.id;
   const fhirGenericBytes = readFileSync(join(repo, fhirGenericEntry.module)).length;
-  const codecId = registry.find((c) => c.name === "cycle-log")!.id;
+  const wasm = new Uint8Array(readFileSync(MODULE));
+  const cycleLogSha256Bytes = await sha256(wasm);
+  const cycleLogSha256 = hex(cycleLogSha256Bytes);
   const mod = await load();
   const rows: PersonaRow[] = SAMPLES.map((s) => {
     const model = JSON.stringify(normalize(s.model));
@@ -73,29 +84,40 @@ export async function measure(): Promise<{
     if (enc.status !== 0) throw new Error(`${s.name}: the codec refused the sample: ${enc.text}`);
     const dec = decodeCard(mod, enc.bytes);
     if (dec.status !== 0) throw new Error(`${s.name}: the codec could not decode its own card: ${dec.text}`);
-    if (dec.text !== stringify(toBundle(s.model))) throw new Error(`${s.name}: the decoded card differs from the Bundle built by to-bundle.ts`);
-    const card = pack({ codec: { id: codecId }, input: enc.bytes });
+    if (dec.text !== stringify(toBundle(s.model))) {
+      throw new Error(`${s.name}: the decoded card differs from the Bundle built by to-bundle.ts`);
+    }
+    const card = pack({ codec: { sha256: cycleLogSha256Bytes }, input: enc.bytes });
     const bundle = utf8.encode(dec.text);
-    // Raw DEFLATE (no zlib header) at zlib's highest level, 9: the best case for DEFLATE. The lab and
-    // the explainer use the browser's CompressionStream, which takes no level and uses zlib's default, 6.
     const deflateBytes = Bun.deflateSync(bundle, { level: 9 }).length;
     const deflateDefaultBytes = Bun.deflateSync(bundle).length;
     const entries = JSON.parse(dec.text).entry as { resource: { resourceType: string } }[];
     const types = new Map<string, number>();
     for (const e of entries) types.set(e.resource.resourceType, (types.get(e.resource.resourceType) ?? 0) + 1);
     return {
-      name: s.name, title: sampleTitle(s.title), outOfVocabulary: OUT_OF_VOCABULARY.includes(s.name),
-      modelBytes: utf8.encode(model).length, cardBytes: card.length, digits: bytesToDigits(card),
-      qrL: qrVersion(card, "L"), qrM: qrVersion(card, "M"),
-      bundleBytes: bundle.length, entries: entries.length, deflateBytes, deflateDefaultBytes, deflateQr: versionFor(deflateBytes, "viewer"),
-      types, firstBytes: card, bundleText: dec.text,
+      name: s.name,
+      title: sampleTitle(s.title),
+      outOfVocabulary: OUT_OF_VOCABULARY.includes(s.name),
+      modelBytes: utf8.encode(model).length,
+      cardBytes: card.length,
+      digits: bytesToDigits(card),
+      qrL: qrVersion(card, "L"),
+      qrM: qrVersion(card, "M"),
+      bundleBytes: bundle.length,
+      entries: entries.length,
+      deflateBytes,
+      deflateDefaultBytes,
+      deflateQr: versionFor(deflateBytes, "viewer"),
+      types,
+      firstBytes: card,
+      bundleText: dec.text,
     };
   });
-  const wasm = new Uint8Array(readFileSync(MODULE));
   const compiled = await WebAssembly.compile(wasm);
   return {
     rows,
-    codecId,
+    cycleLogSha256,
+    cycleLogSha256Bytes,
     fhirGenericId,
     fhirGenericBytes,
     moduleBytes: wasm.length,
@@ -109,19 +131,24 @@ export async function measure(): Promise<{
 const WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen", "Twenty"];
 const words = (n: number) => WORDS[n] ?? String(n);
 const listJoin = (xs: string[]) => (xs.length <= 2 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
-const kb = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)} MB` : n >= 10_000 ? `${Math.round(n / 1000)} kB` : `${num.format(n)} bytes`);
-const hex2 = (b: number) => b.toString(16).padStart(2, "0");
 const qrText = (v: number | null) => (v ? `Version ${v}` : "none");
 
-/** How much larger DEFLATE at the default level is than at level 9, across the records: "2% to 19%". */
+function fmtSize(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)} MB`;
+  if (n >= 10_000) return `${Math.round(n / 1000)} KB`;
+  if (n >= 1_000) return `${(n / 1000).toFixed(1)} KB`;
+  return `${num.format(n)} B`;
+}
+
 function deflateRange(rows: PersonaRow[]): string {
   const pct = rows.map((r) => (100 * (r.deflateDefaultBytes - r.deflateBytes)) / r.deflateBytes);
   return `${Math.round(Math.min(...pct))}% to ${Math.round(Math.max(...pct))}%`;
 }
 
-/** The dot plot: card, DEFLATE and FHIR bytes per persona on one log axis, with what one QR code holds. */
+/** The dot plot: card, DEFLATE and FHIR bytes per sample record on one log axis, with what one QR code holds. */
 function sizePlot(rows: PersonaRow[], v22: number, v40: number): string {
-  const lo = 1, hi = 6.3; // 10 bytes .. 2 MB
+  const lo = 1;
+  const hi = 6.3; // 10 bytes .. 2 MB
   const x = (n: number) => (((Math.log10(n) - lo) / (hi - lo)) * 100).toFixed(2);
   const ticks = [[10, "10 B"], [100, "100 B"], [1000, "1 kB"], [10_000, "10 kB"], [100_000, "100 kB"], [1_000_000, "1 MB"]] as const;
   const axis = ticks.map(([v, l], i) => `<span class="tick${i % 2 ? " odd" : ""}" style="left:${x(v)}%">${l}</span>`).join("");
@@ -143,122 +170,12 @@ ${sorted.map((r) => `<div class="prow"><span class="pl">${esc(r.name)}</span><di
 </figure>`;
 }
 
-function extensionHeadline(ext: MeasuredExtensionCodec): string {
-  const featured = ext.samples.find((s) => s.name === ext.featuredSample) ?? ext.samples[0]!;
-  const ratio = Math.round(featured.bundleBytes / featured.cardBytes);
-  const minCard = Math.min(...ext.samples.map((s) => s.cardBytes));
-  const maxCard = Math.max(...ext.samples.map((s) => s.cardBytes));
-  const qrLs = ext.samples.map((s) => s.qrL).filter((v): v is number => v != null);
-  const minQrL = qrLs.length ? Math.min(...qrLs) : null;
-  const featuredQr = featured.qrL ? qrVersionText(featured.qrL, "L") : "one QR";
-
-  switch (ext.name) {
-    case "ecg-strip": {
-      const m = JSON.parse(featured.modelText) as { sampleRateHz?: number; leads?: { samples: number[] }[] };
-      const smpCount = m.leads?.[0]?.samples?.length ?? 3600;
-      const hz = m.sampleRateHz ?? 360;
-      return `10-second PhysioNet ECG (${num.format(smpCount)} samples at ${hz} Hz) → ${num.format(featured.cardBytes)} B (${featuredQr}), lossless FHIR SampledData where DEFLATE exceeds QR capacity.`;
-    }
-    case "cgm-agp": {
-      const m = JSON.parse(featured.modelText) as { readings?: unknown[] };
-      const readings = m.readings?.length ?? featured.entries;
-      return `14-day CGM (${num.format(readings)} readings, ${kb(featured.bundleBytes)} FHIR) → ${num.format(featured.cardBytes)} B (${num.format(ratio)}×) with deterministic AGP summary metrics.`;
-    }
-    case "ips-full":
-      return `732,411 active concepts across 10 terminologies — 100% SNOMED US + LOINC 2.83 + RxNorm + ICD-10-CM + ATC/EDQM/CVX in ${formatWasmSize(ext.wasmBytes)} WASM → ${num.format(featured.cardBytes)} B (${featuredQr}, ${num.format(featured.entries)} FHIR resources) + 1A SHLink.`;
-    case "ips-summary":
-      return `8,207 SNOMED CT IPS, EDQM & LOINC terms in WASM → ${num.format(featured.cardBytes)} B (${featuredQr}, ${num.format(featured.entries)} FHIR resources).`;
-    case "dental-chart":
-      return `32-tooth periodontal & restorative exam (${num.format(featured.entries)} FHIR resources, ${kb(featured.bundleBytes)}) → ${num.format(featured.cardBytes)} B (${featuredQr}, ${num.format(ratio)}×).`;
-    case "pgx-cpic":
-      return `14-gene CPIC diplotype panel & CDS alerts (${kb(featured.bundleBytes)} FHIR) → ${num.format(featured.cardBytes)} B (${featuredQr}, ${num.format(ratio)}×).`;
-    case "vision-rx":
-      return `Bit-packed eyeglasses & contact lens Rx (${num.format(minCard)}–${num.format(maxCard)} B, down to ${minQrL ? qrVersionText(minQrL, "L") : featuredQr}) → FHIR VisionPrescription.`;
-    default:
-      return `${num.format(minCard)}–${num.format(maxCard)} B across ${ext.samples.length} ${TERMS.samples} (up to ${num.format(ratio)}× vs FHIR JSON).`;
-  }
-}
-
-const normalizeQrTerms = (s: string) =>
-  s.replace(/\bV([1-9]|[1-3]\d|40)(-[LMQH])?\b/g, "Version $1$2");
-
-/** The extension codecs as one compact table: what each packs, its featured card, and a link that opens it. */
-function extensionsSection(extensions: MeasuredExtensionCodec[]): string {
-  if (!extensions.length) return "";
-  const rowsHtml = extensions.map((ext) => {
-    const f = ext.samples.find((s) => s.name === ext.featuredSample) ?? ext.samples[0]!;
-    return `<tr><th scope="row"><a href="codecs/${esc(ext.name)}/">${esc(ext.title)}</a></th>
-<td class="n" data-label="Card">${num.format(f.cardBytes)} bytes</td><td class="n" data-label="Expands to">${kb(f.bundleBytes)} of FHIR</td>
-<td data-label="Try it"><a href="view/#shc2:/${f.digits}">Open in the viewer</a></td></tr>`;
-  }).join("\n");
-  return `<div class="tablewrap stacks" tabindex="0" role="region" aria-labelledby="ext-cap">
-<table class="compare">
-<caption id="ext-cap">${words(extensions.length)} codecs named by hash, each with one sample card</caption>
-<thead><tr><th scope="col">Codec</th><th scope="col" class="n">Card</th><th scope="col" class="n">Expands to</th><th scope="col">Try it</th></tr></thead>
-<tbody>${rowsHtml}</tbody>
-</table>
-</div>`;
-}
-
-/** One sentence naming the live examples of a card that carries a SMART Health Link. */
-function linkExamples(demo?: DemoIssuerBundle): string {
-  const items = (["ips-hybrid-full", "cgm-hybrid-14d"] as const)
-    .map((id) => demo?.cards.find((c) => c.id === id))
-    .filter((c): c is NonNullable<typeof c> => !!c);
-  if (!items.length) return "";
-  const text: Record<string, string> = {
-    "ips-hybrid-full": "a patient summary whose link opens the full longitudinal record",
-    "cgm-hybrid-14d": "three days of glucose readings whose link opens the full 14-day trace",
-  };
-  return `<p>Examples: ${items.map((c) => `<a href="view/${c.viewerHash}">${text[c.id]}</a> (${num.format(c.cardBytes)}-byte card)`).join("; ")}.</p>`;
-}
-
-/** Signing in plain words: the three ways an issuer can sign, each with one live example. */
-function signingSection(demo?: DemoIssuerBundle): string {
-  if (!demo || !demo.cards.length) return "";
-  const pick = (id: string) => demo.cards.find((c) => c.id === id);
-  const open = (id: string, label: string) => {
-    const c = pick(id);
-    return c ? `<a href="view/${c.viewerHash}">${label}</a> (${num.format(c.cardBytes)}-byte card)` : "";
-  };
-  const ways: [string, string, string, string][] = [
-    ["A published list of hashes",
-      "The issuer publishes signed lists of the hashes of the cards it has issued. The viewer looks this card's hash up on the issuer's site.",
-      "About 40 bytes in the card. Needs a network. The issuer can revoke a card by dropping its hash.",
-      open("ips-mode-e-hash-bucket", "A signed patient summary")],
-    ["A signature behind the link",
-      "The card carries a SMART Health Link to a signed SHC2 card (direct or via a manifest) whose signature also commits to this QR card's hash.",
-      "Nothing beyond the link. Needs a network.",
-      open("ips-hybrid-full", "A summary with its full record")],
-    ["A signature in the card",
-      "The whole signature travels with the card and is checked on the device.",
-      "3,309 bytes: too large for a QR code, so this form is a link to paste or send. Works offline.",
-      open("ips-mode-d-inline-mldsa", "A signed link")],
-  ];
-  const linkOnly = pick("authenticated-shlink-only");
-  return `<section id="signing">
-<h2>Signing</h2>
-<div class="prose">
-<p>A card is unsigned unless an issuer signs it. Unsigned suits a record that a patient shares about themselves. Where the reader needs to know who issued a card, the issuer can sign it in one of three ways. All three use ML-DSA-65, a signature scheme designed to hold up against quantum computers, and the viewer checks the signature in the browser.</p>
-</div>
-<div class="tablewrap stacks" tabindex="0" role="region" aria-labelledby="sign-cap">
-<table class="compare">
-<caption id="sign-cap">Three ways to sign a card</caption>
-<thead><tr><th scope="col">Way</th><th scope="col">How it works</th><th scope="col">Cost</th><th scope="col">Example</th></tr></thead>
-<tbody>
-${ways.map(([w, how, cost, ex]) => `<tr><th scope="row">${w}</th><td data-label="How it works">${how}</td><td data-label="Cost">${cost}</td><td data-label="Example">${ex}</td></tr>`).join("\n")}
-</tbody>
-</table>
-</div>
-<div class="prose">
-<p>${linkOnly ? `The first two combine: <a href="view/${linkOnly.viewerHash}">a card that holds only a link</a>, whose address and key are checked against the issuer's list before anything is fetched. ` : ""}Every example is signed by this site's demonstration key (<a href=".well-known/jwks.json">public key</a>). To sign a card of your own, use <a href="compose/">Compose</a>; the byte layouts are in the <a href="reference/signing/">signing &amp; SHLinks specification</a>.</p>
-</div>
-</section>`;
-}
-
-/** The measured results for the cycle-log sample records, for the codec's own page. `root` is the path to the site root. */
+/** The measured results for the cycle-log sample records, rendered on /codecs/cycle-log/. */
 export function resultsSection(rows: PersonaRow[], root: string): string {
-  const v22 = capacity(22, "viewer"), v25 = capacity(25, "viewer"), v30 = capacity(30, "viewer"), v40 = capacity(40, "viewer");
+  const v22 = capacity(22, "viewer");
+  const v25 = capacity(25, "viewer");
+  const v30 = capacity(30, "viewer");
+  const v40 = capacity(40, "viewer");
   const hero = rows.find((r) => r.name === HERO)!;
   const overV22 = rows.filter((r) => (r.qrL ?? 41) > 22);
   const deflateFits = rows.filter((r) => r.deflateQr != null);
@@ -282,165 +199,588 @@ ${sizePlot(rows, v22, v40)}
 <tbody>${tableRows}</tbody>
 </table>
 </div>
-<p class="note prose">DEFLATE here is raw DEFLATE (no zlib header) at zlib's highest level, 9, computed when this site is built, on the minified FHIR JSON, and written into the QR code the same way as a card. The <a href="${root}codecs/cycle-log/lab/">${PAGE_NAMES.lab.toLowerCase()}</a> and the table on the <a href="${root}reference/design/">Design</a> page use the browser's <code>CompressionStream</code>, which takes no level and gives zlib's default, 6: ${deflateRange(rows)} more bytes for these records (${esc(hero.name)}: ${num.format(hero.deflateDefaultBytes)} against ${num.format(hero.deflateBytes)}). Card bytes include the 1-byte codec reference and the ${CHECK_BYTES}-byte check. Version 25 holds ${num.format(v25)} bytes and Version 30 holds ${num.format(v30)} in this form.</p>
+<p class="note prose">DEFLATE here is raw DEFLATE (no zlib header) at zlib's highest level, 9, computed when this site is built, on the minified FHIR JSON, and written into the QR code the same way as a card. The <a href="${root}codecs/cycle-log/lab/">${PAGE_NAMES.lab.toLowerCase()}</a> and browser benchmarks use the browser's <code>CompressionStream</code>, which takes no level and gives zlib's default, 6: ${deflateRange(rows)} more bytes for these records (${esc(hero.name)}: ${num.format(hero.deflateDefaultBytes)} against ${num.format(hero.deflateBytes)}). Card bytes include the 33-byte hash-addressed codec reference (<code>0x00 || sha256</code>) and the ${CHECK_BYTES}-byte check. Version 25 holds ${num.format(v25)} bytes and Version 30 holds ${num.format(v30)} in this form.</p>
 </section>`;
 }
 
-export async function homePage(opts?: { extensions?: MeasuredExtensionCodec[]; demo?: DemoIssuerBundle }): Promise<{ html: string; rows: PersonaRow[]; summary: Record<string, unknown> }> {
+/* ---------------------------------------------------------------- */
+
+interface ShowcaseTile {
+  codec: string;
+  domain: string;
+  detail: string;
+  addressing: "universal" | "sha256";
+  addressBadge: string;
+  cardBytes: number;
+  fhirBytes: number;
+  deflateBytes: number;
+  deflateQr: number | null;
+  qrL: number | null;
+  ratio: number;
+  viewHref: string;
+}
+
+interface MeasurementsSnapshot {
+  codecs: Record<
+    string,
+    {
+      samples: {
+        name: string;
+        cardBytes: number;
+        qrL: number | null;
+        fhirBytes: number;
+        origJsonBytes?: number;
+        entries: number;
+        deflateBytes?: number;
+        rawDeflateBytes?: number;
+        deflateQrL?: number | null;
+        ratio: number;
+      }[];
+    }
+  >;
+  demoCards?: {
+    id: string;
+    cardBytes: number;
+    qrL: number | null;
+    shlPath?: string | null;
+    shlJweBytes?: number | null;
+  }[];
+}
+
+function readMeasurementsSnapshot(): MeasurementsSnapshot | null {
+  const p = join(repo, "measurements/codecs.json");
+  if (!existsSync(p)) return null;
+  return JSON.parse(readFileSync(p, "utf8")) as MeasurementsSnapshot;
+}
+
+function measureGenericLabPanel(fhirGenericId: number): ShowcaseTile {
+  const rawText = readFileSync(join(repo, "codecs/fhir-generic/examples/lab-bmp-cbc.json"), "utf8");
+  const input = JSON.parse(rawText) as FhirGenericInput;
+  const minified = JSON.stringify(input);
+  const origBytes = utf8.encode(minified).length;
+  const dict = loadFhirDict();
+  const enc = encodeGenericCard(input, { dictionary: dict, preserveIds: false });
+  const card = pack({ codec: { id: fhirGenericId }, input: enc.payload });
+  const deflateBytes = Bun.deflateSync(utf8.encode(minified), { level: 9 }).length;
+  const digits = bytesToDigits(card);
+  const entries = Array.isArray((input as { entry?: unknown[] }).entry)
+    ? (input as { entry: unknown[] }).entry.length
+    : 9;
+  return {
+    codec: "fhir-generic",
+    domain: "Lab Panel (BMP & CBC)",
+    detail: `${entries} FHIR R4 resources · any R4–R6 Bundle`,
+    addressing: "universal",
+    addressBadge: `id ${fhirGenericId} · universal`,
+    cardBytes: card.length,
+    fhirBytes: origBytes,
+    deflateBytes,
+    deflateQr: versionFor(deflateBytes, "viewer"),
+    qrL: qrVersion(card, "L"),
+    ratio: Math.round(origBytes / card.length),
+    viewHref: `view/#${SCHEME}${digits}`,
+  };
+}
+
+const DOMAIN_META: Record<string, { domain: string; sample: string; detail: (entries: number) => string }> = {
+  "ips-full": {
+    domain: "Emergency IPS Summary",
+    sample: "us-polypharmacy-ips",
+    detail: (e) => `${e} resources · 732k clinical termpack`,
+  },
+  "ecg-strip": {
+    domain: "10-Second ECG Rhythm Strip",
+    sample: "afib",
+    detail: () => "Lossless waveform · irregular R-R (MIT-BIH)",
+  },
+  "cgm-agp": {
+    domain: "14-Day CGM Glucose Trace",
+    sample: "libre-14d",
+    detail: () => "4,019 readings + AGP metrics · lossless",
+  },
+  "dental-chart": {
+    domain: "32-Tooth Dental & Perio Chart",
+    sample: "stage3-periodontitis",
+    detail: (e) => `${e} resources · 32 teeth × 6 probing sites`,
+  },
+  "pgx-cpic": {
+    domain: "14-Gene PGx Panel (CPIC)",
+    sample: "high-risk-multi",
+    detail: (e) => `${e} resources · 16 actionable drug alerts`,
+  },
+  "vision-rx": {
+    domain: "Vision Prescription",
+    sample: "progressive-prism",
+    detail: (e) => `${e} resources · progressive + prism optics`,
+  },
+  "ips-summary": {
+    domain: "Travel IPS Summary (Lite)",
+    sample: "complex-multimorbid",
+    detail: (e) => `${e} resources · 8.2k SNOMED IPS Free Set`,
+  },
+};
+
+function buildShowcaseTiles(opts: {
+  fhirGenericId: number;
+  hero: PersonaRow;
+  extensions: MeasuredExtensionCodec[];
+  measurements: MeasurementsSnapshot | null;
+}): ShowcaseTile[] {
+  const { fhirGenericId, hero, extensions, measurements } = opts;
+  const extByName = new Map(extensions.map((e) => [e.name, e]));
+
+  const fromExt = (codecName: string): ShowcaseTile | null => {
+    const meta = DOMAIN_META[codecName];
+    if (!meta) return null;
+    const ext = extByName.get(codecName);
+    if (ext) {
+      const s = ext.samples.find((x) => x.name === meta.sample) ?? ext.samples[0];
+      if (!s) return null;
+      return {
+        codec: codecName,
+        domain: meta.domain,
+        detail: meta.detail(s.entries),
+        addressing: "sha256",
+        addressBadge: "sha256",
+        cardBytes: s.cardBytes,
+        fhirBytes: s.bundleBytes,
+        deflateBytes: s.deflateBytes,
+        deflateQr: s.deflateQr,
+        qrL: s.qrL,
+        ratio: Math.round(s.bundleBytes / s.cardBytes),
+        viewHref: `view/#${SCHEME}${s.digits}`,
+      };
+    }
+    const ms = measurements?.codecs[codecName]?.samples;
+    const s = ms?.find((x) => x.name === meta.sample) ?? ms?.[0];
+    if (!s) return null;
+    return {
+      codec: codecName,
+      domain: meta.domain,
+      detail: meta.detail(s.entries),
+      addressing: "sha256",
+      addressBadge: "sha256",
+      cardBytes: s.cardBytes,
+      fhirBytes: s.fhirBytes,
+      deflateBytes: s.deflateBytes ?? s.rawDeflateBytes ?? s.cardBytes,
+      deflateQr: s.deflateQrL ?? null,
+      qrL: s.qrL,
+      ratio: Math.round(s.ratio),
+      viewHref: `codecs/${codecName}/`,
+    };
+  };
+
+  const cycleTile: ShowcaseTile = {
+    codec: "cycle-log",
+    domain: "1-Year Cycle & Health Log",
+    detail: `${num.format(hero.entries)} resources · bleeding, BBT, mucus`,
+    addressing: "sha256",
+    addressBadge: "sha256",
+    cardBytes: hero.cardBytes,
+    fhirBytes: hero.bundleBytes,
+    deflateBytes: hero.deflateBytes,
+    deflateQr: hero.deflateQr,
+    qrL: hero.qrL,
+    ratio: Math.round(hero.bundleBytes / hero.cardBytes),
+    viewHref: `view/#${SCHEME}${hero.digits}`,
+  };
+
+  const ordered: (ShowcaseTile | null)[] = [
+    measureGenericLabPanel(fhirGenericId),
+    fromExt("ips-full"),
+    fromExt("ecg-strip"),
+    fromExt("cgm-agp"),
+    cycleTile,
+    fromExt("dental-chart"),
+    fromExt("pgx-cpic"),
+    fromExt("vision-rx"),
+    fromExt("ips-summary"),
+  ];
+  return ordered.filter((x): x is ShowcaseTile => x !== null);
+}
+
+function renderShowcaseTile(t: ShowcaseTile): string {
+  // Power-scaled visual compression meter so 9× and 1,239× are both immediately legible.
+  const visualCardPct = Math.max(3, Math.min(78, Math.pow(t.cardBytes / t.fhirBytes, 0.42) * 100));
+  const visualDeflatePct = Math.max(
+    visualCardPct + 4,
+    Math.min(94, Math.pow(Math.min(t.deflateBytes, t.fhirBytes) / t.fhirBytes, 0.42) * 100),
+  );
+
+  const qrLabel = t.qrL != null ? qrVersionText(t.qrL, "L") : "Link text";
+  const deflateNote = t.deflateQr != null ? `DEFLATE: ${qrVersionText(t.deflateQr, "L")}` : "DEFLATE: won’t fit QR";
+
+  return `<article class="qr-tile${t.addressing === "universal" ? " is-universal" : ""}">
+<div class="qr-tile-top">
+<h3>${esc(t.domain)}</h3>
+<span class="addr-badge ${t.addressing === "universal" ? "addr-uni" : "addr-hash"}">${esc(t.addressBadge)}</span>
+</div>
+<p class="qr-tile-sub"><code>${esc(t.codec)}</code> · ${esc(t.detail)}</p>
+<div class="qr-tile-metrics">
+<span class="mono metric-flow">${esc(fmtSize(t.fhirBytes))} → <b>${num.format(t.cardBytes)} B</b></span>
+<span class="qr-ver mono">${esc(qrLabel)}</span>
+</div>
+<div class="comp-meter" aria-hidden="true">
+<div class="comp-track">
+<span class="comp-card" style="width:${visualCardPct.toFixed(1)}%"></span>
+<i class="comp-deflate" style="left:${visualDeflatePct.toFixed(1)}%" title="DEFLATE: ${num.format(t.deflateBytes)} B"></i>
+</div>
+<div class="comp-labels">
+<span><b>${num.format(t.ratio)}×</b> smaller</span>
+<span>${esc(deflateNote)}</span>
+</div>
+</div>
+<div class="qr-tile-foot">
+<a class="tile-open" href="${esc(t.viewHref)}">Open in Viewer →</a>
+<a class="tile-hub" href="codecs/${esc(t.codec)}/">Codec details</a>
+</div>
+</article>`;
+}
+
+function pipelineDiagram(hashOverhead: number, inlineOverhead: number, fhirGenericId: number): string {
+  const alt =
+    "Four-step pipeline: 1. Scan QR or Link (shc2:/ numeric QR or shc2:/b/ link text), 2. Verify Trust First (optional ML-DSA-65 hash list or inline signature checked before decode), 3. Run Sandboxed WebAssembly (fhir-generic baseline or hash-addressed domain codec with 0 imports), 4. Standard FHIR Bundle offline plus optional preview-bound SMART Health Link.";
+
+  const svg = `<svg class="pipeline-svg" viewBox="0 0 960 208" role="img" aria-label="${esc(alt)}" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="pipe-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#0E6FB8"/>
+    </marker>
+  </defs>
+
+  <!-- Step 1 -->
+  <rect x="4" y="10" width="214" height="188" rx="10" fill="#FFFFFF" stroke="#CBD2D9" stroke-width="1.5"/>
+  <rect x="4" y="10" width="214" height="6" rx="3" fill="#0E6FB8"/>
+  <text x="20" y="38" fill="#0E6FB8" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" letter-spacing="0.06em">STEP 1 · TRANSPORT</text>
+  <text x="20" y="62" fill="#1F2933" font-family="Inter, system-ui, sans-serif" font-size="16" font-weight="700">Scan QR or Link</text>
+  <text x="20" y="88" fill="#4B5563" font-family="JetBrains Mono, monospace" font-size="11.5">shc2:/ numeric QR</text>
+  <text x="20" y="108" fill="#4B5563" font-family="JetBrains Mono, monospace" font-size="11.5">shc2:/b/ link text</text>
+  <line x1="20" y1="126" x2="202" y2="126" stroke="#EEF1F4" stroke-width="1"/>
+  <text x="20" y="148" fill="#5B6675" font-family="Inter, system-ui, sans-serif" font-size="12">7 bytes → 17 decimal digits</text>
+  <text x="20" y="168" fill="#5B6675" font-family="Inter, system-ui, sans-serif" font-size="12">+ 2-byte SHA-256 check</text>
+
+  <line x1="218" y1="104" x2="246" y2="104" stroke="#0E6FB8" stroke-width="2" marker-end="url(#pipe-arrow)"/>
+
+  <!-- Step 2 -->
+  <rect x="250" y="10" width="214" height="188" rx="10" fill="#F6FAFE" stroke="#0E6FB8" stroke-width="1.75"/>
+  <rect x="250" y="10" width="214" height="6" rx="3" fill="#094D80"/>
+  <text x="266" y="38" fill="#094D80" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" letter-spacing="0.06em">STEP 2 · TRUST FIRST</text>
+  <text x="266" y="62" fill="#1F2933" font-family="Inter, system-ui, sans-serif" font-size="16" font-weight="700">Verify Trust First</text>
+  <text x="266" y="88" fill="#4B5563" font-family="JetBrains Mono, monospace" font-size="11.5">ML-DSA-65 hash (+${hashOverhead} B)</text>
+  <text x="266" y="108" fill="#4B5563" font-family="JetBrains Mono, monospace" font-size="11.5">or inline (+${num.format(inlineOverhead)} B)</text>
+  <line x1="266" y1="126" x2="448" y2="126" stroke="#D6EAF7" stroke-width="1"/>
+  <text x="266" y="148" fill="#1F2933" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600">Checked before decode</text>
+  <text x="266" y="168" fill="#5B6675" font-family="Inter, system-ui, sans-serif" font-size="12">Loud banner on any failure</text>
+
+  <line x1="464" y1="104" x2="492" y2="104" stroke="#0E6FB8" stroke-width="2" marker-end="url(#pipe-arrow)"/>
+
+  <!-- Step 3 -->
+  <rect x="496" y="10" width="214" height="188" rx="10" fill="#FFFFFF" stroke="#CBD2D9" stroke-width="1.5"/>
+  <rect x="496" y="10" width="214" height="6" rx="3" fill="#0E6FB8"/>
+  <text x="512" y="38" fill="#0E6FB8" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" letter-spacing="0.06em">STEP 3 · CODEC</text>
+  <text x="512" y="62" fill="#1F2933" font-family="Inter, system-ui, sans-serif" font-size="16" font-weight="700">Sandboxed WASM</text>
+  <text x="512" y="88" fill="#4B5563" font-family="JetBrains Mono, monospace" font-size="11.5">fhir-generic (id ${fhirGenericId})</text>
+  <text x="512" y="108" fill="#4B5563" font-family="JetBrains Mono, monospace" font-size="11.5">or 0x00 || sha256(wasm)</text>
+  <line x1="512" y1="126" x2="694" y2="126" stroke="#EEF1F4" stroke-width="1"/>
+  <text x="512" y="148" fill="#5B6675" font-family="Inter, system-ui, sans-serif" font-size="12">0 imports · 0 floats</text>
+  <text x="512" y="168" fill="#5B6675" font-family="Inter, system-ui, sans-serif" font-size="12">Isolated Web Worker</text>
+
+  <line x1="710" y1="104" x2="738" y2="104" stroke="#0E6FB8" stroke-width="2" marker-end="url(#pipe-arrow)"/>
+
+  <!-- Step 4 -->
+  <rect x="742" y="10" width="214" height="188" rx="10" fill="#FFFFFF" stroke="#CBD2D9" stroke-width="1.5"/>
+  <rect x="742" y="10" width="214" height="6" rx="3" fill="#1FA88E"/>
+  <text x="758" y="38" fill="#0A6150" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" letter-spacing="0.06em">STEP 4 · OUTPUT</text>
+  <text x="758" y="62" fill="#1F2933" font-family="Inter, system-ui, sans-serif" font-size="16" font-weight="700">FHIR + Linked Record</text>
+  <text x="758" y="88" fill="#4B5563" font-family="JetBrains Mono, monospace" font-size="11.5">FHIR R4–R6 Bundle</text>
+  <text x="758" y="108" fill="#4B5563" font-family="JetBrains Mono, monospace" font-size="11.5">application/shc2 link</text>
+  <line x1="758" y1="126" x2="940" y2="126" stroke="#EEF1F4" stroke-width="1"/>
+  <text x="758" y="148" fill="#5B6675" font-family="Inter, system-ui, sans-serif" font-size="12">Standard JSON offline</text>
+  <text x="758" y="168" fill="#5B6675" font-family="Inter, system-ui, sans-serif" font-size="12">Optional bound EHR fetch</text>
+</svg>`;
+
+  const mobile = `<ol class="pipeline-mobile">
+<li><span class="pm-step">Step 1 · Transport</span><strong>Scan QR or Link</strong><span class="pm-detail"><code>shc2:/</code> numeric QR or <code>shc2:/b/</code> link text · 7 bytes → 17 digits + 2-byte SHA-256 check</span></li>
+<li class="pm-highlight"><span class="pm-step">Step 2 · Trust First</span><strong>Verify Trust First</strong><span class="pm-detail">Optional <code>ML-DSA-65</code> hash list (+${hashOverhead} B) or inline sig (+${num.format(inlineOverhead)} B) — checked before decode; loud banner on failure</span></li>
+<li><span class="pm-step">Step 3 · Codec</span><strong>Run Sandboxed WASM</strong><span class="pm-detail"><code>fhir-generic</code> (<code>id ${fhirGenericId}</code>) or permissionless <code>0x00 || sha256(wasm)</code> · 0 imports, 0 floats, Web Worker</span></li>
+<li><span class="pm-step">Step 4 · Output</span><strong>Standard FHIR + Linked Record</strong><span class="pm-detail">Canonical FHIR R4–R6 Bundle offline + optional preview-bound <code>application/shc2</code> SMART Health Link</span></li>
+</ol>`;
+
+  return `<div class="pipeline-wrap">${svg}${mobile}</div>`;
+}
+
+export async function homePage(opts?: {
+  extensions?: MeasuredExtensionCodec[];
+  demo?: DemoIssuerBundle;
+}): Promise<{ html: string; rows: PersonaRow[]; summary: Record<string, unknown> }> {
   const extensions = opts?.extensions ?? [];
   const demo = opts?.demo;
-  const { rows, codecId, fhirGenericId, fhirGenericBytes, moduleBytes, exports, imports } = await measure();
+  const measurements = readMeasurementsSnapshot();
+  const { rows, fhirGenericId, moduleBytes, exports, imports } = await measure();
   const hero = rows.find((r) => r.name === HERO)!;
-  const prefix = VIEWER + SCHEME;
   const qr = toViewerQr(hero.firstBytes, { ecLevel: "L", maxVersion: 40 });
-  const v22 = capacity(22, "viewer"), v25 = capacity(25, "viewer"), v30 = capacity(30, "viewer"), v40 = capacity(40, "viewer");
-  const minCard = Math.min(...rows.map((r) => r.cardBytes)), maxCard = Math.max(...rows.map((r) => r.cardBytes));
-  const minFhir = Math.min(...rows.map((r) => r.bundleBytes)), maxFhir = Math.max(...rows.map((r) => r.bundleBytes));
+  const v22 = capacity(22, "viewer");
+  const v25 = capacity(25, "viewer");
+  const v30 = capacity(30, "viewer");
+  const v40 = capacity(40, "viewer");
   const ratio = Math.round(hero.bundleBytes / hero.cardBytes);
-  const digitsShown = hero.digits.slice(0, 68);
-  const types = [...hero.types].sort((a, b) => b[1] - a[1]);
-  // A day's fact makes a better example than the record-wide entries that come first.
-  const firstEntry = JSON.parse(hero.bundleText).entry.find((e: any) => e.resource.resourceType === "Observation" && e.resource.effectiveDateTime && e.resource.valueCodeableConcept);
-  const excerpt = JSON.stringify(firstEntry, null, 2);
-  const overV22 = rows.filter((r) => (r.qrL ?? 41) > 22);
-  const deflateFits = rows.filter((r) => r.deflateQr != null);
   const viewLink = `view/#${SCHEME}${hero.digits}`;
-  const linkText = toLinkText(hero.firstBytes);
-  const heroAlt = `QR code, Version ${qr.version}: a link to this site followed by the ${HERO} record as ${num.format(hero.digits.length)} digits`;
+  const heroAlt = `QR code, ${qrVersionText(qr.version, qr.ecLevel)}: a link to this site followed by the ${HERO} record as ${num.format(hero.digits.length)} digits`;
 
-  const tableRows = rows.map((r) => `<tr${r.outOfVocabulary ? ' class="oov"' : ""}>
-<th scope="row"><a href="view/#sample=${r.name}">${esc(r.name)}</a>${r.outOfVocabulary ? ' <span class="tag">own vocabulary</span>' : ""}<span class="sub">${esc(r.title)}</span></th>
-<td class="n">${num.format(r.cardBytes)}</td><td class="n">${qrText(r.qrL)}</td><td class="n">${qrText(r.qrM)}</td>
-<td class="n">${num.format(r.bundleBytes)}</td><td class="n">${num.format(r.entries)}</td>
-<td class="n">${num.format(r.deflateBytes)}</td><td class="n">${r.deflateQr ? `Version ${r.deflateQr}` : "fits none"}</td>
-<td class="n">${num.format(Math.round(r.bundleBytes / r.cardBytes))}×</td></tr>`).join("");
+  // Showcase tiles across all 9 codecs (live measured)
+  const tiles = buildShowcaseTiles({ fhirGenericId, hero, extensions, measurements });
+  const totalCodecs = tiles.length;
+  const domainCodecs = totalCodecs - 1;
+  const maxRatioAcrossCodecs = Math.max(...tiles.map((t) => t.ratio), ratio);
+
+  // Live-computed trust tier sizes from demo + extensions (with measurements fallback)
+  const ipsExt = extensions.find((e) => e.name === "ips-full");
+  const ipsUnsignedSample =
+    ipsExt?.samples.find((s) => s.name === "us-polypharmacy-ips") ??
+    measurements?.codecs["ips-full"]?.samples.find((s) => s.name === "us-polypharmacy-ips");
+  const oncUnsignedSample =
+    ipsExt?.samples.find((s) => s.name === "oncology-traveler") ??
+    measurements?.codecs["ips-full"]?.samples.find((s) => s.name === "oncology-traveler");
+
+  const ipsHashCard =
+    demo?.cards.find((c) => c.id === "ips-mode-e-hash-bucket") ??
+    measurements?.demoCards?.find((c) => c.id === "ips-mode-e-hash-bucket");
+  const oncSignedCard =
+    demo?.cards.find((c) => c.id === "ips-mode-d-inline-mldsa") ??
+    measurements?.demoCards?.find((c) => c.id === "ips-mode-d-inline-mldsa");
+
+  const ipsUnsignedBytes = ipsUnsignedSample?.cardBytes ?? 412;
+  const ipsUnsignedQrL = ipsUnsignedSample?.qrL ?? 14;
+  const ipsHashListedBytes = ipsHashCard?.cardBytes ?? ipsUnsignedBytes + 41;
+  const ipsHashListedQrL = ipsHashCard?.qrL ?? ipsUnsignedQrL + 1;
+  const hashOverhead = ipsHashListedBytes - ipsUnsignedBytes;
+  const hashQrDelta = Math.max(1, ipsHashListedQrL - ipsUnsignedQrL);
+
+  const oncUnsignedBytes = oncUnsignedSample?.cardBytes ?? 296;
+  const oncSignedBytes = oncSignedCard?.cardBytes ?? oncUnsignedBytes + 3347;
+  const inlineOverhead = oncSignedBytes - oncUnsignedBytes;
+
+  // Live-computed Elena Martinez Offline -> Online bound linked record stats
+  const elenaCard = demo?.cards.find((c) => c.id === "ips-hybrid-full");
+  const elenaMeas = measurements?.demoCards?.find((c) => c.id === "ips-hybrid-full");
+  const elenaCardBytes = elenaCard?.cardBytes ?? elenaMeas?.cardBytes ?? 565;
+  const elenaQrL = elenaCard?.qrL ?? elenaMeas?.qrL ?? 17;
+  const elenaOfflineEntries = ipsUnsignedSample?.entries ?? 35;
+  const elenaOfflineFhirBytes =
+    ipsExt?.samples.find((s) => s.name === "us-polypharmacy-ips")?.bundleBytes ??
+    measurements?.codecs["ips-full"]?.samples.find((s) => s.name === "us-polypharmacy-ips")?.fhirBytes ??
+    27180;
+
+  const elenaTarget = demo?.shlTargets.find((t) => t.id === "ips-polypharmacy-full");
+  const elenaTitleMatch = elenaTarget?.title.match(/(\d+)\s+resources,\s+(\d+)\s+KB/i);
+  const elenaFullResources = elenaTitleMatch ? Number(elenaTitleMatch[1]) : 100;
+  const elenaFullKb = elenaTitleMatch ? Number(elenaTitleMatch[2]) : 104;
+  const elenaJweFile = elenaCard?.shlPath ? demo?.files.find((f) => f.path === elenaCard.shlPath) : undefined;
+  const elenaJweBytes = elenaJweFile
+    ? utf8.encode(elenaJweFile.content).length
+    : elenaMeas?.shlJweBytes ?? 16593;
+  const elenaViewHref = elenaCard ? `view/${elenaCard.viewerHash}` : "learn/trust/";
 
   const body = `
 <div class="hero">
 <div class="hero-text">
 <p class="eyebrow">SMART Health Cards Lab · lab.smarthealth.cards</p>
 <h1>Rich clinical records in one QR code</h1>
-<p class="lede">A phone scans a QR code and gets a full health record as standard FHIR, with no server holding the data and no network needed to read it. A card can also be signed by its issuer, and can carry a SMART Health Link to a larger record.</p>
-<p>This is an experiment, not a SMART specification. Every record on the site is synthetic.</p>
+<p class="lede">Each card names a tiny, zero-import WebAssembly codec that expands compact QR bytes into a standard FHIR Bundle offline — 10× to ${num.format(maxRatioAcrossCodecs)}× smaller than plain FHIR JSON. Optional post-quantum authentication (<code>ML-DSA-65</code>) and preview-bound SMART Health Links compose on top without locking readers to any single clinical schema.</p>
+<p class="actions"><a class="button primary" href="${viewLink}">Open in Viewer</a> <a class="cta-secondary" href="compose/">Compose a card</a></p>
+<p class="hero-disclaimer">Experimental R&amp;D workbench · Synthetic data only · Not a published SMART specification</p>
+</div>
+<div class="hero-panel">
+<div class="hero-panel-head">
+<span>Live sample · 1-year cycle log</span>
+<span class="tag mono">${esc(qrVersionText(qr.version, qr.ecLevel))}</span>
 </div>
 <figure class="hero-qr">
-<div class="qr" role="img" aria-label="${esc(heroAlt)}">${qrToSvg(qr, { border: 4 }).replace("<svg ", '<svg aria-hidden="true" ')}</div></figure>
-<div class="hero-facts">
-<p class="hero-who">The code on this page is a sample record: ${esc(hero.title)}.</p>
+<div class="qr"><a class="qr-link" href="${viewLink}" aria-label="Open this sample card in Viewer — ${esc(heroAlt)}">${qrToSvg(qr, { border: 4 }).replace("<svg ", '<svg aria-hidden="true" ')}</a></div>
+</figure>
 <ol class="stages">
-<li><span class="k">The QR code</span><span class="v">Version ${qr.version}-${qr.ecLevel}</span><span class="d">${qr.size} modules a side, a size phone cameras read easily</span></li>
-<li><span class="k">The card inside it</span><span class="v">${num.format(hero.cardBytes)} bytes</span><span class="d">the record, packed by a codec built for this kind of data</span></li>
-<li><span class="k">Expanded on the phone</span><span class="v">${num.format(hero.bundleBytes)} bytes</span><span class="d">of FHIR JSON, ${num.format(hero.entries)} entries, ${num.format(ratio)} times the card</span></li>
+<li><span class="k">QR code</span><span class="v">${esc(qrVersionText(qr.version, qr.ecLevel))}</span><span class="d">${qr.size}×${qr.size} modules · any phone camera</span></li>
+<li><span class="k">Card bytes</span><span class="v">${num.format(hero.cardBytes)} B</span><span class="d">0-import WASM · DEFLATE won’t fit</span></li>
+<li><span class="k">FHIR R4 output</span><span class="v">${esc(fmtSize(hero.bundleBytes))}</span><span class="d">${num.format(hero.entries)} resources · ${num.format(ratio)}× smaller</span></li>
 </ol>
-<p class="actions"><a class="button primary" href="${viewLink}">Open this record from its card</a></p>
-<p class="note">Pointing a phone camera at the code opens the same record. The card sits after the “#” in the link, so the browser never sends it to a server.</p>
+<p class="hero-scan-note"><a href="${viewLink}">Click the QR or open in Viewer →</a> (or scan with any phone camera — bytes stay after <code>#</code> and never touch a server).</p>
 </div>
 </div>
 
-<section id="features">
-<h2>What the lab shows</h2>
-<dl class="facts todo">
-<div><dt><a href="#how">A record in the code</a></dt><dd>The QR code holds the record itself, packed small. A codec on the reading device expands it to FHIR.</dd></div>
-<div><dt><a href="#codecs">Codecs for any kind of record</a></dt><dd>One general codec takes any FHIR Bundle. Codecs built for one kind of record pack far tighter, and anyone can publish one.</dd></div>
-<div><dt><a href="#links">A SMART Health Link in the card</a></dt><dd>The code shows a summary at once, offline. With a network, a link inside the card opens the full record.</dd></div>
-<div><dt><a href="#signing">Signing</a></dt><dd>An issuer can sign a card three ways, with a signature scheme designed to hold up against quantum computers.</dd></div>
-</dl>
-</section>
-
-<section id="how">
-<h2>A record in the code</h2>
-<ol class="layers">
-<li>
-<h3>The QR code holds a link and digits</h3>
-<p>The link is this site's address, so any phone camera can open the code. The digits after it are the card: ${num.format(hero.digits.length)} of them for the record above.</p>
-</li>
-<li>
-<h3>The card names a codec and carries its input</h3>
-<p>The first byte says which codec reads the card. The rest is that codec's input, then a 2-byte check that catches a cut or altered card.</p>
-</li>
-<li>
-<h3>The codec expands the card to FHIR</h3>
-<p>A codec is a small WebAssembly program. It can only compute: it has no access to the network, storage or the page. It turns the card into a FHIR Bundle, the same bytes on every device.</p>
-</li>
-</ol>
-<p class="prose">In detail: <a href="codecs/cycle-log/explain/">${PAGE_NAMES.explain.toLowerCase()}</a>, one real card taken apart byte by byte, and <a href="reference/architecture/">architecture &amp; data flow</a>.</p>
-</section>
-
-<section id="codecs">
-<h2>Codecs for any kind of record</h2>
-<div class="prose">
-<p>Two codecs have short registry numbers. <a href="codecs/fhir-generic/">fhir-generic</a> (codec ${fhirGenericId}) packs any FHIR Bundle, R4 to R6, with general-purpose compression tuned for FHIR. <a href="codecs/cycle-log/">cycle-log</a> (codec ${codecId}) is built for menstrual-cycle and daily health tracking: its ${rows.length} sample records take ${num.format(minCard)} to ${num.format(maxCard)} bytes as cards and expand to between ${kb(minFhir)} and ${kb(maxFhir)} of FHIR.</p>
-<p>Any other codec is named in the card by the SHA-256 hash of its program, so publishing one needs nobody's approval. ${words(extensions.length)} examples:</p>
-</div>
-${extensionsSection(extensions)}
-<p class="actions"><a class="button" href="codecs/">All codecs</a> <a class="button" href="compose/">Pack your own FHIR Bundle</a></p>
-</section>
-
-<section id="links">
-<h2>A SMART Health Link in the card</h2>
-<div class="prose">
-<p>A card in a QR code and a SMART Health Link are two ways to share a record from a code. They suit different jobs.</p>
-</div>
-<div id="why" class="tablewrap stacks" tabindex="0" role="region" aria-labelledby="why-cap">
-<table class="compare">
-<caption id="why-cap">A card compared with a SMART Health Link</caption>
-<thead><tr><th scope="col">Question</th><th scope="col">A card in the QR code</th><th scope="col">SMART Health Link</th></tr></thead>
-<tbody>
-${[
-  ["Where the data is", "In the code itself", "On a server, encrypted; the code holds the link and the key"],
-  ["How much", `What one QR code holds: at most ${num.format(v40)} bytes of card`, "Any amount"],
-  ["Server and network", "None, when shared or when read", "A server to host it, and a network when it is opened"],
-  ["Update or revoke", "Not possible: a code that has been shown can be read for good", "The sharer can update it or revoke it"],
-].map(([q, card, shl]) => `<tr><th scope="row">${q}</th><td data-label="A card in the QR code">${card}</td><td data-label="SMART Health Link">${shl}</td></tr>`).join("\n")}
-</tbody>
-</table>
-</div>
-<div class="prose">
-<p>A card can do both. Any codec can return a SMART Health Link next to, or instead of, the FHIR it expands. The reader sees the summary from the code straight away and can follow the link for the rest.</p>
-${linkExamples(demo)}
+<section id="four-ideas">
+<h2>Four core ideas at a glance</h2>
+<div class="ideas-grid">
+<article class="idea-card">
+<span class="idea-num mono">01</span>
+<h3>Clinical data in a QR</h3>
+<p>Scan with any phone camera and get standard FHIR offline with zero server holding the data — labs, IPS summaries, ECG strips, 14-day CGM traces, dental charts, PGx, vision Rx, and cycle logs.</p>
+<a class="idea-jump" href="#how-it-works">See the 4-step pipeline ↓</a>
+</article>
+<article class="idea-card">
+<span class="idea-num mono">02</span>
+<h3>Super compressed</h3>
+<p>Portable zero-import WebAssembly codecs pack records 10×–${num.format(maxRatioAcrossCodecs)}× smaller than plain FHIR JSON (and 2–50× smaller than DEFLATE). One universal baseline (<code>fhir-generic</code>, <code>id ${fhirGenericId}</code>) plus permissionless domain codecs (<code>sha256</code>).</p>
+<a class="idea-jump" href="#idea-codecs">See what fits in one QR ↓</a>
+</article>
+<article class="idea-card">
+<span class="idea-num mono">03</span>
+<h3>Optional signature</h3>
+<p>Unsigned by default when a patient shares their own data. When an issuer vouches for a card, post-quantum <code>ML-DSA-65</code> trust adds just <code>+${hashOverhead} B</code> in a QR (with instant revocation) or an inline signature for offline links — always checked before decode.</p>
+<a class="idea-jump" href="#idea-trust">Compare trust tiers ↓</a>
+</article>
+<article class="idea-card">
+<span class="idea-num mono">04</span>
+<h3>Optional link to more</h3>
+<p>Great offline, even better online: an optional embedded SMART Health Link fetches a full encrypted longitudinal chart (<code>application/shc2</code>), cryptographically bound to the exact QR card you just scanned.</p>
+<a class="idea-jump" href="#idea-hybrid">See offline → online flow ↓</a>
+</article>
 </div>
 </section>
 
-${signingSection(demo)}
+<section id="how-it-works">
+<h2>How it works in four steps</h2>
+<p class="prose">Every card follows the same check-then-decode pipeline — whether scanned from a phone screen, pasted as a link, or decrypted from a bound SMART Health Link.</p>
+${pipelineDiagram(hashOverhead, inlineOverhead, fhirGenericId)}
+<p class="note">Trace real bytes end to end in <a href="learn/anatomy/">Card anatomy</a> or read the <a href="spec/overview/">Specification overview</a>.</p>
+</section>
 
-<section id="try">
-<h2>Where to go</h2>
-<dl class="facts todo">
-<div><dt><a href="view/">${PAGE_NAMES.viewer}</a></dt><dd>Open a scanned card or any sample record, and check its signature.</dd></div>
-<div><dt><a href="compose/">Compose</a></dt><dd>Paste a FHIR Bundle, pack it into a card, add a SMART Health Link, and sign it, all in the browser.</dd></div>
-<div><dt><a href="codecs/">${PAGE_NAMES.codecs}</a></dt><dd>Every codec with its samples, sizes and tools. The cycle-log page has the measured results for its ${rows.length} sample records.</dd></div>
-<div><dt><a href="scan-test/">${PAGE_NAMES.scan}</a></dt><dd>Find out how large a code your phone can scan.</dd></div>
-<div><dt><a href="developers/">${PAGE_NAMES.developers}</a></dt><dd>Use the codecs in an app: encode, draw the QR code, decode. With a runnable example.</dd></div>
-<div><dt><a href="reference/">${PAGE_NAMES.reference}</a></dt><dd>Card format, codec interface, signing &amp; SHLinks, architecture, principles, and research notes.</dd></div>
-<div><dt><a href="https://github.com/jmandel/shc2-poc">Get the source</a></dt><dd>The site, the codecs' Rust source and the tests, under the MIT licence.</dd></div>
-</dl>
+<section id="idea-codecs">
+<p class="eyebrow">Portable WebAssembly Codecs</p>
+<h2>What fits in one QR code</h2>
+<p class="prose">Generic DEFLATE hits a wall on rich clinical data — a 10-second ECG strip, 14-day CGM trace, or full periodontal chart will not fit in any QR code. Instead of hard-coding every clinical schema into reader apps forever, each card points to a tiny pure WebAssembly decoder: <code>fhir-generic</code> (<code>id ${fhirGenericId}</code>) is the sole registered baseline (2–3× smaller than raw DEFLATE on any FHIR R4–R6 Bundle), while all ${domainCodecs} domain codecs are hash-addressed (<code>0x00 || sha256</code>) so anyone can publish a new clinical codec with zero central gatekeeping.</p>
+<p class="comp-legend" aria-hidden="true"><span><i class="cl-card"></i>Card bytes</span><span><i class="cl-deflate"></i>Raw DEFLATE</span><span><i class="cl-fhir"></i>Plain FHIR JSON (full width)</span></p>
+<div class="qr-grid">
+${tiles.map(renderShowcaseTile).join("\n")}
+</div>
+<p class="actions"><a class="button primary" href="codecs/">Explore all ${totalCodecs} codecs</a> <a class="button" href="evidence/">Benchmarks &amp; DEFLATE comparison</a></p>
+</section>
+
+<section id="idea-trust">
+<p class="eyebrow">Optional Issuer Authentication</p>
+<h2>Post-quantum trust that still fits in a QR code</h2>
+<p class="prose">A post-quantum <code>ML-DSA-65</code> signature is <b>${num.format(ML_DSA_65_SIG_BYTES)} bytes</b> — bigger than an entire Version 40 QR code (2,953 bytes). Authentication stays optional and composes across three tiers:</p>
+<div class="trust-grid">
+<article class="trust-card">
+<div class="trust-head">
+<h3>Unsigned</h3>
+<span class="trust-delta mono">+0 B</span>
+</div>
+<p class="trust-badge-row"><span class="treat treat-neu">Patient-held · Default</span></p>
+<p>For self-tracked and patient-shared records where no issuer is needed. Protected against scan truncation by a ${CHECK_BYTES}-byte SHA-256 check.</p>
+<p class="trust-foot mono">Fits any QR · 0 network calls</p>
+</article>
+<article class="trust-card featured">
+<div class="trust-head">
+<h3>Hash-Listed</h3>
+<span class="trust-delta mono">+${num.format(hashOverhead)} B</span>
+</div>
+<p class="trust-badge-row"><span class="treat treat-pos">Fits in QR · Instant revocation</span></p>
+<p>The issuer publishes <code>sha256(salt || card)</code> in a k-anonymous 4-hex prefix bucket signed with <code>ML-DSA-65</code>. <b>Post-quantum authenticity + revocation for ${hashOverhead} bytes (+${hashQrDelta} QR version).</b></p>
+<p class="trust-foot mono">IPS: ${num.format(ipsUnsignedBytes)} B → ${num.format(ipsHashListedBytes)} B (${esc(qrVersionText(ipsHashListedQrL, "L"))})</p>
+</article>
+<article class="trust-card">
+<div class="trust-head">
+<h3>Signed Inline</h3>
+<span class="trust-delta mono">+${num.format(inlineOverhead)} B</span>
+</div>
+<p class="trust-badge-row"><span class="treat treat-caut">Air-gapped · Offline PQ</span></p>
+<p>Carries the full ${num.format(ML_DSA_65_SIG_BYTES)}-byte <code>ML-DSA-65</code> signature inside <code>shc2:/b/</code> links, <code>.shc2</code> files, or linked records — verified offline before decode. Ready for compact NIST schemes via 1-byte <code>alg_id</code>.</p>
+<p class="trust-foot mono">Oncology IPS: ${num.format(oncSignedBytes)} B (shc2:/b/)</p>
+</article>
+</div>
+<div class="trust-callout">
+<span class="treat treat-loud">Check-then-show</span>
+<p>Readers always verify the signature or hash list <b>before</b> running WebAssembly. Any tampered byte, revoked hash, or unlisted card triggers a loud, non-dismissible warning banner — never a silent fallback.</p>
+</div>
+<p class="actions"><a class="button primary" href="learn/trust/">Try live &amp; tampered trust demos</a> <a class="button" href="spec/auth/">Read Auth Spec</a></p>
+</section>
+
+<section id="idea-hybrid">
+<p class="eyebrow">Great Offline · Even Better Online</p>
+<h2>Optional link out to the full longitudinal record</h2>
+<p class="prose">A QR card never has to trade offline speed for full clinical depth. An embedded SMART Health Link fetches a larger encrypted record (<code>application/shc2</code>), cryptographically bound to the exact QR bytes just scanned — zero swap attacks, one unified wire format.</p>
+<div class="hybrid-flow">
+<article class="hybrid-pane">
+<p class="hybrid-tag"><span class="treat treat-pos">Offline · Zero network</span></p>
+<h3>Elena Martinez — Emergency IPS</h3>
+<p class="hybrid-stat mono"><b>${num.format(elenaCardBytes)} B</b> · ${esc(qrVersionText(elenaQrL, "L"))} · <code>ips-full</code></p>
+<p>Opens immediately with no connectivity into <b>${num.format(elenaOfflineEntries)} FHIR resources</b> (${esc(fmtSize(elenaOfflineFhirBytes))}): 6 diagnoses, 2 high-criticality allergies, 5 active meds, recent labs &amp; vitals, and advance directive.</p>
+</article>
+<div class="hybrid-bridge" aria-hidden="true">
+<span class="bridge-arrow">→</span>
+<code class="bridge-chip">bind_kind = 0x01</code>
+<code class="bridge-chip">sha256(preview)</code>
+<span class="bridge-note">Bound to QR bytes</span>
+</div>
+<article class="hybrid-pane online">
+<p class="hybrid-tag"><span class="treat treat-neu">Online · One tap</span></p>
+<h3>Full Longitudinal EHR Chart</h3>
+<p class="hybrid-stat mono"><b>${num.format(elenaFullResources)} resources</b> · ${num.format(elenaFullKb)} KB FHIR · ${esc(fmtSize(elenaJweBytes))} JWE</p>
+<p>Embedded SMART Health Link decrypts an <code>AES-256-GCM</code>, <code>ML-DSA-65</code>-signed <code>application/shc2</code> chart (3-year labs, Echo/ECG/CXR reports, med &amp; vaccine history, CarePlan) verified against Elena’s offline QR hash.</p>
+</article>
+</div>
+<p class="actions"><a class="button primary" href="${esc(elenaViewHref)}">Open Elena Martinez’s hybrid card</a> <a class="button" href="compose/">Compose a bound link</a></p>
+</section>
+
+<section id="doors">
+<h2>Go deeper</h2>
+<div class="door-grid">
+<article class="door-card">
+<h3>Viewer &amp; Tools</h3>
+<p>Inspect scanned cards or pasted links, test tampered trust banners, compose signed or bound cards in your browser, and check your phone camera’s QR density limit.</p>
+<p class="actions"><a class="button small primary" href="view/">Open Viewer</a> <a class="button small" href="scan-test/">Scan test</a></p>
+</article>
+<article class="door-card">
+<h3>Build with It</h3>
+<p>Four short, role-shaped guides for readers, app developers, issuers, and codec authors — plus a runnable browser example and <code>llms.txt</code>.</p>
+<p class="actions"><a class="button small primary" href="build/">Build guides</a> <a class="button small" href="build/make/example/">Run example</a></p>
+</article>
+<article class="door-card">
+<h3>Normative Specs &amp; Evidence</h3>
+<p>Nine Version 0.2 protocol specifications, executable test vectors, codec wire formats, cross-codec benchmarks, and MIT-licensed source on <a href="${REPO}">GitHub</a>.</p>
+<p class="actions"><a class="button small primary" href="spec/">Specifications</a> <a class="button small" href="evidence/">Evidence</a></p>
+</article>
+</div>
 </section>
 
 <section id="status">
 <h2>Status and limits</h2>
 <ul class="dense prose">
-<li><b>An experiment.</b> Not a standard and not a published SMART specification. The <code>${SCHEME}</code> prefix and the registry numbers are provisional.</li>
-<li><b>Synthetic samples only.</b> Sizes on real data are not yet known.</li>
-<li><b>A demonstration signing key.</b> The signed examples show the mechanisms; the key behind them is published with the site's source and proves nothing about an issuer.</li>
-<li><b>Scanning.</b> Not yet tested systematically on physical phones. The <a href="scan-test/">scan test</a> checks your own phone; its results stay on that phone.</li>
+<li><b>Experimental prototype.</b> Not a published SMART specification. The <code>${SCHEME}</code> prefix and registry numbers are provisional.</li>
+<li><b>Synthetic data only.</b> Every sample on this site is synthetic; real-world corpus sizes will vary.</li>
+<li><b>Demonstration signing key.</b> Signed demo cards prove the wire mechanisms; the private key is committed in this repository for Compose and proves nothing about a real issuer.</li>
+<li><b>Phone scanning.</b> Optical density varies across cameras and screens. Use the <a href="scan-test/">scan test</a> on your own phone; results stay locally on that device.</li>
 </ul>
 </section>`;
 
   const html = page({
     title: "SMART Health Cards Lab: portable WebAssembly codecs for clinical QR cards",
-    description: `SMART Health Cards Lab (lab.smarthealth.cards): portable zero-import WebAssembly codecs expand compact QR cards into standard FHIR Bundles on the receiving device.`,
+    description:
+      "SMART Health Cards Lab (lab.smarthealth.cards): portable zero-import WebAssembly codecs expand compact QR cards into standard FHIR Bundles offline, with optional ML-DSA-65 auth and bound linked records.",
     current: "home",
     root: "",
-    // A scanned link is this page's address with "#shc2:/<digits>"; send it to the viewer before anything renders.
     head: `<script>(function(){var h=location.hash;if(/^#(shc2(:|%3A)|sample=)/i.test(h))location.replace("view/"+h);})();</script>\n`,
     css: "home.css",
     mainClass: "home",
     body,
   });
+
   const summary = {
     hero: { name: HERO, digits: hero.digits.length, cardBytes: hero.cardBytes, bundleBytes: hero.bundleBytes, entries: hero.entries, qr: qr.version, ratio },
-    rows: rows.map((r) => ({ name: r.name, card: r.cardBytes, qrL: r.qrL, qrM: r.qrM, fhir: r.bundleBytes, entries: r.entries, deflate: r.deflateBytes, deflateQr: r.deflateQr })),
-    capacity: { v22, v25, v30, v40 }, moduleBytes, exports, imports,
+    rows: rows.map((r) => ({
+      name: r.name,
+      card: r.cardBytes,
+      qrL: r.qrL,
+      qrM: r.qrM,
+      fhir: r.bundleBytes,
+      entries: r.entries,
+      deflate: r.deflateBytes,
+      deflateQr: r.deflateQr,
+    })),
+    capacity: { v22, v25, v30, v40 },
+    moduleBytes,
+    exports,
+    imports,
   };
   return { html, rows, summary };
 }

@@ -3,14 +3,15 @@
 // shown on the page runs on developers/example/ against the published module and library (the
 // site's checks compare its result with the card made here).
 
-import { decodeCard, encodeModel, load } from "../codecs/cycle-log/codec-host.ts";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { decodeCard, encodeModel, load, MODULE } from "../codecs/cycle-log/codec-host.ts";
 import { pack } from "../src/card.ts";
 import { bytesToDigits, SCHEME, toViewerQr, VIEWER } from "../src/transport.ts";
 import { capacity } from "./shared/qrfit.ts";
 import { esc, num, page } from "./layout.ts";
 import { PAGE_NAMES } from "./shared/terms.ts";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 
 /** The published teaching example: three months of bleeding days (codecs/cycle-log/examples). */
 export const EXAMPLE_PATH = "codecs/cycle-log/examples/minimal-teaching.model.json";
@@ -23,21 +24,27 @@ const registryCodecs = JSON.parse(readFileSync(join(import.meta.dir, "..", "regi
   name: string;
 }[];
 const FHIR_GENERIC_ID = registryCodecs.find((c) => c.name === "fhir-generic")!.id;
-const CYCLE_LOG_ID = registryCodecs.find((c) => c.name === "cycle-log")!.id;
 const hexByte = (n: number) => `0x${n.toString(16).padStart(2, "0")}`;
+
+export const CYCLE_LOG_SHA256_BYTES = new Uint8Array(
+  createHash("sha256").update(readFileSync(MODULE)).digest(),
+);
+export const CYCLE_LOG_SHA256 = Buffer.from(CYCLE_LOG_SHA256_BYTES).toString("hex");
 
 /** The example's code, with the site's address and the library's address filled in. */
 export function exampleCode(site: string, lib: string): string {
   return `import { bytesToDigits, digitsToBytes, encodeQr, qrToSvg, pack, parse, runCodec } from "${lib}";
 
 const SITE = "${site}";
+const CYCLE_LOG_SHA256 = "${CYCLE_LOG_SHA256}";
+const hexToBytes = (h) => Uint8Array.from(h.match(/../g), (b) => parseInt(b, 16));
 
 // 1. The input model: readable built-in keywords, uniform { date, ... }[] arrays, FHIR CodeableConcept escapes, and dateTime (see the Input model page).
 //    Here, the published teaching example; an app builds this object from its own data.
 const model = await (await fetch(SITE + "${EXAMPLE_PATH}")).json();
 
-// 2. Load the codec by its registry id (${CYCLE_LOG_ID}, cycle-log) and encode the model.
-const wasm = new Uint8Array(await (await fetch(SITE + "codecs/${CYCLE_LOG_ID}.wasm")).arrayBuffer());
+// 2. Load the hash-addressed cycle-log codec by its SHA-256 digest and encode the model.
+const wasm = new Uint8Array(await (await fetch(SITE + "codecs/sha256/" + CYCLE_LOG_SHA256 + ".wasm")).arrayBuffer());
 const { instance } = await WebAssembly.instantiate(wasm, {}); // no imports: it can only compute
 const { memory, shc_alloc, shc_encode } = instance.exports;
 const json = new TextEncoder().encode(JSON.stringify(model));
@@ -52,9 +59,9 @@ if (status !== 0) {
   throw new Error(\`refused (\${status}): \${new TextDecoder().decode(output)}\`);
 }
 
-// 3. The card: the codec reference (id ${CYCLE_LOG_ID} is the single byte ${hexByte(CYCLE_LOG_ID)}), the codec's input, and a
+// 3. The card: the 33-byte hash-addressed codec reference (0x00 || sha256), the codec's input, and a
 //    2-byte check (the first 2 bytes of the SHA-256 of the rest), which pack() appends.
-const card = pack({ codec: { id: ${CYCLE_LOG_ID} }, input: output });
+const card = pack({ codec: { sha256: hexToBytes(CYCLE_LOG_SHA256) }, input: output });
 
 // 4. The QR text: the site's address, "#shc2:/", then 17 digits for every 7 bytes.
 const prefix = SITE + "#shc2:/";
@@ -62,8 +69,8 @@ const digits = bytesToDigits(card);
 const qr = encodeQr([{ mode: "byte", data: prefix }, { mode: "numeric", data: digits }], { ecLevel: "L" });
 const svg = qrToSvg(qr); // an <svg> string: dark modules on white, with the quiet zone
 
-// Receiving: digits -> card -> codec by id -> FHIR Bundle.
-const received = parse(digitsToBytes(digits)); // checks the check, then { codec: { id: ${CYCLE_LOG_ID} }, input }
+// Receiving: digits -> card -> codec by SHA-256 -> FHIR Bundle.
+const received = parse(digitsToBytes(digits)); // checks the check, then { codec: { sha256 }, input }
 const { bundle } = await runCodec(wasm, received.input); // checks the module, runs a fresh instance
 console.log(\`card \${card.length} bytes, \${digits.length} digits, QR Version \${qr.version}; read back: \${bundle.entry.length} entries\`);
 `;
@@ -77,7 +84,7 @@ export async function developerPages(): Promise<{ index: string; example: string
   if (enc.status !== 0) throw new Error(`the developer example model is refused: ${enc.text}`);
   const dec = decodeCard(mod, enc.bytes);
   if (dec.status !== 0) throw new Error(`the developer example card does not decode: ${dec.text}`);
-  const card = pack({ codec: { id: CYCLE_LOG_ID }, input: enc.bytes });
+  const card = pack({ codec: { sha256: CYCLE_LOG_SHA256_BYTES }, input: enc.bytes });
   const digits = bytesToDigits(card);
   const qr = toViewerQr(card, { ecLevel: "L" });
   const refusals = [
@@ -95,16 +102,16 @@ export async function developerPages(): Promise<{ index: string; example: string
   const body = `<div class="pagehead">
 <h1>For developers</h1>
 <p class="lede">What an app does to show a tracking history as one of these codes, and what an app does to read one.</p>
-<p>The walkthrough below uses <b>Codec #${CYCLE_LOG_ID} (<code>cycle-log</code>, <code>${hexByte(CYCLE_LOG_ID)}</code>)</b>: the sending app fills in a small input model and calls the codec's encoder; it never builds FHIR or bytes by hand. The receiving app runs the same codec to get a FHIR Bundle. Both sides use one WebAssembly module, published here as <a href="../codecs/${CYCLE_LOG_ID}.wasm"><code>codecs/${CYCLE_LOG_ID}.wasm</code></a>.</p>
+<p>The walkthrough below uses <b><code>cycle-log</code> (hash-addressed, <code>0x00 || sha256</code>)</b>: the sending app fills in a small input model and calls the codec's encoder; it never builds FHIR or bytes by hand. The receiving app runs the same codec to get a FHIR Bundle. Both sides use one WebAssembly module, published here as <a href="../codecs/sha256/${CYCLE_LOG_SHA256}.wasm"><code>codecs/sha256/${CYCLE_LOG_SHA256.slice(0, 12)}….wasm</code></a>.</p>
 <aside class="notice" aria-label="Universal FHIR Bundle codec">
-<p><b>Encoding an arbitrary FHIR Bundle (R4, R4B, R5, or R6) or a <code>1A</code> SHLink?</b> Use <b>Codec #${FHIR_GENERIC_ID} (<a href="../codecs/fhir-generic/"><code>fhir-generic</code></a>, <a href="../codecs/${FHIR_GENERIC_ID}.wasm"><code>codecs/${FHIR_GENERIC_ID}.wasm</code></a>, <code>${hexByte(FHIR_GENERIC_ID)}</code>)</b> — Zstd with a trained 112 KiB multi-version FHIR dictionary, default deep <code>resource:#</code> reference rewriting, and native <code>1A</code> embedded SHLink support. You can test it live (including browser <code>ML-DSA-65</code> signing) in the <a href="../compose/">Card Composer</a>.</p>
+<p><b>Encoding an arbitrary FHIR Bundle (R4, R4B, R5, or R6) or a link-only card?</b> Use <b><a href="../codecs/fhir-generic/"><code>fhir-generic</code></a> (registry id ${FHIR_GENERIC_ID}, <a href="../codecs/${FHIR_GENERIC_ID}.wasm"><code>codecs/${FHIR_GENERIC_ID}.wasm</code></a>, <code>${hexByte(FHIR_GENERIC_ID)}</code>)</b> — Zstd with a trained 112 KiB multi-version FHIR dictionary, default deep <code>resource:N</code> reference rewriting, and native embedded SMART Health Link support. You can test it live (including browser <code>ML-DSA-65</code> signing) in the <a href="../compose/">Card Composer</a>.</p>
 </aside>
 </div>
 
 <section id="model">
 <h2>1. Fill in the input model</h2>
 <div class="prose">
-<p>The <a href="../codecs/cycle-log/input-model/">input model</a> is defined by a TypeScript file, <a href="../codecs/cycle-log/model.d.ts" download>model.d.ts</a> (<a href="../codecs/cycle-log/model.d.ts.txt">view as text</a>), which is normative; a <a href="../codecs/cycle-log/model.schema.json">JSON Schema</a> is derived from it. Every per-day series is a uniform flat array of <code>{ date, ... }</code> entries using standard FHIR <code>DateTime</code> (<code>YYYY-MM-DD</code> or full date with time and UTC offset, accepting <code>Z</code> and <code>:00</code> seconds); an omitted entry or absent field means "not recorded", never "no". Numbers are natural JSON integers or exact decimals (<code>36.52</code>, <code>12.5</code>), and every top-level field is optional (including <code>exportedAt</code>, a FHIR instant mapped to <code>Bundle.timestamp</code>). Built-in slots use readable string keywords (<code>SymptomKind</code>, <code>MedicationKind</code>, <code>ConditionKind</code>, <code>Mucus</code>, <code>Sex</code>, <code>Mood</code>, <code>Energy</code>, <code>ProcedureKind</code>, <code>IntervalKind</code>, <code>ExcludeReason</code>, …) that expand on decode to canonical SNOMED CT, LOINC, or <code>cycle-log</code> codings. Escapes and <code>custom[]</code> use genuine FHIR R4 <code>CodeableConcept</code> objects (<code>{ coding: [{ system, code, display? }], text? }</code> or text-only <code>{ text }</code> without fake app URIs), preserving <code>display</code> and <code>text</code> on any non-built-in escape concept for offline readability. What has no built-in slot goes in <code>custom[]</code>, declaring its FHIR <code>Observation.value[x]</code> via <code>valueType</code>: <code>"boolean"</code> (<code>valueBoolean</code>), <code>"coded"</code> (<code>valueCodeableConcept</code>), <code>"quantity"</code> (<code>valueQuantity</code> decimal in UCUM <code>unit</code>), or <code>"components"</code> (<code>component[]</code>, such as blood pressure) (<a href="../codecs/cycle-log/input-model/#conventions">core rules</a>); vital-sign codes are allowed there. Multiple entries on one date (timed or untimed, even disagreeing) are simply additional elements in the array, and procedures and answers carry their own FHIR <code>date</code> directly. In FHIR, what a card can hold is stated by the codec's <a href="../codecs/cycle-log/profiles/">${PAGE_NAMES.profiles}</a>: a Bundle that conforms to them lifts into the model exactly, and the decoder's output always conforms.</p>
+<p>The <a href="../codecs/cycle-log/input-model/">input model</a> is defined by a TypeScript file, <a href="../codecs/cycle-log/model.d.ts" download>model.d.ts</a> (<a href="../codecs/cycle-log/model.d.ts.txt">view as text</a>), which is normative; a <a href="../codecs/cycle-log/model.schema.json">JSON Schema</a> is derived from it. Every per-day series is a uniform flat array of <code>{ date, ... }</code> entries using standard FHIR <code>DateTime</code> (<code>YYYY-MM-DD</code> or full date with time and UTC offset, accepting <code>Z</code> and <code>:00</code> seconds); an omitted entry or absent field means "not recorded", never "no". Numbers are natural JSON integers or exact decimals (<code>36.52</code>, <code>12.5</code>), and every top-level field is optional (including <code>exportedAt</code>, a FHIR instant mapped to <code>Bundle.timestamp</code>). Built-in slots use readable string keywords (<code>SymptomKind</code>, <code>MedicationKind</code>, <code>ConditionKind</code>, <code>Mucus</code>, <code>Sex</code>, <code>Mood</code>, <code>Energy</code>, <code>ProcedureKind</code>, <code>IntervalKind</code>, <code>ExcludeReason</code>, …) that expand on decode to canonical SNOMED CT, LOINC, or <code>cycle-log</code> codings. Escapes and <code>custom[]</code> use genuine FHIR R4 <code>CodeableConcept</code> objects (<code>{ coding: [{ system, code, display? }], text? }</code> or text-only <code>{ text }</code> without fake app URIs), preserving <code>display</code> and <code>text</code> on any non-built-in escape concept for offline readability. What has no built-in slot goes in <code>custom[]</code>, declaring its FHIR <code>Observation.value[x]</code> via <code>valueType</code>: <code>"boolean"</code> (<code>valueBoolean</code>), <code>"coded"</code> (<code>valueCodeableConcept</code>), <code>"quantity"</code> (<code>valueQuantity</code> decimal in UCUM <code>unit</code>), or <code>"components"</code> (<code>component[]</code>, such as blood pressure) (<a href="../codecs/cycle-log/input-model/#conventions">core rules</a>); vital-sign codes are allowed there. Multiple entries on one date (timed or untimed, even disagreeing) are simply additional elements in the array, and procedures and answers carry their own FHIR <code>date</code> directly. In FHIR, what a card can hold is stated by the codec's <a href="../codecs/cycle-log/profiles/">${PAGE_NAMES.profiles}</a>: the decoder's output always conforms.</p>
 <p>The smallest useful model, three months of bleeding days, published as <a href="../${EXAMPLE_PATH}"><code>minimal-teaching.model.json</code></a> and explained line by line on the input model page:</p>
 </div>
 <pre tabindex="0"><code>${esc(exampleText)}</code></pre>
@@ -132,7 +139,6 @@ node example.mjs      # or: bun example.mjs</code></pre>
 ${refusals.map((r) => `<tr><td><code>${esc(r.change)}</code></td><td><code>${esc(r.message)}</code></td></tr>`).join("")}
 </tbody></table></div>
 <p class="prose">LIMIT means the data is valid but too much for one card: more than ${num.format(v40)} bytes with this site's link in front (what Version 40 holds), a Bundle over 4 MiB, or more coding work than the format allows.</p>
-<p class="prose">Two experimental tools sit beside the encoder for an app that starts from FHIR or needs a smaller code. The lifter reads an arbitrary FHIR Bundle into the input model, with a report saying for every resource whether it is carried exactly, carried with a named change, or left out and why. The planner reduces a model by named steps until its card fits a chosen QR code, and says what each step lost. <a href="../codecs/cycle-log/fit/">${PAGE_NAMES.fit}</a> runs both in the browser; <a href="../codecs/cycle-log/lift/">Lifting and fitting</a> documents them.</p>
 </section>
 
 <section id="receive">
@@ -151,9 +157,9 @@ ${refusals.map((r) => `<tr><td><code>${esc(r.change)}</code></td><td><code>${esc
 <section id="limits">
 <h2>Limits and what is not available yet</h2>
 <ul class="dense prose">
-<li>Two registered codecs: <b>Codec #${FHIR_GENERIC_ID} (<code>fhir-generic</code>)</b> for arbitrary R4/R4B/R5/R6 FHIR Bundles and optional <code>1A</code> SHLinks, and <b>Codec #${CYCLE_LOG_ID} (<code>cycle-log</code>)</b> for uniform dated arrays whose recorded dates fall in 2000 to 2099 and span up to 10,000 days (~27 years), with multiple entries per date and optional FHIR <code>dateTime</code> timestamps allowed, bounded naturally by QR capacity (at most ${num.format(v40)} bytes of card with this site's link in front). Plus seven SHA-256 content-addressed extension codecs in the <a href="../codecs/">codec directory</a>.</li>
+<li>One registered baseline codec: <b><code>fhir-generic</code> (registry id ${FHIR_GENERIC_ID})</b> for arbitrary R4/R4B/R5/R6 FHIR Bundles and optional embedded SMART Health Links, plus eight SHA-256 hash-addressed canonical domain codecs (<code>0x00 || sha256</code>) in the <a href="../codecs/">codec directory</a> — including <b><code>cycle-log</code></b> for uniform dated arrays whose recorded dates fall in 2000 to 2099 and span up to 10,000 days (~27 years), bounded naturally by QR capacity (at most ${num.format(v40)} bytes of card with this site's link in front).</li>
 <li>The codecs run wherever WebAssembly runs: browsers, Node, Bun, and WebAssembly runtimes for iOS and Android. There are no native iOS or Android encoder packages. The codecs' Rust cores could be compiled natively, but that has not been done.</li>
-<li>Baseline cards are unsigned (optional outer <code>0x80 0x00</code> envelopes and <code>1A</code> SHLinks demonstrate FIPS 204 <code>ML-DSA-65</code> auth with a demo-only keypair). The registry, its ids and the <code>${SCHEME}</code> prefix are provisional.</li>
+<li>Baseline cards are unsigned (optional outer <code>0x80 0x00</code> authentication wrappers and embedded SMART Health Links demonstrate FIPS 204 <code>ML-DSA-65</code> auth with a demo-only keypair). The registry, its ids and the <code>${SCHEME}</code> prefix are provisional.</li>
 </ul>
 </section>`;
 

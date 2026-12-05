@@ -3,10 +3,13 @@ import {
   b64uEncode,
   decodeShlUri,
   decryptShlJwe,
+  DEFAULT_MAX_INFLATE_BYTES,
+  deflateRaw,
   encodeShlUri,
   encryptShlJwe,
+  inflateRaw,
   resolveShl,
-  type ShlPayload,
+  type EmbeddedLink,
 } from "./shl.ts";
 
 describe("SHL compact JWE (dir / A256GCM / optional DEF)", () => {
@@ -36,7 +39,7 @@ describe("SHL compact JWE (dir / A256GCM / optional DEF)", () => {
     expect(JSON.parse(new TextDecoder().decode(decrypted.plaintext))).toEqual(bundle);
   });
 
-  test("encrypts application/shc2 without zip: DEF by default and round-trips raw binary bytes", async () => {
+  test("encrypts application/shc2 without zip: DEF by default, round-trips raw binary bytes, and rejects zip: DEF on application/shc2", async () => {
     const key = crypto.getRandomValues(new Uint8Array(32));
     const cardBytes = new Uint8Array(4096).map((_, i) => (i * 131 + 17) & 0xff);
 
@@ -56,17 +59,41 @@ describe("SHL compact JWE (dir / A256GCM / optional DEF)", () => {
     expect("zip" in decrypted.header).toBe(false);
     expect(decrypted.plaintext).toEqual(cardBytes);
 
-    // Explicit compress override works in both directions
+    // Finding #11: decryptShlJwe rejects zip: "DEF" on application/shc2
     const compressedShc2 = await encryptShlJwe(cardBytes, key, "application/shc2", { compress: true });
-    const decCompressed = await decryptShlJwe(compressedShc2, key);
-    expect(decCompressed.header.zip).toBe("DEF");
-    expect(decCompressed.plaintext).toEqual(cardBytes);
+    await expect(decryptShlJwe(compressedShc2, key)).rejects.toThrow(
+      /application\/shc2 JWE must not use zip compression/,
+    );
 
+    // Non-shc2 content types can still opt out of compression cleanly
     const rawJson = new TextEncoder().encode('{"ok":true}');
     const uncompressedJson = await encryptShlJwe(rawJson, key, "application/json", { compress: false });
     const decUncompressed = await decryptShlJwe(uncompressedJson, key);
     expect("zip" in decUncompressed.header).toBe(false);
     expect(decUncompressed.plaintext).toEqual(rawJson);
+  });
+
+  test("Finding #11: bounded inflateRaw & configurable maxInflateBytes reject oversized deflate streams", async () => {
+    expect(DEFAULT_MAX_INFLATE_BYTES).toBe(32 * 1024 * 1024);
+
+    // 256 KiB of zeros compresses down to a few hundred bytes (classic zip-bomb shape)
+    const big = new Uint8Array(256 * 1024);
+    const deflated = await deflateRaw(big);
+    expect(deflated.length).toBeLessThan(1024);
+
+    // Fails when inflated output exceeds caller's cap
+    await expect(inflateRaw(deflated, 64 * 1024)).rejects.toThrow(/exceeds limit/);
+
+    // Succeeds when caller configures a cap large enough (not clamped)
+    const ok = await inflateRaw(deflated, 512 * 1024);
+    expect(ok.length).toBe(big.length);
+
+    // Same limit enforced through decryptShlJwe({ maxInflateBytes })
+    const key = crypto.getRandomValues(new Uint8Array(32));
+    const jwe = await encryptShlJwe(big, key, "application/fhir+json");
+    await expect(decryptShlJwe(jwe, key, { maxInflateBytes: 64 * 1024 })).rejects.toThrow(/exceeds limit/);
+    const decOk = await decryptShlJwe(jwe, key, { maxInflateBytes: 512 * 1024 });
+    expect(decOk.plaintext.length).toBe(big.length);
   });
 
   test("rejects wrong key and tampered ciphertext/tag", async () => {
@@ -84,7 +111,7 @@ describe("SHL compact JWE (dir / A256GCM / optional DEF)", () => {
 
   test("encodes and decodes shlink:/ URIs", () => {
     const key = b64uEncode(crypto.getRandomValues(new Uint8Array(32)));
-    const payload: ShlPayload = {
+    const payload: EmbeddedLink = {
       url: "https://issuer.example.org/shl/xyz",
       key,
       flag: "U",
@@ -98,6 +125,54 @@ describe("SHL compact JWE (dir / A256GCM / optional DEF)", () => {
 });
 
 describe("resolveShl (U-flag direct GET and manifest POST)", () => {
+  test("manifest.contentType takes precedence over JWE cty, and rejects zip: DEF when manifest declares application/shc2", async () => {
+    const keyBytes = crypto.getRandomValues(new Uint8Array(32));
+    const bundle = { resourceType: "Bundle", type: "collection", entry: [] };
+    // JWE claims application/octet-stream, but manifest declares application/fhir+json
+    const fhirJwe = await encryptShlJwe(
+      new TextEncoder().encode(JSON.stringify(bundle)),
+      keyBytes,
+      "application/octet-stream",
+    );
+    const zippedOctetJwe = await encryptShlJwe(
+      new Uint8Array([1, 2, 3, 4]),
+      keyBytes,
+      "application/octet-stream",
+      { compress: true },
+    );
+
+    const shl: EmbeddedLink = {
+      url: "https://issuer.example.org/shl/manifest-cty",
+      key: b64uEncode(keyBytes),
+      flag: "L",
+    };
+
+    const okFetch = (async () =>
+      new Response(
+        JSON.stringify({
+          files: [{ contentType: "application/fhir+json", embedded: fhirJwe }],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      )) as typeof fetch;
+
+    const res = await resolveShl(shl, { fetchFn: okFetch });
+    expect(res.files.length).toBe(1);
+    expect(res.files[0]?.kind).toBe("fhir");
+    expect(res.fhirBundles).toEqual([bundle]);
+
+    // Manifest declares application/shc2 for a JWE that used zip: "DEF" -> rejected
+    const badFetch = (async () =>
+      new Response(
+        JSON.stringify({
+          files: [{ contentType: "application/shc2", embedded: zippedOctetJwe }],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      )) as typeof fetch;
+    await expect(resolveShl(shl, { fetchFn: badFetch })).rejects.toThrow(
+      /application\/shc2 JWE must not use zip compression/,
+    );
+  });
+
   test("U-flag direct single-file GET resolves application/shc2 with no zip: DEF", async () => {
     const keyBytes = crypto.getRandomValues(new Uint8Array(32));
     const cardBytes = new Uint8Array([0x80, 0x00, 0x02, 0x01, 0xde, 0xad, 0xbe, 0xef]);
@@ -109,7 +184,7 @@ describe("resolveShl (U-flag direct GET and manifest POST)", () => {
       return new Response(jwe, { status: 200, headers: { "content-type": "application/jose" } });
     }) as typeof fetch;
 
-    const shl: ShlPayload = {
+    const shl: EmbeddedLink = {
       url: "https://issuer.example.org/shl/direct-shc2.jwe",
       key: b64uEncode(keyBytes),
       flag: "U",
@@ -145,7 +220,7 @@ describe("resolveShl (U-flag direct GET and manifest POST)", () => {
       return new Response(jwe, { status: 200, headers: { "content-type": "application/jose" } });
     }) as typeof fetch;
 
-    const shl: ShlPayload = {
+    const shl: EmbeddedLink = {
       url: "https://issuer.example.org/shl/direct-1",
       key: b64uEncode(keyBytes),
       flag: "U",
@@ -206,7 +281,7 @@ describe("resolveShl (U-flag direct GET and manifest POST)", () => {
       return new Response("not found", { status: 404 });
     }) as typeof fetch;
 
-    const shl: ShlPayload = {
+    const shl: EmbeddedLink = {
       url: "https://issuer.example.org/shl/manifest-shc2",
       key: b64uEncode(keyBytes),
       flag: "L",
@@ -285,7 +360,7 @@ describe("resolveShl (U-flag direct GET and manifest POST)", () => {
       return new Response("not found", { status: 404 });
     }) as typeof fetch;
 
-    const shl: ShlPayload = {
+    const shl: EmbeddedLink = {
       url: "https://issuer.example.org/shl/manifest-1",
       key: b64uEncode(keyBytes),
       flag: "LP",

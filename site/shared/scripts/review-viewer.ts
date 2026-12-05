@@ -8,17 +8,15 @@
  * `p` is a cdp.ts Page; `base` the site URL ending in `/`. Every wait is bounded.
  */
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { CYCLE_LOG_CS } from "../../../codecs/cycle-log/vocab.ts";
 import type { Page } from "./cdp.ts";
 import { SAMPLES } from "../../../codecs/cycle-log/sample.ts";
 import { addDays, normalize } from "../../../codecs/cycle-log/model.ts";
-import { decodeCard, encodeModel, load } from "../../../codecs/cycle-log/codec-host.ts";
+import { decodeCard, encodeModel, load, MODULE } from "../../../codecs/cycle-log/codec-host.ts";
 import { REPEAT_DAYS, repeatsModel } from "../repeats-record.ts";
-import { apply } from "../../../codecs/cycle-log/lift/plan.ts";
-import { presentParts, type Step } from "../../../codecs/cycle-log/lift/steps.ts";
 import { stringify, toBundle } from "../../../codecs/cycle-log/to-bundle.ts";
 import { pack } from "../../../src/card.ts";
+import { sha256 } from "../../../src/host.ts";
 import { bytesToDigits } from "../../../src/transport.ts";
 
 type Check = (name: string, ok: boolean, detail?: string) => void;
@@ -26,41 +24,31 @@ export interface Ctx { p: Page; base: string; check: Check; out: string; shots: 
 
 const READY = "!!document.querySelector('#summary') && !!document.querySelector('#day .dp-body')";
 const CYC = CYCLE_LOG_CS;
-const CYCLE_LOG_ID = (JSON.parse(readFileSync(join(import.meta.dir, "../../../registry.json"), "utf8")).codecs as { id: number; name: string }[]).find((c) => c.name === "cycle-log")!.id;
+const CYCLE_LOG_SHA256 = await sha256(new Uint8Array(readFileSync(MODULE)));
 
-/** A card of a model, as the viewer's samples are made (registered cycle-log codec). */
+/** A card of a model, as the viewer's samples are made (hash-addressed cycle-log codec). */
 function cardDigits(codec: Awaited<ReturnType<typeof load>>, model: any): string {
   const enc = encodeModel(codec, JSON.stringify(normalize(model)));
   if (enc.status !== 0) throw new Error(`the codec refused the model: ${enc.text}`);
-  return bytesToDigits(pack({ codec: { id: CYCLE_LOG_ID }, input: enc.bytes }));
+  return bytesToDigits(pack({ codec: { sha256: CYCLE_LOG_SHA256 }, input: enc.bytes }));
 }
 
-/** power-tracker reduced far down: explicit negatives and most parts left out by the planner's steps, and (as another sender might) the flow amounts not sent. */
+/** power-tracker reduced far down: explicit negatives, flow amounts, and most optional series omitted with `reduced: true`. */
 function reducedModel() {
-  const m = SAMPLES.find((s) => s.name === "power-tracker")!.model;
-  const keep = new Set(["bleeding", "bbt", "pregnancyTest", "intervals", "progesteroneTest", "ovulationTest"]);
-  const steps: Step[] = [{ kind: "negatives", scope: "bleeding" }, ...presentParts(m).filter((p) => !keep.has(p)).map((p) => ({ kind: "omit", scope: p }) as Step)];
-  const r = apply(m, steps);
-  r.bleeding = r.bleeding.map((v) => (v == null ? v : "bleeding")) as typeof r.bleeding;
-  return r;
-}
-
-/** A Bundle like one a person might paste (the usability review's my-bundle.json): bleeding with the Period Tracking
- *  guide's codes, a timed temperature, a blood pressure panel, a Condition with text only, a retracted bleeding entry
- *  and an Immunization. */
-const GUIDE = "https://cycle.fhir.me/CodeSystem/cycle";
-function pastedBundle(): string {
-  const subject = { reference: "urn:uuid:p1" };
-  const bleed = (d: string, status = "final") => ({ resource: { resourceType: "Observation", status, code: { coding: [{ system: GUIDE, code: "menstrual-bleeding" }] }, subject, effectiveDateTime: d, valueBoolean: true } });
-  return JSON.stringify({ resourceType: "Bundle", type: "collection", entry: [
-    { fullUrl: "urn:uuid:p1", resource: { resourceType: "Patient", id: "p1", birthDate: "1990-05-01" } },
-    bleed("2026-03-02"), bleed("2026-03-03"), bleed("2026-03-30"),
-    { resource: { resourceType: "Observation", status: "final", code: { coding: [{ system: "http://loinc.org", code: "8310-5", display: "Body temperature" }] }, subject, effectiveDateTime: "2026-03-05T06:30:00Z", valueQuantity: { value: 36.45, unit: "Cel", system: "http://unitsofmeasure.org", code: "Cel" } } },
-    { resource: { resourceType: "Observation", status: "final", code: { coding: [{ system: "http://loinc.org", code: "85354-9", display: "Blood pressure panel" }] }, subject, effectiveDateTime: "2026-03-06", component: [{ code: { coding: [{ system: "http://loinc.org", code: "8480-6" }] }, valueQuantity: { value: 128, unit: "mm[Hg]" } }, { code: { coding: [{ system: "http://loinc.org", code: "8462-4" }] }, valueQuantity: { value: 82, unit: "mm[Hg]" } }] } },
-    { resource: { resourceType: "Condition", clinicalStatus: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/condition-clinical", code: "active" }] }, code: { text: "Migraine" }, subject } },
-    bleed("2026-03-10", "entered-in-error"),
-    { resource: { resourceType: "Immunization", status: "completed", vaccineCode: { text: "flu" }, patient: subject, occurrenceDateTime: "2026-02-01" } },
-  ] });
+  const m = structuredClone(SAMPLES.find((s) => s.name === "power-tracker")!.model);
+  return {
+    reduced: true as const,
+    patient: m.patient,
+    source: m.source,
+    bleeding: (m.bleeding ?? [])
+      .filter((e) => e.value !== "no-bleeding" && e.value !== "flow-none")
+      .map((e) => ({ date: e.date, value: "bleeding" as const })),
+    bbt: m.bbt,
+    pregnancyTest: m.pregnancyTest,
+    intervals: m.intervals,
+    progesteroneTest: m.progesteroneTest,
+    ovulationTest: m.ovulationTest,
+  };
 }
 
 export async function run({ p, base, check, out, shots }: Ctx): Promise<void> {
@@ -100,123 +88,30 @@ export async function run({ p, base, check, out, shots }: Ctx): Promise<void> {
     !/not tracked|not recorded|no entries at all|nothing recorded/i.test(rt + panelText) && /Not on this card: /.test(rt) && /may have been tracked and removed/.test(rt) && /Flow amount is not on this card/.test(rt),
     (rt.match(/.{0,60}(not tracked|not recorded|no entries at all|nothing recorded).{0,40}/i) ?? [""])[0]);
   if (shots) { await p.ev("document.querySelector('#recorded').scrollIntoView()"); await p.shot(`${out}/review-v1-reduced-recorded-390.png`, { viewport: true }); }
-  const lazy = await p.ev<string[]>("performance.getEntriesByType('resource').map((r) => r.name).filter((n) => n.includes('/paste-'))");
-  check("viewer: opening a card does not load the lifter (the paste chunk loads on the first paste or drop)", !lazy.length, lazy.join(", "));
 
-  /* V2: a pasted Bundle goes through the lifter. Carried exactly: the codec's Bundle is drawn at once. */
+  /* V2: pasted FHIR Bundles render directly via FHIR-native plugin dispatch */
   const paste = async (json: string) => {
     await p.goto("about:blank");
     await p.goto(view, "!!document.querySelector('#paste')", 30000);
     p.logs.length = 0;
     await p.ev(`window.scrollTo(0, document.body.scrollHeight); document.getElementById('paste').value = ${JSON.stringify(json)}; document.getElementById('show').click()`);
-    await p.waitFor("!!document.querySelector('#summary') || !!document.querySelector('#paste-report') || !!document.querySelector('[role=alert]')", 20000).catch(() => {});
+    await p.waitFor("!!document.querySelector('#summary') || !!document.querySelector('header.top') || !!document.querySelector('[role=alert]')", 20000).catch(() => {});
     await Bun.sleep(200);
   };
   const minimal = stringify(toBundle(SAMPLES.find((s) => s.name === "minimal")!.model));
   await paste(minimal);
-  const ex = await p.ev<{ line: string; report: boolean; reduced: boolean; json: string; focus: string; chunk: boolean }>(`(() => ({
-    line: document.getElementById('pasted-line')?.innerText ?? '', report: !!document.getElementById('paste-report'), reduced: !!document.getElementById('reduced-note'),
-    json: document.getElementById('fhir-json')?.innerText ?? '', focus: document.activeElement?.tagName ?? '',
-    chunk: performance.getEntriesByType('resource').some((r) => r.name.includes('/paste-') && r.name.endsWith('.js')) }))()`);
-  check("viewer (V2): a pasted Bundle carried as written is drawn at once from the codec's Bundle, not marked reduced, with the lifter loaded only now",
-    /Read from a pasted Bundle: all \d+ resources carried as written/.test(ex.line) && !ex.report && !ex.reduced && ex.chunk && ex.focus === "H1" && !p.logs.length, `${ex.line.slice(0, 90)} | report ${ex.report} reduced ${ex.reduced} chunk ${ex.chunk} focus ${ex.focus} ${p.logs.join(" ")}`);
-
-  /* V2: written differently with nothing lost (the Patient contained in every fact): drawn at once, with a note that opens to the list */
-  const contained = JSON.parse(minimal);
-  const pat = contained.entry.find((e: any) => e.resource.resourceType === "Patient");
-  contained.entry = contained.entry.filter((e: any) => e !== pat).map((e: any) => (e.resource.subject ? { ...e, resource: { ...e.resource, contained: [{ ...pat.resource, id: "p" }], subject: { reference: "#p" } } } : e));
-  await paste(JSON.stringify(contained));
-  const sp = await p.ev<{ line: string; tag: string; report: boolean; reduced: boolean }>(`(() => { const l = document.getElementById('pasted-line'); return { line: l?.innerText ?? '', tag: l?.tagName ?? '', report: !!document.getElementById('paste-report'), reduced: !!document.getElementById('reduced-note') }; })()`);
-  check("viewer (V2): a Bundle written differently with nothing lost is drawn at once, not marked reduced, with a one-line note that opens to the differences",
-    sp.tag === "DETAILS" && /Read from a pasted Bundle with \d+ differences? in how it is written; nothing was lost/.test(sp.line) && !sp.report && !sp.reduced, `${sp.tag} ${sp.line.slice(0, 140)} | report ${sp.report} reduced ${sp.reduced}`);
-
-  /* V2: not carried exactly: the lift report, and nothing drawn until Continue */
-  await paste(pastedBundle());
-  const rep = await p.ev<{ t: string; summary: boolean; svg: number; cont: boolean; allow: string[]; guide: boolean | null; fit: boolean; focus: string }>(`(() => ({
-    t: document.getElementById('app').innerText, summary: !!document.getElementById('summary'), svg: document.querySelectorAll('#app svg, #app .cal').length,
-    cont: document.getElementById('paste-continue')?.disabled ?? null, allow: [...document.querySelectorAll('[data-allow]')].map((e) => e.dataset.allow + (e.checked ? '+' : '-')),
-    guide: document.getElementById('guide')?.checked ?? null, fit: !!document.querySelector('a[data-fit-open][href="../codecs/cycle-log/fit/#from=pasted"]'), focus: document.activeElement?.tagName ?? '' }))()`);
-  check("viewer (V2): a Bundle not carried exactly shows the lift report, draws nothing of the record, and cannot continue while the retracted entry blocks",
-    !rep.summary && rep.svg === 0 && rep.cont === true && rep.allow.join() === "retracted-" && /Items that change meaning/.test(rep.t) && !/1990/.test(rep.t) && rep.fit && rep.focus === "H1",
-    `summary ${rep.summary} svg ${rep.svg} continue disabled ${rep.cont} allow ${rep.allow.join()} focus ${rep.focus}`);
-  check("viewer (V2): the report offers the Period Tracking guide option, off by default, with its wording",
-    rep.guide === false && /This Bundle uses codes from the Period Tracking guide; read them as this project's bleeding, flow and symptom codes/.test(rep.t), `guide ${rep.guide}`);
-  if (shots) { await p.ev("window.scrollTo(0, 0)"); await p.shot(`${out}/review-v2-paste-report-390.png`, { viewport: true }); }
-
-  /* V2: allowing the group lists what is left out; Continue draws the reduced record, with the counts and the fit link */
-  await p.ev("document.querySelector('[data-allow=retracted]').click()");
-  await Bun.sleep(200);
-  const al = await p.ev<{ t: string; cont: boolean | null; checked: boolean; focus: string }>(`(() => ({ t: document.getElementById('paste-report').innerText,
-    cont: document.getElementById('paste-continue')?.disabled ?? null, checked: document.querySelector('[data-allow=retracted]').checked, focus: document.activeElement?.dataset?.allow ?? '' }))()`);
-  check("viewer (V2): with the retracted group allowed, the report lists the Immunization and the uncoded Condition as left out, and Continue is offered",
-    al.cont === false && al.checked && /Not carried \(the card is marked reduced\)/.test(al.t) && /Nearly any Bundle not written by this project's decoder/.test(al.t) && /Immunization/.test(al.t) && /Condition/.test(al.t) && al.focus === "retracted", `continue disabled ${al.cont}, focus ${al.focus}, ${al.t.replace(/\s+/g, " ").slice(0, 160)}`);
-  if (shots) await p.shot(`${out}/review-v2-paste-allowed-390.png`, { viewport: false });
-  await p.ev("document.getElementById('paste-continue').click()");
-  await p.waitFor("!!document.querySelector('#summary')", 15000).catch(() => {});
-  await Bun.sleep(200);
-  const v2 = await p.ev<{ line: string; reduced: boolean; mar10: string; y: number; focus: string; fit: boolean }>(`(() => ({
-    line: document.getElementById('pasted-line')?.innerText ?? '', reduced: !!document.getElementById('reduced-note'),
-    mar10: [...document.querySelectorAll('.cal [data-i]')].map((c) => c.getAttribute('aria-label')).find((l) => l.startsWith('Mar 10, 2026')) ?? '',
-    y: Math.round(document.querySelector('header.top').getBoundingClientRect().top), focus: document.activeElement?.tagName ?? '',
-    fit: !!document.querySelector('#pasted-line a[data-fit-open][href="../codecs/cycle-log/fit/#from=pasted"]') }))()`);
-  check("viewer (V2): after Continue, the reduced record is shown with the reduced notice, the counts and a link to the fit page; the retracted Mar 10 is not bleeding",
-    v2.reduced && /This record came from a pasted Bundle that holds more than a card can: of its 9 resources, \d+ carried as written, \d+ written differently \(nothing lost\) and \d+ not carried in full/.test(v2.line) && v2.fit && /^Mar 10, 2026/.test(v2.mar10) && !/: bleeding(?! not)/.test(v2.mar10),
-    `${v2.line.slice(0, 140)} | reduced ${v2.reduced} | ${v2.mar10}`);
-  check("viewer (V8): after Continue, the record is scrolled to and its heading focused", v2.y >= 0 && v2.y < 400 && v2.focus === "H1", `header at ${v2.y}px, focus ${v2.focus}`);
-  if (shots) { await p.ev("window.scrollTo(0, 0)"); await p.shot(`${out}/review-v2-pasted-390.png`, { viewport: true }); }
-
-  /* V2: the fit link hands the same Bundle to the fit page's window by message, and stores nothing */
-  const handed = await p.ev<{ url: string; same: boolean; stored: number }>(`(() => new Promise((done) => {
-    // a same-origin frame stands in for the fit page's window: window.open returns it, and it receives the hand-over
-    const f = document.createElement('iframe'); document.body.append(f); const w = f.contentWindow; let url = '', posted = null;
-    w.addEventListener('message', (m) => { posted = m.data; });
-    window.open = (u) => { url = u; return w; };
-    document.querySelector('#pasted-line a[data-fit-open]').click();
-    window.dispatchEvent(new MessageEvent('message', { data: { type: 'fit-ready' }, origin: location.origin, source: w }));
-    setTimeout(() => { f.remove(); done({ url, same: posted?.type === 'fit-bundle' && posted.text === ${JSON.stringify(pastedBundle())}, stored: [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter((k) => k !== 'shc2-share-choice').length }); }, 100);
-  }))()`);
-  check("viewer (V2): Open the same Bundle in the fit page opens fit/ and hands it the pasted text when it says it is ready; nothing is stored (the share option chosen is the only key, and holds no record data)",
-    /\/fit\/#from=pasted$/.test(handed.url) && handed.same && handed.stored === 0, JSON.stringify(handed));
-
-  /* V2: the fit page's side of the hand-off, driven from the viewer, which can read the fit window it opened (same origin) */
-  const extras = JSON.parse(minimal);
-  extras.entry.push({ fullUrl: "urn:uuid:imm-1", resource: { resourceType: "Immunization", status: "completed", vaccineCode: { text: "flu" }, patient: { reference: "resource:0" }, occurrenceDateTime: "2025-03-01" } });
-  const extrasText = JSON.stringify(extras);
-  await paste(extrasText);
-  const viewerCounts = await p.ev<string>("(document.getElementById('counts')?.innerText ?? '').replace(/\\s+/g, ' ')");
-  // 1. a fit window opened by hand: messages of the wrong shape, or from a window other than its opener, are ignored; the right one is read
-  const fitUrl = `${base}codecs/cycle-log/fit/#from=pasted`;
-  // window.open needs a user gesture: evaluated as one
-  const gesture = (expression: string) => p.send("Runtime.evaluate", { expression, userGesture: true, awaitPromise: true });
-  await gesture(`(() => { window.__w = window.open(${JSON.stringify(fitUrl)}, "_blank"); window.__ready = false; window.addEventListener('message', (e) => { if (e.source === window.__w && e.data?.type === 'fit-ready') window.__ready = true; }); })()`);
-  await p.waitFor("window.__ready === true", 120000).catch(() => {});
-  const fitRead = "(window.__w?.document.getElementById('source-line')?.textContent ?? '')";
-  await p.ev(`(() => { const w = window.__w; w.postMessage({ type: 'fit-bundle', text: 42 }, location.origin); w.postMessage({ type: 'other', text: ${JSON.stringify(extrasText)} }, location.origin);
-    const f = document.createElement('iframe'); document.body.append(f); f.contentWindow.eval("parent.__w.postMessage({ type: 'fit-bundle', text: " + JSON.stringify(${JSON.stringify(extrasText)}) + " }, " + JSON.stringify(location.origin) + ")"); setTimeout(() => f.remove(), 500); })()`);
-  await Bun.sleep(2000);
-  const ignored = await p.ev<string>(fitRead);
-  await p.ev(`window.__w.postMessage({ type: 'fit-bundle', text: ${JSON.stringify(extrasText)} }, location.origin)`);
-  await p.waitFor(`/^Read /.test(${fitRead}) && !!window.__w.document.getElementById('counts')`, 120000).catch(() => {});
-  const fitCounts = await p.ev<string>("(window.__w.document.getElementById('counts')?.innerText ?? '').replace(/\\s+/g, ' ')");
-  const fitSource = await p.ev<string>(fitRead);
-  await p.ev("window.__w.close()");
-  check("viewer → fit hand-off: the fit page ignores a message of the wrong shape and one from a window other than its opener, then reads the Bundle its opener sends",
-    !/^Read /.test(ignored) && /^Read the Bundle pasted in the viewer/.test(fitSource) && fitCounts === viewerCounts, `before: "${ignored.slice(0, 80)}"; after: "${fitSource.slice(0, 80)}"; counts ${fitCounts} vs ${viewerCounts}`);
-  // 2. the link on the viewer's report: fit shows the same report for the same Bundle
-  await paste(extrasText);
-  await gesture("(() => { const o = window.open; window.open = (...a) => (window.__w2 = o.apply(window, a)); document.querySelector('a[data-fit-open]').click(); })()");
-  await p.waitFor("!!window.__w2 && /^Read /.test(window.__w2.document.getElementById('source-line')?.textContent ?? '') && !!window.__w2.document.getElementById('counts')", 120000).catch(() => {});
-  const linked = await p.ev<{ counts: string; source: string; stored: number }>("(() => { const d = window.__w2?.document; return { counts: (d?.getElementById('counts')?.innerText ?? '').replace(/\\s+/g, ' '), source: d?.getElementById('source-line')?.textContent ?? '', stored: window.__w2 ? window.__w2.localStorage.length + window.__w2.sessionStorage.length : -1 }; })()");
-  await p.ev("window.__w2?.close()");
-  check("viewer → fit hand-off: following the report's link, the fit page reads the same Bundle and shows the same counts as the viewer's report",
-    !!viewerCounts && linked.counts === viewerCounts && /the Bundle pasted in the viewer/.test(linked.source) && /\/fit\//.test(fitUrl), `viewer "${viewerCounts}" fit "${linked.counts}" source "${linked.source.slice(0, 80)}" stored ${linked.stored}`);
+  const ex = await p.ev<{ summary: boolean; reduced: boolean; focus: string }>(`(() => ({
+    summary: !!document.getElementById('summary'), reduced: !!document.getElementById('reduced-note'),
+    focus: document.activeElement?.tagName ?? '' }))()`);
+  check("viewer (V2): a pasted cycle-log FHIR Bundle renders directly without lifting, not marked reduced, and focuses H1",
+    ex.summary && !ex.reduced && ex.focus === "H1" && !p.logs.length, `summary ${ex.summary} reduced ${ex.reduced} focus ${ex.focus} ${p.logs.join(" ")}`);
 
   /* repeats and disagreements (MODEL.md §8): a card made from site/shared/repeats-record.ts; each day lists every entry the card holds */
   {
     const m = normalize(repeatsModel());
     const enc = encodeModel(codec, JSON.stringify(m));
     const b = JSON.parse(decodeCard(codec, enc.bytes).text);
-    await open(`#shc2:/${bytesToDigits(pack({ codec: { id: CYCLE_LOG_ID }, input: enc.bytes }))}`);
+    await open(`#shc2:/${bytesToDigits(pack({ codec: { sha256: CYCLE_LOG_SHA256 }, input: enc.bytes }))}`);
     const code = (r: any) => r.code?.coding?.[0]?.code ?? (r.resourceType === "MedicationStatement" ? "med" : "");
     const LABEL: Record<string, string> = { "menstrual-bleeding": "Bleeding", "72514-3": "Pain, 0–10", symptom: "Symptoms", "8310-5": "Basal temperature", med: "Medications", "85354-9": "Blood pressure" };
     const bad: string[] = [];

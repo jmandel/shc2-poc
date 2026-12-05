@@ -1,0 +1,36 @@
+{
+  "name": "cgm-agp",
+  "addressing": "hash-addressed",
+  "id": null,
+  "module": "codecs/cgm-agp/cgm-agp.wasm",
+  "sha256": "1f95c636ab2de9dc49e475c18599d6b7521a15defd329fe74d89fc437865de25",
+  "wasmBytes": 66682,
+  "brotliBytes": 29056,
+  "exports": [
+    "memory",
+    "shc_alloc",
+    "shc_decode",
+    "shc_encode",
+    "shc_info"
+  ],
+  "declaredMaxMemoryPages": 512,
+  "canonical": true,
+  "fhirVersion": "4.0.1",
+  "bundleType": "collection",
+  "hasEncode": true,
+  "preserveOriginalIds": false,
+  "shcInfo": {
+    "abi": "0.2",
+    "name": "cgm-agp",
+    "version": "1.1.0",
+    "fhirVersion": "4.0.1",
+    "bundleType": "collection",
+    "canonical": true,
+    "profileHints": [
+      "http://hl7.org/fhir/uv/cgm/StructureDefinition/cgm-summary"
+    ],
+    "maxMemoryPages": 512,
+    "hasEncode": true
+  },
+  "sampleCount": 5
+}

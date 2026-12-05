@@ -1,62 +1,61 @@
-# `fhir-generic` (Codec #1, `0x01`) — Multi-Version FHIR Bundle + `1A` SHLink Codec
+# `fhir-generic`
 
-The universal, FHIR-version-agnostic (**R4 / R4B / R5 / R6**) generic FHIR Bundle + optional `1A` SMART Health Link (`shlink`) codec built on **Zstd + a trained 112 KiB multi-version FHIR dictionary** and a **deep `resource:#` reference rewrite engine** (default ON, `preserveIds: true` opt-out).
+> Standing: Explanation · Codec overview
 
-- **Module size:** `168,335` bytes (`164.4 KiB`) raw / `56,940` bytes (`55.6 KiB`) gzip / `46,670` bytes (`45.6 KiB`) brotli
-- **Module SHA-256:** `1150e89060b372337d22e409850e9f869f7b64b6a8ceee419e434a17ac47d7f0`
-- **Dictionary:** `fhir112k.dict` (`114,688` bytes, SHA-256 `568e77bbc0fd1f6178e01cd67433af40cac6be0ebcbcc313cfb323b49f2db449`)
-- **CODEC-ABI v0.2 audit:** `0` violations, `0` imports, `0` floats, `0` SIMD/threads, `maxMemoryPages: 512` (32 MiB), `#![forbid(unsafe_code)]` in `fhir_generic_core`
-- **Exports:** `memory`, `shc_alloc`, `shc_decode`, `shc_info` (`hasEncode: false`; TypeScript encoders in `encode.ts` and browser-safe `wire.ts`)
-- **`shc_info()`:** `{"abi":"0.2","name":"fhir-generic","version":"1.0.0","fhirVersion":"any","maxMemoryPages":512,"hasEncode":false}`
+`fhir-generic` is the baseline, FHIR-version-agnostic (**R4 / R4B / R5 / R6**) codec for arbitrary FHIR `Bundle` resources and optional embedded SMART Health Links. It pairs **Zstandard (RFC 8878)** compression against a trained 112 KiB multi-version FHIR dictionary (`fhir112k.dict`) with a deep `resource:N` reference rewrite engine (`prepare.ts`).
 
-## Wire Format
+Because `fhir-generic` accepts any valid FHIR `Bundle` (and any valid Zstd level or raw uncompressed JSON), it is declared **non-canonical** (`canonical: false`) and acts as the universal fallback when no domain-specific canonical codec applies.
 
-```text
-byte 0: flags
-  bit 0 (0x01): has_bundle
-  bit 1 (0x02): has_shlink
-  bit 2 (0x04): raw_uncompressed (0 = Zstd w/ embedded 112 KiB FHIR dict; 1 = uncompressed UTF-8 JSON)
-  bits 3..7   : reserved (MUST be 0, else return UNSUPPORTED)
+## Codec Identity
 
-if has_shlink:
-  shc2_codec_kit::shlink bit-packed SHLink (https:// elision + 32 B raw key + optional exp/flag/label),
-  zero-padded to the next byte boundary
+<!-- gen:codec-identity:fhir-generic -->
+| Field | Value |
+|---|---|
+| Name | `fhir-generic` |
+| Addressing | registered (id `1`) |
+| Module | `codecs/fhir-generic/fhir-generic.wasm` |
+| SHA-256 | `941777cb64b6401194c7d19a82ab3d45fbc2457df594af0a8b6a83a064c42afe` |
+| Module size | `168,394` B (`52,477` B brotli) |
+| Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_info` |
+| Declared max memory | `512` pages (`32` MiB) |
+| Canonical | `false` |
+| FHIR version / Bundle type | `any` / `any` |
+| ABI | `0.2` (codec version `1.0.0`) |
+| Preserve original IDs | `true` (baseline opt-out exception) |
+| Samples | `5` |
+<!-- /gen -->
 
-if has_bundle:
-  remaining bytes ->
-    if raw_uncompressed: UTF-8 minified FHIR Bundle JSON directly (zero-dependency browser encoding)
-    else:                Zstd frame compressed with fhir112k.dict (dictIDFlag=0, checksumFlag=0, contentSizeFlag=0)
-```
+## Scope & Design
 
-**Validation & `1A` output shapes:**
-- At least one of `has_bundle` or `has_shlink` must be set (`flags & 0x03 != 0`), else `MALFORMED`.
-- `raw_uncompressed` requires `has_bundle`, else `MALFORMED`.
-- Decompressed bundle output is strictly bounded to `16 MiB` (max Zstd window `4 MiB`, max JSON nesting depth `128`), validated as strict UTF-8 RFC 8259 JSON with root `"resourceType": "Bundle"` and `"entry": [...]`.
-- Emits bare minified Bundle JSON (`has_bundle && !has_shlink`), `{"shlink":{...}}` (`!has_bundle && has_shlink`), or `{"bundle":{...},"shlink":{...}}` (`has_bundle && has_shlink`).
+- **Arbitrary FHIR Bundles across R4, R4B, R5, and R6:** Accepts any `Bundle.type` (`collection`, `document`, `transaction`, `searchset`, etc.) without restricting resource types or profiles.
+- **Card contents:** Encodes a FHIR `Bundle` alone, a link-only card (`{ "shlink": ... }`), or a summary with link (`{ "bundle": ..., "shlink": ... }`).
+- **Two wire modes for Bundles:**
+  - **Zstd + dictionary (default):** Uses `fhir112k.dict` (112 KiB, trained on held-out R4/R5 FHIR packages with zero overlap against this repository's samples) and minimal Zstd framing (`dictIDFlag=0`, `checksumFlag=0`, `contentSizeFlag=0`).
+  - **Uncompressed UTF-8 JSON (`compress: "none"`):** Sets the `raw_uncompressed` flag so browsers and constrained issuers can encode cards with zero compression dependencies.
+- **Deep `resource:N` rewriting (`prepare.ts`):** Enabled by default (`preserveIds: false`) to replace verbose UUIDs, server base URLs, and top-level `resource.id` values with compact `resource:0`, `resource:1`, … internal references. Callers that must keep original server URLs or IDs intact can opt out via `preserveIds: true` (declared to hosts via `preserveOriginalIds: true` in `shc_info()`).
+- **Decode-only WASM module:** `fhir-generic.wasm` exports `shc_decode` and `shc_info` (`hasEncode: false`). Encoding is provided in TypeScript by [`encode.ts`](encode.ts) (Bun/Node native Zstd) and browser-safe [`wire.ts`](wire.ts).
 
-## Deep `resource:#` Reference Rewrite Engine (`prepare.ts`)
+## Documentation & Files
 
-Pure TypeScript (zero Node-only imports; runs identically in browsers and Bun across R4, R4B, R5, and R6):
+- **Input/output TypeScript model:** [`model.d.ts`](model.d.ts)
+- **Normative wire format:** [`FORMAT.md`](FORMAT.md)
+- **Normative FHIR mapping & `prepareBundle` rules:** [`MAPPING.md`](MAPPING.md)
+- **Checked test vectors:** [`vectors/`](vectors/)
+- **Sample inputs:** [`examples/`](examples/)
+- **Encoders & reference rewriter:** [`encode.ts`](encode.ts), [`wire.ts`](wire.ts), [`prepare.ts`](prepare.ts)
+- **Rust decoder source:** [`rust/core/src/lib.rs`](rust/core/src/lib.rs), [`rust/wasm/src/lib.rs`](rust/wasm/src/lib.rs)
 
-- **Default (`preserveIds: false`):**
-  - Indexes every `bundle.entry[i]` with a `resource` across all internal address forms: exact `fullUrl` (`urn:uuid:...` or `https://...`), `/_history/<ver>`-stripped URLs, relative `ResourceType/id` (from both `resource.resourceType + "/" + resource.id` and HTTP(S) `fullUrl` paths), and `<bundle-base> + ResourceType/id`.
-  - Rewrites `entry[i].fullUrl` to `"resource:" + i`, strips top-level `entry[i].resource.id` (never touching `contained[].id`), and recursively rewrites every internal `Reference.reference` anywhere in the resource tree (including `Composition.section[].entry[]`, `Observation.hasMember[]`, `Provenance.target[]`, `extension[].valueReference`, and FHIR R5 `MedicationRequest.medication.reference.reference`).
-  - Leaves `#contained` references, unmatched external URLs, `Bundle.link`, `Bundle.meta`, `Bundle.type`, and `Bundle.timestamp` untouched.
-- **Opt-out (`preserveIds: true`):** Deep-clones the Bundle with zero `fullUrl`, `id`, or `reference` mutations.
+## Measured Sample Sizes
 
-## Multi-Version FHIR Dictionary (`tools/train-fhir-dict.ts`)
-
-Trained strictly on held-out local FHIR packages (`hl7.fhir.r4.examples#4.0.1` clinical examples, `hl7.fhir.us.core#8.0.1`, `hl7.fhir.au.core#1.0.0`, `hl7.fhir.us.carin-bb#2.1.0`, and R5 clinical structures + up-converted instances from `hl7.fhir.r5.core#5.0.0`), strictly excluding `dense-qr/` and `hl7.fhir.uv.ips*` (0% benchmark leakage).
-
-## Showcase Benchmarks
-
-| Sample | Orig JSON B | Prepared JSON B (`resource:#`) | Zstd Payload (`resource:#`) | Zstd Payload (`preserveIds`) | Saved by `resource:#` | Raw DEFLATE (Orig) | Codec #1 Card B | QR Version-L | Decode Time |
-|---|---:|---:|---:|---:|---:|---:|---:|---|---:|
-| `immunization-4doses` | 2,508 | 1,781 | **293 B** | 403 B | **-110 B (-27.3%)** | 657 B | 296 B | **V11-L** | ~1.6 ms |
-| `lab-bmp-cbc` | 6,016 | 5,037 | **407 B** | 499 B | **-92 B (-18.4%)** | 886 B | 410 B | **V13-L** | ~1.3 ms |
-| `r5-medication-summary` | 2,445 | 1,895 | **238 B** | 330 B | **-92 B (-27.9%)** | 783 B | 241 B | **V10-L** | ~1.6 ms |
-| `ips-with-urls` | 4,210 | 3,481 | **545 B** | 652 B | **-107 B (-16.4%)** | 1,217 B | 548 B | **V16-L** | ~1.5 ms |
-| `shlink-only` | 174 | 174 | **95 B** | 95 B | — | 159 B | 98 B | **V6-L** | ~0.2 ms |
+<!-- gen:sizes:fhir-generic -->
+| Sample | Orig JSON (B) | Prepared JSON (B) | Payload (`resource:N`, B) | Payload (`preserveIds`, B) | Raw DEFLATE (B) | Card (B) | QR (viewer) L / M | Entries |
+|---|---:|---:|---:|---:|---:|---:|---|---:|
+| `immunization-4doses` | 2,508 | 1,781 | 293 | 403 | 657 | 296 | Version 12-L / Version 14-M | 5 |
+| `lab-bmp-cbc` | 6,016 | 5,037 | 407 | 499 | 886 | 410 | Version 14-L / Version 17-M | 9 |
+| `r5-medication-summary` | 2,445 | 1,895 | 238 | 330 | 783 | 241 | Version 11-L / Version 12-M | 5 |
+| `ips-with-urls` | 4,210 | 3,481 | 545 | 652 | 1,217 | 548 | Version 17-L / Version 19-M | 6 |
+| `shlink-only` | 174 | 174 | 95 | 95 | 159 | 98 | Version 7-L / Version 8-M | 0 |
+<!-- /gen -->
 
 ## Build & Test
 
@@ -68,6 +67,6 @@ SHC2_FHIR_PACKAGES_DIR="$HOME/.fhir/packages" bun tools/train-fhir-dict.ts
 CARGO_TARGET_DIR=/tmp/shc2-fhir-generic-target bash codecs/fhir-generic/rust/build.sh
 rm -rf /tmp/shc2-fhir-generic-target
 
-# 3. Run ABI audit, shc_info, prepareBundle, 5-sample round-trip (runCodec + runCodecIsolated), and 240-case fuzz suite
+# 3. Run ABI audit, shc_info, prepareBundle, sample round-trips, and fuzz suite
 bun test codecs/fhir-generic/fhir-generic.test.ts
 ```

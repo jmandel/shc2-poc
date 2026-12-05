@@ -135,9 +135,7 @@ fn write_date_str<M: Mem>(m: &mut M, out: &mut Buf, pool: &Buf, d: CompactDate) 
 }
 
 fn write_entry_head<M: Mem>(m: &mut M, out: &mut Buf, rtype: &[u8], id: u32, profile: &[u8]) {
-    out.ws(m, b",{\"fullUrl\":\"");
-    out.ws(m, rtype);
-    out.wb(m, b'/');
+    out.ws(m, b",{\"fullUrl\":\"resource:");
     out.wu(m, id as u64);
     out.ws(m, b"\",\"resource\":{\"resourceType\":\"");
     out.ws(m, rtype);
@@ -148,15 +146,13 @@ fn write_entry_head<M: Mem>(m: &mut M, out: &mut Buf, rtype: &[u8], id: u32, pro
     out.ws(m, b"\"]}");
 }
 
-fn write_section_refs<M: Mem>(m: &mut M, out: &mut Buf, rtype: &[u8], id0: u32, count: usize, step: u32) {
+fn write_section_refs<M: Mem>(m: &mut M, out: &mut Buf, id0: u32, count: usize, step: u32) {
     out.ws(m, b"</ul></div>\"},\"entry\":[");
     for i in 0..count {
         if i > 0 {
             out.wb(m, b',');
         }
-        out.ws(m, b"{\"reference\":\"");
-        out.ws(m, rtype);
-        out.wb(m, b'/');
+        out.ws(m, b"{\"reference\":\"resource:");
         out.wu(m, (id0 + (i as u32) * step) as u64);
         out.ws(m, b"\"}");
     }
@@ -166,8 +162,12 @@ fn write_section_refs<M: Mem>(m: &mut M, out: &mut Buf, rtype: &[u8], id0: u32, 
 pub fn emit_bundle<M: Mem>(m: &mut M, model: &Model) -> R<&'static [u8]> {
     let mut out = Buf::new(m, 8192)?;
 
-    let custodian_id: u32 = if model.custodian.present { 2 } else { 1 };
-    let mut cur_id: u32 = if model.custodian.present { 3 } else { 2 };
+    // Entry 0: Composition (resource:0)
+    // Entry 1: Patient (resource:1)
+    // Entry 2: Author Organization (resource:2)
+    // Optional Entry 3: Custodian Organization (resource:3)
+    let custodian_id: u32 = if model.custodian.present { 3 } else { 2 };
+    let mut cur_id: u32 = if model.custodian.present { 4 } else { 3 };
 
     let allergy_id0 = cur_id;
     cur_id += model.allergies.n as u32;
@@ -193,15 +193,15 @@ pub fn emit_bundle<M: Mem>(m: &mut M, model: &Model) -> R<&'static [u8]> {
     }
     out.ws(m, b"\",\"entry\":[");
 
-    // --- Entry 0: Composition ---
+    // --- Entry 0: Composition (resource:0) ---
     out.ws(
         m,
-        b"{\"fullUrl\":\"Composition/0\",\"resource\":{\"resourceType\":\"Composition\",\"id\":\"0\",\"meta\":{\"profile\":[\"http://hl7.org/fhir/uv/ips/StructureDefinition/Composition-uv-ips\"]},\"status\":\"final\",\"type\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"60591-5\",\"display\":\"Patient summary Document\"}]},\"subject\":{\"reference\":\"Patient/0\"},\"date\":",
+        b"{\"fullUrl\":\"resource:0\",\"resource\":{\"resourceType\":\"Composition\",\"id\":\"0\",\"meta\":{\"profile\":[\"http://hl7.org/fhir/uv/ips/StructureDefinition/Composition-uv-ips\"]},\"status\":\"final\",\"type\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"60591-5\",\"display\":\"Patient summary Document\"}]},\"subject\":{\"reference\":\"resource:1\"},\"date\":",
     );
     write_date_str(m, &mut out, &model.pool, model.date);
     out.ws(
         m,
-        b",\"author\":[{\"reference\":\"Organization/1\"}],\"title\":\"International Patient Summary\",\"custodian\":{\"reference\":\"Organization/",
+        b",\"author\":[{\"reference\":\"resource:2\"}],\"title\":\"International Patient Summary\",\"custodian\":{\"reference\":\"resource:",
     );
     out.wu(m, custodian_id as u64);
     out.ws(m, b"\"},\"section\":[");
@@ -236,7 +236,7 @@ pub fn emit_bundle<M: Mem>(m: &mut M, model: &Model) -> R<&'static [u8]> {
             }
             out.ws(m, b"</li>");
         }
-        write_section_refs(m, &mut out, b"AllergyIntolerance", allergy_id0, model.allergies.n, 1);
+        write_section_refs(m, &mut out, allergy_id0, model.allergies.n, 1);
     }
 
     // Section 2: Medication Summary (10160-0)
@@ -265,7 +265,7 @@ pub fn emit_bundle<M: Mem>(m: &mut M, model: &Model) -> R<&'static [u8]> {
             out.wjxml(m, cc_label(model, x.code));
             out.ws(m, b"</li>");
         }
-        write_section_refs(m, &mut out, b"MedicationStatement", med_id0, model.medications.n, 1);
+        write_section_refs(m, &mut out, med_id0, model.medications.n, 1);
     }
 
     // Section 3: Problem List (11450-4)
@@ -294,7 +294,7 @@ pub fn emit_bundle<M: Mem>(m: &mut M, model: &Model) -> R<&'static [u8]> {
             out.wjxml(m, cc_label(model, x.code));
             out.ws(m, b"</li>");
         }
-        write_section_refs(m, &mut out, b"Condition", prob_id0, model.problems.n, 1);
+        write_section_refs(m, &mut out, prob_id0, model.problems.n, 1);
     }
 
     // Section 4: Immunizations (11369-6)
@@ -308,7 +308,7 @@ pub fn emit_bundle<M: Mem>(m: &mut M, model: &Model) -> R<&'static [u8]> {
             out.wjxml(m, cc_label(model, x.vaccine));
             out.ws(m, b"</li>");
         }
-        write_section_refs(m, &mut out, b"Immunization", imm_id0, model.immunizations.n, 1);
+        write_section_refs(m, &mut out, imm_id0, model.immunizations.n, 1);
     }
 
     // Section 5: History of Procedures (47519-4)
@@ -322,7 +322,7 @@ pub fn emit_bundle<M: Mem>(m: &mut M, model: &Model) -> R<&'static [u8]> {
             out.wjxml(m, cc_label(model, x.code));
             out.ws(m, b"</li>");
         }
-        write_section_refs(m, &mut out, b"Procedure", proc_id0, model.procedures.n, 1);
+        write_section_refs(m, &mut out, proc_id0, model.procedures.n, 1);
     }
 
     // Section 6: Results (30954-2)
@@ -336,7 +336,7 @@ pub fn emit_bundle<M: Mem>(m: &mut M, model: &Model) -> R<&'static [u8]> {
             out.wjxml(m, cc_label(model, x.code));
             out.ws(m, b"</li>");
         }
-        write_section_refs(m, &mut out, b"Observation", res_id0, model.results.n, 1);
+        write_section_refs(m, &mut out, res_id0, model.results.n, 1);
     }
 
     // Section 7: Medical Devices (46264-8)
@@ -350,13 +350,13 @@ pub fn emit_bundle<M: Mem>(m: &mut M, model: &Model) -> R<&'static [u8]> {
             out.wjxml(m, cc_label(model, x.code));
             out.ws(m, b"</li>");
         }
-        write_section_refs(m, &mut out, b"DeviceUseStatement", dev_id0 + 1, model.devices.n, 2);
+        write_section_refs(m, &mut out, dev_id0 + 1, model.devices.n, 2);
     }
 
     out.ws(m, b"]}}");
 
-    // --- Entry 1: Patient/0 ---
-    write_entry_head(m, &mut out, b"Patient", 0, b"Patient-uv-ips");
+    // --- Entry 1: Patient (resource:1) ---
+    write_entry_head(m, &mut out, b"Patient", 1, b"Patient-uv-ips");
     if model.patient.has_identifier {
         out.ws(m, b",\"identifier\":[{\"value\":");
         out.wjstr(m, model.pool.slice_ref(model.patient.identifier));
@@ -384,8 +384,8 @@ pub fn emit_bundle<M: Mem>(m: &mut M, model: &Model) -> R<&'static [u8]> {
     write_date_str(m, &mut out, &model.pool, model.patient.birth_date);
     out.ws(m, b"}}");
 
-    // --- Entry 2: Author Organization/1 ---
-    out.ws(m, b",{\"fullUrl\":\"Organization/1\",\"resource\":{\"resourceType\":\"Organization\",\"id\":\"1\",\"name\":");
+    // --- Entry 2: Author Organization (resource:2) ---
+    out.ws(m, b",{\"fullUrl\":\"resource:2\",\"resource\":{\"resourceType\":\"Organization\",\"id\":\"2\",\"name\":");
     out.wjstr(m, model.pool.slice_ref(model.author.name));
     if model.author.has_country {
         out.ws(m, b",\"address\":[{\"country\":");
@@ -394,9 +394,9 @@ pub fn emit_bundle<M: Mem>(m: &mut M, model: &Model) -> R<&'static [u8]> {
     }
     out.ws(m, b"}}");
 
-    // --- Optional Entry 3: Custodian Organization/2 ---
+    // --- Optional Entry 3: Custodian Organization (resource:3) ---
     if model.custodian.present {
-        out.ws(m, b",{\"fullUrl\":\"Organization/2\",\"resource\":{\"resourceType\":\"Organization\",\"id\":\"2\",\"name\":");
+        out.ws(m, b",{\"fullUrl\":\"resource:3\",\"resource\":{\"resourceType\":\"Organization\",\"id\":\"3\",\"name\":");
         out.wjstr(m, model.pool.slice_ref(model.custodian.name));
         if model.custodian.has_country {
             out.ws(m, b",\"address\":[{\"country\":");
@@ -444,7 +444,7 @@ pub fn emit_bundle<M: Mem>(m: &mut M, model: &Model) -> R<&'static [u8]> {
         }
         out.ws(m, b",\"code\":");
         write_cc_json(m, &mut out, model, x.code);
-        out.ws(m, b",\"patient\":{\"reference\":\"Patient/0\"}");
+        out.ws(m, b",\"patient\":{\"reference\":\"resource:1\"}");
         if x.onset.kind != 0 {
             out.ws(m, b",\"onsetDateTime\":");
             write_date_str(m, &mut out, &model.pool, x.onset);
@@ -502,7 +502,7 @@ pub fn emit_bundle<M: Mem>(m: &mut M, model: &Model) -> R<&'static [u8]> {
             out.ws(m, b",\"medicationCodeableConcept\":");
             write_cc_json(m, &mut out, model, x.code);
         }
-        out.ws(m, b",\"subject\":{\"reference\":\"Patient/0\"}");
+        out.ws(m, b",\"subject\":{\"reference\":\"resource:1\"}");
         if x.start.kind != 0 {
             out.ws(m, b",\"effectivePeriod\":{\"start\":");
             write_date_str(m, &mut out, &model.pool, x.start);
@@ -574,7 +574,7 @@ pub fn emit_bundle<M: Mem>(m: &mut M, model: &Model) -> R<&'static [u8]> {
         }
         out.ws(m, b",\"code\":");
         write_cc_json(m, &mut out, model, x.code);
-        out.ws(m, b",\"subject\":{\"reference\":\"Patient/0\"}");
+        out.ws(m, b",\"subject\":{\"reference\":\"resource:1\"}");
         if x.onset.kind != 0 {
             out.ws(m, b",\"onsetDateTime\":");
             write_date_str(m, &mut out, &model.pool, x.onset);
@@ -590,7 +590,7 @@ pub fn emit_bundle<M: Mem>(m: &mut M, model: &Model) -> R<&'static [u8]> {
         out.ws(m, if x.status == 2 { b"not-done" } else { b"completed" });
         out.ws(m, b"\",\"vaccineCode\":");
         write_cc_json(m, &mut out, model, x.vaccine);
-        out.ws(m, b",\"patient\":{\"reference\":\"Patient/0\"},\"occurrenceDateTime\":");
+        out.ws(m, b",\"patient\":{\"reference\":\"resource:1\"},\"occurrenceDateTime\":");
         write_date_str(m, &mut out, &model.pool, x.date);
         if x.has_lot {
             out.ws(m, b",\"lotNumber\":");
@@ -607,7 +607,7 @@ pub fn emit_bundle<M: Mem>(m: &mut M, model: &Model) -> R<&'static [u8]> {
         out.ws(m, if x.status == 2 { b"in-progress" } else { b"completed" });
         out.ws(m, b"\",\"code\":");
         write_cc_json(m, &mut out, model, x.code);
-        out.ws(m, b",\"subject\":{\"reference\":\"Patient/0\"},\"performedDateTime\":");
+        out.ws(m, b",\"subject\":{\"reference\":\"resource:1\"},\"performedDateTime\":");
         write_date_str(m, &mut out, &model.pool, x.date);
         out.ws(m, b"}}");
     }
@@ -633,7 +633,7 @@ pub fn emit_bundle<M: Mem>(m: &mut M, model: &Model) -> R<&'static [u8]> {
         }
         out.ws(m, b"\"}]}],\"code\":");
         write_cc_json(m, &mut out, model, x.code);
-        out.ws(m, b",\"subject\":{\"reference\":\"Patient/0\"},\"effectiveDateTime\":");
+        out.ws(m, b",\"subject\":{\"reference\":\"resource:1\"},\"effectiveDateTime\":");
         write_date_str(m, &mut out, &model.pool, x.date);
         match x.val_kind {
             1 => {
@@ -677,18 +677,18 @@ pub fn emit_bundle<M: Mem>(m: &mut M, model: &Model) -> R<&'static [u8]> {
         write_entry_head(m, &mut out, b"Device", dev_id, b"Device-uv-ips");
         out.ws(m, b",\"type\":");
         write_cc_json(m, &mut out, model, x.code);
-        out.ws(m, b",\"patient\":{\"reference\":\"Patient/0\"}}}");
+        out.ws(m, b",\"patient\":{\"reference\":\"resource:1\"}}}");
 
         write_entry_head(m, &mut out, b"DeviceUseStatement", use_id, b"DeviceUseStatement-uv-ips");
         out.ws(m, b",\"status\":\"");
         out.ws(m, if x.status == 2 { b"completed" } else { b"active" });
-        out.ws(m, b"\",\"subject\":{\"reference\":\"Patient/0\"}");
+        out.ws(m, b"\",\"subject\":{\"reference\":\"resource:1\"}");
         if x.start.kind != 0 {
             out.ws(m, b",\"timingPeriod\":{\"start\":");
             write_date_str(m, &mut out, &model.pool, x.start);
             out.wb(m, b'}');
         }
-        out.ws(m, b",\"device\":{\"reference\":\"Device/");
+        out.ws(m, b",\"device\":{\"reference\":\"resource:");
         out.wu(m, dev_id as u64);
         out.ws(m, b"\"}}}");
     }

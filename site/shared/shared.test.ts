@@ -10,15 +10,15 @@ import { capacity, digitCount, qrFor, versionFor } from "./qrfit.ts";
 import { categoryName, categoryRows, cycleRows, cycleSpans, moments, onsets, parseTrace, reconcile, symbolsForDay } from "./trace.ts";
 import { PAGE_NAMES, retiredTerms, sampleTitle, TERMS } from "./terms.ts";
 import { FILE_NAME, safeFileName } from "./share.ts";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { MODULE, TOOLS } from "../../codecs/cycle-log/codec-host.ts";
 import { CHECK_BYTES, pack } from "../../src/card.ts";
+import { sha256 } from "../../src/host.ts";
 
-const CYCLE_LOG_ID = (JSON.parse(readFileSync(join(import.meta.dir, "../../registry.json"), "utf8")).codecs as { id: number; name: string }[]).find((c) => c.name === "cycle-log")!.id;
+const CYCLE_LOG_WASM = new Uint8Array(await Bun.file(MODULE).arrayBuffer());
+const CYCLE_LOG_SHA256 = await sha256(CYCLE_LOG_WASM);
 
 const sample = (name: string) => structuredClone(SAMPLES.find((s) => s.name === name)!.model);
-const codec = await compile(new Uint8Array(await Bun.file(MODULE).arrayBuffer()));
+const codec = await compile(CYCLE_LOG_WASM);
 const tools = await compile(new Uint8Array(await Bun.file(TOOLS).arrayBuffer()));
 const valid = (m: CycleLog) => { const e = validate(m).filter((p) => p.level === "error"); if (e.length) throw new Error(JSON.stringify(e.slice(0, 3))); };
 
@@ -165,12 +165,12 @@ describe("byte accounting from the trace", () => {
     for (const s of SAMPLES) {
       const e = await encodeModelJson(codec, JSON.stringify(s.model));
       const t = parseTrace((await traceInput(tools, e.bytes)).text);
-      const r = reconcile(t, e.bytes.length);
+      const r = reconcile(t, e.bytes.length, 33);
       expect(r.problems).toEqual([]);
       expect(r.ok).toBe(true);
-      expect(r.cardBytes).toBe(pack({ codec: { id: CYCLE_LOG_ID }, input: e.bytes }).length);
+      expect(r.cardBytes).toBe(pack({ codec: { sha256: CYCLE_LOG_SHA256 }, input: e.bytes }).length);
       const rows = categoryRows(t);
-      expect(rows.reduce((a, x) => a + x.cost, 0) + t.terminationBits256 + 2048 + CHECK_BYTES * 2048).toBe(r.cardBytes * 2048);
+      expect(rows.reduce((a, x) => a + x.cost, 0) + t.terminationBits256 + 33 * 2048 + CHECK_BYTES * 2048).toBe(r.cardBytes * 2048);
       expect(rows.reduce((a, x) => a + x.symbols, 0)).toBe(t.symbols.length);
       // cycles: every day-level symbol lands in exactly one span
       const spans = cycleSpans(s.model);
@@ -212,31 +212,32 @@ describe("byte accounting from the trace", () => {
   });
 });
 
-import { byteMap, shareLines, valueOf } from "./bytemap.ts";
+import { byteMap, HASH_CODEC_REF_BYTES, shareLines, valueOf } from "./bytemap.ts";
 describe("byte map", () => {
   test("every symbol's cost is spread over the bytes exactly once, and runs tile the card", async () => {
     for (const name of ["near-empty", "copper-iud", "combined-pill", "wellness-diary"]) {
       const e = await encodeModelJson(codec, JSON.stringify(sample(name)));
       const t = parseTrace((await traceInput(tools, e.bytes)).text);
       const m = byteMap(t, e.bytes.length);
-      expect(m.bytes.length).toBe(e.bytes.length + 1);
-      expect(m.bytes[0]!.cat).toBe("reference");
+      expect(m.codecRefBytes).toBe(HASH_CODEC_REF_BYTES);
+      expect(m.bytes.length).toBe(e.bytes.length + HASH_CODEC_REF_BYTES);
+      for (let r = 0; r < HASH_CODEC_REF_BYTES; r++) expect(m.bytes[r]!.cat).toBe("reference");
       const per = new Map<number, number>();
       for (const b of m.bytes) for (const sh of b.shares) per.set(sh.i, (per.get(sh.i) ?? 0) + sh.cost256);
       t.symbols.forEach((s, i) => expect(Math.abs((per.get(i) ?? 0) - s.cost)).toBeLessThan(1e-6 * Math.max(1, s.cost) + 1e-6));
-      expect(m.runs[0]!.from).toBe(0);
-      expect(m.runs.at(-1)!.to).toBe(e.bytes.length);
+      expect(m.runs[0]).toEqual({ cat: "reference", from: 0, to: HASH_CODEC_REF_BYTES - 1 });
+      expect(m.runs.at(-1)!.to).toBe(e.bytes.length + HASH_CODEC_REF_BYTES - 1);
       for (let k = 1; k < m.runs.length; k++) { expect(m.runs[k]!.from).toBe(m.runs[k - 1]!.to + 1); expect(m.runs[k]!.cat).not.toBe(m.runs[k - 1]!.cat); }
     }
   });
-  test("string pool bytes sit at exact card offsets 1..poolBytes before the range coder", async () => {
+  test("string pool bytes sit at exact card offsets 33..33+poolBytes-1 before the range coder", async () => {
     for (const name of ["near-empty", "copper-iud", "own-vocabulary", "offline-displays"]) {
       const e = await encodeModelJson(codec, JSON.stringify(sample(name)));
       const t = parseTrace((await traceInput(tools, e.bytes)).text) as ReturnType<typeof parseTrace> & { poolBytes?: number; poolMode?: string; poolRawBytes?: number; poolStrings?: string[] };
       expect(t.poolBytes).toBeGreaterThanOrEqual(1);
       const m = byteMap(t, e.bytes.length, CHECK_BYTES);
       expect(m.poolBytes).toBe(t.poolBytes!);
-      for (let o = 1; o <= t.poolBytes!; o++) {
+      for (let o = HASH_CODEC_REF_BYTES; o < HASH_CODEC_REF_BYTES + t.poolBytes!; o++) {
         expect(m.bytes[o]!.cat).toBe("stringPool");
         expect(m.bytes[o]!.shares).toEqual([{ i: 0, cost256: 2048 }]);
       }

@@ -31,7 +31,7 @@ fn emit_summary_header<M: Mem>(
     b.s(mem, OBS_LAB_CAT)?;
     b.s(mem, b",\"code\":{\"coding\":[")?;
     b.s(mem, code_json)?;
-    b.s(mem, b"]},\"subject\":{\"reference\":\"Patient/0\"},\"effectivePeriod\":{\"start\":\"")?;
+    b.s(mem, b"]},\"subject\":{\"reference\":\"resource:0\"},\"effectivePeriod\":{\"start\":\"")?;
     b.s(mem, start_ts)?;
     b.s(mem, b"\",\"end\":\"")?;
     b.s(mem, end_ts)?;
@@ -167,10 +167,17 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         end_ts,
         b"{\"system\":\"http://hl7.org/uv/cgm/CodeSystem/cgm-summary-codes-temporary\",\"code\":\"cgm-summary\",\"display\":\"CGM Summary Report\"}",
     )?;
-    b.s(
-        mem,
-        b",\"hasMember\":[{\"reference\":\"Observation/mean-glucose-mass-per-volume\"},{\"reference\":\"Observation/times-in-ranges\"},{\"reference\":\"Observation/gmi\"},{\"reference\":\"Observation/cv\"},{\"reference\":\"Observation/days-of-wear\"},{\"reference\":\"Observation/sensor-active-percentage\"}]}}",
-    )?;
+    let member_base = entry_idx;
+    b.s(mem, b",\"hasMember\":[")?;
+    for k in 0..6usize {
+        if k > 0 {
+            b.byte(mem, b',')?;
+        }
+        b.s(mem, b"{\"reference\":\"resource:")?;
+        b.u(mem, (member_base + k) as u64)?;
+        b.s(mem, b"\"}")?;
+    }
+    b.s(mem, b"]}}")?;
 
     // 4. Mean Glucose (id: "mean-glucose-mass-per-volume")
     emit_summary_header(
@@ -320,10 +327,10 @@ pub fn render_bundle<M: Mem>(mem: &mut M, rec: &Record) -> R<&'static [u8]> {
         b.s(mem, OBS_LAB_CAT)?;
         b.s(
             mem,
-            b",\"code\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"99504-3\",\"display\":\"Glucose [Mass/volume] in Interstitial fluid\"}]},\"subject\":{\"reference\":\"Patient/0\"}",
+            b",\"code\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"99504-3\",\"display\":\"Glucose [Mass/volume] in Interstitial fluid\"}]},\"subject\":{\"reference\":\"resource:0\"}",
         )?;
         if rec.has_device {
-            b.s(mem, b",\"device\":{\"reference\":\"Device/1\"}")?;
+            b.s(mem, b",\"device\":{\"reference\":\"resource:1\"}")?;
         }
         b.s(mem, b",\"effectiveDateTime\":\"")?;
         b.s(mem, ts_buf.get(..ts_len).unwrap_or(&[]))?;

@@ -8,12 +8,15 @@
 
 import type { Trace, TraceSymbol } from "./trace.ts";
 
+/** Length of a hash-addressed codec reference (`0x00 || 32 B SHA-256`). */
+export const HASH_CODEC_REF_BYTES = 33;
+
 /** One symbol's share of one byte, in the symbol's own cost units (1/256 bit). */
 export interface Share { i: number; cost256: number }
 export interface ByteInfo {
-  /** offset in the card: 0 is the codec reference, 1.. the codec input */
+  /** offset in the card: 0..codecRefBytes-1 is the codec reference, codecRefBytes.. the codec input */
   offset: number;
-  /** category holding most of the byte's bits; "reference" for byte 0 */
+  /** category holding most of the byte's bits; "reference" for the leading codec-reference bytes */
   cat: string;
   /** every symbol overlapping the byte, in coding order */
   shares: Share[];
@@ -21,10 +24,13 @@ export interface ByteInfo {
   days: [number, number] | null;
 }
 export interface Run { cat: string; from: number; to: number }
-export interface ByteMap { bytes: ByteInfo[]; runs: Run[]; scale: number; symbolBits256: number; inputBits256: number; poolBytes: number }
+export interface ByteMap { bytes: ByteInfo[]; runs: Run[]; scale: number; symbolBits256: number; inputBits256: number; poolBytes: number; codecRefBytes: number }
 
-/** `checkBytes`: the card's check after the codec input (src/card.ts); labelled "check", outside the scaling. */
-export function byteMap(t: Trace, inputBytes: number, checkBytes = 0): ByteMap {
+/**
+ * `checkBytes`: the card's check after the codec input (src/card.ts); labelled "check", outside the scaling.
+ * `codecRefBytes`: length of the leading codec reference (33 for hash-addressed `0x00 || 32 B SHA-256`, 1 for registered ids 1..127).
+ */
+export function byteMap(t: Trace, inputBytes: number, checkBytes = 0, codecRefBytes = HASH_CODEC_REF_BYTES): ByteMap {
   const rawPoolBytes = (t as Trace & { poolBytes?: number }).poolBytes ?? 0;
   const hasPoolSym = rawPoolBytes > 0 && t.symbols[0]?.cat === "stringPool" && rawPoolBytes <= inputBytes;
   const poolBytes = hasPoolSym ? rawPoolBytes : 0;
@@ -35,9 +41,12 @@ export function byteMap(t: Trace, inputBytes: number, checkBytes = 0): ByteMap {
   const rcInputBytes = inputBytes - poolBytes;
   const rcInputBits256 = rcInputBytes * 2048;
   const scale = rcSymbolBits256 > 0 ? rcInputBits256 / rcSymbolBits256 : 1;
-  const bytes: ByteInfo[] = [{ offset: 0, cat: "reference", shares: [], days: null }];
+  const bytes: ByteInfo[] = [];
+  for (let r = 0; r < codecRefBytes; r++) {
+    bytes.push({ offset: r, cat: "reference", shares: [], days: null });
+  }
   for (let p = 0; p < poolBytes; p++) {
-    bytes.push({ offset: 1 + p, cat: "stringPool", shares: [{ i: 0, cost256: 2048 }], days: null });
+    bytes.push({ offset: codecRefBytes + p, cat: "stringPool", shares: [{ i: 0, cost256: 2048 }], days: null });
   }
   let k = rcStartSym, at = 0; // symbol index and its start on the scaled range-coder axis
   for (let j = 0; j < rcInputBytes; j++) {
@@ -62,16 +71,16 @@ export function byteMap(t: Trace, inputBytes: number, checkBytes = 0): ByteMap {
       a = b; kk++;
     }
     const cat = [...byCat.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] ?? (shares.length ? t.symbols[shares[0]!.i]!.cat : "termination");
-    bytes.push({ offset: 1 + poolBytes + j, cat, shares, days: d0 <= d1 ? [d0, d1] : null });
+    bytes.push({ offset: codecRefBytes + poolBytes + j, cat, shares, days: d0 <= d1 ? [d0, d1] : null });
   }
-  for (let k = 0; k < checkBytes; k++) bytes.push({ offset: inputBytes + 1 + k, cat: "check", shares: [], days: null });
+  for (let k = 0; k < checkBytes; k++) bytes.push({ offset: codecRefBytes + inputBytes + k, cat: "check", shares: [], days: null });
   const runs: Run[] = [];
   for (const b of bytes) {
     const last = runs[runs.length - 1];
     if (last && last.cat === b.cat) last.to = b.offset;
     else runs.push({ cat: b.cat, from: b.offset, to: b.offset });
   }
-  return { bytes, runs, scale, symbolBits256, inputBits256, poolBytes };
+  return { bytes, runs, scale, symbolBits256, inputBits256, poolBytes, codecRefBytes };
 }
 
 /** A byte's overlapping symbols for display: long stretches of cheap symbols folded into one line. */

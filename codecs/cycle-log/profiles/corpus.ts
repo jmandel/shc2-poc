@@ -1,6 +1,5 @@
 /**
- * corpus.ts — the decoder outputs the profile tests use, and the generated profiles, without
- * importing the lifter (so the profiles' own tests do not depend on the lifter's state).
+ * corpus.ts — the decoder outputs and generated profiles used by the profile tests.
  */
 import { SAMPLES } from "../sample.ts";
 import { randomModel } from "../codec-fixtures.ts";

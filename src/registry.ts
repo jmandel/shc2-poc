@@ -1,23 +1,100 @@
-// The experimental codec registry: id -> module, checked against the hash recorded when the id was assigned.
+// The experimental codec registry: id -> module, always checked against the pinned SHA-256 recorded in registry.json.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type CodecRef } from "./card.ts";
 import { hex, sha256 } from "./host.ts";
 
-export interface RegisteredCodec { id: number; name: string; module: string; sha256?: string; summary: string; wasm: Uint8Array }
+export const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
+
+export interface RegistryEntry {
+  id: number;
+  name: string;
+  module: string;
+  /** Mandatory pinned SHA-256 of the module bytes (64 lowercase hex characters). */
+  sha256: string;
+  canonical?: boolean;
+  format?: string;
+  summary: string;
+}
+
+export interface RegisteredCodec extends RegistryEntry {
+  wasm: Uint8Array;
+}
+
+/** Validates a raw `registry.json` codec entry, requiring a 64-char lowercase hex `sha256` pin. */
+export function validateRegistryEntry(raw: unknown): RegistryEntry {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error("invalid registry entry: expected an object");
+  }
+  const c = raw as Record<string, unknown>;
+  if (typeof c.id !== "number" || !Number.isInteger(c.id) || c.id < 1) {
+    throw new Error(`invalid registry entry id: ${String(c.id)}`);
+  }
+  if (typeof c.name !== "string" || c.name.length === 0) {
+    throw new Error(`codec ${c.id}: missing required name`);
+  }
+  if (typeof c.module !== "string" || c.module.length === 0) {
+    throw new Error(`codec ${c.id} (${c.name}): missing required module path`);
+  }
+  if (typeof c.sha256 !== "string" || !SHA256_HEX_RE.test(c.sha256)) {
+    throw new Error(
+      `codec ${c.id} (${c.name}): missing or invalid sha256 pin (expected 64 lowercase hex characters)`,
+    );
+  }
+  return c as unknown as RegistryEntry;
+}
+
+/** Verifies module bytes against an expected 64-char lowercase hex SHA-256 digest. */
+export async function verifyModuleSha256(
+  bytes: Uint8Array,
+  expectedSha256: string,
+  label?: string,
+): Promise<string> {
+  if (!SHA256_HEX_RE.test(expectedSha256)) {
+    throw new Error(
+      `${label ? `${label}: ` : ""}invalid expected sha256 pin (expected 64 lowercase hex characters)`,
+    );
+  }
+  const actual = hex(await sha256(bytes));
+  if (actual !== expectedSha256) {
+    throw new Error(
+      `${label ? `${label}: ` : ""}module does not match the registered sha256 pin (expected ${expectedSha256}, got ${actual})`,
+    );
+  }
+  return actual;
+}
 
 export async function loadRegistry(root: string): Promise<RegisteredCodec[]> {
-  const listed = JSON.parse(readFileSync(join(root, "registry.json"), "utf8")).codecs;
-  return Promise.all(listed.map(async (c: any) => {
-    const wasm = new Uint8Array(readFileSync(join(root, c.module)));
-    const actual = hex(await sha256(wasm));
-    if (c.sha256 && c.sha256 !== actual) throw new Error(`codec ${c.id} (${c.name}): module does not match the registered hash`);
-    return { ...c, sha256: actual, wasm };
-  }));
+  const parsed = JSON.parse(readFileSync(join(root, "registry.json"), "utf8"));
+  if (!parsed || !Array.isArray(parsed.codecs)) {
+    throw new Error("invalid registry.json: missing codecs array");
+  }
+  return Promise.all(
+    parsed.codecs.map(async (raw: unknown) => {
+      const entry = validateRegistryEntry(raw);
+      const wasm = new Uint8Array(readFileSync(join(root, entry.module)));
+      await verifyModuleSha256(wasm, entry.sha256, `codec ${entry.id} (${entry.name})`);
+      return { ...entry, wasm };
+    }),
+  );
 }
 
 export async function resolve(registry: RegisteredCodec[], ref: CodecRef): Promise<RegisteredCodec> {
-  const found = "id" in ref ? registry.find((c) => c.id === ref.id) : registry.find((c) => c.sha256 === hex(ref.sha256));
-  if (!found) throw new Error("id" in ref ? `codec ${ref.id} is not in the registry` : "codec named by hash is not available; a host would fetch it and check the hash");
+  const found =
+    "id" in ref
+      ? registry.find((c) => c.id === ref.id)
+      : registry.find((c) => c.sha256 === hex(ref.sha256));
+  if (!found) {
+    throw new Error(
+      "id" in ref
+        ? `codec ${ref.id} is not in the registry`
+        : "codec named by hash is not available; a host would fetch it and check the hash",
+    );
+  }
+  const expectedPin = "id" in ref ? found.sha256 : hex(ref.sha256);
+  await verifyModuleSha256(found.wasm, found.sha256, `codec ${found.id} (${found.name})`);
+  if (expectedPin !== found.sha256) {
+    throw new Error(`codec ${found.id} (${found.name}): requested hash does not match registered pin`);
+  }
   return found;
 }

@@ -58,6 +58,9 @@ describe("fhir-generic (Codec #1) WASM ABI v0.2 & security audit", () => {
       name: "fhir-generic",
       version: "1.0.0",
       fhirVersion: "any",
+      bundleType: "any",
+      canonical: false,
+      preserveOriginalIds: true,
       maxMemoryPages: 512,
       hasEncode: false,
     });

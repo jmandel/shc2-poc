@@ -1,78 +1,65 @@
-# `vision-rx` — FHIR R4 `VisionPrescription` SHA-256 Extension Codec
+# `vision-rx` — Eyeglasses & Contact Lens Prescription Codec
 
-A content-addressed (`0x00 || sha256(wasm)`) WebAssembly codec (Codec ABI v0.1) for eyeglasses and contact lens prescriptions. Encodes a constrained optical prescription JSON model (`VisionRx`) into a canonical, bit-packed binary payload and decodes it deterministically into a minified FHIR R4 `Bundle`.
+> Standing: Explanation · Codec overview
 
-- **Module:** `vision-rx.wasm` (**29,823 bytes**)
-- **SHA-256:** `7e6ae21f82b4f2bc5c9046d0416d2870bdbbf869401b90a645577e5aac3f9cd0`
-- **Audit:** `auditWasm(wasm)` = **0 violations** (0 imports, no start section, no floats, no SIMD/threads, declared max memory 16,384 pages, link-time zero-panic proof, `#![no_std]` + `#![forbid(unsafe_code)]` in `core`)
-- **Exports:** `memory`, `shc_alloc`, `shc_decode`, `shc_encode`
+`vision-rx` is a hash-addressed, canonical WebAssembly codec conforming to CODEC-ABI v0.2. It packs structured eyeglasses and contact lens prescriptions (`VisionRx`) — including sphere, cylinder, axis, reading add, dual prisms, contact lens base curve/diameter/replacement duration, pupillary distance, and prescriber NPI — into a compact QR code and decodes them deterministically into a FHIR R4 `collection` `Bundle` containing `VisionPrescription` and optional pupillary distance `Observation` resources.
 
-## Benchmark Summary (4 Showcase Samples)
+- **Input model:** [`model.d.ts`](./model.d.ts)
+- **Wire format (normative):** [`FORMAT.md`](./FORMAT.md)
+- **FHIR R4 mapping (normative):** [`MAPPING.md`](./MAPPING.md)
+- **Sample records:** [`examples/`](./examples/)
+- **Checked test vectors:** [`vectors/`](./vectors/)
 
-Card size includes the 33-byte content-addressed codec header (`0x00 || sha256(wasm)`) and 2-byte SHA-256 card check (`35` bytes of framing around the wire payload).
+## Codec Identity
 
-| Sample | FHIR R4 JSON | Raw DEFLATE-9 | Wire Payload | SHA-256 Card | QR Digits | QR Symbol (EC-L) | vs FHIR JSON | vs DEFLATE |
-|---|---:|---:|---:|---:|---:|---|---:|---:|
-| `progressive-prism` | 2,158 B | 788 B | 116 B | **151 B** | 367 | V8-L (`49x49`) | 14.3x | 5.2x |
-| `toric-contacts` | 1,595 B | 629 B | 109 B | **144 B** | 350 | V7-L (`45x45`) | 11.1x | 4.4x |
-| `simple-myopia` | 1,420 B | 537 B | 35 B | **70 B** | 170 | V5-L (`37x37`) | 20.3x | 7.7x |
-| `glasses-plus-contacts` | 2,546 B | 819 B | 165 B | **200 B** | 486 | V9-L (`53x53`) | 12.7x | 4.1x |
+<!-- gen:codec-identity:vision-rx -->
+| Field | Value |
+|---|---|
+| Name | `vision-rx` |
+| Addressing | hash-addressed (`0x00 || sha256`) |
+| Module | `codecs/vision-rx/vision-rx.wasm` |
+| SHA-256 | `42ebb241ca1984c040321ba4204bd929c30c480c4658793c84f7e986eaad5250` |
+| Module size | `46,480` B (`22,890` B brotli) |
+| Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
+| Declared max memory | `256` pages (`16` MiB) |
+| Canonical | `true` |
+| FHIR version / Bundle type | `4.0.1` / `collection` |
+| ABI | `0.2` (codec version `0.2.0`) |
+| Samples | `4` |
+<!-- /gen -->
 
-## Input Model (`model.d.ts`)
+The Rust core (`vision_rx_core`) is `#![no_std]` and `#![forbid(unsafe_code)]`, with zero floating-point instructions, zero host imports, and a link-time zero-panic guard.
 
-- **`patient`** (`family`, `given[1..4]`, `birthDate` `YYYY-MM-DD`; `{}` allowed for anonymous prescriptions)
-- **`prescriber`** (optional: `family`, `given[1..4]`, `qualification`, 10-digit US `npi`)
-- **`dateWritten`** (`YYYY-MM-DD`, `1900-01-01..2155-12-31`)
-- **`expires`** (optional `YYYY-MM-DD`, `1..4095` days after `dateWritten`)
-- **`pdMm`** (`45.0..80.0` mm, exact `0.5` mm step), **`pdRightMm`** / **`pdLeftMm`** (`20.0..45.0` mm, exact `0.5` mm step)
-- **`lensSpecifications`** (`1..4` specs):
-  - `product`: `"lens" | "contact"`
-  - `eye`: `"right" | "left"`
-  - `sphere`: `-25.00..+25.00` D (`0.25` D step)
-  - `cylinder`: `-12.00..+12.00` D (`0.25` D step)
-  - `axis`: integer `1..180` degrees
-  - `add`: `+0.25..+5.00` D (`0.25` D step)
-  - `prism`: `1..2` entries of `{ amount: 0.25..20.00 (0.25 step), base: "up" | "down" | "in" | "out" }`
-  - `power`: `-25.00..+25.00` D (`0.25` D step)
-  - `backCurve`: `6.00..11.00` mm (`0.01` mm step)
-  - `diameter`: `8.0..18.0` mm (`0.1` mm step)
-  - `duration`: `{ value: 1..365, unit: "d" | "wk" | "mo" }`
-  - `color` (`<= 32` UTF-8 B), `brand` (`<= 64` UTF-8 B), `note` (`<= 128` UTF-8 B)
+## Scope & Design Notes
 
-`shc_encode` uses pure integer fixed-point decimal parsing (zero floats) and rejects any out-of-range value, inexact step, unknown field, duplicate key, or control character with status `1` (`MALFORMED`).
+- **Exact optical fixed-point arithmetic:** All optical powers (`0.25` D steps), base curves (`0.01` mm steps), diameters (`0.1` mm steps), and pupillary distances (`0.5` mm steps) are parsed, bit-packed, and formatted in pure integer arithmetic; out-of-range values or non-step decimals are rejected rather than rounded.
+- **Shared clinical string pool & lens deduplication:** Patient/prescriber names, custom qualifications, and lens `color`/`brand`/`note` strings are compressed through `shc2-codec-kit::strpool` (`Deflate8k`), with canonical 1-bit deduplication across adjacent lens specifications.
+- **Prescriber & expiration support:** Supports optional 10-digit US NPI (`http://hl7.org/fhir/sid/us-npi`), shorthand `OD`/`MD` qualifications, and relative prescription expiration dates.
 
-## Canonical Bit-Packed Wire Format (v1)
+## Showcase Samples & Measurements
 
-MSB-first bitstream, zero-padded to the final byte boundary (non-zero padding bits and trailing bytes are rejected as `MALFORMED`):
+Four showcase prescriptions live in [`examples/`](./examples/):
 
-1. **Header (8 bits):** 4-bit version (`1`; `0` => `MALFORMED`, `2..15` => `UNSUPPORTED`) + 4 presence bits (`has_patient`, `has_prescriber`, `has_expires`, `has_pd`).
-2. **Dates:** `dateWritten` as 17-bit days since `1900-01-01`; optional `expires` as 12-bit offset (`1..4095` days).
-3. **Patient (if present):** presence bits + length-prefixed UTF-8 strings (`6`-bit length `1..64`) + optional 17-bit `birthDate`.
-4. **Prescriber (if present):** presence bits + 2-bit qualification tag (`0`=none, `1`=`"OD"`, `2`=`"MD"`, `3`=custom UTF-8 string excluding `"OD"`/`"MD"`) + optional 34-bit US NPI integer.
-5. **Pupillary Distance (if present):** 3 presence bits + 7-bit binocular PD + 6-bit right/left monocular PD (exact half-millimeter integers).
-6. **Lens Specifications (`2`-bit count `1..4`):** per spec: `product` (1b), `eye` (1b), 13-bit presence/prism-count mask, compact fixed-point integer fields, and canonical 1-bit deduplication of `color`/`brand`/`note` against the immediately preceding lens specification when identical (non-canonical literal duplicates are rejected).
+- `progressive-prism`: Bifocal/progressive eyeglasses prescription with reading add, dual prism corrections, monocular pupillary distances, and lens notes.
+- `toric-contacts`: Bilateral toric contact lens prescription with base curve, diameter, replacement schedule, and brand.
+- `glasses-plus-contacts`: Combined prescription carrying both eyeglasses and contact lens specifications in one card.
+- `simple-myopia`: Minimal bilateral single-vision myopia prescription with binocular PD.
 
-## FHIR R4 Output (`shc_decode`)
-
-Emits a deterministic, minified FHIR R4 `Bundle` (`type: "collection"`):
-
-- `resource:0` — `Patient` (`id: "0"`, `name`, `birthDate`)
-- `resource:1` (optional) — `Practitioner` (`id: "1"`, `identifier` with `http://hl7.org/fhir/sid/us-npi`, `name`, `qualification`)
-- `resource:2` (or `resource:1` if no prescriber) — `VisionPrescription` (`status: "active"`, `created`, `dateWritten`, `patient: { reference: "Patient/0" }`, optional `prescriber: { reference: "Practitioner/1" }`, optional `expires` extension, and `lensSpecification[]` using `http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct` and UCUM durations)
-- `resource:3` (optional, when any PD is present) — `Observation` (LOINC `79886-8` *Pupillary distance*, `valueQuantity` in `mm` for binocular PD, and right/left monocular PD `component[]`)
-
-## Worst-Case Bounds
-
-- **Max wire size:** `< 1,700` bytes (well under the 4,096-byte QR ceiling)
-- **Max FHIR JSON output:** `< 12` KiB
-- **WASM memory:** `<= 2` pages (`128` KiB) on all valid inputs; zero recursion (`O(1)` stack)
+<!-- gen:sizes:vision-rx -->
+| Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
+|---|---:|---:|---:|---|---:|---:|---:|---|
+| `progressive-prism` | 4 | 2,152 | 778 | Version 20-L | 90 | 125 | 17.2× | Version 8-L / Version 9-M |
+| `toric-contacts` | 3 | 1,588 | 620 | Version 18-L | 84 | 119 | 13.3× | Version 8-L / Version 9-M |
+| `glasses-plus-contacts` | 4 | 2,540 | 812 | Version 21-L | 124 | 159 | 16.0× | Version 9-L / Version 10-M |
+| `simple-myopia` | 4 | 1,418 | 533 | Version 16-L | 30 | 65 | 21.8× | Version 5-L / Version 6-M |
+<!-- /gen -->
 
 ## Build & Test
 
 ```bash
-# Build vision-rx.wasm (requires rustup stable + wasm32-unknown-unknown target)
+# Rebuild vision-rx.wasm (requires rustup stable + wasm32-unknown-unknown target)
 bash codecs/vision-rx/rust/build.sh
 
-# Run full audit, round-trip, fuzz, and benchmark test suite
+# Run full audit, round-trip, canonicality, fuzz, and benchmark suite
 bun test codecs/vision-rx/vision-rx.test.ts
 ```

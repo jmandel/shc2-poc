@@ -3,7 +3,8 @@
  * packs/parses content-addressed SHA-256 extension cards (`0x00 || sha256(wasm)`).
  */
 import { pack, parse } from "../../src/card.ts";
-import { hex, runCodec, sha256, type CodecRun } from "../../src/host.ts";
+import { hex, readCodecInfo, runCodec, sha256, type CodecInfo, type CodecRun } from "../../src/host.ts";
+export { readCodecInfo, type CodecInfo };
 import type { DentalChart } from "./model.d.ts";
 
 export const ST = { OK: 0, MALFORMED: 1, UNSUPPORTED: 2, LIMIT: 3 } as const;

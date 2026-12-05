@@ -11,7 +11,6 @@
  * explainer's totals and symbol count against the trace computed here. Writes screenshots.
  */
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { launch, type Page } from "./cdp.ts";
 import { SAMPLES } from "../../../codecs/cycle-log/sample.ts";
 import { normalize } from "../../../codecs/cycle-log/model.ts";
@@ -20,6 +19,7 @@ import { editModel, FULL_RESOLUTION, spans, type LabSettings, type ToggleId } fr
 import { fmtBits, parseTrace, reconcile } from "../trace.ts";
 import { prefixFor, qrFor } from "../qrfit.ts";
 import { pack } from "../../../src/card.ts";
+import { sha256 } from "../../../src/host.ts";
 import { bytesToDigits } from "../../../src/transport.ts";
 
 const [base, out] = process.argv.slice(2) as [string, string];
@@ -27,7 +27,7 @@ if (!base || !out) { console.error("usage: verify.ts <base URL> <output dir>"); 
 await Bun.$`mkdir -p ${out}`;
 const overall = setTimeout(() => { console.error("OVERALL TIMEOUT"); process.exit(3); }, 8 * 60_000);
 
-const CYCLE_LOG_ID = (JSON.parse(readFileSync(join(import.meta.dir, "../../../registry.json"), "utf8")).codecs as { id: number; name: string }[]).find((c) => c.name === "cycle-log")!.id;
+const CYCLE_LOG_SHA256 = await sha256(new Uint8Array(readFileSync(MODULE)));
 const mod = await load(MODULE), tools = await load(TOOLS);
 const results: { name: string; ok: boolean; detail?: string }[] = [];
 const check = (name: string, ok: boolean, detail?: string) => { results.push({ name, ok, detail }); console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`); };
@@ -36,7 +36,7 @@ function independent(persona: string, s: LabSettings) {
   const m = editModel(normalize(SAMPLES.find((x) => x.name === persona)!.model), s);
   const e = encodeModel(mod, JSON.stringify(m));
   if (e.status !== 0) throw new Error(`independent encode refused: ${e.text}`);
-  return { input: e.bytes, card: pack({ codec: { id: CYCLE_LOG_ID }, input: e.bytes }) };
+  return { input: e.bytes, card: pack({ codec: { sha256: CYCLE_LOG_SHA256 }, input: e.bytes }) };
 }
 
 const page = await launch(out);
@@ -167,14 +167,14 @@ for (const s of SAMPLES) {
   await p.goto(`${base}codecs/cycle-log/explain/#p=${s.name}`, "document.body.dataset.ready", 20000);
   const e = encodeModel(mod, JSON.stringify(s.model));
   const t = parseTrace(traceCard(tools, e.bytes).text);
-  const rec = reconcile(t, e.bytes.length);
+  const rec = reconcile(t, e.bytes.length, 33);
   const recText = await p.ev<string>("document.getElementById('reconcile').textContent");
   const allText = await p.ev<string>("document.querySelector('#all summary').textContent");
   const catSum = await p.ev<number>("[...document.querySelectorAll('details.cat[data-cat] > summary .v')].reduce((a, el) => a + parseFloat(el.textContent.replace(/,/g, '')), 0)");
   const fmt = (n: number) => n.toLocaleString("en-US");
   const okRec = rec.ok && recText.includes(`${fmt(rec.cardBytes)} bytes`) && recText.includes(`${fmt(t.symbols.length)} symbols`) && recText.includes(fmtBits(rec.symbolBits256));
-  check(`explain ${s.name}: totals and symbol count`, okRec && allText.includes(`All ${fmt(t.symbols.length)} symbols`) && Math.abs(catSum + (t.terminationBits256 / 2048) + 1 + rec.checkBytes - rec.cardBytes) < 0.05 * 21,
-    `card ${rec.cardBytes} B, ${t.symbols.length} symbols, shown category sum ${catSum.toFixed(1)} B + termination ${(t.terminationBits256 / 2048).toFixed(1)} + 1 + ${rec.checkBytes}`);
+  check(`explain ${s.name}: totals and symbol count`, okRec && allText.includes(`All ${fmt(t.symbols.length)} symbols`) && Math.abs(catSum + (t.terminationBits256 / 2048) + 33 + rec.checkBytes - rec.cardBytes) < 0.05 * 21,
+    `card ${rec.cardBytes} B, ${t.symbols.length} symbols, shown category sum ${catSum.toFixed(1)} B + termination ${(t.terminationBits256 / 2048).toFixed(1)} + 33 + ${rec.checkBytes}`);
 }
 
 /* explainer interactions */

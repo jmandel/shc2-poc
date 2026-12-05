@@ -170,6 +170,8 @@ export interface CodecInfo {
   name: string;
   version: string;
   fhirVersion: string;
+  bundleType: string;
+  canonical: boolean;
   profileHints: string[];
   maxMemoryPages: number;
   hasEncode: boolean;

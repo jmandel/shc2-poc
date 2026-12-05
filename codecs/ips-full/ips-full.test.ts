@@ -103,6 +103,8 @@ describe("ips-full WASM codec ABI v0.2 & security audit", () => {
       name: "ips-full",
       version: "1.0.0",
       fhirVersion: "4.0.1",
+      bundleType: "document",
+      canonical: true,
       profileHints: ["http://hl7.org/fhir/uv/ips/StructureDefinition/Bundle-uv-ips"],
       maxMemoryPages: 512,
       hasEncode: true,
@@ -153,12 +155,40 @@ describe("ips-full 5 showcase examples (1A target shape + 732k terminology hydra
         expect(comp.type.coding[0].code).toBe("60591-5");
         expect(comp.title).toBe("International Patient Summary");
 
-        const urls = new Set(bundle.entry.map((e: any) => e.fullUrl));
+        // D5: EVERY entry fullUrl must be resource:N (sequential) and EVERY internal reference must resolve to resource:N
+        const urls = new Set<string>();
+        for (let idx = 0; idx < bundle.entry.length; idx++) {
+          const fu = bundle.entry[idx].fullUrl;
+          expect(fu).toBe(`resource:${idx}`);
+          urls.add(fu);
+        }
+        expect(comp.subject.reference).toBe("resource:1");
+        expect(comp.author[0].reference).toBe("resource:2");
         expect(urls.has(comp.subject.reference)).toBe(true);
         expect(urls.has(comp.author[0].reference)).toBe(true);
         expect(urls.has(comp.custodian.reference)).toBe(true);
+
+        const walkRefs = (node: unknown) => {
+          if (!node || typeof node !== "object") return;
+          if (Array.isArray(node)) {
+            for (const item of node) walkRefs(item);
+            return;
+          }
+          const obj = node as Record<string, unknown>;
+          if (typeof obj.reference === "string") {
+            const ref = obj.reference;
+            if (!ref.startsWith("#")) {
+              expect(ref).toMatch(/^resource:\d+$/);
+              expect(urls.has(ref)).toBe(true);
+            }
+          }
+          for (const v of Object.values(obj)) walkRefs(v);
+        };
+        walkRefs(bundle);
+
         for (const sec of comp.section) {
           for (const ref of sec.entry ?? []) {
+            expect(ref.reference).toMatch(/^resource:\d+$/);
             expect(urls.has(ref.reference)).toBe(true);
           }
         }

@@ -85,7 +85,7 @@ impl Concepts {
             med_tab: [0; 7],
             cond_tab: [0; 15],
         };
-        // Intern all built-ins in the EXACT order of src/vocab.ts::allBuiltinConcepts()
+        // Intern all built-in concepts in the canonical wire order (FORMAT.md §1.2)
         for &(s, c, _) in OBS_CODES.iter() { cs.intern(m, s.as_bytes(), c.as_bytes())?; }
         for &c in FLOW_CODES.iter() { cs.intern(m, CS_V2.as_bytes(), c.as_bytes())?; }
         for ser in 0..7 {

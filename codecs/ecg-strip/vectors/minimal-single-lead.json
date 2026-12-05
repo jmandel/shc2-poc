@@ -1,0 +1,89 @@
+{
+  "name": "minimal-single-lead",
+  "description": "Minimal 1-lead, 8-sample ECG strip with packed UTC timestamp and empty string pool.",
+  "codec": "ecg-strip",
+  "model": {
+    "recordedAt": "2026-05-01T14:30:00Z",
+    "sampleRateHz": 250,
+    "microvoltsPerUnit": 5,
+    "leads": [
+      {
+        "lead": "II",
+        "samples": [
+          0,
+          4,
+          18,
+          92,
+          -30,
+          5,
+          2,
+          0
+        ]
+      }
+    ]
+  },
+  "inputHex": "000001e8b8f469c8010401070100ceece0fd2574493427",
+  "cardHex": "0089182e79b94f64f33e771ec259e20a9be5a505bf562d33834f4debdaa77985a7000001e8b8f469c8010401070100ceece0fd25744934278c78",
+  "qrText": "shc2:/001507369519496472841494728309205763625009425614271242565472667110196154568529811865600537356048910337011270295000716606332873208975875935960",
+  "expectedAuthKind": "none",
+  "expectedStatus": "OK",
+  "expectedEntries": 2,
+  "expectedBundle": {
+    "resourceType": "Bundle",
+    "type": "collection",
+    "entry": [
+      {
+        "fullUrl": "resource:0",
+        "resource": {
+          "resourceType": "Patient",
+          "id": "0"
+        }
+      },
+      {
+        "fullUrl": "resource:1",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "1",
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "procedure",
+                  "display": "Procedure"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "urn:iso:std:iso:11073:10101",
+                "code": "131330",
+                "display": "MDC_ECG_ELEC_POTL_II"
+              }
+            ],
+            "text": "ECG Lead II"
+          },
+          "subject": {
+            "reference": "resource:0"
+          },
+          "effectiveDateTime": "2026-05-01T14:30:00Z",
+          "valueSampledData": {
+            "origin": {
+              "value": 0,
+              "unit": "mV",
+              "system": "http://unitsofmeasure.org",
+              "code": "mV"
+            },
+            "period": 4,
+            "factor": 0.005,
+            "dimensions": 1,
+            "data": "0 4 18 92 -30 5 2 0"
+          }
+        }
+      }
+    ]
+  }
+}

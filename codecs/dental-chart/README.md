@@ -1,65 +1,66 @@
-# `dental-chart` — Full 32-Tooth Adult Periodontal & Restorative Dental Exam Codec
+# `dental-chart` — Adult Periodontal & Restorative Dental Exam Codec
 
-Content-addressed (`0x00 || sha256(wasm)`) SHA-256 extension codec conforming to `CODEC-ABI.md` v0.1.
+> Standing: Explanation · Codec overview
 
-Encodes a complete 32-tooth adult periodontal and restorative dental examination (6-site probing depths, 6-site gingival margins, 6-site bleeding on probing, Miller mobility grades, furcation grades, active caries surfaces, and restorations/implants/endodontic findings) into **112–213 bytes** (QR Version 8–10 at EC Level L, including the 33-byte SHA-256 codec header and 2-byte card check), expanding deterministically in zero-float, zero-panic `#![no_std]` WebAssembly into **66–75 rich FHIR R4 resources (137–197 KB of FHIR JSON)**.
+`dental-chart` is a hash-addressed, canonical WebAssembly codec conforming to CODEC-ABI v0.2. It encodes a complete 32-tooth adult periodontal and restorative dental examination — including 6-site probing depths, 6-site gingival margins, 6-site bleeding on probing (BOP), Miller mobility grades, furcation grades, active caries surfaces, and restorative/endodontic findings — into a compact QR code and expands it deterministically into a FHIR R4 `collection` `Bundle` with SNOMED CT, ISO 3950 FDI, and ADA Universal tooth codings.
 
-## WASM Artifact
+- **Input model:** [`model.d.ts`](./model.d.ts)
+- **Wire format (normative):** [`FORMAT.md`](./FORMAT.md)
+- **FHIR R4 mapping (normative):** [`MAPPING.md`](./MAPPING.md)
+- **Sample records:** [`examples/`](./examples/)
+- **Checked test vectors:** [`vectors/`](./vectors/)
 
-| Property | Value |
-| --- | --- |
-| Binary | `codecs/dental-chart/dental-chart.wasm` |
-| Size | **38,290 bytes** (37.4 KiB) |
-| SHA-256 | `5068296198af4824ac326e7f50718830b2552e5456a37518d7f1d26d76947335` |
-| `auditWasm` violations | **0** (0 imports, 0 floats, 0 SIMD/threads, no start function, max memory 16,384 pages) |
-| Core safety | `#![no_std]`, `#![forbid(unsafe_code)]`, link-time zero-panic guard |
+## Codec Identity
 
-## Measured Benchmarks (4 Clinical Showcase Samples)
+<!-- gen:codec-identity:dental-chart -->
+| Field | Value |
+|---|---|
+| Name | `dental-chart` |
+| Addressing | hash-addressed (`0x00 || sha256`) |
+| Module | `codecs/dental-chart/dental-chart.wasm` |
+| SHA-256 | `1db0f350a6babeb0412ace16d7f1142bae25d7c495401721d6815ea49250473d` |
+| Module size | `59,456` B (`27,987` B brotli) |
+| Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
+| Declared max memory | `256` pages (`16` MiB) |
+| Canonical | `true` |
+| FHIR version / Bundle type | `4.0.1` / `collection` |
+| ABI | `0.2` (codec version `0.2.0`) |
+| Samples | `4` |
+<!-- /gen -->
 
-| Sample | FHIR Resources | FHIR JSON (B) | Raw DEFLATE-9 (B) | Codec Input (B) | SHA-256 Card (B) | QR Version-L | Ratio vs FHIR | Decode Time |
-| --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: |
-| `healthy-adult` | 66 | 137,187 | 3,912 | 112 | 147 | V8-L (49×49) | 933× | ~2–3 ms |
-| `stage3-periodontitis` | 72 | 196,513 | 5,186 | 213 | 248 | V10-L (57×57) | 792× | ~3 ms |
-| `restorative-implants` | 75 | 185,560 | 4,850 | 154 | 189 | V9-L (53×53) | 982× | ~2–4 ms |
-| `caries-recall` | 74 | 145,623 | 4,257 | 146 | 181 | V8-L (49×49) | 805× | ~2–4 ms |
+The Rust core (`dental_chart_core`) is `#![no_std]` and `#![forbid(unsafe_code)]`, with zero floating-point instructions, zero host imports, and a link-time zero-panic guard.
 
-*(SHA-256 Card = `1` byte `0x00` + `32` bytes `sha256(dental-chart.wasm)` + codec input + `2` bytes SHA-256 check = codec input + 35 bytes.)*
+## Scope & Design Notes
 
-## Compression Design: 2D Spatial Arch Differential Coding + Adaptive Range Coder
+- **2D spatial arch differential coding:** Probing depths (`0..15` mm) and gingival margins (`-10..+10` mm) traverse anatomically contiguous arch sweeps (maxillary buccal/lingual and mandibular buccal/lingual), coding deltas in exact truncated legal ranges conditioned on interproximal/mid-surface transitions.
+- **Depth- and space-conditioned BOP:** Bleeding on probing bits follow the same continuous arch walk, conditioned on the site's probing-depth bucket (`<=3`, `4–5`, `>=6` mm) and the immediately preceding site's BOP bit.
+- **Anatomy-aware adaptive models:** Tooth status splits wisdom vs. non-wisdom contexts; furcation splits single- vs. multi-rooted teeth; restoration kinds condition on tooth status (e.g., pontics on missing teeth); surface bitmasks omit the final surface bit when the first four bits are zero.
+- **Shared clinical string pool:** All free-text metadata (`patient.family`, `patient.given[]`, `provider.name`, and `note`) is packed through `shc2-codec-kit::strpool` (`Deflate8k`).
 
-1. **Format version byte (`0x01`)** followed by a canonical 16-bit binary range-coded bitstream.
-2. **Metadata:** `examDate` (days since `2000-01-01`), optional `patient` (`family`, up to 4 `given` names, `birthDate` since `1900-01-01`), optional `provider.name`, optional `note` (≤ 128 UTF-8 bytes) encoded via a 256-symbol adaptive UTF-8 segment-tree model initialized with an ASCII clinical-text prior.
-3. **32-tooth status vector:** Adaptive context split between wisdom teeth (`#1, #16, #17, #32`) and non-wisdom teeth (`#2..15, #18..31`).
-4. **2D Spatial Arch Walk for Probing Depths (`0..15 mm`) & Gingival Margins (`-10..+10 mm`):**
-   - Sites are traversed in anatomically contiguous order across all four arch sweeps:
-     - Maxillary Buccal (`#1→#16`: Q1 `DB→B→MB`, Q2 `MB→B→DB`)
-     - Maxillary Lingual (`#16→#1`: Q2 `DL→L→ML`, Q1 `ML→L→DL`)
-     - Mandibular Buccal (`#17→#32`: Q3 `DB→B→MB`, Q4 `MB→B→DB`)
-     - Mandibular Lingual (`#32→#17`: Q4 `DL→L→ML`, Q3 `ML→L→DL`)
-   - Consecutive deltas `d[i] - d[i-1]` are coded with a truncated adaptive frequency model restricted to the exact legal range (`0..15` for probing, `-10..+10` for margin) conditioned on anatomical transition context (`interproximal→interproximal`, `interproximal→mid`, `mid→interproximal`) to capture the classic 3-2-3 gingival contour.
-5. **Depth-Conditioned BOP Coding:** Bleeding-on-probing bits walk the same continuous arch, conditioned on `(probing_depth_bucket ∈ {≤3, 4–5, ≥6}, prev_bop)`.
-6. **Mobility, Furcation, Caries & Restorations:** Furcation is conditioned on single- vs multi-rooted tooth anatomy; restoration kinds are conditioned on tooth status (e.g. `pontic` on `missing` teeth); surface bitmasks (`M, O, D, B, L`) omit the last bit when bits 0–3 are all zero.
-7. **Bijective Canonicality:** `shc_decode` verifies that re-encoding the decoded chart reproduces the input bytes identically, rejecting trailing padding or non-canonical streams with `MALFORMED`.
+## Showcase Samples & Measurements
 
-## FHIR R4 Output (`shc_decode`)
+Four clinical showcase records live in [`examples/`](./examples/):
 
-Emits a deterministic minified FHIR R4 `Bundle` (`type: "collection"`):
+- `stage3-periodontitis`: Advanced periodontal disease with deep pockets, recession, widespread BOP, mobility, and furcation involvement.
+- `restorative-implants`: Mixed restorative dentition including implants, crowns, pontics, root canals, and multi-surface fillings.
+- `caries-recall`: Recall exam with active multi-surface caries and prior restorations.
+- `healthy-adult`: Complete 32-tooth exam with healthy periodontal probing contours.
 
-- `Patient` (`id: "0"`, `fullUrl: "resource:0"`)
-- Optional `Practitioner` (`id: "1"`, `fullUrl: "resource:1"`)
-- Deterministic zero-float **Periodontal Summary `Observation`** (`id: "perio-summary"`): teeth present, missing, implants, sites probed, BOP % (1 decimal place), sites ≥ 4 mm, sites ≥ 6 mm, max probing depth (mm), active caries tooth count, and optional exam note.
-- Per charted tooth `N` (Universal `1..32`), every `Observation.bodySite` carries **SNOMED CT permanent tooth structure SCTID**, **ISO 3950 FDI** (`urn:iso:std:iso:3950`), and **ADA Universal** tooth codings:
-  - `tooth-<N>`: Tooth status (`present`, `missing`, `implant`, `unerupted`, `root-tip`)
-  - `perio-<N>`: 6-site Periodontal Probing Depth (`code`: SNOMED `736535008`), with `probing-*`, `margin-*`, `bop-*`, `mobility`, and `furcation` components when present
-  - `caries-<N>`: Active Dental Caries (`code`: SNOMED `80967001`) with affected surfaces
-  - `restoration-<N>-<idx>`: Existing restoration / endodontic finding with optional surfaces
+<!-- gen:sizes:dental-chart -->
+| Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
+|---|---:|---:|---:|---|---:|---:|---:|---|
+| `stage3-periodontitis` | 72 | 193,921 | 5,109 | > Version 40 | 206 | 241 | 804.7× | Version 11-L / Version 12-M |
+| `restorative-implants` | 75 | 183,180 | 4,815 | > Version 40 | 154 | 189 | 969.2× | Version 9-L / Version 11-M |
+| `caries-recall` | 74 | 143,903 | 4,209 | > Version 40 | 141 | 176 | 817.6× | Version 9-L / Version 11-M |
+| `healthy-adult` | 66 | 135,519 | 3,889 | > Version 40 | 107 | 142 | 954.4× | Version 8-L / Version 10-M |
+<!-- /gen -->
 
 ## Build & Test
 
 ```bash
-# Build dental-chart.wasm (requires rustup stable + wasm32-unknown-unknown target; uses wasm-opt if on PATH)
+# Rebuild dental-chart.wasm (requires rustup stable + wasm32-unknown-unknown target; uses wasm-opt if on PATH)
 bash codecs/dental-chart/rust/build.sh
 
-# Run full audit, round-trip, fuzz, and benchmark suite
+# Run full audit, round-trip, canonicality, fuzz, and benchmark suite
 bun test codecs/dental-chart/dental-chart.test.ts
 ```

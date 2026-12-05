@@ -16,7 +16,7 @@ import { bindShare, shareHtml } from "../../site/shared/share.ts";
 import { fmtRange } from "../../viewer/src/dates.ts";
 import { qrToSvg, encodeQr } from "../../src/qr.ts";
 import { encodeModelJson } from "../../site/shared/codec.ts";
-import { CODEC_ID, esc, loadModules, missingFeatures, num, type Modules } from "../../site/shared/runtime.ts";
+import { CODEC_SHA256, esc, loadModules, missingFeatures, num, type Modules } from "../../site/shared/runtime.ts";
 import { looksLikeCalendar, unmatchedTitles, watchingMatcher, type Unmatched } from "./ignored.ts";
 import { ruleText } from "./rule.ts";
 
@@ -122,7 +122,7 @@ async function make() {
     out.innerHTML = `<h2>4. The record</h2><p class="error" role="alert">The codec could not make a card from this record (${esc(enc.statusName)}): ${esc(enc.text)}</p>`;
     return;
   }
-  const card = pack({ codec: { id: CODEC_ID }, input: enc.bytes });
+  const card = pack({ codec: { sha256: CODEC_SHA256 }, input: enc.bytes });
   const digits = bytesToDigits(card);
   const root = new URL("../../../", location.href).href.replace(/#.*$/, "");
   let qr = null;

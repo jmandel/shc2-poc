@@ -1,0 +1,405 @@
+#!/usr/bin/env bun
+// tools/docs-check.ts — Documentation, manifest, measurement, retired-terms, and test-vector gate.
+//
+// Usage:
+//   bun run docs:check
+//   bun tools/docs-check.ts [--strict-docs] [--skip-legacy-docs]
+//
+// Enforces:
+//   1. registry.json pins: every entry has a valid 64-hex sha256 matching both the .wasm file
+//      on disk and codecs/<name>/codec.json.
+//   2. All 9 codecs have up-to-date codecs/<name>/codec.json, pass auditWasm with 0 violations,
+//      and export valid shc_info().
+//   3. measurements/codecs.json is up to date (ignoring non-deterministic decodeMs jitter).
+//   4. Every <!-- gen:... -->...<!-- /gen --> block in README.md, spec/*.md, docs/*.md, and
+//      codecs/*/{README,FORMAT,MAPPING}.md matches disk byte-for-byte.
+//   5. Retired-terms check (checkSpecRetiredTerms) passes with 0 hits across src/, verify/,
+//      viewer/src/, compose/src/, registry.json, spec/ & docs/ (when present),
+//      and migrated/all codecs/*/{README,FORMAT,MAPPING}.md.
+//   6. Every *.json test vector in spec/vectors/ and codecs/*/vectors/ decodes and verifies
+//      against the real implementation and WASM codecs.
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { parseEnvelope } from "../src/card.ts";
+import { CodecError, hex, readCodecInfo, runCodec } from "../src/host.ts";
+import { verifyModuleSha256 } from "../src/registry.ts";
+import { cardBytesFromText } from "../src/transport.ts";
+import { auditWasm } from "../src/wasm-audit.ts";
+import { checkSpecRetiredTerms } from "../site/shared/terms.ts";
+import {
+  ALL_CODECS,
+  loadRegistryEntries,
+  REPO_ROOT,
+  runGenDocs,
+  type CodecManifest,
+  type CodecName,
+} from "./gen-docs.ts";
+
+function walkFiles(rootPath: string, exts: RegExp, skipDirs = new Set(["node_modules", "dist", "target", "generated"])): string[] {
+  if (!existsSync(rootPath)) return [];
+  const st = statSync(rootPath);
+  if (st.isFile()) return exts.test(rootPath) ? [rootPath] : [];
+  const out: string[] = [];
+  for (const entry of readdirSync(rootPath).sort()) {
+    if (skipDirs.has(entry)) continue;
+    const full = join(rootPath, entry);
+    const est = statSync(full);
+    if (est.isDirectory()) out.push(...walkFiles(full, exts, skipDirs));
+    else if (est.isFile() && exts.test(entry)) out.push(full);
+  }
+  return out;
+}
+
+function hexToBytes(h: string): Uint8Array {
+  const clean = h.replace(/\s+/g, "");
+  if (clean.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(clean)) {
+    throw new Error(`invalid hex string (${h.slice(0, 32)})`);
+  }
+  const out = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+
+function fromBase64(b64: string): Uint8Array {
+  return new Uint8Array(Buffer.from(b64, "base64"));
+}
+
+async function verifySingleVector(
+  vec: Record<string, any>,
+  label: string,
+  codecWasmByName: Map<string, Uint8Array>,
+  codecWasmById: Map<number, Uint8Array>,
+  codecWasmByHash: Map<string, Uint8Array>,
+): Promise<void> {
+  const expectedError = typeof vec.expectedError === "string" ? vec.expectedError : null;
+  const expectedStatus = typeof vec.expectedStatus === "string" ? vec.expectedStatus : null;
+
+  try {
+    let cardBytes: Uint8Array | null = null;
+    if (typeof vec.qrText === "string") {
+      cardBytes = cardBytesFromText(vec.qrText);
+    } else if (typeof vec.linkText === "string") {
+      cardBytes = cardBytesFromText(vec.linkText);
+    } else if (typeof vec.cardHex === "string") {
+      cardBytes = hexToBytes(vec.cardHex);
+    } else if (typeof vec.cardBase64 === "string") {
+      cardBytes = fromBase64(vec.cardBase64);
+    }
+
+    if (cardBytes && typeof vec.cardHex === "string" && (vec.qrText || vec.linkText)) {
+      const wantHex = vec.cardHex.replace(/\s+/g, "").toLowerCase();
+      if (hex(cardBytes) !== wantHex) {
+        throw new Error(`decoded card bytes mismatch: got ${hex(cardBytes)}, want ${wantHex}`);
+      }
+    }
+
+    let codecInput: Uint8Array | null = null;
+    let wasm: Uint8Array | undefined;
+
+    if (cardBytes) {
+      const parsed = parseEnvelope(cardBytes);
+      if (typeof vec.expectedAuthKind === "string" && parsed.auth.kind !== vec.expectedAuthKind) {
+        throw new Error(`auth.kind mismatch: got ${parsed.auth.kind}, want ${vec.expectedAuthKind}`);
+      }
+      if (typeof vec.expectedInnerBodyHex === "string") {
+        const wantInner = vec.expectedInnerBodyHex.replace(/\s+/g, "").toLowerCase();
+        if (hex(parsed.inner.rawBody) !== wantInner) {
+          throw new Error(`innerBody mismatch: got ${hex(parsed.inner.rawBody)}, want ${wantInner}`);
+        }
+      }
+      codecInput = parsed.inner.input;
+      if ("id" in parsed.inner.codec) {
+        wasm = codecWasmById.get(parsed.inner.codec.id);
+      } else {
+        wasm = codecWasmByHash.get(hex(parsed.inner.codec.sha256));
+      }
+    }
+
+    if (typeof vec.inputHex === "string") {
+      codecInput = hexToBytes(vec.inputHex);
+    } else if (typeof vec.inputBase64 === "string") {
+      codecInput = fromBase64(vec.inputBase64);
+    }
+
+    if (typeof vec.codec === "string") {
+      wasm = codecWasmByName.get(vec.codec);
+      if (!wasm) throw new Error(`unknown codec "${vec.codec}"`);
+    }
+
+    const wantsDecode =
+      vec.expectedBundle !== undefined ||
+      vec.expectedShlink !== undefined ||
+      vec.expectedEntries !== undefined ||
+      expectedStatus !== null ||
+      vec.decode === true;
+
+    if (wantsDecode && codecInput !== null && wasm === undefined && !expectedError) {
+      throw new Error("cannot decode vector: no codec WASM matched card codec reference");
+    }
+
+    const shouldDecode = codecInput !== null && wasm !== undefined && wantsDecode;
+
+    if (shouldDecode && codecInput && wasm) {
+      const run = await runCodec(wasm, codecInput);
+      if (expectedStatus && expectedStatus !== "OK") {
+        throw new Error(`expected CodecError(${expectedStatus}), but decode succeeded`);
+      }
+      if (vec.expectedBundle !== undefined) {
+        if (JSON.stringify(run.bundle) !== JSON.stringify(vec.expectedBundle)) {
+          throw new Error("decoded bundle does not match expectedBundle");
+        }
+      }
+      if (vec.expectedShlink !== undefined) {
+        if (JSON.stringify(run.shlink) !== JSON.stringify(vec.expectedShlink)) {
+          throw new Error("decoded shlink does not match expectedShlink");
+        }
+      }
+      if (typeof vec.expectedEntries === "number") {
+        const got = Array.isArray(run.bundle?.entry) ? run.bundle.entry.length : 0;
+        if (got !== vec.expectedEntries) {
+          throw new Error(`expected ${vec.expectedEntries} entries, got ${got}`);
+        }
+      }
+    }
+
+    if (expectedError) {
+      throw new Error(`expected error matching /${expectedError}/, but vector succeeded`);
+    }
+    if (expectedStatus && expectedStatus !== "OK") {
+      throw new Error(`expected status ${expectedStatus}, but vector succeeded`);
+    }
+  } catch (e) {
+    if (expectedStatus && e instanceof CodecError && e.status === expectedStatus) {
+      return;
+    }
+    if (expectedError && new RegExp(expectedError, "i").test((e as Error).message)) {
+      return;
+    }
+    throw new Error(`${label}: ${(e as Error).message}`);
+  }
+}
+
+async function checkVectors(
+  root: string,
+  manifests: Map<CodecName, CodecManifest>,
+): Promise<{ fileCount: number; vectorCount: number; errors: string[] }> {
+  const vectorFiles: string[] = [];
+  const specVecDir = join(root, "spec", "vectors");
+  if (existsSync(specVecDir)) {
+    vectorFiles.push(...walkFiles(specVecDir, /\.json$/));
+  }
+  for (const name of ALL_CODECS) {
+    const codecVecDir = join(root, "codecs", name, "vectors");
+    if (existsSync(codecVecDir)) {
+      vectorFiles.push(...walkFiles(codecVecDir, /\.json$/));
+    }
+  }
+
+  const codecWasmByName = new Map<string, Uint8Array>();
+  const codecWasmById = new Map<number, Uint8Array>();
+  const codecWasmByHash = new Map<string, Uint8Array>();
+  for (const [name, m] of manifests) {
+    const bytes = new Uint8Array(readFileSync(join(root, m.module)));
+    codecWasmByName.set(name, bytes);
+    codecWasmByHash.set(m.sha256, bytes);
+    if (m.id !== null) codecWasmById.set(m.id, bytes);
+  }
+
+  const errors: string[] = [];
+  let vectorCount = 0;
+
+  for (const file of vectorFiles) {
+    const rel = relative(root, file);
+    let parsed: any;
+    try {
+      parsed = JSON.parse(readFileSync(file, "utf8"));
+    } catch (e) {
+      errors.push(`${rel}: invalid JSON (${(e as Error).message})`);
+      continue;
+    }
+    const items: Record<string, any>[] = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(parsed?.vectors)
+        ? parsed.vectors
+        : [parsed];
+    for (let i = 0; i < items.length; i++) {
+      vectorCount++;
+      const vec = items[i]!;
+      const label = items.length === 1 ? rel : `${rel}[${vec.name ?? i}]`;
+      try {
+        await verifySingleVector(vec, label, codecWasmByName, codecWasmById, codecWasmByHash);
+      } catch (e) {
+        errors.push((e as Error).message);
+      }
+    }
+  }
+
+  return { fileCount: vectorFiles.length, vectorCount, errors };
+}
+
+async function main() {
+  const args = new Set(Bun.argv.slice(2));
+  const strictDocs = args.has("--strict-docs");
+  const skipLegacyDocs = args.has("--skip-legacy-docs");
+  const t0 = performance.now();
+  const failures: string[] = [];
+
+  // -------------------------------------------------------------------------
+  // 1 & 2. Registry pins, static WASM audit, shc_info(), and codec.json parity
+  // -------------------------------------------------------------------------
+  const registry = loadRegistryEntries(REPO_ROOT);
+  const regByName = new Map(registry.map((r) => [r.name, r]));
+
+  if (registry.length !== 1 || registry[0]?.name !== "fhir-generic" || registry[0]?.id !== 1) {
+    failures.push(
+      `registry.json: expected 1 pinned registered baseline codec (fhir-generic, id 1), found ${registry.length} (${registry.map((r) => `${r.name}:${r.id}`).join(", ")})`,
+    );
+  }
+
+  let hashAddressedCount = 0;
+
+  for (const entry of registry) {
+    const wasmPath = join(REPO_ROOT, entry.module);
+    if (!existsSync(wasmPath)) {
+      failures.push(`registry.json: codec ${entry.id} (${entry.name}) module not found: ${entry.module}`);
+      continue;
+    }
+    const wasm = new Uint8Array(readFileSync(wasmPath));
+    try {
+      await verifyModuleSha256(wasm, entry.sha256, `registry.json codec ${entry.id} (${entry.name})`);
+    } catch (e) {
+      failures.push((e as Error).message);
+    }
+    const manifestPath = join(REPO_ROOT, "codecs", entry.name, "codec.json");
+    if (!existsSync(manifestPath)) {
+      failures.push(`registry.json: missing codecs/${entry.name}/codec.json`);
+    } else {
+      const m = JSON.parse(readFileSync(manifestPath, "utf8")) as CodecManifest;
+      if (m.sha256 !== entry.sha256) {
+        failures.push(`registry.json vs codec.json sha256 mismatch for ${entry.name}: ${entry.sha256} !== ${m.sha256}`);
+      }
+      if (m.id !== entry.id || m.addressing !== "registered") {
+        failures.push(`registry.json vs codec.json addressing/id mismatch for ${entry.name}`);
+      }
+      if (entry.canonical !== undefined && m.canonical !== entry.canonical) {
+        failures.push(`registry.json vs codec.json canonical mismatch for ${entry.name}: ${entry.canonical} !== ${m.canonical}`);
+      }
+    }
+  }
+
+  for (const name of ALL_CODECS) {
+    const wasmPath = join(REPO_ROOT, "codecs", name, `${name}.wasm`);
+    if (!existsSync(wasmPath)) {
+      failures.push(`missing codec module ${relative(REPO_ROOT, wasmPath)}`);
+      continue;
+    }
+    const wasm = new Uint8Array(readFileSync(wasmPath));
+    const audit = auditWasm(wasm, { mode: "codec" });
+    if (audit.violations.length > 0) {
+      failures.push(`${name}: auditWasm failed: ${audit.violations.join("; ")}`);
+    }
+    const info = await readCodecInfo(wasm);
+    if (!info) {
+      failures.push(`${name}: shc_info() is not exported`);
+    }
+    if (!regByName.has(name)) {
+      const manifestPath = join(REPO_ROOT, "codecs", name, "codec.json");
+      if (existsSync(manifestPath)) {
+        const m = JSON.parse(readFileSync(manifestPath, "utf8")) as CodecManifest;
+        if (m.addressing !== "hash-addressed" || m.id !== null) {
+          failures.push(`${name}: unregistered codec must have addressing="hash-addressed" and id=null`);
+        } else {
+          hashAddressedCount++;
+        }
+      }
+    }
+  }
+
+  if (hashAddressedCount !== 8) {
+    failures.push(`expected 8 hash-addressed domain codecs (cycle-log + 7 others), verified ${hashAddressedCount}`);
+  }
+
+  // -------------------------------------------------------------------------
+  // 2, 3, 4. Generated codec.json, measurements/codecs.json, and <!-- gen:... --> markers
+  // -------------------------------------------------------------------------
+  const genCheck = await runGenDocs("check", REPO_ROOT);
+  for (const diff of genCheck.diffs) {
+    failures.push(`gen-docs: ${diff}`);
+  }
+
+  // -------------------------------------------------------------------------
+  // 5. Retired-terms gate (checkSpecRetiredTerms)
+  // -------------------------------------------------------------------------
+  const codeTargets: string[] = [
+    ...walkFiles(join(REPO_ROOT, "src"), /\.ts$/),
+    ...walkFiles(join(REPO_ROOT, "verify"), /\.ts$/),
+    ...walkFiles(join(REPO_ROOT, "viewer", "src"), /\.ts$/),
+    ...walkFiles(join(REPO_ROOT, "compose", "src"), /\.ts$/),
+    join(REPO_ROOT, "registry.json"),
+  ];
+
+  const hasSpecDir = existsSync(join(REPO_ROOT, "spec"));
+  const hasDocsDir = existsSync(join(REPO_ROOT, "docs"));
+  const docTargets: string[] = [];
+  if (hasSpecDir) docTargets.push(...walkFiles(join(REPO_ROOT, "spec"), /\.md$/));
+  if (hasDocsDir) docTargets.push(...walkFiles(join(REPO_ROOT, "docs"), /\.md$/));
+
+  let skippedLegacyCodecDocs = 0;
+  for (const name of ALL_CODECS) {
+    for (const doc of ["README.md", "FORMAT.md", "MAPPING.md"]) {
+      const p = join(REPO_ROOT, "codecs", name, doc);
+      if (!existsSync(p)) continue;
+      const text = readFileSync(p, "utf8");
+      const hasGenMarker = /<!--\s*gen:[a-z0-9:_-]+\s*-->/.test(text);
+      const shouldScan = strictDocs || (!skipLegacyDocs && (hasSpecDir || hasGenMarker));
+      if (shouldScan) {
+        docTargets.push(p);
+      } else {
+        skippedLegacyCodecDocs++;
+      }
+    }
+  }
+
+  const allTermFiles = [...codeTargets, ...docTargets];
+  for (const file of allTermFiles) {
+    const text = readFileSync(file, "utf8");
+    const hits = checkSpecRetiredTerms(text);
+    for (const h of hits) {
+      failures.push(
+        `retired term in ${relative(REPO_ROOT, file)}:${h.line}: ${JSON.stringify(h.match)} -> use ${h.use} (context: "${h.context}")`,
+      );
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 6. Test vectors (spec/vectors/*.json & codecs/*/vectors/*.json)
+  // -------------------------------------------------------------------------
+  const vecRes = await checkVectors(REPO_ROOT, genCheck.manifests);
+  for (const err of vecRes.errors) {
+    failures.push(`vector: ${err}`);
+  }
+
+  const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
+  if (failures.length > 0) {
+    console.error(`docs:check FAILED (${failures.length} issue(s)) in ${elapsed}s:`);
+    for (const f of failures) console.error(`  - ${f}`);
+    process.exit(1);
+  }
+
+  console.log(`docs:check OK [${elapsed}s]:`);
+  console.log(
+    `  - registry.json: ${registry.length} pinned registered codec (${registry.map((r) => r.name).join(", ")}) + ${hashAddressedCount} hash-addressed domain codecs verified against .wasm & codec.json`,
+  );
+  console.log(`  - codecs: ${ALL_CODECS.length}/9 manifests fresh, auditWasm 0 violations, shc_info() valid`);
+  console.log(`  - measurements/codecs.json: fresh (${genCheck.measurements.demoCards.length} demo cards)`);
+  console.log(`  - markdown markers: ${genCheck.markersChecked} marker block(s) verified`);
+  console.log(
+    `  - retired terms: 0 hits across ${allTermFiles.length} file(s)` +
+      (skippedLegacyCodecDocs > 0 ? ` (${skippedLegacyCodecDocs} pre-Milestone-B codec doc(s) awaiting migration)` : ""),
+  );
+  console.log(`  - test vectors: ${vecRes.vectorCount} vector(s) across ${vecRes.fileCount} file(s) verified`);
+}
+
+if (import.meta.main) {
+  await main();
+}

@@ -1,0 +1,226 @@
+# Issuer Authentication, Keys, and `VERIFY-ABI v0.1`
+
+Standing: Normative · Version 0.2
+
+This specification defines post-quantum issuer authentication for cards: hash-listed cards, signed cards, algorithm agility, RFC 9964 `AKP` issuer public keys, and the policy-pinned `VERIFY-ABI v0.1` WebAssembly verifier fallback. Reference implementation: [`src/card.ts`](../src/card.ts), [`src/auth.ts`](../src/auth.ts), and [`verify/verifier.ts`](../verify/verifier.ts).
+
+## 1. Orthogonality to codecs
+
+Every authentication wrapper operates on the exact `card_body` (`codec_ref || codec_input`, excluding the trailing 2-byte check). Codecs never see signatures, salts, issuer domains, or keys. Authentication checks ALWAYS run **before** any codec WebAssembly module executes ([`spec/reader.md`](reader.md#1-fixed-check-order-d1)).
+
+## 2. Hash-listed cards (`0x80 0x00 0x01`)
+
+A hash-listed card adds issuer authentication and live revocation to a QR-sized card (`20 + len(iss_utf8)` bytes of wrapper overhead) using static, CDN-cacheable signed hash buckets.
+
+### 2.1 Wire layout
+
+```text
+0x80 0x00 0x01 || iss_len(1 B) || iss_utf8(1..255 B) || salt(16 B) || card_body || check(2 B)
+```
+
+| Field | Size | Encoding |
+|---|---:|---|
+| Sentinel + Tag | 3 B | Fixed `0x80 0x00 0x01` (`ENVELOPE_HASH_LISTED`). |
+| `iss_len` | 1 B | Unsigned integer `1..255`. |
+| `iss_utf8` | `1..255 B` | Issuer host/path with `https://` and trailing `/` stripped ([`spec/card.md`](card.md#6-issuer-string-encoding-iss_utf8)). |
+| `salt` | 16 B | 128-bit cryptographically random per-card salt. |
+| `card_body` | `1+ B` | Standard `codec_ref || codec_input`. |
+| `check` | 2 B | First 2 bytes of `SHA-256` over all preceding bytes. |
+
+### 2.2 Domain-separated salted digest
+
+Both issuer and reader compute:
+
+```text
+digest = SHA-256("shc2-hash-v1\0" || salt(16 B) || card_body)
+```
+
+- `"shc2-hash-v1\0"` is the 13-byte ASCII prefix `73 68 63 32 2d 68 61 73 68 2d 76 31 00`.
+- `digest_hex` is the 64-character lowercase hexadecimal encoding of `digest`.
+
+### 2.3 Bucket URL & prefix length
+
+The issuer partitions active card digests into static files indexed by a lowercase hexadecimal prefix of `digest_hex`:
+
+```text
+https://<iss>/.well-known/shc2-hashes/<prefix>.json
+```
+
+- The **default prefix length is 4 lowercase hexadecimal characters** (16 bits = 65,536 buckets, `DEFAULT_HASH_BUCKET_PREFIX_LEN = 4`).
+- Issuers with smaller active card populations MAY choose a shorter prefix (such as 2 hexadecimal characters = 256 buckets) to widen the per-bucket anonymity set ([`docs/security.md`](../docs/security.md#4-hash-list-anonymity-sets)). Readers query the 4-hex URL first and MAY fall back to a 2-hex URL on HTTP `404`.
+
+### 2.4 Signed bucket file format
+
+Each bucket file is a UTF-8 JSON object `{ "jws": "<compact-jws>" }` (readers also accept a bare compact JWS string).
+
+**Required JWS protected header:**
+
+```json
+{
+  "alg": "ML-DSA-65",
+  "typ": "shc2-hash-bucket+jwt",
+  "kid": "<issuer-key-id>"
+}
+```
+
+- `alg` MUST be `"ML-DSA-65"`.
+- `typ` MUST be `"shc2-hash-bucket+jwt"` (`HASH_BUCKET_JWS_TYP`). Missing or mismatched `typ` MUST fail verification (`bad-list-sig`).
+- `kid` selects the signing key from `<iss>/.well-known/jwks.json` (if omitted, accepted only when the JWKS contains exactly one `AKP` `ML-DSA-65` key).
+
+**Bucket JWS payload (`HashBucketPayload`):**
+
+| Claim | Type | Required | Verification rule |
+|---|---|---|---|
+| `iss` | `string` | **Yes** | Non-empty string; MUST match the card wrapper's `iss` after stripping leading `https://` and trailing `/`. |
+| `prefix` | `string` | **Yes** | Non-empty hexadecimal string; MUST match the requested bucket prefix (case-insensitively) AND `digest_hex` MUST start with `prefix.toLowerCase()`. |
+| `iat` | `integer` | **Yes** | Finite integer Unix timestamp (seconds). |
+| `hashes` | `string[]` | **Yes** | Array of active 64-character lowercase hex card digests in this bucket. |
+| `exp` | `number` | No | Optional finite Unix timestamp (seconds); if present and `now > exp`, verification MUST fail (`bad-list-sig`, `expired: true`). |
+| `revoked` | `string[]` | No | Optional array of explicitly revoked 64-character lowercase hex card digests. |
+
+### 2.5 Verification & revocation rules
+
+1. Compute `digest_hex = hex(SHA-256("shc2-hash-v1\0" || salt || card_body))`.
+2. If the caller supplies a pre-fetched or pinned JWKS along with `jwksIssuer`, verify `jwksIssuer` matches the card's `iss` (normalized); reject on mismatch.
+3. Fetch `<base>/.well-known/shc2-hashes/<prefix>.json` and `<base>/.well-known/jwks.json` (unless supplied). Network failures or non-404 HTTP errors yield `unreachable`; HTTP `404` yields `not-listed`.
+4. Verify the compact JWS `alg`, `typ`, and FIPS 204 `ML-DSA-65` signature over `ASCII(header_b64u + "." + payload_b64u)` using the matched `AKP` public key.
+5. Validate required claims (`iss`, `prefix`, `iat`, `hashes`), `iss` match, `prefix` match, and optional `exp`. Failure at steps 4 or 5 yields `bad-list-sig`.
+6. **Revocation check (takes precedence over `hashes`):** If `digest_hex` appears in `payload.revoked`, verification MUST fail with status `revoked` even if `digest_hex` also appears in `hashes`.
+7. **Membership check:** If `digest_hex` is not present in `payload.hashes`, verification MUST fail with status `not-listed`. Otherwise, verification succeeds (`ok`).
+
+An issuer revokes a card either by adding its `digest_hex` to `revoked` (producing an explicit `"Revoked by issuer <iss>"` status) or by removing it from `hashes` and re-signing the bucket (producing `"Issuer <iss> does not list this card"`).
+
+## 3. Signed cards (`0x80 0x00 0x02`)
+
+A signed card carries an inline issuer signature and an optional cryptographic binding to another card's body.
+
+### 3.1 Wire layout
+
+```text
+0x80 0x00 0x02
+|| alg_id (1 B)
+|| key_ref (9 B  OR  10 + iss_len B)
+|| bind_bytes (1 B  OR  33 B)
+|| sig_len (canonical ULEB128, >= 1)
+|| sig (sig_len B)
+|| card_body (1+ B)
+|| check (2 B)
+```
+
+### 3.2 Algorithm agility (`alg_id`)
+
+| `alg_id` | Constant (`AUTH_ALG`) | Algorithm | Signature size | Public key size | Status |
+|---:|---|---|---:|---:|---|
+| `1` | `ML_DSA_65` | FIPS 204 `ML-DSA-65` (`ctx = ""`) | `3,309 B` | `1,952 B` | Active default |
+| `2` | `ES256` | ECDSA P-256 / SHA-256 | `64 B` | `64 B` | Reserved |
+| `3` | `ED25519` | Ed25519 | `64 B` | `32 B` | Reserved |
+| `4..255` | — | Future algorithms | variable (`sig_len`) | — | Unassigned |
+
+The 1-byte `alg_id` and variable-length `sig_len` provide wire-level algorithm agility without changing wrapper framing. Because `ML-DSA-65` signatures (3,309 B) exceed single-symbol QR Version 40-L capacity (2,910 B bare / 2,879 B viewer-prefixed), `ML-DSA-65` signed cards travel over link text (`shc2:/b/`) or as `application/shc2` linked records. Future compact NIST post-quantum signature standards (such as FN-DSA-512 / FIPS 206 or NIST Round-3 additional signature schemes with sub-kilobyte signatures) can be assigned new `alg_id` values and carried directly inside single-symbol QR codes under the exact same wrapper format.
+
+### 3.3 Key reference (`key_ref`) & strict kind matching
+
+`key_ref` starts with a 1-byte kind tag:
+
+1. **`0x00` (`iss-kid`):**
+   ```text
+   0x00 || iss_len(1 B) || iss_utf8(1..255 B) || kid_prefix(8 B)
+   ```
+   - `kidPrefix8(kid)`: if `kid` matches `^[A-Za-z0-9_-]{11,}$` and base64url-decodes to at least 8 bytes (as with an RFC 9964 JWK thumbprint), `kid_prefix` is the first 8 decoded bytes; otherwise `SHA-256(UTF-8(kid))[0..8]`.
+   - **Strict matching rule:** When matching an `iss-kid` reference against a JWKS, a verifier MUST match ONLY against `kidPrefix8(jwk.kid)` (or `kidPrefix8(jwkThumbprint(jwk))` when `jwk.kid` is absent) and MUST NOT fall back to matching `keyHint8(pub)`.
+   - If the caller supplies a cached or pinned `jwks` with `jwksIssuer`, `jwksIssuer` MUST match `keyRef.iss` (normalized); a mismatch MUST fail with `key-not-found`.
+
+2. **`0x01` (`key-hint`):**
+   ```text
+   0x01 || hint(8 B)
+   ```
+   - `hint` is `SHA-256(raw_public_key_bytes)[0..8]` (`keyHint8`).
+   - **Strict matching rule:** When matching a `key-hint` reference against a local/supplied JWKS, a verifier MUST match ONLY against `keyHint8(raw_public_key_bytes)` and MUST NOT match against `jwk.kid`.
+
+3. **`0x02..0xFF`:** Reserved; MUST be refused outright during envelope parsing (D3).
+
+### 3.4 Card binding (`bind_kind` / `bind_bytes`)
+
+- **`0x00` (`BIND_NONE`, 1 byte total):** Standalone signed card.
+- **`0x01` (`BIND_TO_CARD`, 33 bytes total):** `0x01 || bound_card_sha256(32 B)`, where `bound_card_sha256 = SHA-256(bound_card_body)` commits the signature to the exact `card_body` of the card that linked to it ([`spec/linked-records.md`](linked-records.md#4-card-binding-binds_sha256)).
+- **`0x02..0xFF`:** Reserved; MUST be refused outright during envelope parsing (D3).
+
+### 3.5 Domain-separated signing input
+
+Both signer and verifier construct:
+
+```text
+sig_input = "shc2-sig-v1\0" || alg_id(1 B) || key_ref_bytes || bind_bytes || card_body
+```
+
+- `"shc2-sig-v1\0"` is the 12-byte ASCII prefix `73 68 63 32 2d 73 69 67 2d 76 31 00`.
+- `key_ref_bytes` is the exact serialized `key_ref` bytes from the wire (including its tag byte).
+- `bind_bytes` is the exact serialized binding bytes from the wire (`0x00`, or `0x01 || bound_card_sha256`).
+- All `ML-DSA-65` signatures use FIPS 204 pure ML-DSA-65 with an empty context string (`ctx = ""`).
+
+## 4. Issuer public keys (`/.well-known/jwks.json`, RFC 9964 `AKP`)
+
+Issuers publish signing public keys at `<base>/.well-known/jwks.json` as an RFC 7517 JWK Set containing RFC 9964 Algorithm Key Pair (`kty: "AKP"`) entries:
+
+```json
+{
+  "keys": [
+    {
+      "kty": "AKP",
+      "alg": "ML-DSA-65",
+      "use": "sig",
+      "kid": "<RFC 9964 JWK SHA-256 thumbprint>",
+      "pub": "<2,603-char unpadded base64url of 1,952-byte FIPS 204 public key>"
+    }
+  ]
+}
+```
+
+- `kty`: `"AKP"`.
+- `alg`: `"ML-DSA-65"`.
+- `pub`: unpadded base64url encoding of the raw 1,952-byte (`ML_DSA_65_PK_BYTES`) public key.
+- `kid`: defaults to the RFC 7638 / RFC 9964 canonical JWK SHA-256 thumbprint: `base64url(SHA-256(UTF-8(canonical_json)))`, where `canonical_json` serializes the three required members in exact lexicographical order with no whitespace:
+  ```json
+  {"alg":"ML-DSA-65","kty":"AKP","pub":"<pub>"}
+  ```
+
+## 5. Verifier interface (`VERIFY-ABI v0.1`)
+
+When a runtime lacks native WebCrypto `ML-DSA-65` support, hosts fall back transparently to a policy-pinned, zero-import, integer-only WebAssembly verifier implementing `VERIFY-ABI v0.1` ([`verify/verifier.ts`](../verify/verifier.ts)).
+
+### 5.1 Reference module identity
+
+| Property | Value |
+|---|---|
+| Module path | `verify/ml-dsa-65.wasm` (`14,313` bytes) |
+| Pinned SHA-256 (`ML_DSA_65_WASM_SHA256`) | `66bde220bd708bdaadaa94b00fdd19e9f2dc9a20bf6781359e68af2e7974f826` |
+| Imports / Start section / Floats / SIMD | `0` (passes `auditWasm(..., { mode: "verifier" })`) |
+| Declared linear memory maximum | `128` pages (`8 MiB`; default verifier audit ceiling is `256` pages = `16 MiB`, configurable by host policy) |
+
+### 5.2 Required exports (exact set of 3)
+
+| Export | Kind | Signature | Meaning |
+|---|---|---|---|
+| `memory` | Memory (2) | linear memory | Single unshared 32-bit linear memory with declared maximum. |
+| `shc_alloc` | Function (0) | `(len: i32) -> i32` | Allocates `len` writable bytes (8-byte aligned) and returns the pointer, or `0` on failure. |
+| `shc_verify` | Function (0) | `(pk_ptr: i32, pk_len: i32, msg_ptr: i32, msg_len: i32, sig_ptr: i32, sig_len: i32) -> i32` | Verifies FIPS 204 `ML-DSA-65` (`ctx = ""`). |
+
+### 5.3 Status codes & host sequence
+
+| Return value | Name | Meaning |
+|---:|---|---|
+| `0` | `VALID` | Cryptographic signature verified. |
+| `1` | `INVALID` | Signature did not verify. |
+| `2` | `MALFORMED` | Public key or signature length/encoding is malformed (any return value outside `{0, 1, 2}` is also treated as `MALFORMED`). |
+
+Host execution sequence:
+
+1. Try native `crypto.subtle.verify({ name: "ML-DSA-65" }, ...)` first (importing via `"raw-public"` with `"jwk"` fallback).
+2. If native support is unavailable (or WASM is explicitly requested), hash the verifier WASM bytes with SHA-256 and confirm exact equality with the host's pinned digest (`ML_DSA_65_WASM_SHA256`) BEFORE compiling.
+3. Run static `auditWasm(wasmBytes, { mode: "verifier" })` and confirm zero imports.
+4. Instantiate a **fresh instance** with `{}` imports for every verification call (zero state shared across calls).
+5. Allocate and copy `pk`, `msg`, and `sig` via `shc_alloc`, checking non-zero pointers and bounds, then invoke `shc_verify`. Accept ONLY return status `0` (`VALID`).
+
+## 6. Test vectors
+
+Executable test vectors for hash-listed cards, standalone signed cards, card-bound signed cards, `iss-kid`, and `key-hint` envelopes live in [`spec/vectors/auth.json`](vectors/auth.json).

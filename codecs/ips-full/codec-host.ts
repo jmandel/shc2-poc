@@ -136,9 +136,12 @@ export function modelFromBundle(bundle: any): any {
     byUrl.set(e.fullUrl, e.resource);
   }
   const comp = bundle.entry[0].resource;
-  const pat = byUrl.get("Patient/0");
-  const auth = byUrl.get("Organization/1");
-  const cust = byUrl.get("Organization/2");
+  const pat = byUrl.get(comp.subject.reference);
+  const auth = byUrl.get(comp.author[0].reference);
+  const cust =
+    comp.custodian?.reference && comp.custodian.reference !== comp.author[0].reference
+      ? byUrl.get(comp.custodian.reference)
+      : undefined;
 
   const model: any = {
     patient: {

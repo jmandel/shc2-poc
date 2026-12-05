@@ -1,9 +1,9 @@
 // Client-side FIPS 204 ML-DSA-65 demo signer (`verify/ml-dsa-65-demo-signer.wasm`).
 // Browser and Bun compatible (zero Node-only imports).
 //
-// Enables client-side Mode D inline card signing and Mode E hash-bucket signing
-// in browsers (Chrome, Safari, Firefox) that do not yet expose native WebCrypto
-// ML-DSA-65, without requiring a signing server.
+// Enables client-side signed-card and hash-list bucket signing in browsers
+// (Chrome, Safari, Firefox) that do not yet expose native WebCrypto ML-DSA-65,
+// without requiring a signing server.
 
 import {
   AUTH_ALG,
@@ -14,7 +14,7 @@ import {
   type Card,
   type KeyRef,
 } from "../src/card.ts";
-import type { HashBucketPayload } from "../src/auth.ts";
+import { HASH_BUCKET_JWS_TYP, type HashBucketPayload } from "../src/auth.ts";
 import { hex, sha256 } from "../src/host.ts";
 import { b64uDecode, b64uEncode } from "../src/shl.ts";
 import { auditWasm } from "../src/wasm-audit.ts";
@@ -209,15 +209,15 @@ export interface SignCardInlineBrowserOptions {
   card: Card | Uint8Array;
   /** Raw 32-byte FIPS 204 seed, 4,032-byte expanded `sk`, or RFC 9964 AKP private JWK. */
   privateKey: Uint8Array | AkpPrivateJwk;
-  /** Mode D key reference (`iss-kid` or `key-hint`). */
+  /** Signed-card key reference (`iss-kid` or `key-hint`). */
   keyRef: KeyRef;
   /** Bytes of `verify/ml-dsa-65-demo-signer.wasm`. */
   wasmBytes: Uint8Array;
   /** Algorithm ID (defaults to `AUTH_ALG.ML_DSA_65 = 1`). */
   algId?: number;
-  /** Optional 32-byte SHA-256 binding to an offline QR preview's inner card body (`bind_kind = 0x01`). */
+  /** Optional 32-byte SHA-256 binding to another card's inner body (`bind_kind = 0x01`). */
   bindsSha256?: Uint8Array;
-  /** Convenience alternative to `bindsSha256`: hashes the preview inner card body with SHA-256. */
+  /** Convenience alternative to `bindsSha256`: hashes the bound card's inner body with SHA-256. */
   previewInnerBody?: Uint8Array;
   /** Optional 32-byte deterministic signing randomness (defaults to random). */
   rnd32?: Uint8Array;
@@ -225,7 +225,7 @@ export interface SignCardInlineBrowserOptions {
 
 /**
  * Signs an inner card body with FIPS 204 ML-DSA-65 in the browser (via WASM demo signer)
- * and wraps it in a Mode D inline-signature envelope (`0x80 0x00 0x02 ...`, standalone or preview-bound).
+ * and wraps it in a signed-card authentication wrapper (`0x80 0x00 0x02 ...`, standalone or bound).
  */
 export async function signCardInlineBrowser(
   opts: SignCardInlineBrowserOptions,
@@ -274,7 +274,7 @@ export interface SignHashBucketBrowserOptions {
 }
 
 /**
- * Signs a Mode E hash bucket object with FIPS 204 ML-DSA-65 in the browser (via WASM demo signer)
+ * Signs a hash-list bucket object with FIPS 204 ML-DSA-65 in the browser (via WASM demo signer)
  * into a compact JWS (`alg: "ML-DSA-65", typ: "shc2-hash-bucket+jwt"`).
  */
 export async function signHashBucketBrowser(
@@ -306,7 +306,7 @@ export async function signHashBucketBrowser(
         };
 
   const headerB64u = b64uEncode(
-    enc.encode(JSON.stringify({ alg: "ML-DSA-65", typ: "shc2-hash-bucket+jwt", kid: opts.kid })),
+    enc.encode(JSON.stringify({ alg: "ML-DSA-65", typ: HASH_BUCKET_JWS_TYP, kid: opts.kid })),
   );
   const payloadB64u = b64uEncode(enc.encode(JSON.stringify(opts.bucket)));
   const signingInput = enc.encode(`${headerB64u}.${payloadB64u}`);

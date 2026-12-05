@@ -69,19 +69,25 @@ function assertSummaryMatches(bundle: any, rec: CgmRecord) {
     code: "cgm-summary",
     display: "CGM Summary Report",
   });
-  expect(panel.subject).toEqual({ reference: "Patient/0" });
+  expect(panel.subject).toEqual({ reference: "resource:0" });
   expect(panel.effectivePeriod).toEqual({
     start: want.periodStart,
     end: want.periodEnd,
   });
-  expect(panel.hasMember.map((m: any) => m.reference)).toEqual([
-    "Observation/mean-glucose-mass-per-volume",
-    "Observation/times-in-ranges",
-    "Observation/gmi",
-    "Observation/cv",
-    "Observation/days-of-wear",
-    "Observation/sensor-active-percentage",
-  ]);
+  const memberIds = [
+    "mean-glucose-mass-per-volume",
+    "times-in-ranges",
+    "gmi",
+    "cv",
+    "days-of-wear",
+    "sensor-active-percentage",
+  ];
+  const expectedMemberUrls = memberIds.map((id) => {
+    const entry = bundle.entry.find((x: any) => x.resource?.id === id);
+    expect(entry?.fullUrl).toMatch(/^resource:\d+$/);
+    return entry.fullUrl;
+  });
+  expect(panel.hasMember.map((m: any) => m.reference)).toEqual(expectedMemberUrls);
 
   const meanObs = getObs(bundle, "mean-glucose-mass-per-volume");
   expect(meanObs.code.coding.some((c: any) => c.code === "97507-8")).toBe(true);
@@ -148,6 +154,8 @@ describe("static audit (CODEC-ABI v0.2)", () => {
       name: "cgm-agp",
       version: "1.1.0",
       fhirVersion: "4.0.1",
+      bundleType: "collection",
+      canonical: true,
       profileHints: ["http://hl7.org/fhir/uv/cgm/StructureDefinition/cgm-summary"],
       maxMemoryPages: 512,
       hasEncode: true,
@@ -246,8 +254,8 @@ describe("showcase samples: 100% lossless round-trip & benchmarks", () => {
         expect(o.effectiveDateTime).toBe(want.time);
         expect(o.valueQuantity.value).toBe(want.mgdl);
         expect(o.valueQuantity.code).toBe("mg/dL");
-        expect(o.subject).toEqual({ reference: "Patient/0" });
-        if (rec.device) expect(o.device).toEqual({ reference: "Device/1" });
+        expect(o.subject).toEqual({ reference: "resource:0" });
+        if (rec.device) expect(o.device).toEqual({ reference: "resource:1" });
       }
 
       // 8. Verify canonicality: decoded output -> CgmRecord -> shc_encode gives identical bytes

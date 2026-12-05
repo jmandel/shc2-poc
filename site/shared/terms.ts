@@ -16,7 +16,6 @@ export const PAGE_NAMES = {
   lab: "Squeeze lab",
   explain: "How a card is packed",
   scan: "Scan test",
-  fit: "Fit a FHIR Bundle",
   developers: "Developers",
   reference: "Reference",
   profiles: "FHIR profiles",
@@ -67,8 +66,8 @@ export const RETIRED: { pattern: RegExp; use: string }[] = [
   { pattern: /See where the bits go/i, use: PAGE_NAMES.explain },
   { pattern: /Squeeze a year/i, use: PAGE_NAMES.lab },
   { pattern: /\bcycle-year\b|\bCycleYear\b/i, use: "cycle-log / CycleLog" },
-  { pattern: /Fit a Bundle\b/, use: PAGE_NAMES.fit },
-  { pattern: /Fit a FHIR Bundle to a QR code/i, use: PAGE_NAMES.fit },
+  { pattern: /Fit a Bundle\b/, use: "(removed)" },
+  { pattern: /Fit a FHIR Bundle to a QR code/i, use: "(removed)" },
   { pattern: /Domain model/i, use: TERMS.modelDesign },
   { pattern: /Layer[- ]?0/i, use: "bleeding yes/no" },
   { pattern: /\bV(?:[1-9]|[1-3]\d|40)\b/, use: "Version N" },
@@ -81,6 +80,50 @@ export function retiredTerms(text: string): { found: string; use: string; contex
   for (const r of RETIRED) {
     const re = new RegExp(r.pattern.source, r.pattern.flags.includes("g") ? r.pattern.flags : r.pattern.flags + "g");
     for (const m of text.matchAll(re)) out.push({ found: m[0], use: r.use, context: text.slice(Math.max(0, m.index! - 40), m.index! + m[0].length + 40).replace(/\s+/g, " ") });
+  }
+  return out;
+}
+
+/**
+ * Protocol & spec retired terms (D6 descriptive naming + removed model/registry wording).
+ * Enforced across code and normative docs by `tools/docs-check.ts` via `checkSpecRetiredTerms()`.
+ */
+export const SPEC_RETIRED_TERMS: { pattern: RegExp; use: string }[] = [
+  { pattern: /\bMode\s+[A-F](?:\+[A-F])?\b/g, use: "unsigned card / hash-listed card / signed card / linked record" },
+  { pattern: /\b1A\b/g, use: "card contents / embedded link" },
+  { pattern: /\bLayer\s+[1-3]\b/g, use: "QR text / card / authentication wrapper / codec" },
+  { pattern: /\bCodec\s+#\d+\b/g, use: "codec name (fhir-generic, cycle-log)" },
+  { pattern: /\btracking window\b/gi, use: "recorded span / date span" },
+  { pattern: /\bper-day array\b/gi, use: "entry array" },
+  { pattern: /\bcycle-year\b/gi, use: "cycle-log" },
+  { pattern: /registry id 1\b.*cycle-log|cycle-log.*registry id 1\b/gi, use: "registry id 2 for cycle-log" },
+];
+
+export interface SpecRetiredTermHit {
+  match: string;
+  use: string;
+  line: number;
+  context: string;
+}
+
+/** Checks text against `SPEC_RETIRED_TERMS` and returns every match with its replacement and line number. */
+export function checkSpecRetiredTerms(text: string): SpecRetiredTermHit[] {
+  const out: SpecRetiredTermHit[] = [];
+  for (const r of SPEC_RETIRED_TERMS) {
+    const re = new RegExp(r.pattern.source, r.pattern.flags.includes("g") ? r.pattern.flags : r.pattern.flags + "g");
+    for (const m of text.matchAll(re)) {
+      const idx = m.index ?? 0;
+      let line = 1;
+      for (let i = 0; i < idx; i++) {
+        if (text.charCodeAt(i) === 10) line++;
+      }
+      out.push({
+        match: m[0],
+        use: r.use,
+        line,
+        context: text.slice(Math.max(0, idx - 40), idx + m[0].length + 40).replace(/\s+/g, " "),
+      });
+    }
   }
   return out;
 }

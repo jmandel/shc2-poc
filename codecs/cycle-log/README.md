@@ -1,86 +1,96 @@
 # cycle-log
 
-Menstrual-cycle and health tracking (readable built-in keywords, uniform `{ date, ... }[]` arrays, FHIR R4 `CodeableConcept` escapes, and FHIR `dateTime`, spanning up to 10,000 days, bounded naturally by QR capacity) in one dense QR code.
-- The model, its FHIR mapping, the samples and the entropy targets are described in `MODEL.md`, `MAPPING.md` and `EXPRESSIVENESS.md`.
-- The codec is a Rust crate compiled to WebAssembly. Its wire format is in `FORMAT.md`; the measurements are below.
+Standing: Explanation · Codec overview
 
-## Codec files
+Canonical dense-QR codec for menstrual-cycle and longitudinal health tracking (uniform `{ date, ... }[]` entry arrays, readable built-in keywords, FHIR R4 `CodeableConcept` escapes with optional offline `display`/`text`, natural decimal temperatures/doses/quantities, and optional times of day, spanning up to 10,000 days).
 
-| file | what |
+## Codec identity
+
+<!-- gen:codec-identity:cycle-log -->
+| Field | Value |
 |---|---|
-| `cycle-log.wasm` | the codec, registry id 1. Exports `memory`, `shc_alloc`, `shc_decode` (card → canonical Bundle JSON) and `shc_encode` (model JSON → card), per CODEC-ABI.md v0.1. |
-| `cycle-log-tools.wasm` | the same codec plus `cy_trace` (where the bits go), `cy_sizes` (modelled and plain sizes), `cy_encode_mode` (a forced, possibly non-canonical mode), `cy_encode_p` / `cy_decode_p` (alternative model constants) and `cy_cost` (decoding cost of a card or model, for warnings; FORMAT.md 5.4). Not a registry module. |
-| `rust/` | the crate. `core/` holds everything, under `#![no_std]` and `#![forbid(unsafe_code)]`. `shim.rs` is the only `unsafe` code: the allocator and the ABI entry points. `codec/` and `tools/` are the two cdylibs. |
-| `FORMAT.md` | the wire format, precise enough for an independent implementation |
-| `codec.test.ts` | the codec tests (about 13 minutes) |
-| `codec-host.ts`, `codec-fixtures.ts` | the ABI host used by the tests, and the test inputs (with verbatim copies of the generator in `cycle-log.test.ts`, checked against it) |
-| `sizes.ts` | the measurement tables |
-| `wasm-count.ts` | counts executed WebAssembly instructions (used for the worst-case figures in FORMAT.md 5.3) |
-| `node-decode.mjs` | decodes with Node, for the second-engine check |
+| Name | `cycle-log` |
+| Addressing | hash-addressed (`0x00 || sha256`) |
+| Module | `codecs/cycle-log/cycle-log.wasm` |
+| SHA-256 | `31663a3a87ee5b58a30517be6aea44d1882fbb73591a51891fe937bdd9d19f42` |
+| Module size | `385,371` B (`119,994` B brotli) |
+| Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
+| Declared max memory | `1,024` pages (`64` MiB) |
+| Canonical | `true` |
+| FHIR version / Bundle type | `4.0.1` / `collection` |
+| ABI | `0.2` (codec version `0.2.0`) |
+| Samples | `20` |
+<!-- /gen -->
 
-## What the encoder accepts
+## Documentation
 
-`shc_encode` takes the model as JSON text and refuses exactly what `validateJson` in `model.ts` rejects, with a message that starts with one of the field paths it reports (`@<position>` for a number spelling).
-- Any model `validate` accepts is encoded, normalized or not. The encoder applies `normalize` itself: for example, a `CodeableConcept` matching a built-in keyword (`SymptomKind`, `MedicationKind`, `ConditionKind`, etc.) is normalized to the keyword (stripping any `display`), non-built-in escape concepts preserve their `display` and `text`, text-only `{ text }` concepts stay text-only, and `Z` / `:00` timestamps are normalized to canonical `+00:00` / minute precision.
-- The only other refusal is LIMIT, for a card that would exceed 4,096 bytes. A large Bundle or a slow decode is never refused; `cy_cost` reports them so tools can warn (FORMAT.md 5.3 and 5.4).
+| Document | Standing | Covers |
+|---|---|---|
+| [model.d.ts](model.d.ts) | Normative · Input model | TypeScript definition of `CycleLog` (source of truth for `model.schema.json`) |
+| [FORMAT.md](FORMAT.md) | Normative · Wire format | Leading `shc2-codec-kit::strpool` (`Deflate32k`) section + adaptive range-coder walk |
+| [MAPPING.md](MAPPING.md) | Normative · FHIR mapping | Canonical FHIR R4 collection Bundle, entry order, verified codes, closed profiles |
+| [NOTES.md](NOTES.md) | Explanation · Design evidence | Clinical modeling rationale, app-export expressiveness audit, honest boundaries |
+| [vectors/](vectors/) | Normative · Test vectors | Checked wire vectors verified by `bun run docs:check` |
 
-## Build
+## Architecture and encoder contract
 
+- **`cycle-log.wasm`** is the hash-addressed (`0x00 || sha256`) canonical codec (exports `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` per CODEC-ABI v0.2, zero imports, zero floats, link-time zero-panic).
+- **`cycle-log-tools.wasm`** adds diagnostic exports (`cy_trace`, `cy_cost`, `cy_sizes`, `cy_encode_mode`) for bit-attribution analysis and testing; it is not a card-decoding codec module.
+- **`rust/`** is the Rust workspace (`core/` under `#![no_std]` and `#![forbid(unsafe_code)]`; `shim.rs` holds the allocator and ABI entry points; `codec/` and `tools/` are the cdylib targets). Its only crate dependency is the in-repo `shc2-codec-kit` (`crates/shc2-codec-kit`, `dict-32k` feature) — no external crates and no network access are needed to build.
+- **`shc_encode`** takes model JSON and rejects exactly what `validateJson` in `model.ts` rejects (`MALFORMED`), normalizing accepted non-canonical input automatically. The only other refusal is `LIMIT` when the encoded payload exceeds 4,096 bytes.
+- **`shc_decode`** decodes, normalizes, and re-encodes canonically to verify exact byte-for-byte canonicality before rendering the FHIR R4 Bundle.
+
+## Build and test
+
+```bash
+# Rebuild cycle-log.wasm and cycle-log-tools.wasm (requires rustup stable + wasm32-unknown-unknown)
+codecs/cycle-log/rust/build.sh
+
+# Run model, schema, and importer tests
+bun test codecs/cycle-log/cycle-log.test.ts codecs/cycle-log/model-schema.test.ts codecs/cycle-log/import-ics.test.ts
+
+# Run full codec + fuzz test suite
+bun test codecs/cycle-log/codec.test.ts
+
+# Native Rust tests
+cargo test --release --manifest-path codecs/cycle-log/rust/Cargo.toml -p cycle_log_v2_core
+
+# Refresh golden hashes after intentional model or sample changes
+bun codecs/cycle-log/golden.ts --write
+
+# Print detailed category breakdown and sensitivity report
+bun codecs/cycle-log/sizes.ts
 ```
-rust/build.sh
-```
 
-- The build needs the rustup `stable` toolchain with the `wasm32-unknown-unknown` standard library. A distribution's own `rustc` may lack it (for example, Arch's 1.100 has no wasm32 std).
-- It has no dependencies and needs no network.
-- Build output goes to `$CARGO_TARGET_DIR`, by default `rust/target`, which is git-ignored. The script copies both modules here and prints their SHA-256.
-- The crate is built at `opt-level = 3`, the decoder that executes the fewest instructions and stays panic-free. The codec is about 370 KiB (zero imports, zero floats, link-time zero-panic).
-- Target features are pinned in `rust/.cargo/config.toml`: `target-cpu=mvp` plus mutable-globals, sign-ext, bulk-memory and multivalue.
+Target features are pinned in `rust/.cargo/config.toml`: `target-cpu=mvp` with `mutable-globals`, `sign-ext`, `bulk-memory`, and `multivalue`, built at `opt-level = "s"` with LTO and `--max-memory=67108864` (1,024 pages = 64 MiB). The panic handler calls an undefined external symbol so any surviving panic fails linking.
 
-The panic handler refers to an undefined symbol. If any panic path survives optimisation, linking fails, so a module that builds has no reachable panic.
+## Measured sizes
 
-## Test and regenerate
+Generated from `cycle-log.wasm` across all 20 sample records (`bun run docs:gen`):
 
-```
-bun test codec.test.ts      # the codec
-bun test                    # also the model tests
-bun sizes.ts                # measurements (markdown)
-```
+<!-- gen:sizes:cycle-log -->
+| Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
+|---|---:|---:|---:|---|---:|---:|---:|---|
+| `power-tracker` | 2,840 | 1,133,578 | 29,045 | > Version 40 | 1,254 | 1,289 | 879.4× | Version 26-L / Version 30-M |
+| `copper-iud` | 694 | 251,242 | 6,427 | > Version 40 | 318 | 353 | 711.7× | Version 13-L / Version 15-M |
+| `pcos` | 494 | 160,599 | 5,081 | > Version 40 | 296 | 331 | 485.2× | Version 13-L / Version 15-M |
+| `minimal` | 61 | 19,208 | 721 | Version 19-L | 32 | 67 | 286.7× | Version 6-L / Version 7-M |
+| `perimenopause` | 1,434 | 494,321 | 13,106 | > Version 40 | 712 | 747 | 661.7× | Version 20-L / Version 23-M |
+| `combined-pill` | 630 | 213,274 | 5,894 | > Version 40 | 258 | 293 | 727.9× | Version 12-L / Version 14-M |
+| `near-empty` | 9 | 3,051 | 455 | Version 15-L | 15 | 50 | 61.0× | Version 5-L / Version 6-M |
+| `own-vocabulary` | 2,225 | 844,774 | 23,666 | > Version 40 | 1,637 | 1,672 | 505.2× | Version 30-L / Version 35-M |
+| `wellness-diary` | 2,416 | 762,708 | 24,270 | > Version 40 | 1,884 | 1,919 | 397.5× | Version 33-L / Version 37-M |
+| `calendar-only` | 69 | 24,834 | 1,031 | Version 23-L | 51 | 86 | 288.8× | Version 6-L / Version 8-M |
+| `smart-cup-hmb` | 818 | 282,224 | 7,490 | > Version 40 | 341 | 376 | 750.6× | Version 13-L / Version 16-M |
+| `wearable` | 744 | 280,518 | 7,474 | > Version 40 | 699 | 734 | 382.2× | Version 19-L / Version 23-M |
+| `post-ablation` | 615 | 235,807 | 6,426 | > Version 40 | 471 | 506 | 466.0× | Version 16-L / Version 18-M |
+| `vitals-follow-up` | 1,045 | 485,898 | 12,619 | > Version 40 | 727 | 762 | 637.7× | Version 20-L / Version 23-M |
+| `timestamped` | 1,285 | 553,480 | 18,225 | > Version 40 | 1,970 | 2,005 | 276.0× | Version 33-L / Version 38-M |
+| `bp-twice-daily` | 1,323 | 728,991 | 19,921 | > Version 40 | 1,828 | 1,863 | 391.3× | Version 32-L / Version 37-M |
+| `med-doses` | 1,213 | 497,106 | 13,485 | > Version 40 | 1,256 | 1,291 | 385.1× | Version 26-L / Version 30-M |
+| `bbt-exclusions-and-fever` | 709 | 301,391 | 8,046 | > Version 40 | 612 | 647 | 465.8× | Version 18-L / Version 21-M |
+| `text-tags` | 2,187 | 739,015 | 22,254 | > Version 40 | 1,422 | 1,457 | 507.2× | Version 28-L / Version 32-M |
+| `offline-displays` | 1,037 | 490,415 | 12,462 | > Version 40 | 720 | 755 | 649.6× | Version 20-L / Version 23-M |
+<!-- /gen -->
 
-The tests decode each sample and check it against `golden.json`. After the model or the samples change, regenerate that file with `bun golden.ts --write`, then rebuild and rerun the tests. Once cards have been shared, a change to the wire format needs a new codec id.
-
-For quicker development:
-
-```
-CY_FIX=<dir of model/bundle json> cargo test --release -p cycle_log_core --test native
-```
-
-## Measurements
-
-From `bun sizes.ts`.
-
-QR versions are for the codec input plus 3 bytes: the codec reference and the card's 2-byte check. The working lines for a phone screen are Version 25-L (1,250 bytes) and Version 30-L (1,703 bytes).
-
-| sample | set | codec B | card B | QR L / M | line |
-|---|---|---:|---:|---|---|
-| power-tracker | tuning | 1,239 | 1,242 | Version 25-L / Version 30-M | ≤ Version 25-L |
-| copper-iud (named) | tuning | 317 | 320 | Version 12-L / Version 14-M | ≤ Version 25-L |
-| combined-pill | tuning | 244 | 247 | Version 10-L / Version 12-M | ≤ Version 25-L |
-| pcos | held out | 281 | 284 | Version 11-L / Version 13-M | ≤ Version 25-L |
-| minimal | held out | 31 | 34 | Version 3-L / Version 3-M | ≤ Version 25-L |
-| perimenopause | held out | 694 | 697 | Version 18-L / Version 22-M | ≤ Version 25-L |
-| near-empty | held out | 15 | 18 | Version 2-L / Version 2-M | ≤ Version 25-L |
-| own-vocabulary (named) | held out | 1,616 | 1,619 | Version 30-L / Version 34-M | ≤ Version 30-L |
-| wellness-diary | held out | 1,856 | 1,859 | Version 32-L / Version 36-M | over Version 30-L |
-| calendar-only | held out | 53 | 56 | Version 4-L / Version 5-M | ≤ Version 25-L |
-| smart-cup-hmb | held out | 329 | 332 | Version 12-L / Version 14-M | ≤ Version 25-L |
-| wearable | held out | 686 | 689 | Version 18-L / Version 21-M | ≤ Version 25-L |
-| post-ablation | held out | 460 | 463 | Version 15-L / Version 17-M | ≤ Version 25-L |
-| vitals-follow-up | held out | 710 | 713 | Version 19-L / Version 22-M | ≤ Version 25-L |
-| timestamped | held out | 1,957 | 1,960 | Version 33-L / Version 38-M | over Version 30-L |
-| bp-twice-daily | held out | 1,812 | 1,815 | Version 32-L / Version 36-M | over Version 30-L |
-| med-doses | held out | 1,243 | 1,246 | Version 25-L / Version 30-M | ≤ Version 25-L |
-| bbt-exclusions-and-fever | held out | 597 | 600 | Version 17-L / Version 19-M | ≤ Version 25-L |
-
-The tuning samples were looked at while designing the model; the others are held out (there are now 20 sample records in total, including `text-tags` for text-only `CodeableConcept` tags without synthetic app URIs and `offline-displays` for offline `display` and `text` on standard SNOMED CT / RxNorm escape codes; run `bun sizes.ts` for current live measurements across all 20). `calendar-only`, `smart-cup-hmb`, `wearable` and `post-ablation`, the sample records that exercise the source app, conditions, answers, measured volume and wearable temperature, were not looked at while modelling those fields. `vitals-follow-up` (heart rate, weight and blood pressure readings with components) was not looked at while modelling components: they were designed on synthetic readings added to the tuning sample `power-tracker`. `timestamped` (a time of day on every entry) was not looked at while modelling times of day, which were designed on synthetic times added to `power-tracker` (FORMAT.md 4.11); its card is 699 B with only each day's first entry and no times. `bp-twice-daily` (blood pressure morning and evening) was not looked at while modelling several entries a day, which were designed on synthetic readings added to `power-tracker`; with only the first reading of each day and no times its card is 706 B.
-
-The full tables, with the per-category breakdown, random and adversarial models, and the sensitivity of every model constant, are printed by `bun sizes.ts`.
+`power-tracker`, `copper-iud`, and `combined-pill` were looked at during model design; the remaining 17 sample records are held out, including `text-tags` (text-only `{ text }` concepts without synthetic app URIs) and `offline-displays` (standard SNOMED CT / RxNorm escape concepts with inline `display` and `text`).

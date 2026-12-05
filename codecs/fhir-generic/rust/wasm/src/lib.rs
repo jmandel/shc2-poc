@@ -13,7 +13,7 @@ use shc2_codec_kit::{Mem, Out, Pod, St};
 const PAGE: usize = 65_536;
 const MAX_PAGES: usize = 512; // 32 MiB (matches shc_info().maxMemoryPages)
 
-const INFO_JSON: &[u8] = br#"{"abi":"0.2","name":"fhir-generic","version":"1.0.0","fhirVersion":"any","maxMemoryPages":512,"hasEncode":false}"#;
+const INFO_JSON: &[u8] = br#"{"abi":"0.2","name":"fhir-generic","version":"1.0.0","fhirVersion":"any","bundleType":"any","canonical":false,"preserveOriginalIds":true,"maxMemoryPages":512,"hasEncode":false}"#;
 static mut INFO_REC: [u32; 3] = [0; 3];
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);

@@ -1,21 +1,14 @@
 {
-  "note": "Experimental codec registry. Codec #1 (fhir-generic) is the universal multi-FHIR-version Zstd+dictionary + 1A SHLink baseline; constrained domain codecs start at Codec #2 (cycle-log), each with a published input model, canonical encoding, and defined FHIR mapping. Nothing here has been shared for production use; ids may still change.",
+  "note": "Experimental codec registry. fhir-generic (id 1) is the sole registered codec: the universal multi-FHIR-version Zstd+dictionary baseline with embedded link support. All domain codecs (including cycle-log) are hash-addressed directly by 0x00 || sha256(wasm). Nothing here has been shared for production use; ids may still change.",
   "codecs": [
     {
       "id": 1,
       "name": "fhir-generic",
       "module": "codecs/fhir-generic/fhir-generic.wasm",
-      "format": "codecs/fhir-generic/README.md",
+      "format": "codecs/fhir-generic/FORMAT.md",
       "canonical": false,
-      "summary": "Universal FHIR-version-agnostic (R4/R4B/R5/R6) baseline codec using Zstd with a trained 112 KiB multi-version FHIR dictionary, default deep resource:# reference rewriting (with preserveIds opt-out), and native 1A embedded SHLink support."
-    },
-    {
-      "id": 2,
-      "name": "cycle-log",
-      "module": "codecs/cycle-log/cycle-log.wasm",
-      "format": "codecs/cycle-log/FORMAT.md",
-      "canonical": true,
-      "summary": "Longitudinal menstrual-cycle and health tracking spanning up to 10,000 days (bounded naturally by QR capacity): uniform FHIR-aligned entry arrays for bleeding and flow, pain, symptoms, basal and wearable temperature (with exclusions), fertility signs, wellbeing series, pill log, medications (with optional doses), contraception, pregnancy and breastfeeding intervals, procedures, screening answers, custom series, optional export timestamp, name and birth date."
+      "summary": "Universal FHIR-version-agnostic (R4/R4B/R5/R6) baseline codec using Zstd with a trained 112 KiB multi-version FHIR dictionary, default deep resource:N reference rewriting (with preserveIds opt-out), and native embedded SMART Health Link support.",
+      "sha256": "941777cb64b6401194c7d19a82ab3d45fbc2457df594af0a8b6a83a064c42afe"
     }
   ]
 }

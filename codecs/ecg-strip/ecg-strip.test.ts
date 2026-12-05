@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { deflateRawSync } from "node:zlib";
 import { pack, parse } from "../../src/card.ts";
-import { CodecError, hex, runCodec, sha256 } from "../../src/host.ts";
+import { CodecError, hex, readCodecInfo, runCodec, sha256 } from "../../src/host.ts";
 import { bytesToDigits, digitsToBytes, toQr, toViewerQr } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
 import { type EcgStrip, LEAD_MDC, LEAD_NAMES, validateEcgStrip } from "./model.ts";
@@ -66,13 +66,32 @@ async function loadExample(id: string): Promise<EcgStrip> {
   return JSON.parse(await Bun.file(new URL(`./examples/${id}.json`, import.meta.url)).text()) as EcgStrip;
 }
 
-describe("ecg-strip WASM static audit (CODEC-ABI v0.1)", () => {
-  test("passes auditWasm with 0 violations, 0 imports, lean size", () => {
+describe("ecg-strip WASM static audit (CODEC-ABI v0.2)", () => {
+  test("passes auditWasm with 0 violations, 0 imports, lean size, <= 512 max pages", () => {
     const audit = auditWasm(WASM_BYTES);
     expect(audit.violations).toEqual([]);
     expect(WebAssembly.Module.imports(WASM_MOD)).toEqual([]);
     expect(WASM_BYTES.length).toBeLessThan(65_536);
-    expect(audit.memoryMaxPages).toBe(16384);
+    expect(audit.memoryMaxPages).toBe(256);
+    expect(
+      WebAssembly.Module.exports(WASM_MOD)
+        .map((e) => e.name)
+        .sort(),
+    ).toEqual(["memory", "shc_alloc", "shc_decode", "shc_encode", "shc_info"]);
+  });
+
+  test("shc_info() returns exact CODEC-ABI v0.2 metadata from static .rodata", async () => {
+    const info = await readCodecInfo(WASM_BYTES);
+    expect(info).toEqual({
+      abi: "0.2",
+      name: "ecg-strip",
+      version: "0.2.0",
+      fhirVersion: "4.0.1",
+      bundleType: "collection",
+      canonical: true,
+      hasEncode: true,
+      maxMemoryPages: 256,
+    });
   });
 
   test("shc_alloc(0) returns a valid non-zero pointer", () => {

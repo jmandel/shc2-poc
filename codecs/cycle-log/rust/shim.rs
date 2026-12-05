@@ -1,11 +1,14 @@
-//! ABI shim for cycle-log-v2.wasm (CODEC-ABI v0.1).
+//! ABI shim for cycle-log-v2.wasm (CODEC-ABI v0.2).
 //! This is the ONLY file with `unsafe`; cycle_log_v2_core has `#![forbid(unsafe_code)]`.
 
 use core::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use cycle_log_v2_core::{Mem, Out, Pod};
 
 const PAGE: usize = 65_536;
-const MAX_PAGES: usize = 16_384; // 1 GiB
+const MAX_PAGES: usize = 1_024; // 64 MiB (matches shc_info().maxMemoryPages)
+
+const INFO_JSON: &[u8] = br#"{"abi":"0.2","name":"cycle-log","version":"0.2.0","fhirVersion":"4.0.1","bundleType":"collection","canonical":true,"profileHints":["https://lab.smarthealth.cards/StructureDefinition/cycle-log-bundle"],"hasEncode":true,"maxMemoryPages":1024}"#;
+static mut INFO_REC: [u32; 3] = [0; 3];
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 static HEAP0: AtomicUsize = AtomicUsize::new(0);
@@ -101,6 +104,17 @@ pub extern "C" fn shc_decode(ptr: i32, len: i32) -> i32 {
 #[no_mangle]
 pub extern "C" fn shc_encode(ptr: i32, len: i32) -> i32 {
     run(ptr, len, |m, inp| cycle_log_v2_core::encode(m, inp))
+}
+
+#[no_mangle]
+pub extern "C" fn shc_info() -> i32 {
+    // SAFETY: Single-threaded WASM linear memory; INFO_JSON lives in static .rodata.
+    unsafe {
+        INFO_REC[0] = 0;
+        INFO_REC[1] = INFO_JSON.as_ptr() as usize as u32;
+        INFO_REC[2] = INFO_JSON.len() as u32;
+        core::ptr::addr_of!(INFO_REC) as usize as i32
+    }
 }
 
 #[cfg(feature = "tools")]

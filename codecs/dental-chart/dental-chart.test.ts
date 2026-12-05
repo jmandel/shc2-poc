@@ -4,7 +4,7 @@ import { parse } from "../../src/card.ts";
 import { CodecError, runCodec } from "../../src/host.ts";
 import { fromQrText, toQr, toQrText } from "../../src/transport.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
-import { decodeInput, encodeModel, loadModule, packDentalCard, runDentalCard, ST } from "./codec-host.ts";
+import { decodeInput, encodeModel, loadModule, packDentalCard, readCodecInfo, runDentalCard, ST } from "./codec-host.ts";
 import type { DentalChart } from "./model.d.ts";
 import {
   bundleToModel,
@@ -54,12 +54,31 @@ function isValidSctid(id: string): boolean {
 const loaded = await loadModule();
 
 describe("dental-chart WASM ABI & audit", () => {
-  test("passes auditWasm with 0 violations and lean binary size", () => {
+  test("passes auditWasm with 0 violations, lean binary size, and 256 max pages", () => {
     const audit = auditWasm(loaded.bytes);
     expect(audit.violations).toEqual([]);
-    expect(audit.memoryMaxPages).toBe(16384);
+    expect(audit.memoryMaxPages).toBe(256);
     expect(WebAssembly.Module.imports(loaded.module)).toEqual([]);
     expect(loaded.bytes.length).toBeLessThan(65_536);
+    expect(
+      WebAssembly.Module.exports(loaded.module)
+        .map((e) => e.name)
+        .sort(),
+    ).toEqual(["memory", "shc_alloc", "shc_decode", "shc_encode", "shc_info"]);
+  });
+
+  test("shc_info() returns exact CODEC-ABI v0.2 metadata from static .rodata", async () => {
+    const info = await readCodecInfo(loaded.bytes);
+    expect(info).toEqual({
+      abi: "0.2",
+      name: "dental-chart",
+      version: "0.2.0",
+      fhirVersion: "4.0.1",
+      bundleType: "collection",
+      canonical: true,
+      hasEncode: true,
+      maxMemoryPages: 256,
+    });
   });
 
   test("all 32 permanent tooth SNOMED CT SCTIDs and dental caries SCTID pass Verhoeff check digit", () => {

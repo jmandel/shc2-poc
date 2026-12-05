@@ -1,0 +1,212 @@
+{
+  "description": "Toric contact lens prescription with deduplicated strings plus negative rejection vectors.",
+  "vectors": [
+    {
+      "name": "toric-contacts",
+      "description": "Bilateral toric contact lens prescription exercising backCurve, diameter, replacement duration, string pool, and adjacent-spec brand/note deduplication.",
+      "codec": "vision-rx",
+      "model": {
+        "patient": {
+          "family": "Alvarez",
+          "given": [
+            "Mateo"
+          ],
+          "birthDate": "1996-07-22"
+        },
+        "prescriber": {
+          "family": "Lindholm",
+          "given": [
+            "Astrid"
+          ],
+          "qualification": "OD",
+          "npi": "1000000020"
+        },
+        "dateWritten": "2026-04-02",
+        "expires": "2027-04-02",
+        "lensSpecifications": [
+          {
+            "product": "contact",
+            "eye": "right",
+            "sphere": -2.5,
+            "cylinder": -1.25,
+            "axis": 180,
+            "backCurve": 8.5,
+            "diameter": 14.5,
+            "duration": {
+              "value": 1,
+              "unit": "d"
+            },
+            "color": "Visibility tint",
+            "brand": "Acuvue Oasys 1-Day for Astigmatism"
+          },
+          {
+            "product": "contact",
+            "eye": "left",
+            "sphere": -2,
+            "cylinder": -0.75,
+            "axis": 170,
+            "backCurve": 8.5,
+            "diameter": 14.5,
+            "duration": {
+              "value": 1,
+              "unit": "d"
+            },
+            "color": "Visibility tint",
+            "brand": "Acuvue Oasys 1-Day for Astigmatism"
+          }
+        ]
+      },
+      "inputHex": "1e75cd3e02c5ef8748b92c351a4af59d219aaec7287b8ea7b8e66f8839a3c3346dc2c41d635c6a1cbc5a0710deac19aae77505ceb487885a100b6cd13852c3b9aca146e1f2d2bb37d41001f0f9716d4bea0800c0",
+      "cardHex": "0042ebb241ca1984c040321ba4204bd929c30c480c4658793c84f7e986eaad52501e75cd3e02c5ef8748b92c351a4af59d219aaec7287b8ea7b8e66f8839a3c3346dc2c41d635c6a1cbc5a0710deac19aae77505ceb487885a100b6cd13852c3b9aca146e1f2d2bb37d41001f0f9716d4bea0800c0d5a1",
+      "qrText": "shc2:/0007358007540380137366078876918816213493966425477241980052609938020137975677010452085577705518573504725212147727748034909458749687757710472096209638670435494526648229001926012369509025552626766710712209975818233940358349930629337321683372453954075058982955969029558655012521367943346574753",
+      "expectedAuthKind": "none",
+      "expectedStatus": "OK",
+      "expectedEntries": 3,
+      "expectedBundle": {
+        "resourceType": "Bundle",
+        "type": "collection",
+        "entry": [
+          {
+            "fullUrl": "resource:0",
+            "resource": {
+              "resourceType": "Patient",
+              "id": "0",
+              "name": [
+                {
+                  "family": "Alvarez",
+                  "given": [
+                    "Mateo"
+                  ]
+                }
+              ],
+              "birthDate": "1996-07-22"
+            }
+          },
+          {
+            "fullUrl": "resource:1",
+            "resource": {
+              "resourceType": "Practitioner",
+              "id": "1",
+              "identifier": [
+                {
+                  "system": "http://hl7.org/fhir/sid/us-npi",
+                  "value": "1000000020"
+                }
+              ],
+              "name": [
+                {
+                  "family": "Lindholm",
+                  "given": [
+                    "Astrid"
+                  ]
+                }
+              ],
+              "qualification": [
+                {
+                  "code": {
+                    "text": "OD"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:2",
+            "resource": {
+              "resourceType": "VisionPrescription",
+              "id": "2",
+              "extension": [
+                {
+                  "url": "https://lab.smarthealth.cards/StructureDefinition/vision-rx-expires",
+                  "valueDate": "2027-04-02"
+                }
+              ],
+              "status": "active",
+              "created": "2026-04-02",
+              "patient": {
+                "reference": "resource:0"
+              },
+              "dateWritten": "2026-04-02",
+              "prescriber": {
+                "reference": "resource:1"
+              },
+              "lensSpecification": [
+                {
+                  "product": {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct",
+                        "code": "contact",
+                        "display": "Contact Lens"
+                      }
+                    ]
+                  },
+                  "eye": "right",
+                  "sphere": -2.5,
+                  "cylinder": -1.25,
+                  "axis": 180,
+                  "backCurve": 8.5,
+                  "diameter": 14.5,
+                  "duration": {
+                    "value": 1,
+                    "unit": "d",
+                    "system": "http://unitsofmeasure.org",
+                    "code": "d"
+                  },
+                  "color": "Visibility tint",
+                  "brand": "Acuvue Oasys 1-Day for Astigmatism"
+                },
+                {
+                  "product": {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/ex-visionprescriptionproduct",
+                        "code": "contact",
+                        "display": "Contact Lens"
+                      }
+                    ]
+                  },
+                  "eye": "left",
+                  "sphere": -2,
+                  "cylinder": -0.75,
+                  "axis": 170,
+                  "backCurve": 8.5,
+                  "diameter": 14.5,
+                  "duration": {
+                    "value": 1,
+                    "unit": "d",
+                    "system": "http://unitsofmeasure.org",
+                    "code": "d"
+                  },
+                  "color": "Visibility tint",
+                  "brand": "Acuvue Oasys 1-Day for Astigmatism"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "version-zero-malformed",
+      "description": "Header version nibble 0 must be rejected as MALFORMED.",
+      "codec": "vision-rx",
+      "inputHex": "0d4fcf79243a471186b1729c36aa18c3c45a144d0d8b2a2448002db0005a",
+      "expectedStatus": "MALFORMED"
+    },
+    {
+      "name": "unsupported-version-2",
+      "description": "Header version nibble 2 must be rejected as UNSUPPORTED.",
+      "codec": "vision-rx",
+      "inputHex": "2d4fcf79243a471186b1729c36aa18c3c45a144d0d8b2a2448002db0005a",
+      "expectedStatus": "UNSUPPORTED"
+    },
+    {
+      "name": "trailing-byte",
+      "description": "Trailing byte after bitstream must be rejected as MALFORMED.",
+      "codec": "vision-rx",
+      "inputHex": "1d4fcf79243a471186b1729c36aa18c3c45a144d0d8b2a2448002db0005a00",
+      "expectedStatus": "MALFORMED"
+    }
+  ]
+}

@@ -37,6 +37,8 @@ describe("pgx-cpic WASM static audit & ABI v0.2 compliance", () => {
       name: "pgx-cpic",
       version: "1.1.0",
       fhirVersion: "4.0.1",
+      bundleType: "collection",
+      canonical: true,
       profileHints: ["http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/genomics-report"],
       maxMemoryPages: 256,
       hasEncode: true,

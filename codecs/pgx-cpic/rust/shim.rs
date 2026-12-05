@@ -7,7 +7,7 @@ use pgx_cpic_core::{Mem, Out, Pod};
 const PAGE: usize = 65_536;
 const MAX_PAGES: usize = 256; // 16 MiB (matches shc_info().maxMemoryPages)
 
-const INFO_JSON: &[u8] = br#"{"abi":"0.2","name":"pgx-cpic","version":"1.1.0","fhirVersion":"4.0.1","profileHints":["http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/genomics-report"],"maxMemoryPages":256,"hasEncode":true}"#;
+const INFO_JSON: &[u8] = br#"{"abi":"0.2","name":"pgx-cpic","version":"1.1.0","fhirVersion":"4.0.1","bundleType":"collection","canonical":true,"profileHints":["http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/genomics-report"],"maxMemoryPages":256,"hasEncode":true}"#;
 static mut INFO_REC: [u32; 3] = [0; 3];
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);

@@ -1,0 +1,460 @@
+{
+  "name": "healthy-minimal",
+  "description": "Minimal IPS summary with immunizations and vitals, mandatory nilknown empty sections for Allergies/Medications/Problems, and strict resource:N addressing.",
+  "codec": "ips-summary",
+  "expectedAuthKind": "none",
+  "cardHex": "00678105fec42f4b7216820ff2adb78db776749519d08366070564dc51472eabf7129903065e4a6119c86d2e89c0b63a680005d43942a961835d19002a7e570cb81d026acf48d8169f6672053e50a04a99f093280684fc6148cca54d41d9442b03",
+  "inputHex": "129903065e4a6119c86d2e89c0b63a680005d43942a961835d19002a7e570cb81d026acf48d8169f6672053e50a04a99f093280684fc6148cca54d41d944",
+  "expectedEntries": 9,
+  "expectedBundle": {
+    "resourceType": "Bundle",
+    "id": "ips-summary",
+    "meta": {
+      "profile": [
+        "http://hl7.org/fhir/uv/ips/StructureDefinition/Bundle-uv-ips"
+      ]
+    },
+    "identifier": {
+      "system": "urn:ietf:rfc:3986",
+      "value": "urn:shc2:ips-summary"
+    },
+    "type": "document",
+    "timestamp": "2026-06-15T00:00:00Z",
+    "entry": [
+      {
+        "fullUrl": "resource:0",
+        "resource": {
+          "resourceType": "Composition",
+          "id": "0",
+          "meta": {
+            "profile": [
+              "http://hl7.org/fhir/uv/ips/StructureDefinition/Composition-uv-ips"
+            ]
+          },
+          "status": "final",
+          "type": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "60591-5",
+                "display": "Patient summary Document"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "date": "2026-06-15",
+          "author": [
+            {
+              "reference": "resource:2"
+            }
+          ],
+          "title": "International Patient Summary",
+          "custodian": {
+            "reference": "resource:2"
+          },
+          "section": [
+            {
+              "title": "Allergies and Intolerances",
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "48765-2",
+                    "display": "Allergies and adverse reactions Document"
+                  }
+                ]
+              },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">No known allergies</div>"
+              },
+              "emptyReason": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/list-empty-reason",
+                    "code": "nilknown",
+                    "display": "Nil Known"
+                  }
+                ]
+              }
+            },
+            {
+              "title": "Medication Summary",
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "10160-0",
+                    "display": "History of Medication use Narrative"
+                  }
+                ]
+              },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">No known medications</div>"
+              },
+              "emptyReason": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/list-empty-reason",
+                    "code": "nilknown",
+                    "display": "Nil Known"
+                  }
+                ]
+              }
+            },
+            {
+              "title": "Problem List",
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "11450-4",
+                    "display": "Problem list - Reported"
+                  }
+                ]
+              },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">No known problems</div>"
+              },
+              "emptyReason": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/list-empty-reason",
+                    "code": "nilknown",
+                    "display": "Nil Known"
+                  }
+                ]
+              }
+            },
+            {
+              "title": "Immunizations",
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "11369-6",
+                    "display": "History of Immunization note"
+                  }
+                ]
+              },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>Adult acellular Bordetella pertussis and Clostridium tetani toxoid and Corynebacterium diphtheriae toxoid antigens only vaccine product</li><li>Influenza virus antigen-containing vaccine product</li><li>SARS-CoV-2 mRNA vaccine</li></ul></div>"
+              },
+              "entry": [
+                {
+                  "reference": "resource:3"
+                },
+                {
+                  "reference": "resource:4"
+                },
+                {
+                  "reference": "resource:5"
+                }
+              ]
+            },
+            {
+              "title": "Results",
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "30954-2",
+                    "display": "Relevant diagnostic tests/laboratory data note"
+                  }
+                ]
+              },
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>ABO and Rh group [Type] in Blood</li><li>Hemoglobin A1c/Hemoglobin.total in Blood</li><li>Systolic blood pressure</li></ul></div>"
+              },
+              "entry": [
+                {
+                  "reference": "resource:6"
+                },
+                {
+                  "reference": "resource:7"
+                },
+                {
+                  "reference": "resource:8"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:1",
+        "resource": {
+          "resourceType": "Patient",
+          "id": "1",
+          "meta": {
+            "profile": [
+              "http://hl7.org/fhir/uv/ips/StructureDefinition/Patient-uv-ips"
+            ]
+          },
+          "active": true,
+          "name": [
+            {
+              "family": "Lindqvist",
+              "given": [
+                "David"
+              ]
+            }
+          ],
+          "gender": "male",
+          "birthDate": "1992-01-30"
+        }
+      },
+      {
+        "fullUrl": "resource:2",
+        "resource": {
+          "resourceType": "Organization",
+          "id": "2",
+          "name": "Nordic Primary Care",
+          "address": [
+            {
+              "country": "SE"
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:3",
+        "resource": {
+          "resourceType": "Immunization",
+          "id": "3",
+          "meta": {
+            "profile": [
+              "http://hl7.org/fhir/uv/ips/StructureDefinition/Immunization-uv-ips"
+            ]
+          },
+          "status": "completed",
+          "vaccineCode": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "2051000221107",
+                "display": "Adult acellular Bordetella pertussis and Clostridium tetani toxoid and Corynebacterium diphtheriae toxoid antigens only vaccine product"
+              }
+            ]
+          },
+          "patient": {
+            "reference": "resource:1"
+          },
+          "occurrenceDateTime": "2022-05-14"
+        }
+      },
+      {
+        "fullUrl": "resource:4",
+        "resource": {
+          "resourceType": "Immunization",
+          "id": "4",
+          "meta": {
+            "profile": [
+              "http://hl7.org/fhir/uv/ips/StructureDefinition/Immunization-uv-ips"
+            ]
+          },
+          "status": "completed",
+          "vaccineCode": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "836377006",
+                "display": "Influenza virus antigen-containing vaccine product"
+              }
+            ]
+          },
+          "patient": {
+            "reference": "resource:1"
+          },
+          "occurrenceDateTime": "2025-10-20"
+        }
+      },
+      {
+        "fullUrl": "resource:5",
+        "resource": {
+          "resourceType": "Immunization",
+          "id": "5",
+          "meta": {
+            "profile": [
+              "http://hl7.org/fhir/uv/ips/StructureDefinition/Immunization-uv-ips"
+            ]
+          },
+          "status": "completed",
+          "vaccineCode": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "1119349007",
+                "display": "SARS-CoV-2 mRNA vaccine"
+              }
+            ]
+          },
+          "patient": {
+            "reference": "resource:1"
+          },
+          "occurrenceDateTime": "2024-11-03"
+        }
+      },
+      {
+        "fullUrl": "resource:6",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "6",
+          "meta": {
+            "profile": [
+              "http://hl7.org/fhir/uv/ips/StructureDefinition/Observation-results-uv-ips"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "882-1",
+                "display": "ABO and Rh group [Type] in Blood"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectiveDateTime": "2024-03-10",
+          "valueCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "278149003",
+                "display": "Blood group A Rh(D) positive"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "fullUrl": "resource:7",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "7",
+          "meta": {
+            "profile": [
+              "http://hl7.org/fhir/uv/ips/StructureDefinition/Observation-results-uv-ips"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "laboratory",
+                  "display": "Laboratory"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "4548-4",
+                "display": "Hemoglobin A1c/Hemoglobin.total in Blood"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectiveDateTime": "2026-04-02",
+          "valueQuantity": {
+            "value": 5.1,
+            "unit": "%",
+            "system": "http://unitsofmeasure.org",
+            "code": "%"
+          },
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "N",
+                  "display": "Normal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "fullUrl": "resource:8",
+        "resource": {
+          "resourceType": "Observation",
+          "id": "8",
+          "meta": {
+            "profile": [
+              "http://hl7.org/fhir/uv/ips/StructureDefinition/Observation-results-uv-ips"
+            ]
+          },
+          "status": "final",
+          "category": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                  "code": "vital-signs",
+                  "display": "Vital Signs"
+                }
+              ]
+            }
+          ],
+          "code": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "8480-6",
+                "display": "Systolic blood pressure"
+              }
+            ]
+          },
+          "subject": {
+            "reference": "resource:1"
+          },
+          "effectiveDateTime": "2026-04-02",
+          "valueQuantity": {
+            "value": 118,
+            "unit": "mm[Hg]",
+            "system": "http://unitsofmeasure.org",
+            "code": "mm[Hg]"
+          },
+          "interpretation": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                  "code": "N",
+                  "display": "Normal"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

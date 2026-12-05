@@ -1,0 +1,119 @@
+# Linked Records and Self-Hosted `application/shc2`
+
+Standing: Normative · Version 0.2
+
+This specification defines how an embedded SMART Health Link carried inside a card resolves to one or more encrypted remote linked records — including self-hosted `application/shc2` cards cryptographically bound to the scanned card — in both direct `U`-flag and manifest `POST` modes. Reference implementation: [`src/shl.ts`](../src/shl.ts) and [`viewer/src/load.ts`](../viewer/src/load.ts).
+
+## 1. Embedded link (`shlink`)
+
+A codec returning card contents ([`spec/codec-abi.md`](codec-abi.md#4-card-contents-output-contract)) MAY emit `"shlink": { url, key, exp?, flag?, label?, v? }` alongside an offline FHIR `"bundle"` (**summary with link**) or by itself (**link-only card**):
+
+| Field | Type | Required | Rule |
+|---|---|---|---|
+| `url` | `string` | Yes | HTTPS endpoint serving a direct compact JWE (when `flag` contains `"U"`) or a SMART Health Links manifest (otherwise). |
+| `key` | `string` | Yes | 43-character unpadded base64url encoding of the 32-byte (256-bit) AES-256-GCM decryption key. Readers MUST verify the decoded key is exactly 32 bytes. |
+| `exp` | `number` | No | Unix timestamp (seconds). If present and `now > exp`, readers MUST refuse to resolve the link. |
+| `flag` | `string` | No | SMART Health Links flags: `"U"` = direct single-file `GET`; `"L"` = long-term; `"P"` = passcode required on manifest `POST`. |
+| `label` | `string` | No | Human-readable label for the linked record. |
+| `v` | `integer` | No | SMART Health Links protocol version (default `1`). |
+
+A link-only card MAY be wrapped in a hash-listed authentication wrapper (`0x80 0x00 0x01`, [`spec/auth.md`](auth.md#2-hash-listed-cards-0x80-0x00-0x01)) so the issuer authenticates both `url` and `key` before any network request to `url` is made.
+
+## 2. Compact JWE encryption & media types
+
+Every linked file is encrypted as a 5-part RFC 7516 compact JWE:
+
+```text
+<protected_b64u>..<iv_b64u>.<ciphertext_b64u>.<tag_b64u>
+```
+
+- **Encrypted Key (segment 2):** MUST be empty (`""`).
+- **Protected header parameters:**
+  - `alg`: MUST be `"dir"`.
+  - `enc`: MUST be `"A256GCM"` (96-bit / 12-byte IV, 128-bit / 16-byte authentication tag, AAD = `ASCII(protected_b64u)`).
+  - `cty`: Media type of the plaintext (defaults to `"application/octet-stream"` if omitted).
+  - `zip`: OPTIONAL `"DEF"` (RFC 1951 raw DEFLATE) ONLY on non-`application/shc2` payloads. Any other `zip` value MUST be rejected.
+
+### 2.1 `application/shc2` and prohibition of `zip: "DEF"`
+
+`application/shc2` is the provisional media type for raw binary SHC2 card bytes (typically a signed card with `bind_kind = 0x01`).
+
+- Because an SHC2 card is already compressed by its codec, senders MUST NOT apply `zip: "DEF"` when encrypting `application/shc2`.
+- Readers **MUST reject** any JWE whose effective content type (after manifest precedence, Section 3.3) has base media type `application/shc2` and whose protected header sets `zip: "DEF"`.
+
+### 2.2 Supported linked file classifications
+
+Readers classify decrypted files by the lowercase base media type (stripping any `;` parameters):
+
+| Base media type | Classification | Handling |
+|---|---|---|
+| `application/shc2` | SHC2 card bytes | Parsed via `parseEnvelope()`, checked for auth & card binding BEFORE codec decode, then decoded via `CODEC-ABI`. |
+| `application/fhir+json` | Plain FHIR Bundle | Parsed as JSON (`resourceType === "Bundle"`); legacy SMART Health Links v1.0 sibling fallback. Always labelled `"Unsigned linked record"` (D2). |
+| `application/smart-health-card` | Legacy SHC v1.x JWS payload | Classified as legacy SHC JWS string(s) in `resolveShl()`. |
+| Any other media type | Raw bytes | Preserved in `rawFiles` / `files` without decoding. |
+
+## 3. Link resolution modes
+
+### 3.1 Direct single-file mode (`flag` contains `"U"`)
+
+Static-hostable with zero server logic (ideal for static sites, object storage, and CDNs):
+
+1. Append `recipient=<encodeURIComponent(recipient)>` to `shlink.url` (using `&` if `url` already contains `?`, otherwise `?`).
+2. Issue `GET` to the resulting URL.
+3. Decrypt the response body as a single compact JWE and classify it using `header.cty`.
+
+### 3.2 Manifest mode (`flag` does not contain `"U"`)
+
+Supports passcodes (`P`), long-term links (`L`), multi-file payloads, and legacy `application/fhir+json` sibling fallbacks:
+
+1. If `shlink.flag` includes `"P"` and no passcode was supplied, fail immediately without sending a request.
+2. Issue `POST shlink.url` with `content-type: application/json` and JSON body `{ "recipient": "<recipient>", "passcode"?: "<passcode>" }`.
+3. Parse the JSON response requiring a `files` array of manifest entries `{ contentType: string, location?: string, embedded?: string }`.
+4. For each entry in `files` (preserving manifest order):
+   - If `embedded` is a non-empty string, use it directly as the compact JWE.
+   - Otherwise, resolve `location` (absolute `http(s)://` URL or relative to `shlink.url`) and fetch the compact JWE via `GET`.
+   - Decrypt the JWE, determine its effective content type (Section 3.3), enforce the `zip: "DEF"` prohibition for `application/shc2`, and classify the file.
+
+> **Deployment note:** Manifest `POST` resolution is fully specified and implemented in the reader (`src/shl.ts` and `viewer/src/load.ts`), and is covered by automated tests. It is **not** demonstrated live on the static GitHub Pages site (`https://lab.smarthealth.cards/`), which can only serve static `GET` responses (Direct `U`-flag mode).
+
+### 3.3 Manifest `contentType` precedence
+
+In manifest mode, each manifest entry's `contentType` takes precedence over the JWE protected header's `cty` when `entry.contentType` is non-empty:
+
+```text
+effective_content_type = entry.contentType || jwe_header.cty || "application/octet-stream"
+```
+
+The `zip: "DEF"` prohibition for `application/shc2` MUST be checked against `effective_content_type` (both during `decryptShlJwe` against `cty` and after applying manifest `entry.contentType` precedence).
+
+### 3.4 Multi-file manifests & legacy fallback
+
+A manifest MAY list multiple `application/shc2` files (for example, a longitudinal IPS alongside a 14-day CGM record) and MAY also include one or more sibling `application/fhir+json` entries so legacy SMART Health Links v1.0 readers can still read plain FHIR JSON.
+
+- When a manifest contains one or more `application/shc2` files, an SHC2-aware reader **MUST** process and make available **every** `application/shc2` file in manifest order (not just the first) and ignores sibling `application/fhir+json` fallbacks.
+- When a manifest contains zero `application/shc2` files, the reader falls back to every `application/fhir+json` Bundle in manifest order and labels each as `"Unsigned linked record"` (D2).
+
+## 4. Card binding (`binds_sha256`)
+
+To bind a remote signed `application/shc2` card to the scanned card that carried its embedded link:
+
+1. When parsing the scanned card (`parseEnvelope`), the reader retains `scanned_card_body` — the exact inner `codec_ref || codec_input` bytes (without the outer 2-byte check or any outer authentication wrapper).
+2. The reader computes:
+   ```text
+   expected_bound_sha256 = SHA-256(scanned_card_body)   // 32 raw bytes
+   ```
+3. For each decrypted `application/shc2` file with a signed-card wrapper (`0x80 0x00 0x02`), the reader verifies BOTH the cryptographic signature AND that `bind_kind === 0x01` with `binds_sha256 === expected_bound_sha256` **before** running the remote card's codec.
+4. If the signature is valid and `binds_sha256` matches, the linked record is a **bound linked record** (positive trust label). If the signature is valid but `bind_kind === 0x00` or `binds_sha256` differs, the linked record MUST be shown with loud untrusted treatment: `"Signed by <iss>, but not issued for this card"` ([`spec/reader.md`](reader.md#2-trust-states-and-label-wording-d2)).
+
+If a decrypted `application/shc2` file carries a hash-listed wrapper (`0x80 0x00 0x01`), the reader runs the full hash-list check ([`spec/auth.md`](auth.md#25-verification--revocation-rules)) before decoding it. If it is unsigned, the reader labels it `"Unsigned linked record"`.
+
+## 5. Bounded inflate & host-policy limits
+
+Resource limits on linked records are **host and implementer policy decisions** (consistent with [`spec/codec-abi.md`](codec-abi.md#7-host-policy-resource-limits)):
+
+- **Bounded raw DEFLATE inflate (`maxInflateBytes`):** Whenever `zip: "DEF"` is inflated on a non-`application/shc2` payload (such as `application/fhir+json`), the reader MUST stream-decompress and abort immediately if the inflated byte count exceeds the host's configured `maxInflateBytes` limit, defending against zip bombs.
+  - *Recommended mobile web viewer default:* `32 MiB` (`DEFAULT_MAX_INFLATE_BYTES = 33,554,432` bytes in [`src/shl.ts`](../src/shl.ts)).
+  - Server/EHR hosts MAY configure higher bounds (or pass a custom `maxInflateBytes` option).
+- **Linked-record codec input limit (`linkedInputBytes`):** Because remote `application/shc2` cards are not bounded by single-symbol QR capacity, hosts apply a separate configurable input policy when decoding linked records.
+  - *Recommended mobile web viewer default:* `16 MiB` (`LIMITS.linkedInputBytes = 16,777,216` bytes in [`src/host.ts`](../src/host.ts)), executed inside the same isolated Web Worker sandbox with timeout enforcement as QR cards.
+  - Server/EHR hosts MAY configure higher bounds freely.

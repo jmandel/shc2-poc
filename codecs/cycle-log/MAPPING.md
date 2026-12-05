@@ -1,8 +1,10 @@
 # cycle-log: FHIR representation
 
-`toBundle(model)` in `to-bundle.ts` returns the exact Bundle a cycle-log codec must emit, and `stringify(bundle)` returns its exact bytes. `fromBundle(bundle)` inverts it. The tests check `fromBundle(JSON.parse(stringify(toBundle(m))))` equals `normalize(m)` on all twenty samples and on 300 random models that exercise every field, so the mapping is lossless for the model. Each sample's Bundle hash is pinned in `golden.json`.
+Standing: Normative · FHIR mapping
 
-Model semantics are in `MODEL.md`. This file covers the wire shape, the codes and the canonical form.
+`toBundle(model)` in `to-bundle.ts` returns the exact Bundle a `cycle-log` codec must emit, and `stringify(bundle)` returns its exact bytes. `fromBundle(bundle)` inverts it. The tests check `fromBundle(JSON.parse(stringify(toBundle(m))))` equals `normalize(m)` on all twenty sample records and on 300 random models that exercise every field, so the mapping is lossless for the model. Each sample's Bundle hash is pinned in `golden.json`.
+
+The normative input model is [model.d.ts](model.d.ts); clinical design rationale is in [NOTES.md](NOTES.md). This document specifies the canonical FHIR R4 Bundle shape, entry order, verified codes, and closed FHIR R4 profiles.
 
 ## 1. Bundle shape
 
@@ -14,7 +16,7 @@ Bundle  type=collection, no id/identifier; optional timestamp (from exportedAt);
                        then one Observation or MedicationStatement per dated fact, in the order of §3
 ```
 
-- **Export timestamp (`exportedAt`)** maps directly to FHIR `Bundle.timestamp` (`YYYY-MM-DDTHH:MM:SS±HH:MM`, seconds always written, `+00:00` rather than `Z`; input `FhirInstant` accepts both `Z` and omitted `:00` seconds). When `exportedAt` is omitted, `Bundle.timestamp` is absent. There is no synthetic `tracking-window` Observation.
+- **Export timestamp (`exportedAt`)** maps directly to FHIR `Bundle.timestamp` (`YYYY-MM-DDTHH:MM:SS±HH:MM`, seconds always written, `+00:00` rather than `Z`; input `FhirInstant` accepts both `Z` and omitted `:00` seconds). When `exportedAt` is omitted, `Bundle.timestamp` is absent. There is no synthetic date-span Observation.
 - **A reduced card** (`reduced: true`) is tagged `"meta":{"tag":[{"system":"http://terminology.hl7.org/CodeSystem/v3-ObservationValue","code":"SUBSETTED","display":"subsetted"}]}` on the Bundle. SUBSETTED is the R4 v3-ObservationValue code for "some information has been removed from the source object when the view this object contains was constructed" (checked in hl7.fhir.r4.core 4.0.1 and on tx.fhir.org, display "subsetted"); FHIR names it for exactly this use on Bundle.meta.tag. An unreduced card has no `meta`. `fromBundle` accepts no other `meta`.
 - **The Patient is always `resource:0`.** Every fact (Observation, MedicationStatement, Procedure, Condition) has `"subject":{"reference":"resource:0"}`.
 - **The source app is one Device** at `resource:1`: `{"resourceType":"Device","deviceName":[{"name":…,"type":"user-friendly-name"}],"version":[{"value":…}]}` (version only if stated). Every Observation then carries `"device":{"reference":"resource:1"}`. MedicationStatement, Procedure and Condition have no element that can reference a Device, so they do not.
@@ -88,7 +90,7 @@ Bundle  type=collection, no id/identifier; optional timestamp (from exportedAt);
   - **Vital signs.** A series whose code is one of the LOINC codes for which the HL7 validator applies an R4 vital-signs profile (the R4 ValueSet observation-vitalsignresult plus the related codes the validator maps, `R4_VITAL_SIGN_CODES` in `vocab.ts`) is a vital sign: every fact carries `"category":[{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/observation-category","code":"vital-signs","display":"Vital Signs"}]}]`. Any other series has no category.
   - **Components.** A reading (`valueType: "components"`) is one Observation with no value of its own and a `component` per recorded value (each component declares its own `valueType`: `"boolean"`, `"coded"`, or `"quantity"`). A component not recorded that day is absent from the list; a day with no recorded component has no Observation. `fromBundle` rebuilds the components from the codes and value types it finds; their order is the canonical concept order, because a Bundle carries none.
 - **Quantity values.** Custom quantity values are natural JSON decimals (up to 6 decimal places), printed in shortest form (`valueQuantity.value`). Internally, the codec chooses the smallest exact scale (0..6) that keeps every value an integer.
-- **Equivalence.** Built-in pain and sleep (quantity), symptoms, mucus, tests, sex, mood and energy (coded), and the pill log (boolean) are produced by the same three renderers as custom series. For each, the facts are identical to the equivalent custom series apart from `Observation.code`. A test checks this for six of them. Bleeding/flow, BBT, built-in intervals, and medications and procedures (MedicationStatement and Procedure resources) are special (EXPRESSIVENESS.md §1).
+- **Equivalence.** Built-in pain and sleep (quantity), symptoms, mucus, tests, sex, mood and energy (coded), and the pill log (boolean) are produced by the same three renderers as custom series. For each, the facts are identical to the equivalent custom series apart from `Observation.code`. A test checks this for six of them. Bleeding/flow, BBT, built-in intervals, and medications and procedures (MedicationStatement and Procedure resources) are special ([NOTES.md](NOTES.md)).
 
 Quantities always carry `value`, `unit`, `system` (`http://unitsofmeasure.org`) and `code`, with `unit` equal to `code`. R4's body-temperature profile requires `unit`, and the same rule everywhere means one rule to implement.
 
@@ -124,7 +126,7 @@ The sample `vitals-follow-up` (heart rate 8867-4 in `/min`, weight 29463-7 in `k
 | `bleeding` | menstrual-bleeding `true` |
 | `spotting` / `light` / `moderate` / `heavy` | menstrual-bleeding `true`, then menstrual-flow `flow-spotting` / `flow-light` / `flow-moderate` / `flow-heavy` |
 
-These are all the combinations for one bleeding entry. A bleeding fact is written whenever bleeding or explicit no-bleeding is recorded, and alongside every flow fact; flow-none pairs with false and spotting-or-more with true. So flow without a bleeding fact, `true` with flow-none, and `false` with spotting-or-more are excluded; `fromBundle` and the tests reject each one. A day may have any number of bleeding entries, timed or not, identical or disagreeing (MODEL.md §8), each its own bleeding fact and, for a flow state, its own flow fact. `fromBundle` recovers them as a multiset per day and time, with no pairing of individual facts needed: of f `false` facts, t `true` facts, n flow-none facts and the flow levels L, there are n × `flow-none`, (f − n) × `no-bleeding`, the levels L, and (t − |L|) × `bleeding`. This is exact because each state contributes a fixed set of facts; a Bundle with more flow-none facts than `false` facts, or more levels than `true` facts, at one day and time is refused.
+These are all the combinations for one bleeding entry. A bleeding fact is written whenever bleeding or explicit no-bleeding is recorded, and alongside every flow fact; flow-none pairs with false and spotting-or-more with true. So flow without a bleeding fact, `true` with flow-none, and `false` with spotting-or-more are excluded; `fromBundle` and the tests reject each one. A day may have any number of bleeding entries, timed or not, identical or disagreeing ([model.d.ts](model.d.ts)), each its own bleeding fact and, for a flow state, its own flow fact. `fromBundle` recovers them as a multiset per day and time, with no pairing of individual facts needed: of f `false` facts, t `true` facts, n flow-none facts and the flow levels L, there are n × `flow-none`, (f − n) × `no-bleeding`, the levels L, and (t − |L|) × `bleeding`. This is exact because each state contributes a fixed set of facts; a Bundle with more flow-none facts than `false` facts, or more levels than `true` facts, at one day and time is refused.
 
 ### Why these shapes
 
@@ -152,7 +154,7 @@ These are all the combinations for one bleeding entry. A bleeding fact is writte
   - There is no `verificationStatus`: "confirmed" would claim more than a self-report can.
   - There is no `category`: `problem-list-item` and `encounter-diagnosis` are clinical-record categories, and con-3 only applies to problem-list items.
   - `asserter` = the Patient marks the condition as patient-reported.
-- **Reduced cards** carry the R4 SUBSETTED tag rather than a list of what was reduced: the model has one flag (MODEL.md §8).
+- **Reduced cards** carry the R4 SUBSETTED tag rather than a list of what was reduced: the model has one flag (`reduced`).
 - **Wearable temperature** uses proposed codes, not LOINC.
   - LOINC 39106-0 "Temperature of Skin" is nominal scale (the validator warns on a quantity) and is not a sleep aggregate.
   - Neither proposed code is in the set of LOINC codes the validator binds to R4 vital-signs profiles, so no `category` is needed.
@@ -186,7 +188,7 @@ The order is a pure function of the normalized model:
 2. `resource:1` is the Device, if the model has a source.
 3. Conditions, in canonical concept order (condition table index, then SNOMED CT ids ascending, then code-point order).
 4. Procedures (all procedures, unified), sorted by date (as a string: `2019` < `2019-05` < `2019-05-03` < `2020`), then index in `PROCEDURE`, then code, then time.
-5. Every other entry, sorted by **(date, rank, sub-rank)**. Date is the fact's calendar date, or `start` for an interval. Within one series and date, the entries come in their canonical order (MODEL.md §8: without a time first, then by instant).
+5. Every other entry, sorted by **(date, rank, sub-rank)**. Date is the fact's calendar date, or `start` for an interval. Within one series and date, the entries come in their canonical order (without a time first, then by UTC instant, then by local time, then by value).
 
 | rank | kind | sub-rank (within the same date and rank) |
 |---|---|---|
@@ -217,7 +219,7 @@ Concept order everywhere is: built-in table index (where a table exists), then c
 
 ## 4. Fixed displays and things deliberately not done
 
-The design started from the HL7 Period Tracking implementation guide; reconciling these codes and shapes with it is future work. The Bundles are validated against FHIR R4 core and the R4 vital-signs profiles (§6); the project's own profiles, generated from the model, plug into the same run (`PROJECT_PROFILES`, §6.1).
+The design started from the HL7 Period Tracking implementation guide; reconciling these codes and shapes with it is future work. The Bundles are validated against FHIR R4 core and the R4 vital-signs profiles (§6); the codec's closed FHIR R4 profiles (§7) plug into the same validation run (`PROJECT_PROFILES`, §6.1).
 
 ### 4.1 Fixed displays
 
@@ -255,7 +257,7 @@ All are active. `bun verify-codes.ts` repeats the lookups and rewrites `codes-ve
 | System | Code | Display returned | Status | Used for | Evidence |
 |---|---|---|---|---|---|
 | LOINC | `72514-3` | Pain severity - 0-10 verbal numeric rating [Score] - Reported | active | Observation.code (pain); sample power-tracker; sample copper-iud; sample pcos; sample perimenopause; sample combined-pill; sample wellness-diary; sample smart-cup-hmb | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=72514-3) |
-| LOINC | `8310-5` | Body temperature | active | Observation.code (bbt); sample power-tracker; sample copper-iud; sample pcos; sample post-ablation | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=8310-5) |
+| LOINC | `8310-5` | Body temperature | active | R4 vital-sign custom series (clinical body temperature / fever); sample bbt-exclusions-and-fever | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=8310-5) |
 | LOINC | `2106-3` | Choriogonadotropin [Presence] in Urine | active | Observation.code (pregnancyTest); sample power-tracker; sample pcos | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=2106-3) |
 | SNOMED CT | `364316005` | Sexual intercourse observable | active | Observation.code (sex); sample power-tracker; sample copper-iud; sample pcos; sample combined-pill; sample own-vocabulary | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Fsnomed.info%2Fsct&code=364316005) |
 | LOINC | `93832-4` | Sleep duration | active | Observation.code (sleep); sample power-tracker; sample perimenopause; sample own-vocabulary; sample wellness-diary; sample wearable | [lookup](https://tx.fhir.org/r4/CodeSystem/$lookup?system=http%3A%2F%2Floinc.org&code=93832-4) |
@@ -450,10 +452,10 @@ The URL is the constant `CYCLE_LOG_CS` in `vocab.ts`. The CodeSystem is `experim
 
 The HL7 IG Publisher jar contains `org.hl7.fhir.validation.ValidationEngine`. `hl7-validate/Validate.java` (about 40 lines, run with `java -cp publisher.jar Validate.java`) drives it, with the R4 core package from the local cache and terminology from `https://tx.fhir.org`. `bun hl7-validate/run.ts` validates every sample:
 
-| pass | loaded | result, all sixteen samples |
+| pass | loaded | result (2026-12-03 validator run) |
 |---|---|---|
-| base | R4 core (with the R4 vital-signs profiles the validator applies by LOINC code), `CodeSystem-cycle-log.json` (as a receiver that knows it) | **0 errors** (2026-12-03, all sixteen, including `timestamped` and `bp-twice-daily` with several entries a day, times and offsets) |
-| project | only with `PROJECT_PROFILES` set: the project's own profiles, generated from the model, with `meta.profile` added from their `profile-map.json` | – (the hook for those profiles) |
+| base | R4 core (with the R4 vital-signs profiles the validator applies by LOINC code), `CodeSystem-cycle-log.json` (as a receiver that knows it) | **0 errors** (16 sample records validated on 2026-12-03, including `timestamped` and `bp-twice-daily` with several entries a day, times and offsets) |
+| project | only with `PROJECT_PROFILES` set: the codec's closed FHIR R4 profiles (§7), with `meta.profile` added from `profile-map.json` | – (the hook for those profiles) |
 
 Warnings, all expected:
 
@@ -487,7 +489,7 @@ Information-level notes:
 4. **Code systems under example.org (and example.com) are an error**: "Example URLs are not allowed in this context". The samples' fictitious app systems therefore use the reserved `.invalid` TLD.
    - The proposed concepts are therefore at **`https://lab.smarthealth.cards/CodeSystem/cycle-log`**, where the CodeSystem JSON is served.
    - Validated *without* `CodeSystem-cycle-log.json` loaded (a receiver that has never seen it), the combined-pill sample gives **0 errors** and 541 warnings "A definition for CodeSystem 'https://lab.smarthealth.cards/CodeSystem/cycle-log' could not be found, so the code cannot be validated". The near-empty sample gives 0 errors and 1 such warning.
-   - With the CodeSystem loaded, all sixteen samples give 0 errors.
+   - With the CodeSystem loaded, all validated samples give 0 errors.
 5. **A `Coding.display` on a SNOMED CT, LOINC or RxNorm concept that does not match an official display is a "Wrong Display Name" error.** Built-in concepts therefore omit custom displays and `text` (their displays are canonical); non-built-in escape concepts *may* carry `coding[0].display` (which must be an official display for standard terminologies) and/or plain-text `CodeableConcept.text` for offline readability (demonstrated in `offline-displays`).
 
 ### 6.2 Offline structural checker
@@ -510,3 +512,48 @@ It does **not** establish anything about:
 - references.
 
 §6.1 covers those.
+
+## 7. Closed FHIR R4 profiles
+
+The codec ships closed FHIR R4 profiles under `profiles/generated/` that allow exactly what `CycleLog` can express and constrain every other element, extension, and unmodelled modifier value to `max: "0"`.
+
+- **Inventory and publication:** **38 StructureDefinitions** (`StructureDefinition-cycle-log-<name>.json`, differential only) and **22 ValueSets** (`ValueSet-cycle-log-<name>.json`), plus `index.json`, `summaries.json`, and `profile-map.json` — **63 generated files** in `profiles/generated/`. The site build publishes the profiles at `https://lab.smarthealth.cards/StructureDefinition/cycle-log-<name>` (and `.json`), the ValueSets at `https://lab.smarthealth.cards/ValueSet/cycle-log-<name>` (and `.json`), and the CodeSystem at `https://lab.smarthealth.cards/CodeSystem/cycle-log` (and `.json`). Snapshots are omitted from publication; the HL7 validator and the local conformance checker (`profiles/check.ts`) derive snapshots from the differentials.
+- **How the profiles stay aligned with the model:** Every code, system URI, fixed display, ValueSet membership, numeric range, unit list, R4 vital-sign constraint, date bound, and cardinality limit is generated directly from `vocab.ts` and `model.ts`. The resource shape table (`profiles/shapes.ts`) and FHIRPath invariants (`profiles/invariants.ts`) are maintained by hand and kept in agreement with the model and decoder output by tests (`profiles/profiles.test.ts` checks that every allowed JSON key matches `KEY_ORDER` and every allowed element is exercised by decoder output).
+- **Profile list (38 StructureDefinitions):**
+  - `cycle-log-bundle` (`Bundle`: `type=collection`, optional `timestamp` from `exportedAt`, optional `meta.tag` `SUBSETTED`, closed entry profile slicing with `Patient` `1..1` and `Device` `0..1`);
+  - `cycle-log-patient` (`Patient`), `cycle-log-device` (`Device`);
+  - 17 built-in per-day `Observation` profiles (`bleeding`, `flow`, `volume`, `pain`, `symptom`, `bbt`, `skin-temp-deviation`, `skin-temp-absolute`, `mucus`, `ovulation-test`, `progesterone-test`, `pregnancy-test`, `sex`, `mood`, `energy`, `sleep`, `pill`);
+  - 7 screening-answer `Observation` profiles (`answer-<question>`);
+  - 4 interval `Observation` profiles (`contraception-interval`, `pregnancy-interval`, `breastfeeding-interval`, `custom-interval`);
+  - 4 custom-series `Observation` profiles (`custom-boolean`, `custom-coded`, `custom-quantity`, `custom-reading`);
+  - `cycle-log-medication` (`MedicationStatement`), `cycle-log-procedure` (`Procedure`), `cycle-log-condition` (`Condition`).
+- **Closure, addressing, and modifiers:** Every unmodelled element and extension is constrained to `max: "0"`. Addressing is open (`Resource.id`, distinct `Bundle.entry.fullUrl`, references resolvable inside the Bundle via `cy-b-references`, and `meta.profile` naming the resource's own canonical profile URL). Every R4 `isModifier` element is `max: "0"`, fixed (`Observation.status = final`, `Procedure.status = completed`), or bound (`required`) to the exact values the model holds (`MedicationStatement.status` in `completed | not-taken`, `Condition.clinicalStatus` in `active | resolved`).
+- **Residual rule:** Out of all cross-field model rules, 37 FHIRPath invariants cover every rule except one inherent residual rule: `snomed-check-digit` (Verhoeff check-digit verification of SNOMED CT IDs), which is covered by terminology validation against a terminology server.
+
+### 7.1 Cross-field and residual rules
+
+Every cross-field model rule (`CROSS_FIELD_RULES` in `make-schema.ts`) is mapped to the closed FHIR R4 profiles below (`profiles/profiles.test.ts` checks that every cross-field and residual rule appears here):
+
+| Rule | In the profiles? |
+|---|---|
+| `date-span` | yes: `cy-b-span` (all daily Observations, MedicationStatements, intervals and answers in `2000-01-01..2099-12-31`, intervals `start <= end`, total span at most 10,000 days) |
+| `calendar-date` | yes: R4 requires valid dates; both the local checker and the HL7 validator reject invalid Gregorian dates such as `2026-02-30` |
+| `decimal-precision` | yes: `cy-hundredths` (temperatures: at most 2 decimals), `cy-med-dose` and `cy-decimals` (doses and custom quantities: at most 6 decimals) |
+| `snomed-check-digit` | no (residual, inherent) |
+| `no-unpaired-surrogates` | not applicable to well-formed UTF-8 JSON |
+| `display-consistency` | yes: `cy-label` (no escape display or text on built-in concepts), `cy-b-labels` (same display and same text across all occurrences of a non-built-in coded concept), and `cy-b-limits` (at most 512 escape display/text strings) |
+| `unique-custom-code` | yes, as `cy-b-custom-shape`: facts under one custom code have one shape (and one unit); a Bundle carries facts rather than series |
+| `entries` | yes: a reading records at least one component (`component` 1..16); `cy-temp-exclude` requires `reading-excluded = true` whenever `reading-exclusion-reason` is present; every flow fact has a bleeding fact of the same day and time (`cy-b-bleeding-flow`), and per day and time there are no more `flow-none` facts than `false` bleeding facts and no more flow levels than `true` ones (`cy-b-flow-count`). Identical and disagreeing entries are all valid. |
+| `component-reading` | yes: `component` 1..16, `cy-component-codes` (distinct codes in a reading), `cy-b-components` (one shape and, as a quantity, one unit per component code on the card) |
+| `vital-sign-profile` | yes: `cy-vital-shape` |
+| `fact-limit` | yes: `cy-b-limits` counts facts as the model does (components of a reading count one each) |
+| `number-spelling` | not applicable (model JSON only) |
+
+Two Bundle invariants (`cy-b-flow-count` and `cy-b-interval-merge`) use FHIRPath 3.0 `defineVariable`, which the HL7 validator evaluates.
+
+**Residual rules** (`profiles/residual.ts`, published in `profiles/generated/index.json`):
+
+| Rule | Why outside | What covers it |
+|---|---|---|
+| `snomed-check-digit` | FHIRPath has no loops or table lookups; an unrolled expression for 18 digits would run to kilobytes (`cy-coding` checks shape and partition) | The HL7 validator with a terminology server rejects SNOMED CT codes that do not exist |
+

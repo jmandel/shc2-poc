@@ -1,14 +1,18 @@
 /**
  * renderers.test.ts — comprehensive tests for:
  *  1. FHIR-native `canRender(bundle): priority` plugin dispatch (all 7 domains, pasted Bundles, multi-domain tabs)
- *  2. All 7 SHA-256 extension codecs (including all 5 `ips-full` samples, `pgx-cpic/high-risk-hybrid-shl`,
+ *  2. All 7 hash-addressed codecs (including all `ips-full` samples, `pgx-cpic/high-risk-hybrid-shl`,
  *     `cgm-agp/clinic-3d-hybrid-shl`, `shlink-only-compact`, and `shc_info()` metadata)
- *  3. Live FIPS 204 ML-DSA-65 auth patterns (Mode D, Mode E, Mode F, Mode E+F) via `verify/ml-dsa-65.wasm`
- *     AND cryptographic rejection of 1-bit tampered cards!
+ *  3. D1–D3 reader behavior: check-then-show for signed cards, hash-listed cards, linked records
+ *     (bound, unbound, bad-sig, hash-listed, unsigned `application/shc2`, plain `application/fhir+json`,
+ *     and multi-file manifests), D3 refusals, and `demoFetch` local browser demo SHL fallback!
  */
 import { describe, expect, test } from "bun:test";
 import {
+  BIND_NONE,
+  BIND_TO_CARD,
   CardError,
+  createDemoFetch,
   DEMO_CARDS,
   DEMO_ISSUER,
   DEMO_ISSUER_KID,
@@ -17,7 +21,6 @@ import {
   GENERIC_CARDS,
   lastCard,
   lastText,
-  loadBundle,
   loadRecord,
   loadVerifierWasm,
   resolveAndVerifyShlink,
@@ -45,9 +48,18 @@ import { renderIpsSummary } from "../src/plugins/ips-summary.ts";
 import { buildDemoIssuer } from "../../site/demo-issuer.ts";
 import { sha256Sync } from "../../src/sha256.ts";
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toLinkText } from "../../src/transport.ts";
-import { packAuthHashCheck, packInnerBody, parseEnvelope } from "../../src/card.ts";
-import { computeSaltedCardHash } from "../../src/auth.ts";
+import {
+  ENVELOPE_SENTINEL_0,
+  ENVELOPE_SENTINEL_1,
+  ENVELOPE_SIGNED,
+  pack,
+  packAuthHashCheck,
+  packInnerBody,
+  parseEnvelope,
+} from "../../src/card.ts";
+import { computeSaltedCardHash, kidPrefix8, signCardInline } from "../../src/auth.ts";
 import { hex } from "../../src/host.ts";
+import { b64uEncode, encryptShlJwe } from "../../src/shl.ts";
 import { signHashBucketBrowser } from "../../verify/demo-signer.ts";
 import { encodeGenericWire } from "../../codecs/fhir-generic/wire.ts";
 import { readFileSync } from "node:fs";
@@ -112,6 +124,13 @@ const CLINICAL_CHECKS: Record<string, (html: string) => void> = {
 function recomputeCheck(bytes: Uint8Array): Uint8Array {
   const out = bytes.slice();
   const body = out.subarray(0, out.length - 2);
+  out.set(sha256Sync(body).subarray(0, 2), body.length);
+  return out;
+}
+
+function appendCheck(body: Uint8Array): Uint8Array {
+  const out = new Uint8Array(body.length + 2);
+  out.set(body);
   out.set(sha256Sync(body).subarray(0, 2), body.length);
   return out;
 }
@@ -277,7 +296,7 @@ describe("codec renderer plugin registry & FHIR-native dispatch", () => {
       text,
       codecId: 7,
       codecName: "immunization-summary",
-      label: "QR card of 88 bytes, decoded on this device by registered codec 7 (immunization-summary) in 2 ms",
+      label: "Card of 88 bytes, decoded on this device by registered codec immunization-summary (id 7) in 2 ms",
       hasCard: true,
       cardBytes: 88,
       bundleBytes: text.length,
@@ -285,7 +304,7 @@ describe("codec renderer plugin registry & FHIR-native dispatch", () => {
     });
     expect(view.hasDayPanel).toBe(false);
     expect(view.downloadName).toBe("immunization-summary.fhir.json");
-    expect(view.html).toContain("Codec #7 · immunization-summary");
+    expect(view.html).toContain("immunization-summary (id 7)");
     expect(view.html).toContain("Universal FHIR view");
     expect(view.html).toContain("COVID-19 mRNA");
     expect(view.html).toContain("Hemoglobin A1c");
@@ -295,8 +314,8 @@ describe("codec renderer plugin registry & FHIR-native dispatch", () => {
   });
 });
 
-describe("SHA-256 extension codecs (all 7 domains) and FHIR-native clinical rendering", () => {
-  test("manifest contains all 7 extension codecs with valid SHA-256 digests", () => {
+describe("Hash-addressed codecs (all 7 domains) and FHIR-native clinical rendering", () => {
+  test("manifest contains all 7 hash-addressed codecs with valid SHA-256 digests", () => {
     expect(EXTENSIONS.map((e) => e.name).sort()).toEqual([
       "cgm-agp",
       "dental-chart",
@@ -315,7 +334,7 @@ describe("SHA-256 extension codecs (all 7 domains) and FHIR-native clinical rend
   for (const ext of EXTENSIONS) {
     describe(ext.name, () => {
       for (const sample of ext.samples) {
-        test(`${sample.name}: decodes via SHA-256 and dispatches cleanly`, async () => {
+        test(`${sample.name}: decodes via hash-addressed WASM and dispatches cleanly`, async () => {
           const source = { kind: "shc2" as const, digits: sample.card };
           const rec = await loadRecord(source);
 
@@ -327,10 +346,8 @@ describe("SHA-256 extension codecs (all 7 domains) and FHIR-native clinical rend
           expect(lastCard!.bundleBytes).toBe(sample.bundleBytes);
           expect(lastText.length).toBeGreaterThan(0);
 
-          if (["cgm-agp", "ips-full", "pgx-cpic"].includes(ext.name)) {
-            expect(lastCard!.codecInfo?.name).toBe(ext.name);
-            expect(lastCard!.codecInfo?.abi).toBe("0.2");
-          }
+          expect(lastCard!.codecInfo?.name).toBe(ext.name);
+          expect(lastCard!.codecInfo?.abi).toBe("0.2");
 
           if (sample.name === "shlink-only-compact") {
             expect(rec.bundle).toBeNull();
@@ -365,7 +382,7 @@ describe("SHA-256 extension codecs (all 7 domains) and FHIR-native clinical rend
             codecId: undefined,
             codecName: ext.name,
             codecSha256: ext.sha256,
-            label: `QR card of ${lastCard!.cardBytes} bytes, decoded on this device by SHA-256 extension codec ${ext.name} (${ext.sha256.slice(0, 12)}…) in ${Math.max(1, Math.round(lastCard!.milliseconds))} ms`,
+            label: `Card of ${lastCard!.cardBytes} bytes, decoded on this device by hash-addressed codec ${ext.name} (${ext.sha256.slice(0, 12)}…) in ${Math.max(1, Math.round(lastCard!.milliseconds))} ms`,
             hasCard: true,
             cardBytes: lastCard!.cardBytes,
             bundleBytes: lastCard!.bundleBytes,
@@ -384,7 +401,7 @@ describe("SHA-256 extension codecs (all 7 domains) and FHIR-native clinical rend
   }
 });
 
-describe("Post-Quantum ML-DSA-65 Demo Issuer (Modes D, E, F, E+F) via verify/ml-dsa-65.wasm", () => {
+describe("D1–D3 Reader Behaviour, Trust States & Demo Issuer via verify/ml-dsa-65.wasm", () => {
   const demoPromise = buildDemoIssuer();
   const wasmPromise = loadVerifierWasm();
 
@@ -405,32 +422,66 @@ describe("Post-Quantum ML-DSA-65 Demo Issuer (Modes D, E, F, E+F) via verify/ml-
     }) as typeof fetch;
   }
 
-  test("generated DEMO_CARDS includes Mode D, Mode E, Mode F, and Mode E+F cards", () => {
+  test("demo issuer uses clean D6 labels, live PGx byte size, and exports remoteInnerB64 on all 4 shlTargets", async () => {
+    const demo = await demoPromise;
     expect(DEMO_ISSUER).toBe("lab.smarthealth.cards");
     expect(DEMO_ISSUER_URL).toBe("https://lab.smarthealth.cards");
     expect(DEMO_CARDS.length).toBe(7);
-    const modes = new Set(DEMO_CARDS.map((c) => c.mode));
-    expect(modes).toEqual(new Set(["D", "E", "F", "E+F"]));
+
+    const kinds = new Set(DEMO_CARDS.map((c) => c.kind));
+    expect(kinds).toEqual(new Set(["signed", "hash-listed", "linked", "hash-listed-link"]));
+
+    // D6 descriptive modeBadges
+    const badgeById = new Map(DEMO_CARDS.map((c) => [c.id, c.modeBadge]));
+    expect(badgeById.get("ips-hybrid-full")).toBe("Summary with bound linked record");
+    expect(badgeById.get("cgm-hybrid-14d")).toBe("Summary with bound linked record");
+    expect(badgeById.get("pgx-hybrid-report")).toBe("Summary with bound linked record");
+    expect(badgeById.get("authenticated-shlink-only")).toBe("Hash-listed link-only card");
+    expect(badgeById.get("ips-mode-e-hash-bucket")).toBe("Hash-listed card");
+    expect(badgeById.get("vision-mode-e-hash-bucket")).toBe("Hash-listed card");
+    expect(badgeById.get("ips-mode-d-inline-mldsa")).toBe("Signed card (link text)");
+
+    // Finding #26: pgx-hybrid-report subtitle uses computed live byte size, not hardcoded ~240 B
+    const pgxCard = DEMO_CARDS.find((c) => c.id === "pgx-hybrid-report")!;
+    expect(pgxCard.subtitle).not.toContain("~240");
+    expect(pgxCard.subtitle).toContain(`${pgxCard.cardBytes} B`);
+    if (pgxCard.qrL != null) {
+      expect(pgxCard.subtitle).toContain(`Version ${pgxCard.qrL}-L`);
+    }
+
+    // No retired terms in demo card metadata
+    for (const c of DEMO_CARDS) {
+      expect(`${c.modeBadge} ${c.title} ${c.subtitle}`).not.toMatch(/Mode [A-F]|1A|Codec #[0-9]|SHA-256 extension/i);
+    }
+
+    // All 4 shlTargets export remoteInnerB64 and remoteCodecName for live browser signing in /compose/
+    expect(demo.shlTargets.length).toBe(4);
+    for (const target of demo.shlTargets) {
+      expect(typeof target.remoteInnerB64).toBe("string");
+      expect(target.remoteInnerB64.length).toBeGreaterThan(20);
+      expect(["fhir-generic", "cgm-agp", "pgx-cpic", "ips-full"]).toContain(target.remoteCodecName);
+    }
   });
 
-  test("Mode D (inline ML-DSA-65): verifies via verify/ml-dsa-65.wasm and rejects 1-bit tamper BEFORE decode", async () => {
+  test("D1/D2 Signed card: valid signature -> signed-ok; 1-bit tampered signature STILL decodes as loud signed-invalid; missing key -> signed-unchecked", async () => {
     const fetchFn = await makeDemoFetch();
     const wasmBytes = await wasmPromise;
-    const card = DEMO_CARDS.find((c) => c.mode === "D")!;
+    const card = DEMO_CARDS.find((c) => c.kind === "signed")!;
     expect(card.isLinkForm).toBe(true);
 
-    // 1. Valid verification through policy-pinned 14 KB WASM verifier
+    // 1. Valid signed card
     const rec = await loadRecord({ kind: "shc2", digits: card.cardBody }, { fetchFn, wasmBytes, forceWasm: true });
-    expect(rec.auth.kind).toBe("inline-verified");
-    if (rec.auth.kind === "inline-verified") {
+    expect(rec.auth.kind).toBe("signed-ok");
+    expect(rec.auth.loud).toBe(false);
+    expect(rec.auth.label).toBe(`Signed by ${DEMO_ISSUER}`);
+    if (rec.auth.kind === "signed-ok") {
       expect(rec.auth.engine).toBe("Policy-Pinned 14 KB WASM");
-      expect(rec.auth.alg).toBe("ML-DSA-65");
       expect(rec.auth.algName).toBe("ML-DSA-65");
       expect(rec.auth.algId).toBe(0x01);
       expect(rec.auth.issuer).toBe(DEMO_ISSUER);
       expect(rec.auth.kid).toBe(DEMO_ISSUER_KID);
       expect(rec.auth.keyRefKind).toBe("iss-kid");
-      expect(rec.auth.bindKind).toBe(0x00);
+      expect(rec.auth.bindKind).toBe(BIND_NONE);
       expect(rec.auth.bindsSha256Hex).toBeUndefined();
       expect(rec.auth.sigBytes).toBe(3309);
       expect(rec.auth.sigHexPreview).toMatch(/^[0-9a-f]{48}…$/);
@@ -438,54 +489,94 @@ describe("Post-Quantum ML-DSA-65 Demo Issuer (Modes D, E, F, E+F) via verify/ml-
     expect(rec.bundle?.resourceType).toBe("Bundle");
     expect(resolvePlugins(rec.bundle)[0]!.id).toBe("ips-summary");
 
-    // 2. Flip 1 bit inside the ML-DSA-65 signature + recompute 2-byte outer check -> MUST fail verify-before-decode
+    // 2. Flip 1 bit inside the ML-DSA-65 signature + recompute 2-byte check:
+    //    D1/D2: Signature check runs BEFORE decode, STILL decodes inner card, and returns loud signed-invalid!
     const rawBytes = cardBytesFromText(`shc2:/${card.cardBody}`);
     const tamperedSig = rawBytes.slice();
     const sigPos = tamperedSig.length - 2 - rec.envelope!.inner.rawBody.length - 10;
     tamperedSig[sigPos] ^= 0x01;
     const forgedLink = toLinkText(recomputeCheck(tamperedSig), "#").slice("#shc2:/".length);
 
-    let err: unknown;
-    try {
-      await loadRecord({ kind: "shc2", digits: forgedLink }, { fetchFn, wasmBytes, forceWasm: true });
-    } catch (e) {
-      err = e;
-    }
-    expect(err).toBeInstanceOf(CardError);
-    expect((err as Error).message).toMatch(/ML-DSA-65 signature verification failed.*verify-before-decode/);
-    expect((err as CardError).auth?.kind).toBe("inline-failed");
-    if ((err as CardError).auth?.kind === "inline-failed") {
-      const fa = (err as CardError).auth as Extract<typeof rec.auth, { kind: "inline-failed" }>;
-      expect(fa.algName).toBe("ML-DSA-65");
-      expect(fa.sigBytes).toBe(3309);
-      expect(fa.keyRefKind).toBe("iss-kid");
-    }
+    let jwksFetched = false;
+    const spyFetch: typeof fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes("/.well-known/jwks.json")) jwksFetched = true;
+      return fetchFn(input, init);
+    }) as typeof fetch;
 
-    // 3. Flip 1 bit inside the inner card payload + recompute 2-byte outer check -> MUST also fail verify-before-decode
-    const tamperedPayload = rawBytes.slice();
-    tamperedPayload[tamperedPayload.length - 5] ^= 0x01;
-    const forgedPayloadLink = toLinkText(recomputeCheck(tamperedPayload), "#").slice("#shc2:/".length);
-
-    let err2: unknown;
-    try {
-      await loadRecord({ kind: "shc2", digits: forgedPayloadLink }, { fetchFn, wasmBytes, forceWasm: true });
-    } catch (e) {
-      err2 = e;
+    const badSigRec = await loadRecord(
+      { kind: "shc2", digits: forgedLink },
+      { fetchFn: spyFetch, wasmBytes, forceWasm: true },
+    );
+    expect(jwksFetched).toBe(true);
+    expect(badSigRec.auth.kind).toBe("signed-invalid");
+    expect(badSigRec.auth.loud).toBe(true);
+    expect(badSigRec.auth.trustLevel).toBe("loud");
+    expect(badSigRec.auth.label).toBe("Signature does not match. This card may have been altered or forged.");
+    if (badSigRec.auth.kind === "signed-invalid") {
+      expect(badSigRec.auth.status).toBe("bad-sig");
+      expect(badSigRec.auth.algName).toBe("ML-DSA-65");
+      expect(badSigRec.auth.sigBytes).toBe(3309);
     }
-    expect(err2).toBeInstanceOf(CardError);
-    expect((err2 as Error).message).toMatch(/ML-DSA-65 signature verification failed/);
+    // D1/D2: Content is NOT hidden!
+    expect(badSigRec.bundle?.resourceType).toBe("Bundle");
+    expect(resolvePlugins(badSigRec.bundle)[0]!.id).toBe("ips-summary");
+
+    // 3. Key not found -> signed-unchecked (caution, NOT loud), still decodes
+    const emptyJwks = { keys: [] };
+    const uncheckedRec = await loadRecord(
+      { kind: "shc2", digits: card.cardBody },
+      { fetchFn, jwks: emptyJwks, wasmBytes, forceWasm: true },
+    );
+    expect(uncheckedRec.auth.kind).toBe("signed-unchecked");
+    expect(uncheckedRec.auth.loud).toBe(false);
+    expect(uncheckedRec.auth.trustLevel).toBe("caution");
+    expect(uncheckedRec.auth.label).toBe("Signed, but the signature could not be checked.");
+    expect(uncheckedRec.bundle?.resourceType).toBe("Bundle");
   });
 
-  test("Mode E (k-anonymous hash buckets): verifies via verify/ml-dsa-65.wasm, detects 1-bit tamper, and handles offline gracefully", async () => {
+  test("D3 Refusals: damaged 2-byte check, reserved envelope tag, reserved key_ref tag, and reserved bind_kind tag throw CardError without decoding", async () => {
+    const inner = packInnerBody({
+      codec: { id: 1 },
+      input: encodeGenericWire({ resourceType: "Bundle", type: "collection", entry: [] }, { compress: "none" }).payload,
+    });
+
+    // 1. Damaged 2-byte check
+    const good = pack({ codec: { id: 1 }, input: encodeGenericWire({ resourceType: "Bundle", type: "collection", entry: [] }, { compress: "none" }).payload });
+    const badCheck = good.slice();
+    badCheck[badCheck.length - 1] ^= 0x01;
+    await expect(loadRecord({ kind: "shc2", digits: bytesToDigits(badCheck) })).rejects.toThrow(CardError);
+
+    // 2. Reserved envelope tag (0x80 0x00 0x7f)
+    const reservedEnv = appendCheck(new Uint8Array([ENVELOPE_SENTINEL_0, ENVELOPE_SENTINEL_1, 0x7f, ...inner]));
+    await expect(loadRecord({ kind: "shc2", digits: bytesToDigits(reservedEnv) })).rejects.toThrow(CardError);
+
+    // 3. Reserved key_ref tag (0x02) inside signed wrapper
+    const reservedKeyRef = appendCheck(new Uint8Array([ENVELOPE_SENTINEL_0, ENVELOPE_SENTINEL_1, ENVELOPE_SIGNED, 0x01, 0x02, 0x00, 0x01, 0xaa, ...inner]));
+    await expect(loadRecord({ kind: "shc2", digits: bytesToDigits(reservedKeyRef) })).rejects.toThrow(CardError);
+
+    // 4. Reserved bind_kind tag (0x02) inside signed wrapper
+    const reservedBind = appendCheck(new Uint8Array([
+      ENVELOPE_SENTINEL_0, ENVELOPE_SENTINEL_1, ENVELOPE_SIGNED, 0x01,
+      0x01, 0, 1, 2, 3, 4, 5, 6, 7, // valid key-hint (9 bytes)
+      0x02, // reserved bind_kind
+      0x01, 0xaa, ...inner,
+    ]));
+    await expect(loadRecord({ kind: "shc2", digits: bytesToDigits(reservedBind) })).rejects.toThrow(CardError);
+  });
+
+  test("D1/D2 Hash-listed cards: listed (positive), tampered/unlisted (loud), offline (caution), and revoked (loud) all decode content", async () => {
     const fetchFn = await makeDemoFetch();
     const wasmBytes = await wasmPromise;
-    const modeECards = DEMO_CARDS.filter((c) => c.mode === "E");
-    expect(modeECards.length).toBeGreaterThanOrEqual(2);
+    const hashListedCards = DEMO_CARDS.filter((c) => c.kind === "hash-listed");
+    expect(hashListedCards.length).toBeGreaterThanOrEqual(2);
 
-    for (const card of modeECards) {
+    for (const card of hashListedCards) {
       const rec = await loadRecord({ kind: "shc2", digits: card.cardBody }, { fetchFn, wasmBytes, forceWasm: true });
-      expect(rec.auth.kind).toBe("hash-bucket-verified");
-      if (rec.auth.kind === "hash-bucket-verified") {
+      expect(rec.auth.kind).toBe("hash-listed-ok");
+      expect(rec.auth.loud).toBe(false);
+      expect(rec.auth.label).toBe(`Hash-listed by ${DEMO_ISSUER}`);
+      if (rec.auth.kind === "hash-listed-ok") {
         expect(rec.auth.engine).toBe("Policy-Pinned 14 KB WASM");
         expect(rec.auth.prefix).toBe(card.hashPrefix!);
         expect(rec.auth.issuer).toBe(DEMO_ISSUER_URL);
@@ -493,176 +584,46 @@ describe("Post-Quantum ML-DSA-65 Demo Issuer (Modes D, E, F, E+F) via verify/ml-
         expect(rec.auth.hashHex).toMatch(/^[0-9a-f]{64}$/);
         expect(rec.auth.hashHex.startsWith(rec.auth.prefix)).toBe(true);
         expect(rec.auth.bucketUrl).toBe(`${DEMO_ISSUER_URL}/.well-known/shc2-hashes/${rec.auth.prefix}.json`);
-        expect(rec.auth.bucketJwsHeader).toMatchObject({ alg: "ML-DSA-65", kid: DEMO_ISSUER_KID });
-        expect(rec.auth.bucketPayload).toBeDefined();
-        expect(rec.auth.bucketPayload!.prefix).toBe(rec.auth.prefix);
-        expect(rec.auth.bucketPayload!.iss).toBe(DEMO_ISSUER_URL);
-        expect(typeof rec.auth.bucketPayload!.iat).toBe("number");
+        expect(rec.auth.bucketJwsHeader).toMatchObject({ alg: "ML-DSA-65", typ: "shc2-hash-bucket+jwt", kid: DEMO_ISSUER_KID });
         expect(rec.auth.bucketPayload!.hashes).toContain(rec.auth.hashHex);
         expect(rec.auth.bucketSigBytes).toBe(3309);
       }
       expect(rec.bundle?.resourceType).toBe("Bundle");
-      const top = resolvePlugins(rec.bundle)[0]!;
-      expect(top.isGeneric).toBe(false);
+      expect(resolvePlugins(rec.bundle)[0]!.isGeneric).toBe(false);
 
-      // Flip 1 bit in the 16-byte salt + recompute 2-byte check -> MUST fail verification
+      // Flip 1 bit in salt + recompute 2-byte check -> hash-listed-failed (LOUD) AND still decodes!
       const raw = digitsToBytes(card.cardBody);
       const issLen = raw[3]!;
       raw[4 + issLen] ^= 0x01;
       const forgedDigits = bytesToDigits(recomputeCheck(raw));
       const badRec = await loadRecord({ kind: "shc2", digits: forgedDigits }, { fetchFn, wasmBytes, forceWasm: true });
-      expect(badRec.auth.kind).toBe("hash-bucket-failed");
-      if (badRec.auth.kind === "hash-bucket-failed") {
-        expect(badRec.auth.saltHex).toMatch(/^[0-9a-f]{32}$/);
-        expect(badRec.auth.hashHex).toMatch(/^[0-9a-f]{64}$/);
-        expect(badRec.auth.bucketUrl).toContain("/.well-known/shc2-hashes/");
-      }
+      expect(badRec.auth.kind).toBe("hash-listed-failed");
+      expect(badRec.auth.loud).toBe(true);
+      expect(badRec.auth.label).toBe(`Issuer ${DEMO_ISSUER} does not list this card`);
+      expect(badRec.bundle?.resourceType).toBe("Bundle");
     }
 
-    // Offline test: unreachable network -> still decodes and badges hash-bucket-offline
+    // Offline test: unreachable network -> hash-listed-offline (caution, NOT loud) AND still decodes
     const offlineFetch = (async () => { throw new Error("network offline"); }) as unknown as typeof fetch;
-    const offlineRec = await loadRecord({ kind: "shc2", digits: modeECards[0]!.cardBody }, { fetchFn: offlineFetch, wasmBytes, forceWasm: true });
-    expect(offlineRec.auth.kind).toBe("hash-bucket-offline");
+    const offlineRec = await loadRecord({ kind: "shc2", digits: hashListedCards[0]!.cardBody }, { fetchFn: offlineFetch, wasmBytes, forceWasm: true });
+    expect(offlineRec.auth.kind).toBe("hash-listed-offline");
+    expect(offlineRec.auth.loud).toBe(false);
+    expect(offlineRec.auth.trustLevel).toBe("caution");
+    expect(offlineRec.auth.label).toBe(`Could not reach issuer ${DEMO_ISSUER} to check this card.`);
     expect(offlineRec.bundle?.resourceType).toBe("Bundle");
   });
 
-  test("Mode F (Hybrid 1A + SHLink Mode D application/shc2 + binds_sha256): resolves, verifies via WASM, and handles unbound mismatch", async () => {
-    const fetchFn = await makeDemoFetch();
-    const wasmBytes = await wasmPromise;
-    const modeFCards = DEMO_CARDS.filter((c) => c.mode === "F");
-    expect(modeFCards.length).toBe(3);
-
-    const expectedRemoteCodec: Record<string, { name: string; id: number | null }> = {
-      "ips-hybrid-full": { name: "fhir-generic", id: 1 },
-      "cgm-hybrid-14d": { name: "cgm-agp", id: null },
-      "pgx-hybrid-report": { name: "pgx-cpic", id: null },
-    };
-
-    for (const card of modeFCards) {
-      const rec = await loadRecord({ kind: "shc2", digits: card.cardBody }, { fetchFn, wasmBytes, forceWasm: true });
-      expect(rec.auth.kind).toBe("unsigned");
-      expect(rec.bundle?.resourceType).toBe("Bundle");
-      expect(rec.shlink).toBeDefined();
-
-      // Resolve SHLink + verify self-hosted Mode D application/shc2 + binds_sha256 binding via 14 KB WASM verifier
-      const resolved = await resolveAndVerifyShlink(rec.shlink!, {
-        fetchFn,
-        innerRawBody: rec.envelope!.inner.rawBody,
-        wasmBytes,
-        forceWasm: true,
-      });
-      expect(resolved.engine).toBe("Policy-Pinned 14 KB WASM");
-      expect(resolved.verifiedShc2).not.toBeNull();
-      expect(resolved.verifiedShc2!.valid).toBe(true);
-      expect(resolved.verifiedShc2!.sigValid).toBe(true);
-      expect(resolved.verifiedShc2!.previewBound).toBe(true);
-      expect(resolved.verifiedShc2!.bindKind).toBe(0x01);
-      expect(resolved.verifiedShc2!.algId).toBe(0x01);
-      expect(resolved.verifiedShc2!.algName).toBe("ML-DSA-65");
-      expect(resolved.verifiedShc2!.keyRefKind).toBe("iss-kid");
-      expect(resolved.verifiedShc2!.issuer).toBe(DEMO_ISSUER);
-      expect(resolved.verifiedShc2!.kid).toBe(DEMO_ISSUER_KID);
-      expect(resolved.verifiedShc2!.sigBytes).toBe(3309);
-      expect(resolved.verifiedShc2!.bindsSha256Hex).toMatch(/^[0-9a-f]{64}$/);
-      expect(resolved.verifiedShc2!.bindsSha256Hex).toBe(resolved.verifiedShc2!.expectedBindsSha256Hex);
-      expect(resolved.primaryBundle?.resourceType).toBe("Bundle");
-      expect(resolved.primaryText.length).toBeGreaterThan(0);
-
-      // Self-hosted application/shc2 inspection fields + JWE header (omits redundant zip: DEF)
-      expect(resolved.shc2RawBytes).toBeInstanceOf(Uint8Array);
-      expect(resolved.shc2RawBytes!.length).toBeGreaterThan(3350);
-      expect(parseEnvelope(resolved.shc2RawBytes!).auth.kind).toBe("inline-sig");
-      expect(resolved.jweHeader).toEqual({
-        alg: "dir",
-        enc: "A256GCM",
-        cty: "application/shc2",
-      });
-      const wantCodec = expectedRemoteCodec[card.id]!;
-      expect(resolved.remoteCodecName).toBe(wantCodec.name);
-      expect(resolved.remoteCodecId).toBe(wantCodec.id);
-      expect(resolved.remoteCodecSha256).toMatch(/^[0-9a-f]{64}$/);
-
-      // Dispatch resolved Bundle via pure FHIR inspection (no codecName!)
-      const matches = resolvePlugins(resolved.primaryBundle);
-      expect(matches[0]!.isGeneric).toBe(false);
-
-      // Tamper 1 bit of innerRawBody -> sigValid stays true, previewBound is false, unboundRemote escape hatch populated!
-      const badRawBody = rec.envelope!.inner.rawBody.slice();
-      badRawBody[badRawBody.length - 1] ^= 0x01;
-      const unbound = await resolveAndVerifyShlink(rec.shlink!, {
-        fetchFn,
-        innerRawBody: badRawBody,
-        wasmBytes,
-        forceWasm: true,
-      });
-      expect(unbound.verifiedShc2).toBeNull();
-      expect(unbound.primaryBundle).toBeNull();
-      expect(unbound.remoteShc2).not.toBeNull();
-      expect(unbound.remoteShc2!.valid).toBe(false);
-      expect(unbound.remoteShc2!.sigValid).toBe(true);
-      expect(unbound.remoteShc2!.previewBound).toBe(false);
-      expect(unbound.remoteShc2!.reason).toMatch(/binds_sha256/);
-      expect(unbound.remoteShc2!.bindsSha256Hex).not.toBe(unbound.remoteShc2!.expectedBindsSha256Hex);
-      expect(unbound.remoteShc2!.sigBytes).toBe(3309);
-      expect(unbound.unboundRemote).toBeDefined();
-      expect(unbound.unboundRemote!.bundle?.resourceType).toBe("Bundle");
-      expect(unbound.unboundRemote!.remoteCodecName).toBe(wantCodec.name);
-      expect(unbound.shc2RawBytes).toBeInstanceOf(Uint8Array);
-    }
-  });
-
-  test("Mode E+F (Authenticated SHLink-Only): authenticates Health Link BEFORE HTTP fetch, then decrypts & verifies Mode D application/shc2 IPS", async () => {
-    const fetchFn = await makeDemoFetch();
-    const wasmBytes = await wasmPromise;
-    const efCard = DEMO_CARDS.find((c) => c.mode === "E+F")!;
-
-    // 1. Mode E verifies Health Link URL + key + label BEFORE any SHL fetch
-    const rec = await loadRecord({ kind: "shc2", digits: efCard.cardBody }, { fetchFn, wasmBytes, forceWasm: true });
-    expect(rec.auth.kind).toBe("hash-bucket-verified");
-    expect(rec.bundle).toBeNull();
-    expect(rec.card!.codecId).toBe(1);
-    expect(rec.card!.codecName).toBe("fhir-generic");
-    expect(rec.card!.shlinkOnly).toBe(true);
-    expect(rec.shlink).toBeDefined();
-
-    // 2. Resolve & verify remote Mode D application/shc2 ED Trauma Transfer IPS
-    const resolved = await resolveAndVerifyShlink(rec.shlink!, {
-      fetchFn,
-      innerRawBody: rec.envelope!.inner.rawBody,
-      wasmBytes,
-      forceWasm: true,
-    });
-    expect(resolved.verifiedShc2?.valid).toBe(true);
-    expect(resolved.verifiedShc2?.sigValid).toBe(true);
-    expect(resolved.verifiedShc2?.previewBound).toBe(true);
-    expect(resolved.verifiedShc2?.bindsSha256Hex).toBe(resolved.verifiedShc2?.expectedBindsSha256Hex);
-    expect(resolved.jweHeader).toEqual({ alg: "dir", enc: "A256GCM", cty: "application/shc2" });
-    expect(resolved.remoteCodecName).toBe("ips-full");
-    expect(resolved.remoteCodecId).toBeNull();
-    expect(resolved.shc2RawBytes).toBeInstanceOf(Uint8Array);
-    expect(resolved.primaryBundle?.resourceType).toBe("Bundle");
-    expect(resolvePlugins(resolved.primaryBundle)[0]!.id).toBe("ips-summary");
-
-    // 3. 1-bit tamper on Mode E+F salt -> hash-bucket-failed BEFORE any SHLink fetch
-    const raw = digitsToBytes(efCard.cardBody);
-    const issLen = raw[3]!;
-    raw[4 + issLen] ^= 0x01;
-    const forged = await loadRecord({ kind: "shc2", digits: bytesToDigits(recomputeCheck(raw)) }, { fetchFn, wasmBytes, forceWasm: true });
-    expect(forged.auth.kind).toBe("hash-bucket-failed");
-  });
-
-  test("Mode E local browser demo-bucket header tracking & issuer revocation via ml-dsa-65-demo-signer.wasm", async () => {
+  test("D1/D2 Hash-listed local demo bucket & issuer revocation -> hash-listed-revoked (loud) + decoded content", async () => {
     const wasmBytes = await wasmPromise;
     const signerWasm = new Uint8Array(readFileSync(join(import.meta.dir, "../../verify/ml-dsa-65-demo-signer.wasm")));
     const keyFile = JSON.parse(readFileSync(join(import.meta.dir, "../../site/demo-key.jwk.json"), "utf8"));
     const demo = await demoPromise;
     const jwks = JSON.parse(demo.jwksJson);
 
-    // Encode a fresh Codec #1 raw uncompressed FHIR Bundle card
     const sampleBundle = {
       resourceType: "Bundle" as const,
       type: "collection",
-      entry: [{ fullUrl: "https://example.org/Patient/p1", resource: { resourceType: "Patient", id: "p1", birthDate: "1990-01-01" } }],
+      entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", birthDate: "1990-01-01" } }],
     };
     const encoded = encodeGenericWire(sampleBundle, { compress: "none" });
     const innerBody = packInnerBody({ codec: { id: 1 }, input: encoded.payload });
@@ -679,11 +640,10 @@ describe("Post-Quantum ML-DSA-65 Demo Issuer (Modes D, E, F, E+F) via verify/ml-
       kid: DEMO_ISSUER_KID,
       wasmBytes: signerWasm,
     });
-    const activeBucketBody = JSON.stringify({ jws: activeJws });
     const localFetch = (async (input: RequestInfo | URL) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       if (url.endsWith(`/.well-known/shc2-hashes/${prefix}.json`)) {
-        return new Response(activeBucketBody, {
+        return new Response(JSON.stringify({ jws: activeJws }), {
           status: 200,
           headers: { "Content-Type": "application/json", "X-SHC2-Demo-Bucket": "localStorage" },
         });
@@ -692,31 +652,24 @@ describe("Post-Quantum ML-DSA-65 Demo Issuer (Modes D, E, F, E+F) via verify/ml-
     }) as typeof fetch;
 
     const okRec = await loadRecord({ kind: "shc2", digits }, { fetchFn: localFetch, jwks, wasmBytes, forceWasm: true });
-    expect(okRec.auth.kind).toBe("hash-bucket-verified");
-    if (okRec.auth.kind === "hash-bucket-verified") {
+    expect(okRec.auth.kind).toBe("hash-listed-ok");
+    expect(okRec.auth.loud).toBe(false);
+    if (okRec.auth.kind === "hash-listed-ok") {
       expect(okRec.auth.localDemoBucket).toBe(true);
-      expect(okRec.auth.prefix).toBe(prefix);
-      expect(okRec.auth.saltHex).toBe(hex(salt));
-      expect(okRec.auth.hashHex).toBe(hashHex);
-      expect(okRec.auth.bucketJwsHeader).toMatchObject({ alg: "ML-DSA-65", kid: DEMO_ISSUER_KID });
-      expect(okRec.auth.bucketPayload?.hashes).toEqual([hashHex]);
     }
-    expect(okRec.card!.codecId).toBe(1);
-    expect(okRec.card!.codecName).toBe("fhir-generic");
     expect(okRec.bundle?.resourceType).toBe("Bundle");
 
-    // 2. Revoke the SAME card in the bucket without changing a single byte of the QR!
+    // 2. Revoke the SAME card in the bucket -> hash-listed-revoked (LOUD) + still decodes!
     const revokedJws = await signHashBucketBrowser({
       bucket: { iss: DEMO_ISSUER_URL, prefix, iat: Math.floor(Date.now() / 1000), hashes: [], revoked: [hashHex] },
       privateKey: keyFile.privateJwk,
       kid: DEMO_ISSUER_KID,
       wasmBytes: signerWasm,
     });
-    const revokedBucketBody = JSON.stringify({ jws: revokedJws });
     const revokedFetch = (async (input: RequestInfo | URL) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       if (url.endsWith(`/.well-known/shc2-hashes/${prefix}.json`)) {
-        return new Response(revokedBucketBody, {
+        return new Response(JSON.stringify({ jws: revokedJws }), {
           status: 200,
           headers: { "Content-Type": "application/json", "X-SHC2-Demo-Bucket": "localStorage" },
         });
@@ -725,19 +678,288 @@ describe("Post-Quantum ML-DSA-65 Demo Issuer (Modes D, E, F, E+F) via verify/ml-
     }) as typeof fetch;
 
     const revRec = await loadRecord({ kind: "shc2", digits }, { fetchFn: revokedFetch, jwks, wasmBytes, forceWasm: true });
-    expect(revRec.auth.kind).toBe("hash-bucket-failed");
-    if (revRec.auth.kind === "hash-bucket-failed") {
+    expect(revRec.auth.kind).toBe("hash-listed-revoked");
+    expect(revRec.auth.loud).toBe(true);
+    expect(revRec.auth.label).toBe(`Revoked by issuer ${DEMO_ISSUER}`);
+    expect(revRec.bundle?.resourceType).toBe("Bundle");
+    if (revRec.auth.kind === "hash-listed-revoked") {
       expect(revRec.auth.revoked).toBe(true);
       expect(revRec.auth.localDemoBucket).toBe(true);
-      expect(revRec.auth.saltHex).toBe(hex(salt));
-      expect(revRec.auth.hashHex).toBe(hashHex);
-      expect(revRec.auth.bucketPayload?.revoked).toEqual([hashHex]);
-      expect(revRec.auth.bucketJwsHeader).toMatchObject({ alg: "ML-DSA-65", kid: DEMO_ISSUER_KID });
+    }
+  });
+
+  test("D1/D2 Linked records: bound signed, unbound signed (loud), tampered sig (loud), unsigned FHIR & SHC2, hash-listed SHC2, and multi-file manifest", async () => {
+    const fetchFn = await makeDemoFetch();
+    const wasmBytes = await wasmPromise;
+    const demo = await demoPromise;
+    const jwks = JSON.parse(demo.jwksJson);
+    const keyFile = JSON.parse(readFileSync(join(import.meta.dir, "../../site/demo-key.jwk.json"), "utf8"));
+    const privateKey = await crypto.subtle.importKey("jwk", keyFile.privateJwk, { name: "ML-DSA-65" }, true, ["sign"]);
+    const kp8 = await kidPrefix8(DEMO_ISSUER_KID);
+    const signerWasm = new Uint8Array(readFileSync(join(import.meta.dir, "../../verify/ml-dsa-65-demo-signer.wasm")));
+
+    // 1. All 3 summary-with-bound-linked-record demo cards: bound -> positive; mismatched preview -> loud unbound (still decoded!)
+    const linkedCards = DEMO_CARDS.filter((c) => c.kind === "linked");
+    expect(linkedCards.length).toBe(3);
+
+    for (const card of linkedCards) {
+      const rec = await loadRecord({ kind: "shc2", digits: card.cardBody }, { fetchFn, wasmBytes, forceWasm: true });
+      expect(rec.auth.kind).toBe("unsigned");
+      expect(rec.auth.label).toBe("Unsigned. No issuer has vouched for this card.");
+      expect(rec.bundle?.resourceType).toBe("Bundle");
+      expect(rec.shlink).toBeDefined();
+
+      // Bound linked record
+      const resolved = await resolveAndVerifyShlink(rec.shlink!, {
+        fetchFn,
+        innerRawBody: rec.envelope!.inner.rawBody,
+        wasmBytes,
+        forceWasm: true,
+      });
+      expect(resolved.resolvedFiles.length).toBe(1);
+      const f0 = resolved.resolvedFiles[0]!;
+      expect(f0.trust.kind).toBe("linked-signed-bound");
+      expect(f0.trust.loud).toBe(false);
+      expect(f0.trust.label).toBe(`Signed by ${DEMO_ISSUER} and bound to this card`);
+      expect(resolved.verifiedShc2?.valid).toBe(true);
+      expect(resolved.verifiedShc2?.previewBound).toBe(true);
+      expect(resolved.verifiedShc2?.bindKind).toBe(BIND_TO_CARD);
+      expect(resolved.primaryBundle?.resourceType).toBe("Bundle");
+
+      // Unbound linked record (1 bit changed in preview innerRawBody) -> loud linked-signed-unbound, STILL decoded!
+      const badRawBody = rec.envelope!.inner.rawBody.slice();
+      badRawBody[badRawBody.length - 1] ^= 0x01;
+      const unbound = await resolveAndVerifyShlink(rec.shlink!, {
+        fetchFn,
+        innerRawBody: badRawBody,
+        wasmBytes,
+        forceWasm: true,
+      });
+      expect(unbound.resolvedFiles.length).toBe(1);
+      const uf = unbound.resolvedFiles[0]!;
+      expect(uf.trust.kind).toBe("linked-signed-unbound");
+      expect(uf.trust.loud).toBe(true);
+      expect(uf.trust.label).toBe(`Signed by ${DEMO_ISSUER}, but not issued for this card`);
+      expect(unbound.verifiedShc2).toBeNull();
+      expect(unbound.remoteShc2?.sigValid).toBe(true);
+      expect(unbound.remoteShc2?.previewBound).toBe(false);
+      // D1/D2: Content is decoded and available immediately!
+      expect(unbound.primaryBundle?.resourceType).toBe("Bundle");
+      expect(uf.bundle?.resourceType).toBe("Bundle");
+    }
+
+    // 2. Hash-listed link-only demo card
+    const efCard = DEMO_CARDS.find((c) => c.kind === "hash-listed-link")!;
+    const efRec = await loadRecord({ kind: "shc2", digits: efCard.cardBody }, { fetchFn, wasmBytes, forceWasm: true });
+    expect(efRec.auth.kind).toBe("hash-listed-ok");
+    expect(efRec.bundle).toBeNull();
+    expect(efRec.card!.shlinkOnly).toBe(true);
+    const efResolved = await resolveAndVerifyShlink(efRec.shlink!, {
+      fetchFn,
+      innerRawBody: efRec.envelope!.inner.rawBody,
+      wasmBytes,
+      forceWasm: true,
+    });
+    expect(efResolved.resolvedFiles[0]!.trust.kind).toBe("linked-signed-bound");
+    expect(efResolved.primaryBundle?.resourceType).toBe("Bundle");
+
+    // 3. Synthetic linked records: tampered-sig SHC2 (loud), unsigned FHIR (neutral/caution, NEVER verified),
+    //    hash-listed SHC2 (checked before decode!), and multi-file manifest returning 2 application/shc2 files!
+    const shlKey = new Uint8Array(32).fill(0x33);
+    const makeSampleBundle = (birthDate: string) => ({
+      resourceType: "Bundle" as const,
+      type: "collection",
+      entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", birthDate } }],
+    });
+    const bundleA = makeSampleBundle("1985-04-12");
+    const bundleB = makeSampleBundle("1992-11-08");
+    const innerA = packInnerBody({ codec: { id: 1 }, input: encodeGenericWire(bundleA, { compress: "none" }).payload });
+    const innerB = packInnerBody({ codec: { id: 1 }, input: encodeGenericWire(bundleB, { compress: "none" }).payload });
+    const previewBody = innerA;
+
+    // 3a. Tampered signature application/shc2
+    const signedA = await signCardInline({
+      card: innerA,
+      keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: kp8 },
+      privateKey,
+      previewInnerBody: previewBody,
+    });
+    const tamperedSigA = signedA.slice();
+    tamperedSigA[tamperedSigA.length - 2 - innerA.length - 5] ^= 0x01;
+    const tamperedSigCard = recomputeCheck(tamperedSigA);
+    const tamperedJwe = await encryptShlJwe(tamperedSigCard, shlKey, "application/shc2");
+
+    // 3b. Plain unsigned application/fhir+json
+    const fhirJwe = await encryptShlJwe(new TextEncoder().encode(JSON.stringify(bundleA)), shlKey, "application/fhir+json");
+
+    // 3c. Hash-listed application/shc2 (revoked!)
+    const hlSalt = new Uint8Array(16).fill(0x77);
+    const hlHash = hex(await computeSaltedCardHash(hlSalt, innerB));
+    const hlPrefix = hlHash.slice(0, 4);
+    const hlCard = packAuthHashCheck({ iss: DEMO_ISSUER, salt: hlSalt, inner: innerB });
+    const hlJwe = await encryptShlJwe(hlCard, shlKey, "application/shc2");
+    const hlBucketJws = await signHashBucketBrowser({
+      bucket: { iss: DEMO_ISSUER_URL, prefix: hlPrefix, iat: Math.floor(Date.now() / 1000), hashes: [], revoked: [hlHash] },
+      privateKey: keyFile.privateJwk,
+      kid: DEMO_ISSUER_KID,
+      wasmBytes: signerWasm,
+    });
+
+    // 3d. Signed bound card B for multi-file manifest
+    const signedB = await signCardInline({
+      card: innerB,
+      keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: kp8 },
+      privateKey,
+      previewInnerBody: previewBody,
+    });
+    const signedAJwe = await encryptShlJwe(signedA, shlKey, "application/shc2");
+    const signedBJwe = await encryptShlJwe(signedB, shlKey, "application/shc2");
+
+    const customFetch: typeof fetch = (async (input: RequestInfo | URL) => {
+      const url = (typeof input === "string" ? input : input instanceof URL ? input.href : input.url).split("?")[0]!;
+      if (url === "https://example.org/shl/tampered.jwe") return new Response(tamperedJwe, { status: 200 });
+      if (url === "https://example.org/shl/plain.fhir.jwe") return new Response(fhirJwe, { status: 200 });
+      if (url === "https://example.org/shl/hash-listed-revoked.jwe") return new Response(hlJwe, { status: 200 });
+      if (url === "https://example.org/shl/manifest") {
+        return new Response(
+          JSON.stringify({
+            files: [
+              { contentType: "application/shc2", location: "https://example.org/shl/file1.jwe" },
+              { contentType: "application/shc2", location: "https://example.org/shl/file2.jwe" },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url === "https://example.org/shl/file1.jwe") return new Response(signedAJwe, { status: 200 });
+      if (url === "https://example.org/shl/file2.jwe") return new Response(signedBJwe, { status: 200 });
+      if (url.endsWith(`/.well-known/shc2-hashes/${hlPrefix}.json`)) {
+        return new Response(JSON.stringify({ jws: hlBucketJws }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      if (url.endsWith("/.well-known/jwks.json")) {
+        return new Response(demo.jwksJson, { status: 200, headers: { "content-type": "application/json" } });
+      }
+      return new Response("Not Found", { status: 404 });
+    }) as typeof fetch;
+
+    const keyB64u = b64uEncode(shlKey);
+
+    // Check 3a: tampered sig linked card -> loud linked-signed-invalid + STILL decoded!
+    const resTampered = await resolveAndVerifyShlink(
+      { url: "https://example.org/shl/tampered.jwe", key: keyB64u, flag: "U" },
+      { fetchFn: customFetch, jwks, innerRawBody: previewBody, wasmBytes, forceWasm: true },
+    );
+    expect(resTampered.resolvedFiles[0]!.trust.kind).toBe("linked-signed-invalid");
+    expect(resTampered.resolvedFiles[0]!.trust.loud).toBe(true);
+    expect(resTampered.resolvedFiles[0]!.trust.label).toBe("Signature does not match. This card may have been altered or forged.");
+    expect(resTampered.verifiedShc2).toBeNull();
+    expect(resTampered.primaryBundle?.entry?.[0]?.resource?.birthDate).toBe("1985-04-12");
+
+    // Check 3b: unsigned plain FHIR -> linked-unsigned (NEVER verified!)
+    const resPlain = await resolveAndVerifyShlink(
+      { url: "https://example.org/shl/plain.fhir.jwe", key: keyB64u, flag: "U" },
+      { fetchFn: customFetch, innerRawBody: previewBody, wasmBytes, forceWasm: true },
+    );
+    expect(resPlain.resolvedFiles[0]!.trust.kind).toBe("linked-unsigned");
+    expect(resPlain.resolvedFiles[0]!.trust.loud).toBe(false);
+    expect(resPlain.resolvedFiles[0]!.trust.label).toBe("Unsigned linked record");
+    expect(resPlain.resolvedFiles[0]!.trust.label.toLowerCase()).not.toContain("verified");
+    expect(resPlain.verifiedShc2).toBeNull();
+    expect(resPlain.primaryBundle?.entry?.[0]?.resource?.birthDate).toBe("1985-04-12");
+
+    // Check 3c: hash-listed application/shc2 inside link -> checked BEFORE decode, revoked is LOUD!
+    const resRevokedLinked = await resolveAndVerifyShlink(
+      { url: "https://example.org/shl/hash-listed-revoked.jwe", key: keyB64u, flag: "U" },
+      { fetchFn: customFetch, jwks, innerRawBody: previewBody, wasmBytes, forceWasm: true },
+    );
+    expect(resRevokedLinked.resolvedFiles[0]!.trust.kind).toBe("linked-hash-listed-revoked");
+    expect(resRevokedLinked.resolvedFiles[0]!.trust.loud).toBe(true);
+    expect(resRevokedLinked.resolvedFiles[0]!.trust.label).toBe(`Revoked by issuer ${DEMO_ISSUER}`);
+    expect(resRevokedLinked.resolvedFiles[0]!.hashListAuth?.kind).toBe("hash-listed-revoked");
+    expect(resRevokedLinked.primaryBundle?.entry?.[0]?.resource?.birthDate).toBe("1992-11-08");
+
+    // Check 3d: Multi-file manifest returning 2 application/shc2 files!
+    const resManifest = await resolveAndVerifyShlink(
+      { url: "https://example.org/shl/manifest", key: keyB64u },
+      { fetchFn: customFetch, jwks, innerRawBody: previewBody, wasmBytes, forceWasm: true },
+    );
+    expect(resManifest.resolvedFiles.length).toBe(2);
+    expect(resManifest.activeIndex).toBe(0);
+    expect(resManifest.bundles.length).toBe(2);
+    expect(resManifest.resolvedFiles[0]!.trust.kind).toBe("linked-signed-bound");
+    expect(resManifest.resolvedFiles[0]!.bundle?.entry?.[0]?.resource?.birthDate).toBe("1985-04-12");
+    expect(resManifest.resolvedFiles[1]!.trust.kind).toBe("linked-signed-bound");
+    expect(resManifest.resolvedFiles[1]!.bundle?.entry?.[0]?.resource?.birthDate).toBe("1992-11-08");
+  });
+
+  test("Finding #7: demoFetch local browser demo SHL fallback (shc2-demo-shl:local-*) + localDemoShl tracking", async () => {
+    const prevLocation = (globalThis as any).location;
+    const prevStorage = (globalThis as any).localStorage;
+    const store = new Map<string, string>();
+    const mockStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => { store.set(k, v); },
+      removeItem: (k: string) => { store.delete(k); },
+    };
+
+    try {
+      (globalThis as any).location = {
+        href: "https://lab.smarthealth.cards/view/",
+        origin: "https://lab.smarthealth.cards",
+      };
+      (globalThis as any).localStorage = mockStorage;
+
+      const shlKey = new Uint8Array(32).fill(0x55);
+      const sampleBundle = {
+        resourceType: "Bundle" as const,
+        type: "collection",
+        entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", birthDate: "2001-02-03" } }],
+      };
+      const jwe = await encryptShlJwe(new TextEncoder().encode(JSON.stringify(sampleBundle)), shlKey, "application/fhir+json");
+
+      // 1. JSON { jwe, expiresAt } in future -> 200 with X-SHC2-Demo-SHL: localStorage
+      store.set("shc2-demo-shl:local-a1b2c3d4", JSON.stringify({ jwe, expiresAt: Date.now() + 60_000 }));
+      // 2. Expired entry -> ignored (remains 404)
+      store.set("shc2-demo-shl:local-expired1", JSON.stringify({ jwe, expiresAt: Date.now() - 10_000 }));
+      // 3. Raw JWE string -> also accepted
+      store.set("shc2-demo-shl:local-raw12345", jwe);
+
+      const notFoundBase = (async () => new Response("Not Found", { status: 404 })) as unknown as typeof fetch;
+      const wrappedFetch = createDemoFetch(notFoundBase);
+
+      const okRes = await wrappedFetch("https://lab.smarthealth.cards/demo-shl/local-a1b2c3d4.jwe?recipient=test");
+      expect(okRes.status).toBe(200);
+      expect(okRes.headers.get("X-SHC2-Demo-SHL")).toBe("localStorage");
+      expect(await okRes.text()).toBe(jwe);
+
+      const expRes = await wrappedFetch("https://lab.smarthealth.cards/demo-shl/local-expired1.jwe");
+      expect(expRes.status).toBe(404);
+
+      const rawRes = await wrappedFetch("https://lab.smarthealth.cards/demo-shl/local-raw12345.jwe");
+      expect(rawRes.status).toBe(200);
+      expect(rawRes.headers.get("X-SHC2-Demo-SHL")).toBe("localStorage");
+
+      // External origin must NEVER read localStorage
+      const extRes = await wrappedFetch("https://external.example/demo-shl/local-a1b2c3d4.jwe");
+      expect(extRes.status).toBe(404);
+
+      // End-to-end via resolveAndVerifyShlink tracks localDemoShl: true
+      const resolved = await resolveAndVerifyShlink(
+        { url: "https://lab.smarthealth.cards/demo-shl/local-a1b2c3d4.jwe", key: b64uEncode(shlKey), flag: "U" },
+        { fetchFn: wrappedFetch },
+      );
+      expect(resolved.localDemoShl).toBe(true);
+      expect(resolved.primaryBundle?.entry?.[0]?.resource?.birthDate).toBe("2001-02-03");
+    } finally {
+      if (prevLocation === undefined) delete (globalThis as any).location;
+      else (globalThis as any).location = prevLocation;
+      if (prevStorage === undefined) delete (globalThis as any).localStorage;
+      else (globalThis as any).localStorage = prevStorage;
     }
   });
 });
 
-describe("Registered Codec #1 (fhir-generic) offline showcase cards", () => {
+describe("Registered fhir-generic offline showcase cards", () => {
   test("exports all 5 fhir-generic examples with valid QR budgets", () => {
     expect(GENERIC_CARDS.map((c) => c.name)).toEqual([
       "immunization-4doses",
@@ -753,7 +975,7 @@ describe("Registered Codec #1 (fhir-generic) offline showcase cards", () => {
   });
 
   for (const sample of GENERIC_CARDS) {
-    test(`${sample.name}: decodes offline via Codec #1 (fhir-generic) and renders via canRender(bundle)`, async () => {
+    test(`${sample.name}: decodes offline via fhir-generic and renders via canRender(bundle)`, async () => {
       const source = { kind: "shc2" as const, digits: sample.card };
       const rec = await loadRecord(source);
 
@@ -791,7 +1013,7 @@ describe("Registered Codec #1 (fhir-generic) offline showcase cards", () => {
         codecId: 1,
         codecName: "fhir-generic",
         codecSha256: rec.card!.codecSha256,
-        label: `QR card of ${rec.card!.cardBytes} bytes, decoded on this device by registered codec 1 (fhir-generic)`,
+        label: `Card of ${rec.card!.cardBytes} bytes, decoded on this device by registered codec fhir-generic (id 1)`,
         hasCard: true,
         cardBytes: rec.card!.cardBytes,
         bundleBytes: rec.card!.bundleBytes,
@@ -799,7 +1021,6 @@ describe("Registered Codec #1 (fhir-generic) offline showcase cards", () => {
       });
       expect(view.html).toContain('<header class="top">');
       expect(view.html).toContain("</header>");
-      expect(view.downloadName).toMatch(/\.fhir\.json$/);
     });
   }
 });

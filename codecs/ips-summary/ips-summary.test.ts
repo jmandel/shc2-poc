@@ -4,7 +4,7 @@ import { auditWasm } from "../../src/wasm-audit.ts";
 import { hex, runCodec, sha256 } from "../../src/host.ts";
 import { pack, parse } from "../../src/card.ts";
 import { toQr } from "../../src/transport.ts";
-import { decodePayload, encodeModel, loadModule, loadWasmBytes, ST } from "./codec-host.ts";
+import { decodePayload, encodeModel, getCodecInfo, loadModule, loadWasmBytes, ST } from "./codec-host.ts";
 import { absent, edqm, loinc, modelFromBundle, snomed } from "./model.ts";
 import type { IpsSummaryModel } from "./model.d.ts";
 import { SAMPLES } from "./samples.ts";
@@ -53,13 +53,25 @@ function stripCanonicalDisplays(m: IpsSummaryModel): any {
 }
 
 describe("ips-summary WASM codec ABI & security audit", () => {
-  test("passes auditWasm with 0 violations and 0 imports", () => {
+  test("passes auditWasm with 0 violations, 0 imports, 512 max memory pages, and exports shc_info()", () => {
     const audit = auditWasm(wasmBytes);
     expect(audit.violations).toEqual([]);
     expect(WebAssembly.Module.imports(wasmMod)).toEqual([]);
     const exports = WebAssembly.Module.exports(wasmMod).map((e) => e.name).sort();
-    expect(exports).toEqual(["memory", "shc_alloc", "shc_decode", "shc_encode"]);
-    expect(audit.memoryMaxPages).toBe(16384);
+    expect(exports).toEqual(["memory", "shc_alloc", "shc_decode", "shc_encode", "shc_info"]);
+    expect(audit.memoryMaxPages).toBe(512);
+
+    const info = getCodecInfo(wasmMod);
+    expect(info).toEqual({
+      abi: "0.2",
+      name: "ips-summary",
+      version: "0.2.0",
+      fhirVersion: "4.0.1",
+      bundleType: "document",
+      canonical: true,
+      hasEncode: true,
+      maxMemoryPages: 512,
+    });
   });
 
   test("round-trips all 4 clinical showcase samples losslessly with hydrated SNOMED/LOINC/EDQM displays", async () => {
@@ -76,20 +88,46 @@ describe("ips-summary WASM codec ABI & security audit", () => {
       const bundle = hostRes.bundle;
       expect(bundle.resourceType).toBe("Bundle");
       expect(bundle.type).toBe("document");
+      expect(bundle.entry[0].fullUrl).toBe("resource:0");
       expect(bundle.entry[0].resource.resourceType).toBe("Composition");
       expect(bundle.entry[0].resource.type.coding[0].code).toBe("60591-5");
       expect(bundle.entry[0].resource.title).toBe("International Patient Summary");
-      expect(bundle.entry[0].resource.subject.reference).toBe("Patient/0");
-      expect(bundle.entry[0].resource.author[0].reference).toBe("Organization/1");
+      expect(bundle.entry[0].resource.subject.reference).toBe("resource:1");
+      expect(bundle.entry[0].resource.author[0].reference).toBe("resource:2");
 
-      // Verify all internal references resolve within the Bundle
-      const urls = new Set(bundle.entry.map((e: any) => e.fullUrl));
+      // D5: Verify EVERY entry fullUrl is sequential resource:N and EVERY internal reference resolves to resource:N
+      const urls = new Set<string>();
+      for (let idx = 0; idx < bundle.entry.length; idx++) {
+        const fu = bundle.entry[idx].fullUrl;
+        expect(fu).toBe(`resource:${idx}`);
+        urls.add(fu);
+      }
       const comp = bundle.entry[0].resource;
       expect(urls.has(comp.subject.reference)).toBe(true);
       expect(urls.has(comp.author[0].reference)).toBe(true);
       expect(urls.has(comp.custodian.reference)).toBe(true);
+
+      const walkRefs = (node: unknown) => {
+        if (!node || typeof node !== "object") return;
+        if (Array.isArray(node)) {
+          for (const item of node) walkRefs(item);
+          return;
+        }
+        const obj = node as Record<string, unknown>;
+        if (typeof obj.reference === "string") {
+          const ref = obj.reference;
+          if (!ref.startsWith("#")) {
+            expect(ref).toMatch(/^resource:\d+$/);
+            expect(urls.has(ref)).toBe(true);
+          }
+        }
+        for (const v of Object.values(obj)) walkRefs(v);
+      };
+      walkRefs(bundle);
+
       for (const sec of comp.section) {
         for (const ref of sec.entry ?? []) {
+          expect(ref.reference).toMatch(/^resource:\d+$/);
           expect(urls.has(ref.reference)).toBe(true);
         }
       }

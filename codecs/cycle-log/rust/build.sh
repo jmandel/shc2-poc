@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds cycle-log.wasm and cycle-log-tools.wasm (codec ABI v0.1 feature set).
+# Builds cycle-log.wasm and cycle-log-tools.wasm (codec ABI v0.2 feature set).
 # Toolchain: rustup "stable" (needs the wasm32-unknown-unknown std). Build output
 # goes to $CARGO_TARGET_DIR (default: ./target, which is git-ignored).
 set -euo pipefail

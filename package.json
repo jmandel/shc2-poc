@@ -1,0 +1,9 @@
+{
+  "name": "smart-health-cards-dense-qr",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "docs:gen": "bun tools/gen-docs.ts --write",
+    "docs:check": "bun tools/docs-check.ts"
+  }
+}

@@ -1,9 +1,10 @@
-// Composable Post-Quantum Authentication for Dense QR Cards (Modes D & E, plus self-hosting SHL Mode D+F).
-// Browser and Bun compatible (zero Node-only imports).
+// Composable Post-Quantum Authentication for Dense QR Cards (signed cards, hash-listed cards,
+// and bound linked records). Browser and Bun compatible (zero Node-only imports).
 //
-// - Mode D: Inline agile binary signature (ML-DSA-65), standalone or preview-bound (`bind_kind`),
-//           verified BEFORE codec decode — used directly or hosted as `application/shc2` via SHLink.
-// - Mode E: k-Anonymous ML-DSA-65-signed static hash buckets (`/.well-known/shc2-hashes/<prefix>.json`).
+// - Signed card: inline binary signature (ML-DSA-65), standalone or bound to another card's body
+//                (`bind_kind`), verified BEFORE codec decode — used directly or hosted as
+//                `application/shc2` via an embedded SMART Health Link.
+// - Hash-listed card: k-anonymous ML-DSA-65-signed static hash buckets (`/.well-known/shc2-hashes/<4-hex>.json`).
 
 import {
   AUTH_ALG,
@@ -19,6 +20,34 @@ import {
 import { hex, sha256 } from "./host.ts";
 import { b64uDecode, b64uEncode } from "./shl.ts";
 import { ML_DSA_65_PK_BYTES, verifyMlDsa65 } from "../verify/verifier.ts";
+
+/** Exact JWS `typ` header value required on signed hash-list buckets. */
+export const HASH_BUCKET_JWS_TYP = "shc2-hash-bucket+jwt";
+
+/** Default bucket filename prefix length in hex characters (4 hex chars = 65,536 buckets). */
+export const DEFAULT_HASH_BUCKET_PREFIX_LEN = 4;
+
+/** Structured verification status codes aligned with reader trust treatment (D2). */
+export type AuthVerifyStatus =
+  | "ok"
+  | "revoked"
+  | "not-listed"
+  | "bad-list-sig"
+  | "unreachable"
+  | "bad-sig"
+  | "key-not-found"
+  | "unsupported-alg"
+  | "unbound";
+
+export type InlineVerifyStatus = Extract<
+  AuthVerifyStatus,
+  "ok" | "bad-sig" | "key-not-found" | "unsupported-alg" | "unbound" | "unreachable"
+>;
+
+export type HashBucketVerifyStatus = Extract<
+  AuthVerifyStatus,
+  "ok" | "revoked" | "not-listed" | "bad-list-sig" | "unreachable"
+>;
 
 const enc = new TextEncoder();
 const dec = new TextDecoder("utf-8", { fatal: true });
@@ -100,7 +129,7 @@ export function akpPubKeyFromJwk(jwk: AkpJwk): Uint8Array {
   return bytes;
 }
 
-/** Computes an 8-byte `kidPrefix` for Mode D `iss-kid` key references. */
+/** Computes an 8-byte `kidPrefix` for signed-card `iss-kid` key references. */
 export async function kidPrefix8(kid: string): Promise<Uint8Array> {
   if (/^[A-Za-z0-9_-]{11,}$/.test(kid)) {
     const decoded = b64uDecode(kid);
@@ -109,7 +138,7 @@ export async function kidPrefix8(kid: string): Promise<Uint8Array> {
   return (await sha256(enc.encode(kid))).slice(0, 8);
 }
 
-/** Computes an 8-byte `key-hint` (`SHA-256(pubKeyBytes)[0..8]`) for Mode D `key-hint` references. */
+/** Computes an 8-byte `key-hint` (`SHA-256(pubKeyBytes)[0..8]`) for signed-card `key-hint` references. */
 export async function keyHint8(pubKeyBytes: Uint8Array): Promise<Uint8Array> {
   return (await sha256(pubKeyBytes)).slice(0, 8);
 }
@@ -134,19 +163,22 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
   return true;
 }
 
-async function findJwkByPrefix8(jwks: Jwks, target8: Uint8Array, alg = "ML-DSA-65"): Promise<AkpJwk | null> {
+/**
+ * Matches a JWK strictly by the declared `keyRef.kind`:
+ * - `iss-kid`: matches `kidPrefix8(jwk.kid)` (or `kidPrefix8(jwkThumbprint(jwk))` when `jwk.kid` is absent) ONLY — never `keyHint8(pub)`.
+ * - `key-hint`: matches `keyHint8(pubBytes)` ONLY — never `kid`.
+ */
+async function findJwkForKeyRef(jwks: Jwks, keyRef: KeyRef, alg = "ML-DSA-65"): Promise<AkpJwk | null> {
   for (const k of jwks.keys) {
     if (k.kty !== "AKP" || k.alg !== alg) continue;
-    if (k.kid) {
-      if (/^[A-Za-z0-9_-]{11,}$/.test(k.kid)) {
-        const d = b64uDecode(k.kid);
-        if (d.length >= 8 && bytesEqual(d.subarray(0, 8), target8)) return k;
-      }
-      const kidHash = (await sha256(enc.encode(k.kid))).subarray(0, 8);
-      if (bytesEqual(kidHash, target8)) return k;
+    if (keyRef.kind === "iss-kid") {
+      const kidStr = typeof k.kid === "string" && k.kid.length > 0 ? k.kid : await jwkThumbprint(k);
+      const prefix = await kidPrefix8(kidStr);
+      if (bytesEqual(prefix, keyRef.kidPrefix)) return k;
+    } else {
+      const hint = await keyHint8(akpPubKeyFromJwk(k));
+      if (bytesEqual(hint, keyRef.hint)) return k;
     }
-    const pubHash = (await sha256(akpPubKeyFromJwk(k))).subarray(0, 8);
-    if (bytesEqual(pubHash, target8)) return k;
   }
   return null;
 }
@@ -160,10 +192,10 @@ function findJwkByKid(jwks: Jwks, kid: string | undefined, alg = "ML-DSA-65"): A
 }
 
 // ---------------------------------------------------------------------------
-// Mode D — Inline Agile Binary Signature (ML-DSA-65, Standalone & Preview-Bound)
+// Signed Cards — Inline Binary Signature (ML-DSA-65, Standalone & Card-Bound)
 // ---------------------------------------------------------------------------
 
-/** Computes the 32-byte SHA-256 preview binding digest for an offline QR preview's inner card body. */
+/** Computes the 32-byte SHA-256 binding digest for a scanned card's inner body. */
 export async function computePreviewBinding(previewInnerBody: Uint8Array): Promise<Uint8Array> {
   return sha256(previewInnerBody);
 }
@@ -173,13 +205,13 @@ export interface SignCardInlineOptions {
   privateKey: CryptoKey;
   keyRef: KeyRef;
   algId?: number;
-  /** Optional 32-byte SHA-256 binding to an offline QR preview's inner card body (`bind_kind = 0x01`). */
+  /** Optional 32-byte SHA-256 binding to a card's inner body (`bind_kind = 0x01`). */
   bindsSha256?: Uint8Array;
-  /** Convenience alternative to `bindsSha256`: hashes the preview inner card body with SHA-256. */
+  /** Convenience alternative to `bindsSha256`: hashes the bound card's inner body with SHA-256. */
   previewInnerBody?: Uint8Array;
 }
 
-/** Signs an inner card body with ML-DSA-65 and wraps it in a Mode D inline signature envelope. */
+/** Signs an inner card body with ML-DSA-65 and wraps it in a signed-card authentication wrapper. */
 export async function signCardInline(opts: SignCardInlineOptions): Promise<Uint8Array> {
   const algId = opts.algId ?? AUTH_ALG.ML_DSA_65;
   if (algId !== AUTH_ALG.ML_DSA_65) {
@@ -201,19 +233,28 @@ export async function signCardInline(opts: SignCardInlineOptions): Promise<Uint8
 
 export interface VerifyCardInlineOptions {
   publicKeyBytes?: Uint8Array;
+  /**
+   * Optional pre-fetched JWKS (skips fetching `<iss>/.well-known/jwks.json`).
+   * Callers supplying a cached or pinned JWKS should also pass `jwksIssuer` so
+   * `keyRef.iss` is verified to match the JWKS's authoritative issuer.
+   */
   jwks?: Jwks;
+  /** Authoritative issuer for `opts.jwks`; when provided with `iss-kid`, must match `keyRef.iss`. */
+  jwksIssuer?: string;
   fetchFn?: typeof fetch;
   wasmBytes?: Uint8Array;
   forceWasm?: boolean;
-  /** Expected 32-byte SHA-256 preview binding (`bindsSha256`) for SHL-fetched remote Mode D cards. */
+  /** Expected 32-byte SHA-256 card binding (`bindsSha256`) for fetched linked records. */
   expectedBindsSha256?: Uint8Array;
-  /** Convenience alternative to `expectedBindsSha256`: raw inner card body of the offline QR preview. */
+  /** Convenience alternative to `expectedBindsSha256`: raw inner card body of the scanned card. */
   previewInnerBody?: Uint8Array;
 }
 
 export interface InlineVerifyResult {
   valid: boolean;
-  /** True when the cryptographic ML-DSA-65 signature itself verified (even if preview binding mismatched). */
+  /** Structured verification outcome for reader trust labeling (D2). */
+  status: InlineVerifyStatus;
+  /** True when the cryptographic ML-DSA-65 signature itself verified (even if card binding mismatched). */
   sigValid: boolean;
   algId: number;
   keyRef: KeyRef;
@@ -225,7 +266,7 @@ export interface InlineVerifyResult {
   /**
    * When `expectedBindsSha256` or `previewInnerBody` is provided:
    * `true` if `env.bindsSha256` matches byte-for-byte, `false` if missing or mismatched.
-   * `undefined` when no expected preview binding was requested.
+   * `undefined` when no expected card binding was requested.
    */
   previewBound?: boolean;
   error?: string;
@@ -233,10 +274,13 @@ export interface InlineVerifyResult {
   inner: Card & { rawBody: Uint8Array };
 }
 
+/** Alias for `InlineVerifyResult`. */
+export type VerifyCardInlineResult = InlineVerifyResult;
+
 /**
- * Verifies a Mode D inline-signed card envelope BEFORE any codec runs.
- * Resolves the issuer key from `publicKeyBytes`, `jwks`, or `<iss>/.well-known/jwks.json`,
- * and optionally enforces `bindsSha256` preview binding against an offline QR card's inner body.
+ * Verifies a signed card authentication wrapper BEFORE any codec runs.
+ * Resolves the issuer key from `publicKeyBytes`, `jwks`, or `<iss>/.well-known/jwks.json`
+ * matching strictly by `keyRef.kind`, and optionally enforces `bindsSha256` binding.
  */
 export async function verifyCardInline(
   cardOrEnvelope: Uint8Array | ParsedEnvelope,
@@ -278,26 +322,37 @@ export async function verifyCardInline(
 
   if (algId !== AUTH_ALG.ML_DSA_65) {
     const msg = `unsupported alg_id ${algId}`;
-    return { ...base, valid: false, sigValid: false, error: msg, reason: msg };
+    return { ...base, valid: false, status: "unsupported-alg", sigValid: false, error: msg, reason: msg };
   }
 
   let pubBytes = opts.publicKeyBytes;
   let kid: string | undefined;
 
   if (!pubBytes) {
+    if (opts.jwks && opts.jwksIssuer !== undefined && keyRef.kind === "iss-kid") {
+      if (stripIssScheme(opts.jwksIssuer) !== stripIssScheme(keyRef.iss)) {
+        const msg = `JWKS issuer "${opts.jwksIssuer}" does not match card issuer "${keyRef.iss}"`;
+        return { ...base, valid: false, status: "key-not-found", sigValid: false, error: msg, reason: msg };
+      }
+    }
+
     let jwks = opts.jwks;
     if (!jwks && keyRef.kind === "iss-kid") {
-      jwks = await fetchJwks(keyRef.iss, opts.fetchFn);
+      try {
+        jwks = await fetchJwks(keyRef.iss, opts.fetchFn);
+      } catch (e) {
+        const msg = (e as Error).message;
+        return { ...base, valid: false, status: "unreachable", sigValid: false, error: msg, reason: msg };
+      }
     }
     if (!jwks) {
       const msg = "no publicKeyBytes or JWKS available";
-      return { ...base, valid: false, sigValid: false, error: msg, reason: msg };
+      return { ...base, valid: false, status: "key-not-found", sigValid: false, error: msg, reason: msg };
     }
-    const target8 = keyRef.kind === "iss-kid" ? keyRef.kidPrefix : keyRef.hint;
-    const matched = await findJwkByPrefix8(jwks, target8, "ML-DSA-65");
+    const matched = await findJwkForKeyRef(jwks, keyRef, "ML-DSA-65");
     if (!matched) {
       const msg = "no matching ML-DSA-65 key in JWKS";
-      return { ...base, valid: false, sigValid: false, error: msg, reason: msg };
+      return { ...base, valid: false, status: "key-not-found", sigValid: false, error: msg, reason: msg };
     }
     kid = matched.kid;
     pubBytes = akpPubKeyFromJwk(matched);
@@ -306,7 +361,7 @@ export async function verifyCardInline(
   const sigValid = await verifyMlDsa65(pubBytes, sigInput, sig, opts.wasmBytes, { forceWasm: opts.forceWasm });
   if (!sigValid) {
     const msg = "ML-DSA-65 signature verification failed";
-    return { ...base, valid: false, sigValid: false, kid, error: msg, reason: msg };
+    return { ...base, valid: false, status: "bad-sig", sigValid: false, kid, error: msg, reason: msg };
   }
 
   if (expectedBindsSha256 !== undefined && !previewBound) {
@@ -316,6 +371,7 @@ export async function verifyCardInline(
     return {
       ...base,
       valid: false,
+      status: "unbound",
       sigValid: true,
       kid,
       previewBound: false,
@@ -327,13 +383,14 @@ export async function verifyCardInline(
   return {
     ...base,
     valid: true,
+    status: "ok",
     sigValid: true,
     kid,
   };
 }
 
 // ---------------------------------------------------------------------------
-// Mode E — k-Anonymous ML-DSA-65-Signed Static Hash Buckets
+// Hash-Listed Cards — k-Anonymous ML-DSA-65-Signed Static Hash Buckets
 // ---------------------------------------------------------------------------
 
 export interface HashBucketPayload {
@@ -350,10 +407,16 @@ export interface VerifyHashBucketOptions {
   forceWasm?: boolean;
   /** Override current Unix timestamp in seconds (for expiry checks). */
   now?: number;
+  /** Expected issuer; when provided, `payload.iss` must match unconditionally. */
+  expectedIss?: string;
+  /** Expected hex prefix; when provided, `payload.prefix` must match case-insensitively. */
+  expectedPrefix?: string;
 }
 
 export interface HashBucketVerifyResult {
   valid: boolean;
+  /** Structured verification outcome for reader trust labeling (D2). */
+  status: HashBucketVerifyStatus;
   revoked?: boolean;
   expired?: boolean;
   iss?: string;
@@ -363,7 +426,7 @@ export interface HashBucketVerifyResult {
   payload?: HashBucketPayload;
 }
 
-/** Computes the domain-separated Mode E salted card digest: `SHA-256("shc2-hash-v1\0" || salt || innerRawBody)`. */
+/** Computes the domain-separated hash-listed card digest: `SHA-256("shc2-hash-v1\0" || salt || innerRawBody)`. */
 export async function computeSaltedCardHash(salt: Uint8Array, innerRawBody: Uint8Array): Promise<Uint8Array> {
   return sha256(buildHashDigestInput(salt, innerRawBody));
 }
@@ -375,7 +438,7 @@ export async function signHashBucket(
   kid: string,
 ): Promise<string> {
   const headerB64u = b64uEncode(
-    enc.encode(JSON.stringify({ alg: "ML-DSA-65", typ: "shc2-hash-bucket+jwt", kid })),
+    enc.encode(JSON.stringify({ alg: "ML-DSA-65", typ: HASH_BUCKET_JWS_TYP, kid })),
   );
   const payloadB64u = b64uEncode(enc.encode(JSON.stringify(bucketObj)));
   const signingInput = enc.encode(`${headerB64u}.${payloadB64u}`);
@@ -383,11 +446,13 @@ export async function signHashBucket(
   return `${headerB64u}.${payloadB64u}.${b64uEncode(sig)}`;
 }
 
+const HEX_RE = /^[0-9a-fA-F]+$/;
+
 /**
- * Verifies a Mode E signed hash bucket:
- * 1. Verifies the bucket's ML-DSA-65 JWS signature against `jwks`.
- * 2. Checks optional `exp` timestamp and `revoked` list.
- * 3. Checks `expectedHashHex` membership in `hashes`.
+ * Verifies a signed hash bucket:
+ * 1. Verifies the bucket's JWS header (`alg === "ML-DSA-65"`, `typ === "shc2-hash-bucket+jwt"`) and signature against `jwks`.
+ * 2. Requires `iss` (non-empty string), `prefix` (non-empty hex), `iat` (finite integer), and `hashes` (array).
+ * 3. Enforces `expectedIss` and `expectedPrefix` when provided, optional `exp`, `revoked` list, and membership in `hashes`.
  */
 export async function verifyHashBucket(
   bucketJson: string | { jws: string },
@@ -404,9 +469,14 @@ export async function verifyHashBucket(
   if (typeof bucketJson === "string") {
     const trimmed = bucketJson.trim();
     if (trimmed.startsWith("{")) {
-      const parsed = JSON.parse(trimmed);
+      let parsed: any;
+      try {
+        parsed = JSON.parse(trimmed);
+      } catch (e) {
+        return { valid: false, status: "bad-list-sig", reason: `invalid bucket JSON: ${(e as Error).message}` };
+      }
       if (typeof parsed?.jws !== "string") {
-        return { valid: false, reason: "bucket JSON missing jws string" };
+        return { valid: false, status: "bad-list-sig", reason: "bucket JSON missing jws string" };
       }
       jws = parsed.jws;
     } else {
@@ -415,33 +485,49 @@ export async function verifyHashBucket(
   } else if (bucketJson && typeof bucketJson.jws === "string") {
     jws = bucketJson.jws;
   } else {
-    return { valid: false, reason: "invalid bucket format" };
+    return { valid: false, status: "bad-list-sig", reason: "invalid bucket format" };
   }
 
   const parts = jws.split(".");
   if (parts.length !== 3) {
-    return { valid: false, reason: "malformed bucket JWS" };
+    return { valid: false, status: "bad-list-sig", reason: "malformed bucket JWS" };
   }
   const [headerB64u, payloadB64u, sigB64u] = parts as [string, string, string];
 
   let header: Record<string, any>;
-  let payload: HashBucketPayload;
+  let payload: Record<string, any>;
   let sig: Uint8Array;
   try {
     header = JSON.parse(dec.decode(b64uDecode(headerB64u)));
     payload = JSON.parse(dec.decode(b64uDecode(payloadB64u)));
     sig = b64uDecode(sigB64u);
   } catch (e) {
-    return { valid: false, reason: `failed to decode bucket JWS: ${(e as Error).message}` };
+    return { valid: false, status: "bad-list-sig", reason: `failed to decode bucket JWS: ${(e as Error).message}` };
+  }
+
+  if (!header || typeof header !== "object" || Array.isArray(header)) {
+    return { valid: false, status: "bad-list-sig", reason: "bucket JWS header must be an object" };
+  }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return { valid: false, status: "bad-list-sig", reason: "bucket JWS payload must be an object" };
   }
 
   if (header.alg !== "ML-DSA-65") {
-    return { valid: false, reason: `unsupported bucket JWS alg: ${String(header.alg)}` };
+    return { valid: false, status: "bad-list-sig", reason: `unsupported bucket JWS alg: ${String(header.alg)}` };
+  }
+  if (header.typ !== HASH_BUCKET_JWS_TYP) {
+    return {
+      valid: false,
+      status: "bad-list-sig",
+      kid: typeof header.kid === "string" ? header.kid : undefined,
+      reason: `invalid bucket JWS typ: expected "${HASH_BUCKET_JWS_TYP}", got ${JSON.stringify(header.typ)}`,
+    };
   }
 
-  const jwk = findJwkByKid(jwks, typeof header.kid === "string" ? header.kid : undefined, "ML-DSA-65");
+  const kid = typeof header.kid === "string" ? header.kid : undefined;
+  const jwk = findJwkByKid(jwks, kid, "ML-DSA-65");
   if (!jwk) {
-    return { valid: false, kid: header.kid, reason: "no matching ML-DSA-65 key in JWKS" };
+    return { valid: false, status: "bad-list-sig", kid, reason: "no matching ML-DSA-65 key in JWKS" };
   }
   const pubBytes = akpPubKeyFromJwk(jwk);
   const sigOk = await verifyMlDsa65(
@@ -454,86 +540,178 @@ export async function verifyHashBucket(
   if (!sigOk) {
     return {
       valid: false,
-      iss: payload.iss,
-      kid: header.kid,
-      prefix: payload.prefix,
+      status: "bad-list-sig",
+      iss: typeof payload.iss === "string" ? payload.iss : undefined,
+      kid,
+      prefix: typeof payload.prefix === "string" ? payload.prefix : undefined,
       reason: "bucket ML-DSA-65 signature invalid",
     };
   }
 
-  if (payload.exp !== undefined && now > payload.exp) {
+  // Required claims per spec/auth.md (Finding #8): iss, prefix, iat, hashes must all be present and valid.
+  if (typeof payload.iss !== "string" || payload.iss.trim().length === 0) {
+    return { valid: false, status: "bad-list-sig", kid, reason: "bucket payload missing required iss claim" };
+  }
+  if (typeof payload.prefix !== "string" || !HEX_RE.test(payload.prefix)) {
     return {
       valid: false,
-      expired: true,
+      status: "bad-list-sig",
       iss: payload.iss,
-      kid: header.kid,
+      kid,
+      reason: "bucket payload missing or invalid hex prefix claim",
+    };
+  }
+  if (typeof payload.iat !== "number" || !Number.isFinite(payload.iat) || !Number.isInteger(payload.iat)) {
+    return {
+      valid: false,
+      status: "bad-list-sig",
+      iss: payload.iss,
+      kid,
       prefix: payload.prefix,
-      reason: `hash bucket expired at ${payload.exp}`,
-      payload,
+      reason: "bucket payload missing required integer iat claim",
+    };
+  }
+  if (!Array.isArray(payload.hashes)) {
+    return {
+      valid: false,
+      status: "bad-list-sig",
+      iss: payload.iss,
+      kid,
+      prefix: payload.prefix,
+      reason: "bucket payload missing hashes array",
     };
   }
 
-  if (payload.prefix && !wantHex.startsWith(payload.prefix.toLowerCase())) {
+  const typedPayload = payload as HashBucketPayload;
+
+  if (typedPayload.exp !== undefined) {
+    if (typeof typedPayload.exp !== "number" || !Number.isFinite(typedPayload.exp)) {
+      return {
+        valid: false,
+        status: "bad-list-sig",
+        iss: typedPayload.iss,
+        kid,
+        prefix: typedPayload.prefix,
+        reason: "bucket payload exp claim must be a finite number",
+        payload: typedPayload,
+      };
+    }
+    if (now > typedPayload.exp) {
+      return {
+        valid: false,
+        status: "bad-list-sig",
+        expired: true,
+        iss: typedPayload.iss,
+        kid,
+        prefix: typedPayload.prefix,
+        reason: `hash bucket expired at ${typedPayload.exp}`,
+        payload: typedPayload,
+      };
+    }
+  }
+
+  if (opts.expectedIss !== undefined && stripIssScheme(typedPayload.iss) !== stripIssScheme(opts.expectedIss)) {
     return {
       valid: false,
-      iss: payload.iss,
-      kid: header.kid,
-      prefix: payload.prefix,
-      reason: `hash prefix mismatch: bucket is "${payload.prefix}"`,
-      payload,
+      status: "bad-list-sig",
+      iss: typedPayload.iss,
+      kid,
+      prefix: typedPayload.prefix,
+      reason: `bucket issuer "${typedPayload.iss}" does not match card issuer "${opts.expectedIss}"`,
+      payload: typedPayload,
     };
   }
 
-  const revokedSet = new Set((payload.revoked ?? []).map((h) => h.toLowerCase()));
+  if (opts.expectedPrefix !== undefined && typedPayload.prefix.toLowerCase() !== opts.expectedPrefix.toLowerCase()) {
+    return {
+      valid: false,
+      status: "bad-list-sig",
+      iss: typedPayload.iss,
+      kid,
+      prefix: typedPayload.prefix,
+      reason: `bucket prefix "${typedPayload.prefix}" does not match expected prefix "${opts.expectedPrefix}"`,
+      payload: typedPayload,
+    };
+  }
+
+  if (!wantHex.startsWith(typedPayload.prefix.toLowerCase())) {
+    return {
+      valid: false,
+      status: "bad-list-sig",
+      iss: typedPayload.iss,
+      kid,
+      prefix: typedPayload.prefix,
+      reason: `hash prefix mismatch: bucket is "${typedPayload.prefix}"`,
+      payload: typedPayload,
+    };
+  }
+
+  const revokedSet = new Set(
+    (Array.isArray(typedPayload.revoked) ? typedPayload.revoked : [])
+      .filter((h): h is string => typeof h === "string")
+      .map((h) => h.toLowerCase()),
+  );
   if (revokedSet.has(wantHex)) {
     return {
       valid: false,
+      status: "revoked",
       revoked: true,
-      iss: payload.iss,
-      kid: header.kid,
-      prefix: payload.prefix,
+      iss: typedPayload.iss,
+      kid,
+      prefix: typedPayload.prefix,
       reason: "card hash has been revoked by issuer",
-      payload,
+      payload: typedPayload,
     };
   }
 
-  const hashes = Array.isArray(payload.hashes) ? payload.hashes.map((h) => h.toLowerCase()) : [];
+  const hashes = typedPayload.hashes
+    .filter((h): h is string => typeof h === "string")
+    .map((h) => h.toLowerCase());
   if (!hashes.includes(wantHex)) {
     return {
       valid: false,
-      iss: payload.iss,
-      kid: header.kid,
-      prefix: payload.prefix,
+      status: "not-listed",
+      iss: typedPayload.iss,
+      kid,
+      prefix: typedPayload.prefix,
       reason: "card hash not found in issuer bucket",
-      payload,
+      payload: typedPayload,
     };
   }
 
   return {
     valid: true,
+    status: "ok",
     revoked: false,
     expired: false,
-    iss: payload.iss,
-    kid: header.kid,
-    prefix: payload.prefix,
-    payload,
+    iss: typedPayload.iss,
+    kid,
+    prefix: typedPayload.prefix,
+    payload: typedPayload,
   };
 }
 
 export interface VerifyCardOnlineHashBucketOptions extends VerifyHashBucketOptions {
   fetchFn?: typeof fetch;
-  /** Number of hex chars in the bucket filename prefix (default: 2 => 256 static buckets). */
+  /** Number of hex chars in the bucket filename prefix (default: 4 => 65,536 static buckets). */
   prefixLen?: number;
-  /** Optional pre-fetched JWKS (skips fetching `/.well-known/jwks.json`). */
+  /**
+   * Optional pre-fetched JWKS (skips fetching `/.well-known/jwks.json`).
+   * Callers supplying a cached or pinned JWKS should also pass `jwksIssuer` so
+   * the card's issuer is verified to match the JWKS's authoritative issuer.
+   */
   jwks?: Jwks;
+  /** Authoritative issuer for `opts.jwks`; when provided, must match the card's `iss`. */
+  jwksIssuer?: string;
   /** Optional base URL override for local/tailnet demos instead of `https://${iss}`. */
   baseUrl?: string;
 }
 
 /**
- * Mode E end-to-end verification:
+ * Hash-listed card end-to-end verification:
  * Fetches `<base>/.well-known/shc2-hashes/<prefix>.json` + `<base>/.well-known/jwks.json`,
- * verifies the ML-DSA-65 signature on the bucket, checks issuer match, expiry, revocation, and membership.
+ * verifies the ML-DSA-65 signature and required claims on the bucket, checks issuer match,
+ * prefix match, expiry, revocation, and membership.
  */
 export async function verifyCardOnlineHashBucket(
   cardOrEnvelope: Uint8Array | ParsedEnvelope,
@@ -546,21 +724,46 @@ export async function verifyCardOnlineHashBucket(
   const { iss, salt } = envelope.auth;
   const hashBytes = await computeSaltedCardHash(salt, envelope.inner.rawBody);
   const hashHex = hex(hashBytes);
-  const prefixLen = opts.prefixLen ?? 2;
+  const prefixLen = opts.prefixLen ?? DEFAULT_HASH_BUCKET_PREFIX_LEN;
   const prefix = hashHex.slice(0, prefixLen);
+
+  if (opts.jwks && opts.jwksIssuer !== undefined && stripIssScheme(opts.jwksIssuer) !== stripIssScheme(iss)) {
+    return {
+      valid: false,
+      status: "bad-list-sig",
+      iss,
+      hashHex,
+      prefix,
+      reason: `JWKS issuer "${opts.jwksIssuer}" does not match card issuer "${iss}"`,
+    };
+  }
 
   const fetchImpl = opts.fetchFn ?? fetch;
   const base = opts.baseUrl ? opts.baseUrl.replace(/\/+$/, "") : normalizeIssUrl(iss);
   const bucketUrl = `${base}/.well-known/shc2-hashes/${prefix}.json`;
 
-  const [bucketRes, jwks] = await Promise.all([
-    fetchImpl(bucketUrl, { method: "GET" }),
-    opts.jwks ? Promise.resolve(opts.jwks) : fetchJwks(base, fetchImpl),
-  ]);
+  let bucketRes: Response;
+  let jwks: Jwks;
+  try {
+    [bucketRes, jwks] = await Promise.all([
+      fetchImpl(bucketUrl, { method: "GET" }),
+      opts.jwks ? Promise.resolve(opts.jwks) : fetchJwks(base, fetchImpl),
+    ]);
+  } catch (e) {
+    return {
+      valid: false,
+      status: "unreachable",
+      iss,
+      hashHex,
+      prefix,
+      reason: `could not reach issuer ${iss}: ${(e as Error).message}`,
+    };
+  }
 
   if (!bucketRes.ok) {
     return {
       valid: false,
+      status: bucketRes.status === 404 ? "not-listed" : "unreachable",
       iss,
       hashHex,
       prefix,
@@ -568,14 +771,19 @@ export async function verifyCardOnlineHashBucket(
     };
   }
   const bucketText = await bucketRes.text();
-  const res = await verifyHashBucket(bucketText, jwks, hashHex, opts);
-  if (res.valid && res.payload?.iss && stripIssScheme(res.payload.iss) !== stripIssScheme(iss)) {
+  const res = await verifyHashBucket(bucketText, jwks, hashHex, {
+    ...opts,
+    expectedIss: iss,
+    expectedPrefix: prefix,
+  });
+  if (res.valid && (!res.payload?.iss || stripIssScheme(res.payload.iss) !== stripIssScheme(iss))) {
     return {
       ...res,
       valid: false,
+      status: "bad-list-sig",
       hashHex,
       prefix,
-      reason: `bucket issuer "${res.payload.iss}" does not match card issuer "${iss}"`,
+      reason: `bucket issuer "${res.payload?.iss ?? ""}" does not match card issuer "${iss}"`,
     };
   }
   return { ...res, hashHex, prefix };

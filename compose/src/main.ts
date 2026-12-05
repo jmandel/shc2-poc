@@ -1,14 +1,17 @@
 /**
- * compose/src/main.ts — Zero-server interactive SHC vNext (v0.2) Card Composer.
+ * compose/src/main.ts — Zero-server interactive SMART Health Cards Lab Card Composer.
  *
  * Runs 100% locally in the browser:
- *  - Codec #1 (fhir-generic) presets with pre-compressed Zstd-19+112K (resource:# AND preserveIds)
- *    plus live browser encoding of any edited/custom FHIR R4/R5 Bundle (compress: "none" + prepareBundle)
- *  - Codec #2 (cycle-log) + 6 SHA-256 extension domain codec presets
- *  - 1A Embedded SMART Health Link composer (Off / Hybrid / SHLink-only) targeting the 4 static demo-shl/*.jwe files
- *  - Live browser FIPS 204 ML-DSA-65 signing via verify/ml-dsa-65-demo-signer.wasm + verify/demo-key.jwk.json:
- *    Mode A (Unsigned), Mode E (k-anonymous signed hash bucket with live revocation + localStorage publish + download),
- *    and Mode D (Inline ML-DSA-65 shc2:/b/ link)
+ *  - Baseline codec (`fhir-generic`, FHIR R4–R6) presets with pre-compressed Zstd-19+112K
+ *    (both `resource:#` rewritten and `preserveIds`) plus live browser encoding of any
+ *    edited/custom FHIR R4–R6 Bundle (`compress: "none"` + `prepareBundle`)
+ *  - 7 hash-addressed domain codecs (cycle-log + 6 more; `ips-summary` is
+ *    covered by the fuller `ips-full` preset)
+ *  - Embedded link composer (`No link` / `Summary with link` / `Link-only card`) with live
+ *    in-browser signing & card-binding (`BIND_TO_CARD`) to `localStorage` (`shc2-demo-shl:local-*`)
+ *  - Live browser FIPS 204 ML-DSA-65 signing via `verify/ml-dsa-65-demo-signer.wasm` +
+ *    `verify/demo-key.jwk.json`: Unsigned card, Hash-listed card (with live revocation,
+ *    localStorage publish, and download), and Signed card (link text `shc2:/b/`)
  */
 import {
   DEMO_ISSUER,
@@ -29,6 +32,9 @@ import {
 } from "../../codecs/fhir-generic/wire.ts";
 import { type PrepareStats } from "../../codecs/fhir-generic/prepare.ts";
 import {
+  BIND_TO_CARD,
+  ENVELOPE_HASH_LISTED,
+  ENVELOPE_SIGNED,
   pack,
   packAuthHashCheck,
   packInnerBody,
@@ -41,6 +47,11 @@ import {
 } from "../../src/auth.ts";
 import { hex, sha256 } from "../../src/host.ts";
 import {
+  b64uEncode,
+  encryptShlJwe,
+  type EmbeddedLink,
+} from "../../src/shl.ts";
+import {
   encodeQr,
   qrDataCapacityBits,
   qrSegmentsBitLength,
@@ -52,6 +63,7 @@ import { bytesToDigits, SCHEME, toLinkText } from "../../src/transport.ts";
 import {
   decodeMlDsa65PrivateKey,
   ML_DSA_65_DEMO_SIGNER_WASM_SHA256,
+  ML_DSA_65_SIG_BYTES,
   signCardInlineBrowser,
   signHashBucketBrowser,
   type AkpPrivateJwk,
@@ -105,12 +117,21 @@ const CUSTOM_STARTER_JSON = JSON.stringify(
 const utf8 = new TextEncoder();
 const countFmt = new Intl.NumberFormat("en-US");
 
+const DEMO_BUCKET_PREFIX = "shc2-demo-bucket:";
+const DEMO_SHL_PREFIX = "shc2-demo-shl:";
+const DEMO_STORAGE_MAX_ENTRIES = 8;
+const DEMO_STORAGE_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
+
 function esc(s: string): string {
   return s
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+function fmtHexByte(b: number): string {
+  return `0x${b.toString(16).padStart(2, "0")}`;
 }
 
 function b64ToBytes(b64: string): Uint8Array {
@@ -154,6 +175,143 @@ function qrVersionForCardBytes(cardBytes: number, prefix: string, ecLevel: "L" |
     if (qrSegmentsBitLength(segs, v) <= qrDataCapacityBits(v, ecLevel)) return v;
   }
   return null;
+}
+
+/** Exact authentication wrapper overhead (excluding the universal 2-byte check) for `DEMO_ISSUER`. */
+function computeWrapperOverheads(): { hashListBytes: number; signedBytes: number } {
+  const issLen = utf8.encode(DEMO_ISSUER).length;
+  // Hash-listed wrapper: 0x80 0x00 ENVELOPE_HASH_LISTED(1) || iss_len(1) || iss || salt(16)
+  const hashListBytes = 3 + 1 + issLen + 16;
+  // Standalone signed wrapper: 0x80 0x00 ENVELOPE_SIGNED(1) || alg_id(1) || key_ref(2+issLen+8) || bind_kind(1) || sig_len(LEB128) || sig
+  const sigLenBytes = ML_DSA_65_SIG_BYTES < 128 ? 1 : ML_DSA_65_SIG_BYTES < 16384 ? 2 : 3;
+  const signedBytes = 4 + (2 + issLen + 8) + 1 + sigLenBytes + ML_DSA_65_SIG_BYTES;
+  return { hashListBytes, signedBytes };
+}
+
+/* ---------- localStorage Demo Store (2-hour TTL + Max-8 LRU) ---------- */
+
+interface StoredDemoMeta {
+  key: string;
+  savedAt: number;
+  expiresAt: number;
+}
+
+function listLiveDemoEntries(prefix: string, now = Date.now()): StoredDemoMeta[] {
+  if (typeof localStorage === "undefined") return [];
+  const live: StoredDemoMeta[] = [];
+  const expired: string[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith(prefix)) continue;
+      const raw = localStorage.getItem(key);
+      if (!raw) {
+        expired.push(key);
+        continue;
+      }
+      let savedAt = 0;
+      let expiresAt = Infinity;
+      try {
+        const parsed = JSON.parse(raw);
+        if (typeof parsed?.savedAt === "number") savedAt = parsed.savedAt;
+        if (typeof parsed?.expiresAt === "number") expiresAt = parsed.expiresAt;
+      } catch {
+        // Legacy raw entry: evict oldest first when over cap
+      }
+      if (expiresAt <= now) {
+        expired.push(key);
+      } else {
+        live.push({ key, savedAt, expiresAt });
+      }
+    }
+    for (const k of expired) localStorage.removeItem(k);
+  } catch {
+    return [];
+  }
+  return live;
+}
+
+function pruneDemoNamespace(prefix: string, keepKey: string, now = Date.now()): void {
+  if (typeof localStorage === "undefined") return;
+  const live = listLiveDemoEntries(prefix, now);
+  if (live.length <= DEMO_STORAGE_MAX_ENTRIES) return;
+  live.sort((a, b) => a.savedAt - b.savedAt);
+  let excess = live.length - DEMO_STORAGE_MAX_ENTRIES;
+  for (const entry of live) {
+    if (excess <= 0) break;
+    if (entry.key === keepKey) continue;
+    try {
+      localStorage.removeItem(entry.key);
+    } catch {
+      // ignore storage errors during eviction
+    }
+    excess--;
+  }
+}
+
+function saveDemoBucket(prefix: string, jws: string, bucketJson: string): boolean {
+  if (typeof localStorage === "undefined") return false;
+  const now = Date.now();
+  const key = `${DEMO_BUCKET_PREFIX}${prefix}`;
+  listLiveDemoEntries(DEMO_BUCKET_PREFIX, now);
+  listLiveDemoEntries(DEMO_SHL_PREFIX, now);
+  const payload = JSON.stringify({
+    jws,
+    bucketJson,
+    savedAt: now,
+    expiresAt: now + DEMO_STORAGE_TTL_MS,
+  });
+  try {
+    localStorage.setItem(key, payload);
+    pruneDemoNamespace(DEMO_BUCKET_PREFIX, key, now);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function saveDemoShl(slug: string, jwe: string): boolean {
+  if (typeof localStorage === "undefined") return false;
+  const now = Date.now();
+  const key = `${DEMO_SHL_PREFIX}${slug}`;
+  listLiveDemoEntries(DEMO_BUCKET_PREFIX, now);
+  listLiveDemoEntries(DEMO_SHL_PREFIX, now);
+  const payload = JSON.stringify({
+    jwe,
+    savedAt: now,
+    expiresAt: now + DEMO_STORAGE_TTL_MS,
+  });
+  try {
+    localStorage.setItem(key, payload);
+    pruneDemoNamespace(DEMO_SHL_PREFIX, key, now);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function countDemoStorage(): { buckets: number; shls: number; total: number } {
+  const now = Date.now();
+  const buckets = listLiveDemoEntries(DEMO_BUCKET_PREFIX, now).length;
+  const shls = listLiveDemoEntries(DEMO_SHL_PREFIX, now).length;
+  return { buckets, shls, total: buckets + shls };
+}
+
+function clearDemoStorage(): number {
+  if (typeof localStorage === "undefined") return 0;
+  const keys: string[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && (k.startsWith(DEMO_BUCKET_PREFIX) || k.startsWith(DEMO_SHL_PREFIX))) {
+        keys.push(k);
+      }
+    }
+    for (const k of keys) localStorage.removeItem(k);
+  } catch {
+    return 0;
+  }
+  return keys.length;
 }
 
 /* ---------- Lazy Cached Browser ML-DSA-65 Demo Signer Loader ---------- */
@@ -209,15 +367,26 @@ async function generateDecoyHashes(prefix: string, realHashHex: string): Promise
 
 /* ---------- Composer State ---------- */
 
-type ShlMode = "off" | "hybrid" | "shlink-only";
-type AuthMode = "A" | "E" | "D";
+type LinkMode = "off" | "summary-with-link" | "link-only";
+type CardAuthType = "unsigned" | "hash-listed" | "signed";
 
-interface ModeEBucketInfo {
+interface HashListBucketInfo {
   prefix: string;
   hashHex: string;
   payload: HashBucketPayload;
   bucketJson: string;
   publishedLocal: boolean;
+}
+
+interface LinkedRecordInfo {
+  mode: "bound-local" | "static-demo";
+  slug: string | null;
+  url: string;
+  flag: string;
+  remoteCodecName: string;
+  remoteCardBytes: number | null;
+  publishedLocal: boolean;
+  signMs: number | null;
 }
 
 interface ComposedOutput {
@@ -231,7 +400,7 @@ interface ComposedOutput {
   origFhirBytes: number;
   preparedJsonBytes: number;
   prepareStats: PrepareStats;
-  compressionLabel: "zstd" | "raw" | "domain" | "shlink-only";
+  compressionLabel: "zstd" | "raw" | "domain" | "link-only";
   zstdSavedVsPreserve: number | null;
   qr: QrCode | null;
   qrL: number | null;
@@ -241,7 +410,8 @@ interface ComposedOutput {
   viewerHref: string;
   isLinkOnly: boolean;
   signMs: number | null;
-  bucket: ModeEBucketInfo | null;
+  bucket: HashListBucketInfo | null;
+  linkedRecord: LinkedRecordInfo | null;
 }
 
 interface ComposerState {
@@ -250,14 +420,16 @@ interface ComposerState {
   jsonText: string;
   jsonDirty: boolean;
   jsonError: string | null;
-  shlMode: ShlMode;
+  linkMode: LinkMode;
   shlTargetId: string;
   shlLabel: string;
-  authMode: AuthMode;
-  modeESalt: Uint8Array;
-  modeERevoked: boolean;
+  bindLocalShl: boolean;
+  authType: CardAuthType;
+  hashListSalt: Uint8Array;
+  hashListRevoked: boolean;
   signingBusy: boolean;
   signingError: string | null;
+  clearMessage: string | null;
   output: ComposedOutput | null;
 }
 
@@ -275,14 +447,16 @@ const state: ComposerState = {
   jsonText: initialGenericPreset().rawJson,
   jsonDirty: false,
   jsonError: null,
-  shlMode: "off",
+  linkMode: "off",
   shlTargetId: initialShlTarget().id,
   shlLabel: initialShlTarget().label,
-  authMode: "A",
-  modeESalt: crypto.getRandomValues(new Uint8Array(16)),
-  modeERevoked: false,
+  bindLocalShl: true,
+  authType: "unsigned",
+  hashListSalt: crypto.getRandomValues(new Uint8Array(16)),
+  hashListRevoked: false,
   signingBusy: false,
   signingError: null,
+  clearMessage: null,
   output: null,
 };
 
@@ -298,7 +472,7 @@ function findShlTarget(id: string): ShlTargetPreset {
   return SHL_TARGETS.find((t) => t.id === id) ?? SHL_TARGETS[0]!;
 }
 
-function isCodec1Mode(): boolean {
+function isGenericCodecMode(): boolean {
   return state.presetId === CUSTOM_ID || Boolean(findGenericPreset(state.presetId));
 }
 
@@ -306,19 +480,62 @@ function isCodec1Mode(): boolean {
 
 let recomputeSeq = 0;
 
-function buildInnerPayload(): {
+interface BoundShlRequest {
+  slug: string;
+  url: string;
+  shlKey: Uint8Array;
+  target: ShlTargetPreset;
+}
+
+interface BuiltInner {
   innerBody: Uint8Array;
   codecRefBytes: number;
   shlinkBytes: number;
   origFhirBytes: number;
   preparedJsonBytes: number;
   prepareStats: PrepareStats;
-  compressionLabel: "zstd" | "raw" | "domain" | "shlink-only";
+  compressionLabel: "zstd" | "raw" | "domain" | "link-only";
   zstdSavedVsPreserve: number | null;
-} {
+  boundShlRequest: BoundShlRequest | null;
+  staticShlInfo: LinkedRecordInfo | null;
+}
+
+async function deriveLocalShl(
+  contentSeedBytes: Uint8Array,
+  target: ShlTargetPreset,
+  mode: LinkMode,
+  label: string,
+): Promise<{ slug: string; url: string; shlKey: Uint8Array; link: EmbeddedLink }> {
+  const meta = utf8.encode(
+    `shc2-compose-local-shl-v1|${target.id}|${mode}|${state.preserveIds ? "p" : "r"}|${label}|`,
+  );
+  const seedInput = new Uint8Array(meta.length + contentSeedBytes.length);
+  seedInput.set(meta, 0);
+  seedInput.set(contentSeedBytes, meta.length);
+  const seedHash = await sha256(seedInput);
+  const slug = `local-${hex(seedHash).slice(0, 8)}`;
+
+  const keyPreimage = utf8.encode("shc2-shl-key-v1:");
+  const keyInput = new Uint8Array(keyPreimage.length + seedHash.length);
+  keyInput.set(keyPreimage, 0);
+  keyInput.set(seedHash, keyPreimage.length);
+  const shlKey = await sha256(keyInput);
+
+  const url = `${DEMO_ISSUER_URL}/demo-shl/${slug}.jwe`;
+  const link: EmbeddedLink = {
+    url,
+    key: b64uEncode(shlKey),
+    flag: "U",
+    exp: target.exp,
+    ...(label ? { label } : {}),
+  };
+  return { slug, url, shlKey, link };
+}
+
+async function buildInnerPayload(): Promise<BuiltInner> {
   const zeroStats: PrepareStats = { rewrittenEntries: 0, rewrittenRefs: 0, strippedIds: 0, savedBytes: 0 };
 
-  // Domain codec preset (Codec #2 cycle-log or SHA-256 extension)
+  // Domain codec preset (hash-addressed codec)
   const dom = findDomainPreset(state.presetId);
   if (dom) {
     const codecRef: CodecRef =
@@ -337,26 +554,83 @@ function buildInnerPayload(): {
       prepareStats: zeroStats,
       compressionLabel: "domain",
       zstdSavedVsPreserve: null,
+      boundShlRequest: null,
+      staticShlInfo: null,
     };
   }
 
-  // Codec #1 (fhir-generic) preset or Custom FHIR R4/R5 JSON
+  // Baseline codec (fhir-generic) preset or Custom FHIR R4–R6 JSON
   const gen = findGenericPreset(state.presetId);
   const target = findShlTarget(state.shlTargetId);
-  const effectiveShlMode: ShlMode = gen?.shlinkOnly ? "shlink-only" : state.shlMode;
-  const activeShlink =
-    effectiveShlMode === "off"
-      ? undefined
-      : {
-          url: target.url,
-          key: target.key,
-          flag: target.flag,
-          exp: target.exp,
-          ...(state.shlLabel.trim() ? { label: state.shlLabel.trim().slice(0, 128) } : {}),
-        };
+  const effectiveLinkMode: LinkMode = gen?.shlinkOnly ? "link-only" : state.linkMode;
+  const label = state.shlLabel.trim().slice(0, 128);
 
-  // SHLink-only mode (no inline FHIR Bundle)
-  if (effectiveShlMode === "shlink-only" && activeShlink) {
+  // Validate/prepare bundle bytes upfront so our local SHL slug/key is deterministic over content
+  let parsedBundle: any = null;
+  let contentSeedBytes: Uint8Array = new Uint8Array(0);
+  let zstdRew: Uint8Array | null = null;
+  let zstdPres: Uint8Array | null = null;
+
+  if (effectiveLinkMode !== "link-only") {
+    if (gen && !gen.shlinkOnly && !state.jsonDirty) {
+      zstdRew = b64ToBytes(gen.zstdRewrittenB64);
+      zstdPres = b64ToBytes(gen.zstdPreservedB64);
+      contentSeedBytes = state.preserveIds ? zstdPres : zstdRew;
+    } else {
+      try {
+        parsedBundle = JSON.parse(state.jsonText);
+      } catch (e) {
+        throw new Error(`Invalid JSON: ${(e as Error).message}`);
+      }
+      if (
+        !parsedBundle ||
+        typeof parsedBundle !== "object" ||
+        parsedBundle.resourceType !== "Bundle" ||
+        !Array.isArray(parsedBundle.entry)
+      ) {
+        throw new Error('Expected a FHIR Bundle JSON object with "resourceType": "Bundle" and an "entry" array.');
+      }
+      contentSeedBytes = utf8.encode(JSON.stringify(parsedBundle));
+    }
+  }
+
+  let activeShlink: EmbeddedLink | undefined;
+  let boundShlRequest: BoundShlRequest | null = null;
+  let staticShlInfo: LinkedRecordInfo | null = null;
+
+  if (effectiveLinkMode !== "off") {
+    if (state.bindLocalShl) {
+      const derived = await deriveLocalShl(contentSeedBytes, target, effectiveLinkMode, label);
+      activeShlink = derived.link;
+      boundShlRequest = {
+        slug: derived.slug,
+        url: derived.url,
+        shlKey: derived.shlKey,
+        target,
+      };
+    } else {
+      activeShlink = {
+        url: target.url,
+        key: target.key,
+        flag: target.flag,
+        exp: target.exp,
+        ...(label ? { label } : {}),
+      };
+      staticShlInfo = {
+        mode: "static-demo",
+        slug: null,
+        url: target.url,
+        flag: target.flag,
+        remoteCodecName: target.remoteCodecName,
+        remoteCardBytes: null,
+        publishedLocal: false,
+        signMs: null,
+      };
+    }
+  }
+
+  // Link-only card (zero inline health data)
+  if (effectiveLinkMode === "link-only" && activeShlink) {
     const shlWire = encodeShlinkBits(activeShlink);
     const payload = new Uint8Array(1 + shlWire.length);
     payload[0] = FLAG_HAS_SHLINK;
@@ -369,15 +643,15 @@ function buildInnerPayload(): {
       origFhirBytes: 0,
       preparedJsonBytes: 0,
       prepareStats: zeroStats,
-      compressionLabel: "shlink-only",
+      compressionLabel: "link-only",
       zstdSavedVsPreserve: null,
+      boundShlRequest,
+      staticShlInfo,
     };
   }
 
-  // Pre-compressed Zstd-19 + 112 KiB FHIR dict fast path for unmodified Codec #1 presets
-  if (gen && !gen.shlinkOnly && !state.jsonDirty) {
-    const zstdRew = b64ToBytes(gen.zstdRewrittenB64);
-    const zstdPres = b64ToBytes(gen.zstdPreservedB64);
+  // Pre-compressed Zstd-19 + 112 KiB FHIR dict fast path for unmodified fhir-generic presets
+  if (gen && !gen.shlinkOnly && !state.jsonDirty && zstdRew && zstdPres) {
     const bundleWire = state.preserveIds ? zstdPres : zstdRew;
     const shlWire = activeShlink ? encodeShlinkBits(activeShlink) : new Uint8Array(0);
     const flags = FLAG_HAS_BUNDLE | (activeShlink ? FLAG_HAS_SHLINK : 0);
@@ -397,25 +671,17 @@ function buildInnerPayload(): {
       prepareStats: stats,
       compressionLabel: "zstd",
       zstdSavedVsPreserve: zstdPres.length - zstdRew.length,
+      boundShlRequest,
+      staticShlInfo,
     };
   }
 
-  // Live browser encoding for edited preset JSON or Custom FHIR R4/R5 JSON (raw UTF-8 + prepareBundle)
-  let parsed: any;
-  try {
-    parsed = JSON.parse(state.jsonText);
-  } catch (e) {
-    throw new Error(`Invalid JSON: ${(e as Error).message}`);
-  }
-  if (!parsed || typeof parsed !== "object" || parsed.resourceType !== "Bundle" || !Array.isArray(parsed.entry)) {
-    throw new Error('Expected a FHIR Bundle JSON object with "resourceType": "Bundle" and an "entry" array.');
-  }
-  const origFhirBytes = utf8.encode(JSON.stringify(parsed)).length;
+  // Live browser encoding for edited preset JSON or Custom FHIR R4–R6 JSON (raw UTF-8 + prepareBundle)
+  const origFhirBytes = contentSeedBytes.length;
   const enc = encodeGenericWire(
-    activeShlink ? { bundle: parsed, shlink: activeShlink } : parsed,
+    activeShlink ? { bundle: parsedBundle, shlink: activeShlink } : parsedBundle,
     { compress: "none", preserveIds: state.preserveIds },
   );
-  // Also compute prepareStats when preserveIds is false (already returned in enc.prepareStats)
   const innerBody = packInnerBody({ codec: { id: 1 }, input: enc.payload });
   return {
     innerBody,
@@ -426,6 +692,8 @@ function buildInnerPayload(): {
     prepareStats: enc.prepareStats,
     compressionLabel: "raw",
     zstdSavedVsPreserve: null,
+    boundShlRequest,
+    staticShlInfo,
   };
 }
 
@@ -433,25 +701,32 @@ async function recompute(): Promise<void> {
   const seq = ++recomputeSeq;
   state.jsonError = null;
   state.signingError = null;
+  state.clearMessage = null;
 
-  let built: ReturnType<typeof buildInnerPayload>;
+  let built: BuiltInner;
   try {
-    built = buildInnerPayload();
+    built = await buildInnerPayload();
   } catch (e) {
+    if (seq !== recomputeSeq) return;
     state.jsonError = (e as Error).message;
     renderDynamicRegions();
     return;
   }
+  if (seq !== recomputeSeq) return;
 
-  const { innerBody, codecRefBytes, shlinkBytes } = built;
+  const { innerBody, codecRefBytes, shlinkBytes, boundShlRequest } = built;
   const payloadBytes = innerBody.length - codecRefBytes - shlinkBytes;
   const checkBytes = 2;
 
   let cardBytes: Uint8Array;
   let signMs: number | null = null;
-  let bucket: ModeEBucketInfo | null = null;
+  let bucket: HashListBucketInfo | null = null;
+  let linkedRecord: LinkedRecordInfo | null = built.staticShlInfo;
 
-  if (state.authMode === "A") {
+  const needsSigner =
+    state.authType === "hash-listed" || state.authType === "signed" || Boolean(boundShlRequest);
+
+  if (!needsSigner) {
     const codecRef: CodecRef = (() => {
       const dom = findDomainPreset(state.presetId);
       if (dom) {
@@ -469,11 +744,56 @@ async function recompute(): Promise<void> {
       const assets = await loadSignerAssets();
       if (seq !== recomputeSeq) return;
 
-      if (state.authMode === "E") {
-        const hashHex = hex(await computeSaltedCardHash(state.modeESalt, innerBody));
+      let totalSignMs = 0;
+
+      // 1. If bound linked record is active, sign & bind the remote application/shc2 card to this innerBody
+      if (boundShlRequest) {
+        const targetInnerBytes = b64ToBytes(boundShlRequest.target.remoteInnerB64);
+        const t0 = performance.now();
+        const signedRemoteShc2 = await signCardInlineBrowser({
+          card: targetInnerBytes,
+          privateKey: assets.privKeyBytes,
+          keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: assets.kidPrefix },
+          wasmBytes: assets.wasmBytes,
+          previewInnerBody: innerBody,
+        });
+        const shlSignMs = Math.max(1, Math.round(performance.now() - t0));
+        totalSignMs += shlSignMs;
+        if (seq !== recomputeSeq) return;
+
+        const jwe = await encryptShlJwe(signedRemoteShc2, boundShlRequest.shlKey, "application/shc2");
+        if (seq !== recomputeSeq) return;
+
+        const publishedLocal = saveDemoShl(boundShlRequest.slug, jwe);
+        linkedRecord = {
+          mode: "bound-local",
+          slug: boundShlRequest.slug,
+          url: boundShlRequest.url,
+          flag: "U",
+          remoteCodecName: boundShlRequest.target.remoteCodecName,
+          remoteCardBytes: signedRemoteShc2.length,
+          publishedLocal,
+          signMs: shlSignMs,
+        };
+      }
+
+      // 2. Wrap the composed card according to selected card authentication type
+      if (state.authType === "unsigned") {
+        const codecRef: CodecRef = (() => {
+          const dom = findDomainPreset(state.presetId);
+          if (dom) {
+            return "id" in dom.codecRef
+              ? { id: dom.codecRef.id }
+              : { sha256: hexToBytes(dom.codecRef.sha256Hex) };
+          }
+          return { id: 1 };
+        })();
+        cardBytes = pack({ codec: codecRef, input: innerBody.subarray(codecRefBytes) });
+      } else if (state.authType === "hash-listed") {
+        const hashHex = hex(await computeSaltedCardHash(state.hashListSalt, innerBody));
         const prefix = hashHex.slice(0, 4);
         const decoys = await generateDecoyHashes(prefix, hashHex);
-        const bucketPayload: HashBucketPayload = state.modeERevoked
+        const bucketPayload: HashBucketPayload = state.hashListRevoked
           ? {
               iss: DEMO_ISSUER_URL,
               prefix,
@@ -495,23 +815,15 @@ async function recompute(): Promise<void> {
           kid: DEMO_ISSUER_KID,
           wasmBytes: assets.wasmBytes,
         });
-        signMs = Math.max(1, Math.round(performance.now() - t0));
+        totalSignMs += Math.max(1, Math.round(performance.now() - t0));
         if (seq !== recomputeSeq) return;
 
         const bucketJson = JSON.stringify({ jws }, null, 2) + "\n";
-        let publishedLocal = false;
-        try {
-          if (typeof localStorage !== "undefined") {
-            localStorage.setItem(`shc2-demo-bucket:${prefix}`, bucketJson);
-            publishedLocal = true;
-          }
-        } catch {
-          publishedLocal = false;
-        }
+        const publishedLocal = saveDemoBucket(prefix, jws, bucketJson);
         bucket = { prefix, hashHex, payload: bucketPayload, bucketJson, publishedLocal };
-        cardBytes = packAuthHashCheck({ iss: DEMO_ISSUER, salt: state.modeESalt, inner: innerBody });
+        cardBytes = packAuthHashCheck({ iss: DEMO_ISSUER, salt: state.hashListSalt, inner: innerBody });
       } else {
-        // Mode D: Inline ML-DSA-65 Signature
+        // Signed card (inline ML-DSA-65 signature, standalone)
         const t0 = performance.now();
         cardBytes = await signCardInlineBrowser({
           card: innerBody,
@@ -519,9 +831,11 @@ async function recompute(): Promise<void> {
           keyRef: { kind: "iss-kid", iss: DEMO_ISSUER, kidPrefix: assets.kidPrefix },
           wasmBytes: assets.wasmBytes,
         });
-        signMs = Math.max(1, Math.round(performance.now() - t0));
+        totalSignMs += Math.max(1, Math.round(performance.now() - t0));
         if (seq !== recomputeSeq) return;
       }
+
+      signMs = totalSignMs;
     } catch (e) {
       if (seq !== recomputeSeq) return;
       state.signingBusy = false;
@@ -581,6 +895,7 @@ async function recompute(): Promise<void> {
     isLinkOnly,
     signMs,
     bucket,
+    linkedRecord,
   };
 
   renderDynamicRegions();
@@ -595,25 +910,17 @@ function presetOptionsHtml(): string {
     (p) =>
       `<option value="${esc(p.id)}"${state.presetId === p.id ? " selected" : ""}>${esc(p.name)} — ${esc(p.title)}</option>`,
   ).join("");
-  const customOpt = `<option value="${CUSTOM_ID}"${state.presetId === CUSTOM_ID ? " selected" : ""}>Custom FHIR R4/R5 JSON (paste any Bundle)</option>`;
+  const customOpt = `<option value="${CUSTOM_ID}"${state.presetId === CUSTOM_ID ? " selected" : ""}>Custom FHIR R4–R6 JSON (paste any Bundle)</option>`;
 
-  const cycleOpts = DOMAIN_PRESETS.filter((d) => d.group === "cycle-log")
-    .map(
-      (d) =>
-        `<option value="${esc(d.id)}"${state.presetId === d.id ? " selected" : ""}>${esc(d.codecName)}/${esc(d.sampleName)} — ${esc(d.title)}</option>`,
-    )
-    .join("");
+  const hashAddressedOpts = DOMAIN_PRESETS.map(
+    (d) =>
+      `<option value="${esc(d.id)}"${state.presetId === d.id ? " selected" : ""}>${esc(d.codecName)}/${esc(d.sampleName)} — ${esc(d.title)}</option>`,
+  ).join("");
 
-  const extOpts = DOMAIN_PRESETS.filter((d) => d.group === "extension")
-    .map(
-      (d) =>
-        `<option value="${esc(d.id)}"${state.presetId === d.id ? " selected" : ""}>${esc(d.codecName)}/${esc(d.sampleName)} — ${esc(d.title)}</option>`,
-    )
-    .join("");
-
-  return `<optgroup label="Codec #1 (fhir-generic — R4/R5 + SHLink)">${genericOpts}${customOpt}</optgroup>` +
-    `<optgroup label="Codec #2 (cycle-log)">${cycleOpts}</optgroup>` +
-    `<optgroup label="SHA-256 Extensions (Domain Codecs)">${extOpts}</optgroup>`;
+  return (
+    `<optgroup label="Baseline codec (fhir-generic — R4–R6)">${genericOpts}${customOpt}</optgroup>` +
+    `<optgroup label="Hash-addressed codecs">${hashAddressedOpts}</optgroup>`
+  );
 }
 
 function shlTargetOptionsHtml(): string {
@@ -623,9 +930,14 @@ function shlTargetOptionsHtml(): string {
 }
 
 function mountShell(): void {
+  const { hashListBytes, signedBytes } = computeWrapperOverheads();
+  const hashTagHex = fmtHexByte(ENVELOPE_HASH_LISTED);
+  const signedTagHex = fmtHexByte(ENVELOPE_SIGNED);
+  const bindTagHex = fmtHexByte(BIND_TO_CARD);
+
   app.innerHTML = `<div class="pagehead">
   <h1 tabindex="-1">Card Composer</h1>
-  <p class="lede">Zero-server interactive SMART Health Cards Lab composer. Pick any Codec #1 (<code>fhir-generic</code>), Codec #2 (<code>cycle-log</code>), or SHA-256 domain card—or paste your own FHIR R4/R5 Bundle—attach a <code>1A</code> Embedded SMART Health Link, and sign it live in your browser with FIPS 204 <code>ML-DSA-65</code>.</p>
+  <p class="lede">Zero-server interactive SMART Health Cards Lab composer. Pick a baseline (<code>fhir-generic</code>) or hash-addressed domain card (including <code>cycle-log</code>)—or paste your own FHIR R4–R6 Bundle—attach an embedded link to a card-bound linked record, and sign live in your browser with FIPS 204 <code>ML-DSA-65</code>.</p>
 </div>
 
 <div class="compose-grid">
@@ -639,8 +951,9 @@ function mountShell(): void {
       <label class="field-label" for="preset-select">Preset or custom FHIR Bundle</label>
       <select id="preset-select">${presetOptionsHtml()}</select>
       <p class="preset-desc" id="preset-desc"></p>
+      <p class="preset-help-note">Includes the registered baseline <code>fhir-generic</code> codec and 7 hash-addressed domain codecs including <code>cycle-log</code> (<code>ips-summary</code> is covered by the fuller <code>ips-full</code> preset).</p>
 
-      <div id="codec1-controls">
+      <div id="generic-controls">
         <label class="check-row" id="rewrite-toggle-wrap">
           <input type="checkbox" id="rewrite-toggle" checked>
           <span class="check-row-text">
@@ -663,96 +976,106 @@ function mountShell(): void {
       </div>
     </section>
 
-    <!-- Card 2: 1A Embedded SMART Health Link -->
+    <!-- Card 2: Embedded Link -->
     <section class="control-card" aria-labelledby="step2-h">
       <div class="control-card-head">
-        <h2 id="step2-h"><span class="step-num">2</span><code>1A</code> Embedded SMART Health Link</h2>
-        <span class="tag">Static Demo Data</span>
+        <h2 id="step2-h"><span class="step-num">2</span>Embedded Link</h2>
+        <span class="tag" id="shl-mode-tag">SMART Health Link</span>
       </div>
-      <div id="shl-codec1-wrap">
-        <div class="seg-group" role="radiogroup" aria-label="Embedded SMART Health Link mode">
-          <button type="button" class="seg-btn" data-shl-mode="off">Off</button>
-          <button type="button" class="seg-btn" data-shl-mode="hybrid">Hybrid (Inline + SHLink)</button>
-          <button type="button" class="seg-btn" data-shl-mode="shlink-only">SHLink-only (No Bundle)</button>
+      <div id="shl-generic-wrap">
+        <div class="seg-group" role="radiogroup" aria-label="Embedded link mode">
+          <button type="button" class="seg-btn" data-link-mode="off">No link</button>
+          <button type="button" class="seg-btn" data-link-mode="summary-with-link">Summary with link</button>
+          <button type="button" class="seg-btn" data-link-mode="link-only">Link-only card</button>
         </div>
         <div class="shl-fields" id="shl-fields" hidden>
           <div>
-            <label class="field-label" for="shl-target-select">Encrypted static <code>demo-shl/*.jwe</code> record</label>
+            <label class="field-label" for="shl-target-select">Linked record target (<code>application/shc2</code>)</label>
             <select id="shl-target-select">${shlTargetOptionsHtml()}</select>
           </div>
           <div>
-            <label class="field-label" for="shl-label-input">SHLink label (optional, max 128 bytes)</label>
+            <label class="field-label" for="shl-label-input">Link label (optional, max 128 bytes)</label>
             <input type="text" id="shl-label-input" maxlength="128" placeholder="Linked full health record">
           </div>
+          <label class="check-row shl-bind-row" id="bind-local-shl-wrap">
+            <input type="checkbox" id="bind-local-shl-toggle" checked>
+            <span class="check-row-text">
+              <strong>Sign &amp; bind linked record to this card in browser (demo key)</strong>
+              <small>Signs the linked <code>application/shc2</code> card with <code>bind_kind=${bindTagHex}</code> over this card's exact body, encrypts it with <code>AES-256-GCM</code>, and saves it locally so the Viewer verifies binding.</small>
+            </span>
+          </label>
+          <div class="shl-status-row" id="shl-status-row"></div>
           <p class="shl-wire-note" id="shl-wire-note"></p>
         </div>
-        <p class="note" id="shl-off-note" style="margin:0;">Attach a real static <code>AES-256-GCM</code> encrypted SMART Health Link (<code>demo-shl/*.jwe</code> carrying Mode D <code>application/shc2</code>) alongside your offline FHIR preview (<strong>Hybrid</strong>) or with zero inline PHI (<strong>SHLink-only</strong>).</p>
+        <p class="note" id="shl-off-note" style="margin:0;">Attach an encrypted <code>AES-256-GCM</code> embedded link (carrying a signed <code>application/shc2</code> linked record) alongside your offline FHIR summary (<strong>Summary with link</strong>) or with zero inline health data (<strong>Link-only card</strong>).</p>
       </div>
       <div id="shl-domain-note" class="domain-shl-note" hidden>
-        Pre-encoded domain codec presets carry their own binary payload. To attach or edit a live <code>1A</code> Embedded SMART Health Link, choose any <strong>Codec #1 (<code>fhir-generic</code>)</strong> preset or <strong>Custom FHIR JSON</strong> above.
+        Pre-encoded domain codec presets carry their own binary payload. To attach or edit a live embedded link, choose any <strong>baseline (<code>fhir-generic</code>)</strong> preset or <strong>Custom FHIR JSON</strong> above.
       </div>
     </section>
 
-    <!-- Card 3: Post-Quantum Authentication -->
+    <!-- Card 3: Authentication Wrapper -->
     <section class="control-card" aria-labelledby="step3-h">
       <div class="control-card-head">
-        <h2 id="step3-h"><span class="step-num">3</span>Post-Quantum Authentication</h2>
+        <h2 id="step3-h"><span class="step-num">3</span>Authentication Wrapper</h2>
         <span class="tag">Live Browser FIPS 204 ML-DSA-65</span>
       </div>
 
-      <div class="auth-radios" role="radiogroup" aria-label="Post-quantum authentication mode">
-        <label class="auth-card" data-auth-card="A">
-          <input type="radio" name="auth-mode" value="A" checked>
+      <div class="auth-radios" role="radiogroup" aria-label="Card authentication type">
+        <label class="auth-card" data-auth-card="unsigned">
+          <input type="radio" name="auth-type" value="unsigned" checked>
           <span class="auth-card-body">
             <span class="auth-card-top">
-              <span class="auth-card-title">A · Unsigned</span>
-              <span class="auth-card-cost">+0 B auth · 2 B check</span>
+              <span class="auth-card-title">Unsigned card</span>
+              <span class="auth-card-cost">+0 B wrapper · 2 B check</span>
             </span>
-            <p class="auth-card-desc">Patient-reported or unverified card with standard 2-byte SHA-256 truncation check.</p>
+            <p class="auth-card-desc">No issuer assertion. Carries the standard 2-byte SHA-256 truncation check.</p>
           </span>
         </label>
 
-        <label class="auth-card" data-auth-card="E">
-          <input type="radio" name="auth-mode" value="E">
+        <label class="auth-card" data-auth-card="hash-listed">
+          <input type="radio" name="auth-type" value="hash-listed">
           <span class="auth-card-body">
             <span class="auth-card-top">
-              <span class="auth-card-title">E · Online ML-DSA-65 Hash Bucket</span>
-              <span class="auth-card-cost">+~44 B envelope</span>
+              <span class="auth-card-title">Hash-listed card</span>
+              <span class="auth-card-cost">+${countFmt.format(hashListBytes)} B wrapper</span>
             </span>
-            <p class="auth-card-desc">Salted card hash published into a k-anonymous <code>.well-known/shc2-hashes/&lt;4-hex&gt;.json</code> bucket signed live with <code>ML-DSA-65</code> — fits easily in QR with instant revocation.</p>
+            <p class="auth-card-desc">Authentication wrapper <code>0x80 0x00 ${hashTagHex}</code>: salted card hash published in a signed <code>.well-known/shc2-hashes/&lt;4-hex&gt;.json</code> list — fits in QR with instant revocation.</p>
           </span>
         </label>
 
-        <label class="auth-card" data-auth-card="D">
-          <input type="radio" name="auth-mode" value="D">
+        <label class="auth-card" data-auth-card="signed">
+          <input type="radio" name="auth-type" value="signed">
           <span class="auth-card-body">
             <span class="auth-card-top">
-              <span class="auth-card-title">D · Inline ML-DSA-65 Signature</span>
-              <span class="auth-card-cost">+3,350 B signature</span>
+              <span class="auth-card-title">Signed card (link text)</span>
+              <span class="auth-card-cost">+${countFmt.format(signedBytes)} B wrapper</span>
             </span>
-            <p class="auth-card-desc">Air-gapped 3,309-byte FIPS 204 <code>ML-DSA-65</code> signature embedded directly inside the card. Exceeds Version 40 QR — uses <code>shc2:/b/</code> link form and verifies offline before WASM decode.</p>
+            <p class="auth-card-desc">Authentication wrapper <code>0x80 0x00 ${signedTagHex}</code>: air-gapped 3,309-byte FIPS 204 <code>ML-DSA-65</code> signature inside the card. Exceeds Version 40 QR — uses <code>shc2:/b/</code> link text and verifies offline before codec decode.</p>
           </span>
         </label>
       </div>
 
       <div id="signing-error" class="inline-error" role="alert" hidden></div>
 
-      <div class="mode-e-box" id="mode-e-box" hidden>
+      <div class="hash-list-box" id="hash-list-box" hidden>
         <label class="check-row revoke-row" id="revoke-row">
           <input type="checkbox" id="revoke-toggle">
           <span class="check-row-text">
-            <strong>Revoke this card in bucket</strong>
-            <small>Moves your salted hash from <code>hashes[]</code> → <code>revoked[]</code> and re-signs the bucket <strong>without changing a single byte of the QR code</strong>.</small>
+            <strong>Revoke this card on the hash list</strong>
+            <small>Moves the salted hash from <code>hashes[]</code> → <code>revoked[]</code> and re-signs the list <strong>without changing a single byte of the QR code</strong>.</small>
           </span>
         </label>
         <div class="bucket-actions" id="bucket-actions"></div>
         <details id="bucket-details">
-          <summary id="bucket-summary">Inspect signed static CDN bucket file</summary>
+          <summary id="bucket-summary">Inspect signed static CDN list file</summary>
           <div id="bucket-content"></div>
         </details>
       </div>
 
       <div class="pq-budget" id="pq-budget"></div>
+
+      <div class="demo-storage-bar" id="demo-storage-bar"></div>
     </section>
   </div>
 
@@ -765,7 +1088,22 @@ function mountShell(): void {
   // Initialize input values
   (document.getElementById("json-editor") as HTMLTextAreaElement).value = state.jsonText;
   (document.getElementById("shl-label-input") as HTMLInputElement).value = state.shlLabel;
+  (document.getElementById("bind-local-shl-toggle") as HTMLInputElement).checked = state.bindLocalShl;
   bindEvents();
+}
+
+function renderDemoStorageBar(): void {
+  const bar = document.getElementById("demo-storage-bar");
+  if (!bar) return;
+  const counts = countDemoStorage();
+  const detail =
+    counts.total === 0
+      ? "No local demo data stored in this browser (2 h TTL · max 8 per kind)."
+      : `Local browser demo data: ${counts.total} ${counts.total === 1 ? "entry" : "entries"} (${counts.buckets} hash ${counts.buckets === 1 ? "list" : "lists"}, ${counts.shls} linked ${counts.shls === 1 ? "record" : "records"} · 2 h TTL).`;
+  const feedback = state.clearMessage ? ` ${state.clearMessage}` : "";
+  bar.innerHTML =
+    `<span class="demo-storage-meta">${esc(detail + feedback)}</span>` +
+    `<button type="button" class="small" id="clear-demo-storage-btn"${counts.total === 0 ? " disabled" : ""}>Clear local demo data (${counts.total})</button>`;
 }
 
 function renderDynamicRegions(): void {
@@ -777,12 +1115,12 @@ function renderDynamicRegions(): void {
   const compTag = document.getElementById("compression-tag")!;
   if (dom) {
     compTag.innerHTML = `<span class="tag tag-domain">${esc(dom.codecLabel)}</span>`;
-  } else if (gen?.shlinkOnly || (isCodec1Mode() && state.shlMode === "shlink-only")) {
-    compTag.innerHTML = `<span class="tag tag-zstd">Codec #1 · Bit-Packed 1A SHLink</span>`;
+  } else if (gen?.shlinkOnly || (isGenericCodecMode() && state.linkMode === "link-only")) {
+    compTag.innerHTML = `<span class="tag tag-zstd">fhir-generic · Link-only card</span>`;
   } else if (gen && !state.jsonDirty) {
-    compTag.innerHTML = `<span class="tag tag-zstd">Codec #1 · Zstd-19 + 112K Dict</span>`;
+    compTag.innerHTML = `<span class="tag tag-zstd">fhir-generic · Zstd-19 + 112K Dict</span>`;
   } else {
-    compTag.innerHTML = `<span class="tag tag-raw">Codec #1 · Live Browser Raw UTF-8</span>`;
+    compTag.innerHTML = `<span class="tag tag-raw">fhir-generic · Live Browser Raw UTF-8</span>`;
   }
 
   const descEl = document.getElementById("preset-desc")!;
@@ -791,12 +1129,13 @@ function renderDynamicRegions(): void {
   } else if (gen) {
     descEl.textContent = gen.subtitle;
   } else {
-    descEl.textContent = "Paste or edit any FHIR R4, R4B, or R5 Bundle JSON below. Deep resource:# rewriting and Codec #1 wire framing run live in your browser.";
+    descEl.textContent =
+      "Paste or edit any FHIR R4, R4B, R5, or R6 Bundle JSON below. Deep resource:# rewriting and fhir-generic wire framing run live in your browser.";
   }
 
-  const codec1Controls = document.getElementById("codec1-controls")!;
+  const genericControls = document.getElementById("generic-controls")!;
   const isShlOnlyPreset = Boolean(gen?.shlinkOnly);
-  codec1Controls.hidden = Boolean(dom) || isShlOnlyPreset;
+  genericControls.hidden = Boolean(dom) || isShlOnlyPreset;
 
   const rewriteToggle = document.getElementById("rewrite-toggle") as HTMLInputElement;
   rewriteToggle.checked = !state.preserveIds;
@@ -814,7 +1153,7 @@ function renderDynamicRegions(): void {
 
   // Live prepareBundle metrics pills
   const metricsEl = document.getElementById("prepare-metrics")!;
-  if (!codec1Controls.hidden && out && !state.jsonError) {
+  if (!genericControls.hidden && out && !state.jsonError) {
     const st = out.prepareStats;
     const pills: string[] = [];
     if (out.preparedJsonBytes > 0) {
@@ -827,45 +1166,74 @@ function renderDynamicRegions(): void {
       out.compressionLabel === "zstd" && !state.preserveIds && out.zstdSavedVsPreserve && out.zstdSavedVsPreserve > 0
         ? ` (-${countFmt.format(out.zstdSavedVsPreserve)} B Zstd)`
         : "";
-    pills.push(`<span class="metric-pill${savedClass}">Bytes saved <strong>${st.savedBytes > 0 ? `-${countFmt.format(st.savedBytes)} B` : "0 B"}${esc(zstdExtra)}</strong></span>`);
+    pills.push(
+      `<span class="metric-pill${savedClass}">Bytes saved <strong>${st.savedBytes > 0 ? `-${countFmt.format(st.savedBytes)} B` : "0 B"}${esc(zstdExtra)}</strong></span>`,
+    );
     metricsEl.innerHTML = pills.join("");
   } else {
     metricsEl.innerHTML = "";
   }
 
-  // 2. 1A SHLink section
-  const shlCodec1Wrap = document.getElementById("shl-codec1-wrap")!;
+  // 2. Embedded Link section
+  const shlGenericWrap = document.getElementById("shl-generic-wrap")!;
   const shlDomainNote = document.getElementById("shl-domain-note")!;
-  shlCodec1Wrap.hidden = Boolean(dom);
+  shlGenericWrap.hidden = Boolean(dom);
   shlDomainNote.hidden = !dom;
 
-  const effectiveShlMode: ShlMode = isShlOnlyPreset ? "shlink-only" : state.shlMode;
-  document.querySelectorAll<HTMLButtonElement>("[data-shl-mode]").forEach((btn) => {
-    const m = btn.dataset.shlMode as ShlMode;
-    btn.classList.toggle("is-active", m === effectiveShlMode);
-    btn.setAttribute("aria-checked", m === effectiveShlMode ? "true" : "false");
-    btn.disabled = isShlOnlyPreset && m !== "shlink-only";
+  const effectiveLinkMode: LinkMode = isShlOnlyPreset ? "link-only" : state.linkMode;
+  document.querySelectorAll<HTMLButtonElement>("[data-link-mode]").forEach((btn) => {
+    const m = btn.dataset.linkMode as LinkMode;
+    btn.classList.toggle("is-active", m === effectiveLinkMode);
+    btn.setAttribute("aria-checked", m === effectiveLinkMode ? "true" : "false");
+    btn.disabled = isShlOnlyPreset && m !== "link-only";
   });
+
+  const shlModeTag = document.getElementById("shl-mode-tag")!;
+  if (dom || effectiveLinkMode === "off") {
+    shlModeTag.textContent = "SMART Health Link";
+  } else if (state.bindLocalShl) {
+    shlModeTag.textContent = "Bound in Browser";
+  } else {
+    shlModeTag.textContent = "Static Demo Link";
+  }
 
   const shlFields = document.getElementById("shl-fields")!;
   const shlOffNote = document.getElementById("shl-off-note")!;
-  shlFields.hidden = effectiveShlMode === "off";
-  shlOffNote.hidden = effectiveShlMode !== "off";
+  shlFields.hidden = effectiveLinkMode === "off";
+  shlOffNote.hidden = effectiveLinkMode !== "off";
 
+  const bindToggle = document.getElementById("bind-local-shl-toggle") as HTMLInputElement;
+  bindToggle.checked = state.bindLocalShl;
+
+  const shlStatusRow = document.getElementById("shl-status-row")!;
   const shlWireNote = document.getElementById("shl-wire-note")!;
-  if (effectiveShlMode !== "off" && out) {
-    const t = findShlTarget(state.shlTargetId);
-    shlWireNote.textContent = `Bit-packed 1A SHLink: ${countFmt.format(out.shlinkBytes)} B · AES-256-GCM · flag "${t.flag}" · ${t.url.replace(/^https:\/\//, "")}`;
+  if (effectiveLinkMode !== "off" && out?.linkedRecord) {
+    const lr = out.linkedRecord;
+    if (lr.mode === "bound-local") {
+      const chipText = lr.publishedLocal
+        ? `Signed & bound to this card · stored locally (shc2-demo-shl:${lr.slug})`
+        : `Signed & bound to this card (localStorage unavailable — open Viewer won't find ${lr.slug})`;
+      shlStatusRow.innerHTML = `<span class="shl-status-chip${lr.publishedLocal ? "" : " is-static"}">${esc(chipText)}</span>`;
+      const sizeBit = lr.remoteCardBytes !== null ? ` · ${countFmt.format(lr.remoteCardBytes)} B signed ${lr.remoteCodecName}` : "";
+      shlWireNote.textContent =
+        `Packed embedded link: ${countFmt.format(out.shlinkBytes)} B · AES-256-GCM · flag "${lr.flag}"${sizeBit} · ${lr.url.replace(/^https:\/\//, "")}`;
+    } else {
+      shlStatusRow.innerHTML =
+        `<span class="shl-status-chip is-static">Static demo link (bound to its own demo card, not this composed card)</span>`;
+      shlWireNote.textContent =
+        `Packed embedded link: ${countFmt.format(out.shlinkBytes)} B · AES-256-GCM · flag "${lr.flag}" · ${lr.url.replace(/^https:\/\//, "")}`;
+    }
   } else {
+    shlStatusRow.innerHTML = "";
     shlWireNote.textContent = "";
   }
 
-  // 3. Auth section
+  // 3. Authentication wrapper section
   document.querySelectorAll<HTMLElement>("[data-auth-card]").forEach((card) => {
-    const mode = card.dataset.authCard as AuthMode;
-    card.classList.toggle("is-selected", mode === state.authMode);
+    const kind = card.dataset.authCard as CardAuthType;
+    card.classList.toggle("is-selected", kind === state.authType);
     const radio = card.querySelector<HTMLInputElement>('input[type="radio"]');
-    if (radio) radio.checked = mode === state.authMode;
+    if (radio) radio.checked = kind === state.authType;
   });
 
   const signErrEl = document.getElementById("signing-error")!;
@@ -876,40 +1244,40 @@ function renderDynamicRegions(): void {
     signErrEl.hidden = true;
   }
 
-  const modeEBox = document.getElementById("mode-e-box")!;
-  modeEBox.hidden = state.authMode !== "E";
+  const hashListBox = document.getElementById("hash-list-box")!;
+  hashListBox.hidden = state.authType !== "hash-listed";
   const revokeToggle = document.getElementById("revoke-toggle") as HTMLInputElement;
-  revokeToggle.checked = state.modeERevoked;
-  document.getElementById("revoke-row")!.classList.toggle("is-revoked", state.modeERevoked);
+  revokeToggle.checked = state.hashListRevoked;
+  document.getElementById("revoke-row")!.classList.toggle("is-revoked", state.hashListRevoked);
 
-  if (state.authMode === "E" && out?.bucket) {
+  if (state.authType === "hash-listed" && out?.bucket) {
     const b = out.bucket;
-    const statusText = state.modeERevoked
-      ? `Revoked in localStorage (shc2-demo-bucket:${b.prefix})`
+    const statusText = state.hashListRevoked
+      ? b.publishedLocal
+        ? `Revoked in localStorage (shc2-demo-bucket:${b.prefix})`
+        : `Revoked bucket signed (not stored locally)`
       : b.publishedLocal
         ? `Published to localStorage (shc2-demo-bucket:${b.prefix})`
-        : `Signed bucket ready (.well-known/shc2-hashes/${b.prefix}.json)`;
+        : `Signed hash list ready (.well-known/shc2-hashes/${b.prefix}.json)`;
     document.getElementById("bucket-actions")!.innerHTML =
-      `<span class="bucket-status-chip${state.modeERevoked ? " is-revoked" : ""}">${esc(statusText)}</span>` +
+      `<span class="bucket-status-chip${state.hashListRevoked ? " is-revoked" : ""}">${esc(statusText)}</span>` +
       `<button type="button" class="small" id="download-bucket-btn">Download ${esc(b.prefix)}.json</button>` +
       `<button type="button" class="small" id="new-salt-btn">New 16 B salt</button>`;
 
     document.getElementById("bucket-summary")!.textContent =
       `Inspect static CDN file: .well-known/shc2-hashes/${b.prefix}.json (${countFmt.format(b.bucketJson.length)} B signed JWS)`;
     document.getElementById("bucket-content")!.innerHTML =
-      `<p class="note" style="margin:0 0 0.4rem;">Decoded bucket payload (<code>${b.payload.hashes.length}</code> active hashes${b.payload.revoked?.length ? `, <code>${b.payload.revoked.length}</code> revoked` : ""}, signed by <code>kid=${esc(DEMO_ISSUER_KID.slice(0, 14))}…</code>):</p>` +
+      `<p class="note" style="margin:0 0 0.4rem;">Decoded hash-list payload (<code>${b.payload.hashes.length}</code> active hashes${b.payload.revoked?.length ? `, <code>${b.payload.revoked.length}</code> revoked` : ""}, signed by <code>kid=${esc(DEMO_ISSUER_KID.slice(0, 14))}…</code>):</p>` +
       `<pre class="bucket-pre"><code>${esc(JSON.stringify(b.payload, null, 2))}</code></pre>` +
       `<p class="note" style="margin:0.5rem 0 0.4rem;">Exact static CDN JSON file (<code>.well-known/shc2-hashes/${esc(b.prefix)}.json</code>):</p>` +
       `<pre class="bucket-pre"><code>${esc(b.bucketJson)}</code></pre>`;
   }
 
-  // PQ Budget Comparison Footnote
+  // PQ Budget Comparison Footnote (exact live wrapper overheads)
   const pqEl = document.getElementById("pq-budget")!;
   if (out) {
     const qrPrefix = siteRoot() + "#" + SCHEME;
-    const issLen = utf8.encode(DEMO_ISSUER).length;
-    const modeEOverhead = 3 + 1 + issLen + 16; // 41 B for lab.smarthealth.cards
-    const modeDOverhead = 4 + (2 + issLen + 8) + 1 + 2 + 3309; // 3347 B for ML-DSA-65 (includes 1 B bind_kind)
+    const { hashListBytes, signedBytes } = computeWrapperOverheads();
     const innerLen = out.innerBody.length;
 
     const fmtBudget = (totalBytes: number): string => {
@@ -918,23 +1286,24 @@ function renderDynamicRegions(): void {
     };
 
     const rows = [
-      { key: "A", name: "Unsigned (Mode A)", val: fmtBudget(innerLen + 2) },
-      { key: "E", name: `Mode E (+${modeEOverhead} B)`, val: fmtBudget(innerLen + modeEOverhead + 2) },
-      { key: "R3", name: "Round-3 Compact PQ (~+180 B)", val: fmtBudget(innerLen + 180 + 2) },
-      { key: "D", name: `Inline ML-DSA-65 (+${countFmt.format(modeDOverhead)} B)`, val: fmtBudget(innerLen + modeDOverhead + 2) },
+      { key: "unsigned", name: "Unsigned card", val: fmtBudget(innerLen + 2) },
+      { key: "hash-listed", name: `Hash-listed card (+${hashListBytes} B)`, val: fmtBudget(innerLen + hashListBytes + 2) },
+      { key: "compact-pq", name: "Compact PQ (~+180 B)", val: fmtBudget(innerLen + 180 + 2) },
+      { key: "signed", name: `Signed card (+${countFmt.format(signedBytes)} B)`, val: fmtBudget(innerLen + signedBytes + 2) },
     ];
     pqEl.innerHTML =
-      `<p class="pq-budget-title">PQ Budget Comparison (this card's ${countFmt.format(innerLen)} B inner payload)</p>` +
+      `<p class="pq-budget-title">Authentication Size Comparison (this card's ${countFmt.format(innerLen)} B card body)</p>` +
       `<div class="pq-budget-grid">${rows
         .map(
           (r) =>
-            `<div class="pq-row${r.key === state.authMode ? " is-current" : ""}"><span class="pq-row-name">${esc(r.name)}</span><span class="pq-row-val">${esc(r.val)}</span></div>`,
+            `<div class="pq-row${r.key === state.authType ? " is-current" : ""}"><span class="pq-row-name">${esc(r.name)}</span><span class="pq-row-val">${esc(r.val)}</span></div>`,
         )
         .join("")}</div>`;
   } else {
     pqEl.innerHTML = "";
   }
 
+  renderDemoStorageBar();
   renderPreviewOnly();
 }
 
@@ -949,23 +1318,32 @@ function renderPreviewOnly(): void {
 
   // Signing status badge
   let badgeClass = "";
-  let badgeText = "Unsigned card · patient-reported";
+  let badgeText = "Unsigned card · no issuer assertion";
+  const hasBoundLink = out.linkedRecord?.mode === "bound-local";
   if (state.signingBusy) {
     badgeClass = " is-busy";
     badgeText = "Signing with ml-dsa-65-demo-signer.wasm…";
-  } else if (state.authMode === "E") {
-    badgeClass = state.modeERevoked ? " is-revoked" : " is-signed";
+  } else if (state.authType === "hash-listed") {
+    badgeClass = state.hashListRevoked ? " is-revoked" : " is-signed";
     const msPart = out.signMs !== null ? ` in ${out.signMs} ms` : "";
-    badgeText = state.modeERevoked
-      ? `Revoked bucket signed (27 KB WASM${msPart})`
-      : `Signed with 27 KB ml-dsa-65-demo-signer.wasm${msPart}`;
-  } else if (state.authMode === "D") {
+    badgeText = state.hashListRevoked
+      ? `Revoked hash list signed${msPart}`
+      : hasBoundLink
+        ? `Hash list + bound link signed${msPart}`
+        : `Hash list signed with ML-DSA-65${msPart}`;
+  } else if (state.authType === "signed") {
     badgeClass = " is-signed";
     const msPart = out.signMs !== null ? ` in ${out.signMs} ms` : "";
-    badgeText = `Signed with 27 KB ml-dsa-65-demo-signer.wasm${msPart}`;
+    badgeText = hasBoundLink
+      ? `Card + bound link signed${msPart}`
+      : `Signed with ML-DSA-65 WASM${msPart}`;
+  } else if (hasBoundLink) {
+    badgeClass = " is-signed";
+    const msPart = out.linkedRecord?.signMs != null ? ` in ${out.linkedRecord.signMs} ms` : "";
+    badgeText = `Unsigned card · bound linked record signed${msPart}`;
   }
 
-  // QR or >V40 Link Form Box
+  // QR or >V40 Link Text Box
   const qrHtml = out.qr
     ? `<div class="qr-stage">
         <div class="qr" role="img" aria-label="QR code version ${out.qr.version} holding ${countFmt.format(out.cardBytes.length)} bytes">${qrToSvg(out.qr, { border: 4 }).replace("<svg ", '<svg aria-hidden="true" ')}</div>
@@ -973,14 +1351,14 @@ function renderPreviewOnly(): void {
       </div>`
     : `<div class="qr-stage">
         <div class="qr-link-only">
-          <span class="qr-link-only-badge">${state.authMode === "D" ? "Mode D · Inline ML-DSA-65 (3,309 B sig)" : "Exceeds QR Capacity"}</span>
-          <h3>Exceeds Version 40 QR — uses <code>shc2:/b/</code> link form</h3>
-          <p>This card is <strong>${countFmt.format(out.cardBytes.length)} bytes</strong> (${countFmt.format(out.linkText.length)} link chars), above the ~2,900-byte Version 40-L QR limit with a viewer URL prefix. Share via <code>shc2:/b/</code> hyperlink, NFC tap, or messaging—the Viewer verifies <code>ML-DSA-65</code> 100% offline before WASM decode.</p>
+          <span class="qr-link-only-badge">${state.authType === "signed" ? "Signed card · Inline ML-DSA-65 (3,309 B sig)" : "Exceeds QR Capacity"}</span>
+          <h3>Exceeds Version 40 QR — uses <code>shc2:/b/</code> link text</h3>
+          <p>This card is <strong>${countFmt.format(out.cardBytes.length)} bytes</strong> (${countFmt.format(out.linkText.length)} link chars), above the ~2,910-byte Version 40-L QR limit with a viewer URL prefix. Share via <code>shc2:/b/</code> link text, NFC tap, or messaging—the Viewer verifies <code>ML-DSA-65</code> offline before running the codec.</p>
         </div>
       </div>`;
 
   // KPI Tiles
-  const qrVal = out.qrL !== null ? `V${out.qrL}-L` : "Link Form";
+  const qrVal = out.qrL !== null ? `V${out.qrL}-L` : "Link Text";
   const qrSub =
     out.qrL !== null
       ? out.qrM !== null
@@ -988,8 +1366,8 @@ function renderPreviewOnly(): void {
         : `>V40 at EC-M`
       : `shc2:/b/ (${countFmt.format(out.linkText.length)} ch)`;
 
-  let ratioVal = "Zero PHI";
-  let ratioSub = "Pointer-only SHLink";
+  let ratioVal = "Link only";
+  let ratioSub = "No inline health data";
   if (out.origFhirBytes > 0) {
     const ratio = out.origFhirBytes / out.cardBytes.length;
     ratioVal = ratio >= 10 ? `${ratio.toFixed(0)}×` : `${ratio.toFixed(1)}×`;
@@ -999,10 +1377,10 @@ function renderPreviewOnly(): void {
   // Stacked Horizontal Byte Breakdown Bar
   const total = out.cardBytes.length;
   const segments = [
-    { key: "auth", cls: "seg-auth", label: "Auth Envelope", bytes: out.authBytes },
+    { key: "auth", cls: "seg-auth", label: "Auth Wrapper", bytes: out.authBytes },
     { key: "codec", cls: "seg-codec", label: "Codec Ref", bytes: out.codecRefBytes },
-    { key: "shlink", cls: "seg-shlink", label: "1A SHLink", bytes: out.shlinkBytes },
-    { key: "payload", cls: "seg-payload", label: "Payload", bytes: out.payloadBytes },
+    { key: "shlink", cls: "seg-shlink", label: "Embedded Link", bytes: out.shlinkBytes },
+    { key: "payload", cls: "seg-payload", label: "Codec Input", bytes: out.payloadBytes },
     { key: "check", cls: "seg-check", label: "2 B Check", bytes: out.checkBytes },
   ].filter((s) => s.bytes > 0);
 
@@ -1071,6 +1449,7 @@ function bindEvents(): void {
   const resetPresetBtn = document.getElementById("reset-preset-btn") as HTMLButtonElement;
   const shlTargetSelect = document.getElementById("shl-target-select") as HTMLSelectElement;
   const shlLabelInput = document.getElementById("shl-label-input") as HTMLInputElement;
+  const bindLocalShlToggle = document.getElementById("bind-local-shl-toggle") as HTMLInputElement;
   const revokeToggle = document.getElementById("revoke-toggle") as HTMLInputElement;
 
   presetSelect.addEventListener("change", () => {
@@ -1082,16 +1461,16 @@ function bindEvents(): void {
       state.jsonText = gen.rawJson;
       jsonEditor.value = gen.rawJson;
       if (gen.shlinkOnly) {
-        state.shlMode = "shlink-only";
-      } else if (state.shlMode === "shlink-only") {
-        state.shlMode = "off";
+        state.linkMode = "link-only";
+      } else if (state.linkMode === "link-only") {
+        state.linkMode = "off";
       }
       jsonDetails.open = false;
     } else if (state.presetId === CUSTOM_ID) {
       state.jsonText = CUSTOM_STARTER_JSON;
       jsonEditor.value = CUSTOM_STARTER_JSON;
       state.jsonDirty = true;
-      if (state.shlMode === "shlink-only") state.shlMode = "off";
+      if (state.linkMode === "link-only") state.linkMode = "off";
       jsonDetails.open = true;
     }
     void recompute();
@@ -1107,7 +1486,7 @@ function bindEvents(): void {
     const gen = findGenericPreset(state.presetId);
     state.jsonDirty = !gen || state.jsonText !== gen.rawJson;
     clearTimeout(jsonDebounceTimer);
-    jsonDebounceTimer = window.setTimeout(() => void recompute(), 120);
+    jsonDebounceTimer = window.setTimeout(() => void recompute(), 150);
   });
 
   resetPresetBtn.addEventListener("click", () => {
@@ -1131,18 +1510,23 @@ function bindEvents(): void {
   shlLabelInput.addEventListener("input", () => {
     state.shlLabel = shlLabelInput.value;
     clearTimeout(jsonDebounceTimer);
-    jsonDebounceTimer = window.setTimeout(() => void recompute(), 80);
+    jsonDebounceTimer = window.setTimeout(() => void recompute(), 120);
+  });
+
+  bindLocalShlToggle.addEventListener("change", () => {
+    state.bindLocalShl = bindLocalShlToggle.checked;
+    void recompute();
   });
 
   revokeToggle.addEventListener("change", () => {
-    state.modeERevoked = revokeToggle.checked;
+    state.hashListRevoked = revokeToggle.checked;
     void recompute();
   });
 
   document.addEventListener("change", (ev) => {
     const t = ev.target as HTMLInputElement;
-    if (t.name === "auth-mode") {
-      state.authMode = t.value as AuthMode;
+    if (t.name === "auth-type") {
+      state.authType = t.value as CardAuthType;
       void recompute();
     }
   });
@@ -1150,19 +1534,28 @@ function bindEvents(): void {
   document.addEventListener("click", async (ev) => {
     const el = ev.target as Element;
 
-    const segBtn = el.closest<HTMLButtonElement>("[data-shl-mode]");
+    const segBtn = el.closest<HTMLButtonElement>("[data-link-mode]");
     if (segBtn && !segBtn.disabled) {
-      const mode = segBtn.dataset.shlMode as ShlMode;
-      if (state.shlMode !== mode) {
-        state.shlMode = mode;
+      const mode = segBtn.dataset.linkMode as LinkMode;
+      if (state.linkMode !== mode) {
+        state.linkMode = mode;
         void recompute();
       }
       return;
     }
 
     if (el.closest("#new-salt-btn")) {
-      state.modeESalt = crypto.getRandomValues(new Uint8Array(16));
+      state.hashListSalt = crypto.getRandomValues(new Uint8Array(16));
       void recompute();
+      return;
+    }
+
+    if (el.closest("#clear-demo-storage-btn")) {
+      const cleared = clearDemoStorage();
+      if (state.output?.bucket) state.output.bucket.publishedLocal = false;
+      if (state.output?.linkedRecord) state.output.linkedRecord.publishedLocal = false;
+      state.clearMessage = cleared > 0 ? `Cleared ${cleared} local demo ${cleared === 1 ? "entry" : "entries"}.` : "Already empty.";
+      renderDynamicRegions();
       return;
     }
 

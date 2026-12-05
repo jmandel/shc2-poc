@@ -1,0 +1,15 @@
+{
+  "name": "shlink-only",
+  "description": "Link-only card (header 0x14) encoded with encode_shlink_pooled (URL/label in Deflate32k string pool, raw 32-byte key in structured bitstream).",
+  "codec": "ips-full",
+  "expectedAuthKind": "none",
+  "cardHex": "00f863ef0411ef4fe4320437338317c60f42023bb1ec7932cc9d028bb7820da13414a2038614f2f1b5c02a2ddbb2c2a8cca4c0a2d0b0c83ccf34d7181e24b0c10d70060700ba32b9ba16b9b43634b735b996999916b13cba3296b5b2bc96bb30b63ab29698780d9dbd9068d0c1",
+  "inputHex": "14a2038614f2f1b5c02a2ddbb2c2a8cca4c0a2d0b0c83ccf34d7181e24b0c10d70060700ba32b9ba16b9b43634b735b996999916b13cba3296b5b2bc96bb30b63ab29698780d9dbd9068",
+  "expectedShlink": {
+    "url": "https://shl.example.org/m/k9x2v4p8q1r7n5m3",
+    "key": "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA",
+    "exp": 1798761600,
+    "flag": "LP",
+    "label": "Patient Summary Link"
+  }
+}

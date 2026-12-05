@@ -753,7 +753,7 @@ ${tocHtml([
 <p class="prose">One <code>CycleLog</code> JSON object holds consumer cycle tracking as uniform <code>{ date, ... }[]</code> arrays whose earliest to latest recorded date spans up to 10,000 days (~27 years), bounded naturally by QR byte capacity. Every field is optional (<code>{}</code> is valid)&mdash;there is no <code>start</code>, no <code>days</code>, no root <code>labels</code>, and no synthetic <code>tracking-window</code> Observation; omitted sections cost near-zero space.</p>
 ${inventoryDiagram()}
 <p class="m-inv-hint">Scroll sideways to inspect the full diagram, or read the grouped field reference below.</p>
-<p class="prose note">To see how the input model connects to lifting, omission-only planning, the codec and the QR code, see <a href="../../../reference/architecture/">Architecture &amp; data flow</a>.</p>
+<p class="prose note">To see how the input model connects to the codec, card framing, and QR code, see <a href="../../../learn/anatomy/">Card anatomy</a>.</p>
 </section>
 
 <section id="conventions">
@@ -776,7 +776,7 @@ ${inventoryDiagram()}
     <p>Entries use FHIR <a href="#def-DateTime"><code>DateTime</code></a> / <a href="#def-FhirDateTime"><code>FhirDateTime</code></a> / <a href="#def-FhirInstant"><code>FhirInstant</code></a> (<code>"Z"</code> and <code>":00"</code> accepted) and natural JSON decimals (&le; 2 dp for temperatures, &le; 6 for doses and quantities). Custom series declare FHIR <code>Observation.value[x]</code> via <code>valueType</code>: <code>"boolean"</code> (<code>valueBoolean</code>), <code>"coded"</code> (<code>valueCodeableConcept</code>), <code>"quantity"</code> (<code>valueQuantity</code>), or <code>"components"</code> (<code>component[]</code>).</p>
   </div>
 </div>
-<p class="prose">In FHIR, a valid model corresponds one-to-one with the <a href="../profiles/">${PAGE_NAMES.profiles}</a>: any Bundle conforming to those profiles lifts into this model with nothing lost.</p>
+<p class="prose">In FHIR, a valid model corresponds one-to-one with the <a href="../profiles/">${PAGE_NAMES.profiles}</a>: the Bundle the decoder writes from a card always conforms.</p>
 </section>
 
 <section id="fields">

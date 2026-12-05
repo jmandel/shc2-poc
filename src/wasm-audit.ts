@@ -5,19 +5,20 @@
 //  - magic/version, every section well-formed and in bounds;
 //  - import section: absent or zero entries; no start section (id 8);
 //  - memory section: exactly one memory, with a declared maximum <= maxMemoryPages
-//    (default 16384 pages = 1 GiB for v0.1 compatibility; runtime host enforces 64 MiB),
-//    not shared;
+//    (default 1024 pages = 64 MiB for codecs, 256 pages = 16 MiB for verifiers;
+//    configurable host policy, pass Infinity to disable the static ceiling), not shared;
 //  - type section: no f32/f64/v128/reference value types in any signature;
 //  - global section: integer types only, init expressions scanned like code;
 //  - code section: local declarations integer-only, and every instruction of
 //    every function body decoded with its immediates. Anything outside
-//    WebAssembly 1.0 + mutable-globals + sign-extension + bulk-memory +
-//    multi-value is reported: all float opcodes (loads, stores, consts,
-//    comparisons, arithmetic, conversions, reinterprets, 0xFC 0-7 saturating
-//    truncations), 0xFD (SIMD), 0xFE (threads/atomics), reference-type and
-//    table instructions (0x25, 0x26, 0x1C, 0xD0-0xD2, 0xFC 15-17), exception
-//    handling / tail calls / any unknown opcode (unknown = violation).
-//  - file size <= 16 MiB (default); no unexpected exports beyond the allowed ABI set.
+//    WebAssembly 1.0 + mutable-globals + sign-extension + bulk-memory (memory ops only:
+//    memory.init, data.drop, memory.copy, memory.fill) + multi-value is reported:
+//    all float opcodes (loads, stores, consts, comparisons, arithmetic, conversions,
+//    reinterprets, 0xFC 0-7 saturating truncations), 0xFC 12-14 (table.init, elem.drop,
+//    table.copy), 0xFD (SIMD), 0xFE (threads/atomics), reference-type and table
+//    instructions (0x25, 0x26, 0x1C, 0xD0-0xD2, 0xFC 15-17), exception handling /
+//    tail calls / any unknown opcode (unknown = violation).
+//  - file size <= maxModuleBytes (default 16 MiB); no unexpected exports beyond the allowed ABI set.
 // What it does NOT check:
 //  - element and data segment offset expressions (only their presence in the
 //    section list is reported); custom sections are ignored;
@@ -37,9 +38,9 @@ export interface AuditResult {
 export interface AuditOptions {
   /** Which ABI export set to allow: "codec", "verifier", or "any" (default: "any"). */
   mode?: "codec" | "verifier" | "any";
-  /** Maximum allowed module size in bytes (default: 16 MiB). */
+  /** Host policy: maximum allowed module size in bytes (default: 16 MiB; pass Infinity to disable). */
   maxModuleBytes?: number;
-  /** Maximum allowed declared memory pages (default: 16384 = 1 GiB). */
+  /** Host policy: maximum allowed declared memory pages (default: 1024 for codec/any, 256 for verifier; pass Infinity to disable). */
   maxMemoryPages?: number;
 }
 
@@ -67,7 +68,7 @@ const ANY_EXPORTS = new Map<string, number>([
 export function auditWasm(buf: Uint8Array, opts?: AuditOptions): AuditResult {
   const mode = opts?.mode ?? "any";
   const maxModuleBytes = opts?.maxModuleBytes ?? 16 * 1024 * 1024;
-  const maxMemoryPages = opts?.maxMemoryPages ?? 16384;
+  const maxMemoryPages = opts?.maxMemoryPages ?? (mode === "verifier" ? 256 : 1024);
   const allowedExports =
     mode === "codec" ? CODEC_EXPORTS : mode === "verifier" ? VERIFIER_EXPORTS : ANY_EXPORTS;
 
@@ -155,18 +156,30 @@ export function auditWasm(buf: Uint8Array, opts?: AuditOptions): AuditResult {
         // sign-extension
       } else if (op === 0xfc) {
         const sub = uleb();
-        if (sub <= 7) bad(`0xFC ${sub}: saturating float truncation`);
-        else if (sub === 8) {
+        if (sub <= 7) {
+          bad(`0xFC ${sub}: saturating float truncation`);
+        } else if (sub === 8) {
+          // memory.init: dataidx (uleb), memidx (0x00)
           uleb();
-          byte();
-        } else if (sub === 9 || sub === 13) uleb();
-        else if (sub === 10) {
-          byte();
-          byte();
-        } else if (sub === 11) byte();
-        else if (sub === 12 || sub === 14) {
+          if (byte() !== 0) bad("memory.init memory index != 0");
+        } else if (sub === 9) {
+          // data.drop: dataidx (uleb)
+          uleb();
+        } else if (sub === 10) {
+          // memory.copy: dst memidx (0x00), src memidx (0x00)
+          if (byte() !== 0 || byte() !== 0) bad("memory.copy memory index != 0");
+        } else if (sub === 11) {
+          // memory.fill: memidx (0x00)
+          if (byte() !== 0) bad("memory.fill memory index != 0");
+        } else if (sub === 12 || sub === 14) {
+          // table.init / table.copy are disallowed by CODEC-ABI (memory bulk ops only)
           uleb();
           uleb();
+          bad(`0xFC ${sub}: table bulk-memory instruction is not allowed`);
+        } else if (sub === 13) {
+          // elem.drop is disallowed by CODEC-ABI (memory bulk ops only)
+          uleb();
+          bad(`0xFC ${sub}: elem.drop instruction is not allowed`);
         } else {
           bad(`0xFC ${sub}: table/reference-types or unknown`);
           return;
@@ -185,6 +198,7 @@ export function auditWasm(buf: Uint8Array, opts?: AuditOptions): AuditResult {
     v.push(`${where}: expression does not end inside its bounds`);
   };
 
+  let sawMemorySection = false;
   while (p < buf.length) {
     const id = byte();
     const size = uleb();
@@ -205,6 +219,7 @@ export function auditWasm(buf: Uint8Array, opts?: AuditOptions): AuditResult {
       const n = uleb();
       if (n !== 0) v.push(`import section has ${n} entries`);
     } else if (id === 5) {
+      sawMemorySection = true;
       const n = uleb();
       if (n !== 1) v.push(`memory section declares ${n} memories`);
       for (let i = 0; i < n; i++) {
@@ -215,7 +230,9 @@ export function auditWasm(buf: Uint8Array, opts?: AuditOptions): AuditResult {
         if (flags & 1) {
           res.memoryMaxPages = uleb();
           if (res.memoryMaxPages > maxMemoryPages) v.push(`memory maximum ${res.memoryMaxPages} pages > ${maxMemoryPages}`);
-        } else v.push("memory has no declared maximum");
+        } else if (Number.isFinite(maxMemoryPages)) {
+          v.push("memory has no declared maximum");
+        }
       }
     } else if (id === 6) {
       const n = uleb();
@@ -255,6 +272,9 @@ export function auditWasm(buf: Uint8Array, opts?: AuditOptions): AuditResult {
       // table / element: allowed by 1.0, only used for call_indirect; contents not scanned
     } else if (id === 13) v.push("tag section (exception handling)");
     p = end;
+  }
+  if (!sawMemorySection && (mode === "codec" || mode === "verifier") && Number.isFinite(maxMemoryPages)) {
+    v.push("memory section is missing (memory must declare a maximum)");
   }
   return res;
 }

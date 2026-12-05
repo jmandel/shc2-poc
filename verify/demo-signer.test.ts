@@ -128,7 +128,7 @@ describe("ML-DSA-65 demo signer WASM (verify/ml-dsa-65-demo-signer.wasm)", () =>
     expect(await verifyMlDsa65Wasm(pubBytes, msg, sigA, verifierWasmBytes)).toBe(true);
   });
 
-  test("Mode D: signCardInlineBrowser -> verifyCardInline (WebCrypto + pinned WASM)", async () => {
+  test("Signed card: signCardInlineBrowser -> verifyCardInline (WebCrypto + pinned WASM)", async () => {
     const kid = await jwkThumbprint(demoKeyJson.publicJwk);
     const pubBytes = akpPubKeyFromJwk(demoKeyJson.publicJwk);
     const jwks: Jwks = {
@@ -154,6 +154,7 @@ describe("ML-DSA-65 demo signer WASM (verify/ml-dsa-65-demo-signer.wasm)", () =>
 
     const resNative = await verifyCardInline(issKidCard, { jwks, forceWasm: false });
     expect(resNative.valid).toBe(true);
+    expect(resNative.status).toBe("ok");
     expect(resNative.sigValid).toBe(true);
     expect(resNative.bindsSha256Hex).toBeUndefined();
     expect(resNative.previewBound).toBeUndefined();
@@ -167,6 +168,7 @@ describe("ML-DSA-65 demo signer WASM (verify/ml-dsa-65-demo-signer.wasm)", () =>
       forceWasm: true,
     });
     expect(resWasm.valid).toBe(true);
+    expect(resWasm.status).toBe("ok");
     expect(resWasm.sigValid).toBe(true);
     expect(resWasm.kid).toBe(kid);
 
@@ -187,10 +189,11 @@ describe("ML-DSA-65 demo signer WASM (verify/ml-dsa-65-demo-signer.wasm)", () =>
       forceWasm: true,
     });
     expect(hintWasm.valid).toBe(true);
+    expect(hintWasm.status).toBe("ok");
     expect(hintWasm.sigValid).toBe(true);
     expect(hintWasm.kid).toBe(kid);
 
-    // Case 3: preview-bound Mode D (bind_kind = 0x01 || 32 B) via bindsSha256 & previewInnerBody
+    // Case 3: card-bound signed card (bind_kind = 0x01 || 32 B) via bindsSha256 & previewInnerBody
     const previewBody = packInnerBody({
       codec: { id: 1 },
       input: new TextEncoder().encode("offline-qr-preview"),
@@ -214,6 +217,7 @@ describe("ML-DSA-65 demo signer WASM (verify/ml-dsa-65-demo-signer.wasm)", () =>
       forceWasm: false,
     });
     expect(boundNative.valid).toBe(true);
+    expect(boundNative.status).toBe("ok");
     expect(boundNative.sigValid).toBe(true);
     expect(boundNative.previewBound).toBe(true);
     expect(boundNative.bindsSha256Hex).toBe(hex(previewDigest));
@@ -225,10 +229,11 @@ describe("ML-DSA-65 demo signer WASM (verify/ml-dsa-65-demo-signer.wasm)", () =>
       forceWasm: true,
     });
     expect(boundWasm.valid).toBe(true);
+    expect(boundWasm.status).toBe("ok");
     expect(boundWasm.sigValid).toBe(true);
     expect(boundWasm.previewBound).toBe(true);
 
-    // Wrong preview fails binding check while keeping sigValid: true
+    // Wrong card fails binding check while keeping sigValid: true (status: "unbound")
     const wrongPreviewBody = packInnerBody({
       codec: { id: 1 },
       input: new TextEncoder().encode("different-qr-preview"),
@@ -240,6 +245,7 @@ describe("ML-DSA-65 demo signer WASM (verify/ml-dsa-65-demo-signer.wasm)", () =>
       forceWasm: true,
     });
     expect(wrongPreviewRes.valid).toBe(false);
+    expect(wrongPreviewRes.status).toBe("unbound");
     expect(wrongPreviewRes.sigValid).toBe(true);
     expect(wrongPreviewRes.previewBound).toBe(false);
     expect(wrongPreviewRes.error).toMatch(/not bound to this QR preview/);
@@ -264,7 +270,7 @@ describe("ML-DSA-65 demo signer WASM (verify/ml-dsa-65-demo-signer.wasm)", () =>
     });
     expect(detA).toEqual(detB);
 
-    // Tampering with signed inner payload fails verifyCardInline (sigValid: false)
+    // Tampering with signed inner payload fails verifyCardInline (sigValid: false, status: "bad-sig")
     const tampered = issKidCard.slice();
     // Flip a byte inside the signature region
     tampered[40] ^= 0x01;
@@ -278,10 +284,11 @@ describe("ML-DSA-65 demo signer WASM (verify/ml-dsa-65-demo-signer.wasm)", () =>
       forceWasm: true,
     });
     expect(badRes.valid).toBe(false);
+    expect(badRes.status).toBe("bad-sig");
     expect(badRes.sigValid).toBe(false);
   });
 
-  test("Mode E: signHashBucketBrowser -> verifyHashBucket (WebCrypto + pinned WASM)", async () => {
+  test("Hash-listed card: signHashBucketBrowser -> verifyHashBucket (WebCrypto + pinned WASM)", async () => {
     const kid = await jwkThumbprint(demoKeyJson.publicJwk);
     const jwks: Jwks = {
       keys: [{ ...demoKeyJson.publicJwk, use: "sig", kid }],
@@ -289,11 +296,11 @@ describe("ML-DSA-65 demo signer WASM (verify/ml-dsa-65-demo-signer.wasm)", () =>
 
     const innerRawBody = packInnerBody({
       codec: { id: 2 },
-      input: new TextEncoder().encode("demo-mode-e-card"),
+      input: new TextEncoder().encode("demo-hash-listed-card"),
     });
     const salt = new Uint8Array(16).map((_, i) => i + 1);
     const hashHex = hex(await computeSaltedCardHash(salt, innerRawBody));
-    const prefix = hashHex.slice(0, 2);
+    const prefix = hashHex.slice(0, 4);
 
     const bucket: HashBucketPayload = {
       iss: "https://demo.shc2.example",
@@ -316,6 +323,7 @@ describe("ML-DSA-65 demo signer WASM (verify/ml-dsa-65-demo-signer.wasm)", () =>
       forceWasm: false,
     });
     expect(nativeOk.valid).toBe(true);
+    expect(nativeOk.status).toBe("ok");
     expect(nativeOk.iss).toBe(bucket.iss);
     expect(nativeOk.kid).toBe(kid);
     expect(nativeOk.prefix).toBe(prefix);
@@ -326,6 +334,7 @@ describe("ML-DSA-65 demo signer WASM (verify/ml-dsa-65-demo-signer.wasm)", () =>
       forceWasm: true,
     });
     expect(wasmOk.valid).toBe(true);
+    expect(wasmOk.status).toBe("ok");
 
     // Positional call form
     const jwsPos = await signHashBucketBrowser(
@@ -340,15 +349,17 @@ describe("ML-DSA-65 demo signer WASM (verify/ml-dsa-65-demo-signer.wasm)", () =>
       forceWasm: true,
     });
     expect(posOk.valid).toBe(true);
+    expect(posOk.status).toBe("ok");
 
-    // Non-member hash fails
-    const otherHash = `${prefix}${"0".repeat(62)}`;
+    // Non-member hash fails with status: "not-listed"
+    const otherHash = `${prefix}${"0".repeat(60)}`;
     const missRes = await verifyHashBucket(jwsOpts, jwks, otherHash, {
       now: 1_750_000_100,
       wasmBytes: verifierWasmBytes,
       forceWasm: true,
     });
     expect(missRes.valid).toBe(false);
+    expect(missRes.status).toBe("not-listed");
   });
 
   test("rejects malformed keys and rnd32 cleanly", async () => {

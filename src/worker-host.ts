@@ -12,8 +12,10 @@ import {
   INFO_MAX_BYTES,
   LIMITS,
   parseDecodedOutput,
+  resolveHostLimits,
   runCodec,
   STATUS,
+  validateCodecInfo,
   type CodecInfo,
   type CodecRun,
   type RunCodecOptions,
@@ -25,22 +27,42 @@ export interface IsolatedCodecOptions extends RunCodecOptions {
   timeoutMs?: number;
 }
 
+export type WorkerCodecOptions = IsolatedCodecOptions;
+
 const WORKER_SCRIPT = `
 const STATUS = ${JSON.stringify(STATUS)};
-const MAX_MEM = ${LIMITS.memoryBytes};
-const MAX_OUT = ${LIMITS.outputBytes};
 const MAX_INFO = ${INFO_MAX_BYTES};
 
 self.onmessage = async (ev) => {
   try {
-    const { wasm, input, readInfo } = ev.data;
-    const mod = await WebAssembly.compile(wasm);
+    const { wasm, input, readInfo, maxMemoryBytes, maxOutputBytes } = ev.data;
+    let mod;
+    try {
+      mod = await WebAssembly.compile(wasm);
+    } catch (err) {
+      self.postMessage({ ok: false, status: "HOST", message: "codec module failed to compile: " + (err && err.message ? String(err.message) : String(err)) });
+      return;
+    }
     const imports = WebAssembly.Module.imports(mod);
     if (imports.length) {
       self.postMessage({ ok: false, status: "HOST", message: "codec declares imports" });
       return;
     }
-    const { exports } = await WebAssembly.instantiate(mod, {});
+
+    let instance;
+    try {
+      instance = await WebAssembly.instantiate(mod, {});
+    } catch (err) {
+      const isTrap = typeof WebAssembly !== "undefined" && err instanceof WebAssembly.RuntimeError;
+      self.postMessage({
+        ok: false,
+        status: isTrap ? "MALFORMED" : "HOST",
+        message: (isTrap ? "codec trapped during instantiation: " : "codec failed to instantiate: ") + (err && err.message ? String(err.message) : String(err)),
+      });
+      return;
+    }
+
+    const exports = instance.exports;
     const memory = exports.memory;
     const alloc = exports.shc_alloc;
     const decode = exports.shc_decode;
@@ -48,22 +70,30 @@ self.onmessage = async (ev) => {
       self.postMessage({ ok: false, status: "HOST", message: "codec does not export memory, shc_alloc and shc_decode" });
       return;
     }
+
     const started = performance.now();
-    const ptr = alloc(input.length) >>> 0;
-    if (ptr === 0) {
-      self.postMessage({ ok: false, status: "LIMIT", message: "codec could not allocate space for the input" });
+    let ptr;
+    let record;
+    try {
+      ptr = alloc(input.length) >>> 0;
+      if (ptr === 0) {
+        self.postMessage({ ok: false, status: "LIMIT", message: "codec could not allocate space for the input" });
+        return;
+      }
+      if (ptr + input.length > memory.buffer.byteLength) {
+        self.postMessage({ ok: false, status: "HOST", message: "codec returned a bad allocation" });
+        return;
+      }
+      new Uint8Array(memory.buffer, ptr, input.length).set(input);
+      record = decode(ptr, input.length) >>> 0;
+    } catch (err) {
+      self.postMessage({ ok: false, status: "MALFORMED", message: "codec trapped: " + (err && err.message ? String(err.message) : "trap") });
       return;
     }
-    if (ptr + input.length > memory.buffer.byteLength) {
-      self.postMessage({ ok: false, status: "HOST", message: "codec returned a bad allocation" });
-      return;
-    }
-    new Uint8Array(memory.buffer, ptr, input.length).set(input);
-    const record = decode(ptr, input.length) >>> 0;
     const milliseconds = performance.now() - started;
 
     const memoryBytes = memory.buffer.byteLength;
-    if (memoryBytes > MAX_MEM) {
+    if (memoryBytes > maxMemoryBytes) {
       self.postMessage({ ok: false, status: "HOST", message: "codec exceeded the memory limit" });
       return;
     }
@@ -75,7 +105,7 @@ self.onmessage = async (ev) => {
     const status = view.getInt32(record, true);
     const outPtr = view.getUint32(record + 4, true);
     const outLen = view.getUint32(record + 8, true);
-    if (outLen > MAX_OUT || outPtr + outLen > memoryBytes) {
+    if (outLen > maxOutputBytes || outPtr + outLen > memoryBytes) {
       self.postMessage({ ok: false, status: "HOST", message: "codec returned a bad output range" });
       return;
     }
@@ -88,24 +118,29 @@ self.onmessage = async (ev) => {
 
     let infoText = null;
     if (readInfo && typeof exports.shc_info === "function") {
-      const inst2 = await WebAssembly.instantiate(mod, {});
-      const mem2 = inst2.exports.memory;
-      const infoFn = inst2.exports.shc_info;
-      const rec2 = infoFn() >>> 0;
-      const mb2 = mem2.buffer.byteLength;
-      if (mb2 > MAX_MEM || rec2 + 12 > mb2) {
-        self.postMessage({ ok: false, status: "HOST", message: "shc_info returned a bad result record" });
+      try {
+        const inst2 = await WebAssembly.instantiate(mod, {});
+        const mem2 = inst2.exports.memory;
+        const infoFn = inst2.exports.shc_info;
+        const rec2 = infoFn() >>> 0;
+        const mb2 = mem2.buffer.byteLength;
+        if (mb2 > maxMemoryBytes || rec2 + 12 > mb2) {
+          self.postMessage({ ok: false, status: "HOST", message: "shc_info returned a bad result record" });
+          return;
+        }
+        const v2 = new DataView(mem2.buffer);
+        const st2 = v2.getInt32(rec2, true);
+        const p2 = v2.getUint32(rec2 + 4, true);
+        const l2 = v2.getUint32(rec2 + 8, true);
+        if (st2 !== 0 || l2 > MAX_INFO || p2 + l2 > mb2) {
+          self.postMessage({ ok: false, status: "HOST", message: "shc_info returned a bad or oversized output range" });
+          return;
+        }
+        infoText = new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(mem2.buffer, p2, l2));
+      } catch (err) {
+        self.postMessage({ ok: false, status: "HOST", message: "shc_info trapped: " + (err && err.message ? String(err.message) : String(err)) });
         return;
       }
-      const v2 = new DataView(mem2.buffer);
-      const st2 = v2.getInt32(rec2, true);
-      const p2 = v2.getUint32(rec2 + 4, true);
-      const l2 = v2.getUint32(rec2 + 8, true);
-      if (st2 !== 0 || l2 > MAX_INFO || p2 + l2 > mb2) {
-        self.postMessage({ ok: false, status: "HOST", message: "shc_info returned a bad or oversized output range" });
-        return;
-      }
-      infoText = new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(mem2.buffer, p2, l2));
     }
 
     self.postMessage({ ok: true, text, outputBytes: outLen, memoryBytes, milliseconds, infoText });
@@ -125,7 +160,8 @@ function canUseBlobWorker(): boolean {
 }
 
 /**
- * Runs a codec inside an isolated Worker with a hard wall-clock timeout.
+ * Runs a codec inside an isolated Worker with a hard wall-clock timeout and
+ * configurable host policy limits.
  * Falls back to direct `runCodec` when Worker/Blob APIs are unavailable.
  */
 export async function runCodecIsolated(
@@ -134,17 +170,24 @@ export async function runCodecIsolated(
   opts?: IsolatedCodecOptions,
 ): Promise<CodecRun> {
   const timeoutMs = opts?.timeoutMs ?? LIMITS.timeoutMs;
+  const limits = resolveHostLimits(opts);
   const refuse = (message: string): never => { throw new CodecError("HOST", message); };
 
   // Pre-validate synchronously on host before spawning a worker.
-  if (wasm.length > LIMITS.moduleBytes) refuse("codec module is too large");
-  if (input.length > LIMITS.inputBytes) refuse("input is larger than any QR code holds");
+  if (wasm.length > limits.maxModuleBytes) refuse("codec module is too large");
+  if (input.length > limits.maxInputBytes) {
+    refuse(`input is larger than the host input limit (${input.length} > ${limits.maxInputBytes} bytes)`);
+  }
   if (!opts?.skipAudit) {
     let audit;
     try {
-      audit = auditWasm(wasm, { mode: "codec", maxModuleBytes: LIMITS.moduleBytes });
+      audit = auditWasm(wasm, {
+        mode: "codec",
+        maxModuleBytes: limits.maxModuleBytes,
+        maxMemoryPages: limits.maxMemoryPages,
+      });
     } catch (e) {
-      refuse(`codec module is malformed: ${(e as Error).message}`);
+      throw new CodecError("HOST", `codec module is malformed: ${(e as Error).message}`);
     }
     if (audit.violations.length > 0) {
       refuse(`codec failed static audit: ${audit.violations[0]}`);
@@ -184,19 +227,18 @@ export async function runCodecIsolated(
         return;
       }
       try {
-        const { bundle, shlink } = parseDecodedOutput(data.text);
         let info: CodecInfo | null | undefined;
         if (data.infoText !== null) {
-          const parsedInfo = JSON.parse(data.infoText);
-          if (
-            !parsedInfo || typeof parsedInfo !== "object" ||
-            typeof parsedInfo.abi !== "string" || typeof parsedInfo.name !== "string" ||
-            typeof parsedInfo.version !== "string" || typeof parsedInfo.fhirVersion !== "string"
-          ) {
-            throw new CodecError("HOST", "shc_info missing required fields");
+          let parsedInfo: unknown;
+          try {
+            parsedInfo = JSON.parse(data.infoText);
+          } catch (e) {
+            throw new CodecError("HOST", `shc_info output is not valid JSON: ${(e as Error).message}`);
           }
-          info = parsedInfo as CodecInfo;
+          info = validateCodecInfo(parsedInfo);
         }
+        const preserveOriginalIds = opts?.preserveOriginalIds ?? info?.preserveOriginalIds;
+        const { bundle, shlink } = parseDecodedOutput(data.text, { preserveOriginalIds });
         const result: CodecRun = {
           bundle,
           shlink,
@@ -221,6 +263,11 @@ export async function runCodecIsolated(
       wasm: wasm.slice(),
       input: input.slice(),
       readInfo: opts?.readInfo !== false,
+      maxMemoryBytes: limits.maxMemoryBytes,
+      maxOutputBytes: limits.maxOutputBytes,
     });
   });
 }
+
+/** Alias for `runCodecIsolated`. */
+export const runCodecInWorker = runCodecIsolated;

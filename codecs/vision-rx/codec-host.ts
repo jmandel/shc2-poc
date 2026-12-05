@@ -4,7 +4,8 @@
  */
 
 import { pack, parse } from "../../src/card.ts";
-import { hex, runCodec, sha256 } from "../../src/host.ts";
+import { hex, readCodecInfo, runCodec, sha256, type CodecInfo } from "../../src/host.ts";
+export { readCodecInfo, type CodecInfo };
 import { bytesToDigits, digitsToBytes, toQr } from "../../src/transport.ts";
 import type { VisionRx } from "./model.d.ts";
 

@@ -17,12 +17,19 @@ import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "./cdp.ts";
 import { PAGE_NAMES, RETIRED } from "../terms.ts";
-import { MENU_AGENT_LINKS, MENU_SPEC_LINKS, SITE_LINKS } from "../../nav.ts";
+import {
+  MENU_AGENT_LINKS,
+  MENU_BUILD_LINKS,
+  MENU_LEARN_LINKS,
+  MENU_SPEC_LINKS,
+  MENU_TOOL_LINKS,
+  SITE_LINKS,
+} from "../../nav.ts";
 
 export interface ReviewContext { p: Page; base: string; check: (name: string, ok: boolean, detail?: string) => void; out: string; shots: boolean; dist: string }
 
-/** Pages (site paths) whose text is not checked for retired names yet. */
-export const TERMS_SKIP: string[] = [];
+/** Pages (site paths) whose text is not checked for retired names yet (redirects bounce immediately). */
+export const TERMS_SKIP: string[] = ["reference/", "developers/"];
 
 const READY = `(document.body.dataset.ready || !document.querySelector('#app') || (document.querySelector('#app') && !/Loading/.test(document.querySelector('#app').textContent) && document.querySelector('#app').textContent.length > 50))`;
 
@@ -73,7 +80,7 @@ export async function run({ p, base, check, out, shots, dist }: ReviewContext): 
     const pages = sitePages(dist).filter((pg) => !TERMS_SKIP.some((s) => pg.startsWith(s)));
     // states drawn by script, besides each page as first opened
     const states = [...pages, "codecs/cycle-log/lab/#p=minimal", "codecs/cycle-log/explain/#p=own-vocabulary", "codecs/cycle-log/explain/#p=near-empty",
-      ...SAMPLES.map((x) => `view/#sample=${x.name}`), "codecs/cycle-log/import/#sample", "codecs/cycle-log/fit/#sample:vitals-follow-up", "codecs/cycle-log/fit/#sample:own-vocabulary"];
+      ...SAMPLES.map((x) => `view/#sample=${x.name}`), "codecs/cycle-log/import/#sample"];
     const bad: string[] = [];
     for (const pg of states) {
       await go(pg);
@@ -82,7 +89,7 @@ export async function run({ p, base, check, out, shots, dist }: ReviewContext): 
     }
     check(`names: no retired name (site/shared/terms.ts) on ${states.length} page states${TERMS_SKIP.length ? `, not yet on ${TERMS_SKIP.join(", ")}` : ""}`, !bad.length, bad.slice(0, 5).join(" | "));
 
-    // the bar, the page's h1 and the home page's links name each page the same way
+    // the bar and each section page's h1 name the section the same way
     const names: string[] = [];
     for (const l of SITE_LINKS) {
       if (TERMS_SKIP.includes(l.href)) continue;
@@ -90,15 +97,9 @@ export async function run({ p, base, check, out, shots, dist }: ReviewContext): 
       const x = await p.ev<{ current: string; h1: string }>(`({ current: document.querySelector('nav.sections a[aria-current=page]')?.textContent ?? '', h1: document.querySelector('main h1')?.textContent.trim() ?? '' })`);
       if (x.current !== l.label || x.h1 !== l.label) names.push(`${l.href}: bar “${x.current}”, h1 “${x.h1}”, expected “${l.label}”`);
     }
-    await go("");
-    const homeLinks = await p.ev<[string, string][]>(`[...document.querySelectorAll('#try dt > a')].map((a) => [a.getAttribute('href'), a.textContent])`);
-    for (const l of SITE_LINKS) {
-      const h = homeLinks.find(([href]) => href === l.href);
-      if (!h || h[1] !== l.label) names.push(`home “What you can do here”: ${l.href} is ${h ? `“${h[1]}”` : "missing"}, expected “${l.label}”`);
-    }
-    check("names: the bar, each page's h1 and the home page's list use the same page name (site/shared/terms.ts PAGE_NAMES)", !names.length, names.join("; "));
+    check("names: the bar and each top-level section's h1 use the same section name", !names.length, names.join("; "));
 
-    // where the sections show in the bar, they fit on one line alongside More; below 78.5rem they fold into Menu
+    // where the sections show in the bar, they fit on one line alongside View + More; below 56rem they fold into Menu
     const rows: string[] = [];
     for (const [w, f] of [[1280, 16], [1279, 16], [1920, 16], [1680, 21], [1679, 21], [1280, 21]] as const) {
       await p.viewport(w, f);
@@ -117,12 +118,21 @@ export async function run({ p, base, check, out, shots, dist }: ReviewContext): 
       if (!x.menu || (x.shown && (x.tops !== 1 || !x.lblDesk || x.lblMob)) || (!x.shown && (x.lblDesk || !x.lblMob)) || x.overflow) rows.push(`${w}px/${f}px: ${JSON.stringify(x)}`);
     }
     await p.viewport(390, 16);
-    check("header: the sections show on one line beside More on wide screens, or fold into Menu on narrow screens, with no overflow", !rows.length, rows.join("; "));
+    check("header: the sections show on one line beside View and More on wide screens, or fold into Menu on narrow screens, with no overflow", !rows.length, rows.join("; "));
 
     await go("");
     const menu = await p.ev<string[]>(`[...document.querySelectorAll('details.menu a')].map((a) => a.textContent)`);
-    const want = [PAGE_NAMES.home, ...SITE_LINKS.map((l) => l.label), ...MENU_SPEC_LINKS.map((l) => l.label), ...MENU_AGENT_LINKS.map((l) => l.label)];
-    check("menu: lists Tools (Home + every section), Specs & Architecture, and Agents & Source (llms.txt, llms-full.txt, GitHub)", JSON.stringify(menu) === JSON.stringify(want), menu.join(", "));
+    const want = [
+      PAGE_NAMES.home,
+      PAGE_NAMES.codecs,
+      "Evidence",
+      ...MENU_LEARN_LINKS.map((l) => l.label),
+      ...MENU_BUILD_LINKS.map((l) => l.label),
+      ...MENU_SPEC_LINKS.map((l) => l.label),
+      ...MENU_TOOL_LINKS.map((l) => l.label),
+      ...MENU_AGENT_LINKS.map((l) => l.label),
+    ];
+    check("menu: lists Navigate, Learn, Build, Spec, Tools, and Agents & Source", JSON.stringify(menu) === JSON.stringify(want), menu.join(", "));
   }
 
   /* ---- home ---- */
@@ -133,32 +143,29 @@ export async function run({ p, base, check, out, shots, dist }: ReviewContext): 
       await p.viewport(w, f);
       await go("");
       const x = await p.ev<any>(`(() => {
-        const phone = matchMedia('(max-width: 40rem)').matches;
-        const cmp = document.querySelector('.tablewrap.stacks'), cells = [...cmp.querySelectorAll('td')];
-        const wraps = [...document.querySelectorAll('.tablewrap')].map((t) => { const first = t.querySelector('tr > :first-child'); return { cls: t.firstElementChild.className, over: t.scrollWidth > t.clientWidth + 1, sticky: first ? getComputedStyle(first).position : '', shadow: getComputedStyle(t).backgroundImage.includes('radial-gradient') }; });
         const q = document.querySelector('.hero-qr .qr').getBoundingClientRect(), c = document.querySelector('.hero-qr').getBoundingClientRect();
-        return { phone, cmpOver: cmp.scrollWidth > cmp.clientWidth + 1, labelled: cells.every((td) => td.dataset.label && getComputedStyle(td, '::before').content.includes(td.dataset.label)), cmpBlock: getComputedStyle(cmp.querySelector('tr')).display,
-          wraps, qrOff: Math.abs((q.left + q.right) / 2 - (c.left + c.right) / 2), qrFull: Math.abs(q.width - c.width) <= 1,
-          buttons: document.querySelectorAll('.hero .actions .button').length, overflow: document.documentElement.scrollWidth > innerWidth };
+        return {
+          qrOff: Math.abs((q.left + q.right) / 2 - (c.left + c.right) / 2),
+          qrFull: Math.abs(q.width - c.width) <= 1,
+          doors: document.querySelectorAll('#doors .door-card').length,
+          buttons: document.querySelectorAll('.hero .actions .button').length,
+          overflow: document.documentElement.scrollWidth > innerWidth,
+        };
       })()`);
       const where = `${w}px/${f}px`;
-      if (x.phone && (x.cmpOver || x.cmpBlock !== "block" || !x.labelled)) bad.push(`${where}: the comparison is not stacked rows with each cell labelled (${JSON.stringify({ over: x.cmpOver, display: x.cmpBlock, labelled: x.labelled })})`);
-      if (!x.phone && x.cmpBlock !== "table-row") bad.push(`${where}: the comparison should be a table on a wide screen`);
-      for (const t of x.wraps) if (t.over && (t.sticky !== "sticky" || !t.shadow)) bad.push(`${where}: ${t.cls} scrolls sideways without a sticky first column and an edge shadow`);
       if (x.qrOff > 1 && !x.qrFull) bad.push(`${where}: the QR code is ${x.qrOff.toFixed(1)} px off the centre of its column`);
+      if (x.doors !== 3) bad.push(`${where}: ${x.doors} doors on home page, expected 3`);
       if (x.buttons !== 1) bad.push(`${where}: ${x.buttons} buttons under the code, expected one`);
       if (x.overflow) bad.push(`${where}: the page scrolls sideways`);
       if (shots && ((w === 390 && f === 16) || (w === 412 && f === 21) || w === 1280)) {
         await p.shot(`${out}/review-home-${w}-${f}.png`, { full: true });
-        await p.ev(`document.getElementById('why').scrollIntoView()`);
-        await p.shot(`${out}/review-home-compare-${w}-${f}.png`, { selector: "#why" });
       }
     }
-    check("home: the comparison stacks into labelled rows on a phone and is a table on a wide screen; a table that scrolls sideways keeps its first column and shows an edge shadow; the QR code is centred; one button under it", !bad.length, bad.slice(0, 6).join(" | "));
+    check("home: QR code is centred, one button under it, three doors shown, and zero horizontal overflow", !bad.length, bad.slice(0, 6).join(" | "));
     await p.viewport(390, 16);
     await go("codecs/cycle-log/");
     const t = await p.ev<{ note: string; text: string }>(`({ note: [...document.querySelectorAll('#results p.note')].map((e) => e.textContent).join(' '), text: document.querySelector('main').innerText })`);
-    check("cycle-log: the DEFLATE note names the level the numbers use (9, at build time) and the browser's default (6) that the lab and the Design table use",
+    check("cycle-log: the DEFLATE note names the level the numbers use (9, at build time) and the browser's default (6) that the lab uses",
       /highest level, 9/.test(t.note) && /CompressionStream/.test(t.note) && /default, 6/.test(t.note), t.note.slice(0, 200));
     check("cycle-log: no record's QR version is stated twice in the results paragraph", !/needs? more than Version 30/.test(t.text));
   }
@@ -167,7 +174,7 @@ export async function run({ p, base, check, out, shots, dist }: ReviewContext): 
   {
     await p.viewport(390, 16);
     const bad: string[] = [];
-    for (const pg of ["developers/", "reference/", "codecs/", "reference/design/", "codecs/cycle-log/input-model/", "codecs/cycle-log/format/", "codecs/cycle-log/lab/", "codecs/cycle-log/explain/"]) {
+    for (const pg of ["build/make/", "spec/", "codecs/", "spec/transport/", "evidence/", "codecs/cycle-log/input-model/", "codecs/cycle-log/format/", "codecs/cycle-log/lab/", "codecs/cycle-log/explain/"]) {
       await go(pg);
       const wraps = await p.ev<{ over: boolean; sticky: string; shadow: boolean }[]>(`[...document.querySelectorAll('.tablewrap')].filter((t) => t.getClientRects().length).map((t) => ({ over: t.scrollWidth > t.clientWidth + 1, sticky: getComputedStyle(t.querySelector('tr > :first-child') || t).position, shadow: getComputedStyle(t).backgroundImage.includes('radial-gradient') }))`);
       const n = wraps.filter((t) => t.over && (t.sticky !== "sticky" || !t.shadow)).length;
@@ -179,15 +186,15 @@ export async function run({ p, base, check, out, shots, dist }: ReviewContext): 
   /* ---- landmarks and headings ---- */
   {
     const bad: string[] = [];
-    for (const pg of ["", "reference/", "reference/design/", "codecs/", "codecs/cycle-log/", "codecs/cycle-log/mapping/", "codecs/cycle-log/input-model/", "developers/", "codecs/cycle-log/lab/", "codecs/cycle-log/explain/", "scan-test/"]) {
+    for (const pg of ["", "learn/", "learn/trust/", "build/", "build/make/", "spec/", "spec/overview/", "evidence/", "codecs/", "codecs/cycle-log/", "codecs/cycle-log/mapping/", "codecs/cycle-log/input-model/", "codecs/cycle-log/lab/", "codecs/cycle-log/explain/", "scan-test/"]) {
       await go(pg);
       const dup = await p.ev<string>(`(() => { const m = new Map(); for (const e of document.querySelectorAll('[role=region], nav, aside, main, header, footer, form[aria-label], section[aria-label], section[aria-labelledby]')) { if (!e.getClientRects().length) continue; if ((e.tagName === 'HEADER' || e.tagName === 'FOOTER') && e.parentElement.closest('main, article, aside, nav, section')) continue; const role = e.getAttribute('role') || ({ NAV: 'navigation', ASIDE: 'complementary', MAIN: 'main', HEADER: 'banner', FOOTER: 'contentinfo' })[e.tagName] || 'region'; const name = e.getAttribute('aria-label') || (e.getAttribute('aria-labelledby') || '').split(' ').map((id) => document.getElementById(id)?.textContent || '').join(' ').trim(); const k = role + ': ' + name; m.set(k, (m.get(k) || 0) + 1); } return [...m].filter(([, n]) => n > 1).map(([k, n]) => k + ' ×' + n).join('; '); })()`);
       if (dup) bad.push(`${pg || "(home)"}: ${dup}`);
     }
-    check("landmarks: no two visible landmarks share a role and name (axe landmark-unique), on the home page, the reference, documents, the input model, developers, the lab, the explainer and the scan test", !bad.length, bad.join(" | "));
-    await go("reference/");
+    check("landmarks: no two visible landmarks share a role and name (axe landmark-unique)", !bad.length, bad.join(" | "));
+    await go("spec/");
     const echo = await p.ev<string[]>(`[...document.querySelectorAll('main h2')].filter((h) => { const a = h.nextElementSibling?.querySelector('a'); return a && a.textContent.trim() === h.textContent.trim(); }).map((h) => h.textContent)`);
-    check("reference: no heading is followed directly by a link with the same words", !echo.length, echo.join(", "));
+    check("spec: no heading is followed directly by a link with the same words", !echo.length, echo.join(", "));
   }
 
   /* ---- contents lists on the long pages ---- */
@@ -231,7 +238,7 @@ export async function run({ p, base, check, out, shots, dist }: ReviewContext): 
     await p.send("Emulation.setScriptExecutionDisabled", { value: true });
     const bad: string[] = [];
     try {
-      for (const pg of ["codecs/cycle-log/lab/", "codecs/cycle-log/explain/", "scan-test/", "developers/example/"]) {
+      for (const pg of ["codecs/cycle-log/lab/", "codecs/cycle-log/explain/", "scan-test/", "build/make/example/"]) {
         await p.goto("about:blank");
         await p.goto(base + pg);
         await Bun.sleep(400);
@@ -281,9 +288,9 @@ export async function run({ p, base, check, out, shots, dist }: ReviewContext): 
     check("share: Save names the picture cycle-record-qr.png, or a per-record name when the page passes one", /^cycle-record(-[\w-]+)?-qr\.png$/.test(name), name);
   }
 
-  /* ---- For developers: the sample runs as shown under Bun and Node ---- */
+  /* ---- Make a card: the sample runs as shown under Bun and Node ---- */
   {
-    await go("developers/");
+    await go("build/make/");
     const code = await p.ev<string[]>(`[...document.querySelectorAll('#encode pre code')].map((c) => c.textContent)`);
     const script = code.find((c) => c.includes("runCodec")) ?? "";
     const steps = code.find((c) => c.includes("curl ")) ?? "";

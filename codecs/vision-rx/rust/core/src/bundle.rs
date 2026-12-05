@@ -111,11 +111,11 @@ pub fn render_bundle<M: Mem>(m: &mut M, rx: &VisionRx) -> R<&'static [u8]> {
     }
     b.s(m, b",\"status\":\"active\",\"created\":\"");
     b.s(m, &written_db);
-    b.s(m, b"\",\"patient\":{\"reference\":\"Patient/0\"},\"dateWritten\":\"");
+    b.s(m, b"\",\"patient\":{\"reference\":\"resource:0\"},\"dateWritten\":\"");
     b.s(m, &written_db);
     b.byte(m, b'"');
     if rx.has_prescriber {
-        b.s(m, b",\"prescriber\":{\"reference\":\"Practitioner/1\"}");
+        b.s(m, b",\"prescriber\":{\"reference\":\"resource:1\"}");
     }
     b.s(m, b",\"lensSpecification\":[");
 
@@ -224,7 +224,7 @@ pub fn render_bundle<M: Mem>(m: &mut M, rx: &VisionRx) -> R<&'static [u8]> {
         b.u(m, idx);
         b.s(m, b"\",\"resource\":{\"resourceType\":\"Observation\",\"id\":\"");
         b.u(m, idx);
-        b.s(m, b"\",\"status\":\"final\",\"category\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/observation-category\",\"code\":\"exam\",\"display\":\"Exam\"}]}],\"code\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"79886-8\",\"display\":\"Pupillary distance\"}]},\"subject\":{\"reference\":\"Patient/0\"},\"effectiveDateTime\":\"");
+        b.s(m, b"\",\"status\":\"final\",\"category\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/observation-category\",\"code\":\"exam\",\"display\":\"Exam\"}]}],\"code\":{\"coding\":[{\"system\":\"http://loinc.org\",\"code\":\"79886-8\",\"display\":\"Pupillary distance\"}]},\"subject\":{\"reference\":\"resource:0\"},\"effectiveDateTime\":\"");
         b.s(m, &written_db);
         b.byte(m, b'"');
 

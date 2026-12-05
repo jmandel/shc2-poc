@@ -9,6 +9,7 @@ import {
   encodeModel,
   encodeModelJson,
   loadCodec,
+  readCodecInfo,
   roundTripCard,
   ST,
 } from "./codec-host.ts";
@@ -18,12 +19,11 @@ import { SAMPLES } from "./samples.ts";
 
 const { wasm, module: mod, hash, hashHex } = await loadCodec();
 
-describe("vision-rx WASM static audit & ABI v0.1 compliance", () => {
-  test("auditWasm passes with 0 violations, 0 imports, no floats, bounded max memory", () => {
+describe("vision-rx WASM static audit & ABI v0.2 compliance", () => {
+  test("auditWasm passes with 0 violations, 0 imports, no floats, bounded max memory (256 pages)", () => {
     const audit = auditWasm(wasm);
     expect(audit.violations).toEqual([]);
-    expect(audit.memoryMaxPages).toBeDefined();
-    expect(audit.memoryMaxPages!).toBeLessThanOrEqual(16384);
+    expect(audit.memoryMaxPages).toBe(256);
     expect(WebAssembly.Module.imports(mod)).toEqual([]);
     const exports = WebAssembly.Module.exports(mod).map((e) => `${e.name}:${e.kind}`).sort();
     expect(exports).toEqual([
@@ -31,7 +31,22 @@ describe("vision-rx WASM static audit & ABI v0.1 compliance", () => {
       "shc_alloc:function",
       "shc_decode:function",
       "shc_encode:function",
+      "shc_info:function",
     ]);
+  });
+
+  test("shc_info() returns exact CODEC-ABI v0.2 metadata from static .rodata", async () => {
+    const info = await readCodecInfo(wasm);
+    expect(info).toEqual({
+      abi: "0.2",
+      name: "vision-rx",
+      version: "0.2.0",
+      fhirVersion: "4.0.1",
+      bundleType: "collection",
+      canonical: true,
+      hasEncode: true,
+      maxMemoryPages: 256,
+    });
   });
 
   test("shc_alloc(0) returns a valid non-zero pointer", () => {

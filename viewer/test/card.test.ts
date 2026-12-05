@@ -4,12 +4,15 @@ import { describe, expect, test } from "bun:test";
 import { CardError, CHECK_FAILED, lastCard, loadBundle, SAMPLE_CARDS } from "../src/load.ts";
 import { sha256Sync } from "../../src/sha256.ts";
 import { SAMPLES } from "../src/generated/samples.ts";
-import { CODECS } from "../src/generated/codecs.ts";
-const CYCLE_LOG_ID = CODECS.find((c) => c.name === "cycle-log")!.id;
+import { BUNDLED_HASH_CODECS, CODECS } from "../src/generated/codecs.ts";
+const CYCLE_LOG = BUNDLED_HASH_CODECS.find((c) => c.name === "cycle-log")!;
+const CYCLE_LOG_SHA256 = Uint8Array.from(CYCLE_LOG.sha256.match(/../g)!.map((h) => parseInt(h, 16)));
+const FHIR_GENERIC = CODECS.find((c) => c.name === "fhir-generic")!;
 import { transformBundle } from "../src/transform.ts";
 import { analyse } from "../src/derive.ts";
 import { CHECK_BYTES, pack, parse } from "../../src/card.ts";
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toLinkText } from "../../src/transport.ts";
+import { encodeGenericWire } from "../../codecs/fhir-generic/wire.ts";
 
 const sampleBundle = (name: string) => JSON.parse(new TextDecoder().decode(Bun.gunzipSync(Buffer.from(SAMPLES.find((s) => s.name === name)!.gz, "base64"))));
 const open = (digits: string) => loadBundle({ kind: "shc2", digits });
@@ -28,7 +31,7 @@ describe("cards that open", () => {
     const a = transformBundle(fromCard), b = transformBundle(sampleBundle(s.name));
     expect(a.days).toEqual(b.days);
     expect(analyse(a).statements).toEqual(analyse(b).statements);
-    expect(lastCard).toMatchObject({ codecId: CYCLE_LOG_ID, codecName: "cycle-log", cardBytes: SAMPLE_CARDS.get(s.name)!.cardBytes });
+    expect(lastCard).toMatchObject({ codecId: null, codecName: "cycle-log", codecSha256: CYCLE_LOG.sha256, cardBytes: SAMPLE_CARDS.get(s.name)!.cardBytes });
   });
 });
 
@@ -68,21 +71,28 @@ describe("cards that do not open say why", () => {
     expect(CHECK_FAILED).not.toMatch(/codec/);
   });
   test("a card with a valid check whose input the codec cannot read: the codec says so", async () => {
-    const m = await failure(bytesToDigits(pack({ codec: { id: CYCLE_LOG_ID }, input: input.slice(0, 40) })));
+    const m = await failure(bytesToDigits(pack({ codec: { sha256: CYCLE_LOG_SHA256 }, input: input.slice(0, 40) })));
     expect(m).toMatch(/^The cycle-log codec could not read this card: it is damaged, cut off, or was not made for this codec/);
   });
   test("truncated mid-block: an impossible number of digits", async () => {
     expect(await failure(digits.slice(0, digits.length - 1))).toBe(CHECK_FAILED);
   });
-  test("a card naming an unregistered codec id", async () => {
+  test("a card naming an unregistered codec id (including retired id 2)", async () => {
+    expect(CODECS.map((c) => c.name)).toEqual(["fhir-generic"]);
     expect(await failure(bytesToDigits(pack({ codec: { id: 99 }, input })))).toBe(`This card needs codec number 99, which is not registered with this viewer (it has ${CODECS.map((c) => `number ${c.id}, ${c.name}`).join("; ")}).`);
+    expect(await failure(bytesToDigits(pack({ codec: { id: 2 }, input })))).toBe(`This card needs codec number 2, which is not registered with this viewer (it has ${CODECS.map((c) => `number ${c.id}, ${c.name}`).join("; ")}).`);
   });
-  test("a card naming a registered codec by its SHA-256 hash opens offline", async () => {
-    const cycleLog = CODECS.find((c) => c.name === "cycle-log")!;
-    const digest = Uint8Array.from(cycleLog.sha256.match(/../g)!.map((h) => parseInt(h, 16)));
-    const bundle = await open(bytesToDigits(pack({ codec: { sha256: digest }, input })));
+  test("a card naming a bundled or registered codec by its SHA-256 hash opens offline", async () => {
+    const bundle = await open(bytesToDigits(pack({ codec: { sha256: CYCLE_LOG_SHA256 }, input })));
     expect(bundle).toEqual(sampleBundle("copper-iud"));
-    expect(lastCard).toMatchObject({ codecId: CYCLE_LOG_ID, codecName: "cycle-log", codecSha256: cycleLog.sha256 });
+    expect(lastCard).toMatchObject({ codecId: null, codecName: "cycle-log", codecSha256: CYCLE_LOG.sha256 });
+
+    const fhirDigest = Uint8Array.from(FHIR_GENERIC.sha256.match(/../g)!.map((h) => parseInt(h, 16)));
+    const miniBundle = { resourceType: "Bundle", type: "collection", entry: [{ fullUrl: "resource:0", resource: { resourceType: "Patient", id: "0" } }] };
+    const encoded = encodeGenericWire(miniBundle, { compress: "none", preserveIds: true });
+    const decoded = await open(bytesToDigits(pack({ codec: { sha256: fhirDigest }, input: encoded.payload })));
+    expect(decoded).toEqual(miniBundle);
+    expect(lastCard).toMatchObject({ codecId: FHIR_GENERIC.id, codecName: "fhir-generic", codecSha256: FHIR_GENERIC.sha256 });
   });
   test("a card naming an unregistered codec by hash", async () => {
     expect(await failure(bytesToDigits(pack({ codec: { sha256: new Uint8Array(32).fill(7) }, input })))).toMatch(/names its codec by a SHA-256 hash/);

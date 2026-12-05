@@ -1,72 +1,67 @@
-# `ips-summary` — Content-Addressed HL7 FHIR R4 IPS Dense-QR Codec
+# `ips-summary`
 
-A standalone, zero-import, `#![no_std]` WebAssembly codec (`0x00 || sha256(wasm)`) for the **HL7 FHIR R4 International Patient Summary (IPS)** with **8,207 real official SNOMED CT IPS Free Set + EDQM + LOINC + IPS Absent/Unknown concepts** embedded directly inside `ips-summary.wasm`.
+> Standing: Explanation · Codec overview
 
-- **Module size:** `243,809` bytes (`238.1 KiB`)
-- **Module SHA-256:** `47dbedbe2b671d9751de871f22506ebc0120da1ea798a26f113c6da61df98e74`
-- **CODEC-ABI v0.1 audit:** `0` violations, `0` imports, `0` floats, `0` SIMD/threads, link-time zero-panic proof (`#![forbid(unsafe_code)]` in `ips_summary_core`)
-- **Exports:** `memory` (max 16,384 pages / 1 GiB), `shc_alloc`, `shc_decode`, `shc_encode`
+`ips-summary` is a compact, canonical, hash-addressed (`0x00 || sha256(wasm)`) WebAssembly codec for the **HL7 FHIR R4 International Patient Summary (IPS)** that trades full Big-4 terminology coverage for a small standalone WASM footprint. It embeds **8,207 official concepts** from the SNOMED CT IPS Free Set, EDQM dose forms and routes, core clinical LOINC observations, and HL7 IPS Absent/Unknown codes, paired with `shc2-codec-kit::strpool` (`Deflate32k`).
 
-## Embedded Official HL7 IPS Terminology Table (`8,207` Unique Concepts)
+## Codec Identity
 
-Harvested and verified live via `scripts/fetch-ips-vocab.ts` against `https://r4.ontoserver.csiro.au/fhir` and `https://tx.fhir.org/r4`:
+<!-- gen:codec-identity:ips-summary -->
+| Field | Value |
+|---|---|
+| Name | `ips-summary` |
+| Addressing | hash-addressed (`0x00 || sha256`) |
+| Module | `codecs/ips-summary/ips-summary.wasm` |
+| SHA-256 | `678105fec42f4b7216820ff2adb78db776749519d08366070564dc51472eabf7` |
+| Module size | `275,333` B (`148,333` B brotli) |
+| Exports | `memory`, `shc_alloc`, `shc_decode`, `shc_encode`, `shc_info` |
+| Declared max memory | `512` pages (`32` MiB) |
+| Canonical | `true` |
+| FHIR version / Bundle type | `4.0.1` / `document` |
+| ABI | `0.2` (codec version `0.2.0`) |
+| Samples | `4` |
+<!-- /gen -->
 
-| Terminology / IPS Subset | Verified Concepts | Wire Index (Primary Section) |
-|---|---:|---:|
-| SNOMED CT IPS Free Set — Problems (`problems-snomed-ct-ips-free-set`) | 5,622 | 13 bits |
-| SNOMED CT IPS Free Set — Procedures (`procedures-snomed-ct-ips-free-set`) | 690 | 10 bits |
-| SNOMED CT IPS Vaccines (`vaccines-uv-ips` ∪ `vaccines-snomed-ct-ips-free-set`) | 243 | 8 bits |
-| SNOMED CT IPS Medical Devices (`medical-devices-snomed-ct-ips-free-set`) | 72 | 7 bits |
-| SNOMED CT Blood Group, Presence/Absence, Target Diseases, Pregnancy/Smoking | 56 | 6 bits |
-| SNOMED CT Common Medications (International Edition `< 763158003`) | 406 | 9 bits |
-| SNOMED CT Common Allergen Substances (International Edition `< 105590001`) | 243 | 8 bits |
-| SNOMED CT Allergy Reactions (`allergy-reaction-gps-uv-ips` ∪ curated `< 404684003`) | 55 | 6 bits |
-| EDQM Dose Forms (`medicine-doseform`) | 625 | 10 bits |
-| EDQM Routes of Administration (`medicine-route-of-administration`) | 85 | 7 bits |
-| Core Clinical LOINC Lab, Vital, OB & IPS Document Observations | 181 | 8 bits |
-| HL7 IPS Absent/Unknown (`absent-unknown-uv-ips`) | 15 | 14 bits (global) |
-| **Global Deduplicated Total** | **8,207** | **131.8 KiB compressed** |
+## Scope & Design
 
-**Storage & Lookup Design (`rust/core/src/vocab.rs` + `vocab_data.rs`):**
-- **Codes:** Sorted numeric SNOMED CT (`u64`) and EDQM (`u32`) codes stored in 64-entry blocks with ULEB128 deltas (**20.0 KB** for 7,301 SNOMED SCTIDs — 2.74 B/code); LOINC and IPS Absent codes stored sorted for O(log N) binary search.
-- **Displays:** All 8,207 displays sorted lexicographically, blocked front-coded (block size 64), and compressed with **158-rule recursive Byte-Pair Encoding (BPE)** (`229,924 B` raw → `159,168 B` front-coded → **`89,421 B`** front-coded + BPE).
-- **Performance:** O(log N) binary search on encode, O(64) bounded non-recursive decompression on decode (<0.05 ms per concept, ~1.6–2.5 ms total per full IPS Bundle).
-- **Lossless Escape Hatch:** Any `CodeableConcept` outside the 8,207 embedded concepts (e.g., RxNorm, ICD-10-CM, ATC, multi-coding concepts, custom displays, or text-only `{ text: "..." }`) falls back cleanly to lossless inline encoding.
+- **7 core IPS clinical sections:**
+  - **Mandatory sections:** Allergies and Intolerances (`48765-2`), Medication Summary (`10160-0`), and Problem List (`11450-4`) — automatically emitted with standard `"No known ..."` narrative and `nilknown` `emptyReason` when empty.
+  - **Optional sections:** Immunizations (`11369-6`), History of Procedures (`47519-4`), Results (`30954-2`, auto-categorizing vital-sign LOINC codes into `vital-signs` vs `laboratory`), and Medical Devices (`46264-8`).
+- **8,207-concept embedded terminology table:** Stores SNOMED CT and EDQM codes in 64-entry ULEB128 delta blocks, LOINC and IPS Absent/Unknown codes in sorted tables, and all 8,207 canonical display strings in 64-entry front-coded blocks compressed with 158-rule recursive Byte-Pair Encoding (BPE). Domain-specific primary subsets encode frequent concepts in 6–13 bits with zero display bytes on the wire.
+- **Lossless escape hatch:** Any concept outside the embedded 8,207-concept table (e.g. RxNorm, ICD-10-CM, ATC, multi-coding concepts, custom display overrides, or text-only concepts) encodes losslessly through the string pool.
+- **Strict canonicality:** Every dataset has one canonical wire representation; `shc_decode` re-encodes the decoded model and rejects any non-canonical input with `MALFORMED`.
 
-## Showcase Benchmarks (SHA-256 Content-Addressed Cards)
+## Documentation & Files
 
-Each SHA-256 card carries the full content-addressed framing (`0x00` + 32-byte `sha256(wasm)` + raw codec payload + 2-byte SHA-256 check = **payload + 35 bytes**):
+- **Input TypeScript model:** [`model.d.ts`](model.d.ts)
+- **Normative wire format:** [`FORMAT.md`](FORMAT.md)
+- **Normative FHIR mapping:** [`MAPPING.md`](MAPPING.md)
+- **Checked test vectors:** [`vectors/`](vectors/)
+- **Sample models:** [`examples/`](examples/)
+- **Host helper, model helpers & tests:** [`codec-host.ts`](codec-host.ts), [`model.ts`](model.ts), [`ips-summary.test.ts`](ips-summary.test.ts)
+- **Rust source:** [`rust/core/src/wire.rs`](rust/core/src/wire.rs), [`rust/core/src/bundle.rs`](rust/core/src/bundle.rs), [`rust/core/src/vocab.rs`](rust/core/src/vocab.rs), [`rust/wasm/src/lib.rs`](rust/wasm/src/lib.rs)
 
-| Sample | Resources | FHIR JSON B | DEFLATE B | Payload B | SHA-256 Card B | QR Version-L | Ratio vs FHIR | Ratio vs DEFLATE |
-|---|---:|---:|---:|---:|---:|---|---:|---:|
-| `complex-multimorbid` | 41 | 31,782 | 3,766 | 287 | 322 | V12-L | **98.7×** | **11.7×** |
-| `pediatric-asthma` | 18 | 13,757 | 2,332 | 161 | 196 | V9-L | **70.2×** | **11.9×** |
-| `prenatal-summary` | 18 | 14,938 | 2,387 | 148 | 183 | V9-L | **81.6×** | **13.0×** |
-| `healthy-minimal` | 9 | 6,777 | 1,512 | 74 | 109 | V6-L | **62.2×** | **13.9×** |
+## Measured Sample Sizes
 
-## Output Structure (`shc_decode`)
-
-`shc_decode` verifies strict canonical form (re-encoding the decoded model must match the input bytes bit-for-bit) and emits a deterministic minified **HL7 FHIR R4 IPS Document `Bundle`** (`type: "document"`):
-
-- Entry 0: `Composition` (`LOINC 60591-5` *Patient summary Document*, `title: "International Patient Summary"`, `subject: Patient/0`, `author: Organization/1`, mandatory IPS sections `48765-2` Allergies, `10160-0` Medications, `11450-4` Problems with standard `"No known ..."` narrative + `nilknown` `emptyReason` when empty, plus optional `11369-6` Immunizations, `47519-4` Procedures, `30954-2` Results, `46264-8` Medical Devices).
-- `Patient/0`, `Organization/1` (and optional custodian `Organization/2`).
-- `AllergyIntolerance`, `MedicationStatement` (with contained `Medication` carrying EDQM `form` when `doseForm` is present), `Condition`, `Immunization`, `Procedure`, `Observation` (auto-categorized into `vital-signs` vs `laboratory`), and `Device` + `DeviceUseStatement` resources.
-
-## Bounds & Safety
-
-All allocations and counts are strictly bounded to guarantee total, deterministic termination on arbitrary untrusted byte streams:
-- Input card: ≤ 4,096 bytes
-- `given` ≤ 8, `problems` ≤ 64, `allergies` ≤ 64, `medications` ≤ 64, `immunizations` ≤ 64, `procedures` ≤ 64, `results` ≤ 128, `devices` ≤ 32, escape codings ≤ 8, strings ≤ 512 bytes.
+<!-- gen:sizes:ips-summary -->
+| Sample | Entries | FHIR JSON (B) | Raw DEFLATE (B) | DEFLATE QR L | Payload (B) | Card (B) | Ratio | QR (viewer) L / M |
+|---|---:|---:|---:|---|---:|---:|---:|---|
+| `complex-multimorbid` | 41 | 31,455 | 3,701 | > Version 40 | 255 | 290 | 108.5× | Version 12-L / Version 14-M |
+| `pediatric-asthma` | 18 | 13,606 | 2,296 | Version 36-L | 135 | 170 | 80.0× | Version 9-L / Version 10-M |
+| `prenatal-summary` | 18 | 14,783 | 2,346 | Version 36-L | 134 | 169 | 87.5× | Version 9-L / Version 10-M |
+| `healthy-minimal` | 9 | 6,728 | 1,493 | Version 29-L | 62 | 97 | 69.4× | Version 7-L / Version 8-M |
+<!-- /gen -->
 
 ## Build & Test
 
 ```bash
-# Re-fetch official terminologies from Ontoserver & tx.fhir.org (or pass --gen to regenerate from snapshot)
+# 1. Regenerate embedded vocabulary tables from snapshot (or omit --gen to re-fetch from Ontoserver & tx.fhir.org)
 bun codecs/ips-summary/scripts/fetch-ips-vocab.ts --gen
 
-# Build ips-summary.wasm (requires rustup stable + wasm32-unknown-unknown)
-bash codecs/ips-summary/rust/build.sh
+# 2. Build ips-summary.wasm (keeps target/ out of repo via CARGO_TARGET_DIR)
+CARGO_TARGET_DIR=/tmp/shc2-ips-summary-target bash codecs/ips-summary/rust/build.sh
+rm -rf /tmp/shc2-ips-summary-target
 
-# Run ABI audit, lossless round-trip, escape, fuzzing, and benchmark tests
+# 3. Run ABI audit, shc_info, sample round-trips, escape tests, and fuzz suite
 bun test codecs/ips-summary/ips-summary.test.ts
 ```

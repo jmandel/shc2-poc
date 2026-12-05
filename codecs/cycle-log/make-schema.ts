@@ -1,6 +1,6 @@
 /**
- * make-schema.ts — derives model.schema.json (JSON Schema 2020-12), the published
- * example models and the generated sections of MODEL.md.
+ * make-schema.ts — derives model.schema.json (JSON Schema 2020-12) and the published
+ * example models.
  *
  * Sources, so nothing can drift:
  * - model.d.ts (the normative types): object fields, optionality,
@@ -12,7 +12,7 @@
  * members (in order), `@minimum`/`@maximum`/`@maxLength`/`@maxItems` tags and
  * `@code` tags. Any disagreement throws, so `bun test` fails.
  *
- *   bun make-schema.ts --write    writes the schema, examples/ and MODEL.md sections
+ *   bun make-schema.ts --write    writes model.schema.json and examples/*.model.json
  *   bun make-schema.ts            reports whether the files are current
  */
 import {
@@ -464,81 +464,6 @@ export function buildSchema(typesSrc?: string): S {
 }
 
 /* ------------------------------------------------------------------ */
-/* Markdown generated from the schema                                   */
-/* ------------------------------------------------------------------ */
-
-const defName = (r: string) => r.split("/").pop()!;
-/** A short type summary of a schema, for the reference tables. */
-function typeStr(s: S, defs: S): string {
-  const alts = (parts: string[]) => {
-    const rest = parts.filter((p) => p !== "null");
-    return rest.length < parts.length && rest.length ? `${rest.join(" \\| ")}, or null` : parts.join(" \\| ");
-  };
-  const inner = (x: S) => { const t = typeStr(x, defs); return / \\\| |, or null/.test(t) ? `(${t})` : t; };
-  if (s.$ref) { const n = defName(s.$ref); return defs[n]?.oneOf?.every((x: S) => "const" in x) || defs[n]?.type === "object" ? `[${n}](#${n.toLowerCase()})` : n; }
-  if ("const" in s) return `\`${JSON.stringify(s.const)}\``;
-  if (s.allOf) return typeStr(s.allOf[0], defs) + " (restricted)";
-  const branches = s.anyOf ?? (s.oneOf?.every((x: S) => !("const" in x)) ? s.oneOf : null);
-  if (branches) return alts(branches.map((x: S) => typeStr(x, defs)));
-  const ts: string[] = Array.isArray(s.type) ? s.type : [s.type];
-  return alts(ts.map((t) => {
-    if (t === "null") return "null";
-    if (t === "array") return `array${s.maxItems != null ? ` (≤ ${s.maxItems})` : ""} of ${inner(s.items ?? {})}`;
-    if (t === "integer") return s.minimum != null ? `integer ${s.minimum}..${s.maximum}` : "integer";
-    if (t === "number") return s.minimum != null ? `number ${s.minimum}..${s.maximum}` : "number";
-    if (t === "string") return s.maxLength ? `string (1–${s.maxLength} chars)` : s.pattern ? "string (pattern)" : "string";
-    if (t === "object") {
-      if (s.properties?.date && s.properties?.value && Object.keys(s.properties).length === 2) {
-        return `{date: DateTime, value: ${typeStr(stripAnn(s.properties.value), defs)}}`;
-      }
-      if (s.propertyNames) return `object {${typeStr(s.propertyNames, defs)}: ${typeStr(s.additionalProperties, defs)}}${s.maxProperties ? `, ≤ ${s.maxProperties} keys` : ""}`;
-      return "object";
-    }
-    return t ?? "any";
-  }));
-}
-const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\n/g, " ");
-
-export function referenceMd(schema: S): string {
-  const defs = schema.$defs;
-  const out: string[] = [];
-  const table = (o: S, prefix: string) => {
-    out.push("| field | required | type | meaning |", "|---|---|---|---|");
-    for (const [k, p] of Object.entries<S>(o.properties)) out.push(`| \`${prefix}${k}\` | ${(o.required ?? []).includes(k) ? "yes" : ""} | ${typeStr(stripAnn(p), defs)} | ${cell(p.description ?? "")} |`);
-  };
-  out.push("### Shared shapes", "", "| name | type | meaning |", "|---|---|---|");
-  for (const n of ["CalendarDate", "DateTime", "FhirDate", "FhirDateTime", "FhirInstant"])
-    out.push(`| \`${n}\` | ${typeStr(stripAnn(defs[n]), defs)} | ${cell(defs[n].description)} |`);
-  out.push("", "### The model object", "", cell(schema.properties ? decl("CycleLog").doc.text : ""), "");
-  table(schema, "");
-  const objects = Object.keys(defs).filter((n) => defs[n].type === "object" && defs[n].properties);
-  for (const n of objects) {
-    out.push("", `### ${n}`, "", cell(defs[n].description), "");
-    table(defs[n], "");
-    for (const part of [...(defs[n].allOf ?? []), ...(defs[n].oneOf ? [{ description: "Exactly one of:", oneOf: defs[n].oneOf }] : [])])
-      if (part.oneOf) out.push("", `${part.description ?? "Exactly one of:"} ${part.oneOf.map((b: S) => `${b.title}${b.properties?.entries?.items?.properties?.value?.minimum != null ? ` (${b.properties.entries.items.properties.value.minimum}..${b.properties.entries.items.properties.value.maximum})` : ""}${b.properties?.value ? ` → ${typeStr(b.properties.value, defs)}` : ""}`).join("; ")}.`);
-      else if (part.description) out.push("", part.description);
-  }
-  return out.join("\n");
-}
-const stripAnn = (p: S): S => { const { title, description, examples, ...rest } = p; return rest; };
-
-export function enumerationsMd(schema: S): string {
-  const defs = schema.$defs;
-  const out: string[] = [];
-  for (const n of Object.keys(defs).filter((k) => defs[k].oneOf?.every((x: S) => "const" in x))) {
-    out.push(`### ${n}`, "", cell(defs[n].description), "", "| value | meaning |", "|---|---|");
-    for (const v of defs[n].oneOf) out.push(`| \`${v.const}\` | ${cell(v.description)}${v.$comment ? ` (${v.$comment.replace(/^concept /, "")})` : ""} |`);
-    out.push("");
-  }
-  return out.join("\n").trimEnd();
-}
-
-export function rulesMd(): string {
-  return ["| rule | what to do |", "|---|---|", ...CROSS_FIELD_RULES.map((r) => `| \`${r.id}\` | ${cell(r.rule)} |`)].join("\n");
-}
-
-/* ------------------------------------------------------------------ */
 /* Examples and output                                                  */
 /* ------------------------------------------------------------------ */
 
@@ -575,23 +500,10 @@ export async function examples(): Promise<Record<string, string>> {
   return Object.fromEntries(SAMPLES.map((s) => [`${s.name}.model.json`, pretty(normalize(s.model as CycleLog)) + "\n"]));
 }
 
-/** Replaces the text between `<!-- generated:NAME -->` and `<!-- /generated:NAME -->`. */
-export function splice(md: string, name: string, body: string): string {
-  const a = `<!-- generated:${name} (bun make-schema.ts --write) -->`, b = `<!-- /generated:${name} -->`;
-  const i = md.indexOf(a), j = md.indexOf(b);
-  if (i < 0 || j < 0) throw new Error(`MODEL.md has no ${a} … ${b} section`);
-  return md.slice(0, i + a.length) + "\n\n" + body + "\n\n" + md.slice(j);
-}
-
 export async function outputs(): Promise<Record<string, string>> {
   const schema = buildSchema();
   const files: Record<string, string> = { "model.schema.json": JSON.stringify(schema, null, 2) + "\n" };
   for (const [name, text] of Object.entries(await examples())) files[`examples/${name}`] = text;
-  let md = await Bun.file(`${DIR}/MODEL.md`).text();
-  md = splice(md, "reference", referenceMd(schema));
-  md = splice(md, "enumerations", enumerationsMd(schema));
-  md = splice(md, "rules", rulesMd());
-  files["MODEL.md"] = md;
   return files;
 }
 

@@ -1,0 +1,36 @@
+{
+  "name": "ips-full",
+  "addressing": "hash-addressed",
+  "id": null,
+  "module": "codecs/ips-full/ips-full.wasm",
+  "sha256": "f863ef0411ef4fe4320437338317c60f42023bb1ec7932cc9d028bb7820da134",
+  "wasmBytes": 6996932,
+  "brotliBytes": 6790455,
+  "exports": [
+    "memory",
+    "shc_alloc",
+    "shc_decode",
+    "shc_encode",
+    "shc_info"
+  ],
+  "declaredMaxMemoryPages": 512,
+  "canonical": true,
+  "fhirVersion": "4.0.1",
+  "bundleType": "document",
+  "hasEncode": true,
+  "preserveOriginalIds": false,
+  "shcInfo": {
+    "abi": "0.2",
+    "name": "ips-full",
+    "version": "1.0.0",
+    "fhirVersion": "4.0.1",
+    "bundleType": "document",
+    "canonical": true,
+    "profileHints": [
+      "http://hl7.org/fhir/uv/ips/StructureDefinition/Bundle-uv-ips"
+    ],
+    "maxMemoryPages": 512,
+    "hasEncode": true
+  },
+  "sampleCount": 5
+}

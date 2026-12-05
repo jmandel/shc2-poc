@@ -8,7 +8,6 @@
  * composite Bundle dispatches automatically to the matching clinical viewer(s).
  */
 import { esc } from "./render.ts";
-import type { PastedInfo } from "./render.ts";
 import type { Source } from "./load.ts";
 
 export interface RenderContext {
@@ -19,7 +18,6 @@ export interface RenderContext {
   codecName?: string;
   codecSha256?: string;
   label: string;
-  pasted?: PastedInfo;
   hasCard: boolean;
   cardBytes?: number;
   bundleBytes: number;
@@ -366,7 +364,7 @@ export function renderGenericBundle(ctx: RenderContext): RenderedView {
   const ratio = ctx.cardBytes && ctx.cardBytes > 0 ? Math.round(ctx.bundleBytes / ctx.cardBytes) : null;
   const heading = ctx.codecName ? `FHIR record (${ctx.codecName})` : "FHIR R4 Bundle";
   const badge = ctx.codecName
-    ? `<p class="codec-head-tags"><span class="tag">Codec${ctx.codecId != null ? ` #${ctx.codecId}` : ""} · ${esc(ctx.codecName)}</span><span class="tag">Universal FHIR view</span></p>`
+    ? `<p class="codec-head-tags"><span class="tag">${esc(ctx.codecName)}${ctx.codecId != null ? ` (id ${ctx.codecId})` : ""}</span><span class="tag">Universal FHIR view</span></p>`
     : `<p class="codec-head-tags"><span class="tag">Universal FHIR view</span></p>`;
 
   const mixSegments = total > 0

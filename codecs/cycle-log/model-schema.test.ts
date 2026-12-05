@@ -9,7 +9,7 @@ const dir = import.meta.dir;
 const typesSrc = readFileSync(TYPES_PATH, "utf8");
 
 describe("published model definition", () => {
-  test("model.schema.json, examples/*.model.json and the generated sections of MODEL.md are current (bun make-schema.ts --write)", async () => {
+  test("model.schema.json and examples/*.model.json are current (bun make-schema.ts --write)", async () => {
     for (const [path, text] of Object.entries(await outputs())) expect({ path, current: readFileSync(`${dir}/${path}`, "utf8") === text }).toEqual({ path, current: true });
   });
 

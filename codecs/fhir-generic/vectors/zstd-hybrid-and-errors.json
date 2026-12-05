@@ -1,0 +1,296 @@
+{
+  "vectors": [
+    {
+      "name": "zstd-r5-medication-summary",
+      "description": "Zstd-compressed FHIR R5 Bundle (flags=0x01) using fhir112k.dict and default resource:N rewriting.",
+      "codec": "fhir-generic",
+      "expectedAuthKind": "none",
+      "cardHex": "010128b52ffd000825070043840cad92f1cb1adc2b12a495867bdc1f96cd4b2d9d1bad3f96e4fe3e0dfea8f1bcd8ee3a476513119e174afa8be4e97c649205013bfc371924b81974cd61ac4f151123aa1a5c1e85e3a80d0f1e7511f28222cb638f2634190bf76f15e10af03a4f2f9ad49da728cd418183f80fa286818eaf4bd4d16cdc34ee5ea73d9054ba246b6349d40b6fa39a9357356f942dd71447e35f5975ccd4c7cadc6b4a2026963c2039e92cea89564b7a931a9ddf9864b940ba1d2e32e3df3382e0788f5dbebfe356795dbe49d52923f14523c9eb8301b6d81d4d30f9d1c1bb4ae1f74ac8593042e3664a63cf",
+      "inputHex": "0128b52ffd000825070043840cad92f1cb1adc2b12a495867bdc1f96cd4b2d9d1bad3f96e4fe3e0dfea8f1bcd8ee3a476513119e174afa8be4e97c649205013bfc371924b81974cd61ac4f151123aa1a5c1e85e3a80d0f1e7511f28222cb638f2634190bf76f15e10af03a4f2f9ad49da728cd418183f80fa286818eaf4bd4d16cdc34ee5ea73d9054ba246b6349d40b6fa39a9357356f942dd71447e35f5975ccd4c7cadc6b4a2026963c2039e92cea89564b7a931a9ddf9864b940ba1d2e32e3df3382e0788f5dbebfe356795dbe49d52923f14523c9eb8301b6d81d4d30f9d1c1bb4ae1f74ac8593042e3664a",
+      "expectedEntries": 5,
+      "expectedBundle": {
+        "resourceType": "Bundle",
+        "type": "collection",
+        "meta": {
+          "tag": [
+            {
+              "system": "http://hl7.org/fhir/FHIR-version",
+              "code": "5.0.0",
+              "display": "FHIR R5"
+            }
+          ]
+        },
+        "timestamp": "2026-04-02T11:05:00Z",
+        "entry": [
+          {
+            "fullUrl": "resource:0",
+            "resource": {
+              "resourceType": "Patient",
+              "active": true,
+              "name": [
+                {
+                  "family": "Okafor",
+                  "given": [
+                    "Chidi"
+                  ]
+                }
+              ],
+              "gender": "male",
+              "birthDate": "1965-11-18"
+            }
+          },
+          {
+            "fullUrl": "resource:1",
+            "resource": {
+              "resourceType": "Condition",
+              "clinicalStatus": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                    "code": "active"
+                  }
+                ]
+              },
+              "verificationStatus": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+                    "code": "confirmed"
+                  }
+                ]
+              },
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "44054006",
+                    "display": "Diabetes mellitus type 2"
+                  }
+                ]
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "onsetDateTime": "2019-05-01"
+            }
+          },
+          {
+            "fullUrl": "resource:2",
+            "resource": {
+              "resourceType": "Medication",
+              "status": "active",
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+                    "code": "314076",
+                    "display": "lisinopril 10 MG Oral Tablet"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "fullUrl": "resource:3",
+            "resource": {
+              "resourceType": "MedicationRequest",
+              "status": "active",
+              "intent": "order",
+              "medication": {
+                "concept": {
+                  "coding": [
+                    {
+                      "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+                      "code": "860975",
+                      "display": "metformin hydrochloride 500 MG Extended Release Oral Tablet"
+                    }
+                  ]
+                }
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "authoredOn": "2026-03-20",
+              "reason": [
+                {
+                  "reference": {
+                    "reference": "resource:1"
+                  }
+                }
+              ],
+              "dosageInstruction": [
+                {
+                  "text": "Take 1 tablet by mouth twice daily with meals",
+                  "timing": {
+                    "repeat": {
+                      "frequency": 2,
+                      "period": 1,
+                      "periodUnit": "d"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:4",
+            "resource": {
+              "resourceType": "MedicationRequest",
+              "status": "active",
+              "intent": "order",
+              "medication": {
+                "reference": {
+                  "reference": "resource:2"
+                }
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "authoredOn": "2026-03-20",
+              "dosageInstruction": [
+                {
+                  "text": "Take 1 tablet by mouth once daily"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "zstd-preserve-ids-opt-out",
+      "description": "Zstd-compressed FHIR R4 Bundle (flags=0x01) encoded with preserveIds: true (baseline exception keeping original fullUrl/id/reference values).",
+      "codec": "fhir-generic",
+      "expectedAuthKind": "none",
+      "cardHex": "010128b52ffd0000b50200507b2d31637678327d5d7d1af095040816cd40ef072d4069b51a6c57f700a8557307e41d175e5abcb2e3d3990425717e8e076caf845d1b04f7362f3551962b1df55942ea98fa97e8986140571b278e6b8a18919cb4046991",
+      "inputHex": "0128b52ffd0000b50200507b2d31637678327d5d7d1af095040816cd40ef072d4069b51a6c57f700a8557307e41d175e5abcb2e3d3990425717e8e076caf845d1b04f7362f3551962b1df55942ea98fa97e8986140571b278e6b8a18919cb404",
+      "expectedEntries": 2,
+      "expectedBundle": {
+        "resourceType": "Bundle",
+        "type": "collection",
+        "entry": [
+          {
+            "fullUrl": "https://ehr.example.org/fhir/Patient/pat-1",
+            "resource": {
+              "resourceType": "Patient",
+              "id": "pat-1",
+              "name": [
+                {
+                  "family": "Rivera",
+                  "given": [
+                    "Elena"
+                  ]
+                }
+              ],
+              "birthDate": "1988-04-12"
+            }
+          },
+          {
+            "fullUrl": "https://ehr.example.org/fhir/Immunization/imm-1",
+            "resource": {
+              "resourceType": "Immunization",
+              "id": "imm-1",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "208"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "Patient/pat-1"
+              },
+              "occurrenceDateTime": "2025-10-01"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "zstd-summary-with-link",
+      "description": "Summary with link (flags=0x03) combining a Zstd-compressed FHIR Bundle and an embedded SMART Health Link.",
+      "codec": "fhir-generic",
+      "expectedAuthKind": "none",
+      "cardHex": "0103fc0dcda1b0b995e185b5c1b194b9bdc99cbdb4bce598e194dd90d98cd588d184ccc8c4c1d195cdd0b5cda1b1a5b9adccb4ccc8b589e5d194b5ad95e4b5d985b1d594b4c3c058f7c3039450617469656e742053756d6d617279204c696e6b28b52ffd0000d50100487b63767838327d5d7d0ff033040852cc00e3875a28497f2ef6f52dd4708be21d4d2e2f4231d59331c7eb9893273ca270e68a6a54879174b57c4d51",
+      "inputHex": "03fc0dcda1b0b995e185b5c1b194b9bdc99cbdb4bce598e194dd90d98cd588d184ccc8c4c1d195cdd0b5cda1b1a5b9adccb4ccc8b589e5d194b5ad95e4b5d985b1d594b4c3c058f7c3039450617469656e742053756d6d617279204c696e6b28b52ffd0000d50100487b63767838327d5d7d0ff033040852cc00e3875a28497f2ef6f52dd4708be21d4d2e2f4231d59331c7eb9893273ca270e68a6a54879174b57c",
+      "expectedEntries": 2,
+      "expectedBundle": {
+        "resourceType": "Bundle",
+        "type": "collection",
+        "entry": [
+          {
+            "fullUrl": "resource:0",
+            "resource": {
+              "resourceType": "Patient",
+              "name": [
+                {
+                  "family": "Rivera",
+                  "given": [
+                    "Elena"
+                  ]
+                }
+              ],
+              "birthDate": "1988-04-12"
+            }
+          },
+          {
+            "fullUrl": "resource:1",
+            "resource": {
+              "resourceType": "Immunization",
+              "status": "completed",
+              "vaccineCode": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/sid/cvx",
+                    "code": "208"
+                  }
+                ]
+              },
+              "patient": {
+                "reference": "resource:0"
+              },
+              "occurrenceDateTime": "2025-10-01"
+            }
+          }
+        ]
+      },
+      "expectedShlink": {
+        "url": "https://shl.example.org/m/9f8e7d6c5b4a3210",
+        "key": "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA",
+        "exp": 1893456000,
+        "flag": "L",
+        "label": "Patient Summary Link"
+      }
+    },
+    {
+      "name": "reject-empty-payload",
+      "description": "Empty input must be rejected with MALFORMED.",
+      "codec": "fhir-generic",
+      "inputHex": "",
+      "expectedStatus": "MALFORMED"
+    },
+    {
+      "name": "reject-reserved-flag-bits",
+      "description": "Any non-zero bit in flags bits 3..7 (e.g. 0x08) must be rejected with UNSUPPORTED.",
+      "codec": "fhir-generic",
+      "inputHex": "08",
+      "expectedStatus": "UNSUPPORTED"
+    },
+    {
+      "name": "reject-no-bundle-no-shlink",
+      "description": "Flags byte 0x00 sets neither has_bundle nor has_shlink -> MALFORMED.",
+      "codec": "fhir-generic",
+      "inputHex": "00",
+      "expectedStatus": "MALFORMED"
+    },
+    {
+      "name": "reject-raw-without-bundle",
+      "description": "Flags byte 0x06 sets raw_uncompressed without has_bundle -> MALFORMED.",
+      "codec": "fhir-generic",
+      "inputHex": "06",
+      "expectedStatus": "MALFORMED"
+    }
+  ]
+}

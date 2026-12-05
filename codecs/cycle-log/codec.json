@@ -1,0 +1,36 @@
+{
+  "name": "cycle-log",
+  "addressing": "hash-addressed",
+  "id": null,
+  "module": "codecs/cycle-log/cycle-log.wasm",
+  "sha256": "31663a3a87ee5b58a30517be6aea44d1882fbb73591a51891fe937bdd9d19f42",
+  "wasmBytes": 385371,
+  "brotliBytes": 119994,
+  "exports": [
+    "memory",
+    "shc_alloc",
+    "shc_decode",
+    "shc_encode",
+    "shc_info"
+  ],
+  "declaredMaxMemoryPages": 1024,
+  "canonical": true,
+  "fhirVersion": "4.0.1",
+  "bundleType": "collection",
+  "hasEncode": true,
+  "preserveOriginalIds": false,
+  "shcInfo": {
+    "abi": "0.2",
+    "name": "cycle-log",
+    "version": "0.2.0",
+    "fhirVersion": "4.0.1",
+    "bundleType": "collection",
+    "canonical": true,
+    "profileHints": [
+      "https://lab.smarthealth.cards/StructureDefinition/cycle-log-bundle"
+    ],
+    "hasEncode": true,
+    "maxMemoryPages": 1024
+  },
+  "sampleCount": 20
+}

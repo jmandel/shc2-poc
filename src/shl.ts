@@ -2,10 +2,20 @@
 // Zero Node-only imports: uses WebCrypto AES-256-GCM and CompressionStream/DecompressionStream("deflate-raw")
 // so it runs identically in browsers and Bun.
 
-import type { ShlPayload } from "./host.ts";
+import type { EmbeddedLink } from "./host.ts";
 import { aes256GcmDecryptFallback } from "./aes-gcm.ts";
 
-export type { ShlPayload };
+export type { EmbeddedLink };
+
+/** Default host policy cap on raw DEFLATE inflation for SHL payloads (32 MiB; overridable via `maxInflateBytes`). */
+export const DEFAULT_MAX_INFLATE_BYTES = 32 * 1024 * 1024;
+/** Alias for `DEFAULT_MAX_INFLATE_BYTES`. */
+export const MAX_SHL_INFLATE_BYTES = DEFAULT_MAX_INFLATE_BYTES;
+
+export interface DecryptShlOptions {
+  /** Host policy override: max inflated plaintext bytes for `zip: "DEF"` payloads (default: 32 MiB; pass Infinity to disable). */
+  maxInflateBytes?: number;
+}
 
 export interface ShlJweDecrypted {
   plaintext: Uint8Array;
@@ -77,6 +87,8 @@ export interface ResolveShlOptions {
   fetchFn?: typeof fetch;
   /** Override current Unix timestamp in seconds (for expiry tests). */
   now?: number;
+  /** Host policy override: max inflated plaintext bytes for `zip: "DEF"` payloads (default: 32 MiB; pass Infinity to disable). */
+  maxInflateBytes?: number;
 }
 
 const enc = new TextEncoder();
@@ -110,21 +122,51 @@ export async function deflateRaw(bytes: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-/** Raw DEFLATE decompression (RFC 1951), browser and Bun compatible. */
-export async function inflateRaw(bytes: Uint8Array): Promise<Uint8Array> {
+/**
+ * Bounded raw DEFLATE decompression (RFC 1951), browser and Bun compatible.
+ * Aborts streaming decompression immediately if output exceeds `maxBytes`
+ * (default: `DEFAULT_MAX_INFLATE_BYTES` = 32 MiB; pass `Infinity` to disable).
+ */
+export async function inflateRaw(
+  bytes: Uint8Array,
+  maxBytes: number = DEFAULT_MAX_INFLATE_BYTES,
+): Promise<Uint8Array> {
   const ds = new DecompressionStream("deflate-raw");
   const stream = new Blob([bytes]).stream().pipeThrough(ds);
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel("inflated payload exceeded limit").catch(() => {});
+        throw new Error(`inflated SHL payload exceeds limit (${maxBytes} bytes)`);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return out;
 }
 
-/** Encodes a `ShlPayload` as a `shlink:/...` URI (optionally prefixed with a viewer URL). */
-export function encodeShlUri(shl: ShlPayload, viewerPrefix = ""): string {
+/** Encodes an `EmbeddedLink` as a `shlink:/...` URI (optionally prefixed with a viewer URL). */
+export function encodeShlUri(shl: EmbeddedLink, viewerPrefix = ""): string {
   const encoded = b64uEncode(enc.encode(JSON.stringify(shl)));
   return `${viewerPrefix}shlink:/${encoded}`;
 }
 
-/** Decodes a `shlink:/...` URI (with or without a viewer URL prefix) into a `ShlPayload`. */
-export function decodeShlUri(uri: string): ShlPayload {
+/** Decodes a `shlink:/...` URI (with or without a viewer URL prefix) into an `EmbeddedLink`. */
+export function decodeShlUri(uri: string): EmbeddedLink {
   const idx = uri.indexOf("shlink:/");
   if (idx < 0) throw new Error('not a shlink:/ URI');
   const payloadStr = uri.slice(idx + "shlink:/".length);
@@ -132,7 +174,7 @@ export function decodeShlUri(uri: string): ShlPayload {
   if (!parsed || typeof parsed !== "object" || typeof parsed.url !== "string" || typeof parsed.key !== "string") {
     throw new Error("malformed SHL payload: missing url or key");
   }
-  return parsed as ShlPayload;
+  return parsed as EmbeddedLink;
 }
 
 /**
@@ -177,8 +219,14 @@ export async function encryptShlJwe(
 
 /**
  * Decrypts a SMART Health Links compact JWE (`alg: "dir", enc: "A256GCM"`, optional `zip: "DEF"`).
+ * Rejects `zip: "DEF"` on `application/shc2` (cards are already compressed) and enforces
+ * `opts.maxInflateBytes` (default: 32 MiB) when inflating `zip: "DEF"` payloads.
  */
-export async function decryptShlJwe(jwe: string, keyBytes: Uint8Array): Promise<ShlJweDecrypted> {
+export async function decryptShlJwe(
+  jwe: string,
+  keyBytes: Uint8Array,
+  opts?: DecryptShlOptions,
+): Promise<ShlJweDecrypted> {
   if (keyBytes.length !== 32) {
     throw new Error(`SHL JWE key must be 32 bytes (256 bits), got ${keyBytes.length}`);
   }
@@ -202,6 +250,12 @@ export async function decryptShlJwe(jwe: string, keyBytes: Uint8Array): Promise<
   }
   if (header.zip !== undefined && header.zip !== "DEF") {
     throw new Error(`unsupported SHL JWE zip parameter: ${String(header.zip)}`);
+  }
+
+  const contentType = typeof header.cty === "string" ? header.cty : "application/octet-stream";
+  const baseType = contentType.split(";")[0]!.trim().toLowerCase();
+  if (header.zip === "DEF" && baseType === "application/shc2") {
+    throw new Error("application/shc2 JWE must not use zip compression");
   }
 
   const iv = b64uDecode(ivB64u);
@@ -232,8 +286,8 @@ export async function decryptShlJwe(jwe: string, keyBytes: Uint8Array): Promise<
     throw new Error("SHL JWE decryption failed: wrong key or tampered ciphertext");
   }
 
-  const plaintext = header.zip === "DEF" ? await inflateRaw(raw) : raw;
-  const contentType = typeof header.cty === "string" ? header.cty : "application/octet-stream";
+  const maxInflateBytes = opts?.maxInflateBytes ?? DEFAULT_MAX_INFLATE_BYTES;
+  const plaintext = header.zip === "DEF" ? await inflateRaw(raw, maxInflateBytes) : raw;
   return { plaintext, contentType, cty: contentType, header };
 }
 
@@ -298,9 +352,12 @@ function classifyFile(
  * Resolves a SMART Health Link (both `U`-flag direct GET and manifest POST modes),
  * decrypts all JWE payloads, and classifies `application/shc2` cards, FHIR Bundles,
  * legacy `.smart-health-card` JWSes, and raw files while preserving manifest order.
+ *
+ * In manifest mode, each manifest entry's `contentType` takes precedence over the
+ * JWE header's `cty` when present (falling back to `decrypted.contentType` when absent).
  */
 export async function resolveShl(
-  shl: ShlPayload,
+  shl: EmbeddedLink,
   opts?: ResolveShlOptions,
 ): Promise<ShlResolution> {
   const now = opts?.now ?? Math.floor(Date.now() / 1000);
@@ -318,6 +375,8 @@ export async function resolveShl(
 
   const fetchImpl = opts?.fetchFn ?? fetch;
   const recipient = opts?.recipient ?? "SMART Health Cards Viewer";
+  const decryptOpts: DecryptShlOptions | undefined =
+    opts?.maxInflateBytes !== undefined ? { maxInflateBytes: opts.maxInflateBytes } : undefined;
   const out: ShlResolution = { files: [], shc2Cards: [], fhirBundles: [], shcJwses: [], rawFiles: [] };
 
   if (flags.includes("U")) {
@@ -328,7 +387,7 @@ export async function resolveShl(
       throw new Error(`SHL direct fetch failed: HTTP ${res.status}`);
     }
     const jwe = await res.text();
-    const decrypted = await decryptShlJwe(jwe, keyBytes);
+    const decrypted = await decryptShlJwe(jwe, keyBytes, decryptOpts);
     classifyFile(decrypted.contentType, decrypted.plaintext, decrypted.header, shl.url, out);
     return out;
   }
@@ -368,8 +427,15 @@ export async function resolveShl(
       throw new Error("SHL manifest entry has neither embedded nor location");
     }
 
-    const decrypted = await decryptShlJwe(jwe, keyBytes);
+    const decrypted = await decryptShlJwe(jwe, keyBytes, decryptOpts);
+    // Manifest entry contentType takes precedence over JWE cty per spec/linked-records.md.
     const contentType = entry.contentType || decrypted.contentType;
+    if (
+      decrypted.header.zip === "DEF" &&
+      contentType.split(";")[0]!.trim().toLowerCase() === "application/shc2"
+    ) {
+      throw new Error("application/shc2 JWE must not use zip compression");
+    }
     classifyFile(contentType, decrypted.plaintext, decrypted.header, fileLocation, out);
   }
 

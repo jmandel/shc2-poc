@@ -16,9 +16,10 @@ import { errors, normalize, emptyModel, validateJson, addDays, fromHundredths, k
 import { fromBundle, stringify, toBundle } from "./to-bundle.ts";
 import { SAMPLES, coarsen, rng } from "./sample.ts";
 import { COARSENINGS } from "./report.ts";
-import { MODULE, TOOLS, ST, MAX_MEMORY, call, decodeCard, encodeModel, load, traceCard } from "./codec-host.ts";
+import { MODULE, TOOLS, ST, MAX_MEMORY, call, decodeCard, encodeModel, load, readInfo, traceCard } from "./codec-host.ts";
 import { alternating, badCases, copiesMatchSource, corrupt, maxCustom, randomModel, uniformNoise } from "./codec-fixtures.ts";
 import { auditWasm } from "../../src/wasm-audit.ts";
+import { readCodecInfo } from "../../src/host.ts";
 import { instrument } from "./wasm-count.ts";
 
 const mod = await load(MODULE);
@@ -47,23 +48,73 @@ describe("fixtures", () => {
   });
 });
 
-describe("static audit (CODEC-ABI.md v0.1)", () => {
-  test("cycle-log.wasm: no imports (so no reachable panic), no start, within the host rails (8 MiB module, 1 GiB memory), no float/SIMD/threads/ref-types", async () => {
+describe("static audit (CODEC-ABI.md v0.2)", () => {
+  test("cycle-log.wasm: no imports (so no reachable panic), no start, within host rails (8 MiB module, 64 MiB / 1024-page memory), no float/SIMD/threads/ref-types", async () => {
     const bytes = new Uint8Array(await Bun.file(MODULE).arrayBuffer());
-    const a = auditWasm(bytes);
+    const a = auditWasm(bytes, { mode: "codec", maxMemoryPages: 1024 });
     expect(a.violations).toEqual([]);
     expect(bytes.length).toBeLessThanOrEqual(8 * 2 ** 20);
-    expect(a.memoryMaxPages).toBeLessThanOrEqual(16384);
+    expect(a.memoryMaxPages).toBe(1024);
     expect(WebAssembly.Module.imports(mod)).toEqual([]);
-    expect(WebAssembly.Module.exports(mod).map((e) => e.name).sort()).toEqual(["memory", "shc_alloc", "shc_decode", "shc_encode"]);
+    expect(WebAssembly.Module.exports(mod).map((e) => e.name).sort()).toEqual(["memory", "shc_alloc", "shc_decode", "shc_encode", "shc_info"]);
+  });
+  test("shc_info() returns valid static CODEC-ABI v0.2 metadata and matches readCodecInfo()", async () => {
+    const expected = {
+      abi: "0.2",
+      name: "cycle-log",
+      version: "0.2.0",
+      fhirVersion: "4.0.1",
+      bundleType: "collection",
+      canonical: true,
+      profileHints: ["https://lab.smarthealth.cards/StructureDefinition/cycle-log-bundle"],
+      hasEncode: true,
+      maxMemoryPages: 1024,
+    };
+    expect(readInfo(mod)).toEqual(expected);
+    expect(await readCodecInfo(mod)).toEqual(expected);
+    expect(readInfo(tools)).toEqual(expected);
   });
   test("cycle-log-tools.wasm: the same rules, apart from its extra (non-registry) exports", async () => {
     const bytes = new Uint8Array(await Bun.file(TOOLS).arrayBuffer());
     const extra = ["cy_trace", "cy_encode_p", "cy_decode_p", "cy_sizes", "cy_encode_mode", "cy_cost"];
-    const v = auditWasm(bytes).violations.filter((x) => !extra.some((e) => x.startsWith(`unexpected export ${e} `)));
+    const a = auditWasm(bytes, { mode: "codec", maxMemoryPages: 1024 });
+    const v = a.violations.filter((x) => !extra.some((e) => x.startsWith(`unexpected export ${e} `)));
     expect(v).toEqual([]);
+    expect(a.memoryMaxPages).toBe(1024);
     expect(bytes.length).toBeLessThanOrEqual(8 * 2 ** 20);
     expect(WebAssembly.Module.imports(tools)).toEqual([]);
+  });
+});
+
+describe("D5 (resource:N) compliance", () => {
+  test("every decoded sample emits resource:N fullUrls and zero relative Type/id references", () => {
+    const collectRefs = (node: unknown, out: string[]) => {
+      if (Array.isArray(node)) { for (const x of node) collectRefs(x, out); return; }
+      if (node && typeof node === "object") {
+        for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+          if (k === "reference" && typeof v === "string") out.push(v);
+          else collectRefs(v, out);
+        }
+      }
+    };
+    for (const s of SAMPLES) {
+      const { e, d } = roundTrip(s.model);
+      expect(e.status).toBe(ST.OK);
+      expect(d.status).toBe(ST.OK);
+      const b = JSON.parse(d.text);
+      expect(b.type).toBe("collection");
+      const fullUrls = new Set<string>();
+      for (let i = 0; i < b.entry.length; i++) {
+        expect(b.entry[i].fullUrl).toBe(`resource:${i}`);
+        fullUrls.add(b.entry[i].fullUrl);
+      }
+      const refs: string[] = [];
+      collectRefs(b, refs);
+      for (const r of refs) {
+        expect(r).toMatch(/^resource:\d+$/);
+        expect(fullUrls.has(r)).toBe(true);
+      }
+    }
   });
 });
 
@@ -805,7 +856,7 @@ describe("decoder fuzzing", () => {
       maxMs = Math.max(maxMs, res.ms);
       maxMem = Math.max(maxMem, res.memoryBytes);
       if (res.ms > CALL_MS) throw new Error(`decode took ${res.ms} ms`);
-      if (res.memoryBytes > MAX_MEMORY) throw new Error("memory over 16 MiB");
+      if (res.memoryBytes > MAX_MEMORY) throw new Error(`memory ${res.memoryBytes} over 64 MiB`);
       if (res.status === ST.OK) {
         // independent canonical check: the TypeScript inverse, then the encoder
         const again = encodeModel(mod, JSON.stringify(fromBundle(JSON.parse(res.text))));

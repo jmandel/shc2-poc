@@ -1,0 +1,258 @@
+{
+  "description": "Multi-lead ECG strip with full metadata plus negative wire-format rejection vectors.",
+  "vectors": [
+    {
+      "name": "multi-lead-full-metadata",
+      "description": "2-lead ECG strip exercising patient demographics, device source, SNOMED CT interpretation, note, and non-UTC offset timestamp via strpool.",
+      "codec": "ecg-strip",
+      "model": {
+        "patient": {
+          "family": "Rivera",
+          "given": [
+            "Elena"
+          ],
+          "birthDate": "1984-09-12"
+        },
+        "source": {
+          "name": "CardioPatch Mini",
+          "version": "2.1"
+        },
+        "recordedAt": "2026-05-01T10:30:00-04:00",
+        "sampleRateHz": 360,
+        "microvoltsPerUnit": 5,
+        "interpretation": {
+          "system": "http://snomed.info/sct",
+          "code": "426783006",
+          "display": "Sinus rhythm",
+          "text": "Normal sinus rhythm"
+        },
+        "note": "Resting 2-lead rhythm check",
+        "leads": [
+          {
+            "lead": "I",
+            "samples": [
+              0,
+              2,
+              12,
+              48,
+              -14,
+              4,
+              1,
+              0
+            ]
+          },
+          {
+            "lead": "MLII",
+            "samples": [
+              1,
+              5,
+              22,
+              105,
+              -28,
+              7,
+              3,
+              1
+            ]
+          }
+        ]
+      },
+      "inputHex": "3cbf1e0385b3ae81a9ae816188a18195b181958181ae810990640802e50fd0e41bb04d0aed3a048086aa157c817108ec9319329818019b87c60606660cc1c0bc0f6c9c65549664e4c2ba78c5c86241a990b836d205668b14a828c829c9d90c0000b602040207070100d7781d000008984c04fc3a75874a0c02ceef7137327b42793452",
+      "cardHex": "0089182e79b94f64f33e771ec259e20a9be5a505bf562d33834f4debdaa77985a73cbf1e0385b3ae81a9ae816188a18195b181958181ae810990640802e50fd0e41bb04d0aed3a048086aa157c817108ec9319329818019b87c60606660cc1c0bc0f6c9c65549664e4c2ba78c5c86241a990b836d205668b14a828c829c9d90c0000b602040207070100d7781d000008984c04fc3a75874a0c02ceef7137327b42793452f664",
+      "qrText": "shc2:/00150736951949647284149472830920576362500942561427124256547266711019615456852981342070844812208141149749118901851750805499635500006560010269203409593268758797602728905453163304987108366043643455513841489842810591643420166018010548365383833057125650952317254811173358953025477283919322166783914773423404896961093264097673732005706766164191920816277446880768470995970586446850582471147387932820520568895076",
+      "expectedAuthKind": "none",
+      "expectedStatus": "OK",
+      "expectedEntries": 4,
+      "expectedBundle": {
+        "resourceType": "Bundle",
+        "type": "collection",
+        "entry": [
+          {
+            "fullUrl": "resource:0",
+            "resource": {
+              "resourceType": "Patient",
+              "id": "0",
+              "name": [
+                {
+                  "family": "Rivera",
+                  "given": [
+                    "Elena"
+                  ]
+                }
+              ],
+              "birthDate": "1984-09-12"
+            }
+          },
+          {
+            "fullUrl": "resource:1",
+            "resource": {
+              "resourceType": "Device",
+              "id": "1",
+              "deviceName": [
+                {
+                  "name": "CardioPatch Mini",
+                  "type": "user-friendly-name"
+                }
+              ],
+              "version": [
+                {
+                  "value": "2.1"
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:2",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "2",
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                      "code": "procedure",
+                      "display": "Procedure"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "131329",
+                    "display": "MDC_ECG_ELEC_POTL_I"
+                  }
+                ],
+                "text": "ECG Lead I"
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "effectiveDateTime": "2026-05-01T10:30:00-04:00",
+              "valueSampledData": {
+                "origin": {
+                  "value": 0,
+                  "unit": "mV",
+                  "system": "http://unitsofmeasure.org",
+                  "code": "mV"
+                },
+                "period": 2.778,
+                "factor": 0.005,
+                "dimensions": 1,
+                "data": "0 2 12 48 -14 4 1 0"
+              },
+              "interpretation": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "426783006",
+                      "display": "Sinus rhythm"
+                    }
+                  ],
+                  "text": "Normal sinus rhythm"
+                }
+              ],
+              "note": [
+                {
+                  "text": "Resting 2-lead rhythm check"
+                }
+              ],
+              "device": {
+                "reference": "resource:1"
+              }
+            }
+          },
+          {
+            "fullUrl": "resource:3",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "3",
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                      "code": "procedure",
+                      "display": "Procedure"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "urn:iso:std:iso:11073:10101",
+                    "code": "131330",
+                    "display": "MDC_ECG_ELEC_POTL_II"
+                  }
+                ],
+                "text": "ECG Lead MLII"
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "effectiveDateTime": "2026-05-01T10:30:00-04:00",
+              "valueSampledData": {
+                "origin": {
+                  "value": 0,
+                  "unit": "mV",
+                  "system": "http://unitsofmeasure.org",
+                  "code": "mV"
+                },
+                "period": 2.778,
+                "factor": 0.005,
+                "dimensions": 1,
+                "data": "1 5 22 105 -28 7 3 1"
+              },
+              "interpretation": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://snomed.info/sct",
+                      "code": "426783006",
+                      "display": "Sinus rhythm"
+                    }
+                  ],
+                  "text": "Normal sinus rhythm"
+                }
+              ],
+              "note": [
+                {
+                  "text": "Resting 2-lead rhythm check"
+                }
+              ],
+              "device": {
+                "reference": "resource:1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "unsupported-version-1",
+      "description": "Header version bits set to 1 must be rejected as UNSUPPORTED.",
+      "codec": "ecg-strip",
+      "inputHex": "010001e8b8f469c8010401070100ceece0fd2574493427",
+      "expectedStatus": "UNSUPPORTED"
+    },
+    {
+      "name": "reserved-header-bit",
+      "description": "Header reserved bit 6 set must be rejected as MALFORMED.",
+      "codec": "ecg-strip",
+      "inputHex": "400001e8b8f469c8010401070100ceece0fd2574493427",
+      "expectedStatus": "MALFORMED"
+    },
+    {
+      "name": "trailing-zero-byte",
+      "description": "Appended trailing byte violates canonical re-encode check and must return MALFORMED.",
+      "codec": "ecg-strip",
+      "inputHex": "000001e8b8f469c8010401070100ceece0fd257449342700",
+      "expectedStatus": "MALFORMED"
+    }
+  ]
+}

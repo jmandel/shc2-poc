@@ -75,9 +75,9 @@ export function modelFromBundle(bundle: any): IpsSummaryModel {
 
   const comp = bundle.entry[0]?.resource;
   if (comp?.resourceType !== "Composition") throw new Error("Entry 0 must be Composition");
-  const pat = byFullUrl.get("Patient/0");
-  const auth = byFullUrl.get("Organization/1");
-  const cust = comp.custodian?.reference && comp.custodian.reference !== "Organization/1"
+  const pat = byFullUrl.get(comp.subject?.reference);
+  const auth = byFullUrl.get(comp.author?.[0]?.reference);
+  const cust = comp.custodian?.reference && comp.custodian.reference !== comp.author?.[0]?.reference
     ? byFullUrl.get(comp.custodian.reference)
     : undefined;
 

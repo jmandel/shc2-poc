@@ -1,0 +1,36 @@
+{
+  "name": "pgx-cpic",
+  "addressing": "hash-addressed",
+  "id": null,
+  "module": "codecs/pgx-cpic/pgx-cpic.wasm",
+  "sha256": "0b08267e2554bac004110196a5e1da3d38877c183bd5216f33058d6a877aef22",
+  "wasmBytes": 76724,
+  "brotliBytes": 32063,
+  "exports": [
+    "memory",
+    "shc_alloc",
+    "shc_decode",
+    "shc_encode",
+    "shc_info"
+  ],
+  "declaredMaxMemoryPages": 256,
+  "canonical": true,
+  "fhirVersion": "4.0.1",
+  "bundleType": "collection",
+  "hasEncode": true,
+  "preserveOriginalIds": false,
+  "shcInfo": {
+    "abi": "0.2",
+    "name": "pgx-cpic",
+    "version": "1.1.0",
+    "fhirVersion": "4.0.1",
+    "bundleType": "collection",
+    "canonical": true,
+    "profileHints": [
+      "http://hl7.org/fhir/uv/genomics-reporting/StructureDefinition/genomics-report"
+    ],
+    "maxMemoryPages": 256,
+    "hasEncode": true
+  },
+  "sampleCount": 5
+}

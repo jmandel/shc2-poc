@@ -13,7 +13,7 @@
  *
  * It reads only Bundles the codec writes (contract.ts checks this first). Medications are MedicationStatements, procedures Procedures, reported
  * conditions Conditions and the source app a Device (MAPPING.md §1). Procedures dated
- * before the tracking window are surgical history, not facts in the window.
+ * before the recorded span are surgical history, not facts in the span.
  */
 import {
   COMPONENT_EXCLUSION_REASON, COMPONENT_READING_EXCLUDED, CONDITION_LABELS, ENERGY_OF, FLOW_LEVEL, INTERVAL_GROUP_OF_CODE, INTERVAL_OF,
@@ -154,7 +154,7 @@ export interface ViewModel {
   skinTemp: { kind: "deviation" | "absolute"; unit: string } | null;
   intervals: Interval[];
   procedures: ProcedureFact[];
-  /** procedures dated before the tracking window (year, month or day precision) */
+  /** procedures dated before the recorded span (year, month or day precision) */
   surgicalHistory: ProcedureFact[];
   conditions: ConditionFact[];
   answers: AnswerFact[];
@@ -265,7 +265,7 @@ function summarise(d: DayRec, bbtUnit: string | null): void {
 
 export function transformBundle(bundle: any): ViewModel {
   if (!bundle || bundle.resourceType !== "Bundle") throw new Error('Not a FHIR Bundle (resourceType is not "Bundle").');
-  // only what the codec writes is drawn: a pasted Bundle reaches here through the lifter and the codec (contract.ts)
+  // only what the cycle-log codec writes is drawn by this plugin (contract.ts)
   assertFromCodec(bundle);
   const resources: any[] = (Array.isArray(bundle.entry) ? bundle.entry : []).map((e: any) => e?.resource).filter(Boolean);
   const facts = new Map<string, DayRec>();

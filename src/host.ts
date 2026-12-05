@@ -1,25 +1,32 @@
-// Loads a codec and runs it on untrusted bytes, following CODEC-ABI.md (v0.2). A codec is a
+// Loads a codec and runs it on untrusted bytes, following CODEC-ABI v0.2. A codec is a
 // WebAssembly module with no imports: it can compute and nothing else. It cannot read the clock,
 // the network, storage, or the host.
 
 import { auditWasm } from "./wasm-audit.ts";
 import { sha256Sync } from "./sha256.ts";
 
-// Tightened, unified safety rails (CODEC-ABI v0.2):
-// - 16 MiB module ceiling (supports full terminology packs up to ~10 MB)
-// - 4 KiB input ceiling (QR physical limit)
-// - 16 MiB output ceiling (unified)
-// - 64 MiB live memory ceiling (mobile-safe)
-// - 2000 ms default timeout (enforced by worker-host.ts)
+// Default host safety policy (configurable per call via RunCodecOptions / WorkerCodecOptions):
+// - 16 MiB default module size policy (supports full terminology packs)
+// - 4 KiB default QR / link-text input policy
+// - 16 MiB default linked-record input policy
+// - 32 MiB default decoded output policy
+// - 64 MiB (1,024 WASM pages) default memory policy
+// - 2,000 ms default timeout (enforced by worker-host.ts)
 export const LIMITS = {
   moduleBytes: 16 * 1024 * 1024,
   inputBytes: 4096,
-  outputBytes: 16 * 1024 * 1024,
+  linkedInputBytes: 16 * 1024 * 1024,
+  outputBytes: 32 * 1024 * 1024,
   memoryBytes: 64 * 1024 * 1024,
+  maxMemoryPages: 1024,
   timeoutMs: 2000,
 } as const;
 
+export const DEFAULT_LIMITS = LIMITS;
+
 export const INFO_MAX_BYTES = 4096;
+
+export const SUPPORTED_CODEC_ABIS = new Set(["0.1", "0.2"]);
 
 export const STATUS = ["OK", "MALFORMED", "UNSUPPORTED", "LIMIT"] as const;
 export type Status = (typeof STATUS)[number];
@@ -28,7 +35,8 @@ export class CodecError extends Error {
   constructor(public status: Exclude<Status, "OK"> | "HOST", message: string) { super(message); }
 }
 
-export interface ShlPayload {
+/** An embedded SMART Health Link carried inside card contents (wire JSON key: `"shlink"`). */
+export interface EmbeddedLink {
   url: string;
   key: string;
   exp?: number;
@@ -42,7 +50,9 @@ export interface CodecInfo {
   name: string;
   version: string;
   fhirVersion: string;
-  canonical?: string;
+  canonical?: boolean | string;
+  bundleType?: string;
+  preserveOriginalIds?: boolean;
   profileHints?: string[];
   maxMemoryPages?: number;
   hasEncode?: boolean;
@@ -50,7 +60,7 @@ export interface CodecInfo {
 
 export interface CodecRun {
   bundle?: any;
-  shlink?: ShlPayload;
+  shlink?: EmbeddedLink;
   text: string;
   outputBytes: number;
   memoryBytes: number;
@@ -58,11 +68,58 @@ export interface CodecRun {
   info?: CodecInfo | null;
 }
 
+export interface ValidateBundleOptions {
+  /** Skip strict `resource:N` fullUrl and relative-reference checks (declared baseline codec exception). */
+  preserveOriginalIds?: boolean;
+}
+
 export interface RunCodecOptions {
   /** Skip static WASM audit (default: false). */
   skipAudit?: boolean;
   /** Read optional shc_info() metadata if exported (default: true). */
   readInfo?: boolean;
+  /** Host policy override: max WASM module size in bytes (default: LIMITS.moduleBytes). */
+  maxModuleBytes?: number;
+  /** Host policy override: max input size in bytes (default: LIMITS.inputBytes; e.g. LIMITS.linkedInputBytes for linked records). */
+  maxInputBytes?: number;
+  /** Host policy override: max decoded output size in bytes (default: LIMITS.outputBytes). */
+  maxOutputBytes?: number;
+  /** Host policy override: max declared & live memory in 64 KiB WASM pages (default: LIMITS.maxMemoryPages = 1024; pass Infinity to disable). */
+  maxMemoryPages?: number;
+  /** Host policy override: max live memory in bytes (derived from maxMemoryPages when provided, else LIMITS.memoryBytes). */
+  maxMemoryBytes?: number;
+  /** Override whether strict `resource:N` Bundle validation is bypassed (defaults to `info?.preserveOriginalIds`). */
+  preserveOriginalIds?: boolean;
+}
+
+export interface ResolvedHostLimits {
+  maxModuleBytes: number;
+  maxInputBytes: number;
+  maxOutputBytes: number;
+  maxMemoryPages: number;
+  maxMemoryBytes: number;
+}
+
+/** Resolves configurable host policy limits without clamping caller overrides downward. */
+export function resolveHostLimits(opts?: RunCodecOptions): ResolvedHostLimits {
+  const maxModuleBytes = opts?.maxModuleBytes ?? LIMITS.moduleBytes;
+  const maxInputBytes = opts?.maxInputBytes ?? LIMITS.inputBytes;
+  const maxOutputBytes = opts?.maxOutputBytes ?? LIMITS.outputBytes;
+  const maxMemoryPages =
+    opts?.maxMemoryPages ??
+    (opts?.maxMemoryBytes !== undefined
+      ? Number.isFinite(opts.maxMemoryBytes)
+        ? Math.ceil(opts.maxMemoryBytes / 65536)
+        : Infinity
+      : LIMITS.maxMemoryPages);
+  const maxMemoryBytes =
+    opts?.maxMemoryBytes ??
+    (opts?.maxMemoryPages !== undefined
+      ? Number.isFinite(opts.maxMemoryPages)
+        ? opts.maxMemoryPages * 65536
+        : Infinity
+      : LIMITS.memoryBytes);
+  return { maxModuleBytes, maxInputBytes, maxOutputBytes, maxMemoryPages, maxMemoryBytes };
 }
 
 export const sha256 = async (bytes: Uint8Array): Promise<Uint8Array> =>
@@ -82,7 +139,7 @@ export function hasStartSection(wasm: Uint8Array): boolean {
   return false;
 }
 
-function validateShlPayload(raw: unknown): ShlPayload {
+function validateEmbeddedLink(raw: unknown): EmbeddedLink {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     throw new CodecError("HOST", "codec shlink payload must be an object");
   }
@@ -105,23 +162,89 @@ function validateShlPayload(raw: unknown): ShlPayload {
   if (obj.v !== undefined && (typeof obj.v !== "number" || !Number.isInteger(obj.v))) {
     throw new CodecError("HOST", "codec shlink.v must be an integer");
   }
-  return raw as ShlPayload;
+  return raw as EmbeddedLink;
 }
 
-function validateBundle(raw: unknown): any {
+const RESOURCE_FULL_URL_RE = /^resource:\d+$/;
+const RELATIVE_FHIR_REF_RE = /^[A-Z][A-Za-z]+\/[A-Za-z0-9\-.]+$/;
+
+/**
+ * Validates a decoded FHIR Bundle against the CODEC-ABI output contract (D5):
+ * - Always requires `{ resourceType: "Bundle", entry: [...] }`.
+ * - Unless `opts.preserveOriginalIds === true`:
+ *   - every `entry[i].fullUrl` must match `resource:N` with no duplicates;
+ *   - relative `Type/id` references are rejected;
+ *   - every `resource:N` reference must resolve to an existing `entry[].fullUrl`.
+ */
+export function validateBundle(raw: unknown, opts?: ValidateBundleOptions): any {
   if (!raw || typeof raw !== "object" || (raw as any).resourceType !== "Bundle" || !Array.isArray((raw as any).entry)) {
     throw new CodecError("HOST", "codec output is not a FHIR Bundle");
   }
+  if (opts?.preserveOriginalIds === true) {
+    return raw;
+  }
+
+  const bundle = raw as { entry: any[] };
+  const fullUrls = new Set<string>();
+  for (let i = 0; i < bundle.entry.length; i++) {
+    const entry = bundle.entry[i];
+    if (!entry || typeof entry !== "object") {
+      throw new CodecError("HOST", `bundle.entry[${i}] must be an object`);
+    }
+    const fullUrl = entry.fullUrl;
+    if (typeof fullUrl !== "string" || !RESOURCE_FULL_URL_RE.test(fullUrl)) {
+      throw new CodecError(
+        "HOST",
+        `bundle.entry[${i}].fullUrl must match resource:N, got ${JSON.stringify(fullUrl)}`,
+      );
+    }
+    if (fullUrls.has(fullUrl)) {
+      throw new CodecError("HOST", `duplicate bundle entry fullUrl "${fullUrl}"`);
+    }
+    fullUrls.add(fullUrl);
+  }
+
+  // Iterative walk over all entries to verify internal reference integrity without stack overflow.
+  const stack: unknown[] = [bundle.entry];
+  while (stack.length > 0) {
+    const cur = stack.pop();
+    if (Array.isArray(cur)) {
+      for (let i = 0; i < cur.length; i++) stack.push(cur[i]);
+    } else if (cur && typeof cur === "object") {
+      const obj = cur as Record<string, unknown>;
+      for (const key of Object.keys(obj)) {
+        const val = obj[key];
+        if (key === "reference" && typeof val === "string") {
+          if (RESOURCE_FULL_URL_RE.test(val)) {
+            if (!fullUrls.has(val)) {
+              throw new CodecError("HOST", `unresolved internal reference "${val}"`);
+            }
+          } else if (RELATIVE_FHIR_REF_RE.test(val)) {
+            throw new CodecError(
+              "HOST",
+              `relative FHIR reference "${val}" is not allowed; use resource:N`,
+            );
+          }
+        } else if (val && typeof val === "object") {
+          stack.push(val);
+        }
+      }
+    }
+  }
+
   return raw;
 }
 
 /**
  * Validates and parses CODEC-ABI v0.2 JSON output.
  * Accepts either:
- *  1. Bare FHIR R4 Bundle (`{ resourceType: "Bundle", entry: [...] }`)
- *  2. Decoded Card Envelope (`{ bundle?: Bundle, shlink?: ShlPayload }`, at least one present)
+ *  1. Bare FHIR Bundle (`{ resourceType: "Bundle", entry: [...] }`)
+ *  2. Card contents (`{ bundle?: Bundle, shlink?: EmbeddedLink }`, at least one present)
  */
-export function parseDecodedOutput(text: string): { bundle?: any; shlink?: ShlPayload } {
+export function parseDecodedOutput(
+  text: string,
+  opts?: ValidateBundleOptions,
+): { bundle?: any; shlink?: EmbeddedLink } {
   let parsed: any;
   try {
     parsed = JSON.parse(text);
@@ -132,19 +255,19 @@ export function parseDecodedOutput(text: string): { bundle?: any; shlink?: ShlPa
     throw new CodecError("HOST", "codec output must be a JSON object");
   }
   if ("resourceType" in parsed) {
-    return { bundle: validateBundle(parsed), shlink: undefined };
+    return { bundle: validateBundle(parsed, opts), shlink: undefined };
   }
   const hasBundle = parsed.bundle !== undefined;
   const hasShlink = parsed.shlink !== undefined;
   if (!hasBundle && !hasShlink) {
     throw new CodecError("HOST", "codec output envelope must contain bundle and/or shlink");
   }
-  const bundle = hasBundle ? validateBundle(parsed.bundle) : undefined;
-  const shlink = hasShlink ? validateShlPayload(parsed.shlink) : undefined;
+  const bundle = hasBundle ? validateBundle(parsed.bundle, opts) : undefined;
+  const shlink = hasShlink ? validateEmbeddedLink(parsed.shlink) : undefined;
   return { bundle, shlink };
 }
 
-function validateCodecInfo(raw: unknown): CodecInfo {
+export function validateCodecInfo(raw: unknown): CodecInfo {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     throw new CodecError("HOST", "shc_info output must be a JSON object");
   }
@@ -154,8 +277,17 @@ function validateCodecInfo(raw: unknown): CodecInfo {
       throw new CodecError("HOST", `shc_info missing required string field "${field}"`);
     }
   }
-  if (o.canonical !== undefined && typeof o.canonical !== "string") {
-    throw new CodecError("HOST", "shc_info.canonical must be a string");
+  if (!SUPPORTED_CODEC_ABIS.has(o.abi as string)) {
+    throw new CodecError("HOST", `unsupported shc_info.abi "${String(o.abi)}" (supported: 0.1, 0.2)`);
+  }
+  if (o.canonical !== undefined && typeof o.canonical !== "string" && typeof o.canonical !== "boolean") {
+    throw new CodecError("HOST", "shc_info.canonical must be a boolean or string");
+  }
+  if (o.bundleType !== undefined && (typeof o.bundleType !== "string" || o.bundleType.length === 0)) {
+    throw new CodecError("HOST", "shc_info.bundleType must be a non-empty string");
+  }
+  if (o.preserveOriginalIds !== undefined && typeof o.preserveOriginalIds !== "boolean") {
+    throw new CodecError("HOST", "shc_info.preserveOriginalIds must be a boolean");
   }
   if (o.profileHints !== undefined && (!Array.isArray(o.profileHints) || !o.profileHints.every((x) => typeof x === "string"))) {
     throw new CodecError("HOST", "shc_info.profileHints must be an array of strings");
@@ -173,13 +305,22 @@ function validateCodecInfo(raw: unknown): CodecInfo {
  * Reads optional CODEC-ABI v0.2 `shc_info()` metadata on a fresh instance.
  * Returns `null` if the module does not export `shc_info`.
  */
-export async function readCodecInfo(wasmOrModule: Uint8Array | WebAssembly.Module): Promise<CodecInfo | null> {
+export async function readCodecInfo(
+  wasmOrModule: Uint8Array | WebAssembly.Module,
+  opts?: { maxModuleBytes?: number; maxMemoryBytes?: number },
+): Promise<CodecInfo | null> {
   const refuse = (message: string): never => { throw new CodecError("HOST", message); };
+  const maxModuleBytes = opts?.maxModuleBytes ?? LIMITS.moduleBytes;
+  const maxMemoryBytes = opts?.maxMemoryBytes ?? LIMITS.memoryBytes;
   let module: WebAssembly.Module;
   if (wasmOrModule instanceof Uint8Array) {
-    if (wasmOrModule.length > LIMITS.moduleBytes) refuse("codec module is too large");
-    if (hasStartSection(wasmOrModule)) refuse("codec has a start function");
-    module = await WebAssembly.compile(wasmOrModule);
+    if (wasmOrModule.length > maxModuleBytes) throw new CodecError("HOST", "codec module is too large");
+    if (hasStartSection(wasmOrModule)) throw new CodecError("HOST", "codec has a start function");
+    try {
+      module = await WebAssembly.compile(wasmOrModule);
+    } catch (e) {
+      throw new CodecError("HOST", `codec module failed to compile: ${(e as Error).message}`);
+    }
   } else {
     module = wasmOrModule;
   }
@@ -188,16 +329,27 @@ export async function readCodecInfo(wasmOrModule: Uint8Array | WebAssembly.Modul
   const hasInfo = WebAssembly.Module.exports(module).some((e) => e.name === "shc_info" && e.kind === "function");
   if (!hasInfo) return null;
 
-  const { exports } = await WebAssembly.instantiate(module, {});
+  let instance: WebAssembly.Instance;
+  try {
+    instance = await WebAssembly.instantiate(module, {});
+  } catch (e) {
+    throw new CodecError("HOST", `codec failed to instantiate for shc_info: ${(e as Error).message}`);
+  }
+  const { exports } = instance;
   const memory = exports.memory as WebAssembly.Memory;
   const infoFn = exports.shc_info as () => number;
   if (!(memory instanceof WebAssembly.Memory) || typeof infoFn !== "function") {
     refuse("codec exports shc_info without memory");
   }
 
-  const record = infoFn() >>> 0;
+  let record: number;
+  try {
+    record = infoFn() >>> 0;
+  } catch (e) {
+    throw new CodecError("HOST", `shc_info trapped: ${(e as Error).message}`);
+  }
   const memoryBytes = memory.buffer.byteLength;
-  if (memoryBytes > LIMITS.memoryBytes) refuse("codec exceeded the memory limit in shc_info");
+  if (memoryBytes > maxMemoryBytes) refuse("codec exceeded the memory limit in shc_info");
   if (record + 12 > memoryBytes) refuse("shc_info returned a bad result record");
   const view = new DataView(memory.buffer);
   const status = view.getInt32(record, true);
@@ -212,32 +364,54 @@ export async function readCodecInfo(wasmOrModule: Uint8Array | WebAssembly.Modul
   try {
     parsed = JSON.parse(text);
   } catch (e) {
-    refuse(`shc_info output is not valid JSON: ${(e as Error).message}`);
+    throw new CodecError("HOST", `shc_info output is not valid JSON: ${(e as Error).message}`);
   }
   return validateCodecInfo(parsed);
 }
 
 export async function runCodec(wasm: Uint8Array, input: Uint8Array, opts?: RunCodecOptions): Promise<CodecRun> {
   const refuse = (message: string): never => { throw new CodecError("HOST", message); };
-  if (wasm.length > LIMITS.moduleBytes) refuse("codec module is too large");
-  if (input.length > LIMITS.inputBytes) refuse("input is larger than any QR code holds");
+  const limits = resolveHostLimits(opts);
+  if (wasm.length > limits.maxModuleBytes) refuse("codec module is too large");
+  if (input.length > limits.maxInputBytes) {
+    refuse(`input is larger than the host input limit (${input.length} > ${limits.maxInputBytes} bytes)`);
+  }
   if (!opts?.skipAudit) {
     let audit;
     try {
-      audit = auditWasm(wasm, { mode: "codec", maxModuleBytes: LIMITS.moduleBytes });
+      audit = auditWasm(wasm, {
+        mode: "codec",
+        maxModuleBytes: limits.maxModuleBytes,
+        maxMemoryPages: limits.maxMemoryPages,
+      });
     } catch (e) {
-      refuse(`codec module is malformed: ${(e as Error).message}`);
+      throw new CodecError("HOST", `codec module is malformed: ${(e as Error).message}`);
     }
     if (audit.violations.length > 0) {
       refuse(`codec failed static audit: ${audit.violations[0]}`);
     }
   }
-  const module = await WebAssembly.compile(wasm);
+  let module: WebAssembly.Module;
+  try {
+    module = await WebAssembly.compile(wasm);
+  } catch (e) {
+    throw new CodecError("HOST", `codec module failed to compile: ${(e as Error).message}`);
+  }
   const imports = WebAssembly.Module.imports(module);
   if (imports.length) refuse(`codec declares imports (${imports.map((i) => `${i.module}.${i.name}`).join(", ")})`);
   if (hasStartSection(wasm)) refuse("codec has a start function");
+
   // A fresh instance for every card: nothing carries over from one to the next.
-  const { exports } = await WebAssembly.instantiate(module, {});
+  let instance: WebAssembly.Instance;
+  try {
+    instance = await WebAssembly.instantiate(module, {});
+  } catch (e) {
+    if (e instanceof WebAssembly.RuntimeError) {
+      throw new CodecError("MALFORMED", `codec trapped during instantiation: ${e.message}`);
+    }
+    throw new CodecError("HOST", `codec failed to instantiate: ${(e as Error).message}`);
+  }
+  const { exports } = instance;
   const memory = exports.memory as WebAssembly.Memory;
   const alloc = exports.shc_alloc as (len: number) => number;
   const decode = exports.shc_decode as (ptr: number, len: number) => number;
@@ -246,31 +420,46 @@ export async function runCodec(wasm: Uint8Array, input: Uint8Array, opts?: RunCo
   }
 
   const started = performance.now();
-  const ptr = alloc(input.length) >>> 0;
-  if (ptr === 0) throw new CodecError("LIMIT", "codec could not allocate space for the input");
-  if (ptr + input.length > memory.buffer.byteLength) refuse("codec returned a bad allocation");
-  new Uint8Array(memory.buffer, ptr, input.length).set(input);
-  const record = decode(ptr, input.length) >>> 0;
+  let ptr: number;
+  let record: number;
+  try {
+    ptr = alloc(input.length) >>> 0;
+    if (ptr === 0) throw new CodecError("LIMIT", "codec could not allocate space for the input");
+    if (ptr + input.length > memory.buffer.byteLength) refuse("codec returned a bad allocation");
+    new Uint8Array(memory.buffer, ptr, input.length).set(input);
+    record = decode(ptr, input.length) >>> 0;
+  } catch (e) {
+    if (e instanceof CodecError) throw e;
+    if (e instanceof WebAssembly.RuntimeError) {
+      throw new CodecError("MALFORMED", `codec trapped: ${e.message}`);
+    }
+    throw new CodecError("MALFORMED", `codec trapped: ${e instanceof Error ? e.message : String(e)}`);
+  }
   const milliseconds = performance.now() - started;
 
   const memoryBytes = memory.buffer.byteLength;
-  if (memoryBytes > LIMITS.memoryBytes) refuse("codec exceeded the memory limit");
+  if (memoryBytes > limits.maxMemoryBytes) refuse("codec exceeded the memory limit");
   if (record + 12 > memoryBytes) refuse("codec returned a bad result record");
   const view = new DataView(memory.buffer);
   const status = view.getInt32(record, true);
   const outPtr = view.getUint32(record + 4, true);
   const outLen = view.getUint32(record + 8, true);
-  if (outLen > LIMITS.outputBytes || outPtr + outLen > memoryBytes) refuse("codec returned a bad output range");
+  if (outLen > limits.maxOutputBytes || outPtr + outLen > memoryBytes) refuse("codec returned a bad output range");
   const text = new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(memory.buffer, outPtr, outLen));
   if (status !== 0) {
     throw new CodecError(STATUS[status] && status > 0 ? (STATUS[status] as Exclude<Status, "OK">) : "HOST", text);
   }
-  const { bundle, shlink } = parseDecodedOutput(text);
 
   let info: CodecInfo | null | undefined;
   if (opts?.readInfo !== false && typeof exports.shc_info === "function") {
-    info = await readCodecInfo(module);
+    info = await readCodecInfo(module, {
+      maxModuleBytes: limits.maxModuleBytes,
+      maxMemoryBytes: limits.maxMemoryBytes,
+    });
   }
+
+  const preserveOriginalIds = opts?.preserveOriginalIds ?? info?.preserveOriginalIds;
+  const { bundle, shlink } = parseDecodedOutput(text, { preserveOriginalIds });
 
   const result: CodecRun = { bundle, shlink, text, outputBytes: outLen, memoryBytes, milliseconds };
   if (info !== undefined) result.info = info;

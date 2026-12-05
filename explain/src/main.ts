@@ -21,7 +21,8 @@ import {
 import { bindFhirJson, fhirJsonActions } from "../../site/shared/fhir-json.ts";
 import { bindByteMap, byteMapSection, highlight, type TraceWithPool } from "./bytemap-view.ts";
 import { PAGE_NAMES, TERMS } from "../../site/shared/terms.ts";
-import { CODEC_ID, esc, loadModules, missingFeatures, num, PERSONA_LIST, personaModel, type Modules } from "../../site/shared/runtime.ts";
+import { CODEC_SHA256, CODEC_SHA256_HEX, esc, loadModules, missingFeatures, num, PERSONA_LIST, personaModel, type Modules } from "../../site/shared/runtime.ts";
+import { HASH_CODEC_REF_BYTES } from "../../site/shared/bytemap.ts";
 
 const app = document.getElementById("app")!;
 const utf8 = new TextEncoder();
@@ -64,7 +65,7 @@ async function makeCard(persona: string): Promise<Card> {
   if (dec.status !== 0) throw new Error(`The codec could not decode its own card (${dec.statusName}): ${dec.text}`);
   const tr = await traceInput(mods.tools, enc.bytes);
   if (tr.status !== 0) throw new Error(`The trace failed (${tr.statusName}): ${tr.text}`);
-  const card = pack({ codec: { id: CODEC_ID }, input: enc.bytes });
+  const card = pack({ codec: { sha256: CODEC_SHA256 }, input: enc.bytes });
   return {
     persona, model, span: datedSpan(model), modelJsonBytes: utf8.encode(json).length, input: enc.bytes, card, digits: bytesToDigits(card), trace: parseTrace(tr.text),
     bundleBytes: utf8.encode(dec.text).length, bundleText: dec.text, entries: (JSON.parse(dec.text).entry as unknown[]).length, encodeMs: enc.ms, decodeMs: dec.ms,
@@ -185,7 +186,7 @@ function secDigits(): string {
 }
 
 function secBytes(): string {
-  return byteMapSection({ card: cur.card, trace: cur.trace, spans: cur.spans, days: cur.span?.days ?? 0, dateOf, gloss, codecId: CODEC_ID });
+  return byteMapSection({ card: cur.card, trace: cur.trace, spans: cur.spans, days: cur.span?.days ?? 0, dateOf, gloss, codecSha256: CODEC_SHA256_HEX, codecRefBytes: HASH_CODEC_REF_BYTES });
 }
 
 const SERIES_LABELS: [keyof CycleLog, string][] = [
@@ -225,7 +226,7 @@ ${fhirJsonActions("fhir-json", cur.entries, cur.bundleBytes)}
 
 function secBits(): string {
   const t = cur.trace;
-  const rec = reconcile(t, cur.input.length);
+  const rec = reconcile(t, cur.input.length, HASH_CODEC_REF_BYTES);
   const rows = categoryRows(t);
   const catBlock = (r: (typeof rows)[number]) => {
     const n = r.symbols;
@@ -237,7 +238,7 @@ function secBits(): string {
     : "");
   const term = rec.terminationBits256;
   const ok = rec.ok
-    ? `<p id="reconcile">The sum: the ${num.format(t.symbols.length)} symbols cost ${fmtBits(rec.symbolBits256)} bits; the per-category totals sum to the same. The range coder's termination ${term <= 0 ? `saves ${fmtBits(-term)}` : `adds ${fmtBits(term)}`} bits, giving ${num.format(rec.inputBytes * 8)} bits = ${num.format(rec.inputBytes)} bytes of input; + 1-byte codec reference + ${rec.checkBytes}-byte check = <b>${num.format(rec.cardBytes)} bytes</b>, the card above.</p>`
+    ? `<p id="reconcile">The sum: the ${num.format(t.symbols.length)} symbols cost ${fmtBits(rec.symbolBits256)} bits; the per-category totals sum to the same. The range coder's termination ${term <= 0 ? `saves ${fmtBits(-term)}` : `adds ${fmtBits(term)}`} bits, giving ${num.format(rec.inputBytes * 8)} bits = ${num.format(rec.inputBytes)} bytes of input; + ${HASH_CODEC_REF_BYTES}-byte hash-addressed codec reference + ${rec.checkBytes}-byte check = <b>${num.format(rec.cardBytes)} bytes</b>, the card above.</p>`
     : `<p class="error" id="reconcile">The trace does not add up: ${esc(rec.problems.join("; "))}</p>`;
   const learn = bestLearning();
   return `<h2>5. Where the bits go</h2>

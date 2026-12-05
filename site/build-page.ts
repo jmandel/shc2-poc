@@ -1,0 +1,386 @@
+/**
+ * build-page.ts — builds the /build/ hub and all 4 task-shaped role guides:
+ *   /build/               Hub introducing the 4 role guides
+ *   /build/read/          Reader guide (parse, D1–D3 check order, Worker sandbox, linked records, trust UI)
+ *   /build/make/          App developer guide (+ runnable /build/make/example/ reusing developers.ts logic)
+ *   /build/issue/         Issuer guide (AKP JWKS, 4-hex hash lists, signed cards, application/shc2, revocation)
+ *   /build/codec/         Codec author guide (shc2-codec-kit, strpool, shc_info(), auditWasm, vectors, codec.json)
+ */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { decodeCard, encodeModel, load } from "../codecs/cycle-log/codec-host.ts";
+import { pack } from "../src/card.ts";
+import { bytesToDigits, SCHEME, toViewerQr, VIEWER } from "../src/transport.ts";
+import { capacity } from "./shared/qrfit.ts";
+import { esc, num, page } from "./layout.ts";
+import { PAGE_NAMES } from "./shared/terms.ts";
+import {
+  CYCLE_LOG_SHA256,
+  CYCLE_LOG_SHA256_BYTES,
+  EXAMPLE_MODEL,
+  EXAMPLE_PATH,
+  exampleCode,
+  type DevFacts,
+} from "./developers.ts";
+import { REPO } from "./nav.ts";
+
+const repo = join(import.meta.dir, "..");
+const PROD = VIEWER.replace(/#$/, "");
+const exampleText = readFileSync(join(repo, EXAMPLE_PATH), "utf8");
+const registryCodecs = JSON.parse(readFileSync(join(repo, "registry.json"), "utf8")).codecs as {
+  id: number;
+  name: string;
+}[];
+const FHIR_GENERIC_ID = registryCodecs.find((c) => c.name === "fhir-generic")!.id;
+const hexByte = (n: number) => `0x${n.toString(16).padStart(2, "0")}`;
+
+export interface BuildPagesOutput {
+  index: string;
+  read: string;
+  make: string;
+  makeExample: string;
+  issue: string;
+  codec: string;
+  facts: DevFacts;
+}
+
+export async function buildPages(): Promise<BuildPagesOutput> {
+  /* ---- Live measurements for /build/make/ (reusing EXAMPLE_MODEL from developers.ts) ---- */
+  const mod = await load();
+  const enc = encodeModel(mod, JSON.stringify(EXAMPLE_MODEL));
+  if (enc.status !== 0) throw new Error(`the developer example model is refused: ${enc.text}`);
+  const dec = decodeCard(mod, enc.bytes);
+  if (dec.status !== 0) throw new Error(`the developer example card does not decode: ${dec.text}`);
+  const card = pack({ codec: { sha256: CYCLE_LOG_SHA256_BYTES }, input: enc.bytes });
+  const digits = bytesToDigits(card);
+  const qr = toViewerQr(card, { ecLevel: "L" });
+  const refusals = [
+    { change: `bleeding: [{ date: "2026-01-01", value: "gushing" }]`, model: { ...EXAMPLE_MODEL, bleeding: [{ date: "2026-01-01", value: "gushing" }] } },
+    { change: `pain: [{ date: "2026-01-01", value: 11 }]`, model: { ...EXAMPLE_MODEL, pain: [{ date: "2026-01-01", value: 11 }] } },
+    { change: `bleeding: [{ date: "2026-02-30", value: "light" }]`, model: { ...EXAMPLE_MODEL, bleeding: [{ date: "2026-02-30", value: "light" }] } },
+  ].map((r) => {
+    const out = encodeModel(mod, JSON.stringify(r.model));
+    if (out.status === 0) throw new Error(`expected the codec to refuse ${r.change}`);
+    return { change: r.change, message: `${["OK", "MALFORMED", "UNSUPPORTED", "LIMIT"][out.status]}: ${out.text}` };
+  });
+  const facts: DevFacts = {
+    cardBytes: card.length,
+    digits,
+    entries: JSON.parse(dec.text).entry.length,
+    bundleBytes: dec.text.length,
+    qrVersion: qr.version,
+    refusals,
+  };
+
+  const cap40Viewer = capacity(40, "viewer");
+
+  /* ---- /build/ (hub) ---- */
+  const indexBody = `<div class="pagehead">
+<p class="eyebrow">SMART Health Cards Lab · Build</p>
+<h1>Build</h1>
+<p class="lede">Four short, task-shaped guides organized by role. Each guide links directly to the normative specifications under <a href="../spec/">Spec</a> rather than restating wire layouts.</p>
+</div>
+
+<section id="roles">
+<h2>Choose your role</h2>
+<div class="card-grid">
+<article class="card-tile">
+<h3><a href="read/">Read a card</a> <span class="tag">Reader</span></h3>
+<p>Parse QR text or link text, verify the 2-byte check and authentication wrapper before decode (D1), run codecs in a Web Worker sandbox, resolve linked records, and render D2 trust states.</p>
+<p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="read/">Reader guide</a></p>
+</article>
+<article class="card-tile">
+<h3><a href="make/">Make a card</a> <span class="tag">App developer</span></h3>
+<p>Pick a codec (<code>fhir-generic</code> for any FHIR Bundle or a domain codec like <code>cycle-log</code>), encode data, draw the QR code, handle refusals, and run the live browser example.</p>
+<p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="make/">App developer guide</a> <a class="button small" href="make/example/">Run live example</a></p>
+</article>
+<article class="card-tile">
+<h3><a href="issue/">Issue signed cards</a> <span class="tag">Issuer</span></h3>
+<p>Publish an RFC 9964 <code>AKP</code> JWKS for <code>ML-DSA-65</code>, maintain 4-hex hash lists with revocation, sign inline cards, and host card-bound <code>application/shc2</code> linked records.</p>
+<p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="issue/">Issuer guide</a> <a class="button small" href="../compose/">Try in Compose</a></p>
+</article>
+<article class="card-tile">
+<h3><a href="codec/">Write a codec</a> <span class="tag">Codec author</span></h3>
+<p>Build a zero-import, integer-only WebAssembly codec with <code>shc2-codec-kit</code>, shared <code>strpool</code>, <code>shc_info()</code>, static audit compliance, checked test vectors, and <code>codec.json</code>.</p>
+<p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="codec/">Codec author guide</a></p>
+</article>
+</div>
+</section>
+
+<section id="agents">
+<h2>Building with a coding agent?</h2>
+<p class="prose">Machine-readable guides and bundled specifications are generated directly from the live specs and codec manifests:</p>
+<p class="actions"><a class="button" href="../llms.txt">llms.txt</a> <a class="button" href="../llms-full.txt">llms-full.txt</a> <a class="button" href="../registry.json">registry.json</a> <a class="button" href="../lib/shc2.js">lib/shc2.js</a></p>
+</section>`;
+
+  const index = page({
+    title: "Build: SMART Health Cards Lab",
+    description: "Task-shaped implementation guides for readers, app developers, issuers, and codec authors.",
+    current: "build",
+    root: "../",
+    body: indexBody,
+    mainClass: "docpage",
+  });
+
+  /* ---- /build/read/ ---- */
+  const readBody = `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../">Build</a></li><li aria-current="page">Read a card</li></ol></nav>
+<div class="pagehead">
+<p class="eyebrow">Guide · Reader (C1–C3, C7–C9)</p>
+<h1>Read a card</h1>
+<p class="lede">How a reader parses QR text or link text, checks integrity and authentication before running WebAssembly, executes codecs inside a sandboxed Worker, resolves linked records, and shows the exact D2 trust state.</p>
+</div>
+
+<section id="check-order">
+<h2>1. Follow the fixed check order (D1)</h2>
+<ol class="dense prose">
+<li><b>Transport decode:</b> extract text after <code>${SCHEME}</code> and convert numeric digits or <code>${SCHEME}b/</code> base64url to raw bytes (<a href="../../spec/transport/"><code>spec/transport.md</code></a>). Refuse invalid text outright.</li>
+<li><b>Integrity check &amp; wrapper parse:</b> verify the trailing 2-byte SHA-256 check, dispatch the optional <code>0x80 0x00</code> authentication wrapper, and parse the inner card body (<a href="../../spec/card/"><code>spec/card.md</code></a>). Refuse damaged cards and reserved tags outright (D3).</li>
+<li><b>Authenticate before running any codec:</b>
+  <ul>
+  <li><b>Unsigned:</b> record neutral unsigned state.</li>
+  <li><b>Hash-listed (<code>0x80 0x00 0x01</code>):</b> compute salted hash, fetch 4-hex bucket (<code>/.well-known/shc2-hashes/&lt;4-hex&gt;.json</code>) and issuer JWKS, verify <code>ML-DSA-65</code> signature, required claims, expiry, revocation, and membership (<a href="../../spec/auth/"><code>spec/auth.md</code></a>).</li>
+  <li><b>Signed (<code>0x80 0x00 0x02</code>):</b> resolve key by strict <code>key_ref</code> kind, verify inline <code>ML-DSA-65</code> signature (via WebCrypto or policy-pinned <code>verify/ml-dsa-65.wasm</code>), and — for linked records — require <code>bind_kind === 0x01</code> matching <code>SHA-256(scanned_card_body)</code>.</li>
+  </ul>
+</li>
+<li><b>Pin check &amp; static audit:</b> fetch registered codec (verifying mandatory <code>registry.json</code> <code>sha256</code> pin) or hash-addressed codec (verifying exact 32-byte <code>sha256</code>), then run <code>auditWasm</code> (<a href="../../spec/registry/"><code>spec/registry.md</code></a>, <a href="../../spec/codec-abi/"><code>spec/codec-abi.md</code></a>).</li>
+<li><b>Sandboxed execution:</b> run the codec in a fresh isolated Web Worker (<code>src/worker-host.ts</code>) with host policy limits (recommended mobile web defaults: 16 MiB module, 4 KiB QR input / 16 MiB linked input, 64 MiB / 1,024 pages memory, 32 MiB output, 2,000 ms timeout).</li>
+<li><b>Show with exact D2 trust wording:</b> never hide a failed auth check behind a generic error, never use the word "verified" unless every applicable check passed, and clearly label derived clinical outputs and <code>SUBSETTED</code> bundles (<a href="../../spec/reader/"><code>spec/reader.md</code></a>).</li>
+</ol>
+</section>
+
+<section id="minimal-code">
+<h2>2. Minimal decode flow with <code>lib/shc2.js</code></h2>
+<pre tabindex="0"><code>import { cardBytesFromText, parse, runCodec } from "${esc(PROD)}lib/shc2.js";
+
+export async function readUnsignedCard(scannedText, fetchCodecWasm) {
+  const raw = cardBytesFromText(scannedText);      // Step 1: digits or shc2:/b/
+  const { codec, input } = parse(raw);             // Step 2: 2-byte SHA-256 check + codec ref
+  const wasm = await fetchCodecWasm(codec);        // Step 4: verify sha256 pin before running
+  const { bundle, shlink, info } = await runCodec(wasm, input); // Step 5: audit + fresh instance
+  const isReduced = bundle?.meta?.tag?.some((t) =&gt; t.code === "SUBSETTED") ?? false;
+  return { bundle, shlink, info, isReduced };
+}</code></pre>
+<p class="prose">For full browser production readers with authentication wrappers, Web Worker isolation, and linked-record resolution, see the reference implementation in <a href="${REPO}/blob/main/src/worker-host.ts"><code>src/worker-host.ts</code></a>, <a href="${REPO}/blob/main/src/auth.ts"><code>src/auth.ts</code></a>, <a href="${REPO}/blob/main/src/shl.ts"><code>src/shl.ts</code></a>, and <a href="${REPO}/blob/main/viewer/src/load.ts"><code>viewer/src/load.ts</code></a>.</p>
+</section>
+
+<section id="linked">
+<h2>3. Resolving linked records safely</h2>
+<ul class="dense prose">
+<li><b>Never auto-fetch on loud failures:</b> if the scanned card failed hash-list or signature verification loudly, require an explicit warned user click before fetching <code>shlink.url</code> (<a href="../../spec/reader/"><code>spec/reader.md</code> §3.1</a>).</li>
+<li><b>Direct &amp; Manifest modes:</b> support direct <code>flag: "U"</code> static <code>GET</code> and manifest <code>POST</code> (with optional passcode <code>P</code> and multi-file manifests). Reject <code>zip: "DEF"</code> on <code>application/shc2</code> and enforce a bounded streaming inflate cap (<code>maxInflateBytes</code>) on legacy compressed JSON (<a href="../../spec/linked-records/"><code>spec/linked-records.md</code></a>).</li>
+<li><b>Verify card binding:</b> when a linked <code>application/shc2</code> file is signed, check that <code>bind_kind === 0x01</code> and <code>binds_sha256</code> equals <code>SHA-256(scanned_card_body)</code>; otherwise show loud untrusted treatment: <em>"Signed by &lt;iss&gt;, but not issued for this card"</em>.</li>
+</ul>
+<p class="actions"><a class="button primary" href="../../learn/trust/">Test all 11 trust states live</a> <a class="button" href="../../spec/reader/">Read spec/reader.md</a></p>
+</section>`;
+
+  const read = page({
+    title: "Read a card: SMART Health Cards Lab",
+    description: "Reader implementation guide: parse order, D1–D3 verification and refusals, Web Worker sandbox, linked records, and D2 trust UI.",
+    current: "build",
+    root: "../../",
+    body: readBody,
+    mainClass: "docpage",
+  });
+
+  /* ---- /build/make/ & /build/make/example/ ---- */
+  const makeBody = `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../">Build</a></li><li aria-current="page">Make a card</li></ol></nav>
+<div class="pagehead">
+<p class="eyebrow">Guide · App developer (C1, C6, C10)</p>
+<h1>Make a card</h1>
+<p class="lede">What an app does to turn clinical data into a scannable QR card — either by packing an arbitrary FHIR Bundle with <code>fhir-generic</code> or by filling a domain codec's input model.</p>
+<aside class="notice" aria-label="Universal FHIR Bundle codec">
+<p><b>Already have a FHIR Bundle (R4, R4B, R5, or R6) or want a link-only card?</b> Use <a href="../../codecs/fhir-generic/"><code>fhir-generic</code></a> (registry id ${FHIR_GENERIC_ID}, <code>${hexByte(FHIR_GENERIC_ID)}</code>, <a href="../../codecs/${FHIR_GENERIC_ID}.wasm"><code>codecs/${FHIR_GENERIC_ID}.wasm</code></a>) — Zstd with a trained 112 KiB multi-version FHIR dictionary, default deep <code>resource:N</code> reference rewriting, and native embedded link support. Test it interactively in <a href="../../compose/">Compose</a>.</p>
+</aside>
+</div>
+
+<section id="model">
+<h2>1. Fill in the input model</h2>
+<div class="prose">
+<p>The walkthrough below uses <a href="../../codecs/cycle-log/"><code>cycle-log</code></a> (hash-addressed, <code>0x00 || sha256</code>, <a href="../../codecs/sha256/${CYCLE_LOG_SHA256}.wasm"><code>codecs/sha256/${CYCLE_LOG_SHA256.slice(0, 12)}….wasm</code></a>): the sending app populates a typed JSON object and calls <code>shc_encode</code>; it never builds FHIR or binary streams by hand. The receiving app runs the exact same WebAssembly module to get a standard FHIR R4 Bundle.</p>
+<p>The <a href="../../codecs/cycle-log/input-model/">input model</a> is defined by <a href="../../codecs/cycle-log/model.d.ts" download><code>model.d.ts</code></a> (<a href="../../codecs/cycle-log/model.d.ts.txt">view as text</a>) with a derived <a href="../../codecs/cycle-log/model.schema.json">JSON Schema</a>. Every series is a uniform flat array of <code>{ date, ... }</code> entries using FHIR <code>dateTime</code>; omitted entries mean "not recorded", never "no". The smallest useful example (<a href="../../${EXAMPLE_PATH}"><code>minimal-teaching.model.json</code></a>):</p>
+</div>
+<pre tabindex="0"><code>${esc(exampleText)}</code></pre>
+<p class="prose">Encoded by <code>cycle-log</code>, this becomes a card of <b>${num.format(facts.cardBytes)} bytes</b> (${num.format(digits.length)} digits, QR Version ${facts.qrVersion}-L with this site's link in front) that expands to a FHIR Bundle of ${num.format(facts.entries)} entries (${num.format(facts.bundleBytes)} bytes). See all sample models on the <a href="../../codecs/cycle-log/#sample-files">cycle-log hub</a>.</p>
+</section>
+
+<section id="encode">
+<h2>2. Encode it and draw the QR code</h2>
+<p class="prose">This script fetches the example model, loads the hash-addressed <code>cycle-log</code> module (<code>codecs/sha256/${CYCLE_LOG_SHA256.slice(0, 12)}….wasm</code>) and <a href="../../lib/shc2.js"><code>lib/shc2.js</code></a>, encodes the model, draws an SVG QR code, and decodes it back. It runs as shown in Bun or Node:</p>
+<pre tabindex="0"><code>curl -o shc2.mjs ${esc(PROD)}lib/shc2.js
+# save the code below as example.mjs, then:
+node example.mjs      # or: bun example.mjs</code></pre>
+<p class="prose">In a browser, a <code>&lt;script type="module"&gt;</code> can import <code>${esc(PROD)}lib/shc2.js</code> directly.</p>
+<pre tabindex="0"><code>${esc(exampleCode(PROD, "./shc2.mjs"))}</code></pre>
+<p class="prose">For text messaging or clipboard links (never QR codes), <code>toLinkText(card, SITE + "#")</code> writes the same card as <code>${SCHEME}b/</code> + base64url (~45% shorter). Remember that a link pasted into a message persists wherever that message is stored.</p>
+<p class="actions"><a class="button primary" href="example/">Run this example in the browser</a> <a class="button" href="../../compose/">Try Compose</a></p>
+</section>
+
+<section id="refusals">
+<h2>3. Handle encoder refusals</h2>
+<div class="prose">
+<p>A canonical encoder refuses any input it cannot represent verbatim; it never silently drops or rounds a clinical value. The status code classifies the refusal (<code>1 MALFORMED</code>, <code>2 UNSUPPORTED</code>, <code>3 LIMIT</code>) and the UTF-8 message names the field at fault:</p>
+</div>
+<div class="tablewrap"><table><thead><tr><th>Change to the model</th><th>What <code>shc_encode</code> returns</th></tr></thead><tbody>
+${refusals.map((r) => `<tr><td><code>${esc(r.change)}</code></td><td><code>${esc(r.message)}</code></td></tr>`).join("")}
+</tbody></table></div>
+<p class="prose"><code>LIMIT</code> means the data is valid but exceeds one card's size or work budget (at most ${num.format(cap40Viewer)} bytes with this site's viewer prefix at Version 40-L). To stay within a smaller QR target, trim older entries or optional series (and set <code>reduced: true</code> so readers mark the card <code>SUBSETTED</code>), or carry the full record via an embedded SMART Health Link (<a href="../../spec/linked-records/"><code>spec/linked-records.md</code></a>).</p>
+</section>
+
+<section id="next">
+<h2>Next steps</h2>
+<p class="actions"><a class="button" href="../read/">Read a card</a> <a class="button" href="../issue/">Add issuer signing</a> <a class="button" href="../../spec/transport/">Transport spec (C1)</a></p>
+</section>`;
+
+  const make = page({
+    title: "Make a card: SMART Health Cards Lab",
+    description: "App developer guide: pick a codec, encode a clinical model or FHIR Bundle, draw the QR code, handle refusals, and run the live browser example.",
+    current: "build",
+    root: "../../",
+    body: makeBody,
+    mainClass: "docpage",
+  });
+
+  const makeExampleBody = `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../../">Build</a></li><li><a href="../">Make a card</a></li><li aria-current="page">Live example</li></ol></nav>
+<div class="pagehead"><h1>The app developer example, running</h1>
+<p class="prose">This page executes the exact script from <a href="../">Make a card</a> directly in your browser against this site's published hash-addressed <code>cycle-log</code> module (<code>codecs/sha256/${CYCLE_LOG_SHA256.slice(0, 12)}….wasm</code>) and <code>lib/shc2.js</code>.</p></div>
+<p id="status" role="status">Running…</p>
+<noscript><p class="error">This example is JavaScript, and JavaScript is turned off or not available here, so it cannot run. Its code is on <a href="../">Make a card</a>.</p><style>#status { display: none; }</style></noscript>
+<div id="qr" class="qr" style="max-width:20rem"></div>
+<p class="digits" id="digits"></p>
+<script type="module">
+${exampleCode("../../../", "../../../lib/shc2.js").replace(`const SITE = "../../../";`, `const SITE = new URL("../../../", location.href).href;`)}
+window.example = { cardBytes: card.length, digits, version: qr.version, entries: bundle.entry.length, firstEntry: bundle.entry[0].resource.resourceType };
+document.getElementById("qr").innerHTML = svg.replace("<svg ", '<svg role="img" aria-label="QR code made by the example" ');
+document.getElementById("digits").textContent = prefix + digits;
+document.getElementById("status").textContent = \`Card: \${card.length} bytes, QR Version \${qr.version}. Read back: a FHIR Bundle of \${bundle.entry.length} entries.\`;
+document.body.dataset.ready = "1";
+</script>`;
+
+  const makeExample = page({
+    title: "Live app developer example: SMART Health Cards Lab",
+    description: "The app developer guide's example running live against this site's published codec module and browser library.",
+    current: "build",
+    root: "../../../",
+    body: makeExampleBody,
+  });
+
+  /* ---- /build/issue/ ---- */
+  const issueBody = `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../">Build</a></li><li aria-current="page">Issue signed cards</li></ol></nav>
+<div class="pagehead">
+<p class="eyebrow">Guide · Issuer (C7–C8)</p>
+<h1>Issue signed cards &amp; bound linked records</h1>
+<p class="lede">How a clinical issuer publishes post-quantum <code>ML-DSA-65</code> keys, signs hash-listed and inline cards, hosts card-bound <code>application/shc2</code> linked records, and handles revocation.</p>
+</div>
+
+<section id="jwks">
+<h2>1. Publish an RFC 9964 <code>AKP</code> JWKS</h2>
+<div class="prose">
+<p>Generate a FIPS 204 <code>ML-DSA-65</code> keypair and publish the public key at <code>https://&lt;your-issuer&gt;/.well-known/jwks.json</code> using Algorithm Key Pair format (<code>kty: "AKP"</code>, <code>alg: "ML-DSA-65"</code>, <code>use: "sig"</code>, plus RFC 7638 thumbprint <code>kid</code>). See this site's live demonstration key at <a href="../../.well-known/jwks.json"><code>.well-known/jwks.json</code></a> and normative requirements in <a href="../../spec/auth/"><code>spec/auth.md</code></a>.</p>
+</div>
+</section>
+
+<section id="patterns">
+<h2>2. Choose an authentication pattern</h2>
+<div class="tablewrap stacks" tabindex="0" role="region" aria-label="Issuer authentication patterns">
+<table>
+<thead><tr><th>Pattern</th><th>Card overhead</th><th>Offline?</th><th>Revocable?</th><th>Best for</th></tr></thead>
+<tbody>
+<tr><th scope="row">Hash-listed card (<code>0x80 0x00 0x01</code>)</th><td data-label="Overhead">~40 bytes</td><td data-label="Offline?">No (bucket lookup)</td><td data-label="Revocable?">Yes</td><td data-label="Best for">QR-sized authenticated cards with no linked-record server.</td></tr>
+<tr><th scope="row">Summary with bound linked record</th><td data-label="Overhead">Embedded link only</td><td data-label="Offline?">Summary offline; proof online</td><td data-label="Revocable?">Yes (drop/expire link)</td><td data-label="Best for">Offline QR summary linked to a full signed <code>application/shc2</code> EHR record.</td></tr>
+<tr><th scope="row">Signed card (<code>0x80 0x00 0x02</code>)</th><td data-label="Overhead">~3,360 bytes</td><td data-label="Offline?">Yes (after key cache)</td><td data-label="Revocable?">No</td><td data-label="Best for">Pasted/messaged <code>shc2:/b/</code> links and remote <code>application/shc2</code> files.</td></tr>
+<tr><th scope="row">Hash-listed link-only card</th><td data-label="Overhead">~40 bytes + link</td><td data-label="Offline?">No</td><td data-label="Revocable?">Yes (hash list &amp; link)</td><td data-label="Best for">Zero-PHI QR codes whose link URL and key are authenticated before any HTTP fetch.</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section id="hash-lists">
+<h2>3. Maintain 4-hex prefix hash lists &amp; revocation</h2>
+<div class="prose">
+<p>For each hash-listed card, pick a fresh random 16-byte <code>salt</code>, compute <code>SHA-256("shc2-hash-v1\\0" || salt || card_body)</code>, and add the lowercase hex digest to the signed bucket file at <code>/.well-known/shc2-hashes/&lt;4-hex&gt;.json</code> (with <code>typ: "shc2-hash-bucket+jwt"</code> and required claims <code>iss</code>, <code>prefix</code>, <code>iat</code>, <code>hashes</code>). Issuers with smaller active card populations may choose a shorter prefix (such as 2 hex characters = 256 buckets) to widen per-bucket anonymity sets (<a href="../../learn/security/">Security &amp; privacy model</a>).</p>
+<p>To revoke a card, remove its hash from <code>hashes</code> (or place it in the bucket's <code>revoked</code> array for an explicit <em>"Revoked by issuer &lt;iss&gt;"</em> banner) and re-sign the bucket.</p>
+</div>
+</section>
+
+<section id="linked-records">
+<h2>4. Host bound <code>application/shc2</code> linked records</h2>
+<div class="prose">
+<p>Encrypt a signed <code>application/shc2</code> card inside a standard AES-256-GCM SMART Health Link JWE (<code>alg: "dir"</code>, <code>enc: "A256GCM"</code>, <code>cty: "application/shc2"</code> — never set <code>zip: "DEF"</code> on already-compressed <code>application/shc2</code> payloads). Set <code>bind_kind = 0x01</code> (<code>BIND_TO_CARD</code>) with <code>SHA-256(qr_card_body)</code> so the remote signature cryptographically binds to the exact offline QR summary.</p>
+<ul class="dense">
+<li><b>Direct mode (<code>flag: "U"</code>):</b> host the static JWE at <code>shlink.url</code> over HTTPS <code>GET</code> — works on static CDNs and GitHub Pages with zero backend compute.</li>
+<li><b>Manifest mode (<code>POST</code>):</b> return <code>{ files: [{ contentType: "application/shc2", location | embedded }, ...] }</code> to support passcodes (<code>flag: "P"</code>), long-term updates (<code>flag: "L"</code>), multi-file bundles, or optional sibling <code>application/fhir+json</code> files for legacy readers.</li>
+</ul>
+<p class="actions"><a class="button primary" href="../../compose/">Sign &amp; bind live cards in Compose</a> <a class="button" href="../../spec/auth/">spec/auth.md</a> <a class="button" href="../../spec/linked-records/">spec/linked-records.md</a></p>
+</div>
+</section>`;
+
+  const issue = page({
+    title: "Issue signed cards: SMART Health Cards Lab",
+    description: "Issuer guide: RFC 9964 AKP JWKS, 4-hex ML-DSA-65 hash lists, inline signed cards, self-hosted application/shc2 linked records, and revocation.",
+    current: "build",
+    root: "../../",
+    body: issueBody,
+    mainClass: "docpage",
+  });
+
+  /* ---- /build/codec/ ---- */
+  const codecBody = `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../">Build</a></li><li aria-current="page">Write a codec</li></ol></nav>
+<div class="pagehead">
+<p class="eyebrow">Guide · Codec author (C3–C6)</p>
+<h1>Write a codec</h1>
+<p class="lede">How to implement, audit, test, and publish a portable zero-import WebAssembly codec using <code>shc2-codec-kit</code> and <code>CODEC-ABI v0.2</code>.</p>
+</div>
+
+<section id="class">
+<h2>1. Pick universal vs. canonical class</h2>
+<ul class="dense prose">
+<li><b>Every codec (<a href="../../spec/codec-abi/"><code>spec/codec-abi.md</code> §6.1</a>):</b> total (never traps on untrusted bytes — map invalid inputs to status <code>1 MALFORMED</code>, <code>2 UNSUPPORTED</code>, or <code>3 LIMIT</code>), deterministic, zero host imports, zero floating-point/SIMD/thread/table-bulk opcodes, no start section, declared linear memory maximum <code>&lt;= 1,024</code> pages (64 MiB), and valid <code>shc_info()</code> metadata.</li>
+<li><b>Canonical domain codecs (<code>canonical: true</code>):</b> define a closed TypeScript input model (<code>model.d.ts</code>), export <code>shc_encode</code>, guarantee one canonical byte sequence per dataset, and emit unique <code>resource:N</code> <code>fullUrl</code>s with all internal references rewritten to <code>resource:N</code>.</li>
+</ul>
+</section>
+
+<section id="kit">
+<h2>2. Build on <code>crates/shc2-codec-kit</code></h2>
+<div class="prose">
+<p>Reuse the shared <code>#![no_std]</code> Rust building blocks in <a href="${REPO}/tree/main/crates/shc2-codec-kit"><code>crates/shc2-codec-kit/</code></a> (<a href="../../spec/codec-kit/"><code>spec/codec-kit.md</code></a>):</p>
+<ul class="dense">
+<li><b>Unified string pool (<code>strpool</code>):</b> byte-aligned <code>\\0</code>-delimited pool with automatic selection across raw UTF-8, static canonical Huffman, and deterministic preset-dictionary RFC 1951 raw DEFLATE.</li>
+<li><b>Packed embedded links (<code>shlink</code>):</b> compact pooled encoding for optional SMART Health Links alongside or instead of a FHIR Bundle.</li>
+<li><b>Bit I/O &amp; <code>shc2-termpack</code>:</b> integer-only bit streams and block-compressed clinical terminology packs (<code>TPK1</code>).</li>
+</ul>
+<p>Build with <code>wasm32-unknown-unknown</code>, strip debug symbols, set <code>--max-memory</code> <code>&lt;= 67108864</code> (64 MiB), and verify exports: <code>memory</code>, <code>shc_alloc</code>, <code>shc_decode</code>, <code>shc_info</code>, and optional <code>shc_encode</code>.</p>
+</div>
+</section>
+
+<section id="template">
+<h2>3. Ship the fixed codec template &amp; vectors</h2>
+<pre tabindex="0"><code>codecs/&lt;name&gt;/
+  README.md       Purpose, status, scope, generated identity &amp; size markers
+  model.d.ts      Normative TypeScript input model
+  FORMAT.md       Normative wire format written against the current code
+  MAPPING.md      Normative model -&gt; FHIR mapping
+  examples/       Sample model JSON files
+  vectors/        Checked JSON test vectors verified by bun run docs:check
+  codec.json      Generated manifest (written by bun run docs:gen)</code></pre>
+<p class="prose">Run <code>bun run docs:gen</code> to refresh <code>codec.json</code> and <code>measurements/codecs.json</code>, then run <code>bun run docs:check</code> to verify static audit (<code>auditWasm</code>), <code>shc_info()</code>, fresh markers, zero retired terms, and every test vector.</p>
+</section>
+
+<section id="publish">
+<h2>4. Address by hash or request a registry ID</h2>
+<div class="prose">
+<p>You never need registry permission to deploy a codec: wrap cards with <code>0x00 || sha256(wasm)</code> (33-byte prefix) and serve the verified bytes at <code>codecs/sha256/&lt;hex&gt;.wasm</code>. Codecs that pass all universal ABI checks and admission criteria can also receive a compact 1-byte registry ID with a mandatory <code>sha256</code> pin in <a href="../../registry.json"><code>registry.json</code></a> (<a href="../../spec/registry/"><code>spec/registry.md</code></a>).</p>
+<p class="actions"><a class="button primary" href="../../spec/codec-abi/">CODEC-ABI v0.2</a> <a class="button" href="../../spec/codec-kit/">Codec Kit spec</a> <a class="button" href="../../spec/registry/">Registry spec</a> <a class="button" href="../../codecs/">Browse 9 reference codecs</a></p>
+</div>
+</section>`;
+
+  const codec = page({
+    title: "Write a codec: SMART Health Cards Lab",
+    description: "Codec author guide: shc2-codec-kit, strpool, shc_info(), universal vs canonical rules, static audit, test vectors, and codec.json.",
+    current: "build",
+    root: "../../",
+    body: codecBody,
+    mainClass: "docpage",
+  });
+
+  return { index, read, make, makeExample, issue, codec, facts };
+}

@@ -6,7 +6,7 @@
  */
 import type { CycleSpan, Trace } from "../../site/shared/trace.ts";
 import { categoryName, fmtBits } from "../../site/shared/trace.ts";
-import { byteMap, shareLines, type ByteMap } from "../../site/shared/bytemap.ts";
+import { byteMap, HASH_CODEC_REF_BYTES, shareLines, type ByteMap } from "../../site/shared/bytemap.ts";
 import { CHECK_BYTES } from "../../src/card.ts";
 
 export type TraceWithPool = Trace & {
@@ -36,7 +36,8 @@ export interface ByteMapContext {
   days: number;
   dateOf: (day: number) => string;
   gloss: (what: string) => string;
-  codecId: number;
+  codecSha256: string;
+  codecRefBytes?: number;
 }
 
 let ctx: ByteMapContext;
@@ -76,21 +77,23 @@ function computeDayCosts(t: Trace, days: number): number[] {
   return costs;
 }
 
-function poolSpotlightCard(t: TraceWithPool, totalCardBytes: number): string {
+function poolSpotlightCard(t: TraceWithPool, totalCardBytes: number, refBytes: number): string {
   const pb = t.poolBytes ?? 0;
   if (pb <= 0) return "";
   const mode = t.poolMode ?? "none";
   const raw = t.poolRawBytes ?? 0;
   const strings = t.poolStrings ?? [];
-  const rangeLabel = pb === 1 ? "Byte 1" : `Bytes 1–${pb}`;
+  const poolStart = refBytes;
+  const poolEnd = refBytes + pb - 1;
+  const rangeLabel = pb === 1 ? `Byte ${poolStart}` : `Bytes ${poolStart}–${num.format(poolEnd)}`;
   const badge = poolModeLabel(mode);
   if (raw === 0 || strings.length === 0) {
     return `<div class="sp-card sp-card--empty" role="region" aria-label="String pool summary">
   <div class="sp-head">
     <div class="sp-title"><span class="sp-eyebrow">${rangeLabel}</span> <strong>String pool</strong> <span class="sp-badge">${esc(badge)}</span></div>
-    <button type="button" class="small sp-hl" data-sp-hl>Highlight byte 1</button>
+    <button type="button" class="small sp-hl" data-sp-hl>Highlight byte ${poolStart}</button>
   </div>
-  <p class="sp-desc">This card carries no free-text names, custom URIs or display labels, so the leading string pool is a single <code>0x00</code> sentinel byte (${pctText(pb, totalCardBytes)} of the card). The range coder starts immediately at byte 2.</p>
+  <p class="sp-desc">This card carries no free-text names, custom URIs or display labels, so the leading string pool is a single <code>0x00</code> sentinel byte (${pctText(pb, totalCardBytes)} of the card). The range coder starts immediately at byte ${poolStart + 1}.</p>
 </div>`;
   }
   const saved = raw - pb;
@@ -116,7 +119,7 @@ function poolSpotlightCard(t: TraceWithPool, totalCardBytes: number): string {
   <div class="sp-bar-wrap" aria-hidden="true">
     <div class="sp-bar-raw"><span class="sp-bar-comp" style="width:${ratioW}%"></span></div>
   </div>
-  <p class="sp-desc">All distinct free-text values (names, source app, custom URIs, non-numeric codes, display labels and units) are packed once up front with <code>shc2-codec-kit::strpool</code> before the range coder starts at byte ${num.format(1 + pb)}.</p>
+  <p class="sp-desc">All distinct free-text values (names, source app, custom URIs, non-numeric codes, display labels and units) are packed once up front with <code>shc2-codec-kit::strpool</code> before the range coder starts at byte ${num.format(poolStart + pb)}.</p>
   <details class="sp-list-det"><summary>Inspect ${num.format(strings.length)} string${strings.length === 1 ? "" : "s"} in the pool (${num.format(raw)} B raw)</summary><ol class="sp-list">${strItems}</ol></details>
 </div>`;
 }
@@ -183,9 +186,9 @@ function daySparklineSection(days: number, spans: CycleSpan[]): string {
 </div>`;
 }
 
-function wireRegionBar(totalCardBytes: number, poolBytes: number, rcBytes: number): string {
+function wireRegionBar(totalCardBytes: number, refBytes: number, poolBytes: number, rcBytes: number): string {
   const segs = [
-    { key: "ref", cat: "reference", label: "Codec ref", bytes: 1 },
+    { key: "ref", cat: "reference", label: "Codec ref", bytes: refBytes },
     ...(poolBytes > 0 ? [{ key: "pool", cat: "stringPool", label: "String pool", bytes: poolBytes }] : []),
     { key: "rc", cat: "", label: "Range coder", bytes: rcBytes },
     { key: "chk", cat: "check", label: "Check", bytes: CHECK_BYTES },
@@ -205,8 +208,9 @@ function wireRegionBar(totalCardBytes: number, poolBytes: number, rcBytes: numbe
 
 export function byteMapSection(c: ByteMapContext): string {
   ctx = c;
-  const inputBytes = c.card.length - 1 - CHECK_BYTES;
-  map = byteMap(c.trace, inputBytes, CHECK_BYTES);
+  const refBytes = c.codecRefBytes ?? HASH_CODEC_REF_BYTES;
+  const inputBytes = c.card.length - refBytes - CHECK_BYTES;
+  map = byteMap(c.trace, inputBytes, CHECK_BYTES, refBytes);
   dayCosts = computeDayCosts(c.trace, c.days);
   pinned = -1;
   pinnedDay = -1;
@@ -251,10 +255,12 @@ export function byteMapSection(c: ByteMapContext): string {
   const rcSymCount = poolBytes > 0 ? Math.max(0, ctx.trace.symbols.length - 1) : ctx.trace.symbols.length;
   const rcSymbolBits256 = map.symbolBits256 - poolBytes * 2048;
 
+  const poolStart = refBytes;
+  const poolEnd = refBytes + poolBytes - 1;
   return `<h2>3. The card, byte by byte</h2>
-<p>All ${num.format(ctx.card.length)} bytes of the card. Byte 0, <code>${hex2(ctx.card[0]!)}</code>, is the codec reference: registry id ${ctx.codecId}, the module cycle-log. ${poolBytes > 0 ? (poolBytes === 1 ? `Byte 1, <code>${hex2(ctx.card[1]!)}</code>, is the empty string-pool sentinel. ` : `Bytes 1–${num.format(poolBytes)} (${num.format(poolBytes)} B) are the leading compressed string pool (${esc(poolModeLabel(poolMode))}). `) : ""}The next ${num.format(rcBytes)} bytes are the adaptive range coder's stream (coding mode: “${esc(ctx.trace.mode)}”). The last ${CHECK_BYTES}, <code>${[...ctx.card.slice(-CHECK_BYTES)].map(hex2).join(" ")}</code>, are the check: the first ${CHECK_BYTES} bytes of the SHA-256 of everything before them.</p>
-${wireRegionBar(ctx.card.length, poolBytes, rcBytes)}
-${poolSpotlightCard(c.trace, ctx.card.length)}
+<p>All ${num.format(ctx.card.length)} bytes of the card. Bytes 0–${refBytes - 1} (${refBytes} B) are the hash-addressed codec reference: byte 0 (<code>${hex2(ctx.card[0]!)}</code>) selects hash-addressing, followed by the 32-byte SHA-256 of <code>cycle-log.wasm</code> (<code>${esc(ctx.codecSha256.slice(0, 12))}…</code>). ${poolBytes > 0 ? (poolBytes === 1 ? `Byte ${poolStart}, <code>${hex2(ctx.card[poolStart]!)}</code>, is the empty string-pool sentinel. ` : `Bytes ${poolStart}–${num.format(poolEnd)} (${num.format(poolBytes)} B) are the leading compressed string pool (${esc(poolModeLabel(poolMode))}). `) : ""}The next ${num.format(rcBytes)} bytes are the adaptive range coder's stream (coding mode: “${esc(ctx.trace.mode)}”). The last ${CHECK_BYTES}, <code>${[...ctx.card.slice(-CHECK_BYTES)].map(hex2).join(" ")}</code>, are the check: the first ${CHECK_BYTES} bytes of the SHA-256 of everything before them.</p>
+${wireRegionBar(ctx.card.length, refBytes, poolBytes, rcBytes)}
+${poolSpotlightCard(c.trace, ctx.card.length, refBytes)}
 ${daySparklineSection(c.days, c.spans)}
 <p class="note">String-pool bytes have exact boundaries. Inside the range coder, symbols share fractional bits: each of the ${num.format(rcSymCount)} range-coder symbols is placed at its cumulative cost (${fmtBits(rcSymbolBits256)} bits across ${num.format(rcBytes * 8)} bits; termination ${term <= 0 ? `saves ${fmtBits(-term)}` : `adds ${fmtBits(term)}`}, scale ${map.scale.toFixed(4)}), and each byte takes the category holding most of its 8 bits.</p>
 <ul class="bm-legend" aria-label="Categories: select one to highlight its bytes">${legend}</ul>
@@ -277,13 +283,17 @@ function runDays(from: number, to: number): [number, number] | null {
 function readout(o: number): string {
   const b = map.bytes[o]!;
   const v = ctx.card[o]!;
-  if (o === 0) {
-    return `<b>0x${hex2(v)}</b> = <span class="mono">${v.toString(2).padStart(8, "0")}</span>; the codec reference (registry id ${ctx.codecId})`;
+  if (b.cat === "reference") {
+    const role = o === 0
+      ? "hash-addressed codec tag (0x00 || SHA-256 of cycle-log.wasm)"
+      : `hash-addressed codec reference (SHA-256 byte ${o} of 32 for cycle-log.wasm)`;
+    return `<b>0x${hex2(v)}</b> = <span class="mono">${v.toString(2).padStart(8, "0")}</span>; ${esc(role)}`;
   }
   if (b.cat === "stringPool") {
     const mode = poolModeLabel(ctx.trace.poolMode);
     const pb = map.poolBytes;
-    const role = o === 1 ? (pb === 1 ? "empty string pool header (0x00)" : `string pool lead header byte (${mode}, ${num.format(pb)} B total)`) : `compressed string pool payload (${mode}, byte ${o} of ${pb})`;
+    const posInPool = o - map.codecRefBytes;
+    const role = posInPool === 0 ? (pb === 1 ? "empty string pool header (0x00)" : `string pool lead header byte (${mode}, ${num.format(pb)} B total)`) : `compressed string pool payload (${mode}, byte ${posInPool + 1} of ${pb})`;
     return `<b>0x${hex2(v)}</b> = <span class="mono">${v.toString(2).padStart(8, "0")}</span>; ${esc(role)}`;
   }
   if (b.cat === "check") {
@@ -295,28 +305,36 @@ function readout(o: number): string {
 
 function panel(o: number): string {
   const b = map.bytes[o]!;
-  if (o === 0) return `<div class="bm-ph"><h3>Byte 0: <code>${hex2(ctx.card[0]!)}</code></h3><button type="button" class="small" data-bm-close>Close</button></div><p>The codec reference: registry id ${ctx.codecId}, written as a variable-length integer (ids up to 127 take one byte). It names the module that reads the rest of the card. It is not part of the range coder's output.</p>`;
+  if (b.cat === "reference") {
+    const role = o === 0
+      ? `Byte 0 is the <code>0x00</code> hash-addressed tag (LEB128 0), signalling that a 32-byte module SHA-256 digest follows instead of a registered integer id.`
+      : `Byte ${o} is byte ${o} of 32 of the SHA-256 digest of <code>cycle-log.wasm</code> (full digest: <code>${esc(ctx.codecSha256)}</code>).`;
+    return `<div class="bm-ph"><h3>Byte ${o}: <code>${hex2(ctx.card[o]!)}</code> <span class="mono note">${ctx.card[o]!.toString(2).padStart(8, "0")}</span></h3><button type="button" class="small" data-bm-close>Close</button></div>
+<p><strong>Bytes 0–${map.codecRefBytes - 1}: Hash-addressed codec reference (0x00 || SHA-256 of cycle-log.wasm).</strong> ${role} It names the exact module that reads the rest of the card and is not part of the range coder's output.</p>`;
+  }
   if (b.cat === "stringPool") {
     const pb = map.poolBytes;
+    const poolStart = map.codecRefBytes;
+    const poolEnd = poolStart + pb - 1;
     const mode = ctx.trace.poolMode ?? "none";
     const modeName = poolModeLabel(mode);
     const raw = ctx.trace.poolRawBytes ?? 0;
     const strings = ctx.trace.poolStrings ?? [];
-    const rangeStr = pb === 1 ? "Byte 1" : `Bytes 1–${num.format(pb)}`;
+    const rangeStr = pb === 1 ? `Byte ${poolStart}` : `Bytes ${poolStart}–${num.format(poolEnd)}`;
     if (raw === 0) {
-      return `<div class="bm-ph"><h3>Byte 1: <code>${hex2(ctx.card[1]!)}</code> <span class="mono note">${ctx.card[1]!.toString(2).padStart(8, "0")}</span></h3><button type="button" class="small" data-bm-close>Close</button></div>
-<p><strong>${rangeStr}: Empty string pool (1 B).</strong> No free-text names, custom URIs, display labels or units appear on this card, so the <code>shc2-codec-kit::strpool</code> header is a single <code>0x00</code> byte. The range coder starts immediately at byte 2.</p>`;
+      return `<div class="bm-ph"><h3>Byte ${poolStart}: <code>${hex2(ctx.card[poolStart]!)}</code> <span class="mono note">${ctx.card[poolStart]!.toString(2).padStart(8, "0")}</span></h3><button type="button" class="small" data-bm-close>Close</button></div>
+<p><strong>${rangeStr}: Empty string pool (1 B).</strong> No free-text names, custom URIs, display labels or units appear on this card, so the <code>shc2-codec-kit::strpool</code> header is a single <code>0x00</code> byte. The range coder starts immediately at byte ${poolStart + 1}.</p>`;
     }
-    const hdr = ctx.card[1]!;
+    const hdr = ctx.card[poolStart]!;
     const modeBits = hdr >> 6;
     const low6 = hdr & 0x3f;
     const savedPct = raw > 0 ? Math.round((100 * (raw - pb)) / raw) : 0;
-    const hdrExplain = o === 1
+    const hdrExplain = o === poolStart
       ? `<p class="note">Lead byte <code>0x${hex2(hdr)}</code>: top 2 bits <code>${modeBits.toString(2).padStart(2, "0")}</code> select ${esc(modeName)}; low 6 bits <code>${low6}</code> ${low6 === 63 ? "signal a following ULEB128 length extension" : `give the ${low6}-byte pool body length directly`}.</p>`
       : "";
     const preview = strings.slice(0, 10).map((s) => `<code>${esc(s)}</code>`).join(" · ") + (strings.length > 10 ? ` <span class="note">… +${num.format(strings.length - 10)} more</span>` : "");
     return `<div class="bm-ph"><h3>Byte ${o}: <code>${hex2(ctx.card[o]!)}</code> <span class="mono note">${ctx.card[o]!.toString(2).padStart(8, "0")}</span></h3><button type="button" class="small" data-bm-close>Close</button></div>
-<p><strong>${rangeStr}: Compressed string pool (${esc(modeName)}, ${num.format(pb)} B)</strong> holding ${num.format(strings.length)} distinct string${strings.length === 1 ? "" : "s"} (${num.format(raw)} B raw UTF-8, ${savedPct >= 0 ? `−${savedPct}%` : `+${Math.abs(savedPct)}%`}) referenced in walk order by the range coder starting at byte ${num.format(1 + pb)}.</p>
+<p><strong>${rangeStr}: Compressed string pool (${esc(modeName)}, ${num.format(pb)} B)</strong> holding ${num.format(strings.length)} distinct string${strings.length === 1 ? "" : "s"} (${num.format(raw)} B raw UTF-8, ${savedPct >= 0 ? `−${savedPct}%` : `+${Math.abs(savedPct)}%`}) referenced in walk order by the range coder starting at byte ${num.format(poolStart + pb)}.</p>
 ${hdrExplain}
 <p class="sp-preview">${preview}</p>`;
   }
@@ -451,7 +469,7 @@ export function bindByteMap(root: HTMLElement) {
   });
   root.querySelector<HTMLElement>("[data-sp-hl]")?.addEventListener("click", () => {
     highlight("stringPool", true);
-    if (map.poolBytes > 0) pin(1);
+    if (map.poolBytes > 0) pin(map.codecRefBytes);
   });
   root.querySelector<HTMLSelectElement>("#bm-jump")?.addEventListener("change", (e) => {
     const r = map.runs[+(e.target as HTMLSelectElement).value]!;

@@ -1,8 +1,7 @@
 /**
- * contract.ts — the viewer draws only Bundles the cycle-log codec writes: a card's decode, a sample
- * (built by the same code), or a pasted Bundle after the lifter has turned it into a model and the codec
- * has written that model back. Anything else is a bug upstream, so it fails loudly here rather than
- * being drawn with rules of the viewer's own.
+ * contract.ts — validates that a Bundle conforms to the shape written by the cycle-log codec:
+ * a card's decode, a sample (built by the same code), or a pasted cycle-log Bundle. Anything else
+ * fails loudly here rather than being drawn with ad-hoc rules of the viewer's own.
  *
  * The checks are the decoder's shape: only the keys it writes (to-bundle.ts KEY_ORDER), only the
  * resource types and statuses it writes, one Patient, at most one Device, and every reference to them

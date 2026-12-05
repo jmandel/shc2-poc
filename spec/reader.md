@@ -1,0 +1,100 @@
+# Reader Behavior, Trust States, and Refusals
+
+Standing: Normative · Version 0.2
+
+This specification defines what a conformant reader MUST check, in what order, what it MUST refuse outright, and how it MUST label and present decoded records and derived clinical data. It codifies design decisions **D1, D2, and D3**. Reference implementation: [`viewer/src/load.ts`](../viewer/src/load.ts) and [`viewer/src/main.ts`](../viewer/src/main.ts).
+
+## 1. Fixed check order (D1)
+
+**Principle:** Check everything that operates on bytes *before* running any codec, never hide the result of an authentication check, and refuse outright only what is structurally damaged, reserved, or unsafe to run.
+
+For every card (scanned QR text, pasted link text, or decrypted `application/shc2` linked record), a reader MUST execute steps in this exact order:
+
+1. **Transport decode** (for QR text or link text): convert digits or `shc2:/b/` base64url to raw bytes ([`spec/transport.md`](transport.md)).
+2. **Integrity check & wrapper framing:** verify and strip the trailing 2-byte SHA-256 check, dispatch the optional `0x80 0x00` authentication wrapper, and structurally parse the inner `card_body` ([`spec/card.md`](card.md#7-exact-parse-order)).
+3. **Cryptographic & online authentication checks (before any codec runs):**
+   - **Unsigned card:** record neutral unsigned state.
+   - **Hash-listed card (`0x80 0x00 0x01`):** compute salted digest, fetch issuer bucket and JWKS, verify bucket `ML-DSA-65` signature, required claims, expiry, revocation, and membership ([`spec/auth.md`](auth.md#25-verification--revocation-rules)).
+   - **Signed card (`0x80 0x00 0x02`):** resolve issuer key by strict `key_ref` kind, verify inline signature over `sig_input`, and — for linked records — verify `bind_kind === 0x01` and `binds_sha256 === SHA-256(scanned_card_body)` ([`spec/auth.md`](auth.md#3-signed-cards-0x80-0x00-0x02), [`spec/linked-records.md`](linked-records.md#4-card-binding-binds_sha256)).
+4. **Codec resolution, pin check & static audit:** resolve registered codec (verifying mandatory `registry.json` `sha256` pin) or hash-addressed codec (verifying 32-byte `sha256`), and run the static WASM audit and host limit checks ([`spec/registry.md`](registry.md), [`spec/codec-abi.md`](codec-abi.md#8-sandbox-execution--static-audit)).
+5. **Sandboxed codec execution:** run the codec in a fresh isolated instance (Web Worker in browsers) under host memory, output, and timeout limits to obtain card contents (`{ bundle?, shlink? }`).
+6. **Display with exact trust treatment:** present the decoded record labelled strictly with the outcome of Step 3 (Section 2).
+
+The security boundary against hostile bytes is the zero-import, integer-only codec sandbox (which unsigned cards already rely on) — **not** the signature. Therefore, a failed signature, revocation, missing hash-list entry, or unbound linked record does NOT hide the decoded content; instead, it triggers **loud** untrusted treatment (Section 3).
+
+## 2. Trust states and label wording (D2)
+
+A reader MUST classify every displayed card or linked record into the exact trust state matching the outcome of Step 3 and present the corresponding treatment and label wording:
+
+| # | Situation | Shown? | Treatment | Required label wording |
+|---:|---|---|---|---|
+| 1 | Unsigned card | Yes | Neutral | `Unsigned. No issuer has vouched for this card.` |
+| 2 | Hash list: card is on the issuer's list | Yes | Positive | `Hash-listed by <iss>` |
+| 3 | Hash list: list unreachable (offline / network error) | Yes | Caution | `Could not reach issuer <iss> to check this card.` |
+| 4 | Hash list: card not on the list, or the list's signature is invalid / expired / missing required claims | Yes | **Loud** | `Issuer <iss> does not list this card` |
+| 5 | Hash list: card revoked | Yes | **Loud** | `Revoked by issuer <iss>` |
+| 6 | Signed card: signature invalid | Yes | **Loud** | `Signature does not match. This card may have been altered or forged.` |
+| 7 | Signed card: key not found, algorithm unsupported, or verifier/JWKS unreachable | Yes | Caution | `Signed, but the signature could not be checked.` |
+| 8 | Linked record: signed and bound to this card | Yes | Positive | `Signed by <iss> and bound to this card` |
+| 9 | Linked record: signed, but bound to a different card or not bound (`bind_kind = 0x00`) | Yes | **Loud** | `Signed by <iss>, but not issued for this card` |
+| 10 | Linked record: signature invalid | Yes | **Loud** | `Signature does not match. This card may have been altered or forged.` |
+| 11 | Linked record: unsigned (plain `application/fhir+json` or unsigned `application/shc2`) | Yes | Neutral or caution | `Unsigned linked record` |
+
+Additional states governed by the same table:
+
+- **Signed card (standalone): signature valid:** Shown with positive treatment naming the issuer (`Signed by <iss>` for `iss-kid`, or `Signed card` for `key-hint`).
+- **Hash-listed linked record (`application/shc2` with `0x80 0x00 0x01`):** Checked with the exact same hash-list verification as a scanned card and labelled using rows 2–5.
+- **Formatting `<iss>`:** Readers display `<iss>` cleanly without a redundant `https://` scheme or trailing `/` (e.g., `lab.smarthealth.cards`).
+
+### 2.1 Strict rule on the word "verified"
+
+The word **"verified"** MUST appear in the user interface **only** when every applicable cryptographic and binding check passed (positive states: row 2, valid signed card, or row 8). Plain `application/fhir+json` files, unsigned `application/shc2` files, offline/unchecked cards, and failed cards MUST NEVER be described as "verified".
+
+## 3. Loud treatment and explicit warned clicks (D2)
+
+Whenever a card or linked record is in a **loud** state (rows 4, 5, 6, 9, or 10), the reader MUST enforce **all four** of the following requirements:
+
+1. **Non-dismissible failure banner:** Display a prominent failure alert banner (`role="alert"`) directly above the record that cannot be dismissed by the user.
+2. **Untrusted record styling:** Visually style the decoded record container as untrusted for inspection only.
+3. **Zero positive trust wording:** Display NO positive trust badges, green checkmarks, or positive trust wording anywhere on the page. If the scanned card itself failed loudly (for example, it was revoked) and the user explicitly clicks through to a linked record, the page MUST remain in loud untrusted treatment even if the linked file's own signature is valid.
+4. **No automatic link fetch:** The reader MUST NOT automatically fetch any embedded SMART Health Link carried by a card in a loud failure state.
+
+### 3.1 Explicit warned click on failed cards
+
+When a card in a loud failure state carries an embedded link, the reader MAY allow the user to inspect the linked record through an explicit user action. That action MUST clearly warn the user (repeating the card's failure state — e.g., that the card was revoked, not listed, or failed signature verification) before issuing any network request to `shlink.url`.
+
+## 4. Outright refusals (D3)
+
+A reader MUST refuse the card outright — decoding and displaying **nothing** — in all of the following cases:
+
+1. **Invalid transport text:** Non-digit characters, impossible digit length, out-of-range digit block, or invalid / non-canonical base64url after `shc2:/b/`.
+2. **Failed 2-byte check:** Card shorter than 3 bytes or trailing 2 bytes do not match `SHA-256(preceding_bytes)[0..2]` (damaged or truncated).
+3. **Malformed wrapper or card body:** Truncated wrapper fields, invalid UTF-8 issuer, `iss_len == 0`, non-canonical ULEB128 (`codec_id` or `sig_len`), `sig_len == 0`, or truncated 32-byte codec hash.
+4. **Reserved structural tag:** Any reserved authentication wrapper tag (`0x00`, `0x03..0xFF`), reserved `key_ref` tag (`0x02..0xFF`), or reserved `bind_kind` tag (`0x02..0xFF`).
+5. **Codec verification or sandbox failure:** Unknown registered codec id, failed `sha256` pin check (registry or hash-addressed), failed static WASM audit (imports, start section, float/SIMD/table opcodes, memory maximum exceeding host policy), or exceeded host policy limits (module size, input size, live memory, output size, or Worker timeout).
+6. **Linked-record transport/decryption failure:** Expired `shlink.exp`, invalid AES-256-GCM key or authentication tag, `zip: "DEF"` on `application/shc2`, or inflated payload exceeding host `maxInflateBytes`.
+
+*(Exception on already-loud forged cards: if a linked `application/shc2` card fails its signature check loudly and its tampered inner bytes then return `MALFORMED` from the codec, a reader SHOULD preserve and display the loud authentication failure banner alongside the codec error rather than hiding the forgery behind a generic parse error. D3 static-audit and host-limit refusals remain outright refusals.)*
+
+## 5. Clinical fidelity and derived data
+
+### 5.1 Reduced cards (`SUBSETTED`)
+
+If a decoded FHIR Bundle carries the `SUBSETTED` tag in `Bundle.meta.tag` (indicating the sender omitted data to fit a size budget), the reader MUST display a clear notice that the card was reduced and that absent items may mean "not carried" rather than "not recorded".
+
+### 5.2 Absence, negation, and status fidelity
+
+A reader MUST NOT say more than the card does:
+
+- Keep **"explicitly none"** distinct from **"not recorded"**.
+- Display retracted, entered-in-error, provisional, or negated clinical facts as such — or omit them; never present them as confirmed positive findings.
+
+### 5.3 Labelling derived clinical data
+
+Any clinical guidance, risk score, phenotype classification, dosing recommendation, or computed summary derived from source observations or genotypes — whether emitted by a codec (such as pharmacogenomic guidance) or computed by a viewer — is a **derived artifact**, never a primary clinical record.
+
+A reader MUST:
+
+1. Explicitly label derived outputs as **derived** (or computed), visually distinct from recorded source facts.
+2. Surface provenance: the codec name and version (or viewer calculation), the rule or guideline knowledge-base version when applicable, and the source inputs on which it depends.
+3. Never present derived clinical decision support as an issuer-attested clinical assertion (an issuer's authentication covers the compact source facts on the card; derived outputs remain traceable to the deterministic codec version that computed them).

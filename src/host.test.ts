@@ -1,8 +1,21 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { CodecError, LIMITS, parseDecodedOutput, readCodecInfo, runCodec } from "./host.ts";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  CodecError,
+  DEFAULT_LIMITS,
+  hex,
+  LIMITS,
+  parseDecodedOutput,
+  readCodecInfo,
+  runCodec,
+  sha256,
+  validateBundle,
+} from "./host.ts";
+import { loadRegistry, resolve, validateRegistryEntry } from "./registry.ts";
 import { auditWasm } from "./wasm-audit.ts";
-import { runCodecIsolated } from "./worker-host.ts";
+import { runCodecInWorker, runCodecIsolated } from "./worker-host.ts";
 
 // Minimal hand-assembled valid WebAssembly 1.0 builder for host/worker tests.
 function uleb(n: number): number[] {
@@ -44,27 +57,33 @@ function str(s: string): number[] {
 /**
  * Builds a minimal zero-import, zero-float WASM codec module that returns a fixed
  * status/JSON payload from `shc_decode`, optionally exports `shc_info`, and optionally
- * loops forever in `shc_decode` (to test Worker timeout termination).
+ * triggers traps, infinite loops, floats, bulk-memory ops, or custom memory limits.
  */
 function buildTestCodecWasm(opts: {
   decodeOutput: string;
   decodeStatus?: number;
   infoJson?: string;
   infiniteLoop?: boolean;
+  trap?: boolean;
   includeFloat?: boolean;
+  extraDecodeOps?: number[];
   extraExport?: string;
+  memMinPages?: number;
+  memMaxPages?: number | null; // null => omit declared max
+  inputPtr?: number;
 }): Uint8Array {
   const decBytes = [...new TextEncoder().encode(opts.decodeOutput)];
   const infoBytes = opts.infoJson ? [...new TextEncoder().encode(opts.infoJson)] : [];
 
-  // Memory layout (1 page min, 4 pages max):
-  // 0x0100: input buffer
+  // Memory layout:
   // 0x0400: decode result record (12 bytes: status, out_ptr, out_len)
   // 0x0420: info result record (12 bytes: 0, info_ptr, info_len)
   // 0x0500: decode output bytes
   // 0x2000: info output bytes
+  // inputPtr (default 0x0100, or higher e.g. 0x4000 for large inputs)
   const decPtr = 0x0500;
   const infoPtr = 0x2000;
+  const inputPtr = opts.inputPtr ?? 0x0100;
   const decStatus = opts.decodeStatus ?? 0;
 
   const u32le = (n: number) => [n & 0xff, (n >>> 8) & 0xff, (n >>> 16) & 0xff, (n >>> 24) & 0xff];
@@ -88,8 +107,12 @@ function buildTestCodecWasm(opts: {
   if (opts.extraExport) funcTypeIndices.push(2);
   const funcs = [funcTypeIndices.length, ...funcTypeIndices];
 
-  // Memory: flags=1 (has max), min=1, max=4
-  const mem = [1, 1, 1, 4];
+  // Memory section
+  const memMin = opts.memMinPages ?? 1;
+  const mem =
+    opts.memMaxPages === null
+      ? [1, 0, ...uleb(memMin)]
+      : [1, 1, ...uleb(memMin), ...uleb(opts.memMaxPages ?? Math.max(4, memMin))];
 
   // Exports
   const expEntries: number[][] = [
@@ -103,16 +126,21 @@ function buildTestCodecWasm(opts: {
   const exportsSec = [expEntries.length, ...expEntries.flat()];
 
   // Function bodies:
-  // alloc: return 0x0100
-  const allocBody = [0, 0x41, ...sleb(0x0100), 0x0b];
-  // decode: either infinite loop, float opcode, or return 0x0400
+  // alloc: return inputPtr
+  const allocBody = [0, 0x41, ...sleb(inputPtr), 0x0b];
+  // decode: either trap, infinite loop, float opcode, extra ops, or return 0x0400
   let decodeBody: number[];
-  if (opts.infiniteLoop) {
+  if (opts.trap) {
+    // unreachable; end
+    decodeBody = [0, 0x00, 0x0b];
+  } else if (opts.infiniteLoop) {
     // loop (void) br 0 end; i32.const 0x0400; end
     decodeBody = [0, 0x03, 0x40, 0x0c, 0x00, 0x0b, 0x41, ...sleb(0x0400), 0x0b];
   } else if (opts.includeFloat) {
     // f32.const 0; drop; i32.const 0x0400; end
     decodeBody = [0, 0x43, 0, 0, 0, 0, 0x1a, 0x41, ...sleb(0x0400), 0x0b];
+  } else if (opts.extraDecodeOps) {
+    decodeBody = [0, ...opts.extraDecodeOps, 0x41, ...sleb(0x0400), 0x0b];
   } else {
     decodeBody = [0, 0x41, ...sleb(0x0400), 0x0b];
   }
@@ -148,11 +176,14 @@ function buildTestCodecWasm(opts: {
 }
 
 describe("CODEC-ABI v0.2 host & audit hardening", () => {
-  test("unified tightened limits match v0.2 spec", () => {
+  test("default host policy limits match v0.2 defaults", () => {
+    expect(DEFAULT_LIMITS).toBe(LIMITS);
     expect(LIMITS.moduleBytes).toBe(16 * 1024 * 1024);
     expect(LIMITS.inputBytes).toBe(4096);
-    expect(LIMITS.outputBytes).toBe(16 * 1024 * 1024);
+    expect(LIMITS.linkedInputBytes).toBe(16 * 1024 * 1024);
+    expect(LIMITS.outputBytes).toBe(32 * 1024 * 1024);
     expect(LIMITS.memoryBytes).toBe(64 * 1024 * 1024);
+    expect(LIMITS.maxMemoryPages).toBe(1024);
     expect(LIMITS.timeoutMs).toBe(2000);
   });
 
@@ -168,7 +199,7 @@ describe("CODEC-ABI v0.2 host & audit hardening", () => {
     expect(run.outputBytes).toBe(text.length);
   });
 
-  test("accepts 1A decoded card envelopes: { bundle }, { shlink }, and { bundle, shlink }", async () => {
+  test("accepts card contents: { bundle }, { shlink }, and { bundle, shlink }", async () => {
     const bundle = { resourceType: "Bundle", type: "collection", entry: [] };
     const shlink = { url: "https://issuer.example.org/shl/abc", key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", flag: "U" };
 
@@ -184,7 +215,7 @@ describe("CODEC-ABI v0.2 host & audit hardening", () => {
     expect(r2.bundle).toBeUndefined();
     expect(r2.shlink).toEqual(shlink);
 
-    // { bundle, shlink } together (Mode F)
+    // { bundle, shlink } together (summary with link)
     const w3 = buildTestCodecWasm({ decodeOutput: JSON.stringify({ bundle, shlink }) });
     const r3 = await runCodec(w3, new Uint8Array([1]));
     expect(r3.bundle).toEqual(bundle);
@@ -192,24 +223,118 @@ describe("CODEC-ABI v0.2 host & audit hardening", () => {
     expect(r3.text).toBe(JSON.stringify({ bundle, shlink }));
   });
 
-  test("rejects malformed envelopes (empty, bad shlink, bad bundle)", () => {
+  test("rejects malformed card contents (empty, bad shlink, bad bundle)", () => {
     expect(() => parseDecodedOutput("{}")).toThrow(CodecError);
     expect(() => parseDecodedOutput(JSON.stringify({ shlink: { url: "https://a.test" } }))).toThrow(/shlink\.key/);
     expect(() => parseDecodedOutput(JSON.stringify({ bundle: { resourceType: "Patient" } }))).toThrow(/FHIR Bundle/);
   });
 
-  test("reads optional shc_info() via readCodecInfo and runCodec", async () => {
+  test("Finding #13 / D5: validateBundle enforces resource:N fullUrls, internal ref resolution, and preserveOriginalIds exception", async () => {
+    // Valid document bundle with Composition first (no positional rule!) and resolved resource:N refs
+    const validDoc = {
+      resourceType: "Bundle",
+      type: "document",
+      entry: [
+        {
+          fullUrl: "resource:0",
+          resource: {
+            resourceType: "Composition",
+            subject: { reference: "resource:1" },
+            author: [{ reference: "https://clinic.example.org/Organization/1" }],
+          },
+        },
+        {
+          fullUrl: "resource:1",
+          resource: {
+            resourceType: "Patient",
+            managingOrganization: { reference: "#contained-org" },
+          },
+        },
+      ],
+    };
+    expect(validateBundle(validDoc)).toEqual(validDoc);
+
+    // Rejects non-resource:N fullUrl
+    const badFullUrl = {
+      resourceType: "Bundle",
+      type: "document",
+      entry: [{ fullUrl: "Patient/0", resource: { resourceType: "Patient" } }],
+    };
+    expect(() => validateBundle(badFullUrl)).toThrow(/must match resource:N/);
+
+    // Rejects duplicate fullUrl
+    const dupFullUrl = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        { fullUrl: "resource:0", resource: { resourceType: "Patient" } },
+        { fullUrl: "resource:0", resource: { resourceType: "Observation" } },
+      ],
+    };
+    expect(() => validateBundle(dupFullUrl)).toThrow(/duplicate bundle entry fullUrl/);
+
+    // Rejects relative Type/id reference
+    const relRef = {
+      resourceType: "Bundle",
+      type: "document",
+      entry: [
+        { fullUrl: "resource:0", resource: { resourceType: "Composition", subject: { reference: "Patient/0" } } },
+        { fullUrl: "resource:1", resource: { resourceType: "Patient" } },
+      ],
+    };
+    expect(() => validateBundle(relRef)).toThrow(/relative FHIR reference/);
+
+    // Rejects unresolved resource:N reference
+    const danglingRef = {
+      resourceType: "Bundle",
+      type: "collection",
+      entry: [
+        { fullUrl: "resource:0", resource: { resourceType: "Observation", subject: { reference: "resource:99" } } },
+      ],
+    };
+    expect(() => validateBundle(danglingRef)).toThrow(/unresolved internal reference "resource:99"/);
+
+    // Baseline exception: preserveOriginalIds: true skips resource:N & relative-ref checks
+    expect(validateBundle(badFullUrl, { preserveOriginalIds: true })).toEqual(badFullUrl);
+    expect(validateBundle(relRef, { preserveOriginalIds: true })).toEqual(relRef);
+
+    // End-to-end through runCodec and runCodecIsolated when shc_info declares preserveOriginalIds: true
+    const preservedWasm = buildTestCodecWasm({
+      decodeOutput: JSON.stringify(badFullUrl),
+      infoJson: JSON.stringify({
+        abi: "0.2",
+        name: "fhir-generic-sim",
+        version: "1.0.0",
+        fhirVersion: "4.0.1",
+        canonical: false,
+        preserveOriginalIds: true,
+      }),
+    });
+    const rDirect = await runCodec(preservedWasm, new Uint8Array([1]));
+    expect(rDirect.bundle).toEqual(badFullUrl);
+    const rWorker = await runCodecIsolated(preservedWasm, new Uint8Array([1]));
+    expect(rWorker.bundle).toEqual(badFullUrl);
+
+    // Without preserveOriginalIds, both runCodec and runCodecIsolated reject relative fullUrl
+    const strictWasm = buildTestCodecWasm({ decodeOutput: JSON.stringify(badFullUrl) });
+    await expect(runCodec(strictWasm, new Uint8Array([1]))).rejects.toThrow(/must match resource:N/);
+    await expect(runCodecIsolated(strictWasm, new Uint8Array([1]))).rejects.toThrow(/must match resource:N/);
+  });
+
+  test("reads shc_info() with new fields and rejects unsupported ABI versions", async () => {
     const info = {
       abi: "0.2",
       name: "demo-codec",
       version: "1.0.0",
       fhirVersion: "4.0.1",
-      canonical: "https://example.org/codecs/demo",
+      canonical: true,
+      bundleType: "document",
+      preserveOriginalIds: false,
       profileHints: ["http://hl7.org/fhir/uv/ips/StructureDefinition/Bundle-uv-ips"],
       maxMemoryPages: 4,
       hasEncode: false,
     };
-    const bundle = { resourceType: "Bundle", type: "collection", entry: [] };
+    const bundle = { resourceType: "Bundle", type: "document", entry: [] };
     const wasmWithInfo = buildTestCodecWasm({ decodeOutput: JSON.stringify(bundle), infoJson: JSON.stringify(info) });
 
     expect(auditWasm(wasmWithInfo, { mode: "codec" }).violations).toEqual([]);
@@ -218,18 +343,119 @@ describe("CODEC-ABI v0.2 host & audit hardening", () => {
     const run = await runCodec(wasmWithInfo, new Uint8Array([0]));
     expect(run.info).toEqual(info);
 
+    // Unknown ABI version rejected in readCodecInfo, runCodec, and runCodecIsolated
+    const badAbiWasm = buildTestCodecWasm({
+      decodeOutput: JSON.stringify(bundle),
+      infoJson: JSON.stringify({ abi: "0.9", name: "future", version: "1.0.0", fhirVersion: "4.0.1" }),
+    });
+    await expect(readCodecInfo(badAbiWasm)).rejects.toThrow(/unsupported shc_info\.abi/);
+    await expect(runCodec(badAbiWasm, new Uint8Array([0]))).rejects.toThrow(/unsupported shc_info\.abi/);
+    await expect(runCodecIsolated(badAbiWasm, new Uint8Array([0]))).rejects.toThrow(/unsupported shc_info\.abi/);
+
     // Module without shc_info returns null from readCodecInfo
     const wasmNoInfo = buildTestCodecWasm({ decodeOutput: JSON.stringify(bundle) });
     expect(await readCodecInfo(wasmNoInfo)).toBeNull();
   });
 
-  test("auditWasm inside runCodec rejects floats and unexpected exports", async () => {
+  test("Findings #6 & #16: auditWasm enforces default memory caps (overrideable / Infinity), memory-only 0xFC ops, and rejects table.*", async () => {
     const bundle = JSON.stringify({ resourceType: "Bundle", type: "collection", entry: [] });
+
+    // Float and unexpected export still rejected
     const floatWasm = buildTestCodecWasm({ decodeOutput: bundle, includeFloat: true });
     await expect(runCodec(floatWasm, new Uint8Array([1]))).rejects.toThrow(/static audit/);
 
     const extraExportWasm = buildTestCodecWasm({ decodeOutput: bundle, extraExport: "sneaky_fn" });
     await expect(runCodec(extraExportWasm, new Uint8Array([1]))).rejects.toThrow(/static audit/);
+
+    // Memory max > 1024 pages rejected by default for codec, allowed when host raises maxMemoryPages or passes Infinity
+    const bigMemWasm = buildTestCodecWasm({ decodeOutput: bundle, memMinPages: 1, memMaxPages: 2048 });
+    expect(auditWasm(bigMemWasm, { mode: "codec" }).violations.some((m) => m.includes("2048 pages > 1024"))).toBe(true);
+    expect(auditWasm(bigMemWasm, { mode: "codec", maxMemoryPages: 2048 }).violations).toEqual([]);
+    expect(auditWasm(bigMemWasm, { mode: "codec", maxMemoryPages: Infinity }).violations).toEqual([]);
+
+    // Host runCodec respects caller's maxMemoryPages override without clamping downward
+    await expect(runCodec(bigMemWasm, new Uint8Array([1]))).rejects.toThrow(/static audit/);
+    const bigMemRun = await runCodec(bigMemWasm, new Uint8Array([1]), { maxMemoryPages: 2048 });
+    expect(bigMemRun.bundle).toEqual({ resourceType: "Bundle", type: "collection", entry: [] });
+
+    // Missing declared memory maximum rejected by default, allowed with maxMemoryPages: Infinity
+    const unboundedMemWasm = buildTestCodecWasm({ decodeOutput: bundle, memMinPages: 1, memMaxPages: null });
+    expect(auditWasm(unboundedMemWasm, { mode: "codec" }).violations).toContain("memory has no declared maximum");
+    expect(auditWasm(unboundedMemWasm, { mode: "codec", maxMemoryPages: Infinity }).violations).toEqual([]);
+
+    // Verifier mode defaults to 256 pages
+    const verifierOverWasm = buildTestCodecWasm({ decodeOutput: bundle, memMinPages: 1, memMaxPages: 512 });
+    expect(
+      auditWasm(verifierOverWasm, { mode: "verifier" }).violations.some((m) => m.includes("512 pages > 256")),
+    ).toBe(true);
+
+    // 0xFC memory.copy (10) & memory.fill (11) are allowed
+    const memCopyWasm = buildTestCodecWasm({
+      decodeOutput: bundle,
+      // i32.const 0; i32.const 0; i32.const 0; memory.copy 0 0; i32.const 0; i32.const 0; i32.const 0; memory.fill 0
+      extraDecodeOps: [0x41, 0, 0x41, 0, 0x41, 0, 0xfc, 10, 0, 0, 0x41, 0, 0x41, 0, 0x41, 0, 0xfc, 11, 0],
+    });
+    expect(auditWasm(memCopyWasm, { mode: "codec" }).violations).toEqual([]);
+
+    // 0xFC table.init (12), elem.drop (13), and table.copy (14) are rejected
+    const tableInitWasm = buildTestCodecWasm({
+      decodeOutput: bundle,
+      extraDecodeOps: [0xfc, 12, 0, 0],
+    });
+    expect(auditWasm(tableInitWasm, { mode: "codec" }).violations.some((m) => m.includes("0xFC 12"))).toBe(true);
+
+    const elemDropWasm = buildTestCodecWasm({
+      decodeOutput: bundle,
+      extraDecodeOps: [0xfc, 13, 0],
+    });
+    expect(auditWasm(elemDropWasm, { mode: "codec" }).violations.some((m) => m.includes("0xFC 13"))).toBe(true);
+
+    const tableCopyWasm = buildTestCodecWasm({
+      decodeOutput: bundle,
+      extraDecodeOps: [0xfc, 14, 0, 0],
+    });
+    expect(auditWasm(tableCopyWasm, { mode: "codec" }).violations.some((m) => m.includes("0xFC 14"))).toBe(true);
+  });
+
+  test("Finding #5 & #6: WASM traps map to CodecError(MALFORMED) and configurable maxInputBytes works up to 4+ MiB in both runCodec and worker-host", async () => {
+    const trapWasm = buildTestCodecWasm({ decodeOutput: "{}", trap: true });
+
+    let errDirect: unknown;
+    try {
+      await runCodec(trapWasm, new Uint8Array([1, 2, 3]));
+    } catch (e) {
+      errDirect = e;
+    }
+    expect(errDirect).toBeInstanceOf(CodecError);
+    expect((errDirect as CodecError).status).toBe("MALFORMED");
+
+    let errWorker: unknown;
+    try {
+      await runCodecInWorker(trapWasm, new Uint8Array([1, 2, 3]));
+    } catch (e) {
+      errWorker = e;
+    }
+    expect(errWorker).toBeInstanceOf(CodecError);
+    expect((errWorker as CodecError).status).toBe("MALFORMED");
+
+    // Large linked-record input (5 MiB > 4 MiB, < 16 MiB LIMITS.linkedInputBytes)
+    const bigInput = new Uint8Array(5 * 1024 * 1024);
+    const largeMemWasm = buildTestCodecWasm({
+      decodeOutput: JSON.stringify({ resourceType: "Bundle", type: "collection", entry: [] }),
+      memMinPages: 96, // 6 MiB
+      memMaxPages: 128, // 8 MiB
+      inputPtr: 0x4000,
+    });
+
+    // Rejected under default 4096 B QR cap
+    await expect(runCodec(largeMemWasm, bigInput)).rejects.toThrow(/host input limit/);
+    await expect(runCodecIsolated(largeMemWasm, bigInput)).rejects.toThrow(/host input limit/);
+
+    // Succeeds in BOTH runCodec and worker-host with configurable maxInputBytes (no downward clamping)
+    const directLarge = await runCodec(largeMemWasm, bigInput, { maxInputBytes: LIMITS.linkedInputBytes });
+    expect(directLarge.bundle?.resourceType).toBe("Bundle");
+    const workerLarge = await runCodecInWorker(largeMemWasm, bigInput, { maxInputBytes: LIMITS.linkedInputBytes });
+    expect(workerLarge.bundle?.resourceType).toBe("Bundle");
   });
 
   test("all existing real codecs in codecs/ still pass auditWasm", () => {
@@ -268,5 +494,70 @@ describe("worker-host.ts isolated execution and hard timeout", () => {
     expect((caught as CodecError).status).toBe("LIMIT");
     expect((caught as CodecError).message).toMatch(/time budget/);
     expect(elapsed).toBeLessThan(1000);
+  });
+});
+
+describe("Finding #9: registry.ts mandatory sha256 pins", () => {
+  test("requires valid 64-char lowercase hex sha256 pin and verifies bytes on loadRegistry and resolve", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "shc2-reg-test-"));
+    try {
+      const wasmBytes = buildTestCodecWasm({
+        decodeOutput: JSON.stringify({ resourceType: "Bundle", type: "collection", entry: [] }),
+      });
+      const goodHash = hex(await sha256(wasmBytes));
+      writeFileSync(join(dir, "demo.wasm"), wasmBytes);
+
+      // 1. Missing sha256 pin rejected
+      writeFileSync(
+        join(dir, "registry.json"),
+        JSON.stringify({
+          codecs: [{ id: 1, name: "demo", module: "demo.wasm", summary: "test" }],
+        }),
+      );
+      await expect(loadRegistry(dir)).rejects.toThrow(/missing or invalid sha256 pin/);
+
+      // 2. Invalid (uppercase / short) sha256 pin rejected
+      expect(() =>
+        validateRegistryEntry({ id: 1, name: "demo", module: "demo.wasm", sha256: goodHash.toUpperCase(), summary: "test" }),
+      ).toThrow(/missing or invalid sha256 pin/);
+      expect(() =>
+        validateRegistryEntry({ id: 1, name: "demo", module: "demo.wasm", sha256: "abcd", summary: "test" }),
+      ).toThrow(/missing or invalid sha256 pin/);
+
+      // 3. Mismatched sha256 pin rejected on loadRegistry
+      const wrongHash = "0".repeat(64);
+      writeFileSync(
+        join(dir, "registry.json"),
+        JSON.stringify({
+          codecs: [{ id: 1, name: "demo", module: "demo.wasm", sha256: wrongHash, summary: "test" }],
+        }),
+      );
+      await expect(loadRegistry(dir)).rejects.toThrow(/does not match the registered sha256 pin/);
+
+      // 4. Matching sha256 pin succeeds on loadRegistry and resolve (by id and by hash)
+      writeFileSync(
+        join(dir, "registry.json"),
+        JSON.stringify({
+          codecs: [{ id: 1, name: "demo", module: "demo.wasm", sha256: goodHash, summary: "test" }],
+        }),
+      );
+      const reg = await loadRegistry(dir);
+      expect(reg.length).toBe(1);
+      expect(reg[0]!.sha256).toBe(goodHash);
+
+      const byId = await resolve(reg, { id: 1 });
+      expect(byId.name).toBe("demo");
+      const hashBytes = new Uint8Array(goodHash.match(/../g)!.map((h) => parseInt(h, 16)));
+      const byHash = await resolve(reg, { sha256: hashBytes });
+      expect(byHash.name).toBe("demo");
+
+      // 5. Mutated in-memory wasm bytes are still caught by resolve()!
+      const tampered = reg.map((c) => ({ ...c, wasm: c.wasm.slice() }));
+      tampered[0]!.wasm[tampered[0]!.wasm.length - 1]! ^= 0xff;
+      await expect(resolve(tampered, { id: 1 })).rejects.toThrow(/does not match the registered sha256 pin/);
+      await expect(resolve(tampered, { sha256: hashBytes })).rejects.toThrow(/does not match the registered sha256 pin/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

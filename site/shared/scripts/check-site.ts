@@ -41,19 +41,14 @@ import { launch } from "./cdp.ts";
 import { serveSite, PREFIX } from "./serve.ts";
 import { SAMPLES } from "../../../codecs/cycle-log/sample.ts";
 import { datedSpan, normalize } from "../../../codecs/cycle-log/model.ts";
-import { decodeCard, encodeModel, load } from "../../../codecs/cycle-log/codec-host.ts";
+import { decodeCard, encodeModel, load, MODULE as CYCLE_LOG_MODULE } from "../../../codecs/cycle-log/codec-host.ts";
 import { pack } from "../../../src/card.ts";
+import { sha256 } from "../../../src/host.ts";
 import { bytesToDigits, cardBytesFromText, digitsToBytes, toLinkText } from "../../../src/transport.ts";
 import { EXAMPLE_MODEL } from "../../developers.ts";
-import { stringify, toBundle } from "../../../codecs/cycle-log/to-bundle.ts";
-import { lift, REASONS } from "../../../codecs/cycle-log/lift/lift.ts";
-import { plan as fitPlan } from "../../../codecs/cycle-log/lift/plan.ts";
-import { allowed, type Step } from "../../../codecs/cycle-log/lift/steps.ts";
-import { REASON_TEXT } from "../reasons.ts";
 import { run as reviewViewer } from "./review-viewer.ts";
 import { run as reviewFitImport } from "./review-fit-import.ts";
 import { run as reviewSite } from "./review-site.ts";
-import { VARIANTS } from "../../../codecs/cycle-log/lift/variants.ts";
 
 const args = process.argv.slice(2);
 const out = args.find((a) => !a.startsWith("--") && !/^\d+x\d+/.test(a));
@@ -116,7 +111,7 @@ for (const f of htmlFiles) {
 check(`links in the built pages (${linkCount} links, ${htmlFiles.length} pages)`, linkProblems.length === 0, linkProblems.slice(0, 12).join("; "));
 check("the CodeSystem is at CodeSystem/cycle-log and CodeSystem/cycle-log.json", existsSync(join(dist, "CodeSystem/cycle-log")) && readFileSync(join(dist, "CodeSystem/cycle-log"), "utf8") === readFileSync(join(dist, "CodeSystem/cycle-log.json"), "utf8"));
 const registry = JSON.parse(readFileSync(join(dist, "registry.json"), "utf8"));
-const cycleLogId = (registry.codecs as { id: number; name: string }[]).find((c) => c.name === "cycle-log")!.id;
+const cycleLogSha256 = await sha256(new Uint8Array(readFileSync(CYCLE_LOG_MODULE)));
 {
   const schemaText = readFileSync(join(import.meta.dir, "../../../codecs/cycle-log/model.schema.json"), "utf8");
   const id = JSON.parse(schemaText).$id as string;
@@ -150,15 +145,15 @@ const p = await launch(out);
 const codec = await load();
 const cards = new Map(SAMPLES.map((s) => {
   const e = encodeModel(codec, JSON.stringify(normalize(s.model)));
-  const card = pack({ codec: { id: cycleLogId }, input: e.bytes });
+  const card = pack({ codec: { sha256: cycleLogSha256 }, input: e.bytes });
   return [s.name, { digits: bytesToDigits(card), text: decodeCard(codec, e.bytes).text }];
 }));
 
-const READY = `(!location.pathname.endsWith('/fit/') || (document.body.dataset.ready && document.body.dataset.settled)) && (document.body.dataset.ready || document.querySelector('#summary, .error, #samples, [role=alert]') || !document.querySelector('#app') || (document.querySelector('#app') && !/Loading/.test(document.querySelector('#app').textContent) && document.querySelector('#app').textContent.length > 50))`;
+const READY = `(document.body.dataset.ready || document.querySelector('#summary, .error, #samples, [role=alert]') || !document.querySelector('#app') || (document.querySelector('#app') && !/Loading/.test(document.querySelector('#app').textContent) && document.querySelector('#app').textContent.length > 50))`;
 const pages = [
   "", "view/", ...SAMPLES.map((x) => `view/#sample=${x.name}`), `view/#shc2:/${cards.get("minimal")!.digits}`, "codecs/", "codecs/cycle-log/", "codecs/cycle-log/import/", "codecs/cycle-log/import/#sample", "codecs/cycle-log/lab/", "codecs/cycle-log/explain/", "scan-test/",
-  "developers/", "developers/example/", "codecs/cycle-log/fit/", "codecs/cycle-log/fit/#variant:entered-in-error%20rows",
-  ...htmlFiles.filter((f) => /^(reference|codecs)\//.test(f)).map((f) => f.replace(/index\.html$/, "")),
+  "build/make/", "build/make/example/",
+  ...htmlFiles.filter((f) => /^(learn|build|spec|codecs|evidence)\//.test(f)).map((f) => f.replace(/index\.html$/, "")),
 ];
 const LAYOUT = `(() => {
   const doc = document.documentElement.scrollWidth - document.documentElement.clientWidth;
@@ -274,10 +269,10 @@ await jsonActions("explainer, copper-iud", `${base}codecs/cycle-log/explain/#p=c
 /* ---------------- 6. the developer example ---------------- */
 {
   const e = encodeModel(codec, JSON.stringify(EXAMPLE_MODEL));
-  const digits = bytesToDigits(pack({ codec: { id: cycleLogId }, input: e.bytes }));
+  const digits = bytesToDigits(pack({ codec: { sha256: cycleLogSha256 }, input: e.bytes }));
   p.logs.length = 0;
   await p.goto("about:blank");
-  await p.goto(`${base}developers/example/`);
+  await p.goto(`${base}build/make/example/`);
   await p.waitFor("document.body.dataset.ready", 20000).catch(() => {});
   const ex = await p.ev<any>("window.example ?? null");
   const entries = JSON.parse(decodeCard(codec, e.bytes).text).entry.length;
@@ -290,7 +285,7 @@ await jsonActions("explainer, copper-iud", `${base}codecs/cycle-log/explain/#p=c
   for (const sname of SAMPLES.map((x) => x.name)) {
     const text = await p.ev<string>(`fetch(${JSON.stringify(`${base}codecs/cycle-log/examples/${sname}.model.json`)}).then(r => r.ok ? r.text() : "")`).catch(() => "");
     const e = text ? encodeModel(codec, text) : null;
-    const digits = e && e.status === 0 ? bytesToDigits(pack({ codec: { id: cycleLogId }, input: e.bytes })) : "";
+    const digits = e && e.status === 0 ? bytesToDigits(pack({ codec: { sha256: cycleLogSha256 }, input: e.bytes })) : "";
     const shown = await p.ev<string>(`fetch(${JSON.stringify(`${base}codecs/cycle-log/examples/${sname}.card.txt`)}).then(r => r.ok ? r.text() : "")`);
     if (!digits || digits !== cards.get(sname)!.digits || shown.trim() !== `shc2:/${digits}`) bad.push(sname);
   }
@@ -313,7 +308,7 @@ await jsonActions("explainer, copper-iud", `${base}codecs/cycle-log/explain/#p=c
   await p.ev("document.querySelector('.bm-key[data-cat=\"bleeding\"]').click()");
   const linked = await p.ev<boolean>("document.getElementById('bm-map').classList.contains('hl') && document.querySelector('details.cat[data-cat=\"bleeding\"]').classList.contains('sel')");
   check("explain: the byte map has a cell per byte; arrow keys move, Enter pins the symbols, a category links both ways",
-    cells === pack({ codec: { id: cycleLogId }, input: e.bytes }).length && read.startsWith("Byte 5:") && panelText.startsWith("Byte 5") && linked && !p.logs.length, `${cells} cells; "${read.slice(0, 40)}"; panel ${panelText.length} chars; linked ${linked} ${p.logs.join(" ")}`);
+    cells === pack({ codec: { sha256: cycleLogSha256 }, input: e.bytes }).length && read.startsWith("Byte 5:") && panelText.startsWith("Byte 5") && linked && !p.logs.length, `${cells} cells; "${read.slice(0, 40)}"; panel ${panelText.length} chars; linked ${linked} ${p.logs.join(" ")}`);
 }
 
 /* ---------------- 7. the calendar import ---------------- */
@@ -322,7 +317,7 @@ await jsonActions("explainer, copper-iud", `${base}codecs/cycle-log/explain/#p=c
   const { CALENDAR_YEAR_ICS } = await import("../../../codecs/cycle-log/calendar-sample.ts");
   const { model } = importIcs(CALENDAR_YEAR_ICS, { window: { start: "2026-01-01", days: 365 } });
   const e = encodeModel(codec, JSON.stringify(model));
-  const expected = e.status === 0 ? bytesToDigits(pack({ codec: { id: cycleLogId }, input: e.bytes })) : `(refused: ${e.text})`;
+  const expected = e.status === 0 ? bytesToDigits(pack({ codec: { sha256: cycleLogSha256 }, input: e.bytes })) : `(refused: ${e.text})`;
   await p.viewport(390, 16);
   p.logs.length = 0;
   await p.goto("about:blank");
@@ -619,132 +614,12 @@ await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: phoneShar
   await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: scriptId });
 }
 
-/* ---------------- 11. the fit page ---------------- */
-{
-  const settled = async (action: string, timeout = 60000) => {
-    const before = await p.ev<string>("document.body.dataset.ready ?? ''");
-    await p.ev(action);
-    await p.waitFor(`document.body.dataset.settled && (document.body.dataset.ready ?? '') !== ${JSON.stringify(before)}`, timeout);
-    await Bun.sleep(50);
-  };
-  /** The rule table as shown: each listed row's rule, switch, what it saves and the card after it; the size line's place. */
-  const tableRows = () => p.ev<{ key: string; on: boolean; saves: string; bytes: string; line: boolean }[]>("[...document.querySelectorAll('#plan-table tbody tr')].map((tr) => tr.id === 'size-line' ? { key: '', on: false, saves: '', bytes: '', line: true } : ({ key: tr.dataset.rule, on: tr.querySelector('input[data-on]').checked, saves: tr.querySelector('td[data-label=\"Saves\"]').textContent, bytes: tr.querySelector('td[data-label=\"Card bytes\"]').textContent, line: false }))");
-  const resultBytes = () => p.ev<string>("document.getElementById('result-bytes')?.textContent ?? ''");
-  await p.viewport(1280, 16);
-  p.logs.length = 0;
-  await p.goto("about:blank");
-  await p.goto(`${base}codecs/cycle-log/fit/`, "document.body.dataset.ready && document.body.dataset.settled", 60000);
-  // the default table is the planner's plan: for the five largest samples at Version 22-L with the link, the card the
-  // table makes is the card plan.ts makes for the same Bundle
-  const unknown = Object.keys(REASONS).filter((k) => !REASON_TEXT[k]);
-  check("fit: the page has its own plain-language text for every reason code lift.ts can give", !unknown.length, unknown.join(", "));
-  for (const name of ["power-tracker", "own-vocabulary", "wellness-diary", "timestamped", "bp-twice-daily"]) {
-    await settled(`(() => { const s = document.getElementById('start'); s.value = 'sample:${name}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`, 180000);
-    const lifted = lift(JSON.parse(stringify(toBundle(SAMPLES.find((x) => x.name === name)!.model))), {});
-    const expected = await fitPlan(lifted.model!, { version: 22, level: "L", form: "viewer" }, {});
-    const got = await resultBytes();
-    const which = await p.ev<string>("document.getElementById('table-which')?.textContent ?? ''");
-    check(`fit: ${name}'s default rule table is the planner's plan: the card it makes is plan.ts's card for the same Bundle (Version 22-L with the link)`,
-      got === expected.card.toLocaleString("en-US") && /planner's order/.test(which) && !p.logs.length, `page ${got}, plan.ts ${expected.card}; ${which} ${p.logs.join(" ")}`);
-  }
-  // every starting point is read, with the outcome its kind promises
-  const options = await p.ev<string[]>("[...document.querySelectorAll('#start option')].map((o) => o.value).filter((v) => v !== 'pasted')");
-  const bad: string[] = [];
-  for (const v of options) {
-    await settled(`(() => { const s = document.getElementById('start'); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`, 180000).catch(() => bad.push(`${v}: timed out`));
-    const state = await p.ev<{ counts: boolean; blocked: boolean; plan: boolean }>("({ counts: !!document.getElementById('counts'), blocked: !!document.getElementById('blocked'), plan: !!document.getElementById('plan-table') })");
-    const variant = v.startsWith("variant:") ? VARIANTS.find((x) => x.name === v.slice(8)) : null;
-    const ok = variant?.expect === "blocked" ? state.blocked && !state.counts : state.counts && state.plan && !state.blocked;
-    if (!ok) bad.push(`${v}: ${JSON.stringify(state)}`);
-  }
-  check(`fit: each of the ${options.length} starting points is read; the blocking variants show their items and the others reach a plan`, !bad.length && !p.logs.length, `${bad.join("; ")} ${p.logs.join(" ")}`);
-  // a blocked variant unblocks when its group is allowed
-  await settled(`(() => { const s = document.getElementById('start'); s.value = 'variant:entered-in-error rows'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  const groups = await p.ev<string[]>("[...document.querySelectorAll('[data-allow]')].map((c) => c.dataset.allow + (c.checked ? ' on' : ' off'))");
-  await settled("document.querySelector('[data-allow=retracted]').click()");
-  const after = await p.ev<{ counts: string; plan: boolean; blocked: boolean }>("({ counts: document.getElementById('counts')?.innerText ?? '', plan: !!document.getElementById('plan-table'), blocked: !!document.getElementById('blocked') })");
-  check("fit: an entered-in-error variant is refused with its items and a group checkbox, off by default; allowing the group leaves the rows out and goes on",
-    groups.join() === "retracted off" && !after.blocked && after.plan && /4\s+not carried in full/.test(after.counts), `${groups.join()}; ${after.counts.replace(/\s+/g, " ")}`);
-  // the table: switching a row off above the size line moves the line; reordering changes savings, not the card
-  await settled(`(() => { const s = document.getElementById('start'); s.value = 'sample:power-tracker'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`, 90000);
-  const t0 = await tableRows();
-  const lineAt = (t: typeof t0) => t.findIndex((r) => r.line);
-  // the last checked row above the size line: without it the card no longer fits
-  const lineRow = lineAt(t0);
-  const firstOn = Number(await p.ev<string>(`document.querySelectorAll('#plan-table tbody tr')[${lineRow - 1}]?.dataset.i ?? '-1'`));
-  await settled(`document.querySelector('[data-on="${firstOn}"]').click()`, 90000);
-  const t1 = await tableRows();
-  await settled(`document.querySelector('[data-on="${firstOn}"]').click()`, 90000);
-  const bytes0 = await resultBytes();
-  // swap the first two checked rows: each saves something else, the card is the same
-  await settled(`document.querySelector('[data-down="0"]').click()`, 90000);
-  const t2 = await tableRows();
-  const bytes2 = await resultBytes();
-  const hash2 = await p.ev<string>("location.hash");
-  check("fit: switching off the last checked row above the size line moves the line down (or away, when nothing checked fits); swapping two rows changes what each saves but not the card",
-    (lineAt(t1) === -1 || lineAt(t1) > lineAt(t0)) && t2[0]!.key === t0[1]!.key && t2[1]!.key === t0[0]!.key && (t2[0]!.saves !== t0[1]!.saves || t2[1]!.saves !== t0[0]!.saves) && bytes2 === bytes0 && /rules=/.test(hash2),
-    `line ${lineAt(t0)} → ${lineAt(t1)}; ${t0.slice(0, 2).map((r) => `${r.key} ${r.saves}`).join(", ")} → ${t2.slice(0, 2).map((r) => `${r.key} ${r.saves}`).join(", ")}; card ${bytes0} / ${bytes2}`);
-  await settled("document.getElementById('planner-order').click()", 90000);
-  // order matters: with every time of day dropped above, rounding one series' times has nothing left to do
-  await settled(`(() => { const s = document.getElementById('start'); s.value = 'sample:bp-twice-daily'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`, 180000);
-  const idx = await p.ev<number>("[...document.querySelectorAll('#more-rules tr[data-rule]')].find((r) => r.dataset.rule.startsWith('times:custom:'))?.dataset.i ?? -1");
-  await settled(`(() => { document.getElementById('more-rules').open = true; document.querySelector('[data-on="${idx}"]').click(); })()`, 90000);
-  const moved = await p.ev<{ i: string; rung: string }>("(() => { const r = [...document.querySelectorAll('#plan-table tr[data-rule]')].find((x) => x.dataset.rule.startsWith('times:custom:')); return { i: r?.dataset.i ?? '', rung: r?.querySelector('select')?.value ?? '' }; })()");
-  await settled(`(() => { const s = document.querySelector('[data-rung="${moved.i}"]'); s.value = '5'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`, 90000);
-  const nothing = await p.ev<string>(`document.querySelector('#plan-table tr[data-i="${moved.i}"] td[data-label="Saves"]')?.textContent ?? ''`);
-  check("fit: order matters: rounding one series' times after every time was dropped has nothing left to do and saves 0", idx >= 0 && moved.i !== "" && nothing === "nothing left to do", `row ${idx} → ${moved.i}; ${nothing}`);
-  await settled("document.getElementById('planner-order').click()", 90000);
-  // every row listed is an option the lifter's approval table allows
-  const allKeys = await p.ev<string[]>("[...document.querySelectorAll('tr[data-rule]')].map((r) => r.dataset.rule)");
-  const altering = (x: string) => {
-    const m = /^([a-z-]+)\((.*?)(?: > (.*?))?(?:, ([^,]+))?\)$/.exec(x);
-    if (!m) return true;
-    const param = m[4] == null ? undefined : /^\d+$/.test(m[4]) ? Number(m[4]) : m[4];
-    return !allowed({ kind: m[1] as Step["kind"], scope: m[2]!, ...(m[3] ? { component: m[3] } : {}), ...(param != null ? { param } : {}) });
-  };
-  const stepRows = allKeys.filter((k) => k.startsWith("steps:")).flatMap((k) => k.slice(6).split("|"));
-  check("fit: every step behind a listed row is one the lifter's approval table allows", !stepRows.some(altering), stepRows.filter(altering).join(", "));
-  // an unreachable target with the rules as set: every row switched off, 300 bytes
-  await settled("(() => { document.querySelector('input[name=tkind][value=bytes]').checked = true; const b = document.getElementById('tbytes'); b.value = '300'; b.dispatchEvent(new Event('change', { bubbles: true })); })()", 180000);
-  const onNow = await p.ev<number[]>("[...document.querySelectorAll('#plan-table input[data-on]')].filter((c) => c.checked).map((c) => +c.dataset.on)");
-  for (const i of onNow) await settled(`document.querySelector('[data-on="${i}"]').click()`, 90000);
-  const unreach = await p.ev<string>("document.getElementById('unreachable')?.innerText ?? ''");
-  check("fit: an unreachable target is said plainly, with the smallest card the rules as set allow", /cannot be reached/.test(unreach) && /smallest card they allow is [\d,]+ bytes/.test(unreach), unreach.slice(0, 200));
-  await settled("document.getElementById('planner-order').click()", 90000);
-  await settled("(() => { document.querySelector('input[name=tkind][value=qr]').checked = true; const v = document.getElementById('tver'); v.value = '22'; v.dispatchEvent(new Event('change', { bubbles: true })); })()", 180000);
-  // vitals-follow-up at Version 16-L with the link: blood pressure stays readings, kept or left out whole, never rounded
-  await settled(`(() => { const s = document.getElementById('start'); s.value = 'sample:vitals-follow-up'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`, 90000);
-  await settled("(() => { document.querySelector('input[name=tkind][value=qr]').checked = true; const v = document.getElementById('tver'); v.value = '16'; v.dispatchEvent(new Event('change', { bubbles: true })); })()", 90000);
-  const vit = await p.ev<{ bytes: string; bp: string; receiver: boolean; unreachable: boolean }>("({ bytes: document.getElementById('result-bytes')?.textContent ?? '', bp: [...document.querySelectorAll('#compare tr')].find((tr) => /Blood pressure/.test(tr.textContent))?.innerText.split(String.fromCharCode(9)).join(' | ') ?? '', receiver: !!document.getElementById('receiver'), unreachable: !!document.getElementById('unreachable') })");
-  const vModel = lift(JSON.parse(stringify(toBundle(SAMPLES.find((x) => x.name === "vitals-follow-up")!.model))), {}).model!;
-  const vPlan = await fitPlan(vModel, { version: 16, level: "L", form: "viewer" }, {});
-  check("fit: vitals-follow-up reaches Version 16-L with the link as plan.ts does, and blood pressure is compared by amount, never by resolution",
-    vPlan.met && !vit.unreachable && vit.bytes === vPlan.card.toLocaleString("en-US") && !!vit.bp && !/mmHg/.test(vit.bp), `${vit.bytes} vs ${vPlan.card}; ${vit.bp}`);
-  for (const [w, f] of sizes) {
-    await p.viewport(w, f);
-    await Bun.sleep(400);
-    if (shots) await p.shot(`${out}/fit-vitals-16L-${w}-${f}.png`, { full: true });
-  }
-  await settled(`(() => { const s = document.getElementById('start'); s.value = 'sample:power-tracker'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`, 90000);
-  await p.ev("document.getElementById('more-rules') && (document.getElementById('more-rules').open = true)");
-  await settled("(() => { document.querySelector('input[name=tkind][value=bytes]').checked = true; const b = document.getElementById('tbytes'); b.value = '300'; b.dispatchEvent(new Event('change', { bubbles: true })); })()", 90000);
-  for (const [w, f] of sizes) {
-    await p.viewport(w, f);
-    await Bun.sleep(400);
-    await p.ev("document.querySelectorAll('#app details').forEach((d) => d.open = true)");
-    await Bun.sleep(200);
-    const layout = await p.ev<string>(LAYOUT);
-    if (shots) await p.shot(`${out}/fit-unreachable-${w}-${f}.png`, { full: true });
-    check(`fit: with every section open and an unreachable target, nothing runs past the edge at ${w}px/${f}px`, !layout, layout);
-  }
-}
-
-/* ---------------- 12. alignment, at phone widths with text at 1.0 and 1.3, and at 1280 ---------------- */
+/* ---------------- 11. alignment, at phone widths with text at 1.0 and 1.3, and at 1280 ---------------- */
 {
   const ALIGN = readFileSync(join(import.meta.dir, "align-check.js"), "utf8");
   // text scale 1.3: the root font size the pages get from <meta name="text-scale"> with a 1.3 system text size
   const alignSizes: [number, number][] = [[360, 16], [390, 16], [412, 16], [360, 21], [390, 21], [412, 21], [1280, 16]];
-  const alignPages = ["", "view/", "view/#sample=copper-iud", `view/#shc2:/${cards.get("minimal")!.digits}`, "codecs/", "codecs/cycle-log/", "codecs/cycle-log/import/", "codecs/cycle-log/import/#sample", "codecs/cycle-log/lab/", "codecs/cycle-log/explain/", "codecs/cycle-log/fit/", "scan-test/", "developers/",
+  const alignPages = ["", "view/", "view/#sample=copper-iud", `view/#shc2:/${cards.get("minimal")!.digits}`, "codecs/", "codecs/cycle-log/", "codecs/cycle-log/import/", "codecs/cycle-log/import/#sample", "codecs/cycle-log/lab/", "codecs/cycle-log/explain/", "scan-test/", "developers/",
     ...htmlFiles.filter((f) => /^(reference|codecs)\//.test(f)).map((f) => f.replace(/index\.html$/, ""))];
   const BRAND = `(() => { const mid = (r) => (r.top + r.bottom) / 2; const t = (e) => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); };
     const b = document.querySelector('.mark-title b'), sp = document.querySelector('.mark-title span'), logo = document.querySelector('.mark-link svg'), menu = document.querySelector('.menu > summary');
@@ -780,7 +655,7 @@ await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: phoneShar
   // option cards in one group are the same width
   await p.viewport(390, 16);
   const groups: string[] = [];
-  for (const [pg, sel, ready] of [["codecs/cycle-log/fit/", "#target .presets button", "document.body.dataset.settled"], ["scan-test/", ".choices.narrow label", "document.querySelector('.choices')"], ["scan-test/", ".choices.wide label", "document.querySelector('.choices')"]] as const) {
+  for (const [pg, sel, ready] of [["scan-test/", ".choices.narrow label", "document.querySelector('.choices')"], ["scan-test/", ".choices.wide label", "document.querySelector('.choices')"]] as const) {
     await p.goto("about:blank");
     await p.goto(base + pg, ready, 30000);
     const ws = await p.ev<number[]>(`[...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => Math.round(e.getBoundingClientRect().width))`);
@@ -791,7 +666,7 @@ await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: phoneShar
   // the share choices only show where file sharing works: measure them shown
   const share = await p.ev<number[]>("(() => { document.querySelector('#copy-link [data-share-native]').hidden = false; return [...document.querySelectorAll('#copy-link .choices label')].map((e) => Math.round(e.getBoundingClientRect().width)); })()");
   if (!share.length || Math.max(...share) - Math.min(...share) > 1) groups.push(`share choices: ${share.join(", ")}`);
-  check("alignment: option cards in one group have equal widths (fit targets, scan-test versions and levels, the Share choices)", !groups.length, groups.join("; "));
+  check("alignment: option cards in one group have equal widths (scan-test versions and levels, the Share choices)", !groups.length, groups.join("; "));
   // the bleeding grid: every state has its own fill or border, and none is a small glyph
   const sig = await p.ev<Record<string, string>>(`(() => { const out = {}; for (const c of ["f4", "f3", "f2", "f1", "fb", "f0", "nr"]) { const e = document.createElement("i"); e.className = "c " + c; e.style.cssText = "width:20px;height:20px;display:block"; document.querySelector('.cal').append(e); const cs = getComputedStyle(e), af = getComputedStyle(e, "::after"); out[c] = [cs.backgroundColor, cs.backgroundImage, cs.boxShadow, af.content].join(" / "); e.remove(); } return out; })()`);
   const vals = Object.values(sig);
@@ -799,45 +674,7 @@ await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: phoneShar
   check("bleeding grid: the four flow levels, bleeding without an amount, and the two ground states (recorded no, nothing recorded) each have a distinct fill or border, and none is drawn as a glyph", new Set(vals).size === vals.length && !glyph.length, glyph.length ? `glyphs on ${glyph.join(", ")}` : JSON.stringify(sig).slice(0, 300));
 }
 
-/* ---------------- 13. the fit page on a slow device ---------------- */
-{
-  await p.viewport(412, 16);
-  await p.send("Emulation.setCPUThrottlingRate", { rate: 6 });
-  // a record that already fits: the answer is shown at once and the page does not look busy afterwards
-  for (const name of ["wearable", "power-tracker"]) {
-    await p.goto("about:blank");
-    await p.goto(`${base}codecs/cycle-log/fit/#sample:${name}`);
-    const t0 = Date.now();
-    let read = 0, shown = 0, frontierDone = 0, barWhileShown = "";
-    while (Date.now() - t0 < 60000) {
-      const x = await p.ev<{ read: boolean; result: boolean; done: boolean; bar: string; settled: boolean }>("({ read: /^Read /.test(document.getElementById('source-line')?.textContent ?? ''), result: !!document.getElementById('result-bytes'), done: !!document.body?.dataset.settled && !!document.getElementById('plan-table'), bar: document.getElementById('busy')?.textContent ?? '', settled: !!document.body?.dataset.settled })");
-      const now = Date.now() - t0;
-      if (x.read && !read) read = now;
-      if (x.result && !shown) { shown = now; barWhileShown = x.bar; }
-      if (x.done && !frontierDone) frontierDone = now;
-      if (x.settled && x.result && x.done) break;
-      await Bun.sleep(50);
-    }
-    const bar = await p.ev<string>("document.getElementById('busy')?.textContent ?? ''");
-    const fits = await p.ev<boolean>("!!document.getElementById('fits-as-is')");
-    check(`fit, CPU slowed 6 times: ${name}'s plan and card show within 3 s of the lift and no later than the frontier; no busy bar once they show, nor after${name === "wearable" ? "; it says it fits as it is" : ""}`,
-      shown > 0 && shown - read < 3000 && (frontierDone === 0 || shown <= frontierDone) && barWhileShown === "" && bar === "" && (name !== "wearable" || fits),
-      `read ${read} ms, card ${shown} ms, frontier done ${frontierDone} ms, bar when shown "${barWhileShown}", bar now "${bar}"`);
-  }
-  // switching starting points mid-plan leaves neither a stale bar nor stale results
-  await p.goto("about:blank");
-  await p.goto(`${base}codecs/cycle-log/fit/#sample:power-tracker`);
-  await p.waitFor("/^Read /.test(document.getElementById('source-line')?.textContent ?? '')", 60000).catch(() => {});
-  await p.ev("(() => { const s = document.getElementById('start'); s.value = 'sample:copper-iud'; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
-  await p.waitFor("document.body.dataset.settled && document.getElementById('result-bytes') && /copper-iud/.test(document.getElementById('source-line').textContent)", 60000).catch(() => {});
-  await Bun.sleep(1500); // time for any late message from the old plan
-  const after = await p.ev<{ bar: string; window: string; src: string }>("({ bar: document.getElementById('busy')?.textContent ?? '', window: document.getElementById('summary-line')?.textContent.slice(0, 18) ?? '', src: document.getElementById('source-line')?.textContent.slice(0, 40) ?? '' })");
-  const copperStart = datedSpan(SAMPLES.find((x) => x.name === "copper-iud")!.model)!.start;
-  check("fit, CPU slowed 6 times: switching from power-tracker to copper-iud mid-plan shows copper-iud's card and no stale bar", after.bar === "" && after.window.includes(copperStart) && /copper-iud/.test(after.src), JSON.stringify(after));
-  await p.send("Emulation.setCPUThrottlingRate", { rate: 1 });
-}
-
-/* ---------------- 14. the December 2026 usability review: viewer, fit and import, site pages ---------------- */
+/* ---------------- 12. the December 2026 usability review: viewer, import, site pages ---------------- */
 {
   await p.viewport(390, 16);
   await reviewViewer({ p, base, check, out, shots });

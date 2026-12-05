@@ -5,6 +5,7 @@ import {
   computePreviewBinding,
   computeSaltedCardHash,
   exportAkpJwk,
+  HASH_BUCKET_JWS_TYP,
   jwkThumbprint,
   keyHint8,
   kidPrefix8,
@@ -18,7 +19,7 @@ import {
 } from "./auth.ts";
 import { AUTH_ALG, pack, packAuthHashCheck, packAuthInline, packInnerBody, parseEnvelope } from "./card.ts";
 import { hex } from "./host.ts";
-import { b64uEncode, encryptShlJwe, resolveShl, type ShlPayload } from "./shl.ts";
+import { b64uEncode, encryptShlJwe, resolveShl, type EmbeddedLink } from "./shl.ts";
 import { ML_DSA_65_PK_BYTES } from "../verify/verifier.ts";
 
 const wasmBytes = new Uint8Array(readFileSync(new URL("../verify/ml-dsa-65.wasm", import.meta.url)));
@@ -29,6 +30,18 @@ async function generateIssuer(iss = "issuer.example.org") {
   const jwks: Jwks = { keys: [jwk] };
   const pubBytes = akpPubKeyFromJwk(jwk);
   return { iss, kp, jwk, jwks, pubBytes, kid: jwk.kid! };
+}
+
+async function signRawJws(
+  headerObj: Record<string, unknown>,
+  payloadObj: Record<string, unknown>,
+  privateKey: CryptoKey,
+): Promise<string> {
+  const enc = new TextEncoder();
+  const h = b64uEncode(enc.encode(JSON.stringify(headerObj)));
+  const p = b64uEncode(enc.encode(JSON.stringify(payloadObj)));
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: "ML-DSA-65" }, privateKey, enc.encode(`${h}.${p}`)));
+  return `${h}.${p}.${b64uEncode(sig)}`;
 }
 
 describe("AKP JWK & RFC 9964 thumbprint helpers", () => {
@@ -44,7 +57,7 @@ describe("AKP JWK & RFC 9964 thumbprint helpers", () => {
   });
 });
 
-describe("Mode D — Inline ML-DSA-65 signature (verified BEFORE decode)", () => {
+describe("Signed cards — Inline ML-DSA-65 signature (verified BEFORE decode)", () => {
   test("signs and verifies with iss-kid via JWKS fetch (both native WebCrypto and WASM)", async () => {
     const issuer = await generateIssuer("clinic.example.org");
     const card = { codec: { id: 1 }, input: new Uint8Array([11, 22, 33, 44, 55]) };
@@ -64,6 +77,7 @@ describe("Mode D — Inline ML-DSA-65 signature (verified BEFORE decode)", () =>
     // Native WebCrypto
     const resNative = await verifyCardInline(signedBytes, { fetchFn: mockFetch });
     expect(resNative.valid).toBe(true);
+    expect(resNative.status).toBe("ok");
     expect(resNative.sigValid).toBe(true);
     expect(resNative.previewBound).toBeUndefined();
     expect(resNative.bindsSha256Hex).toBeUndefined();
@@ -74,10 +88,11 @@ describe("Mode D — Inline ML-DSA-65 signature (verified BEFORE decode)", () =>
     // Forced WASM verifier
     const resWasm = await verifyCardInline(signedBytes, { fetchFn: mockFetch, wasmBytes, forceWasm: true });
     expect(resWasm.valid).toBe(true);
+    expect(resWasm.status).toBe("ok");
     expect(resWasm.sigValid).toBe(true);
     expect(resWasm.kid).toBe(issuer.kid);
 
-    // Tampered inner card (re-packed with valid outer check, invalid signature) fails before decode
+    // Tampered inner card (re-packed with valid outer check, invalid signature) fails with status: "bad-sig"
     const parsed = parseEnvelope(signedBytes);
     if (parsed.auth.kind !== "inline-sig") throw new Error("unreachable");
     const tamperedInner = parsed.inner.rawBody.slice();
@@ -88,10 +103,79 @@ describe("Mode D — Inline ML-DSA-65 signature (verified BEFORE decode)", () =>
     };
     const badRes = await verifyCardInline(tamperedEnv, { jwks: issuer.jwks, wasmBytes, forceWasm: true });
     expect(badRes.valid).toBe(false);
+    expect(badRes.status).toBe("bad-sig");
     expect(badRes.sigValid).toBe(false);
+
+    // Unreachable JWKS returns status: "unreachable"
+    const offlineFetch = (async () => {
+      throw new Error("network down");
+    }) as typeof fetch;
+    const unreachableRes = await verifyCardInline(signedBytes, { fetchFn: offlineFetch });
+    expect(unreachableRes.valid).toBe(false);
+    expect(unreachableRes.status).toBe("unreachable");
+    expect(unreachableRes.sigValid).toBe(false);
+
+    // Unsupported alg_id returns status: "unsupported-alg"
+    const es256Card = packAuthInline({
+      algId: AUTH_ALG.ES256,
+      keyRef: { kind: "key-hint", hint: new Uint8Array(8).fill(1) },
+      sig: new Uint8Array(64).fill(2),
+      inner: card,
+    });
+    const unsupRes = await verifyCardInline(es256Card, { jwks: issuer.jwks });
+    expect(unsupRes.valid).toBe(false);
+    expect(unsupRes.status).toBe("unsupported-alg");
   });
 
-  test("preview-bound Mode D (bind_kind=0x01): verifies binding and distinguishes sigValid vs previewBound", async () => {
+  test("Finding #8: matches key_ref strictly by declared kind and checks jwksIssuer", async () => {
+    const issuer = await generateIssuer("clinic.example.org");
+    const card = { codec: { id: 1 }, input: new Uint8Array([1, 2, 3]) };
+    const pubHint = await keyHint8(issuer.pubBytes);
+    const kidPref = await kidPrefix8(issuer.kid);
+
+    // 1. iss-kid carrying keyHint8(pub) MUST NOT match a JWK whose kidPrefix8(kid) differs!
+    const wrongIssKidCard = await signCardInline({
+      card,
+      privateKey: issuer.kp.privateKey,
+      keyRef: { kind: "iss-kid", iss: issuer.iss, kidPrefix: pubHint },
+    });
+    const resWrongIssKid = await verifyCardInline(wrongIssKidCard, { jwks: issuer.jwks });
+    expect(resWrongIssKid.valid).toBe(false);
+    expect(resWrongIssKid.status).toBe("key-not-found");
+
+    // 2. key-hint carrying kidPrefix8(kid) MUST NOT match a JWK whose keyHint8(pub) differs!
+    const wrongKeyHintCard = await signCardInline({
+      card,
+      privateKey: issuer.kp.privateKey,
+      keyRef: { kind: "key-hint", hint: kidPref },
+    });
+    const resWrongKeyHint = await verifyCardInline(wrongKeyHintCard, { jwks: issuer.jwks });
+    expect(resWrongKeyHint.valid).toBe(false);
+    expect(resWrongKeyHint.status).toBe("key-not-found");
+
+    // 3. Valid iss-kid succeeds when jwksIssuer matches (ignoring scheme/trailing slash) and fails on mismatch!
+    const validIssKidCard = await signCardInline({
+      card,
+      privateKey: issuer.kp.privateKey,
+      keyRef: { kind: "iss-kid", iss: issuer.iss, kidPrefix: kidPref },
+    });
+    const okMatchedIss = await verifyCardInline(validIssKidCard, {
+      jwks: issuer.jwks,
+      jwksIssuer: "https://clinic.example.org/",
+    });
+    expect(okMatchedIss.valid).toBe(true);
+    expect(okMatchedIss.status).toBe("ok");
+
+    const badMismatchedIss = await verifyCardInline(validIssKidCard, {
+      jwks: issuer.jwks,
+      jwksIssuer: "https://other.example.org",
+    });
+    expect(badMismatchedIss.valid).toBe(false);
+    expect(badMismatchedIss.status).toBe("key-not-found");
+    expect(badMismatchedIss.reason).toMatch(/JWKS issuer/);
+  });
+
+  test("card-bound signed card (bind_kind=0x01): verifies binding and distinguishes sigValid vs previewBound", async () => {
     const issuer = await generateIssuer("lab.smarthealth.cards");
     const previewCard = pack({ codec: { id: 1 }, input: new Uint8Array([0x10, 0x20, 0x30]) });
     const previewBody = parseEnvelope(previewCard).inner.rawBody;
@@ -111,6 +195,7 @@ describe("Mode D — Inline ML-DSA-65 signature (verified BEFORE decode)", () =>
     // 1. Matches previewInnerBody (WebCrypto + pinned WASM)
     const okNative = await verifyCardInline(boundBytes, { jwks: issuer.jwks, previewInnerBody: previewBody });
     expect(okNative.valid).toBe(true);
+    expect(okNative.status).toBe("ok");
     expect(okNative.sigValid).toBe(true);
     expect(okNative.previewBound).toBe(true);
     expect(okNative.bindsSha256Hex).toBe(previewHashHex);
@@ -123,10 +208,11 @@ describe("Mode D — Inline ML-DSA-65 signature (verified BEFORE decode)", () =>
       forceWasm: true,
     });
     expect(okWasm.valid).toBe(true);
+    expect(okWasm.status).toBe("ok");
     expect(okWasm.sigValid).toBe(true);
     expect(okWasm.previewBound).toBe(true);
 
-    // 2. Valid signature on card bound to Preview A, verified against Preview B -> sigValid: true, previewBound: false
+    // 2. Valid signature on card bound to Card A, verified against Card B -> status: "unbound"
     const otherPreviewBody = packInnerBody({ codec: { id: 1 }, input: new Uint8Array([0xff, 0xfe]) });
     const mismatch = await verifyCardInline(boundBytes, {
       jwks: issuer.jwks,
@@ -135,13 +221,14 @@ describe("Mode D — Inline ML-DSA-65 signature (verified BEFORE decode)", () =>
       forceWasm: true,
     });
     expect(mismatch.valid).toBe(false);
+    expect(mismatch.status).toBe("unbound");
     expect(mismatch.sigValid).toBe(true);
     expect(mismatch.previewBound).toBe(false);
     expect(mismatch.bindsSha256Hex).toBe(previewHashHex);
     expect(mismatch.expectedBindsSha256Hex).toBe(hex(await computePreviewBinding(otherPreviewBody)));
     expect(mismatch.error).toMatch(/not bound to this QR preview/);
 
-    // 3. Standalone (0x00) valid card verified when preview binding is expected -> sigValid: true, previewBound: false
+    // 3. Standalone (0x00) valid card verified when binding is expected -> status: "unbound"
     const standaloneBytes = await signCardInline({
       card: fullCard,
       privateKey: issuer.kp.privateKey,
@@ -154,12 +241,13 @@ describe("Mode D — Inline ML-DSA-65 signature (verified BEFORE decode)", () =>
       forceWasm: true,
     });
     expect(unbound.valid).toBe(false);
+    expect(unbound.status).toBe("unbound");
     expect(unbound.sigValid).toBe(true);
     expect(unbound.previewBound).toBe(false);
     expect(unbound.bindsSha256Hex).toBeUndefined();
     expect(unbound.error).toMatch(/not bound to this QR preview/);
 
-    // 4. Tampering with bindsSha256 on the wire without re-signing breaks signature (sigValid: false)
+    // 4. Tampering with bindsSha256 on the wire without re-signing breaks signature (status: "bad-sig")
     const parsedBound = parseEnvelope(boundBytes);
     if (parsedBound.auth.kind !== "inline-sig") throw new Error("unreachable");
     const forgedBinds = await computePreviewBinding(otherPreviewBody);
@@ -177,10 +265,11 @@ describe("Mode D — Inline ML-DSA-65 signature (verified BEFORE decode)", () =>
       forceWasm: true,
     });
     expect(tamperedBindRes.valid).toBe(false);
+    expect(tamperedBindRes.status).toBe("bad-sig");
     expect(tamperedBindRes.sigValid).toBe(false);
   });
 
-  test("self-hosting application/shc2 via SHL: Direct U-flag & Manifest POST (+ legacy FHIR sibling)", async () => {
+  test("linked record application/shc2 via SHL: Direct U-flag & Manifest POST (+ legacy FHIR sibling)", async () => {
     const issuer = await generateIssuer("lab.smarthealth.cards");
     const previewCard = pack({ codec: { id: 1 }, input: new Uint8Array([0x01, 0x02, 0x03]) });
     const previewBody = parseEnvelope(previewCard).inner.rawBody;
@@ -230,7 +319,7 @@ describe("Mode D — Inline ML-DSA-65 signature (verified BEFORE decode)", () =>
     }) as typeof fetch;
 
     // A) Direct U-flag GET -> application/shc2 -> verifyCardInline (WebCrypto + WASM)
-    const directShl: ShlPayload = {
+    const directShl: EmbeddedLink = {
       url: `https://${issuer.iss}/shl/direct.jwe`,
       key: b64uEncode(shlKey),
       flag: "U",
@@ -247,6 +336,7 @@ describe("Mode D — Inline ML-DSA-65 signature (verified BEFORE decode)", () =>
       previewInnerBody: previewBody,
     });
     expect(verifiedDirectNative.valid).toBe(true);
+    expect(verifiedDirectNative.status).toBe("ok");
     expect(verifiedDirectNative.sigValid).toBe(true);
     expect(verifiedDirectNative.previewBound).toBe(true);
     expect(verifiedDirectNative.inner.input).toEqual(fullCard.input);
@@ -261,7 +351,7 @@ describe("Mode D — Inline ML-DSA-65 signature (verified BEFORE decode)", () =>
     expect(verifiedDirectWasm.previewBound).toBe(true);
 
     // B) Manifest POST -> application/shc2 + sibling application/fhir+json
-    const manifestShl: ShlPayload = {
+    const manifestShl: EmbeddedLink = {
       url: `https://${issuer.iss}/shl/manifest`,
       key: b64uEncode(shlKey),
       flag: "L",
@@ -299,16 +389,18 @@ describe("Mode D — Inline ML-DSA-65 signature (verified BEFORE decode)", () =>
 
     const ok = await verifyCardInline(signedBytes, { jwks: issuer.jwks, wasmBytes, forceWasm: true });
     expect(ok.valid).toBe(true);
+    expect(ok.status).toBe("ok");
 
-    // Wrong issuer JWKS fails
+    // Wrong issuer JWKS fails with status: "key-not-found"
     const other = await generateIssuer("other.example.org");
     const wrong = await verifyCardInline(signedBytes, { jwks: other.jwks, wasmBytes, forceWasm: true });
     expect(wrong.valid).toBe(false);
+    expect(wrong.status).toBe("key-not-found");
   });
 });
 
-describe("Mode E — k-Anonymous ML-DSA-65-signed static hash buckets", () => {
-  test("valid, tampered, revoked, expired, and issuer-mismatch buckets (native + WASM)", async () => {
+describe("Hash-listed cards — k-Anonymous ML-DSA-65-signed static hash buckets", () => {
+  test("defaults to 4-hex prefix and handles valid, tampered, revoked, expired, unlisted, unreachable, and 2-hex override", async () => {
     const issuer = await generateIssuer("hospital.example.org");
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const card = { codec: { id: 1 }, input: new Uint8Array([1, 2, 3, 4, 5, 6]) };
@@ -316,37 +408,60 @@ describe("Mode E — k-Anonymous ML-DSA-65-signed static hash buckets", () => {
     const packed = packAuthHashCheck({ iss: issuer.iss, salt, inner: card });
 
     const hashHex = hex(await computeSaltedCardHash(salt, rawBody));
-    const prefix = hashHex.slice(0, 2);
+    const prefix4 = hashHex.slice(0, 4);
+    const prefix2 = hashHex.slice(0, 2);
 
     const bucketPayload: HashBucketPayload = {
       iss: `https://${issuer.iss}`,
-      prefix,
+      prefix: prefix4,
       iat: 1_700_000_000,
       exp: 2_000_000_000,
       hashes: [
-        `${prefix}${"0".repeat(62)}`,
+        `${prefix4}${"0".repeat(60)}`,
         hashHex,
-        `${prefix}${"f".repeat(62)}`,
+        `${prefix4}${"f".repeat(60)}`,
       ],
     };
-    const bucketJws = await signHashBucket(bucketPayload, issuer.kp.privateKey, issuer.kid);
+    const bucketJws4 = await signHashBucket(bucketPayload, issuer.kp.privateKey, issuer.kid);
+    const bucketJws2 = await signHashBucket(
+      { ...bucketPayload, prefix: prefix2, hashes: [hashHex] },
+      issuer.kp.privateKey,
+      issuer.kid,
+    );
 
+    const fetchedUrls: string[] = [];
     const mockFetch = (async (input: RequestInfo | URL) => {
       const url = String(input);
+      fetchedUrls.push(url);
       if (url === `https://${issuer.iss}/.well-known/jwks.json`) {
         return new Response(JSON.stringify(issuer.jwks), { status: 200 });
       }
-      if (url === `https://${issuer.iss}/.well-known/shc2-hashes/${prefix}.json`) {
-        return new Response(JSON.stringify({ jws: bucketJws }), { status: 200 });
+      if (url === `https://${issuer.iss}/.well-known/shc2-hashes/${prefix4}.json`) {
+        return new Response(JSON.stringify({ jws: bucketJws4 }), { status: 200 });
+      }
+      if (url === `https://${issuer.iss}/.well-known/shc2-hashes/${prefix2}.json`) {
+        return new Response(JSON.stringify({ jws: bucketJws2 }), { status: 200 });
       }
       return new Response("not found", { status: 404 });
     }) as typeof fetch;
 
-    // Valid (native)
+    // Default prefixLen is 4 hex chars
     const okNative = await verifyCardOnlineHashBucket(packed, { fetchFn: mockFetch, now: 1_800_000_000 });
     expect(okNative.valid).toBe(true);
+    expect(okNative.status).toBe("ok");
     expect(okNative.hashHex).toBe(hashHex);
-    expect(okNative.prefix).toBe(prefix);
+    expect(okNative.prefix).toBe(prefix4);
+    expect(fetchedUrls).toContain(`https://${issuer.iss}/.well-known/shc2-hashes/${prefix4}.json`);
+
+    // Explicit prefixLen: 2 override still works
+    const okPrefix2 = await verifyCardOnlineHashBucket(packed, {
+      fetchFn: mockFetch,
+      prefixLen: 2,
+      now: 1_800_000_000,
+    });
+    expect(okPrefix2.valid).toBe(true);
+    expect(okPrefix2.status).toBe("ok");
+    expect(okPrefix2.prefix).toBe(prefix2);
 
     // Valid (forced WASM)
     const okWasm = await verifyCardOnlineHashBucket(packed, {
@@ -356,8 +471,9 @@ describe("Mode E — k-Anonymous ML-DSA-65-signed static hash buckets", () => {
       now: 1_800_000_000,
     });
     expect(okWasm.valid).toBe(true);
+    expect(okWasm.status).toBe("ok");
 
-    // Expired bucket fails
+    // Expired bucket fails with status: "bad-list-sig"
     const expired = await verifyCardOnlineHashBucket(packed, {
       fetchFn: mockFetch,
       wasmBytes,
@@ -365,10 +481,11 @@ describe("Mode E — k-Anonymous ML-DSA-65-signed static hash buckets", () => {
       now: 2_100_000_000,
     });
     expect(expired.valid).toBe(false);
+    expect(expired.status).toBe("bad-list-sig");
     expect(expired.expired).toBe(true);
 
-    // Tampered bucket JWS fails signature verification
-    const parts = bucketJws.split(".");
+    // Tampered bucket JWS fails signature verification with status: "bad-list-sig"
+    const parts = bucketJws4.split(".");
     parts[2] = (parts[2]![0] === "A" ? "B" : "A") + parts[2]!.slice(1);
     const tamperedBucket = await verifyHashBucket(parts.join("."), issuer.jwks, hashHex, {
       wasmBytes,
@@ -376,9 +493,10 @@ describe("Mode E — k-Anonymous ML-DSA-65-signed static hash buckets", () => {
       now: 1_800_000_000,
     });
     expect(tamperedBucket.valid).toBe(false);
+    expect(tamperedBucket.status).toBe("bad-list-sig");
     expect(tamperedBucket.reason).toMatch(/signature invalid/);
 
-    // Revoked card hash fails with revoked=true
+    // Revoked card hash fails with status: "revoked"
     const revokedJws = await signHashBucket(
       { ...bucketPayload, revoked: [hashHex] },
       issuer.kp.privateKey,
@@ -390,30 +508,156 @@ describe("Mode E — k-Anonymous ML-DSA-65-signed static hash buckets", () => {
       now: 1_800_000_000,
     });
     expect(revoked.valid).toBe(false);
+    expect(revoked.status).toBe("revoked");
     expect(revoked.revoked).toBe(true);
 
-    // Unlisted card hash fails membership check
-    const unknownHex = `${prefix}${"a".repeat(62)}`;
-    const missing = await verifyHashBucket(bucketJws, issuer.jwks, unknownHex, {
+    // Unlisted card hash fails membership check with status: "not-listed"
+    const unknownHex = `${prefix4}${"a".repeat(60)}`;
+    const missing = await verifyHashBucket(bucketJws4, issuer.jwks, unknownHex, {
       wasmBytes,
       forceWasm: true,
       now: 1_800_000_000,
     });
     expect(missing.valid).toBe(false);
+    expect(missing.status).toBe("not-listed");
     expect(missing.reason).toMatch(/not found/);
+
+    // Bucket 404 (while JWKS succeeds) -> status: "not-listed"
+    const notFoundFetch = (async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/jwks.json")) {
+        return new Response(JSON.stringify(issuer.jwks), { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch;
+    const missingBucket = await verifyCardOnlineHashBucket(packed, { fetchFn: notFoundFetch });
+    expect(missingBucket.valid).toBe(false);
+    expect(missingBucket.status).toBe("not-listed");
+
+    // Offline / network error -> status: "unreachable"
+    const offlineFetch = (async () => {
+      throw new Error("offline");
+    }) as typeof fetch;
+    const offlineRes = await verifyCardOnlineHashBucket(packed, { fetchFn: offlineFetch });
+    expect(offlineRes.valid).toBe(false);
+    expect(offlineRes.status).toBe("unreachable");
+
+    // jwksIssuer mismatch rejects
+    const badJwksIss = await verifyCardOnlineHashBucket(packed, {
+      fetchFn: mockFetch,
+      jwks: issuer.jwks,
+      jwksIssuer: "evil.example.org",
+    });
+    expect(badJwksIss.valid).toBe(false);
+    expect(badJwksIss.status).toBe("bad-list-sig");
+    expect(badJwksIss.reason).toMatch(/JWKS issuer/);
+  });
+
+  test("Finding #8: rejects missing/invalid typ, iss, prefix, iat, and issuer mismatch unconditionally", async () => {
+    const issuer = await generateIssuer("hospital.example.org");
+    const salt = new Uint8Array(16).fill(0x22);
+    const card = { codec: { id: 1 }, input: new Uint8Array([9, 8, 7]) };
+    const packed = packAuthHashCheck({ iss: issuer.iss, salt, inner: card });
+    const hashHex = hex(await computeSaltedCardHash(salt, packInnerBody(card)));
+    const prefix = hashHex.slice(0, 4);
+
+    const goodHeader = { alg: "ML-DSA-65", typ: HASH_BUCKET_JWS_TYP, kid: issuer.kid };
+    const goodPayload = {
+      iss: `https://${issuer.iss}`,
+      prefix,
+      iat: 1_700_000_000,
+      hashes: [hashHex],
+    };
+
+    // 1. Missing typ
+    const noTypJws = await signRawJws({ alg: "ML-DSA-65", kid: issuer.kid }, goodPayload, issuer.kp.privateKey);
+    const rNoTyp = await verifyHashBucket(noTypJws, issuer.jwks, hashHex);
+    expect(rNoTyp.valid).toBe(false);
+    expect(rNoTyp.status).toBe("bad-list-sig");
+    expect(rNoTyp.reason).toMatch(/typ/);
+
+    // 2. Wrong typ
+    const badTypJws = await signRawJws({ alg: "ML-DSA-65", typ: "JWT", kid: issuer.kid }, goodPayload, issuer.kp.privateKey);
+    const rBadTyp = await verifyHashBucket(badTypJws, issuer.jwks, hashHex);
+    expect(rBadTyp.valid).toBe(false);
+    expect(rBadTyp.status).toBe("bad-list-sig");
+    expect(rBadTyp.reason).toMatch(/typ/);
+
+    // 3. Missing iss (must be rejected even via verifyCardOnlineHashBucket!)
+    const { iss: _omitIss, ...noIssPayload } = goodPayload;
+    const noIssJws = await signRawJws(goodHeader, noIssPayload, issuer.kp.privateKey);
+    const rNoIss = await verifyHashBucket(noIssJws, issuer.jwks, hashHex, { expectedIss: issuer.iss });
+    expect(rNoIss.valid).toBe(false);
+    expect(rNoIss.status).toBe("bad-list-sig");
+    expect(rNoIss.reason).toMatch(/iss/);
+
+    const rNoIssOnline = await verifyCardOnlineHashBucket(packed, {
+      jwks: issuer.jwks,
+      fetchFn: (async () => new Response(JSON.stringify({ jws: noIssJws }), { status: 200 })) as typeof fetch,
+    });
+    expect(rNoIssOnline.valid).toBe(false);
+    expect(rNoIssOnline.status).toBe("bad-list-sig");
+    expect(rNoIssOnline.reason).toMatch(/iss/);
+
+    // 4. Missing prefix
+    const { prefix: _omitPrefix, ...noPrefixPayload } = goodPayload;
+    const noPrefixJws = await signRawJws(goodHeader, noPrefixPayload, issuer.kp.privateKey);
+    const rNoPrefix = await verifyHashBucket(noPrefixJws, issuer.jwks, hashHex, { expectedPrefix: prefix });
+    expect(rNoPrefix.valid).toBe(false);
+    expect(rNoPrefix.status).toBe("bad-list-sig");
+    expect(rNoPrefix.reason).toMatch(/prefix/);
+
+    // 5. Prefix shorter than expectedPrefix (e.g. 2-hex bucket served at 4-hex URL)
+    const shortPrefixJws = await signRawJws(
+      goodHeader,
+      { ...goodPayload, prefix: hashHex.slice(0, 2) },
+      issuer.kp.privateKey,
+    );
+    const rShortPrefix = await verifyHashBucket(shortPrefixJws, issuer.jwks, hashHex, { expectedPrefix: prefix });
+    expect(rShortPrefix.valid).toBe(false);
+    expect(rShortPrefix.status).toBe("bad-list-sig");
+    expect(rShortPrefix.reason).toMatch(/does not match expected prefix/);
+
+    // 6. Missing iat
+    const { iat: _omitIat, ...noIatPayload } = goodPayload;
+    const noIatJws = await signRawJws(goodHeader, noIatPayload, issuer.kp.privateKey);
+    const rNoIat = await verifyHashBucket(noIatJws, issuer.jwks, hashHex);
+    expect(rNoIat.valid).toBe(false);
+    expect(rNoIat.status).toBe("bad-list-sig");
+    expect(rNoIat.reason).toMatch(/iat/);
+
+    // 7. Non-integer iat
+    const floatIatJws = await signRawJws(goodHeader, { ...goodPayload, iat: 1700000000.5 }, issuer.kp.privateKey);
+    const rFloatIat = await verifyHashBucket(floatIatJws, issuer.jwks, hashHex);
+    expect(rFloatIat.valid).toBe(false);
+    expect(rFloatIat.status).toBe("bad-list-sig");
+    expect(rFloatIat.reason).toMatch(/iat/);
+
+    // 8. Wrong issuer
+    const wrongIssJws = await signRawJws(
+      goodHeader,
+      { ...goodPayload, iss: "https://impostor.example.org" },
+      issuer.kp.privateKey,
+    );
+    const rWrongIss = await verifyCardOnlineHashBucket(packed, {
+      jwks: issuer.jwks,
+      fetchFn: (async () => new Response(JSON.stringify({ jws: wrongIssJws }), { status: 200 })) as typeof fetch,
+    });
+    expect(rWrongIss.valid).toBe(false);
+    expect(rWrongIss.status).toBe("bad-list-sig");
+    expect(rWrongIss.reason).toMatch(/does not match card issuer/);
   });
 });
 
-describe("Mode F — Self-hosted application/shc2 Mode D card behind SHLink with binds_sha256", () => {
-  test("end-to-end: preview QR -> binds_sha256 -> Mode D application/shc2 -> SHL JWE (no zip) -> resolve -> verify (native + WASM)", async () => {
+describe("Bound linked record — application/shc2 signed card behind embedded link with binds_sha256", () => {
+  test("end-to-end: card -> binds_sha256 -> signed application/shc2 -> SHL JWE (no zip) -> resolve -> verify (native + WASM)", async () => {
     const issuer = await generateIssuer("lab.example.org");
 
-    // 1. Offline compact preview card (unsigned Mode A)
+    // 1. Offline compact summary card (unsigned)
     const previewCard = pack({ codec: { id: 1 }, input: new Uint8Array([0x41, 0x42, 0x43, 0x44]) });
     const previewEnv = parseEnvelope(previewCard);
     const binding = await computePreviewBinding(previewEnv.inner.rawBody);
 
-    // 2. Issuer signs full remote SHC2 card with Mode D ML-DSA-65 bound to the preview card
+    // 2. Issuer signs full remote SHC2 card with ML-DSA-65 bound to the scanned card
     const fullInner = packInnerBody({ codec: { id: 1 }, input: new Uint8Array([0x10, 0x20, 0x30, 0x40, 0x50]) });
     const remoteSignedShc2 = await signCardInline({
       card: fullInner,
@@ -422,10 +666,10 @@ describe("Mode F — Self-hosted application/shc2 Mode D card behind SHLink with
       previewInnerBody: previewEnv.inner.rawBody,
     });
 
-    // 3. Encrypt Mode D application/shc2 inside an SHL JWE (no redundant zip: DEF)
+    // 3. Encrypt signed application/shc2 inside an SHL JWE (no redundant zip: DEF)
     const shlKey = crypto.getRandomValues(new Uint8Array(32));
     const shlJwe = await encryptShlJwe(remoteSignedShc2, shlKey, "application/shc2");
-    const shl: ShlPayload = { url: `https://${issuer.iss}/shl/card-1`, key: b64uEncode(shlKey), flag: "U" };
+    const shl: EmbeddedLink = { url: `https://${issuer.iss}/shl/card-1`, key: b64uEncode(shlKey), flag: "U" };
 
     const mockFetch = (async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -446,6 +690,7 @@ describe("Mode F — Self-hosted application/shc2 Mode D card behind SHLink with
       previewInnerBody: previewEnv.inner.rawBody,
     });
     expect(verifiedNative.valid).toBe(true);
+    expect(verifiedNative.status).toBe("ok");
     expect(verifiedNative.sigValid).toBe(true);
     expect(verifiedNative.previewBound).toBe(true);
     expect(verifiedNative.bindsSha256Hex).toBe(hex(binding));
@@ -457,9 +702,10 @@ describe("Mode F — Self-hosted application/shc2 Mode D card behind SHLink with
       forceWasm: true,
     });
     expect(verifiedWasm.valid).toBe(true);
+    expect(verifiedWasm.status).toBe("ok");
     expect(verifiedWasm.previewBound).toBe(true);
 
-    // 5. Mismatched offline preview card distinguishes sigValid=true from previewBound=false
+    // 5. Mismatched scanned card distinguishes sigValid=true from previewBound=false (status: "unbound")
     const otherBody = packInnerBody({ codec: { id: 1 }, input: new Uint8Array([0xff, 0xff]) });
     const unbound = await verifyCardInline(shc2File!.cardBytes, {
       jwks: issuer.jwks,
@@ -468,6 +714,7 @@ describe("Mode F — Self-hosted application/shc2 Mode D card behind SHLink with
       forceWasm: true,
     });
     expect(unbound.valid).toBe(false);
+    expect(unbound.status).toBe("unbound");
     expect(unbound.sigValid).toBe(true);
     expect(unbound.previewBound).toBe(false);
   });

@@ -1,0 +1,244 @@
+{
+  "description": "Anonymous empty-pool dental chart plus negative wire-format rejection vectors.",
+  "vectors": [
+    {
+      "name": "anonymous-empty-chart",
+      "description": "Minimal anonymous dental chart with empty patient object (active: true), empty string pool, and zero charted teeth.",
+      "codec": "dental-chart",
+      "model": {
+        "patient": {},
+        "examDate": "2026-04-18",
+        "teeth": []
+      },
+      "inputHex": "0100434ef29214",
+      "cardHex": "001db0f350a6babeb0412ace16d7f1142bae25d7c495401721d6815ea49250473d0100434ef29214ec83",
+      "qrText": "shc2:/000326458335986505367403951253679167857647225132996420102396260191664632276967076684818945627179510915",
+      "expectedAuthKind": "none",
+      "expectedStatus": "OK",
+      "expectedEntries": 2,
+      "expectedBundle": {
+        "resourceType": "Bundle",
+        "type": "collection",
+        "entry": [
+          {
+            "fullUrl": "resource:0",
+            "resource": {
+              "resourceType": "Patient",
+              "id": "0",
+              "active": true
+            }
+          },
+          {
+            "fullUrl": "resource:1",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "perio-summary",
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                      "code": "exam",
+                      "display": "Exam"
+                    }
+                  ]
+                }
+              ],
+              "subject": {
+                "reference": "resource:0"
+              },
+              "effectiveDateTime": "2026-04-18",
+              "code": {
+                "coding": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                    "code": "perio-summary",
+                    "display": "Periodontal examination summary"
+                  }
+                ],
+                "text": "Periodontal examination summary"
+              },
+              "component": [
+                {
+                  "code": {
+                    "coding": [
+                      {
+                        "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                        "code": "teeth-present",
+                        "display": "Teeth present"
+                      }
+                    ]
+                  },
+                  "valueQuantity": {
+                    "value": 0,
+                    "unit": "{teeth}",
+                    "system": "http://unitsofmeasure.org",
+                    "code": "{teeth}"
+                  }
+                },
+                {
+                  "code": {
+                    "coding": [
+                      {
+                        "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                        "code": "teeth-missing",
+                        "display": "Teeth missing"
+                      }
+                    ]
+                  },
+                  "valueQuantity": {
+                    "value": 0,
+                    "unit": "{teeth}",
+                    "system": "http://unitsofmeasure.org",
+                    "code": "{teeth}"
+                  }
+                },
+                {
+                  "code": {
+                    "coding": [
+                      {
+                        "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                        "code": "teeth-implants",
+                        "display": "Dental implants"
+                      }
+                    ]
+                  },
+                  "valueQuantity": {
+                    "value": 0,
+                    "unit": "{teeth}",
+                    "system": "http://unitsofmeasure.org",
+                    "code": "{teeth}"
+                  }
+                },
+                {
+                  "code": {
+                    "coding": [
+                      {
+                        "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                        "code": "sites-probed",
+                        "display": "Periodontal sites probed"
+                      }
+                    ]
+                  },
+                  "valueQuantity": {
+                    "value": 0,
+                    "unit": "{sites}",
+                    "system": "http://unitsofmeasure.org",
+                    "code": "{sites}"
+                  }
+                },
+                {
+                  "code": {
+                    "coding": [
+                      {
+                        "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                        "code": "bop-percent",
+                        "display": "Bleeding on probing percentage"
+                      }
+                    ]
+                  },
+                  "valueQuantity": {
+                    "value": 0,
+                    "unit": "%",
+                    "system": "http://unitsofmeasure.org",
+                    "code": "%"
+                  }
+                },
+                {
+                  "code": {
+                    "coding": [
+                      {
+                        "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                        "code": "sites-ge-4mm",
+                        "display": "Probing sites >= 4 mm"
+                      }
+                    ]
+                  },
+                  "valueQuantity": {
+                    "value": 0,
+                    "unit": "{sites}",
+                    "system": "http://unitsofmeasure.org",
+                    "code": "{sites}"
+                  }
+                },
+                {
+                  "code": {
+                    "coding": [
+                      {
+                        "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                        "code": "sites-ge-6mm",
+                        "display": "Probing sites >= 6 mm"
+                      }
+                    ]
+                  },
+                  "valueQuantity": {
+                    "value": 0,
+                    "unit": "{sites}",
+                    "system": "http://unitsofmeasure.org",
+                    "code": "{sites}"
+                  }
+                },
+                {
+                  "code": {
+                    "coding": [
+                      {
+                        "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                        "code": "max-probing-depth",
+                        "display": "Maximum probing depth"
+                      }
+                    ]
+                  },
+                  "valueQuantity": {
+                    "value": 0,
+                    "unit": "mm",
+                    "system": "http://unitsofmeasure.org",
+                    "code": "mm"
+                  }
+                },
+                {
+                  "code": {
+                    "coding": [
+                      {
+                        "system": "https://lab.smarthealth.cards/CodeSystem/dental-chart",
+                        "code": "active-caries-teeth",
+                        "display": "Teeth with active caries"
+                      }
+                    ]
+                  },
+                  "valueQuantity": {
+                    "value": 0,
+                    "unit": "{teeth}",
+                    "system": "http://unitsofmeasure.org",
+                    "code": "{teeth}"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "version-zero-malformed",
+      "description": "Leading version byte 0x00 must be rejected as MALFORMED.",
+      "codec": "dental-chart",
+      "inputHex": "006fd62e538666f9ac90d0dc61b4586f0fa674f3068d1b61b0a23398604c6b25471980a4818aaeac2e7c08237947ba1e20434fa1c2ebeddfd1bbc51a5005a601bf47790ccf2e2f",
+      "expectedStatus": "MALFORMED"
+    },
+    {
+      "name": "unsupported-version-2",
+      "description": "Leading version byte 0x02 must be rejected as UNSUPPORTED.",
+      "codec": "dental-chart",
+      "inputHex": "026fd62e538666f9ac90d0dc61b4586f0fa674f3068d1b61b0a23398604c6b25471980a4818aaeac2e7c08237947ba1e20434fa1c2ebeddfd1bbc51a5005a601bf47790ccf2e2f",
+      "expectedStatus": "UNSUPPORTED"
+    },
+    {
+      "name": "trailing-byte-noncanonical",
+      "description": "Extra trailing byte violates canonical re-encode check and must return MALFORMED.",
+      "codec": "dental-chart",
+      "inputHex": "016fd62e538666f9ac90d0dc61b4586f0fa674f3068d1b61b0a23398604c6b25471980a4818aaeac2e7c08237947ba1e20434fa1c2ebeddfd1bbc51a5005a601bf47790ccf2e2f55",
+      "expectedStatus": "MALFORMED"
+    }
+  ]
+}

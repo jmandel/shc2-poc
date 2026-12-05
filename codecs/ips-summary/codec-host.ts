@@ -57,3 +57,18 @@ export const encodeModel = (mod: WebAssembly.Module, model: IpsSummaryModel | st
   call(mod, "shc_encode", enc.encode(typeof model === "string" ? model : JSON.stringify(model)));
 export const decodePayload = (mod: WebAssembly.Module, payload: Uint8Array) =>
   call(mod, "shc_decode", payload);
+
+export function getCodecInfo(mod: WebAssembly.Module): Record<string, any> {
+  const inst = new WebAssembly.Instance(mod, {});
+  const ex = inst.exports as any;
+  const rec = ex.shc_info() >>> 0;
+  const mem: ArrayBuffer = ex.memory.buffer;
+  if (rec === 0 || rec + 12 > mem.byteLength) throw new Error("bad shc_info result record");
+  const dv = new DataView(mem);
+  const status = dv.getInt32(rec, true);
+  if (status !== ST.OK) throw new Error(`shc_info failed with status ${status}`);
+  const outPtr = dv.getUint32(rec + 4, true);
+  const outLen = dv.getUint32(rec + 8, true);
+  if (outPtr + outLen > mem.byteLength) throw new Error("shc_info output out of bounds");
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(mem, outPtr, outLen)));
+}

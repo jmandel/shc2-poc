@@ -1,13 +1,10 @@
 /**
  * Checks for the findings of the December 2026 review of the viewer (V1–V25), each one a check that
- * would have caught the problem: run on all fourteen samples, and on a reduced card made the way the
- * fit page makes one (plan.ts apply + toBundle).
+ * would have caught the problem: run on all samples, and on a reduced card (`reduced: true`).
  */
 import { describe, expect, test } from "bun:test";
 import { SAMPLES } from "../../codecs/cycle-log/sample.ts";
 import { stringify, toBundle } from "../../codecs/cycle-log/to-bundle.ts";
-import { apply } from "../../codecs/cycle-log/lift/plan.ts";
-import { presentParts, type Step } from "../../codecs/cycle-log/lift/steps.ts";
 import { OBS as VOBS, key as vkey, SYS as VSYS, textOnlyKey } from "../src/vocab.ts";
 import { transformBundle } from "../src/transform.ts";
 import { analyse } from "../src/derive.ts";
@@ -25,19 +22,24 @@ const page = (b: any, origin: "sample" | "pasted" = "sample") => {
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
 const section = (html: string, id: string) => { const m = new RegExp(`<section id="${id}">([\\s\\S]*?)</section>`).exec(html); return m ? m[1] : ""; };
 
-/** power-tracker reduced far down: explicit negatives and every part but bleeding, temperatures, tests and
- *  intervals left out by the planner's steps, and (as another sender might) the flow amounts not sent. */
+/** power-tracker reduced far down: explicit negatives, flow amounts, and every optional series other
+ *  than bleeding, temperatures, tests and intervals omitted, with `reduced: true`. */
 function reducedPowerTracker() {
-  const m = SAMPLES.find((s) => s.name === "power-tracker")!.model;
-  const keep = new Set(["bleeding", "bbt", "pregnancyTest", "intervals", "progesteroneTest", "ovulationTest"]);
-  const steps: Step[] = [
-    { kind: "negatives", scope: "bleeding" },
-    ...presentParts(m).filter((p) => !keep.has(p)).map((p) => ({ kind: "omit", scope: p }) as Step),
-  ];
-  const r = apply(m, steps);
-  r.bleeding = (r.bleeding ?? []).map((e) => ({ date: e.date, value: "bleeding" as const }));
-  const b = JSON.parse(stringify(toBundle(r)));
-  return b;
+  const m = structuredClone(SAMPLES.find((s) => s.name === "power-tracker")!.model);
+  const r: typeof m = {
+    reduced: true,
+    patient: m.patient,
+    source: m.source,
+    bleeding: (m.bleeding ?? [])
+      .filter((e) => e.value !== "no-bleeding" && e.value !== "flow-none")
+      .map((e) => ({ date: e.date, value: "bleeding" as const })),
+    bbt: m.bbt,
+    pregnancyTest: m.pregnancyTest,
+    intervals: m.intervals,
+    progesteroneTest: m.progesteroneTest,
+    ovulationTest: m.ovulationTest,
+  };
+  return JSON.parse(stringify(toBundle(r)));
 }
 
 describe("V1: a reduced card never says an absent series or flow amount was not tracked or not recorded", () => {

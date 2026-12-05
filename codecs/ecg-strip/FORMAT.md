@@ -1,0 +1,161 @@
+# `ecg-strip` Wire Format
+
+> Standing: Normative · Wire format
+
+This document specifies the canonical binary payload encoded by `shc_encode` and decoded by `shc_decode` for `ecg-strip` (source: `rust/core/src/wire.rs`, `dsp.rs`, `rc.rs`, `model.rs`, `util.rs`).
+
+## 1. Top-Level Layout & Bounds
+
+Every valid `ecg-strip` codec input is a non-empty byte sequence of length `1..=4096` bytes (`0` bytes returns `MALFORMED`; `> 4096` bytes returns `LIMIT`):
+
+```text
+[header: 1 byte][strpool section][structured metadata][lead 0][lead 1]...[lead L-1]
+```
+
+Multi-byte fixed integers are little-endian. Varints use canonical unsigned LEB128 (shortest form, up to 5 bytes / `u32`; overlong encodings and overflows return `MALFORMED`). Signed zigzag mapping is `zigzag(v) = ((v << 1) ^ (v >> 31)) as u32` with inverse `((z >> 1) as i32) ^ -((z & 1) as i32)`.
+
+### Bounded Dimensions
+
+| Dimension | Valid Range | Error on Violation |
+|---|---|---|
+| Codec input size | `1..=4096` bytes | `MALFORMED` (empty) / `LIMIT` (`> 4096`) |
+| `sampleRateHz` | `50..=1000` Hz | `MALFORMED` |
+| `microvoltsPerUnit` | `1..=1000` µV/LSB | `MALFORMED` |
+| `leads` count | `1..=12` unique leads | `MALFORMED` |
+| `samples` per lead | `1..=12000` (equal across all leads) | `MALFORMED` |
+| Total samples (`leads * samples`) | `<= 24000` | `LIMIT` |
+| Sample value | `-32768..=32767` (`i16`) | `MALFORMED` |
+| Uncompressed string pool | `<= 2048` bytes | `LIMIT` |
+
+## 2. Header Byte (Byte 0)
+
+| Bits | Field | Meaning |
+|---|---|---|
+| `1..0` | `version` | Must be `0` (format version 1). Values `1..=3` return `UNSUPPORTED`. |
+| `2` | `has_patient` | `1` if optional patient section is present. |
+| `3` | `has_source` | `1` if optional device source section is present. |
+| `4` | `has_interpretation` | `1` if optional clinical interpretation section is present. |
+| `5` | `has_note` | `1` if optional attribution note is present. |
+| `7..6` | `reserved` | Must be `0`; any non-zero bit returns `MALFORMED`. |
+
+## 3. String Pool Section (`shc2-codec-kit::strpool`)
+
+Immediately following Byte 0 is a byte-aligned `shc2-codec-kit::strpool` section using profile `PoolProfile::Deflate8k` (`MAX_POOL_RAW = 2048` bytes):
+
+- `0x00`: empty pool (`0` strings, `0` payload bytes follow).
+- Non-empty lead byte `(mode << 6) | low6`:
+  - `mode = 0`: raw `\0`-terminated UTF-8 strings.
+  - `mode = 1`: static order-0 canonical Huffman (`257` symbols: bytes `0..=255` + `EOF = 256`, MSB-first, zero-padded to byte boundary; non-zero padding bits or trailing bytes return `MALFORMED`).
+  - `mode = 2`: RFC 1951 raw DEFLATE initialized with the kit's 8 KiB clinical preset dictionary.
+  - `mode = 3`: reserved; returns `UNSUPPORTED`.
+  - `low6 == 0` with `mode != 0` returns `MALFORMED`.
+  - `low6 < 63`: encoded pool byte length is `low6`.
+  - `low6 == 63`: followed by canonical ULEB128 `extra`; encoded byte length is `63 + extra`.
+- Followed immediately by `len` encoded pool bytes. The encoder chooses the strictly smallest mode among `0`, `1`, and `2` (ties keep the lower mode).
+
+Strings are pushed during encoding and pulled sequentially during decoding in exact canonical order:
+
+1. `recordedAt` — only when `rec_tag == 0` (`1..=40` bytes).
+2. `patient.family` — when `has_patient` and `(pf & 0x01) != 0` (`1..=80` bytes).
+3. `patient.given[0..given_len]` — when `has_patient` and `(pf & 0x02) != 0` (`1..=4` strings, each `1..=80` bytes).
+4. `patient.birthDate` — when `has_patient`, `(pf & 0x04) != 0`, and `btag == 1` (`1..=10` bytes).
+5. `source.name` — when `has_source` (`1..=160` bytes).
+6. `source.version` — when `has_source` (always present in the pool; `0` bytes when omitted, else `1..=80` bytes).
+7. `interpretation.system` — when `has_interpretation` and `(iflags & 0x03) == 3` (`1..=160` bytes).
+8. `interpretation.code` — when `has_interpretation` and `(iflags & 0x04) != 0` (`1..=80` bytes).
+9. `interpretation.display` — when `has_interpretation` and `(iflags & 0x08) != 0` (`1..=160` bytes).
+10. `interpretation.text` — when `has_interpretation` and `(iflags & 0x10) != 0` (`1..=240` bytes).
+11. `note` — when `has_note` (`1..=240` bytes).
+
+After decoding metadata, `pool.finish()` asserts that zero bytes remain in the decoded pool; unconsumed trailing strings return `MALFORMED`.
+
+## 4. Structured Metadata
+
+Immediately following the string pool section:
+
+1. **`recordedAt`:**
+   - `rec_tag` (`u8`):
+     - `1`: exact UTC instant `YYYY-MM-DDThh:mm:ssZ` in `1970..=2105`, followed by 4-byte `u32` LE Unix epoch seconds.
+     - `0`: arbitrary valid FHIR `dateTime` string (`1..=40` ASCII bytes), pulled from the string pool.
+     - Any other tag returns `MALFORMED`.
+2. **Sampling & dimensions:**
+   - `sampleRateHz - 50` (ULEB128; decoded value must be `<= 1000`).
+   - `microvoltsPerUnit - 1` (ULEB128; decoded value must be `<= 1000`).
+   - `leads_len` (`u8`, `1..=12`).
+   - `num_samples - 1` (ULEB128; decoded value `1..=12000`, `leads_len * num_samples <= 24000`).
+3. **Optional Patient (`has_patient == 1`):**
+   - `pf` (`u8`): must be non-zero with bits `7..3 == 0`.
+     - Bit `0`: `family` present (pulled from pool).
+     - Bit `1`: `given` present; followed by `given_len` (`u8`, `1..=4`), then `given_len` strings pulled from pool.
+     - Bit `2`: `birthDate` present; followed by `btag` (`u8`):
+       - `0`: exact `YYYY-MM-DD` in `1900-01-01..=2079-06-06`, followed by `u16` LE day offset since `1900-01-01`.
+       - `1`: valid FHIR `date` (`YYYY`, `YYYY-MM`, or out-of-range `YYYY-MM-DD`), pulled from pool.
+       - Any other tag returns `MALFORMED`.
+4. **Optional Source (`has_source == 1`):**
+   - No structured bytes; pulls `name` (non-empty) and `version` (empty means absent) from pool.
+5. **Optional Interpretation (`has_interpretation == 1`):**
+   - `iflags` (`u8`): bits `7..5` must be `0`.
+     - Bits `1..0` (`sys_mode`): `0` = none, `1` = `http://snomed.info/sct`, `2` = `http://loinc.org`, `3` = custom URI pulled from pool.
+     - Bit `2`: `code` present (pulled from pool).
+     - Bit `3`: `display` present (pulled from pool).
+     - Bit `4`: `text` present (pulled from pool).
+   - Must contain at least `code` or `text`.
+6. **Optional Note (`has_note == 1`):**
+   - No structured bytes; pulls `note` from pool.
+
+## 5. Per-Lead Waveform Blocks
+
+For each lead `k = 0..leads_len` (lead IDs must be unique within the strip):
+
+1. **Lead header (`u8`):**
+   - Bits `3..0`: `lead_id` (`0..=13`): `0=I`, `1=II`, `2=III`, `3=aVR`, `4=aVL`, `5=aVF`, `6=V1`, `7=V2`, `8=V3`, `9=V4`, `10=V5`, `11=V6`, `12=MLII`, `13=MLIII`. Values `14..=15` return `MALFORMED`.
+   - Bits `5..4`: `pred_id` (`0..=3`).
+   - Bits `7..6`: reserved (`0`; non-zero returns `MALFORMED`).
+2. **Initial sample `x[0]`:** `zigzag(x[0] as i32)` as ULEB128; decoded value must be in `-32768..=32767`.
+3. **Chunk bytes:**
+   - If `k + 1 < leads_len`: `chunk_len` (ULEB128) followed by `chunk_len` bytes.
+   - If `k + 1 == leads_len`: all remaining bytes of the payload to EOF.
+   - If `num_samples == 1`, `chunk` must be empty.
+
+### 5.1 Integer Predictors
+
+State initializes at sample `0` with `prev1 = prev2 = x[0]`, `w0 = 512`, `w1 = w2 = 0`, `d1 = d2 = d3 = 0`. For each sample `i = 1..num_samples`:
+
+| `pred_id` | Prediction `p` |
+|---:|---|
+| `0` | `prev1` (1st-order delta) |
+| `1` | `2 * prev1 - prev2` (2nd-order linear) |
+| `2` | `(7 * prev1 - 3 * prev2 + 2) >> 2` (damped AR(2)) |
+| `3` | `clamp(prev1 + ((w0 * d1 + w1 * d2 + w2 * d3 + 512) >> 10), -32768, 32767)` (3-tap Q10 delta-LMS) |
+
+The residual is `r = actual - p`. After coding `r`:
+- For `pred_id == 3`: with `e = clamp(r, -64, 64)` and `ck = clamp(dk, -64, 64)`, update `wk = clamp(wk + ((e * ck) >> 6), -2048, 2048)` for `k ∈ {0,1,2}`, then shift `d3 = d2; d2 = d1; d1 = actual - prev1`.
+- Update `prev2 = prev1; prev1 = actual`.
+
+The encoder evaluates all 4 predictors (`0..=3`) per lead and selects the strictly shortest chunk (lowest `pred_id` breaks ties).
+
+### 5.2 6-Context Activity-Adaptive Range Coder
+
+Each lead chunk (`num_samples > 1`) is coded by a 32-bit carryless multi-symbol and binary range coder (`TOP = 1 << 24`, initial `range = 0xFFFF_FFFF`, leading carry byte suppressed, minimal trailing-zero-trimmed flush `nz`; decoder rejects initial `code == 0xFFFF_FFFF`).
+
+- **Activity EMA:** `ema_x4` starts at `8`. After each residual `r`, `ema_x4 = (ema_x4 * 3 + (min(|r|, 255) << 2) + 2) >> 2`.
+- **Context selection:** from `ema = ema_x4 >> 2`: `0` → ctx `0`, `1` → ctx `1`, `2..=3` → ctx `2`, `4..=7` → ctx `3`, `8..=18` → ctx `4`, `>= 19` → ctx `5`.
+- **Primary alphabet (`16` symbols per context):** initialized to `[16, 12, 12, 8, 8, 6, 6, 4, 4, 3, 3, 2, 2, 2, 2, 4]` (`total = 94`). Each coded symbol increments its frequency and total by `8`; when `total > 2048`, all 16 frequencies are halved via `(f + 1) >> 1` and summed.
+- **Residual coding (`z = zigzag(r)`):**
+  - If `z < 15`: code symbol `sym = z`.
+  - If `z >= 15`: code escape symbol `15`, then code `v = (z - 15) + 2` (`>= 2`) using order-1 Exp-Golomb:
+    - Let `bits = floor(log2(v))` (`>= 1`) and `unary = bits - 1`.
+    - Code `unary` `1`-bits followed by one `0`-bit using 16 adaptive binary probabilities `esc_probs[min(u, 15)]` (initialized to `32768`; update on `0`: `p += (65536 - p) >> 4`, on `1`: `p -= p >> 4`).
+    - Code the `bits` low bits of `v` MSB-first with fixed probability `p0 = 32768`.
+    - Decoder rejects `unary > 16` or `z > 131072` as `MALFORMED`.
+
+## 6. Canonicality
+
+After decoding and validating the `EcgStrip`, `shc_decode` re-encodes it with `encode_strip` and verifies exact byte equality with the input. Any non-optimal string pool mode, non-optimal predictor choice, non-minimal range-coder flush, unpacked UTC instant or birth date, or trailing padding returns `MALFORMED`.
+
+## 7. Test Vectors
+
+Checked test vectors exercising valid single-lead and multi-lead strips as well as malformed/unsupported rejections live in [`vectors/`](./vectors/):
+
+- [`vectors/minimal-single-lead.json`](./vectors/minimal-single-lead.json)
+- [`vectors/multi-lead-and-negative.json`](./vectors/multi-lead-and-negative.json)

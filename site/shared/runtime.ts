@@ -3,9 +3,11 @@
 
 import type { CycleLog } from "../../codecs/cycle-log/model.ts";
 import { compile } from "./codec.ts";
-import { CODEC_ID, MODULES, PERSONAS } from "./generated/data.ts";
+import { CODEC_SHA256_HEX, MODULES, PERSONAS } from "./generated/data.ts";
 
-export { CODEC_ID };
+export { CODEC_SHA256_HEX };
+export const CODEC_SHA256: Uint8Array = Uint8Array.from(CODEC_SHA256_HEX.match(/../g)!, (h) => parseInt(h, 16));
+export const CYCLE_LOG_REF = { sha256: CODEC_SHA256 };
 export const PERSONA_LIST = PERSONAS.map(({ name, title, outOfVocabulary }) => ({ name, title, outOfVocabulary }));
 
 const fromB64 = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));

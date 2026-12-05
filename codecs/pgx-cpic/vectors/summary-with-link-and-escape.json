@@ -1,0 +1,476 @@
+{
+  "description": "Summary-with-link PGx panel with custom escape diplotype plus negative rejection vectors.",
+  "vectors": [
+    {
+      "name": "summary-with-link-and-escape",
+      "description": "Summary-with-link PGx card combining a built-in VKORC1 call, a custom escape diplotype (*1/*99 -> Indeterminate, 0 alerts), and an embedded SMART Health Link.",
+      "codec": "pgx-cpic",
+      "model": {
+        "patient": {
+          "family": "Alvarez",
+          "given": [
+            "Sofia"
+          ]
+        },
+        "testDate": "2026-03-10",
+        "results": [
+          {
+            "gene": "CYP2C19",
+            "diplotype": "*1/*99"
+          },
+          {
+            "gene": "VKORC1",
+            "diplotype": "G/G"
+          }
+        ],
+        "shlink": {
+          "url": "https://lab.smarthealth.cards/demo-shl/pgx-full.jwe",
+          "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+          "flag": "LP",
+          "label": "Full lab PGx report"
+        }
+      },
+      "inputHex": "137f00f839727c1f4be94334f80b17be1b57798c263bb8eb4167bc866f7f1c45a55c922a2f156f9e4c2ef0e2df69cf8fe6ef287aed3984c7706bf67803160acf0f1009b409000f015e000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "cardHex": "000b08267e2554bac004110196a5e1da3d38877c183bd5216f33058d6a877aef22137f00f839727c1f4be94334f80b17be1b57798c263bb8eb4167bc866f7f1c45a55c922a2f156f9e4c2ef0e2df69cf8fe6ef287aed3984c7706bf67803160acf0f1009b409000f015e000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f390c",
+      "qrText": "shc2:/0001212963344520452565469365900965635718262361610481684136320218049329985309599077247002729256175614196565756435241977407696003925162936662185333273680630795787587290167906033700184584418628852599998994323460077845528177169374798920863503045142684771325452645865213952102901696580953049868036746325540910270565268415513218607630735756179724",
+      "expectedAuthKind": "none",
+      "expectedStatus": "OK",
+      "expectedEntries": 6,
+      "expectedBundle": {
+        "resourceType": "Bundle",
+        "type": "collection",
+        "entry": [
+          {
+            "fullUrl": "resource:0",
+            "resource": {
+              "resourceType": "Patient",
+              "id": "0",
+              "name": [
+                {
+                  "family": "Alvarez",
+                  "given": [
+                    "Sofia"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:1",
+            "resource": {
+              "resourceType": "DiagnosticReport",
+              "id": "pgx-report",
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                      "code": "GE",
+                      "display": "Genetics"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "51969-4",
+                    "display": "Genetic analysis report"
+                  }
+                ],
+                "text": "CPIC Pharmacogenomics Diplotype Panel"
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "effectiveDateTime": "2026-03-10",
+              "result": [
+                {
+                  "reference": "resource:2"
+                },
+                {
+                  "reference": "resource:3"
+                },
+                {
+                  "reference": "resource:4"
+                },
+                {
+                  "reference": "resource:5"
+                }
+              ],
+              "conclusion": "2 CPIC pharmacogenes analyzed; 0 actionable CPIC drug-gene alerts (0 high, 0 moderate, 0 low)."
+            }
+          },
+          {
+            "fullUrl": "resource:2",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "geno-cyp2c19",
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                      "code": "laboratory",
+                      "display": "Laboratory"
+                    }
+                  ]
+                },
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                      "code": "GE",
+                      "display": "Genetics"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "84413-4",
+                    "display": "Genotype display name"
+                  }
+                ]
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "effectiveDateTime": "2026-03-10",
+              "valueCodeableConcept": {
+                "text": "*1/*99"
+              },
+              "component": [
+                {
+                  "code": {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "48018-6",
+                        "display": "Gene studied [ID]"
+                      }
+                    ]
+                  },
+                  "valueCodeableConcept": {
+                    "coding": [
+                      {
+                        "system": "http://www.genenames.org/geneId",
+                        "code": "HGNC:2621",
+                        "display": "CYP2C19"
+                      }
+                    ],
+                    "text": "CYP2C19"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:3",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "pheno-cyp2c19",
+              "meta": {
+                "tag": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                    "code": "codec-derived",
+                    "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+                  }
+                ]
+              },
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                      "code": "laboratory",
+                      "display": "Laboratory"
+                    }
+                  ]
+                },
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                      "code": "GE",
+                      "display": "Genetics"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "53040-2",
+                    "display": "Genetic variant interpretation"
+                  }
+                ]
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "effectiveDateTime": "2026-03-10",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "LA11884-6",
+                    "display": "Indeterminate"
+                  }
+                ],
+                "text": "Indeterminate"
+              },
+              "interpretation": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                      "code": "IND",
+                      "display": "Indeterminate"
+                    }
+                  ]
+                }
+              ],
+              "derivedFrom": [
+                {
+                  "reference": "resource:2"
+                }
+              ],
+              "component": [
+                {
+                  "code": {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "48018-6",
+                        "display": "Gene studied [ID]"
+                      }
+                    ]
+                  },
+                  "valueCodeableConcept": {
+                    "coding": [
+                      {
+                        "system": "http://www.genenames.org/geneId",
+                        "code": "HGNC:2621",
+                        "display": "CYP2C19"
+                      }
+                    ],
+                    "text": "CYP2C19"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:4",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "geno-vkorc1",
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                      "code": "laboratory",
+                      "display": "Laboratory"
+                    }
+                  ]
+                },
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                      "code": "GE",
+                      "display": "Genetics"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "84413-4",
+                    "display": "Genotype display name"
+                  }
+                ]
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "effectiveDateTime": "2026-03-10",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "https://cpicpgx.org/diplotype",
+                    "code": "VKORC1 G/G",
+                    "display": "VKORC1 G/G"
+                  }
+                ],
+                "text": "G/G"
+              },
+              "component": [
+                {
+                  "code": {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "48018-6",
+                        "display": "Gene studied [ID]"
+                      }
+                    ]
+                  },
+                  "valueCodeableConcept": {
+                    "coding": [
+                      {
+                        "system": "http://www.genenames.org/geneId",
+                        "code": "HGNC:23663",
+                        "display": "VKORC1"
+                      }
+                    ],
+                    "text": "VKORC1"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:5",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "pheno-vkorc1",
+              "meta": {
+                "tag": [
+                  {
+                    "system": "https://lab.smarthealth.cards/CodeSystem/codec-provenance",
+                    "code": "codec-derived",
+                    "display": "Synthesized by deterministic WASM codec from CPIC guideline snapshot"
+                  }
+                ]
+              },
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                      "code": "laboratory",
+                      "display": "Laboratory"
+                    }
+                  ]
+                },
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                      "code": "GE",
+                      "display": "Genetics"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "53040-2",
+                    "display": "Genetic variant interpretation"
+                  }
+                ]
+              },
+              "subject": {
+                "reference": "resource:0"
+              },
+              "effectiveDateTime": "2026-03-10",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "LA25393-2",
+                    "display": "Normal function"
+                  }
+                ],
+                "text": "Normal Warfarin Sensitivity"
+              },
+              "interpretation": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                      "code": "N",
+                      "display": "Normal"
+                    }
+                  ]
+                }
+              ],
+              "derivedFrom": [
+                {
+                  "reference": "resource:4"
+                }
+              ],
+              "component": [
+                {
+                  "code": {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "48018-6",
+                        "display": "Gene studied [ID]"
+                      }
+                    ]
+                  },
+                  "valueCodeableConcept": {
+                    "coding": [
+                      {
+                        "system": "http://www.genenames.org/geneId",
+                        "code": "HGNC:23663",
+                        "display": "VKORC1"
+                      }
+                    ],
+                    "text": "VKORC1"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "expectedShlink": {
+        "url": "https://lab.smarthealth.cards/demo-shl/pgx-full.jwe",
+        "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+        "flag": "LP",
+        "label": "Full lab PGx report"
+      }
+    },
+    {
+      "name": "unsupported-version-1",
+      "description": "Header version bits 7..5 set to 1 (0x20) must be rejected as UNSUPPORTED.",
+      "codec": "pgx-cpic",
+      "inputHex": "2f59cd3e02c5ef86d5de630f6122d0e21b0b79312448350ee8788009b401041301767b",
+      "expectedStatus": "UNSUPPORTED"
+    },
+    {
+      "name": "empty-gene-mask",
+      "description": "Zero geneMask must be rejected as MALFORMED.",
+      "codec": "pgx-cpic",
+      "inputHex": "000000000000",
+      "expectedStatus": "MALFORMED"
+    },
+    {
+      "name": "trailing-byte",
+      "description": "Trailing byte after structured payload must be rejected as MALFORMED.",
+      "codec": "pgx-cpic",
+      "inputHex": "0f59cd3e02c5ef86d5de630f6122d0e21b0b79312448350ee8788009b401041301767b00",
+      "expectedStatus": "MALFORMED"
+    }
+  ]
+}

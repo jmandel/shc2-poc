@@ -154,8 +154,8 @@ describe.skipIf(!R4_DEFINITIONS)("closed profiles", () => {
       expect(toBundle(emptyModel()).entry[0].resource.id).toBe(RESTATED.patientIdWithoutIdentity);
     });
 
-    test("PROFILES.md maps every rule the model's schema cannot express (CROSS_FIELD_RULES), and lists every residual rule", async () => {
-      const md = await Bun.file(`${import.meta.dir}/PROFILES.md`).text();
+    test("MAPPING.md maps every rule the model's schema cannot express (CROSS_FIELD_RULES), and lists every residual rule", async () => {
+      const md = await Bun.file(`${import.meta.dir}/../MAPPING.md`).text();
       expect(CROSS_FIELD_RULES.map((r) => r.id).filter((id) => !md.includes(`\`${id}\``))).toEqual([]);
       expect(RESIDUAL.map((r) => r.id).filter((id) => !md.includes(`\`${id}\``))).toEqual([]);
     });
@@ -255,7 +255,7 @@ describe("publication from the committed files", () => {
 });
 
 /* ------------------------------------------------------------------ */
-/* Findings, pinned (PROFILES.md explains each)                        */
+/* Findings, pinned                                                    */
 /* ------------------------------------------------------------------ */
 
 /** Elements the profiles allow that no decoder output in the test set uses. */

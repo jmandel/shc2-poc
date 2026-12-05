@@ -1,13 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import {
   AUTH_ALG,
-  AUTH_BIND_NONE,
-  AUTH_BIND_PREVIEW_SHA256,
+  BIND_NONE,
+  BIND_TO_CARD,
   buildHashDigestInput,
   buildInlineSigInput,
   CHECK_BYTES,
   encodeBindBytes,
   encodeKeyRef,
+  ENVELOPE_HASH_LISTED,
+  ENVELOPE_SENTINEL_0,
+  ENVELOPE_SENTINEL_1,
+  ENVELOPE_SIGNED,
   pack,
   packAuthHashCheck,
   packAuthInline,
@@ -19,7 +23,7 @@ import {
 } from "./card.ts";
 import { sha256Sync } from "./sha256.ts";
 
-describe("v0.1 unsigned cards (100% backward compatibility)", () => {
+describe("unsigned cards (v0.1 backward compatibility)", () => {
   test("single-byte and multi-byte LEB128 codec IDs round-trip identically", () => {
     const input = new Uint8Array([1, 2, 3, 4, 5]);
     for (const id of [1, 7, 127, 128, 300, 16383, 16384, 1_000_000]) {
@@ -37,7 +41,7 @@ describe("v0.1 unsigned cards (100% backward compatibility)", () => {
     expect(c1.length).toBe(1 + input.length + CHECK_BYTES);
   });
 
-  test("SHA-256 codec reference (including hashes starting with 0x00 or 0x80) round-trips", () => {
+  test("SHA-256 hash-addressed codec reference (including hashes starting with 0x00 or 0x80) round-trips", () => {
     const input = new Uint8Array([9, 8, 7]);
     for (const firstByte of [0x00, 0x80, 0xff]) {
       const hash = new Uint8Array(32).fill(0xab);
@@ -65,7 +69,7 @@ describe("v0.1 unsigned cards (100% backward compatibility)", () => {
   });
 });
 
-describe("v0.2 Mode E — online hash-bucket envelope (0x80 0x00 0x01)", () => {
+describe("hash-listed card wrapper (0x80 0x00 0x01)", () => {
   test("round-trips with implicit https:// and domain-separated digestInput", () => {
     const salt = new Uint8Array(16).map((_, i) => i + 1);
     const innerCard = { codec: { id: 1 }, input: new Uint8Array([10, 20, 30, 40]) };
@@ -78,11 +82,11 @@ describe("v0.2 Mode E — online hash-bucket envelope (0x80 0x00 0x01)", () => {
     });
 
     // Starts with non-canonical LEB128 sentinel 0x80 0x00 + tag 0x01
-    expect(packed[0]).toBe(0x80);
-    expect(packed[1]).toBe(0x00);
-    expect(packed[2]).toBe(0x01);
+    expect(packed[0]).toBe(ENVELOPE_SENTINEL_0);
+    expect(packed[1]).toBe(ENVELOPE_SENTINEL_1);
+    expect(packed[2]).toBe(ENVELOPE_HASH_LISTED);
 
-    // Legacy v0.1 parse() refuses outer envelope cleanly
+    // Legacy v0.1 parse() refuses outer wrapper cleanly
     expect(() => parse(packed)).toThrow(/shortest form/);
 
     const env = parseEnvelope(packed);
@@ -96,7 +100,7 @@ describe("v0.2 Mode E — online hash-bucket envelope (0x80 0x00 0x01)", () => {
     expect(env.auth.digestInput).toEqual(buildHashDigestInput(salt, rawBody));
   });
 
-  test("layer-1 check catches bit flips in issuer, salt, or inner body", () => {
+  test("2-byte check catches bit flips in issuer, salt, or inner body", () => {
     const salt = new Uint8Array(16).fill(0x55);
     const packed = packAuthHashCheck({
       iss: "clinic.example.org",
@@ -111,13 +115,13 @@ describe("v0.2 Mode E — online hash-bucket envelope (0x80 0x00 0x01)", () => {
   });
 });
 
-describe("v0.2 Mode D — inline agile signature envelope (0x80 0x00 0x02)", () => {
-  test("encodeBindBytes encodes standalone (0x00) and preview-bound (0x01 || 32 B) and validates length", () => {
-    expect(encodeBindBytes(undefined)).toEqual(new Uint8Array([AUTH_BIND_NONE]));
+describe("signed card wrapper (0x80 0x00 0x02)", () => {
+  test("encodeBindBytes encodes standalone (0x00) and card-bound (0x01 || 32 B) and validates length", () => {
+    expect(encodeBindBytes(undefined)).toEqual(new Uint8Array([BIND_NONE]));
     const digest = new Uint8Array(32).map((_, i) => i);
     const encoded = encodeBindBytes(digest);
     expect(encoded.length).toBe(33);
-    expect(encoded[0]).toBe(AUTH_BIND_PREVIEW_SHA256);
+    expect(encoded[0]).toBe(BIND_TO_CARD);
     expect(encoded.subarray(1)).toEqual(digest);
 
     for (const badLen of [0, 1, 16, 31, 33, 64]) {
@@ -146,11 +150,11 @@ describe("v0.2 Mode D — inline agile signature envelope (0x80 0x00 0x02)", () 
     expect(packAuthSigned({ algId: AUTH_ALG.ML_DSA_65, keyRef, sig, inner: innerCard })).toEqual(packed);
 
     const keyRefBytes = encodeKeyRef(keyRef);
-    expect(packed[0]).toBe(0x80);
-    expect(packed[1]).toBe(0x00);
-    expect(packed[2]).toBe(0x02);
+    expect(packed[0]).toBe(ENVELOPE_SENTINEL_0);
+    expect(packed[1]).toBe(ENVELOPE_SENTINEL_1);
+    expect(packed[2]).toBe(ENVELOPE_SIGNED);
     expect(packed[3]).toBe(AUTH_ALG.ML_DSA_65);
-    expect(packed[4 + keyRefBytes.length]).toBe(AUTH_BIND_NONE);
+    expect(packed[4 + keyRefBytes.length]).toBe(BIND_NONE);
 
     const env = parseEnvelope(packed);
     expect(env.auth.kind).toBe("inline-sig");
@@ -169,7 +173,7 @@ describe("v0.2 Mode D — inline agile signature envelope (0x80 0x00 0x02)", () 
     expect(env.auth.sigInput).toEqual(buildInlineSigInput(AUTH_ALG.ML_DSA_65, keyRef, rawBody));
   });
 
-  test("round-trips preview-bound (bind_kind=0x01 || 32 B) Mode D card with distinct sigInput", () => {
+  test("round-trips card-bound (bind_kind=0x01 || 32 B) signed card with distinct sigInput", () => {
     const keyRef: KeyRef = {
       kind: "iss-kid",
       iss: "https://lab.smarthealth.cards",
@@ -191,7 +195,7 @@ describe("v0.2 Mode D — inline agile signature envelope (0x80 0x00 0x02)", () 
 
     const keyRefBytes = encodeKeyRef(keyRef);
     const bindOffset = 4 + keyRefBytes.length;
-    expect(packed[bindOffset]).toBe(AUTH_BIND_PREVIEW_SHA256);
+    expect(packed[bindOffset]).toBe(BIND_TO_CARD);
     expect(packed.subarray(bindOffset + 1, bindOffset + 33)).toEqual(bindsSha256);
 
     const env = parseEnvelope(packed);
@@ -209,7 +213,7 @@ describe("v0.2 Mode D — inline agile signature envelope (0x80 0x00 0x02)", () 
     expect(env.auth.sigInput).not.toEqual(standaloneSigInput);
   });
 
-  test("round-trips with key-hint (0x01 || 8 B hint) both standalone and preview-bound", () => {
+  test("round-trips with key-hint (0x01 || 8 B hint) both standalone and card-bound", () => {
     const keyRef: KeyRef = {
       kind: "key-hint",
       hint: new Uint8Array([0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff, 0x11, 0x22]),
@@ -246,7 +250,7 @@ describe("v0.2 Mode D — inline agile signature envelope (0x80 0x00 0x02)", () 
     expect(envBound.inner.input).toEqual(innerCard.input);
   });
 
-  test("rejects unknown bind_kind and truncated preview binding cleanly", () => {
+  test("rejects reserved envelope tags, key_ref tags, bind_kind tags, and truncated bindings (D3)", () => {
     const keyRefBytes = encodeKeyRef({
       kind: "key-hint",
       hint: new Uint8Array(8).fill(0x11),
@@ -255,36 +259,40 @@ describe("v0.2 Mode D — inline agile signature envelope (0x80 0x00 0x02)", () 
     const withCheck = (body: Uint8Array) =>
       new Uint8Array([...body, ...sha256Sync(body).subarray(0, CHECK_BYTES)]);
 
-    // Unknown bind_kind = 0x02
-    const badBindKind = withCheck(
-      new Uint8Array([0x80, 0x00, 0x02, AUTH_ALG.ML_DSA_65, ...keyRefBytes, 0x02, 0x01, 0xaa, 0x01]),
-    );
-    expect(() => parseEnvelope(badBindKind)).toThrow(/unsupported bind_kind 0x2/);
+    // Reserved envelope tags: 0x00, 0x03, 0x99, 0xff
+    for (const tag of [0x00, 0x03, 0x99, 0xff]) {
+      const badEnv = withCheck(new Uint8Array([ENVELOPE_SENTINEL_0, ENVELOPE_SENTINEL_1, tag, 0x01, 0x02]));
+      expect(() => parseEnvelope(badEnv)).toThrow(/unsupported auth envelope tag/);
+    }
 
-    // Unknown bind_kind = 0xff
-    const badBindKindFF = withCheck(
-      new Uint8Array([0x80, 0x00, 0x02, AUTH_ALG.ML_DSA_65, ...keyRefBytes, 0xff, 0x01, 0xaa, 0x01]),
-    );
-    expect(() => parseEnvelope(badBindKindFF)).toThrow(/unsupported bind_kind 0xff/);
+    // Reserved key_ref tags: 0x02, 0xff
+    for (const krTag of [0x02, 0xff]) {
+      const badKeyRef = withCheck(
+        new Uint8Array([ENVELOPE_SENTINEL_0, ENVELOPE_SENTINEL_1, ENVELOPE_SIGNED, AUTH_ALG.ML_DSA_65, krTag, 0x00, 0x01, 0xaa, 0x01]),
+      );
+      expect(() => parseEnvelope(badKeyRef)).toThrow(/key_ref tag/);
+    }
+
+    // Reserved bind_kind tags: 0x02, 0xff
+    for (const bk of [0x02, 0xff]) {
+      const badBindKind = withCheck(
+        new Uint8Array([ENVELOPE_SENTINEL_0, ENVELOPE_SENTINEL_1, ENVELOPE_SIGNED, AUTH_ALG.ML_DSA_65, ...keyRefBytes, bk, 0x01, 0xaa, 0x01]),
+      );
+      expect(() => parseEnvelope(badBindKind)).toThrow(new RegExp(`unsupported bind_kind 0x${bk.toString(16)}`));
+    }
 
     // Truncated bind_kind (ends right after key_ref)
     const missingBindKind = withCheck(
-      new Uint8Array([0x80, 0x00, 0x02, AUTH_ALG.ML_DSA_65, ...keyRefBytes]),
+      new Uint8Array([ENVELOPE_SENTINEL_0, ENVELOPE_SENTINEL_1, ENVELOPE_SIGNED, AUTH_ALG.ML_DSA_65, ...keyRefBytes]),
     );
     expect(() => parseEnvelope(missingBindKind)).toThrow(/truncated bind_kind/);
 
     // Truncated 32-byte digest for bind_kind = 0x01 (only 16 bytes)
     const truncatedDigest = withCheck(
       new Uint8Array([
-        0x80, 0x00, 0x02, AUTH_ALG.ML_DSA_65, ...keyRefBytes, 0x01, ...new Uint8Array(16),
+        ENVELOPE_SENTINEL_0, ENVELOPE_SENTINEL_1, ENVELOPE_SIGNED, AUTH_ALG.ML_DSA_65, ...keyRefBytes, BIND_TO_CARD, ...new Uint8Array(16),
       ]),
     );
     expect(() => parseEnvelope(truncatedDigest)).toThrow(/truncated preview binding sha256/);
-  });
-
-  test("rejects unknown auth envelope tags", () => {
-    const body = new Uint8Array([0x80, 0x00, 0x99, 0x01, 0x02]);
-    const bad = new Uint8Array([...body, ...sha256Sync(body).subarray(0, CHECK_BYTES)]);
-    expect(() => parseEnvelope(bad)).toThrow(/unsupported auth envelope tag/);
   });
 });

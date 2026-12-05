@@ -1,0 +1,63 @@
+# Security and Privacy Model
+
+Standing: Explanation
+
+This document explains the threat model, trust boundaries, cryptographic trade-offs, and privacy properties of SMART Health Cards vNext (`shc2`). Normative rules live in [`spec/codec-abi.md`](../spec/codec-abi.md), [`spec/auth.md`](../spec/auth.md), [`spec/linked-records.md`](../spec/linked-records.md), and [`spec/reader.md`](../spec/reader.md).
+
+## 1. The sandbox is the safety boundary — not the signature
+
+A common mistake in credential systems is treating a cryptographic signature as a firewall against malformed or malicious parser inputs. In `shc2`, unsigned cards are a first-class use case (patient-reported sharing without issuer infrastructure), and even signed cards may fail verification when tampered with, expired, or offline.
+
+Therefore, **the defense against hostile bytes is the codec sandbox**, not the signature:
+
+- **Static WASM audit before compilation:** Every codec module is verified for zero imports, no start section, no exception tags, integer-only value types and opcodes (no floats, no SIMD, no threads, no table bulk-memory ops), allowed ABI exports only, and a declared linear memory maximum within the host's configured policy.
+- **Fresh instance per card:** Zero state persists between invocations.
+- **Worker isolation with hard timeout:** In browsers, every codec execution runs in a dedicated Web Worker that is forcibly terminated if it exceeds the host's wall-clock budget.
+- **Mandatory SHA-256 pinning:** Registered codecs are checked against their pinned `registry.json` `sha256`; hash-addressed codecs are checked against the 32-byte digest carried in the card body; the `VERIFY-ABI v0.1` fallback verifier is checked against its policy-pinned SHA-256.
+- **Bounded inflation:** Any `zip: "DEF"` linked payload is stream-inflated with a hard byte ceiling (`maxInflateBytes`), and `zip: "DEF"` is rejected outright on `application/shc2`.
+
+Because the sandbox isolates untrusted input safely, a reader can check authentication first and then decode and display failed cards under **loud** untrusted treatment (Decisions D1–D2) without exposing the host to parser compromise.
+
+## 2. Integrity check vs. cryptographic authentication
+
+The trailing **2-byte SHA-256 check** is strictly an accidental-damage and truncation detector (catching 65,535 of 65,536 random corruptions). It provides **zero** tamper resistance against an active attacker, who can trivially recompute the 2-byte check after altering a card.
+
+Cryptographic authenticity comes only from an **authentication wrapper** (`0x80 0x00 0x01` hash-listed card or `0x80 0x00 0x02` signed card) verified against an issuer's trusted public key (`/.well-known/jwks.json` or pinned trust store).
+
+## 3. Why check-then-show (D1–D3)
+
+Refusing to display a failed card hides useful diagnostic context (for instance, letting a clinician see that a revoked or mismatched card was presented, or inspecting a tampered demo card). Conversely, displaying a failed card with subtle or ambiguous labels risks misleading a clinician into trusting forged data.
+
+Decisions D1–D3 resolve this tension cleanly:
+
+- **Verify before decode:** Authentication and card-binding checks always complete before the codec runs, so trust state is known upfront and never retroactively downgraded after display.
+- **Refuse damage and reserved framing outright (D3):** Truncated cards, failed 2-byte checks, malformed wrappers, reserved structural tags, failed WASM audits, and exceeded host limits never reach display.
+- **Show authentication failures loudly (D2):** Revoked cards, unlisted cards, invalid signatures, and unbound linked records are shown with a non-dismissible failure banner, untrusted styling, zero positive trust wording anywhere on the page, and no automatic fetch of embedded links (requiring an explicit, repeated-warning click).
+
+## 4. Hash-list anonymity sets (honest analysis)
+
+Hash-listed cards (`0x80 0x00 0x01`) avoid transmitting a card's full 256-bit digest by requesting a static bucket file indexed by a hex prefix (`/.well-known/shc2-hashes/<prefix>.json`). Each card also carries a 16-byte random `salt`, preventing offline dictionary probing of published buckets or cross-card correlation of identical records.
+
+However, **the anonymity set of a hash-bucket lookup depends directly on issuer population size and prefix length:**
+
+- With the default **4-hex prefix** (`65,536` buckets), an issuer with `1,000,000` active cards averages ~15 cards per bucket (meaningful k-anonymity).
+- An issuer with only `100` or `1,000` active cards using a 4-hex prefix will have **at most 1 card in nearly every populated bucket**. In that regime, the CDN or static host observing a request for `/a3f9.json` learns which specific card was checked, along with the verifier's IP address and timestamp.
+- **Mitigation:** Issuers with small active card populations SHOULD choose a shorter prefix — such as **2 hex characters (`256` buckets)** — or pad buckets with synthetic decoy hashes, balancing bucket download size against anonymity set size. Readers query 4-hex first and fall back to 2-hex on HTTP `404`.
+- **What buckets never reveal:** Because each digest is `SHA-256("shc2-hash-v1\0" || salt || card_body)` with a 128-bit random salt, published buckets reveal zero clinical content and cannot be inverted to guess patient data even by someone who knows the clinical values.
+
+## 5. Linked-record and URL privacy
+
+- **URI fragments (`#`) stay client-side:** In viewer-prefixed QR text (`https://lab.smarthealth.cards/#shc2:/...`) and link text (`https://lab.smarthealth.cards/#shc2:/b/...`), everything after `#` is processed in the browser and is not sent to the web server in HTTP requests.
+- **Link persistence risk:** Unlike a QR shown transiently on a screen, link text (`shc2:/b/...`) pasted into email, SMS, or chat remains wherever those messages are stored and cannot be recalled.
+- **Confidentiality of linked records:** Linked JWE payloads are encrypted end-to-end with a 256-bit `AES-256-GCM` key carried inside the card (`shlink.key`), so the hosting server or CDN cannot read the linked record. However, the hosting server *does* observe access timing, client IP, and the `recipient` query/POST parameter when a link is resolved.
+- **Pre-fetch link authentication:** Wrapping a link-only card in a hash-listed wrapper (`0x80 0x00 0x01`) lets the reader authenticate `shlink.url` and `shlink.key` against the issuer *before* making any HTTP request to `shlink.url`.
+
+## 6. What revocation can and cannot guarantee
+
+- **Hash-listed cards:** Revocation is as fresh as the bucket cache. An issuer revokes a card by moving its salted digest into `payload.revoked` (or removing it from `payload.hashes`) and re-signing the bucket. Readers that cannot reach the issuer (`unreachable`) show a caution state rather than asserting validity; CDN TTLs and `payload.exp` bound staleness.
+- **Signed cards (inline `shc2:/b/`):** A purely offline inline signature has no live revocation check unless paired with a short validity window or hosted behind a revocable linked-record endpoint.
+- **Linked records:** An issuer or patient can revoke future fetches by deleting or expiring the hosted JWE or manifest endpoint (or enforcing `shlink.exp` and passcodes in manifest mode), though copies already fetched by a recipient remain with that recipient.
+
+## 7. Post-quantum readiness
+
+All active issuer signatures (hash-list bucket JWSs and inline signed cards) use FIPS 204 `ML-DSA-65`, protecting issued health records against harvest-now-decrypt/forge-later threats to long-lived medical documents. Signed-card wrappers carry an explicit `alg_id` byte and variable-length `sig_len` so future compact NIST post-quantum signature schemes (such as FN-DSA-512 / FIPS 206 or Round-3 additional signatures that fit inside a single QR symbol) can be adopted without changing card framing.

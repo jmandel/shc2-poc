@@ -1,0 +1,32 @@
+{
+  "vectors": [
+    {
+      "name": "reject-empty-input",
+      "description": "Empty payload returns MALFORMED.",
+      "codec": "ips-summary",
+      "inputHex": "",
+      "expectedStatus": "MALFORMED"
+    },
+    {
+      "name": "reject-unsupported-version",
+      "description": "Header version nibble 2 (0x20) returns UNSUPPORTED.",
+      "codec": "ips-summary",
+      "inputHex": "2000",
+      "expectedStatus": "UNSUPPORTED"
+    },
+    {
+      "name": "reject-reserved-strpool-mode",
+      "description": "String pool mode 3 (0b11, lead byte 0xc1) returns UNSUPPORTED.",
+      "codec": "ips-summary",
+      "inputHex": "10c100",
+      "expectedStatus": "UNSUPPORTED"
+    },
+    {
+      "name": "reject-trailing-bytes",
+      "description": "Extra trailing byte after valid payload returns MALFORMED.",
+      "codec": "ips-summary",
+      "inputHex": "129903065e4a6119c86d2e89c0b63a680005d43942a961835d19002a7e570cb81d026acf48d8169f6672053e50a04a99f093280684fc6148cca54d41d94400",
+      "expectedStatus": "MALFORMED"
+    }
+  ]
+}

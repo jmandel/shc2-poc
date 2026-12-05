@@ -1,0 +1,390 @@
+{
+  "vectors": [
+    {
+      "name": "summary-with-link",
+      "description": "Summary with link (header 0x1c: has_clinical=1, has_shlink=1) emitting { bundle, shlink }.",
+      "codec": "ips-full",
+      "expectedAuthKind": "none",
+      "cardHex": "00f863ef0411ef4fe4320437338317c60f42023bb1ec7932cc9d028bb7820da1341cbaf34b2fad0456edc030cc00fa1db2d114f5ee72507b06697d17306891cfbb05d681d996154665260516858645e679a6b9c6f030848d86804b040012943953f126900320084e80c22aa14af08112122083d00cc3481083fee7e19a1400002ba32b9ba16b9b43634b735b996999916b13cba3296b5b2bc96bb30b63ab29698780d9dbd90680eed2",
+      "inputHex": "1cbaf34b2fad0456edc030cc00fa1db2d114f5ee72507b06697d17306891cfbb05d681d996154665260516858645e679a6b9c6f030848d86804b040012943953f126900320084e80c22aa14af08112122083d00cc3481083fee7e19a1400002ba32b9ba16b9b43634b735b996999916b13cba3296b5b2bc96bb30b63ab29698780d9dbd90680",
+      "expectedEntries": 6,
+      "expectedBundle": {
+        "resourceType": "Bundle",
+        "meta": {
+          "profile": [
+            "http://hl7.org/fhir/uv/ips/StructureDefinition/Bundle-uv-ips"
+          ]
+        },
+        "type": "document",
+        "timestamp": "2026-03-10T00:00:00Z",
+        "entry": [
+          {
+            "fullUrl": "resource:0",
+            "resource": {
+              "resourceType": "Composition",
+              "id": "0",
+              "meta": {
+                "profile": [
+                  "http://hl7.org/fhir/uv/ips/StructureDefinition/Composition-uv-ips"
+                ]
+              },
+              "status": "final",
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "60591-5",
+                    "display": "Patient summary Document"
+                  }
+                ]
+              },
+              "subject": {
+                "reference": "resource:1"
+              },
+              "date": "2026-03-10T00:00:00Z",
+              "author": [
+                {
+                  "reference": "resource:2"
+                }
+              ],
+              "title": "International Patient Summary",
+              "custodian": {
+                "reference": "resource:2"
+              },
+              "section": [
+                {
+                  "title": "Allergies and Intolerances",
+                  "code": {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "48765-2",
+                        "display": "Allergies and adverse reactions Document"
+                      }
+                    ]
+                  },
+                  "text": {
+                    "status": "generated",
+                    "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">No known allergies</div>"
+                  },
+                  "emptyReason": {
+                    "coding": [
+                      {
+                        "system": "http://terminology.hl7.org/CodeSystem/list-empty-reason",
+                        "code": "nilknown",
+                        "display": "Nil Known"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "title": "Medication List",
+                  "code": {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "10160-0",
+                        "display": "History of Medication use Narrative"
+                      }
+                    ]
+                  },
+                  "text": {
+                    "status": "generated",
+                    "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>24 HR metformin hydrochloride 500 MG Extended Release Oral Tablet</li></ul></div>"
+                  },
+                  "entry": [
+                    {
+                      "reference": "resource:3"
+                    }
+                  ]
+                },
+                {
+                  "title": "Problem List",
+                  "code": {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "11450-4",
+                        "display": "Problem list - Reported"
+                      }
+                    ]
+                  },
+                  "text": {
+                    "status": "generated",
+                    "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>Type 2 diabetes mellitus</li></ul></div>"
+                  },
+                  "entry": [
+                    {
+                      "reference": "resource:4"
+                    }
+                  ]
+                },
+                {
+                  "title": "Diagnostic Results",
+                  "code": {
+                    "coding": [
+                      {
+                        "system": "http://loinc.org",
+                        "code": "30954-2",
+                        "display": "Relevant diagnostic tests/laboratory data Narrative"
+                      }
+                    ]
+                  },
+                  "text": {
+                    "status": "generated",
+                    "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><ul><li>Hemoglobin A1c/Hemoglobin.total in Blood</li></ul></div>"
+                  },
+                  "entry": [
+                    {
+                      "reference": "resource:5"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:1",
+            "resource": {
+              "resourceType": "Patient",
+              "id": "1",
+              "meta": {
+                "profile": [
+                  "http://hl7.org/fhir/uv/ips/StructureDefinition/Patient-uv-ips"
+                ]
+              },
+              "name": [
+                {
+                  "family": "Nguyen",
+                  "given": [
+                    "Linh"
+                  ]
+                }
+              ],
+              "gender": "female",
+              "birthDate": "1982-09-15"
+            }
+          },
+          {
+            "fullUrl": "resource:2",
+            "resource": {
+              "resourceType": "Organization",
+              "id": "2",
+              "meta": {
+                "profile": [
+                  "http://hl7.org/fhir/uv/ips/StructureDefinition/Organization-uv-ips"
+                ]
+              },
+              "name": "Pacific Health Clinic",
+              "address": [
+                {
+                  "country": "US"
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:3",
+            "resource": {
+              "resourceType": "MedicationStatement",
+              "id": "3",
+              "meta": {
+                "profile": [
+                  "http://hl7.org/fhir/uv/ips/StructureDefinition/MedicationStatement-uv-ips"
+                ]
+              },
+              "status": "active",
+              "medicationCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+                    "code": "860975",
+                    "display": "24 HR metformin hydrochloride 500 MG Extended Release Oral Tablet"
+                  }
+                ]
+              },
+              "subject": {
+                "reference": "resource:1"
+              },
+              "dosage": [
+                {
+                  "text": "twice daily",
+                  "doseAndRate": [
+                    {
+                      "doseQuantity": {
+                        "value": 500,
+                        "unit": "mg",
+                        "system": "http://unitsofmeasure.org",
+                        "code": "mg"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "resource:4",
+            "resource": {
+              "resourceType": "Condition",
+              "id": "4",
+              "meta": {
+                "profile": [
+                  "http://hl7.org/fhir/uv/ips/StructureDefinition/Condition-uv-ips"
+                ]
+              },
+              "clinicalStatus": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                    "code": "active"
+                  }
+                ]
+              },
+              "verificationStatus": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+                    "code": "confirmed"
+                  }
+                ]
+              },
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://loinc.org",
+                      "code": "75326-9",
+                      "display": "Problem"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "44054006",
+                    "display": "Type 2 diabetes mellitus"
+                  },
+                  {
+                    "system": "http://hl7.org/fhir/sid/icd-10-cm",
+                    "code": "E11.9",
+                    "display": "Type 2 diabetes mellitus without complications"
+                  }
+                ]
+              },
+              "subject": {
+                "reference": "resource:1"
+              },
+              "onsetDateTime": "2020-05"
+            }
+          },
+          {
+            "fullUrl": "resource:5",
+            "resource": {
+              "resourceType": "Observation",
+              "id": "5",
+              "meta": {
+                "profile": [
+                  "http://hl7.org/fhir/uv/ips/StructureDefinition/Observation-results-laboratory-pathology-uv-ips"
+                ]
+              },
+              "status": "final",
+              "category": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                      "code": "laboratory",
+                      "display": "Laboratory"
+                    }
+                  ]
+                }
+              ],
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://loinc.org",
+                    "code": "4548-4",
+                    "display": "Hemoglobin A1c/Hemoglobin.total in Blood"
+                  }
+                ]
+              },
+              "subject": {
+                "reference": "resource:1"
+              },
+              "effectiveDateTime": "2026-02-20",
+              "valueQuantity": {
+                "value": 6.4,
+                "unit": "%",
+                "system": "http://unitsofmeasure.org",
+                "code": "%"
+              },
+              "interpretation": [
+                {
+                  "coding": [
+                    {
+                      "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                      "code": "N",
+                      "display": "Normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "expectedShlink": {
+        "url": "https://shl.example.org/m/k9x2v4p8q1r7n5m3",
+        "key": "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA",
+        "exp": 1798761600,
+        "flag": "LP",
+        "label": "Patient Summary Link"
+      }
+    },
+    {
+      "name": "reject-empty-input",
+      "description": "Empty input returns MALFORMED.",
+      "codec": "ips-full",
+      "inputHex": "",
+      "expectedStatus": "MALFORMED"
+    },
+    {
+      "name": "reject-unsupported-version",
+      "description": "Wire version 2 (header 0x28) returns UNSUPPORTED.",
+      "codec": "ips-full",
+      "inputHex": "2800",
+      "expectedStatus": "UNSUPPORTED"
+    },
+    {
+      "name": "reject-reserved-header-bits",
+      "description": "Non-zero reserved bits in header byte (0x19) return UNSUPPORTED.",
+      "codec": "ips-full",
+      "inputHex": "1900",
+      "expectedStatus": "UNSUPPORTED"
+    },
+    {
+      "name": "reject-neither-clinical-nor-shlink",
+      "description": "Header byte 0x10 sets neither has_clinical nor has_shlink -> MALFORMED.",
+      "codec": "ips-full",
+      "inputHex": "1000",
+      "expectedStatus": "MALFORMED"
+    },
+    {
+      "name": "reject-reserved-strpool-mode",
+      "description": "String pool mode 3 (0b11, lead byte 0xc1) returns UNSUPPORTED.",
+      "codec": "ips-full",
+      "inputHex": "14c100",
+      "expectedStatus": "UNSUPPORTED"
+    },
+    {
+      "name": "reject-trailing-bytes",
+      "description": "Trailing byte after structured bitstream returns MALFORMED.",
+      "codec": "ips-full",
+      "inputHex": "14a2038614f2f1b5c02a2ddbb2c2a8cca4c0a2d0b0c83ccf34d7181e24b0c10d70060700ba32b9ba16b9b43634b735b996999916b13cba3296b5b2bc96bb30b63ab29698780d9dbd906800",
+      "expectedStatus": "MALFORMED"
+    }
+  ]
+}

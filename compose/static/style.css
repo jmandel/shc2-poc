@@ -1,6 +1,6 @@
 /* compose/style.css — Zero-server interactive Card Composer (/compose/)
    Pairs with ../common.css (Carbon/SMART design tokens).
-   2-column desktop workspace with sticky QR preview; crisp single-column layout down to 390px with zero overflow. */
+   2-column desktop workspace with sticky QR preview; crisp single-column layout down to 320px with zero overflow. */
 
 .compose-page {
   padding-bottom: var(--space-7);
@@ -98,9 +98,14 @@
   min-width: 0;
 }
 .preset-desc {
-  margin: var(--space-2) 0 var(--space-3);
+  margin: var(--space-2) 0 0.25rem;
   font-size: var(--fs-sm);
   color: var(--fg-2);
+}
+.preset-help-note {
+  margin: 0 0 var(--space-3);
+  font-size: var(--fs-xs);
+  color: var(--fg-3);
 }
 
 /* ---------- Compression Mode Pill & Prepare Metrics ---------- */
@@ -216,7 +221,7 @@
   overflow-wrap: anywhere;
 }
 
-/* ---------- Segmented Toggle (1A SHLink) ---------- */
+/* ---------- Segmented Toggle (Embedded Link) ---------- */
 .seg-group {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -227,9 +232,15 @@
   background: var(--bg-alt);
   margin-bottom: var(--space-3);
 }
+@media (max-width: 22rem) {
+  .seg-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .seg-btn {
   min-height: 2.35rem;
-  padding: 6px 8px;
+  min-width: 0;
+  padding: 6px 6px;
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
@@ -238,6 +249,7 @@
   font-weight: 600;
   line-height: 1.25;
   text-align: center;
+  overflow-wrap: break-word;
   cursor: pointer;
 }
 .seg-btn:hover:not([disabled]) {
@@ -261,11 +273,40 @@
   flex-direction: column;
   gap: var(--space-3);
 }
+.shl-bind-row {
+  margin: 0;
+}
+.shl-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.shl-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  font-size: var(--fs-xs);
+  color: #125636;
+  background: #edf7f1;
+  border: 1px solid #a9d9bd;
+  border-radius: var(--radius-pill);
+  padding: 0.2rem 0.65rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.shl-status-chip.is-static {
+  color: #6b4509;
+  background: #fef8e8;
+  border-color: #ecd08b;
+}
 .shl-wire-note {
   margin: 0;
   font-size: var(--fs-xs);
   color: var(--fg-2);
   font-family: var(--font-mono);
+  overflow-wrap: anywhere;
 }
 .domain-shl-note {
   margin: 0;
@@ -338,8 +379,8 @@
   line-height: 1.45;
 }
 
-/* Mode E controls (Revoke toggle + Bucket details) */
-.mode-e-box {
+/* Hash-listed card controls (Revoke toggle + Bucket details) */
+.hash-list-box {
   margin-top: var(--space-3);
   padding-top: var(--space-3);
   border-top: 1px solid var(--border-subtle);
@@ -412,9 +453,10 @@
 }
 .pq-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0.4rem;
+  gap: 0.2rem 0.4rem;
   padding: 0.35rem 0.55rem;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
@@ -439,6 +481,24 @@
   color: var(--fg-1);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Local Demo Storage Footer ---------- */
+.demo-storage-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+  font-size: var(--fs-xs);
+  color: var(--fg-2);
+}
+.demo-storage-meta {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* ---------- Right Column: Sticky Live Preview Card ---------- */

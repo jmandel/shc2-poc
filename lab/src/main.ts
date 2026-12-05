@@ -12,7 +12,7 @@ import { stringify, toBundle } from "../../codecs/cycle-log/to-bundle.ts";
 import { CHECK_BYTES, pack } from "../../src/card.ts";
 
 /** Whole-card bytes for a codec input: the reference, the input and the check, as pack() writes them. */
-const cardLength = (input: Uint8Array) => pack({ codec: { id: CODEC_ID }, input }).length;
+const cardLength = (input: Uint8Array) => pack({ codec: { sha256: CODEC_SHA256 }, input }).length;
 import { bytesToDigits, SCHEME, toLinkText } from "../../src/transport.ts";
 import { bindCopyLink, copyLinkHtml } from "../../site/shared/copy-link.ts";
 import { qrToSvg } from "../../src/qr.ts";
@@ -20,9 +20,10 @@ import { decodeInput, encodeModelJson, traceInput } from "../../site/shared/code
 import { editModel, hasData, hasTimes, multiEntryDays, spans, TOGGLES, type LabSettings, type TimesSetting, type ToggleId } from "../../site/shared/model-edit.ts";
 import { capacity, modulesFor, prefixFor, QR_LINES, qrFor, versionFor, type QrForm } from "../../site/shared/qrfit.ts";
 import { categoryName, categoryRows, fmtBytes, parseTrace, reconcile, type Trace } from "../../site/shared/trace.ts";
+import { HASH_CODEC_REF_BYTES } from "../../site/shared/bytemap.ts";
 import { bindFhirJson, fhirJsonActions } from "../../site/shared/fhir-json.ts";
 import { PAGE_NAMES, TERMS } from "../../site/shared/terms.ts";
-import { CODEC_ID, deflateRaw, esc, loadModules, missingFeatures, num, PERSONA_LIST, personaModel, type Modules } from "../../site/shared/runtime.ts";
+import { CODEC_SHA256, deflateRaw, esc, loadModules, missingFeatures, num, PERSONA_LIST, personaModel, type Modules } from "../../site/shared/runtime.ts";
 
 const app = document.getElementById("app")!;
 const utf8 = new TextEncoder();
@@ -99,7 +100,7 @@ function personaTable(): string {
     return `${esc(p.name)} spends ${fmtBytes(r.declarations)} of its ${num.format(n)} bytes (${Math.round((100 * r.declarations) / 2048 / n)}%) on ${num.format(r.declSymbols)} declarations, and needs Version ${versionFor(n, state.form) ?? "–"}`;
   });
   return `<h2>The ${PERSONA_LIST.length} ${TERMS.samples}, unedited</h2>
-<p>All synthetic. Card bytes (B) include the 1-byte codec reference and the ${CHECK_BYTES}-byte check; the QR version is at error correction L with ${state.form === "viewer" ? "the viewer link" : "the bare <code>shc2:/</code> prefix"} in front. “Declared” is the bytes spent spelling out concepts, code systems and labels that are not built into the codec.</p>
+<p>All synthetic. Card bytes (B) include the ${HASH_CODEC_REF_BYTES}-byte hash-addressed codec reference and the ${CHECK_BYTES}-byte check; the QR version is at error correction L with ${state.form === "viewer" ? "the viewer link" : "the bare <code>shc2:/</code> prefix"} in front. “Declared” is the bytes spent spelling out concepts, code systems and labels that are not built into the codec.</p>
 <ul class="personas">${rows}</ul>
 <p><b>Outside the built-in vocabulary.</b> ${oov.join("; ")}. Their apps use their own scales, codes and labels, which a card can carry but must declare once.${PERSONA_LIST.filter((p) => p.outOfVocabulary).every((p) => (versionFor(cardLength(reference.get(p.name)!.input), state.form) ?? 41) > 22) ? ` With their custom daily series, ${oov.length === 2 ? "neither" : "none"} fits Version 22.` : ""}</p>`;
 }
@@ -173,7 +174,7 @@ function linesTable(n: number): string {
 }
 
 function renderCard(model: CycleLog, input: Uint8Array, encodeMs: number): void {
-  const card = pack({ codec: { id: CODEC_ID }, input });
+  const card = pack({ codec: { sha256: CODEC_SHA256 }, input });
   const digits = bytesToDigits(card);
   const qr = qrFor(card, state.form);
   const prefix = prefixFor(state.form);
@@ -182,7 +183,7 @@ function renderCard(model: CycleLog, input: Uint8Array, encodeMs: number): void 
     ? `<div class="qr" id="qr" role="img" aria-label="QR code for this card, Version ${qr.version}">${qrToSvg(qr, { border: 4 })}</div>`
     : `<p class="error">This card does not fit any QR code: Version 40 holds ${num.format(capacity(40, state.form))} bytes in this form.</p>`;
   document.getElementById("card")!.innerHTML = `<h2>The card</h2>
-<p class="big"><b id="card-bytes">${num.format(card.length)}</b> bytes: 1 codec-reference byte, ${num.format(input.length)} bytes of codec input and a ${CHECK_BYTES}-byte check, from ${num.format(utf8.encode(JSON.stringify(model)).length)} bytes of model JSON. Encoded in ${encodeMs.toFixed(1)} ms.</p>
+<p class="big"><b id="card-bytes">${num.format(card.length)}</b> bytes: ${HASH_CODEC_REF_BYTES} hash-addressed codec-reference bytes, ${num.format(input.length)} bytes of codec input and a ${CHECK_BYTES}-byte check, from ${num.format(utf8.encode(JSON.stringify(model)).length)} bytes of model JSON. Encoded in ${encodeMs.toFixed(1)} ms.</p>
 <p id="roundtrip" class="note">Decoding the card back…</p>${warnings(model)}
 ${qrHtml}
 <p id="qr-fit">${fit}. The text is ${esc(state.form === "viewer" ? "a viewer link" : "the bare scheme")} (${prefix.length} characters) and ${num.format(digits.length)} digits.</p>
@@ -242,7 +243,7 @@ const editedNow = () => !(state.span === "all" && state.off.size === 0 && state.
 
 
 function renderBreakdown(t: Trace, input: Uint8Array) {
-  const rec = reconcile(t, input.length);
+  const rec = reconcile(t, input.length, HASH_CODEC_REF_BYTES);
   const rows = categoryRows(t);
   const ref = reference.get(state.persona)!;
   const edited = editedNow();
@@ -268,10 +269,10 @@ function renderBreakdown(t: Trace, input: Uint8Array) {
 <p class="note">From the codec's trace of this card: the cost of every coded symbol, summed by category. ${edited ? `“was” is the unedited ${TERMS.sample}.` : ""}</p>
 ${declNote}
 <ol class="bars" id="bars">${big.map((r) => bar(esc(r.name), r.cost, was(r.cat, r.cost))).join("")}${smallList}
-<li class="muted"><div class="bar-h"><span>Codec reference (registry id, outside the codec input)</span><span class="v">1.0 B</span></div></li>
+<li class="muted"><div class="bar-h"><span>Codec reference (hash-addressed: 0x00 + SHA-256, outside the codec input)</span><span class="v">${HASH_CODEC_REF_BYTES.toFixed(1)} B</span></div></li>
 <li class="muted"><div class="bar-h"><span>Check (first ${rec.checkBytes} bytes of the SHA-256 of the rest)</span><span class="v">${rec.checkBytes.toFixed(1)} B</span></div></li>
 <li class="muted"><div class="bar-h"><span>Range-coder termination</span><span class="v">${term <= 0 ? "−" : "+"}${fmtBytes(Math.abs(term))} B</span></div></li></ol>
-<p id="sum">Total: <b>${num.format(rec.cardBytes)} bytes</b> (${fmtBytes(rec.symbolBits256)} B of symbols ${term <= 0 ? "−" : "+"} ${fmtBytes(Math.abs(term))} B termination + 1 B reference + ${rec.checkBytes} B check). ${rec.ok ? "" : `<span class="error">Accounting mismatch: ${esc(rec.problems.join("; "))}</span>`}</p>
+<p id="sum">Total: <b>${num.format(rec.cardBytes)} bytes</b> (${fmtBytes(rec.symbolBits256)} B of symbols ${term <= 0 ? "−" : "+"} ${fmtBytes(Math.abs(term))} B termination + ${HASH_CODEC_REF_BYTES} B reference + ${rec.checkBytes} B check). ${rec.ok ? "" : `<span class="error">Accounting mismatch: ${esc(rec.problems.join("; "))}</span>`}</p>
 <p><a href="../explain/#p=${encodeURIComponent(state.persona)}">${PAGE_NAMES.explain}</a> walks through one card symbol by symbol.</p>`;
 }
 

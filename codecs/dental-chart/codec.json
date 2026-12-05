@@ -1,0 +1,33 @@
+{
+  "name": "dental-chart",
+  "addressing": "hash-addressed",
+  "id": null,
+  "module": "codecs/dental-chart/dental-chart.wasm",
+  "sha256": "1db0f350a6babeb0412ace16d7f1142bae25d7c495401721d6815ea49250473d",
+  "wasmBytes": 59456,
+  "brotliBytes": 27987,
+  "exports": [
+    "memory",
+    "shc_alloc",
+    "shc_decode",
+    "shc_encode",
+    "shc_info"
+  ],
+  "declaredMaxMemoryPages": 256,
+  "canonical": true,
+  "fhirVersion": "4.0.1",
+  "bundleType": "collection",
+  "hasEncode": true,
+  "preserveOriginalIds": false,
+  "shcInfo": {
+    "abi": "0.2",
+    "name": "dental-chart",
+    "version": "0.2.0",
+    "fhirVersion": "4.0.1",
+    "bundleType": "collection",
+    "canonical": true,
+    "hasEncode": true,
+    "maxMemoryPages": 256
+  },
+  "sampleCount": 4
+}

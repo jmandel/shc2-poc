@@ -1,6 +1,6 @@
 // The page shell for pages written at build time (home, reference, documents, registry).
 
-import { siteFooter, siteHeader, type SitePage } from "./nav.ts";
+import { siteFooter, siteHeader, type NavPage } from "./nav.ts";
 
 export const esc = (s: unknown) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 export const num = new Intl.NumberFormat("en-US");
@@ -8,7 +8,7 @@ export const num = new Intl.NumberFormat("en-US");
 export interface PageSpec {
   title: string;
   description: string;
-  current: SitePage;
+  current: NavPage;
   /** Relative path from the page to the site root: "" for the root, "../" one level down, and so on. */
   root: string;
   body: string;

@@ -242,10 +242,10 @@ export function toBundle(rx: VisionRx): Record<string, any> {
   }
   vp.status = "active";
   vp.created = rx.dateWritten;
-  vp.patient = { reference: "Patient/0" };
+  vp.patient = { reference: "resource:0" };
   vp.dateWritten = rx.dateWritten;
   if (rx.prescriber !== undefined) {
-    vp.prescriber = { reference: "Practitioner/1" };
+    vp.prescriber = { reference: "resource:1" };
   }
   vp.lensSpecification = rx.lensSpecifications.map((s) => {
     const ls: Record<string, any> = {
@@ -294,7 +294,7 @@ export function toBundle(rx: VisionRx): Record<string, any> {
       status: "final",
       category: [{ coding: [{ system: OBS_CAT_SYSTEM, code: "exam", display: "Exam" }] }],
       code: { coding: [{ system: LOINC_SYSTEM, code: "79886-8", display: "Pupillary distance" }] },
-      subject: { reference: "Patient/0" },
+      subject: { reference: "resource:0" },
       effectiveDateTime: rx.dateWritten,
     };
     if (rx.pdMm !== undefined) {

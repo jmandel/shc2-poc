@@ -4,23 +4,27 @@
  *   compose/dist/index.html, compose/dist/app.js, compose/dist/style.css
  *
  * Generates compose/src/generated/presets.ts containing:
- *  - All 5 Codec #1 (fhir-generic) examples with BOTH pre-compressed Zstd-19+112K payloads
+ *  - All 5 baseline (`fhir-generic`) examples with BOTH pre-compressed Zstd-19+112K payloads
  *    (resource:# rewritten AND preserveIds) plus raw JSON for live editing
- *  - Selected domain codec presets (cycle-log/copper-iud + 6 SHA-256 extensions) as pre-encoded
- *    inner card payloads ready for live Mode A / Mode E / Mode D post-quantum wrapping
- *  - All 4 real static encrypted demo-shl/*.jwe targets from buildDemoIssuer()
+ *  - 7 hash-addressed domain codec presets (cycle-log + 6 more) as pre-encoded
+ *    inner card bodies ready for unsigned, hash-listed, or signed wrapping
+ *  - All 4 demo linked-record targets from buildDemoIssuer(), each carrying its raw inner
+ *    SHC2 card body (`remoteInnerB64` + `remoteCodecName`) so Compose can sign & bind linked
+ *    records directly to any composed card in the browser
  */
 import { mkdir, rm } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { fillChrome } from "../site/nav.ts";
-import { encodeGenericCard } from "../codecs/fhir-generic/encode.ts";
+import { encodeGenericCard, encodeGenericPayload } from "../codecs/fhir-generic/encode.ts";
 import { SAMPLES } from "../codecs/cycle-log/sample.ts";
 import { normalize } from "../codecs/cycle-log/model.ts";
 import { stringify, toBundle } from "../codecs/cycle-log/to-bundle.ts";
-import { encodeModel, load as loadCycleLog } from "../codecs/cycle-log/codec-host.ts";
+import { encodeModel, load as loadCycleLog, MODULE as CYCLE_LOG_MODULE } from "../codecs/cycle-log/codec-host.ts";
+import { buildFullLongitudinalIpsBundle } from "../site/demo-ips-full-bundle.ts";
 import { measureExtensions } from "../site/extensions.ts";
 import { buildDemoIssuer, DEMO_ISSUER, DEMO_ISSUER_URL } from "../site/demo-issuer.ts";
-import { parse } from "../src/card.ts";
+import { pack, packInnerBody, parse } from "../src/card.ts";
+import { hex, sha256 } from "../src/host.ts";
 
 const root = import.meta.dir;
 const repo = `${root}/..`;
@@ -28,7 +32,7 @@ const dist = `${root}/dist`;
 
 await mkdir(`${root}/src/generated`, { recursive: true });
 
-// 1. Codec #1 (fhir-generic) presets (all 5 examples from codecs/fhir-generic/examples/)
+// 1. Baseline codec (fhir-generic) presets (all 5 examples from codecs/fhir-generic/examples/)
 const GENERIC_PRESET_SPECS: {
   id: string;
   name: string;
@@ -71,11 +75,11 @@ const GENERIC_PRESET_SPECS: {
     file: "codecs/fhir-generic/examples/ips-with-urls.json",
   },
   {
-    id: "generic:shlink-only",
-    name: "shlink-only",
-    title: "1A SMART Health Link Only (Zero Inline PHI)",
-    subtitle: "Compact pointer-only card (<100 B) — pair with Mode E to authenticate the Health Link before any fetch.",
-    fhirVersion: "1A SHLink",
+    id: "generic:link-only",
+    name: "link-only",
+    title: "Link-Only Card (Zero Inline Health Data)",
+    subtitle: "Compact link-only card (<100 B) — pair with a hash-listed card to authenticate the embedded link before any fetch.",
+    fhirVersion: "Link-only",
     file: "codecs/fhir-generic/examples/shlink-only.json",
     shlinkOnly: true,
   },
@@ -125,19 +129,17 @@ const genericPresets = GENERIC_PRESET_SPECS.map((spec) => {
   };
 });
 
-// 2. Domain codec presets (Codec #2 cycle-log + 6 SHA-256 extensions)
-const registry = JSON.parse(readFileSync(`${repo}/registry.json`, "utf8")).codecs as {
-  id: number;
-  name: string;
-  module: string;
-}[];
-const cycleLogReg = registry.find((c) => c.name === "cycle-log")!;
+// 2. Domain codec presets (7 hash-addressed codecs including cycle-log; ips-summary is covered by ips-full)
+const cycleLogWasm = new Uint8Array(readFileSync(CYCLE_LOG_MODULE));
+const cycleLogSha256 = await sha256(cycleLogWasm);
+const cycleLogSha256Hex = hex(cycleLogSha256);
 const cycleLogCodec = await loadCycleLog();
 const copperIud = SAMPLES.find((s) => s.name === "copper-iud")!;
 const copperEncoded = encodeModel(cycleLogCodec, JSON.stringify(normalize(copperIud.model)));
 if (copperEncoded.status !== 0) {
   throw new Error(`cycle-log/copper-iud encode failed: ${copperEncoded.text}`);
 }
+const copperCardBytes = pack({ codec: { sha256: cycleLogSha256 }, input: copperEncoded.bytes }).length;
 const copperFhirBytes = Buffer.byteLength(stringify(toBundle(copperIud.model)), "utf8");
 
 const measuredExtensions = await measureExtensions();
@@ -183,27 +185,27 @@ const DOMAIN_EXT_PICKS: { codecName: string; sampleName: string; title: string; 
 const domainPresets = [
   {
     id: "domain:cycle-log/copper-iud",
-    group: "cycle-log" as const,
+    group: "hash-addressed" as const,
     codecName: "cycle-log",
-    codecLabel: `Codec #${cycleLogReg.id} · cycle-log`,
+    codecLabel: "Hash-addressed · cycle-log",
     sampleName: "copper-iud",
     title: "Cycle & Symptom Log — Copper IUD (18 months)",
-    subtitle: "Registered Codec #2 longitudinal cycle record compressed to ~300 B.",
-    codecRef: { id: cycleLogReg.id } as { id: number } | { sha256Hex: string },
+    subtitle: `Hash-addressed cycle-log longitudinal record compressed to ${copperCardBytes} B.`,
+    codecRef: { sha256Hex: cycleLogSha256Hex } as { id: number } | { sha256Hex: string },
     inputB64: Buffer.from(copperEncoded.bytes).toString("base64"),
     fhirBytes: copperFhirBytes,
   },
   ...DOMAIN_EXT_PICKS.map((pick) => {
     const ext = measuredExtensions.find((e) => e.name === pick.codecName);
-    if (!ext) throw new Error(`Missing extension codec: ${pick.codecName}`);
+    if (!ext) throw new Error(`Missing hash-addressed codec: ${pick.codecName}`);
     const sample = ext.samples.find((s) => s.name === pick.sampleName);
     if (!sample) throw new Error(`Missing sample ${pick.codecName}/${pick.sampleName}`);
     const parsedCard = parse(sample.cardRaw);
     return {
       id: `domain:${pick.codecName}/${pick.sampleName}`,
-      group: "extension" as const,
+      group: "hash-addressed" as const,
       codecName: pick.codecName,
-      codecLabel: `SHA-256 · ${pick.codecName}`,
+      codecLabel: `Hash-addressed · ${pick.codecName}`,
       sampleName: pick.sampleName,
       title: pick.title,
       subtitle: pick.subtitle,
@@ -214,8 +216,73 @@ const domainPresets = [
   }),
 ];
 
-// 3. Static encrypted SHLink targets + Demo Issuer metadata
+// 3. Linked-record targets (with raw inner SHC2 bodies for live browser bound signing) + Demo Issuer metadata
 const demoIssuer = await buildDemoIssuer(measuredExtensions);
+
+function fallbackRemoteTarget(id: string): { remoteInnerB64: string; remoteCodecName: string } {
+  const byName = (name: string) => {
+    const ext = measuredExtensions.find((e) => e.name === name);
+    if (!ext) throw new Error(`Missing codec ${name} for linked-record target ${id}`);
+    return ext;
+  };
+  if (id === "ips-polypharmacy-full") {
+    const ipsFull = byName("ips-full");
+    const offlineBundle = JSON.parse(ipsFull.samples.find((s) => s.name === "us-polypharmacy-ips")!.bundleText);
+    const fullBundle = buildFullLongitudinalIpsBundle(offlineBundle);
+    const encRemote = encodeGenericPayload({ bundle: fullBundle });
+    const remoteInner = packInnerBody({ codec: { id: 1 }, input: encRemote });
+    return { remoteInnerB64: Buffer.from(remoteInner).toString("base64"), remoteCodecName: "fhir-generic" };
+  }
+  if (id === "cgm-14d-libre") {
+    const sample = byName("cgm-agp").samples.find((s) => s.name === "libre-14d")!;
+    const remoteInner = packInnerBody(parse(sample.cardRaw));
+    return { remoteInnerB64: Buffer.from(remoteInner).toString("base64"), remoteCodecName: "cgm-agp" };
+  }
+  if (id === "pgx-full-report") {
+    const sample = byName("pgx-cpic").samples.find((s) => s.name === "high-risk-multi")!;
+    const remoteInner = packInnerBody(parse(sample.cardRaw));
+    return { remoteInnerB64: Buffer.from(remoteInner).toString("base64"), remoteCodecName: "pgx-cpic" };
+  }
+  if (id === "ips-ed-trauma") {
+    const sample = byName("ips-full").samples.find((s) => s.name === "ed-trauma-transfer")!;
+    const remoteInner = packInnerBody(parse(sample.cardRaw));
+    return { remoteInnerB64: Buffer.from(remoteInner).toString("base64"), remoteCodecName: "ips-full" };
+  }
+  throw new Error(`Unknown linked-record target without remoteInnerB64: ${id}`);
+}
+
+function targetSubtitle(id: string, fallback: string): string {
+  switch (id) {
+    case "ips-polypharmacy-full":
+      return "AES-256-GCM encrypted ML-DSA-65 signed SHC2 (application/shc2, fhir-generic Zstd-19) · 3-year labs, Echo/ECG/CXR reports, full med & vaccine history, blood group & CarePlan";
+    case "cgm-14d-libre":
+      return "AES-256-GCM encrypted ML-DSA-65 signed SHC2 (application/shc2, cgm-agp codec)";
+    case "pgx-full-report":
+      return "AES-256-GCM encrypted ML-DSA-65 signed SHC2 (application/shc2, pgx-cpic codec)";
+    case "ips-ed-trauma":
+      return "AES-256-GCM encrypted ML-DSA-65 signed SHC2 (application/shc2, ips-full codec)";
+    default:
+      return fallback;
+  }
+}
+
+const shlTargets = demoIssuer.shlTargets.map((t) => {
+  const maybe = t as typeof t & { remoteInnerB64?: string; remoteCodecName?: string };
+  const fallback =
+    maybe.remoteInnerB64 && maybe.remoteCodecName ? null : fallbackRemoteTarget(t.id);
+  return {
+    id: t.id,
+    title: t.title,
+    subtitle: targetSubtitle(t.id, t.subtitle),
+    url: t.url,
+    key: t.key,
+    flag: t.flag,
+    exp: t.exp,
+    label: t.label,
+    remoteInnerB64: maybe.remoteInnerB64 ?? fallback!.remoteInnerB64,
+    remoteCodecName: maybe.remoteCodecName ?? fallback!.remoteCodecName,
+  };
+});
 
 await Bun.write(
   `${root}/src/generated/presets.ts`,
@@ -236,7 +303,7 @@ await Bun.write(
     `}\n\n` +
     `export interface DomainPreset {\n` +
     `  id: string;\n` +
-    `  group: "cycle-log" | "extension";\n` +
+    `  group: "hash-addressed";\n` +
     `  codecName: string;\n` +
     `  codecLabel: string;\n` +
     `  sampleName: string;\n` +
@@ -255,10 +322,12 @@ await Bun.write(
     `  flag: string;\n` +
     `  exp: number;\n` +
     `  label: string;\n` +
+    `  remoteInnerB64: string;\n` +
+    `  remoteCodecName: string;\n` +
     `}\n\n` +
     `export const GENERIC_PRESETS: GenericPreset[] = ${JSON.stringify(genericPresets, null, 1)};\n\n` +
     `export const DOMAIN_PRESETS: DomainPreset[] = ${JSON.stringify(domainPresets, null, 1)};\n\n` +
-    `export const SHL_TARGETS: ShlTargetPreset[] = ${JSON.stringify(demoIssuer.shlTargets, null, 1)};\n\n` +
+    `export const SHL_TARGETS: ShlTargetPreset[] = ${JSON.stringify(shlTargets, null, 1)};\n\n` +
     `export const DEMO_ISSUER = ${JSON.stringify(DEMO_ISSUER)};\n` +
     `export const DEMO_ISSUER_URL = ${JSON.stringify(DEMO_ISSUER_URL)};\n` +
     `export const DEMO_ISSUER_KID = ${JSON.stringify(demoIssuer.kid)};\n`,
