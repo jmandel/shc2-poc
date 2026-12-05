@@ -201,7 +201,8 @@ for (const [label, frag] of [["sample", "#sample=copper-iud"], ["card", `#shc2:/
   await p.waitFor("location.pathname.endsWith('/view/') && !!document.querySelector('#summary')", 30000).catch(() => {});
   const where = await p.ev<string>("location.pathname + location.hash.slice(0, 24)");
   const who = await p.ev<string>("document.querySelector('.who')?.textContent ?? ''");
-  check(`root with a ${label} fragment lands in the viewer with the record`, where.startsWith(`${PREFIX}view/${frag.slice(0, 10)}`) && /Sam Rivera/.test(who) && !p.logs.length, `${where} | ${who.slice(0, 40)} ${p.logs.join(" ")}`);
+  const expectedPrefix = label === "card" ? `${PREFIX}view/#shc2:/b/` : `${PREFIX}view/${frag.slice(0, 10)}`;
+  check(`root with a ${label} fragment lands in the viewer with the record`, where.startsWith(expectedPrefix) && /Sam Rivera/.test(who) && !p.logs.length, `${where} | ${who.slice(0, 40)} ${p.logs.join(" ")}`);
 }
 
 /* ---------------- 4. the viewer's QR scans to a link that opens the record ---------------- */

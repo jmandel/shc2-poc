@@ -142,6 +142,7 @@ export interface FhirGenericSampleRow {
   qrL: number | null;
   qrM: number | null;
   digits: string;
+  linkHash: string;
   entries: number;
   hasBundle: boolean;
   hasShlink: boolean;
@@ -217,6 +218,7 @@ export async function measureFhirGenericSamples(codecId = 1): Promise<{
       qrL: safeQrVersion(cardDefault, "L"),
       qrM: safeQrVersion(cardDefault, "M"),
       digits: bytesToDigits(cardDefault),
+      linkHash: toLinkText(cardDefault, "#"),
       entries,
       hasBundle,
       hasShlink,
@@ -427,7 +429,7 @@ export function codecsDirectoryPage(opts: {
 <span><b>Max FHIR ÷ card:</b> ${num.format(maxRatio)}×</span>
 <span><b>SHA-256:</b> <code>${ext.sha256.slice(0, 12)}…</code></span>
 </div>
-<p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="../view/#shc2:/${featured.digits}">Try in Viewer</a> <a class="button small" href="${esc(ext.name)}/">Codec hub</a> <a class="button small" href="${esc(ext.name)}/format/">Format</a></p>
+<p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="../view/${toLinkText(featured.cardRaw, "#")}">Try in Viewer</a> <a class="button small" href="${esc(ext.name)}/">Codec hub</a> <a class="button small" href="${esc(ext.name)}/format/">Format</a></p>
 </article>`;
     }),
   ].join("\n");
@@ -524,7 +526,7 @@ export function extensionCodecHubPage(opts: {
     const deflateQrCell = s.deflateQr ? qrVersionText(s.deflateQr, "L") : "fits none";
     const entriesLabel = s.entries === 0 ? "Link only" : `${num.format(s.entries)} ${s.entries === 1 ? "entry" : "entries"}`;
     return `<tr>
-<th scope="row"><a href="../../view/#shc2:/${s.digits}">${esc(s.name)}</a><span class="note" style="display:block;font-weight:400">${esc(s.title)}</span></th>
+<th scope="row"><a href="../../view/${toLinkText(s.cardRaw, "#")}">${esc(s.name)}</a><span class="note" style="display:block;font-weight:400">${esc(s.title)}</span></th>
 <td class="n">${num.format(s.cardBytes)} B<span class="note" style="display:block">${esc(qrCell)}</span></td>
 <td class="n">${num.format(s.bundleBytes)} B<span class="note" style="display:block">${entriesLabel}</span></td>
 <td class="n">${num.format(s.deflateBytes)} B<span class="note" style="display:block">${esc(deflateQrCell)}</span></td>
@@ -534,7 +536,7 @@ export function extensionCodecHubPage(opts: {
   }).join("\n");
 
   const quickLaunch = ext.samples
-    .map((s) => `<a class="button small${s.name === featured.name ? " primary" : ""}" href="../../view/#shc2:/${s.digits}">${esc(s.name)}</a>`)
+    .map((s) => `<a class="button small${s.name === featured.name ? " primary" : ""}" href="../../view/${toLinkText(s.cardRaw, "#")}">${esc(s.name)}</a>`)
     .join(" ");
 
   const memPages = manifest?.declaredMaxMemoryPages;
@@ -559,7 +561,7 @@ ${codecTabs({ name: ext.name, active: "overview", base: "" })}
 <div class="kpi-tile"><span class="k">Best QR version</span><span class="v">${bestQrL != null ? esc(qrVersionText(bestQrL, "L")) : "—"}</span><span class="d">${worstQrL != null && worstQrL !== bestQrL ? `up to ${esc(qrVersionText(worstQrL, "L"))}` : "error correction level L"}</span></div>
 </div>
 <p class="actions">
-<a class="button primary" href="../../view/#shc2:/${featured.digits}">Try live in Viewer (${esc(featured.name)})</a>
+<a class="button primary" href="../../view/${toLinkText(featured.cardRaw, "#")}">Try live in Viewer (${esc(featured.name)})</a>
 <a class="button" href="format/">Wire format</a>
 <a class="button" href="mapping/">FHIR mapping</a>
 <a class="button" href="model.d.ts.txt">model.d.ts</a>
@@ -633,7 +635,7 @@ export function fhirGenericHubPage(opts: {
       ? "Link only"
       : `${num.format(s.entries)} ${s.entries === 1 ? "entry" : "entries"} · ${esc(s.fhirVersion)}`;
     return `<tr>
-<th scope="row"><a href="../../view/#shc2:/${s.digits}">${esc(s.name)}</a><span class="note" style="display:block;font-weight:400">${esc(s.title)}</span></th>
+<th scope="row"><a href="../../view/${s.linkHash}">${esc(s.name)}</a><span class="note" style="display:block;font-weight:400">${esc(s.title)}</span></th>
 <td class="n">${num.format(s.origJsonBytes)} B<span class="note" style="display:block">${entriesLabel}</span></td>
 <td class="n"><b>${num.format(s.zstdDefaultCardBytes)} B</b><span class="note" style="display:block">${num.format(s.zstdDefaultPayloadBytes)} B payload</span></td>
 <td class="n">${num.format(s.zstdPreserveCardBytes)} B<span class="note" style="display:block">${num.format(s.zstdPreservePayloadBytes)} B payload</span></td>
@@ -645,7 +647,7 @@ export function fhirGenericHubPage(opts: {
   }).join("\n");
 
   const quickLaunch = samples
-    .map((s) => `<a class="button small${s.name === featured.name ? " primary" : ""}" href="../../view/#shc2:/${s.digits}">${esc(s.name)}</a>`)
+    .map((s) => `<a class="button small${s.name === featured.name ? " primary" : ""}" href="../../view/${s.linkHash}">${esc(s.name)}</a>`)
     .join(" ");
 
   const body = `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../">${PAGE_NAMES.codecs}</a></li><li aria-current="page">fhir-generic</li></ol></nav>
@@ -669,7 +671,7 @@ ${codecTabs({ name: "fhir-generic", active: "overview", base: "" })}
 </div>
 <p class="actions">
 <a class="button primary" href="../../compose/">Try in Compose</a>
-<a class="button" href="../../view/#shc2:/${featured.digits}">Open sample in Viewer</a>
+<a class="button" href="../../view/${featured.linkHash}">Open sample in Viewer</a>
 <a class="button" href="format/">Wire format</a>
 <a class="button" href="mapping/">FHIR mapping</a>
 </p>

@@ -59,7 +59,7 @@ export interface DemoCardItem {
   codecName: string;
   cardBytes: number;
   qrL: number | null;
-  /** Either `#shc2:/<digits>` (QR) or `#shc2:/b/<base64url>` (link text for signed ML-DSA-65 cards). */
+  /** Compact base64url link fragment (`#shc2:/b/<base64url>`) for web hyperlinks to the Viewer. */
   viewerHash: string;
   /** Raw card digits (for QR rendering when qrL != null) or link body. */
   cardBody: string;
@@ -200,7 +200,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         codecName: opts.codecName,
         cardBytes: cardBytes.length,
         qrL: ver,
-        viewerHash: `#shc2:/${digits}`,
+        viewerHash: toLinkText(cardBytes, "#"),
         cardBody: digits,
         isLinkForm: false,
         hashPrefix: prefix,
@@ -276,7 +276,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         codecName: "ips-full",
         cardBytes: cardBytes.length,
         qrL: qrL(cardBytes),
-        viewerHash: `#shc2:/${digits}`,
+        viewerHash: toLinkText(cardBytes, "#"),
         cardBody: digits,
         isLinkForm: false,
         shlPath,
@@ -336,7 +336,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         codecName: "cgm-agp",
         cardBytes: cardBytes.length,
         qrL: qrL(cardBytes),
-        viewerHash: `#shc2:/${digits}`,
+        viewerHash: toLinkText(cardBytes, "#"),
         cardBody: digits,
         isLinkForm: false,
         shlPath,
@@ -397,7 +397,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         codecName: "pgx-cpic",
         cardBytes: cardBytes.length,
         qrL: pgxQrL,
-        viewerHash: `#shc2:/${digits}`,
+        viewerHash: toLinkText(cardBytes, "#"),
         cardBody: digits,
         isLinkForm: false,
         shlPath,
@@ -544,7 +544,7 @@ export function buildDemoIssuer(exts?: MeasuredExtensionCodec[]): Promise<DemoIs
         codecName: "fhir-generic",
         cardBytes: signedCard.length,
         qrL: ver,
-        viewerHash: `#shc2:/${digits}`,
+        viewerHash: toLinkText(signedCard, "#"),
         cardBody: digits,
         isLinkForm: false,
       });

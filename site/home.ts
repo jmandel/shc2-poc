@@ -14,7 +14,7 @@ import type { FhirGenericInput } from "../codecs/fhir-generic/model.d.ts";
 import { CHECK_BYTES, ES384_SIG_BYTES, pack } from "../src/card.ts";
 import { hex, sha256 } from "../src/host.ts";
 import { qrToSvg } from "../src/qr.ts";
-import { bytesToDigits, SCHEME, toViewerQr } from "../src/transport.ts";
+import { bytesToDigits, SCHEME, toLinkText, toViewerQr } from "../src/transport.ts";
 import { ML_DSA_65_SIG_BYTES } from "../verify/verifier.ts";
 import { capacity, versionFor } from "./shared/qrfit.ts";
 import { OUT_OF_VOCABULARY } from "./shared/build-page.ts";
@@ -262,7 +262,6 @@ function measureGenericChildhoodVaccines(fhirGenericId: number): ShowcaseTile {
   const enc = encodeGenericCard(input, { dictionary: dict, preserveIds: false });
   const card = pack({ codec: { id: fhirGenericId }, input: enc.payload });
   const deflateBytes = Bun.deflateSync(utf8.encode(minified), { level: 9 }).length;
-  const digits = bytesToDigits(card);
   const entries = Array.isArray((input as { entry?: unknown[] }).entry)
     ? (input as { entry: unknown[] }).entry.length
     : 43;
@@ -278,7 +277,7 @@ function measureGenericChildhoodVaccines(fhirGenericId: number): ShowcaseTile {
     deflateQr: versionFor(deflateBytes, "viewer"),
     qrL: qrVersion(card, "L"),
     ratio: Math.round(origBytes / card.length),
-    viewHref: `view/#${SCHEME}${digits}`,
+    viewHref: `view/${toLinkText(card, "#")}`,
   };
 }
 
@@ -348,7 +347,7 @@ function buildShowcaseTiles(opts: {
         deflateQr: s.deflateQr,
         qrL: s.qrL,
         ratio: Math.round(s.bundleBytes / s.cardBytes),
-        viewHref: `view/#${SCHEME}${s.digits}`,
+        viewHref: `view/${toLinkText(s.cardRaw, "#")}`,
       };
     }
     const ms = measurements?.codecs[codecName]?.samples;
@@ -382,7 +381,7 @@ function buildShowcaseTiles(opts: {
     deflateQr: hero.deflateQr,
     qrL: hero.qrL,
     ratio: Math.round(hero.bundleBytes / hero.cardBytes),
-    viewHref: `view/#${SCHEME}${hero.digits}`,
+    viewHref: `view/${toLinkText(hero.firstBytes, "#")}`,
   };
 
   const ordered: (ShowcaseTile | null)[] = [
@@ -576,7 +575,7 @@ export async function homePage(opts?: {
   const v30 = capacity(30, "viewer");
   const v40 = capacity(40, "viewer");
   const ratio = Math.round(hero.bundleBytes / hero.cardBytes);
-  const viewLink = `view/#${SCHEME}${hero.digits}`;
+  const viewLink = `view/${toLinkText(hero.firstBytes, "#")}`;
   const heroAlt = `QR code, ${qrVersionText(qr.version, qr.ecLevel)}: a link to this site followed by the ${HERO} record as ${num.format(hero.digits.length)} digits`;
 
   // Showcase tiles across all 9 codecs (live measured) on ONE shared log10 byte axis

@@ -906,9 +906,7 @@ async function recompute(): Promise<void> {
 
   const isLinkOnly = qr === null;
   const linkText = toLinkText(cardBytes, viewRoot() + "#");
-  const viewerHref = isLinkOnly
-    ? toLinkText(cardBytes, "../view/#")
-    : `../view/#${SCHEME}${digits}`;
+  const viewerHref = toLinkText(cardBytes, "../view/#");
 
   state.output = {
     cardBytes,

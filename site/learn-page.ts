@@ -59,7 +59,7 @@ async function buildUnlistedHashCard(ext: MeasuredExtensionCodec): Promise<{ vie
   const salt = (await sha256(utf8.encode("shc2-demo-unlisted-salt-v1"))).slice(0, 16);
   const card = packAuthHashCheck({ iss: DEMO_ISSUER, salt, inner });
   return {
-    viewerHash: `#${SCHEME}${bytesToDigits(card)}`,
+    viewerHash: toLinkText(card, "#"),
     cardBytes: card.length,
   };
 }
@@ -152,7 +152,7 @@ export async function learnPages(opts: {
 <h2>One real card, step by step</h2>
 <div class="hero" style="padding:var(--space-3) 0 var(--space-4)">
 <figure class="hero-qr" style="margin:0">
-<div class="qr"><a class="qr-link" href="../../view/#${SCHEME}${hero.digits}" aria-label="Open this card in Viewer — ${esc(heroAlt)}">${qrToSvg(qr, { border: 4 }).replace("<svg ", '<svg aria-hidden="true" ')}</a></div>
+<div class="qr"><a class="qr-link" href="../../view/${toLinkText(hero.firstBytes, "#")}" aria-label="Open this card in Viewer — ${esc(heroAlt)}">${qrToSvg(qr, { border: 4 }).replace("<svg ", '<svg aria-hidden="true" ')}</a></div>
 </figure>
 <div class="hero-facts">
 <p class="hero-who">Sample record: <b>${esc(hero.name)}</b> — ${esc(hero.title)}.</p>
@@ -162,7 +162,7 @@ export async function learnPages(opts: {
 <li><span class="k">3. Sandboxed codec (<a href="../../spec/codec-abi/">CODEC-ABI v0.2</a>)</span><span class="v">${num.format(hero.bundleBytes)} bytes FHIR</span><span class="d">${num.format(hero.entries)} entries (${num.format(ratio)}× expansion), zero host imports, deterministic bytes</span></li>
 </ol>
 <p class="actions">
-<a class="button primary" href="../../view/#${SCHEME}${hero.digits}">Open in Viewer</a>
+<a class="button primary" href="../../view/${toLinkText(hero.firstBytes, "#")}">Open in Viewer</a>
 <a class="button" href="../../codecs/cycle-log/explain/">Inspect every bit (${PAGE_NAMES.explain})</a>
 </p>
 </div>
@@ -245,7 +245,7 @@ ${archSections}`;
 <article class="card-tile card-neu">
 <h3>Unsigned card <span class="treat treat-neu">Neutral</span></h3>
 <p>Self-reported <code>cycle-log</code> record (${num.format(hero.cardBytes)} B, Version ${qr.version}-L). No issuer signature wrapper; shows <em>"Unsigned. No issuer has vouched for this card."</em></p>
-<p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="../../view/#${SCHEME}${hero.digits}">Open unsigned card</a></p>
+<p class="actions" style="margin:var(--space-2) 0 0"><a class="button small primary" href="../../view/${toLinkText(hero.firstBytes, "#")}">Open unsigned card</a></p>
 </article>
 ${hashListedCard ? `<article class="card-tile card-pos">
 <h3>Hash-listed card <span class="treat treat-pos">Positive · PQ</span></h3>

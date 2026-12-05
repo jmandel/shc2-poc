@@ -11,7 +11,7 @@ import { join } from "node:path";
 import * as zlib from "node:zlib";
 import { auditWasm } from "../src/wasm-audit.ts";
 import { CHECK_BYTES, parseEnvelope } from "../src/card.ts";
-import { cardBytesFromText } from "../src/transport.ts";
+import { cardBytesFromText, toLinkText } from "../src/transport.ts";
 import { esc, num, page } from "./layout.ts";
 import { REPO } from "./nav.ts";
 import { rel, type Doc } from "./docs.ts";
@@ -400,11 +400,11 @@ export async function evidencePage(opts: EvidencePageOptions): Promise<string> {
     if (codec === "cycle-log") return `../view/#sample=${encodeURIComponent(sampleName)}`;
     if (codec === "fhir-generic") {
       const s = fhirGenericSamples.find((x) => x.name === sampleName);
-      if (s) return `../view/#shc2:/${s.digits}`;
+      if (s) return `../view/${s.linkHash}`;
     }
     const ext = extensions.find((e) => e.name === codec);
     const s = ext?.samples.find((x) => x.name === sampleName);
-    if (s) return `../view/#shc2:/${s.digits}`;
+    if (s) return `../view/${toLinkText(s.cardRaw, "#")}`;
     return `../codecs/${codec}/`;
   };
 

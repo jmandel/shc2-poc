@@ -1099,6 +1099,15 @@ async function show(source: Source, focusResult = false) {
     return;
   }
 
+  // Rewrite scanned/linked numeric QR fragments (#shc2:/<digits>) to the compact
+  // base64url link form (#shc2:/b/<base64url>) in-place without adding a history entry.
+  if (source.kind === "shc2" && !source.digits.startsWith("b/") && rec.card?.bytes) {
+    const compactHash = toLinkText(rec.card.bytes, "#");
+    if (location.hash !== compactHash) {
+      history.replaceState(history.state, "", compactHash);
+    }
+  }
+
   activeState = {
     source,
     offlineBundle: rec.bundle,
@@ -1348,8 +1357,7 @@ function handleTamperOneBit() {
   const body = tampered.subarray(0, tampered.length - 2);
   tampered.set(sha256Sync(body).subarray(0, 2), body.length);
 
-  const isLink = source.kind === "shc2" && source.digits.startsWith("b/");
-  location.hash = isLink ? toLinkText(tampered, "#").slice(1) : `${SCHEME}${bytesToDigits(tampered)}`;
+  location.hash = toLinkText(tampered, "#").slice(1);
 }
 
 /* ---------- Global Events ---------- */
