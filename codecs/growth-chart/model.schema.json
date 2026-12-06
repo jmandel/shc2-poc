@@ -1,0 +1,345 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lab.smarthealth.cards/codecs/growth-chart/model.schema.json",
+  "$comment": "Derived from codecs/growth-chart/model.d.ts by tools/gen-schema.ts. Do not edit by hand; model.d.ts is normative.",
+  "title": "growth-chart model",
+  "description": "Root input model for a `growth-chart` card: a strictly chronological longitudinal pediatric anthropometric curve (`1..=128` visits from birth through age 21) with patient demographics, optional pediatrician/clinic attribution, and optional embedded SMART Health Link.\n\nMaps to a FHIR R4 `Bundle` (`type: \"collection\"`) containing `Patient` (`resource:0`), optional `Practitioner` / `Organization`, optional gestational-age and mid-parental-height `Observation`s, US Core Pediatric vital-sign `Observation`s per visit, and `codec-derived` BMI `Observation`s (`LOINC#39156-5`) for visits at age `>= 24` months (`>= 730` days) with both height and weight.",
+  "$ref": "#/$defs/GrowthChart",
+  "$defs": {
+    "AdministrativeGender": {
+      "title": "FHIR R4 `required` administrative gender (`http://hl7.org/fhir/administrative-gender`), mapped directly to `Patient.gender` (used for WHO/CDC sex-specific pediatric growth curves when `\"male\"` or `\"female\"`)",
+      "description": "FHIR R4 `required` administrative gender (`http://hl7.org/fhir/administrative-gender`), mapped directly to `Patient.gender` (used for WHO/CDC sex-specific pediatric growth curves when `\"male\"` or `\"female\"`).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "male",
+          "description": "Male (`Patient.gender = \"male\"`).",
+          "$comment": "concept http://hl7.org/fhir/administrative-gender|male"
+        },
+        {
+          "const": "female",
+          "description": "Female (`Patient.gender = \"female\"`).",
+          "$comment": "concept http://hl7.org/fhir/administrative-gender|female"
+        },
+        {
+          "const": "other",
+          "description": "Other (`Patient.gender = \"other\"`).",
+          "$comment": "concept http://hl7.org/fhir/administrative-gender|other"
+        },
+        {
+          "const": "unknown",
+          "description": "Unknown (`Patient.gender = \"unknown\"`).",
+          "$comment": "concept http://hl7.org/fhir/administrative-gender|unknown"
+        }
+      ]
+    },
+    "Base64UrlKey": {
+      "title": "Exact 43-character canonical unpadded base64url encoding of 32 raw key bytes (RFC 4648 §5)",
+      "description": "Exact 43-character canonical unpadded base64url encoding of 32 raw key bytes (RFC 4648 §5).",
+      "examples": [
+        "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+      ],
+      "type": "string"
+    },
+    "GrowthChart": {
+      "title": "Root input model for a `growth-chart` card: a strictly chronological longitudinal pediatric anthropometric curve (`1..=128` visits from birth through age 21) with patient demographics, optional pediatrician/clinic attribution, and optional embedded SMART Health Link",
+      "description": "Root input model for a `growth-chart` card: a strictly chronological longitudinal pediatric anthropometric curve (`1..=128` visits from birth through age 21) with patient demographics, optional pediatrician/clinic attribution, and optional embedded SMART Health Link.\n\nMaps to a FHIR R4 `Bundle` (`type: \"collection\"`) containing `Patient` (`resource:0`), optional `Practitioner` / `Organization`, optional gestational-age and mid-parental-height `Observation`s, US Core Pediatric vital-sign `Observation`s per visit, and `codec-derived` BMI `Observation`s (`LOINC#39156-5`) for visits at age `>= 24` months (`>= 730` days) with both height and weight.",
+      "type": "object",
+      "properties": {
+        "patient": {
+          "title": "Required patient demographics and perinatal/genetic reference parameters (`Patient` at `resource:0`, plus optional gestational-age and mid-parental-height `Observation` resources)",
+          "description": "Required patient demographics and perinatal/genetic reference parameters (`Patient` at `resource:0`, plus optional gestational-age and mid-parental-height `Observation` resources). `birthDate` and `sex` are required for WHO/CDC sex- and age-specific anthropometric curves.",
+          "$ref": "#/$defs/GrowthPatient"
+        },
+        "provider": {
+          "title": "Optional primary pediatrician and/or clinic attribution",
+          "description": "Optional primary pediatrician and/or clinic attribution. Emits a `Practitioner` (when `name` is set) and/or `Organization` (when `clinicName` is set), referenced by `Observation.performer` on direct per-visit measurements. Omitted: no `Practitioner` or `Organization` resource is emitted. Cross-field rule: if provided, MUST NOT be empty (at least one of `name` or `clinicName` MUST be set).",
+          "$ref": "#/$defs/GrowthProvider"
+        },
+        "visits": {
+          "title": "Chronological well-child and specialty anthropometric visits (`1..=128` entries)",
+          "description": "Chronological well-child and specialty anthropometric visits (`1..=128` entries). Cross-field rules: - Visit dates MUST be strictly increasing (`visits[i].date > visits[i - 1].date`). - Every `visits[i].date` MUST lie within `0..=7670` days after `patient.birthDate`. - Every visit MUST record at least one measurement (`heightMm`, `weightDecagrams`, `headCircumferenceMm`, or `boneAgeMonths`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GrowthVisit"
+          },
+          "minItems": 1,
+          "maxItems": 128
+        },
+        "shlink": {
+          "title": "Optional embedded SMART Health Link pointing to a fuller pediatric chart, NICU discharge summary, or signed clinical record",
+          "description": "Optional embedded SMART Health Link pointing to a fuller pediatric chart, NICU discharge summary, or signed clinical record. Omitted: `shc_decode` emits a bare FHIR R4 `Bundle`. Present: `shc_decode` emits a card contents object `{\"bundle\": <Bundle>, \"shlink\": <ShLink>}`.",
+          "$ref": "#/$defs/ShLink"
+        }
+      },
+      "required": [
+        "patient",
+        "visits"
+      ],
+      "additionalProperties": false
+    },
+    "GrowthPatient": {
+      "title": "Pediatric patient identity and growth-reference metadata",
+      "description": "Pediatric patient identity and growth-reference metadata. Always emits `Patient` at `resource:0` (`id: \"0\"`); optionally emits `gestational-age` and `mid-parental-height` `Observation` resources.",
+      "type": "object",
+      "properties": {
+        "family": {
+          "title": "Patient family name (`Patient.name[0].family`), `1..=64` UTF-8 bytes, no ASCII control characters",
+          "description": "Patient family name (`Patient.name[0].family`), `1..=64` UTF-8 bytes, no ASCII control characters. Omitted: `family` is not emitted.",
+          "examples": [
+            "Patel"
+          ],
+          "type": "string",
+          "maxLength": 64
+        },
+        "given": {
+          "title": "Patient given name(s) (`Patient.name[0].given`), `1..=4` non-empty strings of `1..=64` UTF-8 bytes each, no ASCII control characters",
+          "description": "Patient given name(s) (`Patient.name[0].given`), `1..=4` non-empty strings of `1..=64` UTF-8 bytes each, no ASCII control characters. Omitted: `given` is not emitted. Empty array is rejected.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 4
+        },
+        "birthDate": {
+          "title": "Patient calendar date of birth (`Patient.birthDate`) in `1900-01-01..=2099-12-31`",
+          "description": "Patient calendar date of birth (`Patient.birthDate`) in `1900-01-01..=2099-12-31`. Anchors every visit's age-in-days delta encoding (`visits[i].date - birthDate`) and the 24-month (`730` days) standing-height and derived-BMI threshold.",
+          "$ref": "#/$defs/IsoDate"
+        },
+        "sex": {
+          "title": "Administrative gender / sex mapped directly to FHIR `Patient.gender` (`\"male\"` | `\"female\"` | `\"other\"` | `\"unknown\"`)",
+          "description": "Administrative gender / sex mapped directly to FHIR `Patient.gender` (`\"male\"` | `\"female\"` | `\"other\"` | `\"unknown\"`). Used for WHO/CDC sex-specific growth percentiles when `\"male\"` or `\"female\"`.",
+          "$ref": "#/$defs/AdministrativeGender"
+        },
+        "gestationalAgeWeeks": {
+          "title": "Completed gestational age at birth in whole weeks (`22..=44`), used for preterm corrected-age plotting (e.g., Fenton / WHO corrected age under 24 months)",
+          "description": "Completed gestational age at birth in whole weeks (`22..=44`), used for preterm corrected-age plotting (e.g., Fenton / WHO corrected age under 24 months). When present, emits an `Observation` (`id: \"gestational-age\"`, `LOINC#76516-4` & `LOINC#18185-9`, `effectiveDateTime = patient.birthDate`): in `wk` when `gestationalAgeDays` is omitted, or in total `d` (`gestationalAgeWeeks * 7 + gestationalAgeDays`) when `gestationalAgeDays` is present. Omitted: not recorded; no gestational-age `Observation` is emitted.",
+          "examples": [
+            31,
+            39
+          ],
+          "type": "number",
+          "minimum": 22,
+          "maximum": 44
+        },
+        "gestationalAgeDays": {
+          "title": "Additional completed days beyond `gestationalAgeWeeks` (`0..=6`, e.g., `31` weeks + `4` days = `221` days)",
+          "description": "Additional completed days beyond `gestationalAgeWeeks` (`0..=6`, e.g., `31` weeks + `4` days = `221` days). Cross-field rule: ONLY permitted when `gestationalAgeWeeks` is also present. Omitted: gestational age is emitted in completed weeks (`wk`).",
+          "examples": [
+            4
+          ],
+          "type": "number",
+          "minimum": 0,
+          "maximum": 6
+        },
+        "midParentalHeightMm": {
+          "title": "Genetic mid-parental target adult height in exact integer millimeters (`1200..=2100` mm = `120.0..=210.0 cm`)",
+          "description": "Genetic mid-parental target adult height in exact integer millimeters (`1200..=2100` mm = `120.0..=210.0 cm`). Maps to an `Observation` (`id: \"mid-parental-height\"`, `category = exam`, `valueQuantity` in `cm` formatted to 1 decimal place). Omitted: not recorded; no mid-parental-height `Observation` is emitted.",
+          "examples": [
+            1745
+          ],
+          "type": "number",
+          "minimum": 1200,
+          "maximum": 2100
+        }
+      },
+      "required": [
+        "birthDate",
+        "sex"
+      ],
+      "additionalProperties": false
+    },
+    "GrowthProvider": {
+      "title": "Primary pediatrician and/or clinic attribution",
+      "description": "Primary pediatrician and/or clinic attribution. At least one of `name` or `clinicName` MUST be provided when `provider` is present.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "title": "Pediatrician or clinician display name (`Practitioner.name[0].text`), `1..=80` UTF-8 bytes, no ASCII control characters",
+          "description": "Pediatrician or clinician display name (`Practitioner.name[0].text`), `1..=80` UTF-8 bytes, no ASCII control characters. Omitted: no `Practitioner` resource is emitted.",
+          "examples": [
+            "Dr. Elena Morales, MD"
+          ],
+          "type": "string",
+          "maxLength": 80
+        },
+        "clinicName": {
+          "title": "Clinic or practice name (`Organization.name`), `1..=80` UTF-8 bytes, no ASCII control characters",
+          "description": "Clinic or practice name (`Organization.name`), `1..=80` UTF-8 bytes, no ASCII control characters. Omitted: no `Organization` resource is emitted.",
+          "examples": [
+            "Harborview Pediatrics"
+          ],
+          "type": "string",
+          "maxLength": 80
+        }
+      },
+      "additionalProperties": false
+    },
+    "GrowthVisit": {
+      "title": "One chronological pediatric clinic visit or measurement date",
+      "description": "One chronological pediatric clinic visit or measurement date. Emits one direct FHIR R4 `Observation` per recorded anthropometric measurement (plus one `codec-derived` BMI `Observation` when both `heightMm` and `weightDecagrams` are recorded at age `>= 730` days).\n\nCross-field rules: - At least one of `heightMm`, `weightDecagrams`, `headCircumferenceMm`, or `boneAgeMonths` MUST be present. - `heightPosition` is ONLY permitted when `heightMm` is present.",
+      "type": "object",
+      "properties": {
+        "date": {
+          "title": "Visit or measurement calendar date (`YYYY-MM-DD`, mapped to `Observation.effectiveDateTime`)",
+          "description": "Visit or measurement calendar date (`YYYY-MM-DD`, mapped to `Observation.effectiveDateTime`). Cross-field rules: - MUST be `>= patient.birthDate` and `<= patient.birthDate + 7670 days` (~21 years). - MUST be strictly later than the previous visit's `date`.",
+          "$ref": "#/$defs/IsoDate"
+        },
+        "heightMm": {
+          "title": "Body height or recumbent length in exact integer millimeters (`0.1 cm` precision; e.g., `502` = `50.2 cm`, `1145` = `114.5 cm`)",
+          "description": "Body height or recumbent length in exact integer millimeters (`0.1 cm` precision; e.g., `502` = `50.2 cm`, `1145` = `114.5 cm`). Maps to `Observation` (`id: \"v-<i>-height\"`, `category = vital-signs`, `valueQuantity` in `cm` to 1 decimal place, `LOINC#8306-3` when recumbent or `LOINC#8302-2` when standing). Omitted: not recorded at this visit.",
+          "examples": [
+            502,
+            1145
+          ],
+          "type": "number",
+          "minimum": 200,
+          "maximum": 2300
+        },
+        "heightPosition": {
+          "title": "Measurement posture for `heightMm`: `\"recumbent\"` (`LOINC#8306-3`) or `\"standing\"` (`LOINC#8302-2`)",
+          "description": "Measurement posture for `heightMm`: `\"recumbent\"` (`LOINC#8306-3`) or `\"standing\"` (`LOINC#8302-2`). Cross-field rule: ONLY permitted when `heightMm` is present. Omitted: defaults on encode/decode to `\"recumbent\"` when age `< 730` days (`< 24` months) and `\"standing\"` when age `>= 730` days (`>= 24` months). Explicitly passing the default posture encodes to the exact same canonical bytes as omitting it.",
+          "$ref": "#/$defs/HeightPosition"
+        },
+        "weightDecagrams": {
+          "title": "Body weight in exact integer decagrams (`10 g` / `0.01 kg` steps; e.g., `342` = `3.42 kg`, `2150` = `21.50 kg`)",
+          "description": "Body weight in exact integer decagrams (`10 g` / `0.01 kg` steps; e.g., `342` = `3.42 kg`, `2150` = `21.50 kg`). Maps to `Observation` (`id: \"v-<i>-weight\"`, `category = vital-signs`, `LOINC#29463-7`, `valueQuantity` in `kg` formatted to 2 decimal places). Omitted: not recorded at this visit.",
+          "examples": [
+            342,
+            2150
+          ],
+          "type": "number",
+          "minimum": 30,
+          "maximum": 25000
+        },
+        "headCircumferenceMm": {
+          "title": "Head occipital-frontal circumference (OFC) in exact integer millimeters (`0.1 cm` precision; e.g., `345` = `34.5 cm`)",
+          "description": "Head occipital-frontal circumference (OFC) in exact integer millimeters (`0.1 cm` precision; e.g., `345` = `34.5 cm`). Maps to `Observation` (`id: \"v-<i>-head-circ\"`, `category = vital-signs`, `LOINC#9843-4`, `valueQuantity` in `cm` formatted to 1 decimal place). Omitted: not recorded at this visit.",
+          "examples": [
+            345
+          ],
+          "type": "number",
+          "minimum": 200,
+          "maximum": 700
+        },
+        "boneAgeMonths": {
+          "title": "Greulich-Pyle radiographic skeletal bone age in whole months (`0..=240`)",
+          "description": "Greulich-Pyle radiographic skeletal bone age in whole months (`0..=240`). Maps to `Observation` (`id: \"v-<i>-bone-age\"`, `category = imaging`, `LOINC#85151-9`, `valueQuantity` in `mo`). Omitted: not recorded at this visit.",
+          "examples": [
+            84
+          ],
+          "type": "number",
+          "minimum": 0,
+          "maximum": 240
+        },
+        "note": {
+          "title": "Optional brief clinical note for this visit (`1..=160` UTF-8 bytes, no ASCII control characters)",
+          "description": "Optional brief clinical note for this visit (`1..=160` UTF-8 bytes, no ASCII control characters). Attached as `Observation.note[0].text` on the first direct `Observation` emitted for this visit. Omitted: not recorded.",
+          "examples": [
+            "Started recombinant GH evaluation; velocity 3.8 cm/yr"
+          ],
+          "type": "string",
+          "maxLength": 160
+        }
+      },
+      "required": [
+        "date"
+      ],
+      "additionalProperties": false
+    },
+    "HeightPosition": {
+      "title": "Anthropometric height/length measurement posture, mapped to LOINC (`http://loinc.org`)",
+      "description": "Anthropometric height/length measurement posture, mapped to LOINC (`http://loinc.org`).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "recumbent",
+          "description": "Recumbent / lying body length (`Body height --lying`; default under 24 months / `< 730` days).",
+          "$comment": "concept http://loinc.org|8306-3"
+        },
+        {
+          "const": "standing",
+          "description": "Standing stature (`Body height`; default at or above 24 months / `>= 730` days).",
+          "$comment": "concept http://loinc.org|8302-2"
+        }
+      ]
+    },
+    "IsoDate": {
+      "title": "Exact Gregorian calendar date formatted as `YYYY-MM-DD`",
+      "description": "Exact Gregorian calendar date formatted as `YYYY-MM-DD`. `patient.birthDate` is bounded to `1900-01-01..=2099-12-31`; visit dates may extend up to `7670` days beyond `patient.birthDate` (through `2120-12-31`).",
+      "examples": [
+        "2024-03-15"
+      ],
+      "type": "string"
+    },
+    "ShLink": {
+      "title": "Optional embedded SMART Health Link (`shlink`) referencing an expanded remote pediatric chart, NICU discharge summary, or signed clinical document",
+      "description": "Optional embedded SMART Health Link (`shlink`) referencing an expanded remote pediatric chart, NICU discharge summary, or signed clinical document.\n\nText fields (`url` suffix after `\"https://\"`, custom `flag`, `label`) are compressed through `shc2-codec-kit::strpool`; the 32-byte raw AES key stays unpooled in the structured stream.",
+      "type": "object",
+      "properties": {
+        "url": {
+          "title": "Manifest or direct JWE endpoint URL (`1..=512` UTF-8 bytes, no ASCII control characters)",
+          "description": "Manifest or direct JWE endpoint URL (`1..=512` UTF-8 bytes, no ASCII control characters). Leading `\"https://\"` is elided with a 1-bit flag on the wire (a bare `\"https://\"` with no suffix is rejected).",
+          "examples": [
+            "https://lab.smarthealth.cards/demo-shl/nicu-summary.jwe"
+          ],
+          "type": "string",
+          "maxLength": 512
+        },
+        "key": {
+          "title": "32-byte symmetric decryption key encoded as exactly 43 unpadded canonical base64url characters (bottom 2 padding bits of the 43rd character MUST be `0`)",
+          "description": "32-byte symmetric decryption key encoded as exactly 43 unpadded canonical base64url characters (bottom 2 padding bits of the 43rd character MUST be `0`).",
+          "examples": [
+            "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+          ],
+          "$ref": "#/$defs/Base64UrlKey"
+        },
+        "exp": {
+          "title": "Optional link expiration timestamp in integer UNIX epoch seconds (`0..=9007199254740991`)",
+          "description": "Optional link expiration timestamp in integer UNIX epoch seconds (`0..=9007199254740991`). Omitted: no expiration encoded.",
+          "examples": [
+            1893456000
+          ],
+          "$ref": "#/$defs/UnixEpochSeconds",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "flag": {
+          "title": "Optional SMART Health Link capability flags (`1..=16` UTF-8 bytes, no ASCII control characters; `\"L\"`, `\"P\"`, and `\"LP\"` pack into 2 bits, any other value goes into the string pool)",
+          "description": "Optional SMART Health Link capability flags (`1..=16` UTF-8 bytes, no ASCII control characters; `\"L\"`, `\"P\"`, and `\"LP\"` pack into 2 bits, any other value goes into the string pool). Omitted: not recorded.",
+          "examples": [
+            "L",
+            "LP"
+          ],
+          "type": "string",
+          "maxLength": 16
+        },
+        "label": {
+          "title": "Optional human-readable label for the linked record (`1..=128` UTF-8 bytes, no ASCII control characters)",
+          "description": "Optional human-readable label for the linked record (`1..=128` UTF-8 bytes, no ASCII control characters). Omitted: not recorded.",
+          "examples": [
+            "NICU discharge summary and neonatology notes"
+          ],
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "url",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "UnixEpochSeconds": {
+      "title": "Non-negative integer UNIX epoch timestamp in whole seconds (`0..=2^53 - 1`)",
+      "description": "Non-negative integer UNIX epoch timestamp in whole seconds (`0..=2^53 - 1`).",
+      "examples": [
+        1893456000
+      ],
+      "type": "number",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    }
+  }
+}

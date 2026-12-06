@@ -1,0 +1,644 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lab.smarthealth.cards/codecs/dental-chart/model.schema.json",
+  "$comment": "Derived from codecs/dental-chart/model.d.ts by tools/gen-schema.ts. Do not edit by hand; model.d.ts is normative.",
+  "title": "dental-chart model",
+  "description": "Top-level input accepted by `dental-chart.wasm` `shc_encode`: either a full `DentalChart` (optionally carrying `shlink`) or a link-only `{ shlink }` object.",
+  "$ref": "#/$defs/DentalChartInput",
+  "$defs": {
+    "BirthDate": {
+      "title": "ISO 8601 patient birth date `YYYY-MM-DD` (valid Gregorian date in `1900-01-01..=2099-12-31`)",
+      "description": "ISO 8601 patient birth date `YYYY-MM-DD` (valid Gregorian date in `1900-01-01..=2099-12-31`).",
+      "examples": [
+        "1991-06-14"
+      ],
+      "type": "string"
+    },
+    "CodeableConcept": {
+      "title": "Standard FHIR R4 `CodeableConcept` escape hatch accepted on all 3 clinical dental enums (`status`, `caries[]`/`restorations[].surfaces[]`, and `restorations[].kind`) when a tooth status, surface, or restorative procedure falls outside the compact built-in keyword tables",
+      "description": "Standard FHIR R4 `CodeableConcept` escape hatch accepted on all 3 clinical dental enums (`status`, `caries[]`/`restorations[].surfaces[]`, and `restorations[].kind`) when a tooth status, surface, or restorative procedure falls outside the compact built-in keyword tables.\n\nCross-field rule: At least one of non-empty `coding` (`1..=4` entries) or non-empty `text` MUST be present. When `coding` is present, it MUST contain at least 1 entry.",
+      "type": "object",
+      "properties": {
+        "coding": {
+          "title": "Optional coded representations (`1..=4` entries when present; omit when absent)",
+          "description": "Optional coded representations (`1..=4` entries when present; omit when absent).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Coding"
+          },
+          "minItems": 1,
+          "maxItems": 4
+        },
+        "text": {
+          "title": "Optional human-readable text preserved offline (`1..=240` UTF-8 bytes, no ASCII control characters)",
+          "description": "Optional human-readable text preserved offline (`1..=240` UTF-8 bytes, no ASCII control characters).",
+          "examples": [
+            "Mesio-angular impacted third molar"
+          ],
+          "type": "string",
+          "maxLength": 240
+        }
+      },
+      "additionalProperties": false
+    },
+    "Coding": {
+      "title": "Standard FHIR R4 `Coding` entry carried inside a `CodeableConcept` escape hatch",
+      "description": "Standard FHIR R4 `Coding` entry carried inside a `CodeableConcept` escape hatch.\n\nCross-field rule: At least one of `system`, `code`, or `display` MUST be present. All present strings MUST be non-empty valid UTF-8 with no ASCII control characters (`< 0x20` or `0x7F`). Zero synthetic or placeholder URIs are fabricated by the codec.",
+      "type": "object",
+      "properties": {
+        "system": {
+          "title": "Code system URI (e.g., `\"http://snomed.info/sct\"`, `\"http://www.ada.org/cdt\"`), `1..=128` UTF-8 bytes",
+          "description": "Code system URI (e.g., `\"http://snomed.info/sct\"`, `\"http://www.ada.org/cdt\"`), `1..=128` UTF-8 bytes.",
+          "examples": [
+            "http://snomed.info/sct"
+          ],
+          "type": "string",
+          "maxLength": 128
+        },
+        "code": {
+          "title": "Code symbol within `system`, `1..=64` UTF-8 bytes",
+          "description": "Code symbol within `system`, `1..=64` UTF-8 bytes.",
+          "examples": [
+            "65275009"
+          ],
+          "type": "string",
+          "maxLength": 64
+        },
+        "display": {
+          "title": "Human-readable offline display label, `1..=128` UTF-8 bytes",
+          "description": "Human-readable offline display label, `1..=128` UTF-8 bytes.",
+          "examples": [
+            "Impacted tooth"
+          ],
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "additionalProperties": false
+    },
+    "DentalChart": {
+      "title": "Root input model for a `dental-chart` card: permanent adult dentition examination findings (status, 6-site periodontal charting, mobility/furcation, active caries, and restorations) addressed by ADA Universal tooth numbers (`1..=32`)",
+      "description": "Root input model for a `dental-chart` card: permanent adult dentition examination findings (status, 6-site periodontal charting, mobility/furcation, active caries, and restorations) addressed by ADA Universal tooth numbers (`1..=32`).\n\nMaps to a FHIR R4 `Bundle` (`type: \"collection\"`) containing `Patient` (`resource:0`), optional `Practitioner` (`resource:1`), a deterministically computed `perio-summary` `Observation`, and per-tooth status, periodontal, caries, and restoration `Observation` resources.",
+      "type": "object",
+      "properties": {
+        "patient": {
+          "title": "Patient identity mapped to FHIR R4 `Patient` at `resource:0`",
+          "description": "Patient identity mapped to FHIR R4 `Patient` at `resource:0`. Required object; an empty object `{}` is valid and emits `{\"resourceType\":\"Patient\",\"id\":\"0\",\"active\":true}`.",
+          "$ref": "#/$defs/DentalPatient"
+        },
+        "provider": {
+          "title": "Optional examining dental clinician (`Practitioner` at `resource:1`, referenced by `Observation.performer` on every emitted Observation)",
+          "description": "Optional examining dental clinician (`Practitioner` at `resource:1`, referenced by `Observation.performer` on every emitted Observation). Omitted: no `Practitioner` emitted.",
+          "$ref": "#/$defs/DentalProvider"
+        },
+        "examDate": {
+          "title": "Examination date (`Observation.effectiveDateTime` on every emitted Observation) as an ISO calendar date `YYYY-MM-DD` in `2000-01-01..=2099-12-31`",
+          "description": "Examination date (`Observation.effectiveDateTime` on every emitted Observation) as an ISO calendar date `YYYY-MM-DD` in `2000-01-01..=2099-12-31`.",
+          "$ref": "#/$defs/ExamDate"
+        },
+        "teeth": {
+          "title": "Charted permanent teeth (`0..=32` entries; omitted Universal tooth numbers `1..=32` are not charted)",
+          "description": "Charted permanent teeth (`0..=32` entries; omitted Universal tooth numbers `1..=32` are not charted). Cross-field rules: - Each `tooth` number MUST be unique within the array. - Input order is free; decoded Observations are emitted in ascending Universal order `1..=32`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ToothFinding"
+          },
+          "minItems": 0,
+          "maxItems": 32
+        },
+        "note": {
+          "title": "Optional clinical examination summary note (`Observation.note[0].text` on `perio-summary`), `1..=128` UTF-8 bytes",
+          "description": "Optional clinical examination summary note (`Observation.note[0].text` on `perio-summary`), `1..=128` UTF-8 bytes. Omitted: not recorded (empty string `\"\"` is rejected).",
+          "examples": [
+            "Localized Stage II periodontitis; recall in 4 months."
+          ],
+          "type": "string",
+          "maxLength": 128
+        },
+        "shlink": {
+          "title": "Optional embedded SMART Health Link pointing to full radiographs, CBCT imaging, or longitudinal dental records",
+          "description": "Optional embedded SMART Health Link pointing to full radiographs, CBCT imaging, or longitudinal dental records. - Omitted: `shc_decode` emits a bare FHIR R4 `Bundle`. - Present alongside clinical fields: `shc_decode` emits `{\"bundle\": <Bundle>, \"shlink\": <ShLink>}`.",
+          "$ref": "#/$defs/ShLink"
+        }
+      },
+      "required": [
+        "patient",
+        "examDate",
+        "teeth"
+      ],
+      "additionalProperties": false
+    },
+    "DentalChartInput": {
+      "title": "Top-level input accepted by `dental-chart.wasm` `shc_encode`: either a full `DentalChart` (optionally carrying `shlink`) or a link-only `{ shlink }` object",
+      "description": "Top-level input accepted by `dental-chart.wasm` `shc_encode`: either a full `DentalChart` (optionally carrying `shlink`) or a link-only `{ shlink }` object.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DentalChart"
+        },
+        {
+          "$ref": "#/$defs/DentalShLinkOnly"
+        }
+      ]
+    },
+    "DentalPatient": {
+      "title": "Patient identity mapped to FHIR R4 `Patient` at `resource:0`",
+      "description": "Patient identity mapped to FHIR R4 `Patient` at `resource:0`. When all properties are omitted (`{}`), the decoded `Patient` emits `\"active\": true`.",
+      "type": "object",
+      "properties": {
+        "family": {
+          "title": "Patient family (last) name (`Patient.name[0].family`), `1..=64` UTF-8 bytes",
+          "description": "Patient family (last) name (`Patient.name[0].family`), `1..=64` UTF-8 bytes. Omitted: not recorded (empty string `\"\"` is rejected).",
+          "examples": [
+            "Nolan"
+          ],
+          "type": "string",
+          "maxLength": 64
+        },
+        "given": {
+          "title": "Patient given (first/middle) names (`Patient.name[0].given`), `1..=4` non-empty strings, each `1..=48` UTF-8 bytes",
+          "description": "Patient given (first/middle) names (`Patient.name[0].given`), `1..=4` non-empty strings, each `1..=48` UTF-8 bytes. Omitted: not recorded (empty array `[]` is rejected).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 4
+        },
+        "birthDate": {
+          "title": "Patient date of birth (`Patient.birthDate`) as an ISO calendar date `YYYY-MM-DD` in `1900-01-01..=2099-12-31`",
+          "description": "Patient date of birth (`Patient.birthDate`) as an ISO calendar date `YYYY-MM-DD` in `1900-01-01..=2099-12-31`. Omitted: not recorded.",
+          "$ref": "#/$defs/BirthDate"
+        }
+      },
+      "additionalProperties": false
+    },
+    "DentalProvider": {
+      "title": "Examining dental clinician mapped to FHIR R4 `Practitioner` at `resource:1` and referenced as `Observation.performer[0]` on every emitted `Observation`",
+      "description": "Examining dental clinician mapped to FHIR R4 `Practitioner` at `resource:1` and referenced as `Observation.performer[0]` on every emitted `Observation`.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "title": "Clinician display name (`Practitioner.name[0].text`), `1..=80` UTF-8 bytes",
+          "description": "Clinician display name (`Practitioner.name[0].text`), `1..=80` UTF-8 bytes. Required whenever `provider` is present.",
+          "examples": [
+            "Dr. Maya Patel, DDS"
+          ],
+          "type": "string",
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "DentalShLinkOnly": {
+      "title": "Link-only card input carrying only an embedded SMART Health Link without inline clinical findings",
+      "description": "Link-only card input carrying only an embedded SMART Health Link without inline clinical findings. Decodes to `{\"shlink\": <ShLink>}`.",
+      "type": "object",
+      "properties": {
+        "shlink": {
+          "title": "Embedded SMART Health Link payload",
+          "description": "Embedded SMART Health Link payload.",
+          "$ref": "#/$defs/ShLink"
+        }
+      },
+      "required": [
+        "shlink"
+      ],
+      "additionalProperties": false
+    },
+    "ExamDate": {
+      "title": "ISO 8601 examination date `YYYY-MM-DD` (valid Gregorian date in `2000-01-01..=2099-12-31`)",
+      "description": "ISO 8601 examination date `YYYY-MM-DD` (valid Gregorian date in `2000-01-01..=2099-12-31`).",
+      "examples": [
+        "2026-04-12"
+      ],
+      "type": "string"
+    },
+    "PeriodontalGrade": {
+      "title": "Whole-number clinical grade `0..=3` used for Miller mobility and furcation involvement",
+      "description": "Whole-number clinical grade `0..=3` used for Miller mobility and furcation involvement.",
+      "type": "integer",
+      "enum": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "minimum": 0,
+      "maximum": 3
+    },
+    "RestorativeKind": {
+      "title": "Restorative, prosthetic, and endodontic treatment kinds (`https://lab.smarthealth.cards/CodeSystem/dental-chart`, mapped to `restoration-<kind>`)",
+      "description": "Restorative, prosthetic, and endodontic treatment kinds (`https://lab.smarthealth.cards/CodeSystem/dental-chart`, mapped to `restoration-<kind>`). Fields accepting `RestorativeKind` also accept a `CodeableConcept` escape (e.g., inlay/onlay, glass ionomer, post-and-core, abutment, implant crown, temporary restoration, or free-text).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "amalgam",
+          "description": "Silver amalgam filling.",
+          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/dental-chart|restoration-amalgam"
+        },
+        {
+          "const": "composite",
+          "description": "Tooth-colored composite resin filling.",
+          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/dental-chart|restoration-composite"
+        },
+        {
+          "const": "crown",
+          "description": "Full-coverage or partial dental crown.",
+          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/dental-chart|restoration-crown"
+        },
+        {
+          "const": "veneer",
+          "description": "Esthetic labial/facial veneer.",
+          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/dental-chart|restoration-veneer"
+        },
+        {
+          "const": "pontic",
+          "description": "Fixed bridge pontic spanning a missing tooth space.",
+          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/dental-chart|restoration-pontic"
+        },
+        {
+          "const": "root-canal",
+          "description": "Endodontic root canal therapy.",
+          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/dental-chart|restoration-root-canal"
+        },
+        {
+          "const": "sealant",
+          "description": "Preventive pit-and-fissure dental sealant.",
+          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/dental-chart|restoration-sealant"
+        }
+      ]
+    },
+    "ShLink": {
+      "title": "Embedded SMART Health Link payload carried either alongside the dental chart (`{\"bundle\": <Bundle>, \"shlink\": <ShLink>}`) or standalone (`{\"shlink\": <ShLink>}`)",
+      "description": "Embedded SMART Health Link payload carried either alongside the dental chart (`{\"bundle\": <Bundle>, \"shlink\": <ShLink>}`) or standalone (`{\"shlink\": <ShLink>}`).",
+      "type": "object",
+      "properties": {
+        "url": {
+          "title": "Manifest URL for the SMART Health Link (`1..=512` UTF-8 bytes, no ASCII control characters)",
+          "description": "Manifest URL for the SMART Health Link (`1..=512` UTF-8 bytes, no ASCII control characters).",
+          "examples": [
+            "https://dental.example.org/shl/full-radiographs"
+          ],
+          "type": "string",
+          "maxLength": 512
+        },
+        "key": {
+          "title": "Canonical 43-character unpadded base64url encoding of the 32-byte AES-256-GCM decryption key",
+          "description": "Canonical 43-character unpadded base64url encoding of the 32-byte AES-256-GCM decryption key.",
+          "type": "string",
+          "maxLength": 43
+        },
+        "exp": {
+          "title": "Optional Unix epoch expiration timestamp in whole seconds (`0..=9007199254740991`)",
+          "description": "Optional Unix epoch expiration timestamp in whole seconds (`0..=9007199254740991`).",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "flag": {
+          "title": "Optional SMART Health Link flags (`1..=16` UTF-8 bytes; `\"L\"`, `\"P\"`, `\"LP\"` pack in 2 bits)",
+          "description": "Optional SMART Health Link flags (`1..=16` UTF-8 bytes; `\"L\"`, `\"P\"`, `\"LP\"` pack in 2 bits).",
+          "type": "string",
+          "maxLength": 16
+        },
+        "label": {
+          "title": "Optional human-readable link label (`1..=128` UTF-8 bytes)",
+          "description": "Optional human-readable link label (`1..=128` UTF-8 bytes).",
+          "type": "string",
+          "maxLength": 128
+        },
+        "v": {
+          "title": "Optional SHLink protocol version (must be `1` when present; omitted in decoded output)",
+          "description": "Optional SHLink protocol version (must be `1` when present; omitted in decoded output).",
+          "const": 1
+        }
+      },
+      "required": [
+        "url",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "SixSiteBop": {
+      "title": "6-site bleeding on probing boolean tuple `[MB, B, DB, ML, L, DL]`",
+      "description": "6-site bleeding on probing boolean tuple `[MB, B, DB, ML, L, DL]`.",
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "items": false,
+      "minItems": 6,
+      "maxItems": 6
+    },
+    "SixSiteMarginMm": {
+      "title": "6-site gingival margin tuple `[MB, B, DB, ML, L, DL]` in whole millimeters (`-10..=+10` mm each; negative indicates recession, positive indicates hyperplasia)",
+      "description": "6-site gingival margin tuple `[MB, B, DB, ML, L, DL]` in whole millimeters (`-10..=+10` mm each; negative indicates recession, positive indicates hyperplasia).",
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "number",
+          "minimum": -10,
+          "maximum": 10
+        },
+        {
+          "type": "number",
+          "minimum": -10,
+          "maximum": 10
+        },
+        {
+          "type": "number",
+          "minimum": -10,
+          "maximum": 10
+        },
+        {
+          "type": "number",
+          "minimum": -10,
+          "maximum": 10
+        },
+        {
+          "type": "number",
+          "minimum": -10,
+          "maximum": 10
+        },
+        {
+          "type": "number",
+          "minimum": -10,
+          "maximum": 10
+        }
+      ],
+      "items": false,
+      "minItems": 6,
+      "maxItems": 6
+    },
+    "SixSiteProbingMm": {
+      "title": "6-site probing depth tuple `[MB, B, DB, ML, L, DL]` in whole millimeters (`0..=15` mm each)",
+      "description": "6-site probing depth tuple `[MB, B, DB, ML, L, DL]` in whole millimeters (`0..=15` mm each).",
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 15
+        },
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 15
+        },
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 15
+        },
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 15
+        },
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 15
+        },
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 15
+        }
+      ],
+      "items": false,
+      "minItems": 6,
+      "maxItems": 6
+    },
+    "Surface": {
+      "title": "Standard 8-surface dental notation (`https://lab.smarthealth.cards/CodeSystem/dental-chart`, encoded as `surface-<S>` in canonical order `M, O, D, B, L, I, F, R`)",
+      "description": "Standard 8-surface dental notation (`https://lab.smarthealth.cards/CodeSystem/dental-chart`, encoded as `surface-<S>` in canonical order `M, O, D, B, L, I, F, R`). Surface arrays also accept `CodeableConcept` escapes (`1..=4` entries).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "M",
+          "description": "Mesial surface (toward dental midline).",
+          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/dental-chart|surface-M"
+        },
+        {
+          "const": "O",
+          "description": "Occlusal biting surface (posterior teeth).",
+          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/dental-chart|surface-O"
+        },
+        {
+          "const": "D",
+          "description": "Distal surface (away from dental midline).",
+          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/dental-chart|surface-D"
+        },
+        {
+          "const": "B",
+          "description": "Buccal outer surface (posterior teeth).",
+          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/dental-chart|surface-B"
+        },
+        {
+          "const": "L",
+          "description": "Lingual (mandibular) or palatal (maxillary) inner surface.",
+          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/dental-chart|surface-L"
+        },
+        {
+          "const": "I",
+          "description": "Incisal biting edge (anterior teeth).",
+          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/dental-chart|surface-I"
+        },
+        {
+          "const": "F",
+          "description": "Facial / labial outer surface (anterior teeth).",
+          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/dental-chart|surface-F"
+        },
+        {
+          "const": "R",
+          "description": "Root / cervical surface.",
+          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/dental-chart|surface-R"
+        }
+      ]
+    },
+    "ToothFinding": {
+      "title": "Examination findings for one permanent adult tooth (`1..=32`, ADA Universal Numbering)",
+      "description": "Examination findings for one permanent adult tooth (`1..=32`, ADA Universal Numbering). Every per-tooth `Observation` carries a triple-coded `bodySite` (SNOMED CT tooth structure, ISO 3950 FDI `11..48`, and ADA Universal `1..32`).",
+      "type": "object",
+      "properties": {
+        "tooth": {
+          "title": "Permanent adult tooth number in ADA Universal Numbering (`1..=32`): Q1 maxillary right `#1` (3rd molar) .. `#8` (central incisor); Q2 maxillary left `#9` (central incisor) .. `#16` (3rd molar); Q3 mandibular left `#17` (3rd molar) .. `#24` (central incisor); Q4 mandibular right `#25` (central incisor) .. `#32` (3rd molar)",
+          "description": "Permanent adult tooth number in ADA Universal Numbering (`1..=32`): Q1 maxillary right `#1` (3rd molar) .. `#8` (central incisor); Q2 maxillary left `#9` (central incisor) .. `#16` (3rd molar); Q3 mandibular left `#17` (3rd molar) .. `#24` (central incisor); Q4 mandibular right `#25` (central incisor) .. `#32` (3rd molar).",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/ada-universal-tooth-designation",
+          "examples": [
+            14
+          ],
+          "type": "number",
+          "minimum": 1,
+          "maximum": 32
+        },
+        "status": {
+          "title": "Structural presence state of the tooth; emits `Observation` (`id: \"tooth-<N>\"`, `code: https://lab.smarthealth.cards/CodeSystem/dental-chart|tooth-status`)",
+          "description": "Structural presence state of the tooth; emits `Observation` (`id: \"tooth-<N>\"`, `code: https://lab.smarthealth.cards/CodeSystem/dental-chart|tooth-status`). Accepts a compact built-in `ToothStatus` keyword or a standard FHIR R4 `CodeableConcept` escape (e.g., impacted vs unerupted, partially erupted, retained primary, fractured, supernumerary, or `{ text }`). Controls which periodontal, caries, and restorative fields are permitted on this tooth.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToothStatus"
+            },
+            {
+              "$ref": "#/$defs/CodeableConcept"
+            }
+          ]
+        },
+        "probingMm": {
+          "title": "6-site periodontal pocket probing depths in whole millimeters `[MB, B, DB, ML, L, DL]` (mesio-buccal, mid-buccal, disto-buccal, mesio-lingual, mid-lingual, disto-lingual), each integer in `0..=15` mm",
+          "description": "6-site periodontal pocket probing depths in whole millimeters `[MB, B, DB, ML, L, DL]` (mesio-buccal, mid-buccal, disto-buccal, mesio-lingual, mid-lingual, disto-lingual), each integer in `0..=15` mm. Maps to `perio-<N>` `Observation.component` codes `probing-MB`..`probing-DL` (UCUM `mm`). Cross-field rule: ONLY allowed when `status` is `\"present\"`, `\"implant\"`, or a custom `CodeableConcept`. Omitted: not probed.",
+          "$ref": "#/$defs/SixSiteProbingMm"
+        },
+        "marginMm": {
+          "title": "6-site gingival margin position relative to the cementoenamel junction in whole millimeters `[MB, B, DB, ML, L, DL]`, each integer in `-10..=+10` mm (negative = gingival recession, `0` = at CEJ, positive = gingival overgrowth/hyperplasia)",
+          "description": "6-site gingival margin position relative to the cementoenamel junction in whole millimeters `[MB, B, DB, ML, L, DL]`, each integer in `-10..=+10` mm (negative = gingival recession, `0` = at CEJ, positive = gingival overgrowth/hyperplasia). Maps to `perio-<N>` `Observation.component` codes `margin-MB`..`margin-DL` (UCUM `mm`). Cross-field rule: ONLY allowed when `status` is `\"present\"`, `\"implant\"`, or a custom `CodeableConcept`. Omitted: not recorded.",
+          "$ref": "#/$defs/SixSiteMarginMm"
+        },
+        "bop": {
+          "title": "6-site bleeding on probing (BOP) indicators `[MB, B, DB, ML, L, DL]`",
+          "description": "6-site bleeding on probing (BOP) indicators `[MB, B, DB, ML, L, DL]`. Maps to `perio-<N>` `Observation.component` codes `bop-MB`..`bop-DL` (`valueBoolean`) and feeds the derived `bop-percent` summary component. Cross-field rule: ONLY allowed when `status` is `\"present\"`, `\"implant\"`, or a custom `CodeableConcept`. Omitted: BOP not evaluated on this tooth.",
+          "$ref": "#/$defs/SixSiteBop"
+        },
+        "mobility": {
+          "title": "Miller tooth mobility grade (`0` = physiologic/none, `1` = slight `<= 1 mm` horizontal, `2` = moderate `> 1 mm` horizontal, `3` = severe horizontal + vertical depressibility)",
+          "description": "Miller tooth mobility grade (`0` = physiologic/none, `1` = slight `<= 1 mm` horizontal, `2` = moderate `> 1 mm` horizontal, `3` = severe horizontal + vertical depressibility). Maps to `perio-<N>` `Observation.component` code `mobility` (`valueInteger`). Cross-field rule: ONLY allowed when `status` is `\"present\"`, `\"implant\"`, or a custom `CodeableConcept`. Omitted: not recorded (never defaults to `0`).",
+          "$ref": "#/$defs/PeriodontalGrade",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "furcation": {
+          "title": "Furcation involvement grade (`0` = none, `1` = incipient/Class I, `2` = cul-de-sac/Class II, `3` = through-and-through/Class III) on multi-rooted teeth",
+          "description": "Furcation involvement grade (`0` = none, `1` = incipient/Class I, `2` = cul-de-sac/Class II, `3` = through-and-through/Class III) on multi-rooted teeth. Maps to `perio-<N>` `Observation.component` code `furcation` (`valueInteger`). Cross-field rule: ONLY allowed when `status` is `\"present\"`, `\"implant\"`, or a custom `CodeableConcept`. Omitted: not recorded (never defaults to `0`).",
+          "$ref": "#/$defs/PeriodontalGrade",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "caries": {
+          "title": "Surfaces with active dental caries (non-empty list of unique built-in `Surface` codes `M, O, D, B, L, I, F, R` and/or `1..=4` custom `CodeableConcept` surface escapes; empty array `[]` is rejected)",
+          "description": "Surfaces with active dental caries (non-empty list of unique built-in `Surface` codes `M, O, D, B, L, I, F, R` and/or `1..=4` custom `CodeableConcept` surface escapes; empty array `[]` is rejected). Emits `Observation` (`id: \"caries-<N>\"`, `code: http://snomed.info/sct|80967001`). Cross-field rule: ONLY allowed when `status` is `\"present\"`, `\"root-tip\"`, or a custom `CodeableConcept`. Omitted: no active caries recorded.",
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Surface"
+              },
+              {
+                "$ref": "#/$defs/CodeableConcept"
+              }
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 12
+        },
+        "restorations": {
+          "title": "Existing dental restorations, prostheses, or endodontic treatments on this tooth (`1..=6` entries; empty array `[]` is rejected)",
+          "description": "Existing dental restorations, prostheses, or endodontic treatments on this tooth (`1..=6` entries; empty array `[]` is rejected). Each entry emits one `Observation` (`id: \"restoration-<N>-<idx>\"`). Input order is free; sorted canonically on encode. Cross-field rule: forbidden when `status` is `\"unerupted\"` (allowed on `\"present\"`, `\"implant\"`, `\"missing\"`, `\"root-tip\"`, and custom `CodeableConcept` statuses). Omitted: no restorations recorded.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ToothRestoration"
+          },
+          "minItems": 1,
+          "maxItems": 6
+        }
+      },
+      "required": [
+        "tooth",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "ToothRestoration": {
+      "title": "One existing restoration, prosthesis, or endodontic treatment on a tooth",
+      "description": "One existing restoration, prosthesis, or endodontic treatment on a tooth. Maps to a FHIR R4 `Observation` (`id: \"restoration-<N>-<idx>\"`).",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "title": "Restoration or treatment type: a built-in `RestorativeKind` keyword or a standard FHIR R4 `CodeableConcept` escape (e.g., inlay/onlay, glass ionomer, post-and-core, abutment, implant crown, temporary restoration, or `{ text }`)",
+          "description": "Restoration or treatment type: a built-in `RestorativeKind` keyword or a standard FHIR R4 `CodeableConcept` escape (e.g., inlay/onlay, glass ionomer, post-and-core, abutment, implant crown, temporary restoration, or `{ text }`).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RestorativeKind"
+            },
+            {
+              "$ref": "#/$defs/CodeableConcept"
+            }
+          ]
+        },
+        "surfaces": {
+          "title": "Optional non-empty list of involved tooth surfaces (unique built-in `Surface` codes `M, O, D, B, L, I, F, R` and/or `1..=4` custom `CodeableConcept` escapes; empty array `[]` is rejected)",
+          "description": "Optional non-empty list of involved tooth surfaces (unique built-in `Surface` codes `M, O, D, B, L, I, F, R` and/or `1..=4` custom `CodeableConcept` escapes; empty array `[]` is rejected). Input order is free for built-ins; canonicalized to `M, O, D, B, L, I, F, R`. Omitted: decoded `valueCodeableConcept` emits `full-tooth` (*Whole tooth / unspecified surfaces*).",
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Surface"
+              },
+              {
+                "$ref": "#/$defs/CodeableConcept"
+              }
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 12
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "ToothStatus": {
+      "title": "Tooth structural status codes (`https://lab.smarthealth.cards/CodeSystem/dental-chart`)",
+      "description": "Tooth structural status codes (`https://lab.smarthealth.cards/CodeSystem/dental-chart`). Fields accepting `ToothStatus` also accept a `CodeableConcept` escape (e.g., impacted, partially erupted, retained primary, fractured, supernumerary, or free-text).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "present",
+          "description": "Natural erupted tooth present in the arch.",
+          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/dental-chart|present"
+        },
+        {
+          "const": "missing",
+          "description": "Tooth absent/extracted; periodontal and caries fields forbidden (bridge `pontic` restoration allowed).",
+          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/dental-chart|missing"
+        },
+        {
+          "const": "implant",
+          "description": "Osseointegrated dental implant; periodontal charting allowed, caries forbidden.",
+          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/dental-chart|implant"
+        },
+        {
+          "const": "unerupted",
+          "description": "Unerupted tooth; periodontal, caries, and restoration fields all forbidden.",
+          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/dental-chart|unerupted"
+        },
+        {
+          "const": "root-tip",
+          "description": "Retained root tip; periodontal fields forbidden, caries and restorations allowed.",
+          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/dental-chart|root-tip"
+        }
+      ]
+    }
+  }
+}

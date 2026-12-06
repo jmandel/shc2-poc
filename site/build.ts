@@ -151,6 +151,8 @@ const fhirGenericMeasured = await measureFhirGenericSamples(fhirGenericPublished
   const fgModelDts = readFileSync(join(root, "codecs/fhir-generic/model.d.ts"), "utf8");
   write("codecs/fhir-generic/model.d.ts", fgModelDts);
   write("codecs/fhir-generic/model.d.ts.txt", fgModelDts);
+  const fgSchema = readFileSync(join(root, "codecs/fhir-generic/model.schema.json"), "utf8");
+  write("codecs/fhir-generic/model.schema.json", fgSchema);
   write("codecs/fhir-generic/fhir112k.dict", new Uint8Array(readFileSync(join(root, "codecs/fhir-generic/fhir112k.dict"))));
   for (const s of fhirGenericMeasured.samples) {
     write(`codecs/fhir-generic/examples/${s.name}.json`, s.origText);
@@ -220,6 +222,8 @@ for (const ext of extensions) {
   const modelDts = readFileSync(join(root, ext.modelDtsPath), "utf8");
   write(`codecs/${ext.name}/model.d.ts`, modelDts);
   write(`codecs/${ext.name}/model.d.ts.txt`, modelDts);
+  const modelSchema = readFileSync(join(root, `codecs/${ext.name}/model.schema.json`), "utf8");
+  write(`codecs/${ext.name}/model.schema.json`, modelSchema);
   for (const s of ext.samples) {
     write(`codecs/${ext.name}/examples/${s.name}.model.json`, s.modelText);
     write(`codecs/${ext.name}/examples/${s.name}.card.txt`, `shc2:/${s.digits}\n`);

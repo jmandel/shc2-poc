@@ -210,6 +210,14 @@ const DOMAIN_EXT_PICKS: {
     defaultShlTargetId: "cgm-14d-libre",
   },
   {
+    codecName: "cgm-agp",
+    sampleName: "libre-14d",
+    title: "CGM / AGP — 14-day Libre trace (V32-L → V23-L w/ fitToBudget)",
+    subtitle: "4,019 lossless 5-minute glucose readings (1,884 B · V32-L) — ideal for trying live QR Budget thinning.",
+    offlineSummary: "14-day CGM trace (4,019 readings)",
+    defaultShlTargetId: "cgm-14d-libre",
+  },
+  {
     codecName: "dental-chart",
     sampleName: "stage3-periodontitis",
     title: "Stage III Periodontitis Dental Chart",

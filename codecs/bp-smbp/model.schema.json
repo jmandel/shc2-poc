@@ -1,0 +1,585 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lab.smarthealth.cards/codecs/bp-smbp/model.schema.json",
+  "$comment": "Derived from codecs/bp-smbp/model.d.ts by tools/gen-schema.ts. Do not edit by hand; model.d.ts is normative.",
+  "title": "bp-smbp model",
+  "description": "Root input model for a `bp-smbp` card: a strictly chronological home / self-measured blood pressure log (`1..=512` readings) with optional patient demographics, validated home cuff metadata, target blood pressure, measurement protocol defaults, and an optional embedded SMART Health Link.\n\nMaps to a FHIR R4 `Bundle` (`type: \"collection\"`) containing `Patient` (`resource:0`), optional `Device` (`resource:1`), optional target `Goal` (`bp-target`), deterministic `codec-derived` summary `Observation` resources (overall average, optional 7-day recent average, optional AM/PM averages, ACC/AHA 2017 category), and one blood pressure panel `Observation` (`LOINC#85354-9`) per entry in `readings`.",
+  "$ref": "#/$defs/BpSmbpRecord",
+  "$defs": {
+    "AdministrativeGender": {
+      "title": "FHIR R4 administrative gender (`http://hl7.org/fhir/administrative-gender`), mapped to `Patient.gender`",
+      "description": "FHIR R4 administrative gender (`http://hl7.org/fhir/administrative-gender`), mapped to `Patient.gender`.",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "male",
+          "description": "Male.",
+          "$comment": "concept http://hl7.org/fhir/administrative-gender|male"
+        },
+        {
+          "const": "female",
+          "description": "Female.",
+          "$comment": "concept http://hl7.org/fhir/administrative-gender|female"
+        },
+        {
+          "const": "other",
+          "description": "Other.",
+          "$comment": "concept http://hl7.org/fhir/administrative-gender|other"
+        },
+        {
+          "const": "unknown",
+          "description": "Unknown.",
+          "$comment": "concept http://hl7.org/fhir/administrative-gender|unknown"
+        }
+      ]
+    },
+    "Base64UrlKey": {
+      "title": "Canonical 43-character unpadded base64url encoding (`[A-Za-z0-9_-]{43}`) of a 32-byte key with zero trailing padding bits",
+      "description": "Canonical 43-character unpadded base64url encoding (`[A-Za-z0-9_-]{43}`) of a 32-byte key with zero trailing padding bits.",
+      "examples": [
+        "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+      ],
+      "type": "string",
+      "maxLength": 43
+    },
+    "BpArm": {
+      "title": "Upper-arm measurement site mapped to SNOMED CT (`http://snomed.info/sct`) on `Observation.bodySite`",
+      "description": "Upper-arm measurement site mapped to SNOMED CT (`http://snomed.info/sct`) on `Observation.bodySite`. Fields accepting `BpArm` also accept a `CodeableConcept` escape for alternate sites (wrist, forearm, thigh, ankle, or free-text).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "left",
+          "description": "Left upper arm structure.",
+          "$comment": "concept http://snomed.info/sct|368208006"
+        },
+        {
+          "const": "right",
+          "description": "Right upper arm structure.",
+          "$comment": "concept http://snomed.info/sct|368209003"
+        }
+      ]
+    },
+    "BpCuffSize": {
+      "title": "Blood pressure cuff size mapped to `https://lab.smarthealth.cards/CodeSystem/bp-smbp` inside `Observation.component` (`code: http://loinc.org|8358-4`)",
+      "description": "Blood pressure cuff size mapped to `https://lab.smarthealth.cards/CodeSystem/bp-smbp` inside `Observation.component` (`code: http://loinc.org|8358-4`). Fields accepting `BpCuffSize` also accept a `CodeableConcept` escape for alternate cuffs (e.g., neonatal, thigh, wrist cuff, arm-circumference cm band, or free-text).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "pediatric",
+          "description": "Pediatric cuff.",
+          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/bp-smbp|cuff-pediatric"
+        },
+        {
+          "const": "small",
+          "description": "Small adult cuff.",
+          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/bp-smbp|cuff-small"
+        },
+        {
+          "const": "standard",
+          "description": "Standard adult cuff.",
+          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/bp-smbp|cuff-standard"
+        },
+        {
+          "const": "large",
+          "description": "Large adult cuff.",
+          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/bp-smbp|cuff-large"
+        },
+        {
+          "const": "xl",
+          "description": "Extra-large adult cuff.",
+          "$comment": "concept https://lab.smarthealth.cards/CodeSystem/bp-smbp|cuff-xl"
+        }
+      ]
+    },
+    "BpDevice": {
+      "title": "Validated home blood pressure monitor metadata mapped to FHIR R4 `Device` at `resource:1` (with HL7 PHD STU2.0.1 `Device.type = urn:iso:std:iso:11073:10101|528391` *\"Blood pressure monitor\"*) and referenced by `Observation.device` on every individual reading",
+      "description": "Validated home blood pressure monitor metadata mapped to FHIR R4 `Device` at `resource:1` (with HL7 PHD STU2.0.1 `Device.type = urn:iso:std:iso:11073:10101|528391` *\"Blood pressure monitor\"*) and referenced by `Observation.device` on every individual reading.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "title": "User-facing device name (`Device.deviceName[0].name`, `type: \"user-friendly-name\"`), `1..=80` UTF-8 bytes, no ASCII control characters",
+          "description": "User-facing device name (`Device.deviceName[0].name`, `type: \"user-friendly-name\"`), `1..=80` UTF-8 bytes, no ASCII control characters.",
+          "examples": [
+            "Omron Platinum BP5450"
+          ],
+          "type": "string",
+          "maxLength": 80
+        },
+        "manufacturer": {
+          "title": "Optional device manufacturer (`Device.manufacturer`), `1..=64` UTF-8 bytes, no ASCII control characters",
+          "description": "Optional device manufacturer (`Device.manufacturer`), `1..=64` UTF-8 bytes, no ASCII control characters. Omitted: not recorded.",
+          "examples": [
+            "OMRON Healthcare"
+          ],
+          "type": "string",
+          "maxLength": 64
+        },
+        "modelNumber": {
+          "title": "Optional manufacturer model identifier (`Device.modelNumber`), `1..=64` UTF-8 bytes, no ASCII control characters",
+          "description": "Optional manufacturer model identifier (`Device.modelNumber`), `1..=64` UTF-8 bytes, no ASCII control characters. Omitted: not recorded.",
+          "examples": [
+            "BP5450"
+          ],
+          "type": "string",
+          "maxLength": 64
+        },
+        "serialNumber": {
+          "title": "Optional device serial number (`Device.serialNumber`), `1..=64` UTF-8 bytes, no ASCII control characters",
+          "description": "Optional device serial number (`Device.serialNumber`), `1..=64` UTF-8 bytes, no ASCII control characters. Omitted: not recorded.",
+          "examples": [
+            "202509014829LF"
+          ],
+          "type": "string",
+          "maxLength": 64
+        },
+        "udiCarrier": {
+          "title": "Optional human-readable Unique Device Identifier (`Device.udiCarrier[0].carrierHRF`), `1..=128` UTF-8 bytes, no ASCII control characters",
+          "description": "Optional human-readable Unique Device Identifier (`Device.udiCarrier[0].carrierHRF`), `1..=128` UTF-8 bytes, no ASCII control characters. Omitted: not recorded.",
+          "examples": [
+            "(01)00073796265453(21)202509014829LF"
+          ],
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "BpPatient": {
+      "title": "Optional patient demographics mapped to FHIR R4 `Patient` at `resource:0`",
+      "description": "Optional patient demographics mapped to FHIR R4 `Patient` at `resource:0`. When `BpSmbpRecord.patient` is supplied, at least one field MUST be present.",
+      "type": "object",
+      "properties": {
+        "family": {
+          "title": "Patient family (last) name (`Patient.name[0].family`), `1..=64` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`)",
+          "description": "Patient family (last) name (`Patient.name[0].family`), `1..=64` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`). Omitted: not recorded.",
+          "examples": [
+            "Patel"
+          ],
+          "type": "string",
+          "maxLength": 64
+        },
+        "given": {
+          "title": "Patient given (first/middle) names (`Patient.name[0].given`), `1..=4` non-empty strings, each `1..=64` UTF-8 bytes with no ASCII control characters (`< 0x20` or `0x7F`)",
+          "description": "Patient given (first/middle) names (`Patient.name[0].given`), `1..=4` non-empty strings, each `1..=64` UTF-8 bytes with no ASCII control characters (`< 0x20` or `0x7F`). Omitted: not recorded (empty array `[]` is rejected).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 4
+        },
+        "birthDate": {
+          "title": "Patient date of birth (`Patient.birthDate`) as an ISO calendar date `YYYY-MM-DD` in `1900-01-01..=2099-12-31`",
+          "description": "Patient date of birth (`Patient.birthDate`) as an ISO calendar date `YYYY-MM-DD` in `1900-01-01..=2099-12-31`. Omitted: not recorded.",
+          "$ref": "#/$defs/IsoDate"
+        },
+        "gender": {
+          "title": "Patient administrative gender (`Patient.gender`, `http://hl7.org/fhir/administrative-gender`)",
+          "description": "Patient administrative gender (`Patient.gender`, `http://hl7.org/fhir/administrative-gender`). Omitted: not recorded.",
+          "$ref": "#/$defs/AdministrativeGender"
+        }
+      },
+      "additionalProperties": false
+    },
+    "BpPosture": {
+      "title": "Patient body position during blood pressure measurement mapped to SNOMED CT (`http://snomed.info/sct`) inside `Observation.component` (`code: http://loinc.org|8361-8`)",
+      "description": "Patient body position during blood pressure measurement mapped to SNOMED CT (`http://snomed.info/sct`) inside `Observation.component` (`code: http://loinc.org|8361-8`). Fields accepting `BpPosture` also accept a `CodeableConcept` escape for alternate postures (e.g., left-lateral recumbent, semi-recumbent, Fowler's, or free-text).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "sitting",
+          "description": "Sitting position.",
+          "$comment": "concept http://snomed.info/sct|33586001"
+        },
+        {
+          "const": "standing",
+          "description": "Standing / orthostatic body position.",
+          "$comment": "concept http://snomed.info/sct|10904000"
+        },
+        {
+          "const": "supine",
+          "description": "Supine body position.",
+          "$comment": "concept http://snomed.info/sct|40199007"
+        }
+      ]
+    },
+    "BpReading": {
+      "title": "One self-measured home blood pressure reading mapped to a FHIR R4 `Observation` (`id: \"bp-<i>\"`, `status: \"final\"`, `category: vital-signs`, `code: http://loinc.org|85354-9` *\"Blood pressure panel with all children optional\"*)",
+      "description": "One self-measured home blood pressure reading mapped to a FHIR R4 `Observation` (`id: \"bp-<i>\"`, `status: \"final\"`, `category: vital-signs`, `code: http://loinc.org|85354-9` *\"Blood pressure panel with all children optional\"*).",
+      "type": "object",
+      "properties": {
+        "time": {
+          "title": "Local ISO 8601 observation timestamp (`Observation.effectiveDateTime`) formatted as `YYYY-MM-DDTHH:MM±HH:MM` in `1970-01-01T00:00..=2099-12-31T23:59`, ending with the parent record's `utcOffset`",
+          "description": "Local ISO 8601 observation timestamp (`Observation.effectiveDateTime`) formatted as `YYYY-MM-DDTHH:MM±HH:MM` in `1970-01-01T00:00..=2099-12-31T23:59`, ending with the parent record's `utcOffset`.",
+          "$ref": "#/$defs/BpTimestamp"
+        },
+        "systolicMmHg": {
+          "title": "Exact integer systolic blood pressure in `mm[Hg]` (`Observation.component` with `code: http://loinc.org|8480-6`, `unit: \"mmHg\"`, `code: \"mm[Hg]\"`)",
+          "description": "Exact integer systolic blood pressure in `mm[Hg]` (`Observation.component` with `code: http://loinc.org|8480-6`, `unit: \"mmHg\"`, `code: \"mm[Hg]\"`).",
+          "$comment": "concept http://loinc.org|8480-6",
+          "examples": [
+            124
+          ],
+          "type": "number",
+          "minimum": 50,
+          "maximum": 300
+        },
+        "diastolicMmHg": {
+          "title": "Exact integer diastolic blood pressure in `mm[Hg]` (`Observation.component` with `code: http://loinc.org|8462-4`, `unit: \"mmHg\"`, `code: \"mm[Hg]\"`)",
+          "description": "Exact integer diastolic blood pressure in `mm[Hg]` (`Observation.component` with `code: http://loinc.org|8462-4`, `unit: \"mmHg\"`, `code: \"mm[Hg]\"`). Cross-field rule: MUST be strictly less than `systolicMmHg`.",
+          "$comment": "concept http://loinc.org|8462-4",
+          "examples": [
+            78
+          ],
+          "type": "number",
+          "minimum": 30,
+          "maximum": 200
+        },
+        "heartRateBpm": {
+          "title": "Optional exact integer heart rate in beats per minute (`Observation.component` with `code: http://loinc.org|8867-4`, `unit: \"/min\"`, `code: \"/min\"`)",
+          "description": "Optional exact integer heart rate in beats per minute (`Observation.component` with `code: http://loinc.org|8867-4`, `unit: \"/min\"`, `code: \"/min\"`). Omitted: not recorded.",
+          "$comment": "concept http://loinc.org|8867-4",
+          "examples": [
+            68
+          ],
+          "type": "number",
+          "minimum": 30,
+          "maximum": 250
+        },
+        "arm": {
+          "title": "Optional per-reading measurement site override (`Observation.bodySite`)",
+          "description": "Optional per-reading measurement site override (`Observation.bodySite`). Accepts `\"left\" | \"right\"` or a `CodeableConcept` escape (wrist, forearm, thigh, ankle, or `{ text }`). Omitted: inherits `BpSmbpRecord.defaultArm` (if set); otherwise `bodySite` is omitted.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BpArm"
+            },
+            {
+              "$ref": "#/$defs/CodeableConcept"
+            }
+          ]
+        },
+        "posture": {
+          "title": "Optional per-reading patient body position override (`Observation.component`, `LOINC#8361-8`)",
+          "description": "Optional per-reading patient body position override (`Observation.component`, `LOINC#8361-8`). Accepts `\"sitting\" | \"standing\" | \"supine\"` or a `CodeableConcept` escape (e.g., left-lateral recumbent, semi-recumbent, Fowler's, or `{ text }`). Omitted: inherits `BpSmbpRecord.defaultPosture` (if set); otherwise omitted.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BpPosture"
+            },
+            {
+              "$ref": "#/$defs/CodeableConcept"
+            }
+          ]
+        },
+        "cuffSize": {
+          "title": "Optional per-reading cuff size override (`Observation.component`, `LOINC#8358-4`)",
+          "description": "Optional per-reading cuff size override (`Observation.component`, `LOINC#8358-4`). Accepts a built-in `BpCuffSize` keyword or a `CodeableConcept` escape (e.g., neonatal, thigh, wrist cuff, cm band, or `{ text }`). Omitted: inherits `BpSmbpRecord.defaultCuffSize` (if set); otherwise omitted.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BpCuffSize"
+            },
+            {
+              "$ref": "#/$defs/CodeableConcept"
+            }
+          ]
+        },
+        "irregularPulse": {
+          "title": "Optional irregular heartbeat / pulse indicator detected by the home cuff",
+          "description": "Optional irregular heartbeat / pulse indicator detected by the home cuff. Omitted or `false`: not flagged (emits no component). `true`: emits `Observation.component` with `code: https://lab.smarthealth.cards/CodeSystem/bp-smbp|irregular-pulse` and `valueBoolean: true`.",
+          "type": "boolean"
+        },
+        "note": {
+          "title": "Optional clinical or patient symptom note (`Observation.note[0].text`), `1..=160` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`)",
+          "description": "Optional clinical or patient symptom note (`Observation.note[0].text`), `1..=160` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`). Omitted: not recorded.",
+          "examples": [
+            "Mild frontal headache; rested 5 min before cuff"
+          ],
+          "type": "string",
+          "maxLength": 160
+        }
+      },
+      "required": [
+        "time",
+        "systolicMmHg",
+        "diastolicMmHg"
+      ],
+      "additionalProperties": false
+    },
+    "BpSmbpRecord": {
+      "title": "Root input model for a `bp-smbp` card: a strictly chronological home / self-measured blood pressure log (`1..=512` readings) with optional patient demographics, validated home cuff metadata, target blood pressure, measurement protocol defaults, and an optional embedded SMART Health Link",
+      "description": "Root input model for a `bp-smbp` card: a strictly chronological home / self-measured blood pressure log (`1..=512` readings) with optional patient demographics, validated home cuff metadata, target blood pressure, measurement protocol defaults, and an optional embedded SMART Health Link.\n\nMaps to a FHIR R4 `Bundle` (`type: \"collection\"`) containing `Patient` (`resource:0`), optional `Device` (`resource:1`), optional target `Goal` (`bp-target`), deterministic `codec-derived` summary `Observation` resources (overall average, optional 7-day recent average, optional AM/PM averages, ACC/AHA 2017 category), and one blood pressure panel `Observation` (`LOINC#85354-9`) per entry in `readings`.",
+      "type": "object",
+      "properties": {
+        "patient": {
+          "title": "Optional patient demographics (`Patient` at `resource:0`)",
+          "description": "Optional patient demographics (`Patient` at `resource:0`). Omitted: emits a bare `{\"resourceType\":\"Patient\",\"id\":\"0\"}`. Cross-field rule: if provided, MUST NOT be empty (at least one of `family`, `given`, `birthDate`, or `gender` MUST be present).",
+          "$ref": "#/$defs/BpPatient"
+        },
+        "device": {
+          "title": "Optional validated home blood pressure monitor metadata (`Device` at `resource:1`, referenced by `Observation.device` on every individual BP reading)",
+          "description": "Optional validated home blood pressure monitor metadata (`Device` at `resource:1`, referenced by `Observation.device` on every individual BP reading). Omitted: no `Device` resource is emitted and `Observation.device` is omitted.",
+          "$ref": "#/$defs/BpDevice"
+        },
+        "targetBp": {
+          "title": "Optional clinician-prescribed target home blood pressure (`Goal` with `id: \"bp-target\"`, `lifecycleStatus: \"active\"`, and `< systolicMmHg` / `< diastolicMmHg` targets)",
+          "description": "Optional clinician-prescribed target home blood pressure (`Goal` with `id: \"bp-target\"`, `lifecycleStatus: \"active\"`, and `< systolicMmHg` / `< diastolicMmHg` targets). Omitted: no `Goal` resource is emitted.",
+          "$ref": "#/$defs/BpTarget"
+        },
+        "defaultArm": {
+          "title": "Optional default measurement site inherited by every reading that omits `arm`",
+          "description": "Optional default measurement site inherited by every reading that omits `arm`. Accepts a compact built-in upper-arm keyword (`\"left\" | \"right\"`) or a standard FHIR R4 `CodeableConcept` escape (e.g., wrist, forearm, thigh, ankle, or `{ text }`). Maps to `Observation.bodySite`. Omitted: readings without `arm` omit `bodySite`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BpArm"
+            },
+            {
+              "$ref": "#/$defs/CodeableConcept"
+            }
+          ]
+        },
+        "defaultPosture": {
+          "title": "Optional default patient body position inherited by every reading that omits `posture`",
+          "description": "Optional default patient body position inherited by every reading that omits `posture`. Accepts a compact built-in keyword (`\"sitting\" | \"standing\" | \"supine\"`) or a standard FHIR R4 `CodeableConcept` escape (e.g., left-lateral recumbent for OB/preeclampsia, semi-recumbent, Fowler's, or `{ text }`). Maps to `Observation.component` (`LOINC#8361-8`). Omitted: readings without `posture` omit the body-position component.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BpPosture"
+            },
+            {
+              "$ref": "#/$defs/CodeableConcept"
+            }
+          ]
+        },
+        "defaultCuffSize": {
+          "title": "Optional default cuff size inherited by every reading that omits `cuffSize`",
+          "description": "Optional default cuff size inherited by every reading that omits `cuffSize`. Accepts a compact built-in keyword or a standard FHIR R4 `CodeableConcept` escape (e.g., neonatal, thigh, wrist cuff, arm-circumference cm band, or `{ text }`). Maps to `Observation.component` (`LOINC#8358-4`). Omitted: readings without `cuffSize` omit the cuff-size component.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BpCuffSize"
+            },
+            {
+              "$ref": "#/$defs/CodeableConcept"
+            }
+          ]
+        },
+        "utcOffset": {
+          "title": "Fixed UTC offset applied to every timestamp in `readings`, formatted as `±HH:MM` in `-12:00..=+14:00` (`-720..=+840` minutes; `-00:00` is rejected — use `\"+00:00\"`)",
+          "description": "Fixed UTC offset applied to every timestamp in `readings`, formatted as `±HH:MM` in `-12:00..=+14:00` (`-720..=+840` minutes; `-00:00` is rejected — use `\"+00:00\"`). Cross-field rule: every `readings[i].time` MUST end with this exact offset string.",
+          "$ref": "#/$defs/UtcOffset"
+        },
+        "readings": {
+          "title": "Chronological home blood pressure readings (`1..=512` entries)",
+          "description": "Chronological home blood pressure readings (`1..=512` entries). Each entry emits one FHIR R4 `Observation` (`id: \"bp-<i>\"`, `LOINC#85354-9`, `category: vital-signs`) and contributes to the `codec-derived` summary Observations. Cross-field rules: - Timestamps MUST be strictly increasing (`readings[i].time > readings[i - 1].time`). - Every timestamp MUST end with `utcOffset`. - Every reading MUST satisfy `diastolicMmHg < systolicMmHg`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BpReading"
+          },
+          "minItems": 1,
+          "maxItems": 512
+        },
+        "shlink": {
+          "title": "Optional embedded SMART Health Link pointing to a fuller remote record (e.g., obstetric chart, medication history, or longitudinal EHR summary)",
+          "description": "Optional embedded SMART Health Link pointing to a fuller remote record (e.g., obstetric chart, medication history, or longitudinal EHR summary). Omitted: `shc_decode` emits a bare FHIR R4 `Bundle`. Present: `shc_decode` emits card contents `{\"bundle\": <Bundle>, \"shlink\": <ShLink>}`.",
+          "$ref": "#/$defs/ShLink"
+        }
+      },
+      "required": [
+        "utcOffset",
+        "readings"
+      ],
+      "additionalProperties": false
+    },
+    "BpTarget": {
+      "title": "Clinician-prescribed target home blood pressure thresholds mapped to a FHIR R4 `Goal` (`id: \"bp-target\"`, `lifecycleStatus: \"active\"`) with `< systolicMmHg` (`LOINC#8480-6`) and `< diastolicMmHg` (`LOINC#8462-4`) quantity targets",
+      "description": "Clinician-prescribed target home blood pressure thresholds mapped to a FHIR R4 `Goal` (`id: \"bp-target\"`, `lifecycleStatus: \"active\"`) with `< systolicMmHg` (`LOINC#8480-6`) and `< diastolicMmHg` (`LOINC#8462-4`) quantity targets.",
+      "type": "object",
+      "properties": {
+        "systolicMmHg": {
+          "title": "Upper target systolic blood pressure threshold in `mm[Hg]` (exclusive `<` target in FHIR `Goal`)",
+          "description": "Upper target systolic blood pressure threshold in `mm[Hg]` (exclusive `<` target in FHIR `Goal`). Must be strictly greater than `diastolicMmHg`.",
+          "$comment": "concept http://unitsofmeasure.org|mm[Hg]",
+          "examples": [
+            130
+          ],
+          "type": "number",
+          "minimum": 80,
+          "maximum": 200
+        },
+        "diastolicMmHg": {
+          "title": "Upper target diastolic blood pressure threshold in `mm[Hg]` (exclusive `<` target in FHIR `Goal`)",
+          "description": "Upper target diastolic blood pressure threshold in `mm[Hg]` (exclusive `<` target in FHIR `Goal`). Cross-field rule: MUST be strictly less than `systolicMmHg`.",
+          "$comment": "concept http://unitsofmeasure.org|mm[Hg]",
+          "examples": [
+            80
+          ],
+          "type": "number",
+          "minimum": 40,
+          "maximum": 120
+        }
+      },
+      "required": [
+        "systolicMmHg",
+        "diastolicMmHg"
+      ],
+      "additionalProperties": false
+    },
+    "BpTimestamp": {
+      "title": "Local ISO 8601 minute-precision timestamp `YYYY-MM-DDTHH:MM±HH:MM` (exact 22 ASCII bytes) in `1970-01-01T00:00..=2099-12-31T23:59`",
+      "description": "Local ISO 8601 minute-precision timestamp `YYYY-MM-DDTHH:MM±HH:MM` (exact 22 ASCII bytes) in `1970-01-01T00:00..=2099-12-31T23:59`.",
+      "examples": [
+        "2026-04-01T07:15-05:00"
+      ],
+      "type": "string",
+      "maxLength": 22
+    },
+    "CodeableConcept": {
+      "title": "Standard FHIR R4 `CodeableConcept` escape hatch accepted on all 3 clinical BP measurement fields (`defaultArm`/`arm`, `defaultPosture`/`posture`, `defaultCuffSize`/`cuffSize`) when a body site, body position, or cuff size falls outside the compact built-in keyword table",
+      "description": "Standard FHIR R4 `CodeableConcept` escape hatch accepted on all 3 clinical BP measurement fields (`defaultArm`/`arm`, `defaultPosture`/`posture`, `defaultCuffSize`/`cuffSize`) when a body site, body position, or cuff size falls outside the compact built-in keyword table.\n\nWire encoding: signalled by the field's highest bitfield sentinel (`2^k - 1`), followed by `ncodings` (`3` bits, `0..=4`), `has_text` (`1` bit), per-coding `(has_system, has_code, has_display)` flags, and pooled UTF-8 strings.\n\nCross-field rule: At least one of non-empty `coding` (`1..=4` entries) or non-empty `text` MUST be present. When `coding` is present, it MUST contain at least 1 entry.",
+      "type": "object",
+      "properties": {
+        "coding": {
+          "title": "Optional coded representations (`1..=4` entries when present; omit when absent)",
+          "description": "Optional coded representations (`1..=4` entries when present; omit when absent).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Coding"
+          },
+          "minItems": 1,
+          "maxItems": 4
+        },
+        "text": {
+          "title": "Optional human-readable text preserved offline (`1..=240` UTF-8 bytes, no ASCII control characters)",
+          "description": "Optional human-readable text preserved offline (`1..=240` UTF-8 bytes, no ASCII control characters).",
+          "examples": [
+            "Left lateral recumbent (OB preeclampsia protocol)"
+          ],
+          "type": "string",
+          "maxLength": 240
+        }
+      },
+      "additionalProperties": false
+    },
+    "Coding": {
+      "title": "Standard FHIR R4 `Coding` entry carried inside a `CodeableConcept` escape hatch",
+      "description": "Standard FHIR R4 `Coding` entry carried inside a `CodeableConcept` escape hatch.\n\nCross-field rule: At least one of `system`, `code`, or `display` MUST be present. All present strings MUST be non-empty valid UTF-8 with no ASCII control characters (`< 0x20` or `0x7F`). Zero synthetic or placeholder URIs are fabricated by the codec.",
+      "type": "object",
+      "properties": {
+        "system": {
+          "title": "Code system URI (e.g., `\"http://snomed.info/sct\"`, `\"http://loinc.org\"`), `1..=128` UTF-8 bytes",
+          "description": "Code system URI (e.g., `\"http://snomed.info/sct\"`, `\"http://loinc.org\"`), `1..=128` UTF-8 bytes.",
+          "examples": [
+            "http://snomed.info/sct"
+          ],
+          "type": "string",
+          "maxLength": 128
+        },
+        "code": {
+          "title": "Code symbol within `system`, `1..=64` UTF-8 bytes",
+          "description": "Code symbol within `system`, `1..=64` UTF-8 bytes.",
+          "examples": [
+            "102536004"
+          ],
+          "type": "string",
+          "maxLength": 64
+        },
+        "display": {
+          "title": "Human-readable offline display label, `1..=128` UTF-8 bytes",
+          "description": "Human-readable offline display label, `1..=128` UTF-8 bytes.",
+          "examples": [
+            "Left lateral decubitus position"
+          ],
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "additionalProperties": false
+    },
+    "IsoDate": {
+      "title": "ISO 8601 calendar date `YYYY-MM-DD` (exact 10 ASCII bytes) in `1900-01-01..=2099-12-31`",
+      "description": "ISO 8601 calendar date `YYYY-MM-DD` (exact 10 ASCII bytes) in `1900-01-01..=2099-12-31`.",
+      "examples": [
+        "1988-06-14"
+      ],
+      "type": "string",
+      "maxLength": 10
+    },
+    "ShLink": {
+      "title": "Embedded SMART Health Link payload carried alongside the home BP record in card contents (`{\"bundle\": <Bundle>, \"shlink\": <ShLink>}`) to reference a fuller remote clinical record",
+      "description": "Embedded SMART Health Link payload carried alongside the home BP record in card contents (`{\"bundle\": <Bundle>, \"shlink\": <ShLink>}`) to reference a fuller remote clinical record.",
+      "type": "object",
+      "properties": {
+        "url": {
+          "title": "Manifest URL for the SMART Health Link (`1..=512` UTF-8 bytes, no ASCII control characters)",
+          "description": "Manifest URL for the SMART Health Link (`1..=512` UTF-8 bytes, no ASCII control characters). On the wire, a leading `\"https://\"` followed by at least one byte is elided into a 1-bit header flag automatically.",
+          "examples": [
+            "https://ob-clinic.example/shl/preeclampsia-chart"
+          ],
+          "type": "string",
+          "maxLength": 512
+        },
+        "key": {
+          "title": "Canonical 43-character unpadded base64url encoding of the 32-byte AES-256-GCM decryption key (zero trailing padding bits enforced)",
+          "description": "Canonical 43-character unpadded base64url encoding of the 32-byte AES-256-GCM decryption key (zero trailing padding bits enforced). Packs directly as 32 raw bytes outside the string pool.",
+          "$ref": "#/$defs/Base64UrlKey",
+          "maxLength": 43
+        },
+        "exp": {
+          "title": "Optional Unix epoch expiration timestamp in whole seconds (`0..=9007199254740991`, JavaScript safe integer range)",
+          "description": "Optional Unix epoch expiration timestamp in whole seconds (`0..=9007199254740991`, JavaScript safe integer range). Omitted: no expiration advertised.",
+          "examples": [
+            1807574400
+          ],
+          "$ref": "#/$defs/UnixEpochSeconds",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "flag": {
+          "title": "Optional SMART Health Link flags (`1..=16` UTF-8 bytes, no ASCII control characters; `\"L\"`, `\"P\"`, and `\"LP\"` pack into 2 header bits without using the string pool)",
+          "description": "Optional SMART Health Link flags (`1..=16` UTF-8 bytes, no ASCII control characters; `\"L\"`, `\"P\"`, and `\"LP\"` pack into 2 header bits without using the string pool). Omitted: no flags set.",
+          "examples": [
+            "L",
+            "LP"
+          ],
+          "type": "string",
+          "maxLength": 16
+        },
+        "label": {
+          "title": "Optional human-readable link label (`1..=80` UTF-8 bytes, no ASCII control characters)",
+          "description": "Optional human-readable link label (`1..=80` UTF-8 bytes, no ASCII control characters). Omitted: no label advertised.",
+          "examples": [
+            "Full OB-GYN Prenatal Chart & Lab Results"
+          ],
+          "type": "string",
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "url",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "UnixEpochSeconds": {
+      "title": "Non-negative integer Unix epoch seconds (`0..=9007199254740991`)",
+      "description": "Non-negative integer Unix epoch seconds (`0..=9007199254740991`).",
+      "examples": [
+        1800000000
+      ],
+      "type": "number",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "UtcOffset": {
+      "title": "Fixed UTC offset string `±HH:MM` (exact 6 ASCII bytes) in `-12:00..=+14:00`",
+      "description": "Fixed UTC offset string `±HH:MM` (exact 6 ASCII bytes) in `-12:00..=+14:00`. `\"-00:00\"` is rejected; use `\"+00:00\"` for UTC.",
+      "examples": [
+        "-05:00",
+        "+00:00",
+        "+05:30"
+      ],
+      "type": "string",
+      "maxLength": 6
+    }
+  }
+}

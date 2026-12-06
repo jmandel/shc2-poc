@@ -77,9 +77,19 @@ import {
   signHashBucketBrowser,
   type AkpPrivateJwk,
 } from "../../verify/demo-signer.ts";
+import {
+  BUDGET_TARGETS,
+  classifyStepLossBadge,
+  computeBudgetAnalysis,
+  getBudgetStepsForCodec,
+  type BudgetMode,
+  type BudgetTarget,
+  type BudgetUiAnalysis,
+} from "./budget-ui.ts";
 
 /* ---------- Constants & Utilities ---------- */
 
+const DOMAIN_CODEC_COUNT = new Set(DOMAIN_PRESETS.map((d) => d.codecName)).size;
 const CUSTOM_ID = "custom";
 const CUSTOM_STARTER_JSON = JSON.stringify(
   {
@@ -548,9 +558,17 @@ interface ComposedOutput {
 interface ComposerState {
   presetId: string;
   preserveIds: boolean;
+  originalJsonText: string;
   jsonText: string;
   jsonDirty: boolean;
   jsonError: string | null;
+  budgetTarget: BudgetTarget;
+  budgetMode: BudgetMode;
+  budgetManualStepIds: string[];
+  budgetResult: BudgetUiAnalysis | null;
+  budgetBusy: boolean;
+  budgetError: string | null;
+  budgetStepsOpen: boolean;
   linkMode: LinkMode;
   shlTargetId: string;
   shlTargetCustomized: boolean;
@@ -580,9 +598,17 @@ function initialShlTarget(): ShlTargetPreset {
 const state: ComposerState = {
   presetId: initialGenericPreset().id,
   preserveIds: false,
+  originalJsonText: initialGenericPreset().rawJson,
   jsonText: initialGenericPreset().rawJson,
   jsonDirty: false,
   jsonError: null,
+  budgetTarget: "off",
+  budgetMode: "auto",
+  budgetManualStepIds: [],
+  budgetResult: null,
+  budgetBusy: false,
+  budgetError: null,
+  budgetStepsOpen: false,
   linkMode: "off",
   shlTargetId: initialShlTarget().id,
   shlTargetCustomized: false,
@@ -613,14 +639,253 @@ function findShlTarget(id: string): ShlTargetPreset {
   return SHL_TARGETS.find((t) => t.id === id) ?? SHL_TARGETS[0]!;
 }
 
-function maybeSyncDefaultTargetForPreset(dom: DomainPreset | undefined): void {
-  if (!dom?.defaultShlTargetId || state.shlTargetCustomized) return;
+function maybeSyncDefaultTargetForPreset(dom: DomainPreset | undefined, force = false): void {
+  if (!dom?.defaultShlTargetId) return;
+  if (!force && state.shlTargetCustomized) return;
   const target = SHL_TARGETS.find((t) => t.id === dom.defaultShlTargetId);
   if (!target) return;
   state.shlTargetId = target.id;
-  if (!state.shlLabelCustomized) {
+  if (force || !state.shlLabelCustomized) {
     state.shlLabel = target.label;
+    if (force) state.shlLabelCustomized = false;
   }
+}
+
+function activeCodecName(): string {
+  const dom = findDomainPreset(state.presetId);
+  return dom ? dom.codecName : "fhir-generic";
+}
+
+function computeJsonDirty(jsonText: string): boolean {
+  const gen = findGenericPreset(state.presetId);
+  const dom = findDomainPreset(state.presetId);
+  if (gen) return jsonText !== gen.rawJson;
+  if (dom) return jsonText !== prettyDomainModel(dom);
+  return true;
+}
+
+function isBudgetActive(): boolean {
+  return state.budgetTarget !== "off" || state.budgetMode === "manual";
+}
+
+function resetBudgetState(restoreJson = false): void {
+  budgetSeq++;
+  state.budgetTarget = "off";
+  state.budgetMode = "auto";
+  state.budgetManualStepIds = [];
+  state.budgetResult = null;
+  state.budgetBusy = false;
+  state.budgetError = null;
+  if (restoreJson) {
+    state.jsonText = state.originalJsonText;
+    state.jsonDirty = computeJsonDirty(state.jsonText);
+    const ed = document.getElementById("json-editor") as HTMLTextAreaElement | null;
+    if (ed && ed.value !== state.jsonText) ed.value = state.jsonText;
+  }
+}
+
+function estimateShlinkReserveBytes(): number {
+  const gen = findGenericPreset(state.presetId);
+  const effectiveLinkMode: LinkMode = gen?.shlinkOnly ? "link-only" : state.linkMode;
+  if (effectiveLinkMode !== "summary-with-link") return 0;
+  try {
+    const target = findShlTarget(state.shlTargetId);
+    const label = state.shlLabel.trim().slice(0, 128);
+    const sampleLink: EmbeddedLink = state.bindLocalShl
+      ? {
+          url: `${DEMO_ISSUER_URL}/demo-shl/local-00000000.jwe`,
+          key: b64uEncode(new Uint8Array(32)),
+          flag: "U",
+          exp: target.exp,
+          ...(label ? { label } : {}),
+        }
+      : {
+          url: target.url,
+          key: target.key,
+          flag: target.flag,
+          exp: target.exp,
+          ...(label ? { label } : {}),
+        };
+    return Math.max(1, encodeShlinkBits(sampleLink).length);
+  } catch {
+    return 110;
+  }
+}
+
+let budgetSeq = 0;
+
+async function applyBudgetAndRecompute(): Promise<void> {
+  const bSeq = ++budgetSeq;
+  const codecName = activeCodecName();
+  const steps = getBudgetStepsForCodec(codecName);
+  const gen = findGenericPreset(state.presetId);
+  const dom = findDomainPreset(state.presetId);
+  const effectiveLinkMode: LinkMode = gen?.shlinkOnly ? "link-only" : state.linkMode;
+
+  if (
+    !steps ||
+    effectiveLinkMode === "link-only" ||
+    (state.budgetMode === "auto" && state.budgetTarget === "off")
+  ) {
+    state.budgetResult = null;
+    state.budgetBusy = false;
+    state.budgetError = null;
+    state.jsonText = state.originalJsonText;
+    state.jsonDirty = computeJsonDirty(state.jsonText);
+    const ed = document.getElementById("json-editor") as HTMLTextAreaElement | null;
+    if (ed && ed.value !== state.jsonText) ed.value = state.jsonText;
+    await recompute();
+    return;
+  }
+
+  state.budgetError = null;
+  state.budgetBusy = true;
+  renderBudgetPanel();
+
+  let originalModel: unknown;
+  try {
+    originalModel = JSON.parse(state.originalJsonText);
+  } catch (e) {
+    if (bSeq !== budgetSeq) return;
+    state.budgetBusy = false;
+    state.budgetError = `Cannot evaluate QR budget — invalid JSON: ${(e as Error).message}`;
+    renderBudgetPanel();
+    return;
+  }
+
+  if (dom) {
+    if (!originalModel || typeof originalModel !== "object" || Array.isArray(originalModel)) {
+      if (bSeq !== budgetSeq) return;
+      state.budgetBusy = false;
+      state.budgetError = `Expected a JSON object for the ${dom.codecName} model.`;
+      renderBudgetPanel();
+      return;
+    }
+  } else {
+    const b = originalModel as Record<string, unknown> | null;
+    if (!b || typeof b !== "object" || b.resourceType !== "Bundle" || !Array.isArray(b.entry)) {
+      if (bSeq !== budgetSeq) return;
+      state.budgetBusy = false;
+      state.budgetError = 'Expected a FHIR Bundle JSON object with "resourceType": "Bundle" and an "entry" array.';
+      renderBudgetPanel();
+      return;
+    }
+  }
+
+  let baseModel: unknown = originalModel;
+  if (dom && baseModel && typeof baseModel === "object" && !Array.isArray(baseModel) && "shlink" in baseModel) {
+    const copy = { ...(baseModel as Record<string, unknown>) };
+    delete copy.shlink;
+    baseModel = copy;
+  }
+
+  try {
+    let encodeCardBytes: (m: unknown) => Uint8Array | Promise<Uint8Array>;
+
+    if (dom) {
+      const codecRef: CodecRef = { sha256: hexToBytes(dom.wasmSha256) };
+      const isCached = wasmModuleCache.has(dom.wasmSha256);
+      if (!isCached) {
+        state.codecBusy = `Loading ${dom.codecName}.wasm…`;
+        renderDynamicRegions();
+      }
+      let mod: WebAssembly.Module;
+      try {
+        mod = await loadDomainCodecWasm(dom.codecName, dom.wasmSha256);
+      } finally {
+        if (bSeq === budgetSeq) {
+          state.codecBusy = null;
+        }
+      }
+      if (bSeq !== budgetSeq) return;
+
+      const origCompact = JSON.stringify(baseModel);
+      const fastOrigCardBytes = !computeJsonDirty(state.originalJsonText)
+        ? pack({ codec: codecRef, input: b64ToBytes(dom.inputB64) })
+        : null;
+
+      encodeCardBytes = (m: unknown) => {
+        const serialized = JSON.stringify(m);
+        if (fastOrigCardBytes && serialized === origCompact) {
+          return fastOrigCardBytes;
+        }
+        const enc = callWasmCodec(mod, "shc_encode", utf8.encode(serialized));
+        if (enc.status !== 0) {
+          throw new Error(
+            `${dom.codecName}.wasm shc_encode refused (status ${enc.status}): ${enc.text || "invalid model input"}`,
+          );
+        }
+        return pack({ codec: codecRef, input: enc.bytes });
+      };
+    } else {
+      const codecRef: CodecRef = { id: 1 };
+      const origCompact = JSON.stringify(baseModel);
+      const unmodifiedGeneric = Boolean(gen && !gen.shlinkOnly && !computeJsonDirty(state.originalJsonText));
+      let fastOrigCardBytes: Uint8Array | null = null;
+      if (unmodifiedGeneric && gen) {
+        const bundleWire = state.preserveIds ? b64ToBytes(gen.zstdPreservedB64) : b64ToBytes(gen.zstdRewrittenB64);
+        const payload = new Uint8Array(1 + bundleWire.length);
+        payload[0] = FLAG_HAS_BUNDLE;
+        payload.set(bundleWire, 1);
+        fastOrigCardBytes = pack({ codec: codecRef, input: payload });
+      }
+
+      encodeCardBytes = (m: unknown) => {
+        const serialized = JSON.stringify(m);
+        if (fastOrigCardBytes && serialized === origCompact) {
+          return fastOrigCardBytes;
+        }
+        const enc = encodeGenericWire(m as any, { compress: "none", preserveIds: state.preserveIds });
+        return pack({ codec: codecRef, input: enc.payload });
+      };
+    }
+
+    const reserveShlinkBytes = estimateShlinkReserveBytes();
+    const qrPrefix = siteRoot() + "#" + SCHEME;
+    const targetQrVersion = state.budgetTarget === "off" ? null : state.budgetTarget;
+
+    const analysis = await computeBudgetAnalysis({
+      codecName,
+      originalModel: baseModel,
+      steps,
+      encodeCardBytes,
+      mode: state.budgetMode,
+      targetQrVersion,
+      manualStepIds: state.budgetManualStepIds,
+      reserveShlinkBytes,
+      reserveOnOriginal: effectiveLinkMode === "summary-with-link",
+      viewerPrefix: qrPrefix,
+    });
+    if (bSeq !== budgetSeq) return;
+
+    state.budgetResult = analysis;
+    state.budgetBusy = false;
+
+    if (analysis.appliedSteps.length > 0) {
+      state.jsonText = JSON.stringify(analysis.active.model, null, 2);
+      state.jsonDirty = true;
+      if (state.budgetMode === "auto") {
+        state.budgetStepsOpen = true;
+      }
+    } else {
+      state.jsonText = state.originalJsonText;
+      state.jsonDirty = computeJsonDirty(state.jsonText);
+    }
+
+    const ed = document.getElementById("json-editor") as HTMLTextAreaElement | null;
+    if (ed && ed.value !== state.jsonText) {
+      ed.value = state.jsonText;
+    }
+  } catch (e) {
+    if (bSeq !== budgetSeq) return;
+    state.budgetBusy = false;
+    state.codecBusy = null;
+    state.budgetError = (e as Error).message;
+    renderDynamicRegions();
+    return;
+  }
+
+  await recompute();
 }
 
 /* ---------- Core Composition & Live Signing Pipeline ---------- */
@@ -1226,7 +1491,7 @@ function mountShell(): void {
 
   app.innerHTML = `<div class="pagehead">
   <h1 tabindex="-1">Card Composer</h1>
-  <p class="lede">Zero-server interactive SMART Health Cards Lab composer. Pick any of the 15 codecs (<code>fhir-generic</code> or all ${DOMAIN_PRESETS.length} hash-addressed domain codecs)—or paste your own FHIR R4–R6 Bundle—edit JSON live in your browser, attach an embedded SMART Health Link to a card-bound full record, and sign with FIPS 204 <code>ML-DSA-65</code> or transitional <code>ES384</code>.</p>
+  <p class="lede">Zero-server interactive SMART Health Cards Lab composer. Pick any of the 15 codecs (<code>fhir-generic</code> or all ${DOMAIN_CODEC_COUNT} hash-addressed domain codecs)—or paste your own FHIR R4–R6 Bundle—edit JSON live in your browser, fit over-budget cards to a target QR version with <code>fitToBudget</code>, attach an embedded SMART Health Link to a card-bound full record, and sign with FIPS 204 <code>ML-DSA-65</code> or transitional <code>ES384</code>.</p>
 </div>
 
 <div class="compose-grid">
@@ -1241,7 +1506,7 @@ function mountShell(): void {
       <label class="field-label" for="preset-select">Preset or custom FHIR Bundle</label>
       <select id="preset-select">${presetOptionsHtml()}</select>
       <p class="preset-desc" id="preset-desc"></p>
-      <p class="preset-help-note">Includes the registered baseline <code>fhir-generic</code> codec and all ${DOMAIN_PRESETS.length} hash-addressed domain codecs (15 codecs total, including <code>cycle-log</code>) — all supporting live in-browser encoding and embedded links.</p>
+      <p class="preset-help-note">Includes the registered baseline <code>fhir-generic</code> codec and all ${DOMAIN_CODEC_COUNT} hash-addressed domain codecs (15 codecs total, including <code>cycle-log</code>) — all supporting live in-browser encoding and embedded links.</p>
 
       <div id="generic-only-controls">
         <label class="check-row" id="rewrite-toggle-wrap">
@@ -1269,6 +1534,9 @@ function mountShell(): void {
         </details>
       </div>
     </section>
+
+    <!-- Card 1b: QR Budget (fitToBudget) -->
+    <section class="control-card budget-panel" id="budget-panel" aria-labelledby="budget-h"></section>
 
     <!-- Card 2: Embedded Link -->
     <section class="control-card" aria-labelledby="step2-h">
@@ -1413,6 +1681,218 @@ function renderDemoStorageBar(): void {
     `<button type="button" class="small" id="clear-demo-storage-btn"${counts.total === 0 ? " disabled" : ""}>Clear local demo data (${counts.total})</button>`;
 }
 
+function fmtQrVer(v: number | null): string {
+  return v !== null ? `V${v}-L` : ">V40";
+}
+
+function renderBudgetPanel(): void {
+  const panel = document.getElementById("budget-panel");
+  if (!panel) return;
+
+  const gen = findGenericPreset(state.presetId);
+  const out = state.output;
+  const effectiveLinkMode: LinkMode = gen?.shlinkOnly ? "link-only" : state.linkMode;
+  const codecName = activeCodecName();
+  const steps = getBudgetStepsForCodec(codecName);
+
+  if (effectiveLinkMode === "link-only") {
+    panel.classList.add("is-compact");
+    panel.innerHTML =
+      `<div class="budget-note-only">` +
+        `<h2 id="budget-h" class="budget-inline-h"><span class="step-num">1b</span>QR Budget (<code>fitToBudget</code>)</h2>` +
+        `<p class="budget-note-text">Link-only cards carry zero inline health data — no QR budget thinning needed.</p>` +
+      `</div>`;
+    return;
+  }
+
+  if (!steps || steps.length === 0) {
+    panel.classList.add("is-compact");
+    const qrBit = out?.qrL != null ? ` (currently ${countFmt.format(out.cardBytes.length)} B · V${out.qrL}-L)` : "";
+    panel.innerHTML =
+      `<div class="budget-note-only">` +
+        `<h2 id="budget-h" class="budget-inline-h"><span class="step-num">1b</span>QR Budget (<code>fitToBudget</code>)</h2>` +
+        `<p class="budget-note-text"><code>${esc(codecName)}</code> already fits in a compact QR${esc(qrBit)} and defines no lossy thinning steps.</p>` +
+      `</div>`;
+    return;
+  }
+
+  panel.classList.remove("is-compact");
+  const analysis = state.budgetResult;
+
+  // Header status tag
+  let tagHtml = `<span class="tag">${steps.length} ${steps.length === 1 ? "step" : "steps"}</span>`;
+  if (state.budgetBusy) {
+    tagHtml = `<span class="tag tag-raw">Evaluating…</span>`;
+  } else if (analysis) {
+    if (analysis.appliedSteps.length > 0 && analysis.active.fits) {
+      tagHtml = `<span class="tag tag-zstd">Thinned → ${esc(fmtQrVer(analysis.active.qrVersion))}</span>`;
+    } else if (analysis.appliedSteps.length > 0 && !analysis.active.fits) {
+      tagHtml = `<span class="tag tag-raw">Best ${esc(fmtQrVer(analysis.active.qrVersion))}</span>`;
+    } else if (analysis.targetQrVersion !== null && analysis.active.fits) {
+      tagHtml = `<span class="tag tag-zstd">Fits V${analysis.targetQrVersion}-L</span>`;
+    } else if (analysis.targetQrVersion !== null && !analysis.active.fits) {
+      tagHtml = `<span class="tag tag-raw">Exceeds V${analysis.targetQrVersion}-L</span>`;
+    }
+  } else if (out?.qrL != null && out.qrL > 25) {
+    tagHtml = `<span class="tag tag-raw">Full ${esc(fmtQrVer(out.qrL))}</span>`;
+  }
+
+  // Target QR Version segmented picker
+  const targetsHtml = BUDGET_TARGETS.map((opt) => {
+    const isActive =
+      opt.value === "off"
+        ? state.budgetTarget === "off" && state.budgetMode === "auto"
+        : state.budgetTarget === opt.value;
+    return (
+      `<button type="button" class="seg-btn budget-target-btn${isActive ? " is-active" : ""}" ` +
+        `data-budget-target="${String(opt.value)}" aria-checked="${isActive ? "true" : "false"}">` +
+        `<span class="budget-target-main">${esc(opt.label)}</span>` +
+        `<span class="budget-target-sub">${esc(opt.sublabel)}</span>` +
+      `</button>`
+    );
+  }).join("");
+
+  // Summary box
+  let summaryClass = "budget-summary";
+  let summaryHtml = "";
+  const shlinkReserveNote =
+    analysis && analysis.reserveShlinkBytes > 0
+      ? ` · +${countFmt.format(analysis.reserveShlinkBytes)} B reserved for shlink`
+      : "";
+
+  if (state.budgetBusy) {
+    summaryClass += " is-busy";
+    summaryHtml = `<p class="budget-summary-line">Running <code>fitToBudget</code> for <code>${esc(codecName)}</code>…</p>`;
+  } else if (analysis) {
+    const origLabel = `${countFmt.format(analysis.original.cardBytes)} B (${fmtQrVer(analysis.original.qrVersion)})`;
+    const activeLabel = `${countFmt.format(analysis.active.cardBytes)} B (${fmtQrVer(analysis.active.qrVersion)})`;
+    const stepCountLabel = `${analysis.appliedSteps.length} ${analysis.appliedSteps.length === 1 ? "step" : "steps"} applied`;
+    const modeNote = analysis.mode === "manual" ? " · manual override" : "";
+
+    const lossPillsHtml = analysis.appliedLossBadges
+      .map((b) => `<span class="loss-badge ${b.cssClass}">${esc(b.label)}</span>`)
+      .join("");
+    const resetBtnHtml =
+      analysis.appliedSteps.length > 0 || state.budgetTarget !== "off" || state.budgetMode === "manual"
+        ? `<button type="button" class="small" id="budget-reset-btn">Reset to full record</button>`
+        : "";
+
+    if (analysis.appliedSteps.length === 0 && analysis.targetQrVersion !== null && analysis.active.fits) {
+      summaryClass += " is-fits";
+      summaryHtml =
+        `<div class="budget-summary-top">` +
+          `<p class="budget-summary-line">Already fits <strong>V${analysis.targetQrVersion}-L</strong> (${esc(activeLabel)}${esc(shlinkReserveNote)}) — no thinning needed.</p>` +
+          resetBtnHtml +
+        `</div>`;
+    } else if (analysis.appliedSteps.length > 0 && (analysis.targetQrVersion === null || analysis.active.fits)) {
+      summaryClass += " is-thinned";
+      const savedBit =
+        analysis.savedBytes > 0
+          ? ` · Saved <strong>${countFmt.format(analysis.savedBytes)} B</strong>`
+          : "";
+      summaryHtml =
+        `<div class="budget-summary-top">` +
+          `<p class="budget-summary-line">Thinned <strong>${esc(origLabel)}</strong> → <strong>${esc(activeLabel)}</strong>${savedBit} (${esc(stepCountLabel + modeNote + shlinkReserveNote)})</p>` +
+          resetBtnHtml +
+        `</div>` +
+        (lossPillsHtml ? `<div class="budget-loss-pills">${lossPillsHtml}</div>` : "");
+    } else if (analysis.targetQrVersion !== null && !analysis.active.fits) {
+      summaryClass += " is-exceeds";
+      const headline =
+        analysis.appliedSteps.length > 0
+          ? `Best achieved <strong>${esc(activeLabel)}</strong> after ${esc(stepCountLabel)} (down from ${esc(origLabel)}${esc(shlinkReserveNote)}) — still exceeds <strong>V${analysis.targetQrVersion}-L</strong>.`
+          : `Still exceeds <strong>V${analysis.targetQrVersion}-L</strong> (${esc(origLabel)}${esc(shlinkReserveNote)}) — no thinning step reduced this record further.`;
+      summaryHtml =
+        `<div class="budget-summary-top">` +
+          `<p class="budget-summary-line">${headline}</p>` +
+          resetBtnHtml +
+        `</div>` +
+        (lossPillsHtml ? `<div class="budget-loss-pills">${lossPillsHtml}</div>` : "") +
+        `<div class="budget-exceeds-advice">` +
+          `<span>Recommend pairing with an <strong>Embedded SMART Health Link</strong> (<em>Summary with link</em> or <em>Link-only card</em>) or selecting a larger QR target.</span>` +
+          `<button type="button" class="small" id="budget-link-only-btn">Use Link-only card</button>` +
+        `</div>`;
+    } else {
+      summaryHtml =
+        `<div class="budget-summary-top">` +
+          `<p class="budget-summary-line">Full record: <strong>${esc(origLabel)}</strong> — toggle any step below or pick a QR target above.</p>` +
+          resetBtnHtml +
+        `</div>`;
+    }
+  } else if (out) {
+    const curLabel = `${countFmt.format(out.cardBytes.length)} B · ${fmtQrVer(out.qrL)}`;
+    if (out.qrL === null || out.qrL > 25) {
+      summaryClass += " is-hint";
+      summaryHtml = `<p class="budget-summary-line">Full record: <strong>${esc(curLabel)}</strong> (exceeds V25-L screen-scan target) — click <strong>V25-L</strong> above to run <code>fitToBudget</code> live, or toggle individual steps below.</p>`;
+    } else {
+      summaryHtml = `<p class="budget-summary-line">Full record: <strong>${esc(curLabel)}</strong> — pick a QR target above or toggle individual thinning steps below to test live.</p>`;
+    }
+  } else {
+    summaryHtml = `<p class="budget-summary-line">Pick a QR target above or toggle individual thinning steps below to evaluate <code>fitToBudget</code> live.</p>`;
+  }
+
+  // Automatic shlink recommendation CTA when clinical data was subsetted and linkMode === "off"
+  const shlinkCtaHtml =
+    analysis?.shlinkRecommended && effectiveLinkMode === "off"
+      ? `<div class="budget-shlink-cta" role="region" aria-label="Recommended SMART Health Link">` +
+          `<p class="budget-shlink-cta-text">Clinical data was subsetted to fit this QR target. Attach the full record via an embedded SMART Health Link so receivers can fetch the complete data in 1 tap.</p>` +
+          `<button type="button" class="small primary" id="budget-attach-shlink-btn">Attach full record via SMART Health Link →</button>` +
+        `</div>`
+      : "";
+
+  // Step-by-step interactive rows
+  const stepRowsHtml = steps
+    .map((step, idx) => {
+      const row = analysis?.rows[idx];
+      const badge = row ? row.badge : classifyStepLossBadge(step);
+      const checked = row ? row.applied : state.budgetMode === "manual" && state.budgetManualStepIds.includes(step.id);
+      const disabled = row ? !row.changed : false;
+      const receiptText = row ? row.receipt : step.description;
+
+      let metricHtml = `<span class="budget-step-metric is-idle">Click to test</span>`;
+      if (row) {
+        if (row.changed) {
+          const savedStr = row.savedBytes > 0 ? ` (−${countFmt.format(row.savedBytes)} B)` : "";
+          metricHtml = `<span class="budget-step-metric${row.savedBytes > 0 ? " is-saved" : ""}">${countFmt.format(row.cardBytes)} B · ${esc(fmtQrVer(row.qrVersion))}${esc(savedStr)}</span>`;
+        } else {
+          metricHtml = `<span class="budget-step-metric is-noop">No change</span>`;
+        }
+      }
+
+      return (
+        `<label class="budget-step-row${checked ? " is-applied" : ""}${disabled ? " is-noop" : ""}">` +
+          `<input type="checkbox" data-budget-step="${esc(step.id)}"${checked ? " checked" : ""}${disabled ? " disabled" : ""}>` +
+          `<span class="budget-step-body">` +
+            `<span class="budget-step-top">` +
+              `<span class="budget-step-title">${esc(step.label)}</span>` +
+              `<span class="loss-badge ${badge.cssClass}">${esc(badge.label)}</span>` +
+              metricHtml +
+            `</span>` +
+            `<span class="budget-step-receipt">${esc(receiptText)}</span>` +
+          `</span>` +
+        `</label>`
+      );
+    })
+    .join("");
+
+  const appliedBadgeText =
+    analysis && analysis.appliedSteps.length > 0 ? ` · ${analysis.appliedSteps.length} applied` : "";
+
+  panel.innerHTML =
+    `<div class="control-card-head">` +
+      `<h2 id="budget-h"><span class="step-num">1b</span>QR Budget (<code>fitToBudget</code>)</h2>` +
+      tagHtml +
+    `</div>` +
+    `<div class="budget-targets" role="radiogroup" aria-label="Target QR version">${targetsHtml}</div>` +
+    (state.budgetError ? `<div class="inline-error" role="alert">${esc(state.budgetError)}</div>` : "") +
+    `<div class="${summaryClass}">${summaryHtml}</div>` +
+    shlinkCtaHtml +
+    `<details class="budget-steps-details" id="budget-steps-details"${state.budgetStepsOpen ? " open" : ""}>` +
+      `<summary>Thinning steps for <code>${esc(codecName)}</code> (${steps.length} ${steps.length === 1 ? "step" : "steps"}${esc(appliedBadgeText)})</summary>` +
+      `<div class="budget-steps">${stepRowsHtml}</div>` +
+    `</details>`;
+}
+
 function renderDynamicRegions(): void {
   const gen = findGenericPreset(state.presetId);
   const dom = findDomainPreset(state.presetId);
@@ -1482,11 +1962,18 @@ function renderDynamicRegions(): void {
   const resetBtn = document.getElementById("reset-preset-btn") as HTMLButtonElement;
   const canReset = Boolean(((gen && !gen.shlinkOnly) || dom) && state.jsonDirty);
   resetWrap.hidden = !canReset;
+  const thinnedCount = state.budgetResult?.appliedSteps.length ?? 0;
   if (dom) {
-    resetNote.innerHTML = `Edited locally — encoding live in browser via <code>${esc(dom.codecName)}.wasm</code> (<code>shc_encode</code>).`;
-    resetBtn.textContent = "Reset to preset";
+    resetNote.innerHTML =
+      thinnedCount > 0
+        ? `Thinned by <code>fitToBudget</code> (${thinnedCount} ${thinnedCount === 1 ? "step" : "steps"}) — encoding live in browser via <code>${esc(dom.codecName)}.wasm</code> (<code>shc_encode</code>).`
+        : `Edited locally — encoding live in browser via <code>${esc(dom.codecName)}.wasm</code> (<code>shc_encode</code>).`;
+    resetBtn.textContent = thinnedCount > 0 ? "Reset to full preset" : "Reset to preset";
   } else {
-    resetNote.innerHTML = `Edited locally — encoding live via browser raw UTF-8 (<code>flags |= 0x04</code>).`;
+    resetNote.innerHTML =
+      thinnedCount > 0
+        ? `Thinned by <code>fitToBudget</code> (${thinnedCount} ${thinnedCount === 1 ? "step" : "steps"}) — encoding live via browser raw UTF-8 (<code>flags |= 0x04</code>).`
+        : `Edited locally — encoding live via browser raw UTF-8 (<code>flags |= 0x04</code>).`;
     resetBtn.textContent = "Reset to preset (Zstd-19)";
   }
 
@@ -1530,6 +2017,9 @@ function renderDynamicRegions(): void {
   } else {
     metricsEl.innerHTML = "";
   }
+
+  // 1b. QR Budget (fitToBudget) section
+  renderBudgetPanel();
 
   // 2. Embedded Link section (universal across all 15 codecs!)
   document.querySelectorAll<HTMLButtonElement>("[data-link-mode]").forEach((btn) => {
@@ -1879,9 +2369,11 @@ function bindEvents(): void {
     state.jsonDirty = false;
     state.jsonError = null;
     state.handoffBanner = null;
+    state.budgetStepsOpen = false;
     const gen = findGenericPreset(state.presetId);
     const dom = findDomainPreset(state.presetId);
     if (gen) {
+      state.originalJsonText = gen.rawJson;
       state.jsonText = gen.rawJson;
       jsonEditor.value = gen.rawJson;
       if (gen.shlinkOnly) {
@@ -1891,7 +2383,8 @@ function bindEvents(): void {
       }
       jsonDetails.open = false;
     } else if (dom) {
-      state.jsonText = prettyDomainModel(dom);
+      state.originalJsonText = prettyDomainModel(dom);
+      state.jsonText = state.originalJsonText;
       jsonEditor.value = state.jsonText;
       if (state.linkMode === "link-only") state.linkMode = "off";
       maybeSyncDefaultTargetForPreset(dom);
@@ -1901,31 +2394,31 @@ function bindEvents(): void {
       }
       jsonDetails.open = false;
     } else if (state.presetId === CUSTOM_ID) {
+      state.originalJsonText = CUSTOM_STARTER_JSON;
       state.jsonText = CUSTOM_STARTER_JSON;
       jsonEditor.value = CUSTOM_STARTER_JSON;
       state.jsonDirty = true;
       if (state.linkMode === "link-only") state.linkMode = "off";
       jsonDetails.open = true;
     }
+    resetBudgetState(false);
     void recompute();
   });
 
   rewriteToggle.addEventListener("change", () => {
     state.preserveIds = !rewriteToggle.checked;
-    void recompute();
+    if (isBudgetActive()) {
+      void applyBudgetAndRecompute();
+    } else {
+      void recompute();
+    }
   });
 
   jsonEditor.addEventListener("input", () => {
     state.jsonText = jsonEditor.value;
-    const gen = findGenericPreset(state.presetId);
-    const dom = findDomainPreset(state.presetId);
-    if (gen) {
-      state.jsonDirty = state.jsonText !== gen.rawJson;
-    } else if (dom) {
-      state.jsonDirty = state.jsonText !== prettyDomainModel(dom);
-    } else {
-      state.jsonDirty = true;
-    }
+    state.originalJsonText = jsonEditor.value;
+    resetBudgetState(false);
+    state.jsonDirty = computeJsonDirty(state.jsonText);
     clearTimeout(jsonDebounceTimer);
     jsonDebounceTimer = window.setTimeout(() => void recompute(), 180);
   });
@@ -1934,14 +2427,17 @@ function bindEvents(): void {
     const gen = findGenericPreset(state.presetId);
     const dom = findDomainPreset(state.presetId);
     if (gen) {
+      state.originalJsonText = gen.rawJson;
       state.jsonText = gen.rawJson;
       jsonEditor.value = gen.rawJson;
     } else if (dom) {
-      state.jsonText = prettyDomainModel(dom);
+      state.originalJsonText = prettyDomainModel(dom);
+      state.jsonText = state.originalJsonText;
       jsonEditor.value = state.jsonText;
     } else {
       return;
     }
+    resetBudgetState(false);
     state.jsonDirty = false;
     state.jsonError = null;
     void recompute();
@@ -1956,7 +2452,11 @@ function bindEvents(): void {
       state.shlLabelCustomized = false;
       shlLabelInput.value = t.label;
     }
-    void recompute();
+    if (isBudgetActive()) {
+      void applyBudgetAndRecompute();
+    } else {
+      void recompute();
+    }
   });
 
   shlLabelInput.addEventListener("input", () => {
@@ -1964,12 +2464,22 @@ function bindEvents(): void {
     const curTarget = findShlTarget(state.shlTargetId);
     state.shlLabelCustomized = state.shlLabel.trim() !== "" && state.shlLabel !== curTarget.label;
     clearTimeout(jsonDebounceTimer);
-    jsonDebounceTimer = window.setTimeout(() => void recompute(), 120);
+    jsonDebounceTimer = window.setTimeout(() => {
+      if (isBudgetActive()) {
+        void applyBudgetAndRecompute();
+      } else {
+        void recompute();
+      }
+    }, 120);
   });
 
   bindLocalShlToggle.addEventListener("change", () => {
     state.bindLocalShl = bindLocalShlToggle.checked;
-    void recompute();
+    if (isBudgetActive()) {
+      void applyBudgetAndRecompute();
+    } else {
+      void recompute();
+    }
   });
 
   revokeToggle.addEventListener("change", () => {
@@ -1977,11 +2487,45 @@ function bindEvents(): void {
     void recompute();
   });
 
+  document.addEventListener(
+    "toggle",
+    (ev) => {
+      const t = ev.target as HTMLElement | null;
+      if (t && t.id === "budget-steps-details") {
+        state.budgetStepsOpen = (t as HTMLDetailsElement).open;
+      }
+    },
+    true,
+  );
+
   document.addEventListener("change", (ev) => {
     const t = ev.target as HTMLInputElement;
     if (t.name === "auth-type") {
       state.authType = t.value as CardAuthType;
       void recompute();
+      return;
+    }
+    const stepId = t.dataset?.budgetStep;
+    if (stepId) {
+      const currentSelected = new Set<string>(
+        state.budgetMode === "manual"
+          ? state.budgetManualStepIds
+          : (state.budgetResult?.active.appliedStepIds ?? []),
+      );
+      if (t.checked) {
+        currentSelected.add(stepId);
+      } else {
+        currentSelected.delete(stepId);
+      }
+      state.budgetStepsOpen = true;
+      if (currentSelected.size === 0 && state.budgetTarget === "off") {
+        resetBudgetState(true);
+        void recompute();
+      } else {
+        state.budgetMode = "manual";
+        state.budgetManualStepIds = [...currentSelected];
+        void applyBudgetAndRecompute();
+      }
     }
   });
 
@@ -1994,12 +2538,65 @@ function bindEvents(): void {
       return;
     }
 
+    const budgetTargetBtn = el.closest<HTMLButtonElement>("[data-budget-target]");
+    if (budgetTargetBtn) {
+      const raw = budgetTargetBtn.dataset.budgetTarget;
+      const nextTarget: BudgetTarget =
+        raw === "22" ? 22 : raw === "25" ? 25 : raw === "35" ? 35 : "off";
+      if (nextTarget === "off") {
+        resetBudgetState(true);
+        void recompute();
+      } else {
+        state.budgetTarget = nextTarget;
+        state.budgetMode = "auto";
+        state.budgetManualStepIds = [];
+        void applyBudgetAndRecompute();
+      }
+      return;
+    }
+
+    if (el.closest("#budget-reset-btn")) {
+      resetBudgetState(true);
+      void recompute();
+      return;
+    }
+
+    if (el.closest("#budget-attach-shlink-btn")) {
+      const dom = findDomainPreset(state.presetId);
+      state.linkMode = "summary-with-link";
+      if (dom?.defaultShlTargetId) {
+        maybeSyncDefaultTargetForPreset(dom, true);
+        shlTargetSelect.value = state.shlTargetId;
+        shlLabelInput.value = state.shlLabel;
+      }
+      if (isBudgetActive()) {
+        void applyBudgetAndRecompute();
+      } else {
+        void recompute();
+      }
+      return;
+    }
+
+    if (el.closest("#budget-link-only-btn")) {
+      state.linkMode = "link-only";
+      resetBudgetState(true);
+      void recompute();
+      return;
+    }
+
     const segBtn = el.closest<HTMLButtonElement>("[data-link-mode]");
     if (segBtn && !segBtn.disabled) {
       const mode = segBtn.dataset.linkMode as LinkMode;
       if (state.linkMode !== mode) {
         state.linkMode = mode;
-        void recompute();
+        if (mode === "link-only") {
+          resetBudgetState(true);
+          void recompute();
+        } else if (isBudgetActive()) {
+          void applyBudgetAndRecompute();
+        } else {
+          void recompute();
+        }
       }
       return;
     }
@@ -2087,6 +2684,7 @@ function selectCodecAndSample(codecRaw?: string, sampleRaw?: string): boolean {
           )
         : undefined) ?? GENERIC_PRESETS[0]!;
     state.presetId = gen.id;
+    state.originalJsonText = gen.rawJson;
     state.jsonText = gen.rawJson;
     state.jsonDirty = false;
     state.linkMode = gen.shlinkOnly ? "link-only" : "off";
@@ -2100,7 +2698,8 @@ function selectCodecAndSample(codecRaw?: string, sampleRaw?: string): boolean {
     const dom = exact ?? DOMAIN_PRESETS.find((d) => d.codecName === codec);
     if (dom) {
       state.presetId = dom.id;
-      state.jsonText = prettyDomainModel(dom);
+      state.originalJsonText = prettyDomainModel(dom);
+      state.jsonText = state.originalJsonText;
       state.jsonDirty = false;
       state.linkMode = "off";
       maybeSyncDefaultTargetForPreset(dom);
@@ -2114,6 +2713,7 @@ function selectCodecAndSample(codecRaw?: string, sampleRaw?: string): boolean {
     );
     if (gen) {
       state.presetId = gen.id;
+      state.originalJsonText = gen.rawJson;
       state.jsonText = gen.rawJson;
       state.jsonDirty = false;
       state.linkMode = gen.shlinkOnly ? "link-only" : "off";
@@ -2122,7 +2722,8 @@ function selectCodecAndSample(codecRaw?: string, sampleRaw?: string): boolean {
     const dom = DOMAIN_PRESETS.find((d) => d.sampleName === sample || d.id === sample);
     if (dom) {
       state.presetId = dom.id;
-      state.jsonText = prettyDomainModel(dom);
+      state.originalJsonText = prettyDomainModel(dom);
+      state.jsonText = state.originalJsonText;
       state.jsonDirty = false;
       state.linkMode = "off";
       maybeSyncDefaultTargetForPreset(dom);
@@ -2155,6 +2756,7 @@ function applyInitialHandoff(): void {
           } catch {
             state.jsonText = handoff.bundleJson;
           }
+          state.originalJsonText = state.jsonText;
           state.jsonDirty = true;
           state.linkMode = "off";
           state.openJsonOnMount = true;

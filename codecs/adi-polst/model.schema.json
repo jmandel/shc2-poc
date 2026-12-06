@@ -1,0 +1,982 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lab.smarthealth.cards/codecs/adi-polst/model.schema.json",
+  "$comment": "Derived from codecs/adi-polst/model.d.ts by tools/gen-schema.ts. Do not edit by hand; model.d.ts is normative.",
+  "title": "adi-polst model",
+  "description": "Root input model for an `adi-polst` card: emergency-ready, offline-readable Advance Directive, Healthcare Proxy designation, and/or Portable Medical Orders (POLST).\n\nCross-field rules: - At least one of `orders`, a non-empty `proxies` array, or `preferences` MUST be present. - When `reviewDate` is present, it MUST be on or after `effectiveDate`.\n\nMaps to a FHIR R4 Document `Bundle` headed by `Composition` (`resource:0`) and `Patient` (`resource:1`), plus optional `RelatedPerson`, `Consent`, `ServiceRequest`, `Observation`, `Goal`, `Practitioner`, and `Provenance` resources. When `shlink` is present, `shc_decode` emits `{ bundle, shlink }`.",
+  "$ref": "#/$defs/AdiPolst",
+  "$defs": {
+    "AdiAttestation": {
+      "title": "Execution, clinician order signature, witness, and notarization attestation metadata",
+      "description": "Execution, clinician order signature, witness, and notarization attestation metadata. Maps to optional `Practitioner` (when any clinician identity field is set), `Provenance`, and `Composition.attester[]`.",
+      "type": "object",
+      "properties": {
+        "patientSignedDate": {
+          "title": "Optional date the patient (or legal representative) signed the document (`YYYY-MM-DD`)",
+          "description": "Optional date the patient (or legal representative) signed the document (`YYYY-MM-DD`). Maps to `Composition.attester` (`mode: \"personal\"`), `Consent.performer`, and `Provenance.signature` (ASTM `1.2.840.10065.1.12.1.1`). Omitted: not recorded.",
+          "$ref": "#/$defs/IsoDate"
+        },
+        "clinicianName": {
+          "title": "Optional signing clinician full name (`1..=96` UTF-8 bytes, no ASCII control characters)",
+          "description": "Optional signing clinician full name (`1..=96` UTF-8 bytes, no ASCII control characters). Maps to `Practitioner.name[0].text`. Omitted: not recorded.",
+          "examples": [
+            "Dr. Priya Nair"
+          ],
+          "type": "string",
+          "maxLength": 96
+        },
+        "clinicianRole": {
+          "title": "Optional signing clinician credential / role (`Practitioner.qualification[0]`, `v2-0360`)",
+          "description": "Optional signing clinician credential / role (`Practitioner.qualification[0]`, `v2-0360`). Omitted: not recorded.",
+          "$ref": "#/$defs/ClinicianRole"
+        },
+        "clinicianNpi": {
+          "title": "Optional 10-digit US National Provider Identifier (`http://hl7.org/fhir/sid/us-npi`)",
+          "description": "Optional 10-digit US National Provider Identifier (`http://hl7.org/fhir/sid/us-npi`). Encoded as an exact 34-bit unsigned integer (`0..=9999999999`). Maps to `Practitioner.identifier[0].value`. Omitted: not recorded.",
+          "$ref": "#/$defs/NpiNumber"
+        },
+        "clinicianPhone": {
+          "title": "Optional signing clinician contact telephone (`1..=32` UTF-8 bytes, no ASCII control characters)",
+          "description": "Optional signing clinician contact telephone (`1..=32` UTF-8 bytes, no ASCII control characters). Maps to `Practitioner.telecom[0].value`. Omitted: not recorded.",
+          "examples": [
+            "+1-617-555-0100"
+          ],
+          "type": "string",
+          "maxLength": 32
+        },
+        "clinicianSignedDate": {
+          "title": "Optional date the clinician signed the portable medical orders (`YYYY-MM-DD`)",
+          "description": "Optional date the clinician signed the portable medical orders (`YYYY-MM-DD`). Maps to `Composition.attester` (`mode: \"professional\"`, when clinician identity is present) and `Provenance.signature` (ASTM `1.2.840.10065.1.12.1.5`). Omitted: not recorded.",
+          "$ref": "#/$defs/IsoDate"
+        },
+        "witnesses": {
+          "title": "Optional witness names (`0..=2` entries; each `1..=96` UTF-8 bytes, no ASCII control characters)",
+          "description": "Optional witness names (`0..=2` entries; each `1..=96` UTF-8 bytes, no ASCII control characters). Maps to `Provenance.agent[]` (`code: \"attester\"`). Omitted or `[]`: no witnesses recorded.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 0,
+          "maxItems": 2
+        },
+        "notarized": {
+          "title": "Whether the advance directive was notarized",
+          "description": "Whether the advance directive was notarized. `true` emits `Provenance.activity` with `v3-ActCode|NOTARIZE`. Omitted or `false`: not notarized.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "AdiDocumentType": {
+      "title": "Document classification (`Composition.type` LOINC binding & `Consent.category`)",
+      "description": "Document classification (`Composition.type` LOINC binding & `Consent.category`). Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., MOLST, MOST, Living Will, Psychiatric / Mental Health Advance Directive, Pediatric POLST, or `{ text }`).",
+      "anyOf": [
+        {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "polst",
+              "description": "Portable Medical Orders / National POLST form.",
+              "$comment": "concept http://loinc.org|100821-8"
+            },
+            {
+              "const": "advance-directive",
+              "description": "Advance healthcare directive / living will / healthcare proxy.",
+              "$comment": "concept http://loinc.org|42348-3"
+            },
+            {
+              "const": "combined",
+              "description": "Combined advance healthcare directive and POLST orders.",
+              "$comment": "concept http://loinc.org|100821-8"
+            }
+          ]
+        },
+        {
+          "description": "Custom coded or free-text document classification (emitted directly as `Composition.type` and in `Consent.category`).",
+          "$ref": "#/$defs/CodeableConcept"
+        }
+      ]
+    },
+    "AdiPatient": {
+      "title": "Patient demographic record (`Patient` at `resource:1`)",
+      "description": "Patient demographic record (`Patient` at `resource:1`). Requires `family`, `given` (`1..=4` names), and `birthDate` so emergency responders can unambiguously verify identity offline.",
+      "type": "object",
+      "properties": {
+        "family": {
+          "title": "Patient family (surname) name (`1..=64` UTF-8 bytes, no ASCII control characters)",
+          "description": "Patient family (surname) name (`1..=64` UTF-8 bytes, no ASCII control characters). Maps to `Patient.name[0].family`. Required.",
+          "examples": [
+            "Okafor"
+          ],
+          "type": "string",
+          "maxLength": 64
+        },
+        "given": {
+          "title": "Patient given names in display order (`1..=4` entries; each `1..=64` UTF-8 bytes, no ASCII control characters)",
+          "description": "Patient given names in display order (`1..=4` entries; each `1..=64` UTF-8 bytes, no ASCII control characters). Maps to `Patient.name[0].given`. Required.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 4
+        },
+        "birthDate": {
+          "title": "Patient date of birth (`YYYY-MM-DD`, `1900-01-01..=2155-12-31`)",
+          "description": "Patient date of birth (`YYYY-MM-DD`, `1900-01-01..=2155-12-31`). Maps to `Patient.birthDate`. Required.",
+          "$ref": "#/$defs/IsoDate"
+        },
+        "gender": {
+          "title": "Optional administrative gender (`Patient.gender`)",
+          "description": "Optional administrative gender (`Patient.gender`). Omitted: not recorded (`Patient.gender` omitted).",
+          "$ref": "#/$defs/AdministrativeGender"
+        },
+        "addressCityState": {
+          "title": "Optional concise residential city and state/region (`1..=80` UTF-8 bytes, no ASCII control characters)",
+          "description": "Optional concise residential city and state/region (`1..=80` UTF-8 bytes, no ASCII control characters). Maps to `Patient.address[0].text`. Omitted: not recorded.",
+          "examples": [
+            "Boston, MA",
+            "San Francisco, CA"
+          ],
+          "type": "string",
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "family",
+        "given",
+        "birthDate"
+      ],
+      "additionalProperties": false
+    },
+    "AdiPolst": {
+      "title": "Root input model for an `adi-polst` card: emergency-ready, offline-readable Advance Directive, Healthcare Proxy designation, and/or Portable Medical Orders (POLST)",
+      "description": "Root input model for an `adi-polst` card: emergency-ready, offline-readable Advance Directive, Healthcare Proxy designation, and/or Portable Medical Orders (POLST).\n\nCross-field rules: - At least one of `orders`, a non-empty `proxies` array, or `preferences` MUST be present. - When `reviewDate` is present, it MUST be on or after `effectiveDate`.\n\nMaps to a FHIR R4 Document `Bundle` headed by `Composition` (`resource:0`) and `Patient` (`resource:1`), plus optional `RelatedPerson`, `Consent`, `ServiceRequest`, `Observation`, `Goal`, `Practitioner`, and `Provenance` resources. When `shlink` is present, `shc_decode` emits `{ bundle, shlink }`.",
+      "type": "object",
+      "properties": {
+        "patient": {
+          "title": "Patient identity (`Patient` at `resource:1`, referenced by `Composition.subject` and all clinical entries)",
+          "description": "Patient identity (`Patient` at `resource:1`, referenced by `Composition.subject` and all clinical entries). Required.",
+          "$ref": "#/$defs/AdiPatient"
+        },
+        "documentType": {
+          "title": "Legal and clinical document classification; maps to `Composition.type` (LOINC `100821-8` and/or `42348-3`), `Composition.title`, and `Consent.category`",
+          "description": "Legal and clinical document classification; maps to `Composition.type` (LOINC `100821-8` and/or `42348-3`), `Composition.title`, and `Consent.category`. Required.",
+          "$ref": "#/$defs/AdiDocumentType"
+        },
+        "effectiveDate": {
+          "title": "Date the advance directive or POLST took effect (`YYYY-MM-DD`, `1900-01-01..=2155-12-31`)",
+          "description": "Date the advance directive or POLST took effect (`YYYY-MM-DD`, `1900-01-01..=2155-12-31`). Maps to `Bundle.timestamp`, `Composition.date`, `Consent.dateTime`, `Consent.provision.period.start`, `ServiceRequest.authoredOn`, and `Observation.effectiveDateTime`. Required.",
+          "$ref": "#/$defs/IsoDate"
+        },
+        "reviewDate": {
+          "title": "Optional scheduled clinical or legal review date (`YYYY-MM-DD`, `1900-01-01..=2155-12-31`)",
+          "description": "Optional scheduled clinical or legal review date (`YYYY-MM-DD`, `1900-01-01..=2155-12-31`). Must be `>= effectiveDate`. Maps to `Consent.provision.period.end`. Omitted: no review end date recorded.",
+          "$ref": "#/$defs/IsoDate"
+        },
+        "jurisdiction": {
+          "title": "Optional ISO 3166-1 / 3166-2 issuing jurisdiction code (e.g., `\"US-MA\"`, `\"US-CA\"`, `\"DE\"`)",
+          "description": "Optional ISO 3166-1 / 3166-2 issuing jurisdiction code (e.g., `\"US-MA\"`, `\"US-CA\"`, `\"DE\"`). `1..=16` UTF-8 bytes, no ASCII control characters. Maps to `Consent.policyRule.text`. Omitted: not recorded.",
+          "examples": [
+            "US-MA",
+            "US-CA",
+            "DE"
+          ],
+          "type": "string",
+          "maxLength": 16
+        },
+        "orders": {
+          "title": "Optional Portable Medical Orders (POLST) block",
+          "description": "Optional Portable Medical Orders (POLST) block. Maps to discrete `ServiceRequest` entries grouped under `Composition.section` (`LOINC 93037-0`). Omitted: no portable medical orders are recorded on this card.",
+          "$ref": "#/$defs/PolstOrders"
+        },
+        "proxies": {
+          "title": "Optional ordered list of healthcare agents / proxies (`0..=4` entries)",
+          "description": "Optional ordered list of healthcare agents / proxies (`0..=4` entries). Index `0` is Priority 1 (primary agent), index `1` is Priority 2 (first alternate), etc. Omitted or `[]` canonically encodes `0` proxies (no `RelatedPerson` entries emitted). Each entry maps to a `RelatedPerson` resource and a `Consent.provision.actor` entry.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/HealthcareProxy"
+          },
+          "minItems": 0,
+          "maxItems": 4
+        },
+        "preferences": {
+          "title": "Optional care experience preferences and personal values statement",
+          "description": "Optional care experience preferences and personal values statement. If provided, at least one field MUST carry a non-default value (`organDonation != \"unspecified\"`, `autopsy != \"unspecified\"`, `preferredPlaceOfCare != \"no-preference\"`, `religiousOrCulturalNote`, or `whatMattersMost`). Maps to `Observation` and `Goal` entries under `LOINC 81334-5`. Omitted: not recorded.",
+          "$ref": "#/$defs/CarePreferences"
+        },
+        "attestation": {
+          "title": "Optional patient, clinician, witness, and notary attestation metadata",
+          "description": "Optional patient, clinician, witness, and notary attestation metadata. If provided, at least one attestation detail MUST be present (a date, clinician identity field, non-empty `witnesses`, or `notarized: true`). Maps to optional `Practitioner`, `Provenance`, and `Composition.attester[]`. Omitted: not recorded.",
+          "$ref": "#/$defs/AdiAttestation"
+        },
+        "shlink": {
+          "title": "Optional embedded SMART Health Link (`shlink`) pointing to the full wet-signed PDF or scanned advance directive / POLST packet",
+          "description": "Optional embedded SMART Health Link (`shlink`) pointing to the full wet-signed PDF or scanned advance directive / POLST packet. When present, `shc_decode` emits `{ bundle, shlink }`. Omitted: `shc_decode` emits a bare FHIR R4 Document `Bundle`.",
+          "$ref": "#/$defs/ShlInput"
+        }
+      },
+      "required": [
+        "patient",
+        "documentType",
+        "effectiveDate"
+      ],
+      "additionalProperties": false
+    },
+    "AdministrativeGender": {
+      "title": "FHIR R4 administrative gender (`http://hl7.org/fhir/administrative-gender`)",
+      "description": "FHIR R4 administrative gender (`http://hl7.org/fhir/administrative-gender`).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "male",
+          "description": "Male.",
+          "$comment": "concept http://hl7.org/fhir/administrative-gender|male"
+        },
+        {
+          "const": "female",
+          "description": "Female.",
+          "$comment": "concept http://hl7.org/fhir/administrative-gender|female"
+        },
+        {
+          "const": "other",
+          "description": "Other.",
+          "$comment": "concept http://hl7.org/fhir/administrative-gender|other"
+        },
+        {
+          "const": "unknown",
+          "description": "Unknown.",
+          "$comment": "concept http://hl7.org/fhir/administrative-gender|unknown"
+        }
+      ]
+    },
+    "AntibioticsOrder": {
+      "title": "Antibiotic therapy directive (`SNOMED 281789004`)",
+      "description": "Antibiotic therapy directive (`SNOMED 281789004`). Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., oral antibiotics only).",
+      "anyOf": [
+        {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "full",
+              "description": "Full antibiotic treatment as indicated (`doNotPerform: false`).",
+              "$comment": "concept http://snomed.info/sct|281789004"
+            },
+            {
+              "const": "comfort-only",
+              "description": "Antibiotics only if needed to promote comfort (`doNotPerform: false`).",
+              "$comment": "concept http://snomed.info/sct|281789004"
+            },
+            {
+              "const": "none",
+              "description": "No antibiotics (`doNotPerform: true`).",
+              "$comment": "concept http://snomed.info/sct|281789004"
+            }
+          ]
+        },
+        {
+          "description": "Custom coded or free-text antimicrobial order detail (emitted in `ServiceRequest.orderDetail[0]`).",
+          "$ref": "#/$defs/CodeableConcept"
+        }
+      ]
+    },
+    "ArtificialNutritionOrder": {
+      "title": "Artificially administered nutrition directive (LOINC `75775-7`, `SNOMED 61420007`)",
+      "description": "Artificially administered nutrition directive (LOINC `75775-7`, `SNOMED 61420007`). Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., PEG-only, NG-prohibited).",
+      "anyOf": [
+        {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "long-term",
+              "description": "Long-term artificial nutrition allowed (`doNotPerform: false`).",
+              "$comment": "concept http://snomed.info/sct|61420007"
+            },
+            {
+              "const": "trial-only",
+              "description": "Defined trial period of artificial nutrition only (`doNotPerform: false`).",
+              "$comment": "concept http://snomed.info/sct|61420007"
+            },
+            {
+              "const": "none",
+              "description": "No artificially administered nutrition (`doNotPerform: true`).",
+              "$comment": "concept http://snomed.info/sct|61420007"
+            }
+          ]
+        },
+        {
+          "description": "Custom coded or free-text artificial nutrition order detail (emitted in `ServiceRequest.orderDetail[0]`).",
+          "$ref": "#/$defs/CodeableConcept"
+        }
+      ]
+    },
+    "AutopsyPreference": {
+      "title": "Post-mortem autopsy preference (LOINC `75782-3`)",
+      "description": "Post-mortem autopsy preference (LOINC `75782-3`). Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., brain-only autopsy for research).",
+      "anyOf": [
+        {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "allowed",
+              "description": "Autopsy permitted if requested by family or clinicians."
+            },
+            {
+              "const": "not-wanted",
+              "description": "Autopsy not wanted unless legally mandated."
+            },
+            {
+              "const": "unspecified",
+              "description": "Not specified (canonically equivalent to omitting `autopsy`)."
+            }
+          ]
+        },
+        {
+          "description": "Custom coded or free-text autopsy preference (emitted as `Observation.valueCodeableConcept`).",
+          "$ref": "#/$defs/CodeableConcept"
+        }
+      ]
+    },
+    "Base64UrlKey": {
+      "title": "43-character unpadded base64url representation of a 32-byte (256-bit) SMART Health Link key",
+      "description": "43-character unpadded base64url representation of a 32-byte (256-bit) SMART Health Link key.",
+      "examples": [
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      ],
+      "type": "string",
+      "maxLength": 43
+    },
+    "CarePreferences": {
+      "title": "Patient care experience preferences, anatomical gift choices, and personal values statement",
+      "description": "Patient care experience preferences, anatomical gift choices, and personal values statement. Maps to `Observation` and `Goal` entries under `Composition.section` (`LOINC 81334-5`).",
+      "type": "object",
+      "properties": {
+        "organDonation": {
+          "title": "Organ and tissue donation preference (`Observation`, LOINC `75781-5`)",
+          "description": "Organ and tissue donation preference (`Observation`, LOINC `75781-5`). Omitted or `\"unspecified\"`: no organ donation `Observation` is emitted.",
+          "$ref": "#/$defs/OrganDonationPreference"
+        },
+        "autopsy": {
+          "title": "Autopsy preference (`Observation`, LOINC `75782-3`)",
+          "description": "Autopsy preference (`Observation`, LOINC `75782-3`). Omitted or `\"unspecified\"`: no autopsy `Observation` is emitted.",
+          "$ref": "#/$defs/AutopsyPreference"
+        },
+        "preferredPlaceOfCare": {
+          "title": "Preferred setting for serious-illness or end-of-life care (`Observation`, LOINC `81365-9`)",
+          "description": "Preferred setting for serious-illness or end-of-life care (`Observation`, LOINC `81365-9`). Omitted or `\"no-preference\"`: no preferred-place `Observation` is emitted.",
+          "$ref": "#/$defs/PreferredPlaceOfCare"
+        },
+        "religiousOrCulturalNote": {
+          "title": "Optional religious, spiritual, or cultural care note (`1..=240` UTF-8 bytes, no ASCII control characters)",
+          "description": "Optional religious, spiritual, or cultural care note (`1..=240` UTF-8 bytes, no ASCII control characters). Maps to an `Observation` (`LOINC 81336-0`) with `valueString`. Omitted: not recorded.",
+          "examples": [
+            "Catholic: please notify parish priest for Anointing of the Sick."
+          ],
+          "type": "string",
+          "maxLength": 240
+        },
+        "whatMattersMost": {
+          "title": "Optional concise personal values / \"what matters most\" statement (`1..=280` UTF-8 bytes, no ASCII control characters)",
+          "description": "Optional concise personal values / \"what matters most\" statement (`1..=280` UTF-8 bytes, no ASCII control characters). Maps to a `Goal` (`LOINC 81334-5`) with `description.text`. Omitted: not recorded.",
+          "examples": [
+            "Being comfortable at home surrounded by family and able to recognize loved ones."
+          ],
+          "type": "string",
+          "maxLength": 280
+        }
+      },
+      "additionalProperties": false
+    },
+    "ClinicianRole": {
+      "title": "Signing clinician credential (`http://terminology.hl7.org/CodeSystem/v2-0360`)",
+      "description": "Signing clinician credential (`http://terminology.hl7.org/CodeSystem/v2-0360`). Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., `DO`, `RN`, `APRN`, `CNS`, `CNM`, `MBBS`, `LCSW`).",
+      "anyOf": [
+        {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "md-do",
+              "description": "Physician (MD or DO).",
+              "$comment": "concept http://terminology.hl7.org/CodeSystem/v2-0360|MD"
+            },
+            {
+              "const": "np",
+              "description": "Nurse Practitioner (NP).",
+              "$comment": "concept http://terminology.hl7.org/CodeSystem/v2-0360|NP"
+            },
+            {
+              "const": "pa",
+              "description": "Physician Assistant (PA).",
+              "$comment": "concept http://terminology.hl7.org/CodeSystem/v2-0360|PA"
+            }
+          ]
+        },
+        {
+          "description": "Custom coded or free-text clinician credential (emitted directly as `Practitioner.qualification[0].code`).",
+          "$ref": "#/$defs/CodeableConcept"
+        }
+      ]
+    },
+    "CodeableConcept": {
+      "title": "Standard FHIR R4 `CodeableConcept` escape hatch accepted on every clinical/legal coded field when a real-world concept falls outside the codec's compact built-in keyword table",
+      "description": "Standard FHIR R4 `CodeableConcept` escape hatch accepted on every clinical/legal coded field when a real-world concept falls outside the codec's compact built-in keyword table.\n\nWire encoding: signalled by the field's highest sentinel code point (`2^k - 1`), followed by `ncodings` (`3` bits, `0..=4`), `has_text` (`1` bit), per-coding `(has_system, has_code, has_display)` flags, and pooled UTF-8 strings. Built-in keywords pay zero `CodeableConcept` wire overhead.\n\nCross-field rule: At least one of non-empty `coding` (`1..=4` entries) or non-empty `text` MUST be present. When `coding` is present, it MUST contain at least 1 entry.",
+      "type": "object",
+      "properties": {
+        "coding": {
+          "title": "Optional coded representations (`1..=4` entries when present; omit when absent)",
+          "description": "Optional coded representations (`1..=4` entries when present; omit when absent).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Coding"
+          },
+          "minItems": 1,
+          "maxItems": 4
+        },
+        "text": {
+          "title": "Optional human-readable text preserved offline (`1..=240` UTF-8 bytes, no ASCII control characters)",
+          "description": "Optional human-readable text preserved offline (`1..=240` UTF-8 bytes, no ASCII control characters).",
+          "examples": [
+            "Corneas and kidneys only"
+          ],
+          "type": "string",
+          "maxLength": 240
+        }
+      },
+      "additionalProperties": false
+    },
+    "Coding": {
+      "title": "Standard FHIR R4 `Coding` carried inside a `CodeableConcept` escape hatch",
+      "description": "Standard FHIR R4 `Coding` carried inside a `CodeableConcept` escape hatch.\n\nCross-field rule: At least one of `system`, `code`, or `display` MUST be present. Never invent fake code-system URIs; use `{ text }` on `CodeableConcept` when no real terminology system applies, and include offline-readable `display` whenever available.",
+      "type": "object",
+      "properties": {
+        "system": {
+          "title": "Code system URI (e.g., `\"http://loinc.org\"`, `\"http://snomed.info/sct\"`, `\"http://terminology.hl7.org/CodeSystem/v3-RoleCode\"`), `1..=128` UTF-8 bytes",
+          "description": "Code system URI (e.g., `\"http://loinc.org\"`, `\"http://snomed.info/sct\"`, `\"http://terminology.hl7.org/CodeSystem/v3-RoleCode\"`), `1..=128` UTF-8 bytes.",
+          "examples": [
+            "http://terminology.hl7.org/CodeSystem/v3-RoleCode"
+          ],
+          "type": "string",
+          "maxLength": 128
+        },
+        "code": {
+          "title": "Code symbol within `system`, `1..=64` UTF-8 bytes",
+          "description": "Code symbol within `system`, `1..=64` UTF-8 bytes.",
+          "examples": [
+            "GRNDCHILD"
+          ],
+          "type": "string",
+          "maxLength": 64
+        },
+        "display": {
+          "title": "Human-readable offline display label, `1..=128` UTF-8 bytes",
+          "description": "Human-readable offline display label, `1..=128` UTF-8 bytes.",
+          "examples": [
+            "grandchild"
+          ],
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "additionalProperties": false
+    },
+    "CprOrder": {
+      "title": "POLST Section A cardiopulmonary resuscitation order (LOINC `75773-2`)",
+      "description": "POLST Section A cardiopulmonary resuscitation order (LOINC `75773-2`). Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., chemical-only CPR, jurisdiction-specific resuscitation clauses).",
+      "anyOf": [
+        {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "attempt-cpr",
+              "description": "Attempt resuscitation / CPR (Full Code; `doNotPerform: false`).",
+              "$comment": "concept http://snomed.info/sct|304252001"
+            },
+            {
+              "const": "dnr",
+              "description": "Do Not Attempt Resuscitation / Allow Natural Death (`doNotPerform: true`).",
+              "$comment": "concept http://snomed.info/sct|304253006"
+            }
+          ]
+        },
+        {
+          "description": "Custom coded or free-text CPR directive (emitted as `ServiceRequest.code`; `doNotPerform` omitted).",
+          "$ref": "#/$defs/CodeableConcept"
+        }
+      ]
+    },
+    "HealthcareProxy": {
+      "title": "Designated healthcare agent / medical power of attorney (`RelatedPerson` and `Consent.provision.actor`)",
+      "description": "Designated healthcare agent / medical power of attorney (`RelatedPerson` and `Consent.provision.actor`). Priority is determined by array position in `AdiPolst.proxies` (`1`-based).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "title": "Full name of the healthcare agent (`1..=96` UTF-8 bytes, no ASCII control characters)",
+          "description": "Full name of the healthcare agent (`1..=96` UTF-8 bytes, no ASCII control characters). Maps to `RelatedPerson.name[0].text`. Required.",
+          "examples": [
+            "David Morales"
+          ],
+          "type": "string",
+          "maxLength": 96
+        },
+        "relationship": {
+          "title": "Personal or legal relationship to the patient",
+          "description": "Personal or legal relationship to the patient. Maps to `RelatedPerson.relationship[1]` (`v3-RoleCode` or `v3-NullFlavor`). Required.",
+          "$ref": "#/$defs/ProxyRelationship"
+        },
+        "phone": {
+          "title": "Primary reachable telephone number (`1..=32` UTF-8 bytes, no ASCII control characters)",
+          "description": "Primary reachable telephone number (`1..=32` UTF-8 bytes, no ASCII control characters). Maps to `RelatedPerson.telecom[0]` (`system: \"phone\"`, `use: \"mobile\"`, `rank: 1`). Required.",
+          "examples": [
+            "+1-617-555-0148"
+          ],
+          "type": "string",
+          "maxLength": 32
+        },
+        "alternatePhone": {
+          "title": "Optional secondary or backup telephone number (`1..=32` UTF-8 bytes, no ASCII control characters)",
+          "description": "Optional secondary or backup telephone number (`1..=32` UTF-8 bytes, no ASCII control characters). Maps to `RelatedPerson.telecom` (`system: \"phone\"`, `use: \"home\"`, `rank: 2`). Omitted: not recorded.",
+          "examples": [
+            "+1-617-555-0199"
+          ],
+          "type": "string",
+          "maxLength": 32
+        },
+        "email": {
+          "title": "Optional email address (`1..=96` UTF-8 bytes, no ASCII control characters)",
+          "description": "Optional email address (`1..=96` UTF-8 bytes, no ASCII control characters). Maps to `RelatedPerson.telecom` (`system: \"email\"`). Omitted: not recorded.",
+          "examples": [
+            "david.morales@example.org"
+          ],
+          "type": "string",
+          "maxLength": 96
+        },
+        "scope": {
+          "title": "Decision-making scope granted to this healthcare agent",
+          "description": "Decision-making scope granted to this healthcare agent. Maps to `RelatedPerson.relationship[0].text` and `Consent.provision.actor[].role.text`. Required.",
+          "$ref": "#/$defs/ProxyScope"
+        }
+      },
+      "required": [
+        "name",
+        "relationship",
+        "phone",
+        "scope"
+      ],
+      "additionalProperties": false
+    },
+    "HospitalTransferOrder": {
+      "title": "Hospital transfer directive (`SNOMED 19712007`)",
+      "description": "Hospital transfer directive (`SNOMED 19712007`). Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., transfer only for hip fracture).",
+      "anyOf": [
+        {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "transfer-if-needed",
+              "description": "Transfer to hospital if clinically indicated (`doNotPerform: false`).",
+              "$comment": "concept http://snomed.info/sct|19712007"
+            },
+            {
+              "const": "comfort-only-transfer",
+              "description": "Transfer to hospital only if comfort needs cannot be met locally (`doNotPerform: false`).",
+              "$comment": "concept http://snomed.info/sct|19712007"
+            },
+            {
+              "const": "do-not-transfer",
+              "description": "Do not transfer to hospital (`doNotPerform: true`).",
+              "$comment": "concept http://snomed.info/sct|19712007"
+            }
+          ]
+        },
+        {
+          "description": "Custom coded or free-text transfer order detail (emitted in `ServiceRequest.orderDetail[0]`).",
+          "$ref": "#/$defs/CodeableConcept"
+        }
+      ]
+    },
+    "IntubationOrder": {
+      "title": "Endotracheal intubation / invasive mechanical ventilation directive (`SNOMED 112798008`)",
+      "description": "Endotracheal intubation / invasive mechanical ventilation directive (`SNOMED 112798008`). Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., noninvasive BiPAP/CPAP-only).",
+      "anyOf": [
+        {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "allowed",
+              "description": "Intubation and mechanical ventilation allowed (`doNotPerform: false`).",
+              "$comment": "concept http://snomed.info/sct|112798008"
+            },
+            {
+              "const": "trial-only",
+              "description": "Time-limited trial of intubation/ventilation only (`doNotPerform: false`).",
+              "$comment": "concept http://snomed.info/sct|112798008"
+            },
+            {
+              "const": "do-not-intubate",
+              "description": "Do Not Intubate (DNI; `doNotPerform: true`).",
+              "$comment": "concept http://snomed.info/sct|112798008"
+            }
+          ]
+        },
+        {
+          "description": "Custom coded or free-text airway/ventilation order detail (emitted in `ServiceRequest.orderDetail[0]`).",
+          "$ref": "#/$defs/CodeableConcept"
+        }
+      ]
+    },
+    "IsoDate": {
+      "title": "Strict Gregorian calendar date formatted `YYYY-MM-DD` in `1900-01-01..=2155-12-31`",
+      "description": "Strict Gregorian calendar date formatted `YYYY-MM-DD` in `1900-01-01..=2155-12-31`. Encoded as a 17-bit integer day offset since `1900-01-01` (`0..=93501`).",
+      "examples": [
+        "2026-04-15",
+        "1942-11-03"
+      ],
+      "type": "string",
+      "maxLength": 10
+    },
+    "IvFluidsOrder": {
+      "title": "Intravenous fluid therapy directive (`SNOMED 430894005`)",
+      "description": "Intravenous fluid therapy directive (`SNOMED 430894005`). Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., subcutaneous hypodermoclysis only).",
+      "anyOf": [
+        {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "allowed",
+              "description": "IV fluids allowed as clinically indicated (`doNotPerform: false`).",
+              "$comment": "concept http://snomed.info/sct|430894005"
+            },
+            {
+              "const": "comfort-only",
+              "description": "IV fluids only if needed for comfort (`doNotPerform: false`).",
+              "$comment": "concept http://snomed.info/sct|430894005"
+            },
+            {
+              "const": "none",
+              "description": "No IV fluids (`doNotPerform: true`).",
+              "$comment": "concept http://snomed.info/sct|430894005"
+            }
+          ]
+        },
+        {
+          "description": "Custom coded or free-text hydration order detail (emitted in `ServiceRequest.orderDetail[0]`).",
+          "$ref": "#/$defs/CodeableConcept"
+        }
+      ]
+    },
+    "MedicalInterventionsLevel": {
+      "title": "POLST Section B medical interventions level (LOINC `75774-0`)",
+      "description": "POLST Section B medical interventions level (LOINC `75774-0`). Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., state-specific MOLST tiers).",
+      "anyOf": [
+        {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "full-treatment",
+              "description": "Full treatment including ICU, intubation, and life-prolonging interventions.",
+              "$comment": "concept http://loinc.org|LA22460-2"
+            },
+            {
+              "const": "selective-treatment",
+              "description": "Selective treatment (medical therapies, IV fluids, antibiotics; avoid invasive ICU measures).",
+              "$comment": "concept http://loinc.org|LA22461-0"
+            },
+            {
+              "const": "comfort-focused",
+              "description": "Comfort-focused treatment prioritizing symptom relief and dignity (`SNOMED 133918004`).",
+              "$comment": "concept http://snomed.info/sct|133918004"
+            }
+          ]
+        },
+        {
+          "description": "Custom coded or free-text medical interventions level (emitted as `ServiceRequest.code`).",
+          "$ref": "#/$defs/CodeableConcept"
+        }
+      ]
+    },
+    "NpiNumber": {
+      "title": "Exact 10-digit US National Provider Identifier (`http://hl7.org/fhir/sid/us-npi`), ASCII digits only (`0000000000`..`9999999999`), packed into 34 bits on the wire",
+      "description": "Exact 10-digit US National Provider Identifier (`http://hl7.org/fhir/sid/us-npi`), ASCII digits only (`0000000000`..`9999999999`), packed into 34 bits on the wire.",
+      "examples": [
+        "1234567893"
+      ],
+      "type": "string",
+      "maxLength": 10
+    },
+    "OrganDonationPreference": {
+      "title": "Organ and tissue donation preference (LOINC `75781-5`)",
+      "description": "Organ and tissue donation preference (LOINC `75781-5`).\n\nTo specify exact organs or tissues (e.g., corneas and kidneys only, or research/whole-body donation), pass a `CodeableConcept` such as `{ coding: [{ system: \"http://snomed.info/sct\", code: \"105461009\", display: \"Organ donor\" }], text: \"Corneas and kidneys only\" }` or `{ text: \"Corneas and kidneys only\" }` rather than bare `\"yes-specified\"`.",
+      "anyOf": [
+        {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "yes-any",
+              "description": "Donate any needed organs or tissues.",
+              "$comment": "concept http://snomed.info/sct|105461009"
+            },
+            {
+              "const": "yes-specified",
+              "description": "Donate specified organs or tissues only (use `CodeableConcept` when naming specific organs/tissues).",
+              "$comment": "concept http://snomed.info/sct|105461009"
+            },
+            {
+              "const": "no",
+              "description": "Refuses organ or tissue donation.",
+              "$comment": "concept http://snomed.info/sct|160654005"
+            },
+            {
+              "const": "unspecified",
+              "description": "Not specified (canonically equivalent to omitting `organDonation`)."
+            }
+          ]
+        },
+        {
+          "description": "Custom coded or free-text organ/tissue donation specification (emitted as `Observation.valueCodeableConcept`).",
+          "$ref": "#/$defs/CodeableConcept"
+        }
+      ]
+    },
+    "PolstOrders": {
+      "title": "Portable Medical Orders (POLST) actionable clinical directives",
+      "description": "Portable Medical Orders (POLST) actionable clinical directives. Requires `cpr` and `medicalInterventions`; all remaining intervention orders are optional (omitted means \"not specified\" rather than prohibited).",
+      "type": "object",
+      "properties": {
+        "cpr": {
+          "title": "Cardiopulmonary resuscitation directive when patient has no pulse and is not breathing",
+          "description": "Cardiopulmonary resuscitation directive when patient has no pulse and is not breathing. Maps to a `ServiceRequest` categorized with LOINC `93037-0` and `75773-2`, coded in SNOMED CT (`304252001` or `304253006`) with `doNotPerform`. Required.",
+          "$ref": "#/$defs/CprOrder"
+        },
+        "medicalInterventions": {
+          "title": "Overall scope of medical interventions when patient has a pulse and/or is breathing",
+          "description": "Overall scope of medical interventions when patient has a pulse and/or is breathing. Maps to a `ServiceRequest` categorized with LOINC `93037-0` and `75774-0`, coded with LOINC answer codes (`LA22460-2` / `LA22461-0` / `LA22462-8`) and SNOMED CT where applicable. Required.",
+          "$ref": "#/$defs/MedicalInterventionsLevel"
+        },
+        "intubation": {
+          "title": "Optional endotracheal intubation / invasive mechanical ventilation directive",
+          "description": "Optional endotracheal intubation / invasive mechanical ventilation directive. Maps to a `ServiceRequest` coded SNOMED CT `112798008` (*Insertion of endotracheal tube*) with `doNotPerform: true` when `\"do-not-intubate\"`. Omitted: not specified.",
+          "$ref": "#/$defs/IntubationOrder"
+        },
+        "artificialNutrition": {
+          "title": "Optional artificially administered nutrition (feeding tube / TPN) directive",
+          "description": "Optional artificially administered nutrition (feeding tube / TPN) directive. Maps to a `ServiceRequest` categorized with LOINC `75775-7` and coded SNOMED CT `61420007` (*Tube feeding of patient*) with `doNotPerform: true` when `\"none\"`. Omitted: not specified.",
+          "$ref": "#/$defs/ArtificialNutritionOrder"
+        },
+        "ivFluids": {
+          "title": "Optional intravenous hydration directive",
+          "description": "Optional intravenous hydration directive. Maps to a `ServiceRequest` coded SNOMED CT `430894005` (*Intravenous fluid therapy*) with `doNotPerform: true` when `\"none\"`. Omitted: not specified.",
+          "$ref": "#/$defs/IvFluidsOrder"
+        },
+        "antibiotics": {
+          "title": "Optional antimicrobial / antibiotic therapy directive",
+          "description": "Optional antimicrobial / antibiotic therapy directive. Maps to a `ServiceRequest` coded SNOMED CT `281789004` (*Antibiotic therapy*) with `doNotPerform: true` when `\"none\"`. Omitted: not specified.",
+          "$ref": "#/$defs/AntibioticsOrder"
+        },
+        "hospitalTransfer": {
+          "title": "Optional hospital transfer directive",
+          "description": "Optional hospital transfer directive. Maps to a `ServiceRequest` coded SNOMED CT `19712007` (*Patient transfer, to another health care facility*) with `doNotPerform: true` when `\"do-not-transfer\"`. Omitted: not specified.",
+          "$ref": "#/$defs/HospitalTransferOrder"
+        },
+        "additionalOrderText": {
+          "title": "Optional concise free-text medical order instructions (`1..=240` UTF-8 bytes, no ASCII control characters)",
+          "description": "Optional concise free-text medical order instructions (`1..=240` UTF-8 bytes, no ASCII control characters). Maps to `note[0].text` on the Medical Interventions `ServiceRequest`. Omitted: not recorded.",
+          "examples": [
+            "Comfort medications via sublingual/SC route; call hospice RN prior to EMS."
+          ],
+          "type": "string",
+          "maxLength": 240
+        }
+      },
+      "required": [
+        "cpr",
+        "medicalInterventions"
+      ],
+      "additionalProperties": false
+    },
+    "PreferredPlaceOfCare": {
+      "title": "Preferred location of care (LOINC `81365-9`)",
+      "description": "Preferred location of care (LOINC `81365-9`). Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., skilled nursing facility, assisted living, or family member's home).",
+      "anyOf": [
+        {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "home",
+              "description": "Home."
+            },
+            {
+              "const": "hospice",
+              "description": "Hospice facility or inpatient hospice unit."
+            },
+            {
+              "const": "hospital",
+              "description": "Acute hospital setting."
+            },
+            {
+              "const": "no-preference",
+              "description": "No stated preference (canonically equivalent to omitting `preferredPlaceOfCare`)."
+            }
+          ]
+        },
+        {
+          "description": "Custom coded or free-text preferred care setting (emitted as `Observation.valueCodeableConcept`).",
+          "$ref": "#/$defs/CodeableConcept"
+        }
+      ]
+    },
+    "ProxyRelationship": {
+      "title": "Personal or legal relationship of a healthcare proxy (`v3-RoleCode` / `v3-NullFlavor`)",
+      "description": "Personal or legal relationship of a healthcare proxy (`v3-RoleCode` / `v3-NullFlavor`). Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., exact `v3-RoleCode` `GRNDCHILD`, `NIECE`, `NBOR`, or `{ text: \"Pastor\" }` instead of lossy bare `\"other\"`).",
+      "anyOf": [
+        {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "spouse",
+              "description": "Spouse.",
+              "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|SPS"
+            },
+            {
+              "const": "child",
+              "description": "Child.",
+              "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|CHILD"
+            },
+            {
+              "const": "parent",
+              "description": "Parent.",
+              "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|PRN"
+            },
+            {
+              "const": "sibling",
+              "description": "Sibling.",
+              "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|SIB"
+            },
+            {
+              "const": "domestic-partner",
+              "description": "Domestic partner.",
+              "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|DOMPART"
+            },
+            {
+              "const": "friend",
+              "description": "Unrelated friend.",
+              "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|FRND"
+            },
+            {
+              "const": "attorney",
+              "description": "Attorney / legal representative.",
+              "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|POWATT"
+            },
+            {
+              "const": "guardian",
+              "description": "Court-appointed or legal guardian.",
+              "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|GUARD"
+            },
+            {
+              "const": "other",
+              "description": "Other relationship.",
+              "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-NullFlavor|OTH"
+            }
+          ]
+        },
+        {
+          "description": "Custom coded or free-text relationship (emitted directly as `RelatedPerson.relationship[1]`).",
+          "$ref": "#/$defs/CodeableConcept"
+        }
+      ]
+    },
+    "ProxyScope": {
+      "title": "Authority scope granted to a healthcare proxy (`v3-RoleCode|HPOWATT`)",
+      "description": "Authority scope granted to a healthcare proxy (`v3-RoleCode|HPOWATT`). Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., psychiatric-only proxy, co-agents acting jointly, or pediatric surrogate scope).",
+      "anyOf": [
+        {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "full-healthcare",
+              "description": "Full healthcare decision-making authority when patient lacks capacity.",
+              "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|HPOWATT"
+            },
+            {
+              "const": "end-of-life-only",
+              "description": "End-of-life and life-sustaining treatment decisions only.",
+              "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|HPOWATT"
+            },
+            {
+              "const": "mental-health-included",
+              "description": "Full healthcare authority explicitly including mental health treatment decisions.",
+              "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-RoleCode|HPOWATT"
+            }
+          ]
+        },
+        {
+          "description": "Custom coded or free-text authority scope (emitted in `Consent.provision.actor[].role` and `RelatedPerson.relationship[0].text`).",
+          "$ref": "#/$defs/CodeableConcept"
+        }
+      ]
+    },
+    "ShlInput": {
+      "title": "Embedded SMART Health Link (`shlink`) referencing an encrypted full wet-signed PDF, scanned advance directive packet, or hosted FHIR document manifest",
+      "description": "Embedded SMART Health Link (`shlink`) referencing an encrypted full wet-signed PDF, scanned advance directive packet, or hosted FHIR document manifest.\n\nWire encoding (`shc2-codec-kit::shlink`): strips `https://` with a 1-bit flag, packs the 43-character base64url `key` into 32 raw bytes in the structured bitstream, encodes `\"L\"`, `\"P\"`, and `\"LP\"` flags in 2 bits, and pools URL body, custom flag, and label strings.",
+      "type": "object",
+      "properties": {
+        "url": {
+          "title": "Manifest URL (`1..=512` UTF-8 bytes, no ASCII control characters)",
+          "description": "Manifest URL (`1..=512` UTF-8 bytes, no ASCII control characters). Leading `\"https://\"` is elided via a 1-bit wire flag. Required.",
+          "examples": [
+            "https://shl.example.org/manifest/adi-8f2a9c"
+          ],
+          "type": "string",
+          "maxLength": 512
+        },
+        "key": {
+          "title": "256-bit symmetric decryption key encoded as 43 unpadded base64url characters (`[A-Za-z0-9_-]`) with canonical zero trailing padding bits",
+          "description": "256-bit symmetric decryption key encoded as 43 unpadded base64url characters (`[A-Za-z0-9_-]`) with canonical zero trailing padding bits. Required.",
+          "$ref": "#/$defs/Base64UrlKey"
+        },
+        "exp": {
+          "title": "Optional link expiration timestamp in whole Unix epoch seconds (unsigned 64-bit integer)",
+          "description": "Optional link expiration timestamp in whole Unix epoch seconds (unsigned 64-bit integer). Omitted: link does not carry an explicit expiration timestamp.",
+          "examples": [
+            1893456000
+          ],
+          "$ref": "#/$defs/UnixEpochSeconds",
+          "minimum": 0
+        },
+        "flag": {
+          "title": "Optional SMART Health Link flag string (`1..=16` UTF-8 bytes, no ASCII control characters)",
+          "description": "Optional SMART Health Link flag string (`1..=16` UTF-8 bytes, no ASCII control characters). Shorthands `\"L\"`, `\"P\"`, and `\"LP\"` pack in 2 bits; any other flag is pooled. Omitted: no flag set.",
+          "examples": [
+            "L",
+            "P",
+            "LP"
+          ],
+          "type": "string",
+          "maxLength": 16
+        },
+        "label": {
+          "title": "Optional human-readable link label (`1..=128` UTF-8 bytes, no ASCII control characters)",
+          "description": "Optional human-readable link label (`1..=128` UTF-8 bytes, no ASCII control characters). Omitted: no label set.",
+          "examples": [
+            "Signed MA MOLST & Health Care Proxy PDF"
+          ],
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "url",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "UnixEpochSeconds": {
+      "title": "Whole non-negative Unix epoch timestamp in seconds (`0..=2^64-1`, encoded as ULEB128)",
+      "description": "Whole non-negative Unix epoch timestamp in seconds (`0..=2^64-1`, encoded as ULEB128).",
+      "examples": [
+        1893456000
+      ],
+      "type": "number",
+      "minimum": 0
+    }
+  }
+}

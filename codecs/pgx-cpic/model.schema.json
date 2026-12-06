@@ -1,0 +1,361 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lab.smarthealth.cards/codecs/pgx-cpic/model.schema.json",
+  "$comment": "Derived from codecs/pgx-cpic/model.d.ts by tools/gen-schema.ts. Do not edit by hand; model.d.ts is normative.",
+  "title": "pgx-cpic model",
+  "description": "Root input model for a `pgx-cpic` card: tested pharmacogene diplotype calls from 1–14 core CPIC pharmacogenes, with patient demographics, optional testing laboratory, and optional embedded SMART Health Link.\n\nMaps to a FHIR R4 Genomics Reporting `Bundle` (`type: \"collection\"`) containing `Patient` (`resource:0`), optional `Organization` (`resource:1`), `DiagnosticReport` (`id: \"pgx-report\"`, `LOINC#51969-4`), per-gene genotype `Observation` (`LOINC#84413-4`) + `codec-derived` phenotype `Observation` (`LOINC#53040-2`), and `codec-derived` CPIC `DetectedIssue` alerts.",
+  "$ref": "#/$defs/PgxPanel",
+  "$defs": {
+    "Base64UrlKey": {
+      "title": "Base64url-encoded AES-256-GCM symmetric key (`1..=64` UTF-8 bytes; typically 43 unpadded base64url characters representing 32 random bytes)",
+      "description": "Base64url-encoded AES-256-GCM symmetric key (`1..=64` UTF-8 bytes; typically 43 unpadded base64url characters representing 32 random bytes).",
+      "examples": [
+        "cGd4LWNwaWMtMjAyNi1zaGwtbWwtZHNhLTY1LWtleSE"
+      ],
+      "type": "string",
+      "maxLength": 64
+    },
+    "CodeableConcept": {
+      "title": "Standard FHIR R4 `CodeableConcept` escape hatch accepted on `PgxGeneResult.gene` for pharmacogenes outside the 14 built-in CPIC genes (e.g., `HLA-A*31:01`, `CYP2B6`, `RYR1`, `MT-RNR1`, `CACNA1S`, `IFNL3`, `CYP4F2`)",
+      "description": "Standard FHIR R4 `CodeableConcept` escape hatch accepted on `PgxGeneResult.gene` for pharmacogenes outside the 14 built-in CPIC genes (e.g., `HLA-A*31:01`, `CYP2B6`, `RYR1`, `MT-RNR1`, `CACNA1S`, `IFNL3`, `CYP4F2`).\n\nCross-field rules: - At least one of non-empty `coding` (`1..=4` entries) or non-empty `text` MUST be supplied. - MUST NOT canonically duplicate one of the 14 built-in `PgxGene` keywords.",
+      "type": "object",
+      "properties": {
+        "coding": {
+          "title": "Optional coded representations (`1..=4` entries when present; omit when absent)",
+          "description": "Optional coded representations (`1..=4` entries when present; omit when absent).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Coding"
+          },
+          "minItems": 1,
+          "maxItems": 4
+        },
+        "text": {
+          "title": "Optional human-readable gene/allele label preserved offline (`1..=128` UTF-8 bytes, no ASCII control characters)",
+          "description": "Optional human-readable gene/allele label preserved offline (`1..=128` UTF-8 bytes, no ASCII control characters).",
+          "examples": [
+            "HLA-A*31:01"
+          ],
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "additionalProperties": false
+    },
+    "Coding": {
+      "title": "Standard FHIR R4 `Coding` carried inside a `CodeableConcept` escape hatch on `PgxGeneResult.gene`",
+      "description": "Standard FHIR R4 `Coding` carried inside a `CodeableConcept` escape hatch on `PgxGeneResult.gene`.\n\nCross-field rule: At least one of `system`, `code`, or `display` MUST be present. Never invent fake code-system URIs; use `{ text }` on `CodeableConcept` when no real terminology system applies (or `http://www.genenames.org/geneId` with real HGNC IDs), and preserve offline-readable `display` whenever available.",
+      "type": "object",
+      "properties": {
+        "system": {
+          "title": "CodeSystem URI (e.g., `\"http://www.genenames.org/geneId\"`), `1..=128` UTF-8 bytes, no ASCII control characters",
+          "description": "CodeSystem URI (e.g., `\"http://www.genenames.org/geneId\"`), `1..=128` UTF-8 bytes, no ASCII control characters.",
+          "examples": [
+            "http://www.genenames.org/geneId"
+          ],
+          "type": "string",
+          "maxLength": 128
+        },
+        "code": {
+          "title": "Concept code within `system` (e.g., `\"HGNC:2615\"`), `1..=64` UTF-8 bytes, no ASCII control characters",
+          "description": "Concept code within `system` (e.g., `\"HGNC:2615\"`), `1..=64` UTF-8 bytes, no ASCII control characters.",
+          "examples": [
+            "HGNC:2615"
+          ],
+          "type": "string",
+          "maxLength": 64
+        },
+        "display": {
+          "title": "Human-readable offline display label (e.g., `\"CYP2B6\"`), `1..=128` UTF-8 bytes, no ASCII control characters",
+          "description": "Human-readable offline display label (e.g., `\"CYP2B6\"`), `1..=128` UTF-8 bytes, no ASCII control characters.",
+          "examples": [
+            "CYP2B6"
+          ],
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "additionalProperties": false
+    },
+    "PgxDate": {
+      "title": "ISO 8601 calendar date `YYYY-MM-DD` (valid Gregorian date in `1900-01-01..=2079-06-06`, encoded as `u16` day offset `0..=65535` from `1900-01-01`)",
+      "description": "ISO 8601 calendar date `YYYY-MM-DD` (valid Gregorian date in `1900-01-01..=2079-06-06`, encoded as `u16` day offset `0..=65535` from `1900-01-01`).",
+      "examples": [
+        "2026-05-01"
+      ],
+      "type": "string"
+    },
+    "PgxGene": {
+      "title": "The 14 core CPIC pharmacogenes supported by `pgx-cpic`, listed in canonical wire index order (`0..=13`)",
+      "description": "The 14 core CPIC pharmacogenes supported by `pgx-cpic`, listed in canonical wire index order (`0..=13`). Each gene maps to `Observation.component` (`LOINC#48018-6`) with an HGNC coding (`http://www.genenames.org/geneId`).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "CYP2C19",
+          "description": "Index 0 · `CYP2C19` (4 bits: 15 built-in diplotypes + escape 15).",
+          "$comment": "concept http://www.genenames.org/geneId|HGNC:2621"
+        },
+        {
+          "const": "CYP2D6",
+          "description": "Index 1 · `CYP2D6` (5 bits: 31 built-in diplotypes + escape 31).",
+          "$comment": "concept http://www.genenames.org/geneId|HGNC:2625"
+        },
+        {
+          "const": "CYP2C9",
+          "description": "Index 2 · `CYP2C9` (4 bits: 15 built-in diplotypes + escape 15).",
+          "$comment": "concept http://www.genenames.org/geneId|HGNC:2623"
+        },
+        {
+          "const": "VKORC1",
+          "description": "Index 3 · `VKORC1` (2 bits: 3 built-in genotypes `G/G`, `G/A`, `A/A` + escape 3).",
+          "$comment": "concept http://www.genenames.org/geneId|HGNC:23663"
+        },
+        {
+          "const": "SLCO1B1",
+          "description": "Index 4 · `SLCO1B1` (4 bits: 15 built-in diplotypes + escape 15).",
+          "$comment": "concept http://www.genenames.org/geneId|HGNC:10959"
+        },
+        {
+          "const": "DPYD",
+          "description": "Index 5 · `DPYD` (4 bits: 15 built-in diplotypes + escape 15).",
+          "$comment": "concept http://www.genenames.org/geneId|HGNC:3012"
+        },
+        {
+          "const": "TPMT",
+          "description": "Index 6 · `TPMT` (4 bits: 15 built-in diplotypes + escape 15).",
+          "$comment": "concept http://www.genenames.org/geneId|HGNC:12014"
+        },
+        {
+          "const": "NUDT15",
+          "description": "Index 7 · `NUDT15` (3 bits: 7 built-in diplotypes + escape 7).",
+          "$comment": "concept http://www.genenames.org/geneId|HGNC:23063"
+        },
+        {
+          "const": "UGT1A1",
+          "description": "Index 8 · `UGT1A1` (3 bits: 7 built-in diplotypes + escape 7).",
+          "$comment": "concept http://www.genenames.org/geneId|HGNC:12530"
+        },
+        {
+          "const": "CYP3A5",
+          "description": "Index 9 · `CYP3A5` (3 bits: 7 built-in diplotypes + escape 7).",
+          "$comment": "concept http://www.genenames.org/geneId|HGNC:2638"
+        },
+        {
+          "const": "HLA-B*57:01",
+          "description": "Index 10 · `HLA-B*57:01` (HGNC symbol `HLA-B`; 2 bits: `negative`/`positive` + escape 2).",
+          "$comment": "concept http://www.genenames.org/geneId|HGNC:4932"
+        },
+        {
+          "const": "HLA-B*58:01",
+          "description": "Index 11 · `HLA-B*58:01` (HGNC symbol `HLA-B`; 2 bits: `negative`/`positive` + escape 2).",
+          "$comment": "concept http://www.genenames.org/geneId|HGNC:4932"
+        },
+        {
+          "const": "HLA-B*15:02",
+          "description": "Index 12 · `HLA-B*15:02` (HGNC symbol `HLA-B`; 2 bits: `negative`/`positive` + escape 2).",
+          "$comment": "concept http://www.genenames.org/geneId|HGNC:4932"
+        },
+        {
+          "const": "G6PD",
+          "description": "Index 13 · `G6PD` (2 bits: 3 built-in calls `normal`/`deficient`/`variable` + escape 3).",
+          "$comment": "concept http://www.genenames.org/geneId|HGNC:4057"
+        }
+      ]
+    },
+    "PgxGeneResult": {
+      "title": "One tested pharmacogene call",
+      "description": "One tested pharmacogene call. Emits a pair of FHIR R4 `Observation` resources: - Source genotype (`id: \"geno-<slug>\"`, `LOINC#84413-4`) with gene-studied component `LOINC#48018-6` (HGNC). - Synthesized phenotype (`id: \"pheno-<slug>\"`, `LOINC#53040-2`, tagged `codec-derived`, `derivedFrom` genotype).",
+      "type": "object",
+      "properties": {
+        "gene": {
+          "title": "Tested pharmacogene (unique within `PgxPanel.results`)",
+          "description": "Tested pharmacogene (unique within `PgxPanel.results`). Accepts a compact built-in `PgxGene` keyword (0 extra bits, full CPIC phenotype/alert expansion) or a FHIR R4 `CodeableConcept` escape for any other gene (e.g., `HLA-A*31:01`, `CYP2B6`, `RYR1`, `MT-RNR1`), mapped verbatim to the `LOINC#48018-6` gene-studied component.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PgxGene"
+            },
+            {
+              "$ref": "#/$defs/CodeableConcept"
+            }
+          ]
+        },
+        "diplotype": {
+          "title": "Star-allele diplotype, SNP genotype, or locus call (`1..=64` UTF-8 bytes, no ASCII control characters)",
+          "description": "Star-allele diplotype, SNP genotype, or locus call (`1..=64` UTF-8 bytes, no ASCII control characters). Values matching the gene's built-in CPIC table (e.g., `\"*1/*2\"`, `\"*2/*2\"`, `\"G/A\"`, `\"positive\"`, `\"deficient\"`) pack into `2..=5` bits and expand into CPIC phenotypes and drug-gene alerts; any other string is stored as a UTF-8 escape in the string pool and decodes with text-only genotype + `Indeterminate` (`LOINC#LA11884-6`) phenotype and zero alerts.",
+          "examples": [
+            "*1/*17",
+            "A/A",
+            "positive"
+          ],
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "gene",
+        "diplotype"
+      ],
+      "additionalProperties": false
+    },
+    "PgxLab": {
+      "title": "Performing clinical genomics laboratory mapped to FHIR R4 `Organization` at `resource:1`",
+      "description": "Performing clinical genomics laboratory mapped to FHIR R4 `Organization` at `resource:1`.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "title": "Laboratory display name (`Organization.name`), `1..=128` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`)",
+          "description": "Laboratory display name (`Organization.name`), `1..=128` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`). Required whenever `lab` is present.",
+          "examples": [
+            "Meridian Clinical Genomics Lab"
+          ],
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "PgxPanel": {
+      "title": "Root input model for a `pgx-cpic` card: tested pharmacogene diplotype calls from 1–14 core CPIC pharmacogenes, with patient demographics, optional testing laboratory, and optional embedded SMART Health Link",
+      "description": "Root input model for a `pgx-cpic` card: tested pharmacogene diplotype calls from 1–14 core CPIC pharmacogenes, with patient demographics, optional testing laboratory, and optional embedded SMART Health Link.\n\nMaps to a FHIR R4 Genomics Reporting `Bundle` (`type: \"collection\"`) containing `Patient` (`resource:0`), optional `Organization` (`resource:1`), `DiagnosticReport` (`id: \"pgx-report\"`, `LOINC#51969-4`), per-gene genotype `Observation` (`LOINC#84413-4`) + `codec-derived` phenotype `Observation` (`LOINC#53040-2`), and `codec-derived` CPIC `DetectedIssue` alerts.",
+      "type": "object",
+      "properties": {
+        "patient": {
+          "title": "Patient identity mapped to FHIR R4 `Patient` at `resource:0`",
+          "description": "Patient identity mapped to FHIR R4 `Patient` at `resource:0`. Required object; `{}` (all properties omitted) is valid and emits bare `{\"resourceType\":\"Patient\",\"id\":\"0\"}`.",
+          "$ref": "#/$defs/PgxPatient"
+        },
+        "lab": {
+          "title": "Optional performing genomics laboratory (`Organization` at `resource:1`, referenced by `DiagnosticReport.performer` and `Observation.performer`)",
+          "description": "Optional performing genomics laboratory (`Organization` at `resource:1`, referenced by `DiagnosticReport.performer` and `Observation.performer`). Omitted: no `Organization` emitted.",
+          "$ref": "#/$defs/PgxLab"
+        },
+        "testDate": {
+          "title": "Laboratory test / report date (`DiagnosticReport.effectiveDateTime`, `Observation.effectiveDateTime`, and `DetectedIssue.identifiedDateTime`) as `YYYY-MM-DD` in `1900-01-01..=2079-06-06`",
+          "description": "Laboratory test / report date (`DiagnosticReport.effectiveDateTime`, `Observation.effectiveDateTime`, and `DetectedIssue.identifiedDateTime`) as `YYYY-MM-DD` in `1900-01-01..=2079-06-06`.",
+          "$ref": "#/$defs/PgxDate"
+        },
+        "results": {
+          "title": "Tested pharmacogene diplotype calls (`1..=30` entries: up to 14 built-in CPIC genes plus up to 16 custom `CodeableConcept` escaped genes; at least one gene is required)",
+          "description": "Tested pharmacogene diplotype calls (`1..=30` entries: up to 14 built-in CPIC genes plus up to 16 custom `CodeableConcept` escaped genes; at least one gene is required). Cross-field rules: - Each `gene` (built-in `PgxGene` or custom `CodeableConcept`) MUST be unique within `results`. - Built-in genes are canonicalized on encode into fixed gene index order `0..=13`; custom `CodeableConcept` genes follow in input order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PgxGeneResult"
+          },
+          "minItems": 1,
+          "maxItems": 30
+        },
+        "shlink": {
+          "title": "Optional embedded SMART Health Link pointing to the full laboratory report or post-quantum provenance bundle",
+          "description": "Optional embedded SMART Health Link pointing to the full laboratory report or post-quantum provenance bundle. Omitted: `shc_decode` emits a bare FHIR R4 `Bundle`. Present: `shc_decode` emits a card contents object `{\"bundle\": <Bundle>, \"shlink\": <ShLink>}`.",
+          "$ref": "#/$defs/ShLink"
+        }
+      },
+      "required": [
+        "patient",
+        "testDate",
+        "results"
+      ],
+      "additionalProperties": false
+    },
+    "PgxPatient": {
+      "title": "Patient identity mapped to FHIR R4 `Patient` at `resource:0`",
+      "description": "Patient identity mapped to FHIR R4 `Patient` at `resource:0`.",
+      "type": "object",
+      "properties": {
+        "family": {
+          "title": "Patient family (last) name (`Patient.name[0].family`), `1..=128` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`)",
+          "description": "Patient family (last) name (`Patient.name[0].family`), `1..=128` UTF-8 bytes, no ASCII control characters (`< 0x20` or `0x7F`). Omitted: not recorded.",
+          "examples": [
+            "Vance"
+          ],
+          "type": "string",
+          "maxLength": 128
+        },
+        "given": {
+          "title": "Patient given (first/middle) names (`Patient.name[0].given`), `1..=8` non-empty strings, each `1..=64` UTF-8 bytes with no ASCII control characters (`< 0x20` or `0x7F`)",
+          "description": "Patient given (first/middle) names (`Patient.name[0].given`), `1..=8` non-empty strings, each `1..=64` UTF-8 bytes with no ASCII control characters (`< 0x20` or `0x7F`). Omitted: not recorded (empty array `[]` is rejected).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 8
+        },
+        "birthDate": {
+          "title": "Patient date of birth (`Patient.birthDate`) as `YYYY-MM-DD` in `1900-01-01..=2079-06-06`",
+          "description": "Patient date of birth (`Patient.birthDate`) as `YYYY-MM-DD` in `1900-01-01..=2079-06-06`. Omitted: not recorded.",
+          "$ref": "#/$defs/PgxDate"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ShLink": {
+      "title": "Embedded SMART Health Link payload carried alongside the pharmacogenomics panel in card contents (`{\"bundle\": <Bundle>, \"shlink\": <ShLink>}`) to reference the full laboratory report or post-quantum signature manifest",
+      "description": "Embedded SMART Health Link payload carried alongside the pharmacogenomics panel in card contents (`{\"bundle\": <Bundle>, \"shlink\": <ShLink>}`) to reference the full laboratory report or post-quantum signature manifest.",
+      "type": "object",
+      "properties": {
+        "url": {
+          "title": "Manifest URL for the SMART Health Link (`1..=512` UTF-8 bytes, no ASCII control characters)",
+          "description": "Manifest URL for the SMART Health Link (`1..=512` UTF-8 bytes, no ASCII control characters). On the wire, a leading `\"https://\"` followed by at least one byte is stripped into a 1-bit header flag automatically.",
+          "examples": [
+            "https://labs.meridian-genomics.example/shl/pgx-2026-vance-mldsa65"
+          ],
+          "type": "string",
+          "maxLength": 512
+        },
+        "key": {
+          "title": "Base64url-encoded 32-byte AES-256-GCM decryption key (`1..=64` UTF-8 bytes, no ASCII control characters)",
+          "description": "Base64url-encoded 32-byte AES-256-GCM decryption key (`1..=64` UTF-8 bytes, no ASCII control characters). Canonical 43-character unpadded base64url encodings of 32 bytes pack directly as 32 raw bytes outside the string pool.",
+          "$ref": "#/$defs/Base64UrlKey",
+          "maxLength": 64
+        },
+        "exp": {
+          "title": "Optional Unix epoch expiration timestamp in whole seconds (`0..=9007199254740991`, JavaScript safe integer range)",
+          "description": "Optional Unix epoch expiration timestamp in whole seconds (`0..=9007199254740991`, JavaScript safe integer range). Omitted: no expiration advertised.",
+          "examples": [
+            1807574400
+          ],
+          "$ref": "#/$defs/UnixEpochSeconds",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "flag": {
+          "title": "Optional SMART Health Link flags (`1..=16` UTF-8 bytes, no ASCII control characters; `\"L\"`, `\"P\"`, and `\"LP\"` pack into 2 header bits without using the string pool)",
+          "description": "Optional SMART Health Link flags (`1..=16` UTF-8 bytes, no ASCII control characters; `\"L\"`, `\"P\"`, and `\"LP\"` pack into 2 header bits without using the string pool). Omitted: no flags set.",
+          "examples": [
+            "L"
+          ],
+          "type": "string",
+          "maxLength": 16
+        },
+        "label": {
+          "title": "Optional human-readable link label (`1..=80` UTF-8 bytes, no ASCII control characters)",
+          "description": "Optional human-readable link label (`1..=80` UTF-8 bytes, no ASCII control characters). Omitted: no label set.",
+          "examples": [
+            "Full 14-Gene PGx Lab Report & ML-DSA-65 Signature"
+          ],
+          "type": "string",
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "url",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "UnixEpochSeconds": {
+      "title": "Non-negative Unix epoch timestamp in whole seconds (`0..=9007199254740991`)",
+      "description": "Non-negative Unix epoch timestamp in whole seconds (`0..=9007199254740991`).",
+      "examples": [
+        1807574400
+      ],
+      "type": "number",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    }
+  }
+}

@@ -1,0 +1,1142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lab.smarthealth.cards/codecs/cied-implant/model.schema.json",
+  "$comment": "Derived from codecs/cied-implant/model.d.ts by tools/gen-schema.ts. Do not edit by hand; model.d.ts is normative.",
+  "title": "cied-implant model",
+  "description": "Root input model for a `cied-implant` Cardiac Implantable Electronic Device wallet card.\n\nMaps to a FHIR R4 `Bundle` (`type: \"collection\"`) containing `Patient` (`resource:0`), pulse generator `Device` (`resource:1`), `0..=6` lead `Device` resources, optional `Organization` / `Practitioner`, mandatory MRI safety `Observation`, and optional programmed settings, pacemaker dependence, battery status, and lead measurement `Observation`s. When `shlink` is present, `shc_decode` emits `{ bundle, shlink }`.",
+  "$ref": "#/$defs/CiedImplant",
+  "$defs": {
+    "AdministrativeGender": {
+      "title": "HL7 FHIR R4 administrative gender (`http://hl7.org/fhir/administrative-gender`)",
+      "description": "HL7 FHIR R4 administrative gender (`http://hl7.org/fhir/administrative-gender`).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "male",
+          "description": "Male.",
+          "$comment": "concept http://hl7.org/fhir/administrative-gender|male"
+        },
+        {
+          "const": "female",
+          "description": "Female.",
+          "$comment": "concept http://hl7.org/fhir/administrative-gender|female"
+        },
+        {
+          "const": "other",
+          "description": "Other.",
+          "$comment": "concept http://hl7.org/fhir/administrative-gender|other"
+        },
+        {
+          "const": "unknown",
+          "description": "Unknown.",
+          "$comment": "concept http://hl7.org/fhir/administrative-gender|unknown"
+        }
+      ]
+    },
+    "Base64UrlKey": {
+      "title": "43-character unpadded base64url encoding of a 32-byte (256-bit) SMART Health Link key",
+      "description": "43-character unpadded base64url encoding of a 32-byte (256-bit) SMART Health Link key.",
+      "examples": [
+        "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+      ],
+      "type": "string"
+    },
+    "BatteryStatus": {
+      "title": "Pulse generator battery service status (`MDC_IDC_STAT_BATT_STATUS`)",
+      "description": "Pulse generator battery service status (`MDC_IDC_STAT_BATT_STATUS`). Accepts built-in keywords (`\"ok\"`, `\"eri\"`, `\"eol\"`) or a `CodeableConcept` escape (e.g., `MOS`, `RRT`, `unknown`).",
+      "anyOf": [
+        {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "ok",
+              "description": "Normal battery capacity / Beginning of Service (`BOS`).",
+              "$comment": "concept urn:iso:std:iso:11073:10101|BOS"
+            },
+            {
+              "const": "eri",
+              "description": "Elective Replacement Indicator — generator replacement recommended (`ERI`).",
+              "$comment": "concept urn:iso:std:iso:11073:10101|ERI"
+            },
+            {
+              "const": "eol",
+              "description": "End of Life — urgent generator replacement required (`EOL`).",
+              "$comment": "concept urn:iso:std:iso:11073:10101|EOL"
+            }
+          ]
+        },
+        {
+          "description": "Custom coded or free-text battery service status (emitted verbatim as `Observation.valueCodeableConcept`).",
+          "$ref": "#/$defs/CodeableConcept"
+        }
+      ]
+    },
+    "CiedDeviceType": {
+      "title": "CIED pulse generator / monitor type mapped to SNOMED CT (`http://snomed.info/sct`)",
+      "description": "CIED pulse generator / monitor type mapped to SNOMED CT (`http://snomed.info/sct`). Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., EV-ICD, CCM, dual-chamber leadless pacemaker, wearable cardioverter-defibrillator).",
+      "anyOf": [
+        {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "pacemaker",
+              "description": "Transvenous cardiac pacemaker.",
+              "$comment": "concept http://snomed.info/sct|14106009"
+            },
+            {
+              "const": "icd",
+              "description": "Transvenous implantable cardioverter-defibrillator.",
+              "$comment": "concept http://snomed.info/sct|72506001"
+            },
+            {
+              "const": "crt-d",
+              "description": "Cardiac resynchronization therapy defibrillator.",
+              "$comment": "concept http://snomed.info/sct|704707009"
+            },
+            {
+              "const": "crt-p",
+              "description": "Cardiac resynchronization therapy pacemaker.",
+              "$comment": "concept http://snomed.info/sct|704708004"
+            },
+            {
+              "const": "leadless-pacemaker",
+              "description": "Intracardiac leadless cardiac pacemaker.",
+              "$comment": "concept http://snomed.info/sct|14106009"
+            },
+            {
+              "const": "s-icd",
+              "description": "Subcutaneous implantable cardioverter-defibrillator.",
+              "$comment": "concept http://snomed.info/sct|72506001"
+            },
+            {
+              "const": "ilr",
+              "description": "Insertable cardiac monitor / implantable loop recorder.",
+              "$comment": "concept http://snomed.info/sct|468875000"
+            }
+          ]
+        },
+        {
+          "description": "Custom coded or free-text CIED device type (emitted verbatim as generator `Device.type`).",
+          "$ref": "#/$defs/CodeableConcept"
+        }
+      ]
+    },
+    "CiedImplant": {
+      "title": "Root input model for a `cied-implant` Cardiac Implantable Electronic Device wallet card",
+      "description": "Root input model for a `cied-implant` Cardiac Implantable Electronic Device wallet card.\n\nMaps to a FHIR R4 `Bundle` (`type: \"collection\"`) containing `Patient` (`resource:0`), pulse generator `Device` (`resource:1`), `0..=6` lead `Device` resources, optional `Organization` / `Practitioner`, mandatory MRI safety `Observation`, and optional programmed settings, pacemaker dependence, battery status, and lead measurement `Observation`s. When `shlink` is present, `shc_decode` emits `{ bundle, shlink }`.",
+      "type": "object",
+      "properties": {
+        "patient": {
+          "title": "Patient identity and demographics (`Patient` at `resource:0`)",
+          "description": "Patient identity and demographics (`Patient` at `resource:0`). Required.",
+          "$ref": "#/$defs/CiedPatient"
+        },
+        "generator": {
+          "title": "Implanted pulse generator or cardiac monitor (`Device` at `resource:1`)",
+          "description": "Implanted pulse generator or cardiac monitor (`Device` at `resource:1`). Required.",
+          "$ref": "#/$defs/PulseGenerator"
+        },
+        "mriSafety": {
+          "title": "Emergency MRI safety status and scanning conditions (`Observation` LOINC `75529-8` and generator `Device.property`)",
+          "description": "Emergency MRI safety status and scanning conditions (`Observation` LOINC `75529-8` and generator `Device.property`). Required for every card.",
+          "$ref": "#/$defs/MriSafety"
+        },
+        "leads": {
+          "title": "Implanted transvenous, epicardial, or subcutaneous leads (`0..=6` entries, emitted in input order as `Device` resources at `resource:2..`)",
+          "description": "Implanted transvenous, epicardial, or subcutaneous leads (`0..=6` entries, emitted in input order as `Device` resources at `resource:2..`). Use `[]` for leadless pacemakers and ILRs. Active leads link `Device.parent` to `resource:1`; abandoned, capped, and extracted leads emit `status: \"inactive\"` without `parent`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CiedLead"
+          },
+          "minItems": 0,
+          "maxItems": 6
+        },
+        "settings": {
+          "title": "Optional programmed bradycardia and tachycardia therapy settings (`Observation` `MDC_IDC_SET_BRADY_MODE` plus optional pacemaker dependence `Observation`)",
+          "description": "Optional programmed bradycardia and tachycardia therapy settings (`Observation` `MDC_IDC_SET_BRADY_MODE` plus optional pacemaker dependence `Observation`). Omitted: not recorded.",
+          "$ref": "#/$defs/ProgrammedSettings"
+        },
+        "interrogation": {
+          "title": "Optional latest device interrogation telemetry (battery longevity, atrial burden, shock count, and per-chamber lead measurements)",
+          "description": "Optional latest device interrogation telemetry (battery longevity, atrial burden, shock count, and per-chamber lead measurements). Omitted: not recorded.",
+          "$ref": "#/$defs/LatestInterrogation"
+        },
+        "shlink": {
+          "title": "Optional embedded SMART Health Link pointing to the full interrogation report PDF or longitudinal cardiology EHR record",
+          "description": "Optional embedded SMART Health Link pointing to the full interrogation report PDF or longitudinal cardiology EHR record. When present, `shc_decode` emits `{ bundle, shlink }`. Omitted: bare FHIR `Bundle`.",
+          "$ref": "#/$defs/ShlInput"
+        }
+      },
+      "required": [
+        "patient",
+        "generator",
+        "mriSafety",
+        "leads"
+      ],
+      "additionalProperties": false
+    },
+    "CiedLead": {
+      "title": "Single cardiac lead associated with the patient (`Device` at `resource:2..`, US Core Implantable Device profile)",
+      "description": "Single cardiac lead associated with the patient (`Device` at `resource:2..`, US Core Implantable Device profile).",
+      "type": "object",
+      "properties": {
+        "chamber": {
+          "title": "Anatomical chamber or placement location (`Device.property` `MDC_IDC_LEAD_LOCATION`)",
+          "description": "Anatomical chamber or placement location (`Device.property` `MDC_IDC_LEAD_LOCATION`).",
+          "$ref": "#/$defs/LeadChamber"
+        },
+        "function": {
+          "title": "Electrical therapy/sensing function (`Device.type` SNOMED CT coding)",
+          "description": "Electrical therapy/sensing function (`Device.type` SNOMED CT coding).",
+          "$ref": "#/$defs/LeadFunction"
+        },
+        "status": {
+          "title": "Clinical status of the lead (`Device.property` `MDC_IDC_LEAD_STATUS`)",
+          "description": "Clinical status of the lead (`Device.property` `MDC_IDC_LEAD_STATUS`). `\"active\"` sets `Device.status = \"active\"` and links `Device.parent = resource:1`; `\"abandoned\"`, `\"capped\"`, and `\"extracted\"` set `Device.status = \"inactive\"` without `parent`.",
+          "$ref": "#/$defs/LeadStatus"
+        },
+        "manufacturer": {
+          "title": "Lead manufacturer (`Device.manufacturer`)",
+          "description": "Lead manufacturer (`Device.manufacturer`). The 5 major manufacturers pack into 3 bits; any other non-empty string (`1..=64` UTF-8 bytes) escapes into the string pool.",
+          "examples": [
+            "Medtronic"
+          ],
+          "$ref": "#/$defs/CiedManufacturer",
+          "maxLength": 64
+        },
+        "model": {
+          "title": "Lead model name or number (`Device.modelNumber`), `1..=64` UTF-8 bytes",
+          "description": "Lead model name or number (`Device.modelNumber`), `1..=64` UTF-8 bytes.",
+          "examples": [
+            "Sprint Quattro Secure MRI 6935M"
+          ],
+          "type": "string",
+          "maxLength": 64
+        },
+        "serialNumber": {
+          "title": "Lead serial number (`Device.serialNumber`), `1..=48` UTF-8 bytes",
+          "description": "Lead serial number (`Device.serialNumber`), `1..=48` UTF-8 bytes.",
+          "examples": [
+            "TDG492011V"
+          ],
+          "type": "string",
+          "maxLength": 48
+        },
+        "implantDate": {
+          "title": "Date the lead was implanted (`Device.property` `MDC_IDC_LEAD_IMPLANT_DT`)",
+          "description": "Date the lead was implanted (`Device.property` `MDC_IDC_LEAD_IMPLANT_DT`). Packs into 1 bit on the wire when equal to `generator.implantDate`.",
+          "$ref": "#/$defs/IsoDate"
+        },
+        "polarity": {
+          "title": "Optional lead sensing/pacing polarity (`Device.property` `MDC_IDC_LEAD_POLARITY_TYPE`)",
+          "description": "Optional lead sensing/pacing polarity (`Device.property` `MDC_IDC_LEAD_POLARITY_TYPE`). Omitted: not recorded.",
+          "$ref": "#/$defs/LeadPolarity"
+        }
+      },
+      "required": [
+        "chamber",
+        "function",
+        "status",
+        "manufacturer",
+        "model",
+        "serialNumber",
+        "implantDate"
+      ],
+      "additionalProperties": false
+    },
+    "CiedManufacturer": {
+      "title": "CIED manufacturer name: one of the 5 bit-packed `KnownCiedManufacturer` literals or any custom non-empty UTF-8 manufacturer name (`1..=64` UTF-8 bytes)",
+      "description": "CIED manufacturer name: one of the 5 bit-packed `KnownCiedManufacturer` literals or any custom non-empty UTF-8 manufacturer name (`1..=64` UTF-8 bytes).",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/KnownCiedManufacturer"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "maxLength": 64
+    },
+    "CiedPatient": {
+      "title": "Patient demographics carried on the CIED wallet card (`Patient` at `resource:0`)",
+      "description": "Patient demographics carried on the CIED wallet card (`Patient` at `resource:0`).",
+      "type": "object",
+      "properties": {
+        "family": {
+          "title": "Patient family (surname) name (`Patient.name[0].family`), `1..=64` UTF-8 bytes",
+          "description": "Patient family (surname) name (`Patient.name[0].family`), `1..=64` UTF-8 bytes. No ASCII control characters (`< 0x20` or `0x7F`).",
+          "examples": [
+            "Vance"
+          ],
+          "type": "string",
+          "maxLength": 64
+        },
+        "given": {
+          "title": "Patient given (first/middle) names (`Patient.name[0].given[]`), `1..=4` entries, each `1..=64` UTF-8 bytes with no ASCII control characters",
+          "description": "Patient given (first/middle) names (`Patient.name[0].given[]`), `1..=4` entries, each `1..=64` UTF-8 bytes with no ASCII control characters.",
+          "examples": [
+            [
+              "Arthur",
+              "James"
+            ]
+          ],
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 4
+        },
+        "birthDate": {
+          "title": "Patient date of birth (`Patient.birthDate`, `1900-01-01..=2155-12-31`)",
+          "description": "Patient date of birth (`Patient.birthDate`, `1900-01-01..=2155-12-31`).",
+          "$ref": "#/$defs/IsoDate"
+        },
+        "gender": {
+          "title": "Optional administrative gender (`Patient.gender`)",
+          "description": "Optional administrative gender (`Patient.gender`). Omitted: not recorded.",
+          "$ref": "#/$defs/AdministrativeGender"
+        }
+      },
+      "required": [
+        "family",
+        "given",
+        "birthDate"
+      ],
+      "additionalProperties": false
+    },
+    "CodeableConcept": {
+      "title": "Standard FHIR R4 `CodeableConcept` escape hatch accepted on all 10 clinical CIED coded fields when a device class, site, lead attribute, pacing mode, or telemetry status falls outside the codec's compact built-in keyword table",
+      "description": "Standard FHIR R4 `CodeableConcept` escape hatch accepted on all 10 clinical CIED coded fields when a device class, site, lead attribute, pacing mode, or telemetry status falls outside the codec's compact built-in keyword table.\n\nWire encoding: signalled by the field's highest sentinel code point (`2^k - 1`), followed by `ncodings` (`3` bits, `0..=4`), `has_text` (`1` bit), per-coding `(has_system, has_code, has_display)` flags, and pooled UTF-8 strings. Built-in keywords pay zero `CodeableConcept` wire overhead.\n\nCross-field rule: At least one of non-empty `coding` (`1..=4` entries) or non-empty `text` MUST be present. When `coding` is present, it MUST contain at least 1 entry.",
+      "type": "object",
+      "properties": {
+        "coding": {
+          "title": "Optional coded representations (`1..=4` entries when present; omit when absent)",
+          "description": "Optional coded representations (`1..=4` entries when present; omit when absent).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Coding"
+          },
+          "minItems": 1,
+          "maxItems": 4
+        },
+        "text": {
+          "title": "Optional human-readable text preserved offline (`1..=240` UTF-8 bytes, no ASCII control characters)",
+          "description": "Optional human-readable text preserved offline (`1..=240` UTF-8 bytes, no ASCII control characters).",
+          "examples": [
+            "Extravascular ICD (EV-ICD)"
+          ],
+          "type": "string",
+          "maxLength": 240
+        }
+      },
+      "additionalProperties": false
+    },
+    "Coding": {
+      "title": "Standard FHIR R4 `Coding` carried inside a `CodeableConcept` escape hatch",
+      "description": "Standard FHIR R4 `Coding` carried inside a `CodeableConcept` escape hatch.\n\nCross-field rule: At least one of `system`, `code`, or `display` MUST be present. Never invent fake code-system URIs; use `{ text }` on `CodeableConcept` when no real terminology system applies, and include offline-readable `display` whenever available.",
+      "type": "object",
+      "properties": {
+        "system": {
+          "title": "Code system URI (e.g., `\"http://snomed.info/sct\"`, `\"urn:iso:std:iso:11073:10101\"`, `\"http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl\"`), `1..=128` UTF-8 bytes",
+          "description": "Code system URI (e.g., `\"http://snomed.info/sct\"`, `\"urn:iso:std:iso:11073:10101\"`, `\"http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl\"`), `1..=128` UTF-8 bytes.",
+          "examples": [
+            "http://snomed.info/sct"
+          ],
+          "type": "string",
+          "maxLength": 128
+        },
+        "code": {
+          "title": "Code symbol within `system`, `1..=64` UTF-8 bytes",
+          "description": "Code symbol within `system`, `1..=64` UTF-8 bytes.",
+          "examples": [
+            "72506001"
+          ],
+          "type": "string",
+          "maxLength": 64
+        },
+        "display": {
+          "title": "Human-readable offline display label, `1..=128` UTF-8 bytes",
+          "description": "Human-readable offline display label, `1..=128` UTF-8 bytes.",
+          "examples": [
+            "Extravascular ICD (EV-ICD)"
+          ],
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "additionalProperties": false
+    },
+    "Electrophysiologist": {
+      "title": "Electrophysiologist or cardiology device clinic follow-up contact (`Practitioner`)",
+      "description": "Electrophysiologist or cardiology device clinic follow-up contact (`Practitioner`).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "title": "Clinician or follow-up clinic display name (`Practitioner.name[0].text`), `1..=64` UTF-8 bytes",
+          "description": "Clinician or follow-up clinic display name (`Practitioner.name[0].text`), `1..=64` UTF-8 bytes. No ASCII control characters.",
+          "examples": [
+            "Dr. Elena Rostova, MD, FHRS"
+          ],
+          "type": "string",
+          "maxLength": 64
+        },
+        "phone": {
+          "title": "Optional 24/7 emergency cardiology or device clinic telephone number (`Practitioner.telecom[0]`, `system: \"phone\"`, `use: \"work\"`), `1..=32` UTF-8 bytes",
+          "description": "Optional 24/7 emergency cardiology or device clinic telephone number (`Practitioner.telecom[0]`, `system: \"phone\"`, `use: \"work\"`), `1..=32` UTF-8 bytes. Omitted: not recorded.",
+          "examples": [
+            "+1-617-555-0192"
+          ],
+          "type": "string",
+          "maxLength": 32
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "ImplantSite": {
+      "title": "Anatomical pocket or intracardiac generator site mapped to SNOMED CT body structure",
+      "description": "Anatomical pocket or intracardiac generator site mapped to SNOMED CT body structure. Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., intracardiac RA, substernal, epicardial, submuscular pocket).",
+      "anyOf": [
+        {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "left-pectoral",
+              "description": "Left pectoral / prepectoral pocket.",
+              "$comment": "concept http://snomed.info/sct|78904004"
+            },
+            {
+              "const": "right-pectoral",
+              "description": "Right pectoral / prepectoral pocket.",
+              "$comment": "concept http://snomed.info/sct|78904004"
+            },
+            {
+              "const": "abdominal",
+              "description": "Abdominal wall pocket.",
+              "$comment": "concept http://snomed.info/sct|818983003"
+            },
+            {
+              "const": "left-midaxillary",
+              "description": "Left midaxillary subcutaneous pocket (typical for S-ICD).",
+              "$comment": "concept http://snomed.info/sct|78904004"
+            },
+            {
+              "const": "intracardiac-rv",
+              "description": "Intracardiac right ventricular implant (leadless pacemaker).",
+              "$comment": "concept http://snomed.info/sct|53085002"
+            }
+          ]
+        },
+        {
+          "description": "Custom coded or free-text anatomical implant site (emitted verbatim in generator `Device.property`).",
+          "$ref": "#/$defs/CodeableConcept"
+        }
+      ]
+    },
+    "IsoDate": {
+      "title": "Exact ISO 8601 calendar date (`YYYY-MM-DD`, 10 ASCII bytes) in the inclusive Gregorian range `1900-01-01..=2155-12-31`",
+      "description": "Exact ISO 8601 calendar date (`YYYY-MM-DD`, 10 ASCII bytes) in the inclusive Gregorian range `1900-01-01..=2155-12-31`.",
+      "examples": [
+        "2026-04-12"
+      ],
+      "type": "string"
+    },
+    "KnownCiedManufacturer": {
+      "title": "Five major CIED manufacturers encoded in 3 bits on the wire",
+      "description": "Five major CIED manufacturers encoded in 3 bits on the wire. Any other manufacturer string (`1..=64` UTF-8 bytes) is carried losslessly via the string pool.",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "Medtronic",
+          "description": "Medtronic plc."
+        },
+        {
+          "const": "Abbott",
+          "description": "Abbott (formerly St. Jude Medical)."
+        },
+        {
+          "const": "Boston Scientific",
+          "description": "Boston Scientific (formerly Guidant)."
+        },
+        {
+          "const": "Biotronik",
+          "description": "Biotronik SE & Co. KG."
+        },
+        {
+          "const": "MicroPort",
+          "description": "MicroPort CRM (formerly Sorin / LivaNova)."
+        }
+      ]
+    },
+    "LatestInterrogation": {
+      "title": "Latest clinic or remote device interrogation snapshot (`Observation` `MDC_IDC_STAT_BATT_STATUS` plus per-chamber lead measurement `Observation`s)",
+      "description": "Latest clinic or remote device interrogation snapshot (`Observation` `MDC_IDC_STAT_BATT_STATUS` plus per-chamber lead measurement `Observation`s).",
+      "type": "object",
+      "properties": {
+        "date": {
+          "title": "Date of the device interrogation (`Observation.effectiveDateTime`)",
+          "description": "Date of the device interrogation (`Observation.effectiveDateTime`).",
+          "$ref": "#/$defs/IsoDate"
+        },
+        "batteryStatus": {
+          "title": "Battery service state (`MDC_IDC_STAT_BATT_STATUS` `valueCodeableConcept`)",
+          "description": "Battery service state (`MDC_IDC_STAT_BATT_STATUS` `valueCodeableConcept`).",
+          "$ref": "#/$defs/BatteryStatus"
+        },
+        "batteryPct": {
+          "title": "Optional remaining battery capacity percentage (`MDC_IDC_MSMT_BATTERY_REMAINING_PERCENTAGE`, UCUM `%`)",
+          "description": "Optional remaining battery capacity percentage (`MDC_IDC_MSMT_BATTERY_REMAINING_PERCENTAGE`, UCUM `%`). Omitted: not recorded.",
+          "examples": [
+            78
+          ],
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "batteryYearsRemainingTenths": {
+          "title": "Optional estimated remaining battery longevity in tenths of years (e.g., `65` = `6.5 yr`; `MDC_IDC_STAT_BATT_REMAINING_LONGEVITY`, UCUM `a`)",
+          "description": "Optional estimated remaining battery longevity in tenths of years (e.g., `65` = `6.5 yr`; `MDC_IDC_STAT_BATT_REMAINING_LONGEVITY`, UCUM `a`). Omitted: not recorded.",
+          "examples": [
+            65
+          ],
+          "type": "number",
+          "minimum": 0,
+          "maximum": 250
+        },
+        "atrialBurdenPct": {
+          "title": "Optional percentage of time in atrial tachycardia / atrial fibrillation (AT/AF) (`MDC_IDC_STAT_AT_BURDEN_PERCENT`, UCUM `%`)",
+          "description": "Optional percentage of time in atrial tachycardia / atrial fibrillation (AT/AF) (`MDC_IDC_STAT_AT_BURDEN_PERCENT`, UCUM `%`). Omitted: not recorded.",
+          "examples": [
+            4
+          ],
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "shockCount12m": {
+          "title": "Optional count of defibrillation shocks delivered in the past 12 months (`MDC_IDC_STAT_TACHYTHERAPY_SHOCKS_DELIVERED_RECENT`, UCUM `{shocks}`)",
+          "description": "Optional count of defibrillation shocks delivered in the past 12 months (`MDC_IDC_STAT_TACHYTHERAPY_SHOCKS_DELIVERED_RECENT`, UCUM `{shocks}`). Omitted: not recorded.",
+          "examples": [
+            0
+          ],
+          "type": "number",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "leadMeasurements": {
+          "title": "Optional per-chamber electrical lead measurements (`1..=6` entries when present; MUST be omitted when empty)",
+          "description": "Optional per-chamber electrical lead measurements (`1..=6` entries when present; MUST be omitted when empty). Cross-field rule: `chamber` values MUST be unique across entries. Each entry decodes to a dedicated `Observation` referencing the matching active lead `Device` (or generator `resource:1` when no active lead matches that chamber).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LeadMeasurement"
+          },
+          "minItems": 1,
+          "maxItems": 6
+        }
+      },
+      "required": [
+        "date",
+        "batteryStatus"
+      ],
+      "additionalProperties": false
+    },
+    "LeadChamber": {
+      "title": "Cardiac lead anatomical chamber or conduction-system location (`MDC_IDC_LEAD_LOCATION`)",
+      "description": "Cardiac lead anatomical chamber or conduction-system location (`MDC_IDC_LEAD_LOCATION`). Accepts a compact built-in keyword or a `CodeableConcept` escape (e.g., epicardial LV/RV/RA, substernal, SVC/azygos defibrillation coil).",
+      "anyOf": [
+        {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "ra",
+              "description": "Right atrium."
+            },
+            {
+              "const": "rv",
+              "description": "Right ventricle."
+            },
+            {
+              "const": "lv-cs",
+              "description": "Left ventricle via coronary sinus (CRT)."
+            },
+            {
+              "const": "his-bundle",
+              "description": "His bundle conduction-system pacing."
+            },
+            {
+              "const": "lbbap",
+              "description": "Left bundle branch area pacing (LBBAP)."
+            },
+            {
+              "const": "subcutaneous",
+              "description": "Extrathoracic / parasternal subcutaneous lead (S-ICD)."
+            }
+          ]
+        },
+        {
+          "description": "Custom coded or free-text lead location (emitted in lead `Device.property` and measurement `Observation.bodySite`).",
+          "$ref": "#/$defs/CodeableConcept"
+        }
+      ]
+    },
+    "LeadFunction": {
+      "title": "Primary electrical lead function mapped to SNOMED CT (`http://snomed.info/sct`)",
+      "description": "Primary electrical lead function mapped to SNOMED CT (`http://snomed.info/sct`). Accepts a compact built-in keyword or a `CodeableConcept` escape.",
+      "anyOf": [
+        {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "pacing-sensing",
+              "description": "Bradycardia pacing and intrinsic sensing lead.",
+              "$comment": "concept http://snomed.info/sct|360129009"
+            },
+            {
+              "const": "defibrillation",
+              "description": "High-voltage defibrillation / cardioversion lead (with pace/sense).",
+              "$comment": "concept http://snomed.info/sct|467060005"
+            },
+            {
+              "const": "sensing-only",
+              "description": "Sensing-only lead.",
+              "$comment": "concept http://snomed.info/sct|360129009"
+            }
+          ]
+        },
+        {
+          "description": "Custom coded or free-text lead function (emitted verbatim as lead `Device.type`).",
+          "$ref": "#/$defs/CodeableConcept"
+        }
+      ]
+    },
+    "LeadMeasurement": {
+      "title": "Electrical interrogation measurements for one cardiac chamber (`Observation` `MDC_IDC_MSMT_LEADCHNL`)",
+      "description": "Electrical interrogation measurements for one cardiac chamber (`Observation` `MDC_IDC_MSMT_LEADCHNL`). Cross-field rule: at least one of `impedanceOhms`, `thresholdTenthsV`, or `sensingTenthsMv` MUST be present.",
+      "type": "object",
+      "properties": {
+        "chamber": {
+          "title": "Target cardiac chamber for these electrical measurements",
+          "description": "Target cardiac chamber for these electrical measurements.",
+          "$ref": "#/$defs/LeadChamber"
+        },
+        "impedanceOhms": {
+          "title": "Optional lead pacing impedance in Ohms (`MDC_IDC_MSMT_LEADCHNL_IMPEDANCE_VALUE`, UCUM `Ohm`)",
+          "description": "Optional lead pacing impedance in Ohms (`MDC_IDC_MSMT_LEADCHNL_IMPEDANCE_VALUE`, UCUM `Ohm`). Omitted: not recorded.",
+          "examples": [
+            540
+          ],
+          "type": "number",
+          "minimum": 100,
+          "maximum": 3000
+        },
+        "thresholdTenthsV": {
+          "title": "Optional pacing capture threshold amplitude in tenths of Volts (e.g., `8` = `0.8 V`; `MDC_IDC_MSMT_LEADCHNL_PACING_THRESHOLD_AMPLITUDE`, UCUM `V`)",
+          "description": "Optional pacing capture threshold amplitude in tenths of Volts (e.g., `8` = `0.8 V`; `MDC_IDC_MSMT_LEADCHNL_PACING_THRESHOLD_AMPLITUDE`, UCUM `V`). Omitted: not recorded.",
+          "examples": [
+            8
+          ],
+          "type": "number",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "sensingTenthsMv": {
+          "title": "Optional intrinsic sensing amplitude in tenths of millivolts (e.g., `124` = `12.4 mV`; `MDC_IDC_MSMT_LEADCHNL_SENSING_INTR_AMPL_MEAN`, UCUM `mV`)",
+          "description": "Optional intrinsic sensing amplitude in tenths of millivolts (e.g., `124` = `12.4 mV`; `MDC_IDC_MSMT_LEADCHNL_SENSING_INTR_AMPL_MEAN`, UCUM `mV`). Omitted: not recorded.",
+          "examples": [
+            124
+          ],
+          "type": "number",
+          "minimum": 1,
+          "maximum": 350
+        }
+      },
+      "required": [
+        "chamber"
+      ],
+      "additionalProperties": false
+    },
+    "LeadPolarity": {
+      "title": "Lead electrode polarity configuration (`MDC_IDC_LEAD_POLARITY_TYPE`)",
+      "description": "Lead electrode polarity configuration (`MDC_IDC_LEAD_POLARITY_TYPE`). Accepts built-in keywords including `\"quadripolar\"` or a `CodeableConcept` escape.",
+      "anyOf": [
+        {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "bipolar",
+              "description": "True bipolar (tip-to-ring)."
+            },
+            {
+              "const": "unipolar",
+              "description": "Unipolar (tip-to-can)."
+            },
+            {
+              "const": "integrated-bipolar",
+              "description": "Integrated bipolar (tip-to-RV defibrillation coil)."
+            },
+            {
+              "const": "quadripolar",
+              "description": "Quadripolar multi-vector electrode (common on CRT LV coronary sinus leads)."
+            }
+          ]
+        },
+        {
+          "description": "Custom coded or free-text polarity configuration (emitted verbatim in `MDC_IDC_LEAD_POLARITY_TYPE`).",
+          "$ref": "#/$defs/CodeableConcept"
+        }
+      ]
+    },
+    "LeadStatus": {
+      "title": "Clinical lead lifecycle status (`MDC_IDC_LEAD_STATUS`)",
+      "description": "Clinical lead lifecycle status (`MDC_IDC_LEAD_STATUS`). `\"active\"` sets `Device.status = \"active\"` and links `Device.parent = resource:1`; `\"abandoned\"`, `\"capped\"`, and `\"extracted\"` set `Device.status = \"inactive\"` without `parent`; `\"unknown\"` and custom `CodeableConcept` escapes (e.g., fractured, recalled) set `Device.status = \"unknown\"` without `parent`.",
+      "anyOf": [
+        {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "active",
+              "description": "Connected to active generator and in clinical use (`Device.status = \"active\"`)."
+            },
+            {
+              "const": "abandoned",
+              "description": "Disconnected lead left in situ (`Device.status = \"inactive\"`; major MRI safety hazard)."
+            },
+            {
+              "const": "capped",
+              "description": "Disconnected lead with terminal pin capped (`Device.status = \"inactive\"`)."
+            },
+            {
+              "const": "extracted",
+              "description": "Previously implanted lead surgically extracted (`Device.status = \"inactive\"`)."
+            },
+            {
+              "const": "unknown",
+              "description": "Lead lifecycle status unknown (`Device.status = \"unknown\"`)."
+            }
+          ]
+        },
+        {
+          "description": "Custom coded or free-text lead status (e.g., fractured, recalled; `Device.status = \"unknown\"`, emitted verbatim in `MDC_IDC_LEAD_STATUS`).",
+          "$ref": "#/$defs/CodeableConcept"
+        }
+      ]
+    },
+    "MagnetResponse": {
+      "title": "Expected device behavior when a clinical magnet is placed over the pulse generator (`MDC_IDC_SET_MAGNET_RESPONSE`)",
+      "description": "Expected device behavior when a clinical magnet is placed over the pulse generator (`MDC_IDC_SET_MAGNET_RESPONSE`). Accepts built-in keywords including `\"off\"` or a `CodeableConcept` escape.",
+      "anyOf": [
+        {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "async-pacing",
+              "description": "Reverts to fixed-rate asynchronous pacing (typical pacemaker behavior)."
+            },
+            {
+              "const": "tachy-inhibit",
+              "description": "Suspends tachycardia therapies/shocks without altering bradycardia pacing (typical ICD behavior)."
+            },
+            {
+              "const": "monitor-only",
+              "description": "Monitor/telemetry response only without altering therapy."
+            },
+            {
+              "const": "off",
+              "description": "Magnet response programmed off / disabled."
+            }
+          ]
+        },
+        {
+          "description": "Custom coded or free-text magnet behavior (emitted verbatim in `MDC_IDC_SET_MAGNET_RESPONSE`).",
+          "$ref": "#/$defs/CodeableConcept"
+        }
+      ]
+    },
+    "MriSafety": {
+      "title": "Life-critical MRI safety classification and scanning conditions for the complete CIED system (generator plus all active and abandoned leads)",
+      "description": "Life-critical MRI safety classification and scanning conditions for the complete CIED system (generator plus all active and abandoned leads).\n\nMaps to an `Observation` (`LOINC 75529-8`) with NCI Thesaurus `valueCodeableConcept` and structured condition components, plus a summary `Device.property` on `resource:1`.",
+      "type": "object",
+      "properties": {
+        "status": {
+          "title": "Overall system MRI safety status (takes into account generator, active leads, and any abandoned hardware)",
+          "description": "Overall system MRI safety status (takes into account generator, active leads, and any abandoned hardware).",
+          "$ref": "#/$defs/MriSafetyStatus"
+        },
+        "maxFieldTeslaTenths": {
+          "title": "Optional maximum allowed static magnetic field strength in tenths of a Tesla (e.g., `15` = `1.5 T`, `30` = `3.0 T`)",
+          "description": "Optional maximum allowed static magnetic field strength in tenths of a Tesla (e.g., `15` = `1.5 T`, `30` = `3.0 T`). Decodes to `Observation.component` UCUM `T`. Omitted: not recorded.",
+          "examples": [
+            15,
+            30
+          ],
+          "type": "number",
+          "minimum": 1,
+          "maximum": 70
+        },
+        "wholeBodyAllowed": {
+          "title": "Optional indicator of whether whole-body MRI scanning is permitted without an anatomical exclusion zone (`Observation.component.valueBoolean`)",
+          "description": "Optional indicator of whether whole-body MRI scanning is permitted without an anatomical exclusion zone (`Observation.component.valueBoolean`). Omitted: not recorded.",
+          "type": "boolean"
+        },
+        "maxSarTenthWPerKg": {
+          "title": "Optional maximum whole-body Specific Absorption Rate (SAR) in tenths of `W/kg` (e.g., `20` = `2.0 W/kg`, `40` = `4.0 W/kg`)",
+          "description": "Optional maximum whole-body Specific Absorption Rate (SAR) in tenths of `W/kg` (e.g., `20` = `2.0 W/kg`, `40` = `4.0 W/kg`). Decodes to `Observation.component` UCUM `W/kg`. Omitted: not recorded.",
+          "examples": [
+            20,
+            40
+          ],
+          "type": "number",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "mriModeRequired": {
+          "title": "Optional indicator of whether the device MUST be programmed into MRI-safe mode prior to scanning and restored afterward (`Observation.component.valueBoolean`)",
+          "description": "Optional indicator of whether the device MUST be programmed into MRI-safe mode prior to scanning and restored afterward (`Observation.component.valueBoolean`). Omitted: not recorded.",
+          "type": "boolean"
+        },
+        "abandonedLeadsPresent": {
+          "title": "Optional critical safety flag indicating whether abandoned or capped leads remain in situ (`Observation.component.valueBoolean`)",
+          "description": "Optional critical safety flag indicating whether abandoned or capped leads remain in situ (`Observation.component.valueBoolean`). Omitted: not recorded.",
+          "type": "boolean"
+        },
+        "conditionsNote": {
+          "title": "Optional free-text MRI safety conditions or warning note (`Observation.note[0].text`), `1..=160` UTF-8 bytes, no ASCII control characters",
+          "description": "Optional free-text MRI safety conditions or warning note (`Observation.note[0].text`), `1..=160` UTF-8 bytes, no ASCII control characters. Omitted: not recorded.",
+          "examples": [
+            "MRI UNSAFE due to abandoned legacy RV lead; do not enter MRI Zone III/IV."
+          ],
+          "type": "string",
+          "maxLength": 160
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "MriSafetyStatus": {
+      "title": "MRI safety classification mapped to FDA GUDID / NCI Thesaurus (`http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl`)",
+      "description": "MRI safety classification mapped to FDA GUDID / NCI Thesaurus (`http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl`). Accepts all 4 FDA GUDID built-in classes (`\"conditional\"`, `\"unsafe\"`, `\"unknown\"`, `\"mr-safe\"`) or a `CodeableConcept` escape.",
+      "anyOf": [
+        {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "conditional",
+              "description": "MR Conditional — safe under documented field, SAR, and programming conditions.",
+              "$comment": "concept http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl|C106046"
+            },
+            {
+              "const": "unsafe",
+              "description": "MR Unsafe — MRI contraindicated (e.g., abandoned leads or non-conditional system).",
+              "$comment": "concept http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl|C106047"
+            },
+            {
+              "const": "unknown",
+              "description": "MRI safety status unknown or unverified.",
+              "$comment": "concept http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl|C113844"
+            },
+            {
+              "const": "mr-safe",
+              "description": "MR Safe — poses no known hazards in any MRI environment.",
+              "$comment": "concept http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl|C106045"
+            }
+          ]
+        },
+        {
+          "description": "Custom coded or free-text MRI safety classification (emitted verbatim on generator property and MRI `Observation`).",
+          "$ref": "#/$defs/CodeableConcept"
+        }
+      ]
+    },
+    "PacingMode": {
+      "title": "NASPE/BPEG programmed bradycardia and CRT pacing modes (`MDC_IDC_SET_BRADY_MODE`)",
+      "description": "NASPE/BPEG programmed bradycardia and CRT pacing modes (`MDC_IDC_SET_BRADY_MODE`). Accepts built-in pacing modes or a `CodeableConcept` escape (e.g., `DDIR`, `VDD`, `VDDR`, `AOO`, `OFF`, `CRT-VVI`).",
+      "anyOf": [
+        {
+          "type": "string",
+          "oneOf": [
+            {
+              "const": "DDD",
+              "description": "Dual-chamber pacing, dual sensing, dual response."
+            },
+            {
+              "const": "DDDR",
+              "description": "Dual-chamber pacing with rate-responsive sensor."
+            },
+            {
+              "const": "VVI",
+              "description": "Single-chamber ventricular inhibited pacing."
+            },
+            {
+              "const": "VVIR",
+              "description": "Single-chamber ventricular rate-responsive pacing."
+            },
+            {
+              "const": "AAI",
+              "description": "Single-chamber atrial inhibited pacing."
+            },
+            {
+              "const": "AAIR",
+              "description": "Single-chamber atrial rate-responsive pacing."
+            },
+            {
+              "const": "DDI",
+              "description": "Dual-chamber pacing, dual sensing, inhibited only (no atrial tracking)."
+            },
+            {
+              "const": "VOO",
+              "description": "Asynchronous ventricular pacing (e.g., fixed-rate MRI/OR mode)."
+            },
+            {
+              "const": "DOO",
+              "description": "Asynchronous dual-chamber pacing (e.g., fixed-rate MRI/OR mode)."
+            },
+            {
+              "const": "ODO",
+              "description": "Sensing/monitoring only (pacing off)."
+            },
+            {
+              "const": "CRT-DDD",
+              "description": "Biventricular cardiac resynchronization DDD mode."
+            },
+            {
+              "const": "CRT-DDDR",
+              "description": "Biventricular cardiac resynchronization rate-responsive DDDR mode."
+            }
+          ]
+        },
+        {
+          "description": "Custom coded or free-text pacing mode (emitted verbatim as `Observation.valueCodeableConcept`).",
+          "$ref": "#/$defs/CodeableConcept"
+        }
+      ]
+    },
+    "ProgrammedSettings": {
+      "title": "Programmed bradycardia pacing and tachycardia detection settings (`Observation` `MDC_IDC_SET_BRADY_MODE`, plus optional SNOMED `441509002` dependence `Observation`)",
+      "description": "Programmed bradycardia pacing and tachycardia detection settings (`Observation` `MDC_IDC_SET_BRADY_MODE`, plus optional SNOMED `441509002` dependence `Observation`).",
+      "type": "object",
+      "properties": {
+        "pacingMode": {
+          "title": "Programmed bradycardia / CRT pacing mode (`Observation.valueCodeableConcept.text`)",
+          "description": "Programmed bradycardia / CRT pacing mode (`Observation.valueCodeableConcept.text`).",
+          "$ref": "#/$defs/PacingMode"
+        },
+        "lowerRateBpm": {
+          "title": "Programmed lower rate limit in beats/min (`MDC_IDC_SET_BRADY_LOWRATE`, UCUM `/min`)",
+          "description": "Programmed lower rate limit in beats/min (`MDC_IDC_SET_BRADY_LOWRATE`, UCUM `/min`).",
+          "examples": [
+            60
+          ],
+          "type": "number",
+          "minimum": 30,
+          "maximum": 150
+        },
+        "upperTrackBpm": {
+          "title": "Optional upper tracking rate in beats/min (`MDC_IDC_SET_BRADY_MAX_TRACKING_RATE`, UCUM `/min`)",
+          "description": "Optional upper tracking rate in beats/min (`MDC_IDC_SET_BRADY_MAX_TRACKING_RATE`, UCUM `/min`). Omitted: not recorded.",
+          "examples": [
+            130
+          ],
+          "type": "number",
+          "minimum": 80,
+          "maximum": 220
+        },
+        "upperSensorBpm": {
+          "title": "Optional maximum sensor-driven rate in beats/min (`MDC_IDC_SET_BRADY_MAX_SENSOR_RATE`, UCUM `/min`)",
+          "description": "Optional maximum sensor-driven rate in beats/min (`MDC_IDC_SET_BRADY_MAX_SENSOR_RATE`, UCUM `/min`). Omitted: not recorded.",
+          "examples": [
+            130
+          ],
+          "type": "number",
+          "minimum": 80,
+          "maximum": 220
+        },
+        "vtZoneBpm": {
+          "title": "Optional ventricular tachycardia (VT) detection zone threshold in beats/min (`MDC_IDC_SET_TACHYTHERAPY_VT`, UCUM `/min`)",
+          "description": "Optional ventricular tachycardia (VT) detection zone threshold in beats/min (`MDC_IDC_SET_TACHYTHERAPY_VT`, UCUM `/min`). Omitted: not recorded.",
+          "examples": [
+            171
+          ],
+          "type": "number",
+          "minimum": 100,
+          "maximum": 260
+        },
+        "vfZoneBpm": {
+          "title": "Optional ventricular fibrillation (VF) detection zone threshold in beats/min (`MDC_IDC_SET_TACHYTHERAPY_VF`, UCUM `/min`)",
+          "description": "Optional ventricular fibrillation (VF) detection zone threshold in beats/min (`MDC_IDC_SET_TACHYTHERAPY_VF`, UCUM `/min`). Omitted: not recorded.",
+          "examples": [
+            207
+          ],
+          "type": "number",
+          "minimum": 150,
+          "maximum": 300
+        },
+        "magnetResponse": {
+          "title": "Optional clinical device behavior upon magnet application (`MDC_IDC_SET_MAGNET_RESPONSE`)",
+          "description": "Optional clinical device behavior upon magnet application (`MDC_IDC_SET_MAGNET_RESPONSE`). Omitted: not recorded.",
+          "$ref": "#/$defs/MagnetResponse"
+        },
+        "pacemakerDependent": {
+          "title": "Optional pacemaker dependence flag (emitted as dedicated `Observation` SNOMED CT `441509002` *Cardiac pacemaker dependency*, `valueBoolean`)",
+          "description": "Optional pacemaker dependence flag (emitted as dedicated `Observation` SNOMED CT `441509002` *Cardiac pacemaker dependency*, `valueBoolean`). Omitted: not recorded.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "pacingMode",
+        "lowerRateBpm"
+      ],
+      "additionalProperties": false
+    },
+    "PulseGenerator": {
+      "title": "Implanted pulse generator or insertable cardiac monitor (`Device` at `resource:1`, US Core Implantable Device profile)",
+      "description": "Implanted pulse generator or insertable cardiac monitor (`Device` at `resource:1`, US Core Implantable Device profile).",
+      "type": "object",
+      "properties": {
+        "deviceType": {
+          "title": "CIED device class (`Device.type` SNOMED CT coding + human-readable text)",
+          "description": "CIED device class (`Device.type` SNOMED CT coding + human-readable text).",
+          "$ref": "#/$defs/CiedDeviceType"
+        },
+        "manufacturer": {
+          "title": "Device manufacturer (`Device.manufacturer`)",
+          "description": "Device manufacturer (`Device.manufacturer`). The 5 major manufacturers pack into 3 bits; any other non-empty string (`1..=64` UTF-8 bytes) escapes losslessly into the string pool.",
+          "examples": [
+            "Medtronic"
+          ],
+          "$ref": "#/$defs/CiedManufacturer",
+          "maxLength": 64
+        },
+        "model": {
+          "title": "Manufacturer model name or number (`Device.modelNumber`), `1..=64` UTF-8 bytes",
+          "description": "Manufacturer model name or number (`Device.modelNumber`), `1..=64` UTF-8 bytes.",
+          "examples": [
+            "Cobalt XT HF Quad CRT-D DTPA2QQ"
+          ],
+          "type": "string",
+          "maxLength": 64
+        },
+        "serialNumber": {
+          "title": "Manufacturer serial number (`Device.serialNumber`), `1..=48` UTF-8 bytes",
+          "description": "Manufacturer serial number (`Device.serialNumber`), `1..=48` UTF-8 bytes.",
+          "examples": [
+            "PZR704219S"
+          ],
+          "type": "string",
+          "maxLength": 48
+        },
+        "udiDi": {
+          "title": "Optional FDA / GS1 UDI Device Identifier (`Device.udiCarrier[0].deviceIdentifier`), `1..=48` UTF-8 bytes",
+          "description": "Optional FDA / GS1 UDI Device Identifier (`Device.udiCarrier[0].deviceIdentifier`), `1..=48` UTF-8 bytes. Omitted: not recorded.",
+          "examples": [
+            "00643169769854"
+          ],
+          "type": "string",
+          "maxLength": 48
+        },
+        "udiHr": {
+          "title": "Optional full human-readable UDI carrier string (`Device.udiCarrier[0].carrierHRF`), `1..=128` UTF-8 bytes",
+          "description": "Optional full human-readable UDI carrier string (`Device.udiCarrier[0].carrierHRF`), `1..=128` UTF-8 bytes. Omitted: not recorded.",
+          "examples": [
+            "(01)00643169769854(11)250312(21)PZR704219S"
+          ],
+          "type": "string",
+          "maxLength": 128
+        },
+        "implantDate": {
+          "title": "Date of pulse generator implantation (`Device.property` `MDC_IDC_PG_IMPLANT_DT`)",
+          "description": "Date of pulse generator implantation (`Device.property` `MDC_IDC_PG_IMPLANT_DT`).",
+          "$ref": "#/$defs/IsoDate"
+        },
+        "implantSite": {
+          "title": "Anatomical implantation pocket or intracardiac site (`Device.property` SNOMED `363698007`)",
+          "description": "Anatomical implantation pocket or intracardiac site (`Device.property` SNOMED `363698007`).",
+          "$ref": "#/$defs/ImplantSite"
+        },
+        "implantingCenter": {
+          "title": "Optional implanting hospital or device clinic name (emitted as `Organization` and linked via generator `Device.owner`), `1..=96` UTF-8 bytes",
+          "description": "Optional implanting hospital or device clinic name (emitted as `Organization` and linked via generator `Device.owner`), `1..=96` UTF-8 bytes. Omitted: not recorded.",
+          "examples": [
+            "Massachusetts General Hospital Heart Center"
+          ],
+          "type": "string",
+          "maxLength": 96
+        },
+        "electrophysiologist": {
+          "title": "Optional follow-up electrophysiologist and emergency clinic contact (emitted as `Practitioner` and referenced by `Observation.performer`)",
+          "description": "Optional follow-up electrophysiologist and emergency clinic contact (emitted as `Practitioner` and referenced by `Observation.performer`). Omitted: not recorded.",
+          "$ref": "#/$defs/Electrophysiologist"
+        }
+      },
+      "required": [
+        "deviceType",
+        "manufacturer",
+        "model",
+        "serialNumber",
+        "implantDate",
+        "implantSite"
+      ],
+      "additionalProperties": false
+    },
+    "ShlInput": {
+      "title": "Embedded SMART Health Link (`shlink`) carried alongside the CIED card to reference the full interrogation PDF, intracardiac electrograms, or longitudinal cardiology EHR record",
+      "description": "Embedded SMART Health Link (`shlink`) carried alongside the CIED card to reference the full interrogation PDF, intracardiac electrograms, or longitudinal cardiology EHR record. Encoded via `shc2_codec_kit::shlink` (`https://` elision + raw 32-byte key + pooled text).",
+      "type": "object",
+      "properties": {
+        "url": {
+          "title": "Manifest or direct payload URL (`1..=512` UTF-8 bytes)",
+          "description": "Manifest or direct payload URL (`1..=512` UTF-8 bytes). Leading `https://` is elided to 1 bit on the wire and restored verbatim on decode.",
+          "examples": [
+            "https://cardiology.example.org/shl/cied-interrogation-2026"
+          ],
+          "type": "string",
+          "maxLength": 512
+        },
+        "key": {
+          "title": "256-bit symmetric decryption key encoded as exactly 43 unpadded base64url characters (`A-Z`, `a-z`, `0-9`, `-`, `_`) with canonical zero trailing padding bits",
+          "description": "256-bit symmetric decryption key encoded as exactly 43 unpadded base64url characters (`A-Z`, `a-z`, `0-9`, `-`, `_`) with canonical zero trailing padding bits.",
+          "examples": [
+            "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+          ],
+          "$ref": "#/$defs/Base64UrlKey"
+        },
+        "exp": {
+          "title": "Optional UNIX epoch expiration timestamp in seconds (unsigned 64-bit integer)",
+          "description": "Optional UNIX epoch expiration timestamp in seconds (unsigned 64-bit integer). Omitted: no expiration encoded.",
+          "examples": [
+            1893456000
+          ],
+          "type": "number",
+          "minimum": 0
+        },
+        "flag": {
+          "title": "Optional SMART Health Link flag string (`1..=16` UTF-8 bytes; `\"L\"`, `\"P\"`, and `\"LP\"` pack into 2 bits, any other value escapes into the string pool)",
+          "description": "Optional SMART Health Link flag string (`1..=16` UTF-8 bytes; `\"L\"`, `\"P\"`, and `\"LP\"` pack into 2 bits, any other value escapes into the string pool). Omitted: not recorded.",
+          "examples": [
+            "L"
+          ],
+          "type": "string",
+          "maxLength": 16
+        },
+        "label": {
+          "title": "Optional human-readable link label (`1..=128` UTF-8 bytes)",
+          "description": "Optional human-readable link label (`1..=128` UTF-8 bytes). Omitted: not recorded.",
+          "examples": [
+            "Full CRT-D Interrogation PDF & Electrograms"
+          ],
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "url",
+        "key"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

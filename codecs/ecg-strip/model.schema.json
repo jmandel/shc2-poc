@@ -1,0 +1,488 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lab.smarthealth.cards/codecs/ecg-strip/model.schema.json",
+  "$comment": "Derived from codecs/ecg-strip/model.d.ts by tools/gen-schema.ts. Do not edit by hand; model.d.ts is normative.",
+  "title": "ecg-strip model",
+  "description": "Union of all valid top-level JSON inputs accepted by `ecg-strip.wasm`: - clinical ECG strip only -> bare FHIR R4 `Bundle` - clinical ECG strip + `shlink` -> `{\"bundle\": <Bundle>, \"shlink\": <ShlInput>}` - `{ shlink }` only -> `{\"shlink\": <ShlInput>}`",
+  "$ref": "#/$defs/EcgStripInput",
+  "$defs": {
+    "CodeableConcept": {
+      "title": "Standard FHIR R4 `CodeableConcept` escape hatch accepted on `EcgLead.lead` (wire sentinel `15`) for leads outside the 14 built-in standard/Holter leads (e.g., right-sided precordial `V3R`/`V4R`, posterior `V7`–`V9`, `MCL1`, Frank `X`/`Y`/`Z`, or wearable single-lead labels)",
+      "description": "Standard FHIR R4 `CodeableConcept` escape hatch accepted on `EcgLead.lead` (wire sentinel `15`) for leads outside the 14 built-in standard/Holter leads (e.g., right-sided precordial `V3R`/`V4R`, posterior `V7`–`V9`, `MCL1`, Frank `X`/`Y`/`Z`, or wearable single-lead labels).\n\nCross-field rules: - At least one of non-empty `coding` (`1..=4` entries) or non-empty `text` MUST be supplied. - MUST NOT canonically duplicate one of the 14 built-in leads' emitted `Observation.code`.",
+      "type": "object",
+      "properties": {
+        "coding": {
+          "title": "Optional coded representations (`1..=4` entries when present; omit when absent)",
+          "description": "Optional coded representations (`1..=4` entries when present; omit when absent).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Coding"
+          },
+          "minItems": 1,
+          "maxItems": 4
+        },
+        "text": {
+          "title": "Optional human-readable lead label preserved offline (`1..=240` UTF-8 bytes, no ASCII control characters)",
+          "description": "Optional human-readable lead label preserved offline (`1..=240` UTF-8 bytes, no ASCII control characters).",
+          "examples": [
+            "ECG Lead V4R"
+          ],
+          "type": "string",
+          "maxLength": 240
+        }
+      },
+      "additionalProperties": false
+    },
+    "Coding": {
+      "title": "Standard FHIR R4 `Coding` carried inside a `CodeableConcept` escape hatch on `EcgLead.lead`",
+      "description": "Standard FHIR R4 `Coding` carried inside a `CodeableConcept` escape hatch on `EcgLead.lead`.\n\nCross-field rule: At least one of `system`, `code`, or `display` MUST be present. Never invent fake code-system URIs; use `{ text }` on `CodeableConcept` when no real terminology system applies, and include offline-readable `display` whenever available.",
+      "type": "object",
+      "properties": {
+        "system": {
+          "title": "CodeSystem URI (e.g., `\"urn:iso:std:iso:11073:10101\"`, `\"http://snomed.info/sct\"`), `1..=160` UTF-8 bytes, no ASCII control characters",
+          "description": "CodeSystem URI (e.g., `\"urn:iso:std:iso:11073:10101\"`, `\"http://snomed.info/sct\"`), `1..=160` UTF-8 bytes, no ASCII control characters.",
+          "examples": [
+            "urn:iso:std:iso:11073:10101"
+          ],
+          "type": "string",
+          "maxLength": 160
+        },
+        "code": {
+          "title": "Concept code within `system`, `1..=80` UTF-8 bytes, no ASCII control characters",
+          "description": "Concept code within `system`, `1..=80` UTF-8 bytes, no ASCII control characters.",
+          "examples": [
+            "131341"
+          ],
+          "type": "string",
+          "maxLength": 80
+        },
+        "display": {
+          "title": "Human-readable offline display label, `1..=160` UTF-8 bytes, no ASCII control characters",
+          "description": "Human-readable offline display label, `1..=160` UTF-8 bytes, no ASCII control characters.",
+          "examples": [
+            "MDC_ECG_ELEC_POTL_V4R"
+          ],
+          "type": "string",
+          "maxLength": 160
+        }
+      },
+      "additionalProperties": false
+    },
+    "EcgDate": {
+      "title": "Valid FHIR `date` ASCII string (`4..=10` bytes): `YYYY`, `YYYY-MM`, or `YYYY-MM-DD`",
+      "description": "Valid FHIR `date` ASCII string (`4..=10` bytes): `YYYY`, `YYYY-MM`, or `YYYY-MM-DD`. Calendar dates `YYYY-MM-DD` in `1900-01-01..=2079-06-06` pack into a 2-byte day offset; partial or out-of-range dates use `str_pool`.",
+      "examples": [
+        "1974-03-19",
+        "1974-03"
+      ],
+      "type": "string",
+      "maxLength": 10
+    },
+    "EcgDateTime": {
+      "title": "Valid FHIR `dateTime` ASCII string (`4..=40` bytes): `YYYY`, `YYYY-MM`, `YYYY-MM-DD`, or `YYYY-MM-DDThh:mm:ss[.fff](Z|(+|-)hh:mm)`",
+      "description": "Valid FHIR `dateTime` ASCII string (`4..=40` bytes): `YYYY`, `YYYY-MM`, `YYYY-MM-DD`, or `YYYY-MM-DDThh:mm:ss[.fff](Z|(+|-)hh:mm)`. Exact UTC instants `YYYY-MM-DDThh:mm:ssZ` in `1970..=2105` pack into 4 bytes (`u32` LE Unix epoch); all other valid forms use `str_pool`.",
+      "examples": [
+        "2026-04-12T08:15:00Z",
+        "2026-04-12T08:15:00.250-04:00"
+      ],
+      "type": "string",
+      "maxLength": 40
+    },
+    "EcgInterpretation": {
+      "title": "Optional clinical rhythm interpretation mapped to `Observation.interpretation[0]` (FHIR `CodeableConcept` with optional single `coding[0]` and/or `text`)",
+      "description": "Optional clinical rhythm interpretation mapped to `Observation.interpretation[0]` (FHIR `CodeableConcept` with optional single `coding[0]` and/or `text`).\n\nCross-field rule: When `interpretation` is present, at least one of `code` or `text` MUST be set.",
+      "type": "object",
+      "properties": {
+        "system": {
+          "title": "Optional CodeSystem URI (`Observation.interpretation[0].coding[0].system`), `1..=160` UTF-8 bytes",
+          "description": "Optional CodeSystem URI (`Observation.interpretation[0].coding[0].system`), `1..=160` UTF-8 bytes. `http://snomed.info/sct` and `http://loinc.org` use 2-bit wire shorthands; any other URI is stored in the string pool. Omitted: `coding[0].system` is not emitted.",
+          "examples": [
+            "http://snomed.info/sct",
+            "http://loinc.org"
+          ],
+          "type": "string",
+          "maxLength": 160
+        },
+        "code": {
+          "title": "Optional interpretation code (`Observation.interpretation[0].coding[0].code`), `1..=80` UTF-8 bytes",
+          "description": "Optional interpretation code (`Observation.interpretation[0].coding[0].code`), `1..=80` UTF-8 bytes. Omitted: `coding[0].code` is not emitted (`text` MUST then be present).",
+          "examples": [
+            "426783006"
+          ],
+          "type": "string",
+          "maxLength": 80
+        },
+        "display": {
+          "title": "Optional human-readable coding display (`Observation.interpretation[0].coding[0].display`), `1..=160` UTF-8 bytes",
+          "description": "Optional human-readable coding display (`Observation.interpretation[0].coding[0].display`), `1..=160` UTF-8 bytes. Omitted: `coding[0].display` is not emitted.",
+          "examples": [
+            "Sinus rhythm"
+          ],
+          "type": "string",
+          "maxLength": 160
+        },
+        "text": {
+          "title": "Optional free-text rhythm summary (`Observation.interpretation[0].text`), `1..=240` UTF-8 bytes",
+          "description": "Optional free-text rhythm summary (`Observation.interpretation[0].text`), `1..=240` UTF-8 bytes. Omitted: `interpretation[0].text` is not emitted (`code` MUST then be present).",
+          "examples": [
+            "Normal sinus rhythm (~74 bpm)"
+          ],
+          "type": "string",
+          "maxLength": 240
+        }
+      },
+      "additionalProperties": false
+    },
+    "EcgLead": {
+      "title": "One ECG lead waveform mapped to `Observation` (`status: \"final\"`, `category = procedure`, `valueSampledData` with `dimensions: 1` and `origin = 0 mV`)",
+      "description": "One ECG lead waveform mapped to `Observation` (`status: \"final\"`, `category = procedure`, `valueSampledData` with `dimensions: 1` and `origin = 0 mV`).",
+      "type": "object",
+      "properties": {
+        "lead": {
+          "title": "ECG lead identifier mapped to `Observation.code`",
+          "description": "ECG lead identifier mapped to `Observation.code`. Accepts a compact built-in `LeadName` (ISO/IEEE 11073-10101 MDC fast path, 0 extra bits) or a FHIR R4 `CodeableConcept` escape (e.g., right-sided precordial `V3R`/`V4R`, posterior `V7`–`V9`, `MCL1`, Frank `X`/`Y`/`Z`, wearable single-lead, or `{ text }`).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LeadName"
+            },
+            {
+              "$ref": "#/$defs/CodeableConcept"
+            }
+          ]
+        },
+        "samples": {
+          "title": "Exact signed 16-bit integer ADC samples (`-32768..=32767`; floating-point values rejected)",
+          "description": "Exact signed 16-bit integer ADC samples (`-32768..=32767`; floating-point values rejected). Round-trips 100% losslessly into space-separated base-10 integers in `Observation.valueSampledData.data`. Cross-field rule: Every lead in `EcgStrip.leads` MUST have identical `samples.length`, and `leads.length * samples.length <= 24000`.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -32768,
+            "maximum": 32767
+          },
+          "minItems": 1,
+          "maxItems": 12000
+        }
+      },
+      "required": [
+        "lead",
+        "samples"
+      ],
+      "additionalProperties": false
+    },
+    "EcgPatient": {
+      "title": "Optional patient identity mapped to `Patient` (`resource:0`)",
+      "description": "Optional patient identity mapped to `Patient` (`resource:0`).\n\nCross-field rule: When `patient` is present on `EcgStrip`, at least one of `family`, `given`, or `birthDate` MUST be provided (an empty `{}` object is rejected).",
+      "type": "object",
+      "properties": {
+        "family": {
+          "title": "Patient family name (`Patient.name[0].family`), `1..=80` UTF-8 bytes",
+          "description": "Patient family name (`Patient.name[0].family`), `1..=80` UTF-8 bytes. Omitted: not recorded.",
+          "examples": [
+            "Alvarez"
+          ],
+          "type": "string",
+          "maxLength": 80
+        },
+        "given": {
+          "title": "Patient given names (`Patient.name[0].given`), `1..=4` non-empty strings of `1..=80` UTF-8 bytes each",
+          "description": "Patient given names (`Patient.name[0].given`), `1..=4` non-empty strings of `1..=80` UTF-8 bytes each. Omitted: not recorded (an empty array `[]` is rejected).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 4
+        },
+        "birthDate": {
+          "title": "Patient birth date (`Patient.birthDate`)",
+          "description": "Patient birth date (`Patient.birthDate`). Valid FHIR `date` (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`); full dates in `1900-01-01..=2079-06-06` pack into 2 bytes. Omitted: not recorded.",
+          "$ref": "#/$defs/EcgDate"
+        }
+      },
+      "additionalProperties": false
+    },
+    "EcgShlinkOnly": {
+      "title": "Link-only input accepted by `ecg-strip` when no clinical waveform is embedded",
+      "description": "Link-only input accepted by `ecg-strip` when no clinical waveform is embedded. `shc_decode` emits `{\"shlink\": <ShlInput>}` without a FHIR `Bundle`.",
+      "type": "object",
+      "properties": {
+        "shlink": {
+          "title": "Embedded SMART Health Link payload (`shc2-codec-kit::shlink`)",
+          "description": "Embedded SMART Health Link payload (`shc2-codec-kit::shlink`).",
+          "$ref": "#/$defs/ShlInput"
+        }
+      },
+      "required": [
+        "shlink"
+      ],
+      "additionalProperties": false
+    },
+    "EcgSource": {
+      "title": "Recording device or software source mapped to `Device` (`resource:1`, referenced by each lead's `Observation.device`)",
+      "description": "Recording device or software source mapped to `Device` (`resource:1`, referenced by each lead's `Observation.device`).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "title": "Human-friendly device or app name (`Device.deviceName[0].name`, `type: \"user-friendly-name\"`), `1..=160` UTF-8 bytes",
+          "description": "Human-friendly device or app name (`Device.deviceName[0].name`, `type: \"user-friendly-name\"`), `1..=160` UTF-8 bytes.",
+          "examples": [
+            "PhysioNet MIT-BIH Arrhythmia DB"
+          ],
+          "type": "string",
+          "maxLength": 160
+        },
+        "version": {
+          "title": "Optional firmware, software, or record version (`Device.version[0].value`), `1..=80` UTF-8 bytes",
+          "description": "Optional firmware, software, or record version (`Device.version[0].value`), `1..=80` UTF-8 bytes. Omitted: `Device.version` is not emitted.",
+          "examples": [
+            "mitdb/100"
+          ],
+          "type": "string",
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "EcgStrip": {
+      "title": "Root input model for an `ecg-strip` card: 1–12 simultaneous lossless ECG leads encoded with per-lead adaptive integer prediction and 6-context range coding",
+      "description": "Root input model for an `ecg-strip` card: 1–12 simultaneous lossless ECG leads encoded with per-lead adaptive integer prediction and 6-context range coding.\n\nMaps to a FHIR R4 `Bundle` (`type: \"collection\"`) containing a `Patient` (`resource:0`), optional `Device` (`resource:1`), and one `Observation` per lead (`resource:1+i` or `resource:2+i`) carrying `valueSampledData`.",
+      "type": "object",
+      "properties": {
+        "patient": {
+          "title": "Optional patient demographics (`Patient` at `resource:0`)",
+          "description": "Optional patient demographics (`Patient` at `resource:0`). Omitted: emits a bare `{\"resourceType\":\"Patient\",\"id\":\"0\"}` anchor. Cross-field rule: If provided, at least one of `family`, `given`, or `birthDate` MUST be present.",
+          "$ref": "#/$defs/EcgPatient"
+        },
+        "source": {
+          "title": "Optional recording device or app (`Device` at `resource:1`, referenced by each lead's `Observation.device`)",
+          "description": "Optional recording device or app (`Device` at `resource:1`, referenced by each lead's `Observation.device`). Omitted: no `Device` resource is emitted.",
+          "$ref": "#/$defs/EcgSource"
+        },
+        "recordedAt": {
+          "title": "Recording start timestamp (`Observation.effectiveDateTime` on every emitted lead `Observation`)",
+          "description": "Recording start timestamp (`Observation.effectiveDateTime` on every emitted lead `Observation`). Exact UTC instants `YYYY-MM-DDThh:mm:ssZ` in `1970..=2105` pack into a 4-byte Unix epoch; any other valid FHIR `dateTime` (`4..=40` ASCII bytes) is stored in the string pool.",
+          "$ref": "#/$defs/EcgDateTime"
+        },
+        "sampleRateHz": {
+          "title": "Exact integer sampling frequency in Hz",
+          "description": "Exact integer sampling frequency in Hz. Maps to `Observation.valueSampledData.period` in milliseconds as `round(1_000_000 / sampleRateHz) / 1000` formatted without trailing zeros (e.g., `250` -> `4`, `360` -> `2.778`, `500` -> `2`).",
+          "examples": [
+            250,
+            360,
+            500
+          ],
+          "type": "number",
+          "minimum": 50,
+          "maximum": 1000
+        },
+        "microvoltsPerUnit": {
+          "title": "Exact integer microvolts per ADC unit (µV/LSB)",
+          "description": "Exact integer microvolts per ADC unit (µV/LSB). Maps to `Observation.valueSampledData.factor` in millivolts (`http://unitsofmeasure.org|mV`) as `microvoltsPerUnit / 1000` (e.g., `5` -> `0.005` mV for 200 adu/mV) with `origin = 0 mV`.",
+          "examples": [
+            5
+          ],
+          "type": "number",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "interpretation": {
+          "title": "Optional clinical rhythm interpretation (`Observation.interpretation[0]` on each lead)",
+          "description": "Optional clinical rhythm interpretation (`Observation.interpretation[0]` on each lead). Omitted: not recorded. Cross-field rule: If provided, at least one of `code` or `text` MUST be set.",
+          "$ref": "#/$defs/EcgInterpretation"
+        },
+        "note": {
+          "title": "Optional attribution or provenance note (`Observation.note[0].text` on each lead), `1..=240` UTF-8 bytes",
+          "description": "Optional attribution or provenance note (`Observation.note[0].text` on each lead), `1..=240` UTF-8 bytes. Omitted: not recorded.",
+          "examples": [
+            "PhysioNet MIT-BIH Arrhythmia DB 100 (MLII) @ 00:10"
+          ],
+          "type": "string",
+          "maxLength": 240
+        },
+        "leads": {
+          "title": "Simultaneous ECG leads (`1..=12` entries, emitted in input order)",
+          "description": "Simultaneous ECG leads (`1..=12` entries, emitted in input order). Cross-field rules: - `lead` identifiers (built-in `LeadName` or custom `CodeableConcept`) MUST be unique within the strip. - Every lead MUST have the exact same sample count (`1..=12000`). - Total samples across all leads (`leads.length * samples.length`) MUST be `<= 24000`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EcgLead"
+          },
+          "minItems": 1,
+          "maxItems": 12
+        },
+        "shlink": {
+          "title": "Optional embedded SMART Health Link (`shc2-codec-kit::shlink`) pointing to supplemental high-resolution 12-lead ECG PDFs, full Holter recordings, or external clinical records",
+          "description": "Optional embedded SMART Health Link (`shc2-codec-kit::shlink`) pointing to supplemental high-resolution 12-lead ECG PDFs, full Holter recordings, or external clinical records. Omitted: `shc_decode` emits a bare FHIR R4 `Bundle`. Present: `shc_decode` emits card contents `{\"bundle\": <Bundle>, \"shlink\": <ShlInput>}`.",
+          "$ref": "#/$defs/ShlInput"
+        }
+      },
+      "required": [
+        "recordedAt",
+        "sampleRateHz",
+        "microvoltsPerUnit",
+        "leads"
+      ],
+      "additionalProperties": false
+    },
+    "EcgStripInput": {
+      "title": "Union of all valid top-level JSON inputs accepted by `ecg-strip.wasm`: - clinical ECG strip only -> bare FHIR R4 `Bundle` - clinical ECG strip + `shlink` -> `{\"bundle\": <Bundle>, \"shlink\": <ShlInput>}` - `{ shlink }` only -> `{\"shlink\": <ShlInput>}`",
+      "description": "Union of all valid top-level JSON inputs accepted by `ecg-strip.wasm`: - clinical ECG strip only -> bare FHIR R4 `Bundle` - clinical ECG strip + `shlink` -> `{\"bundle\": <Bundle>, \"shlink\": <ShlInput>}` - `{ shlink }` only -> `{\"shlink\": <ShlInput>}`",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EcgStrip"
+        },
+        {
+          "$ref": "#/$defs/EcgShlinkOnly"
+        }
+      ]
+    },
+    "LeadName": {
+      "title": "Supported ECG lead names mapped to ISO/IEEE 11073-10101 MDC (`urn:iso:std:iso:11073:10101`) on decode: standard 12-lead limb and precordial leads (`I`–`V6`) plus modified limb Holter leads (`MLII`, `MLIII`)",
+      "description": "Supported ECG lead names mapped to ISO/IEEE 11073-10101 MDC (`urn:iso:std:iso:11073:10101`) on decode: standard 12-lead limb and precordial leads (`I`–`V6`) plus modified limb Holter leads (`MLII`, `MLIII`).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "I",
+          "description": "Limb lead I (`MDC_ECG_ELEC_POTL_I`).",
+          "$comment": "concept urn:iso:std:iso:11073:10101|131329"
+        },
+        {
+          "const": "II",
+          "description": "Limb lead II (`MDC_ECG_ELEC_POTL_II`).",
+          "$comment": "concept urn:iso:std:iso:11073:10101|131330"
+        },
+        {
+          "const": "III",
+          "description": "Limb lead III (`MDC_ECG_ELEC_POTL_III`).",
+          "$comment": "concept urn:iso:std:iso:11073:10101|131389"
+        },
+        {
+          "const": "aVR",
+          "description": "Augmented unipolar right arm lead (`MDC_ECG_ELEC_POTL_AVR`).",
+          "$comment": "concept urn:iso:std:iso:11073:10101|131390"
+        },
+        {
+          "const": "aVL",
+          "description": "Augmented unipolar left arm lead (`MDC_ECG_ELEC_POTL_AVL`).",
+          "$comment": "concept urn:iso:std:iso:11073:10101|131391"
+        },
+        {
+          "const": "aVF",
+          "description": "Augmented unipolar left foot lead (`MDC_ECG_ELEC_POTL_AVF`).",
+          "$comment": "concept urn:iso:std:iso:11073:10101|131392"
+        },
+        {
+          "const": "V1",
+          "description": "Precordial chest lead V1 (`MDC_ECG_ELEC_POTL_V1`).",
+          "$comment": "concept urn:iso:std:iso:11073:10101|131331"
+        },
+        {
+          "const": "V2",
+          "description": "Precordial chest lead V2 (`MDC_ECG_ELEC_POTL_V2`).",
+          "$comment": "concept urn:iso:std:iso:11073:10101|131332"
+        },
+        {
+          "const": "V3",
+          "description": "Precordial chest lead V3 (`MDC_ECG_ELEC_POTL_V3`).",
+          "$comment": "concept urn:iso:std:iso:11073:10101|131333"
+        },
+        {
+          "const": "V4",
+          "description": "Precordial chest lead V4 (`MDC_ECG_ELEC_POTL_V4`).",
+          "$comment": "concept urn:iso:std:iso:11073:10101|131334"
+        },
+        {
+          "const": "V5",
+          "description": "Precordial chest lead V5 (`MDC_ECG_ELEC_POTL_V5`).",
+          "$comment": "concept urn:iso:std:iso:11073:10101|131335"
+        },
+        {
+          "const": "V6",
+          "description": "Precordial chest lead V6 (`MDC_ECG_ELEC_POTL_V6`).",
+          "$comment": "concept urn:iso:std:iso:11073:10101|131336"
+        },
+        {
+          "const": "MLII",
+          "description": "Modified limb Holter lead II (`MDC_ECG_ELEC_POTL_II`).",
+          "$comment": "concept urn:iso:std:iso:11073:10101|131330"
+        },
+        {
+          "const": "MLIII",
+          "description": "Modified limb Holter lead III (`MDC_ECG_ELEC_POTL_III`).",
+          "$comment": "concept urn:iso:std:iso:11073:10101|131389"
+        }
+      ]
+    },
+    "ShlInput": {
+      "title": "Embedded SMART Health Link payload (`shc2-codec-kit::shlink`) carried either alongside an `EcgStrip` (`{ bundle, shlink }`) or standalone (`{ shlink }`)",
+      "description": "Embedded SMART Health Link payload (`shc2-codec-kit::shlink`) carried either alongside an `EcgStrip` (`{ bundle, shlink }`) or standalone (`{ shlink }`).",
+      "type": "object",
+      "properties": {
+        "url": {
+          "title": "Manifest URL (`1..=512` UTF-8 bytes, no ASCII control characters)",
+          "description": "Manifest URL (`1..=512` UTF-8 bytes, no ASCII control characters). Leading `https://` is elided to 1 bit on the wire; the remaining body is pooled in `strpool`.",
+          "examples": [
+            "https://cardiology.example.org/shl/holter-2026"
+          ],
+          "type": "string",
+          "maxLength": 512
+        },
+        "key": {
+          "title": "32-byte symmetric decryption key encoded as an exact 43-character unpadded base64url string with canonical zero trailing padding bits (stored as 32 raw bytes in the bitstream)",
+          "description": "32-byte symmetric decryption key encoded as an exact 43-character unpadded base64url string with canonical zero trailing padding bits (stored as 32 raw bytes in the bitstream).",
+          "examples": [
+            "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA"
+          ],
+          "type": "string",
+          "maxLength": 43
+        },
+        "exp": {
+          "title": "Optional link expiration timestamp in UNIX epoch seconds (unsigned integer, ULEB128 on wire)",
+          "description": "Optional link expiration timestamp in UNIX epoch seconds (unsigned integer, ULEB128 on wire). Omitted: no expiration encoded.",
+          "examples": [
+            1802000000
+          ],
+          "type": "number",
+          "minimum": 0
+        },
+        "flag": {
+          "title": "Optional SMART Health Link flags (`1..=16` UTF-8 bytes, no ASCII control characters; `\"L\"`, `\"P\"`, and `\"LP\"` pack into 2 bits without using the string pool)",
+          "description": "Optional SMART Health Link flags (`1..=16` UTF-8 bytes, no ASCII control characters; `\"L\"`, `\"P\"`, and `\"LP\"` pack into 2 bits without using the string pool). Omitted: no flags encoded.",
+          "examples": [
+            "L"
+          ],
+          "type": "string",
+          "maxLength": 16
+        },
+        "label": {
+          "title": "Optional short human-readable label (`1..=128` UTF-8 bytes, no ASCII control characters)",
+          "description": "Optional short human-readable label (`1..=128` UTF-8 bytes, no ASCII control characters). Omitted: no label encoded.",
+          "examples": [
+            "Full 12-Lead ECG & Holter Report PDF"
+          ],
+          "type": "string",
+          "maxLength": 128
+        },
+        "v": {
+          "title": "Optional SMART Health Link payload version (`1` or `null`, ignored on wire)",
+          "description": "Optional SMART Health Link payload version (`1` or `null`, ignored on wire).",
+          "anyOf": [
+            {
+              "const": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "url",
+        "key"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

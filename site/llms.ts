@@ -139,11 +139,11 @@ function buildHashAddressedSection(opts: {
     }),
   ];
   const bullets = [
-    `- **\`cycle-log\` (Menstrual Cycle & Health Log)** — Canonical adaptive range coder + dominant grids + \`shc2-codec-kit::strpool\` spanning up to 10,000 days. WASM (${formatWasmSize(clWasmBytes)}, ${clWasmBytes.toLocaleString("en-US")} B): ${SITE}${cycleLog.moduleBySha256} · Hub: ${SITE}codecs/cycle-log/ · Format: ${SITE}codecs/cycle-log/format/ · Mapping: ${SITE}codecs/cycle-log/mapping/ · Model: ${SITE}codecs/cycle-log/model.d.ts.txt`,
+    `- **\`cycle-log\` (Menstrual Cycle & Health Log)** — Canonical adaptive range coder + dominant grids + \`shc2-codec-kit::strpool\` spanning up to 10,000 days. WASM (${formatWasmSize(clWasmBytes)}, ${clWasmBytes.toLocaleString("en-US")} B): ${SITE}${cycleLog.moduleBySha256} · Hub: ${SITE}codecs/cycle-log/ · Format: ${SITE}codecs/cycle-log/format/ · Mapping: ${SITE}codecs/cycle-log/mapping/ · Model: ${SITE}codecs/cycle-log/model.d.ts.txt · Schema: ${SITE}codecs/cycle-log/model.schema.json`,
     ...extensions.map((ext) => {
       const m = loadCodecManifest(ext.name);
       const wasmBytes = m?.wasmBytes ?? ext.wasmBytes;
-      return `- **\`${ext.name}\` (${ext.title})** — ${ext.paradigm}. WASM (${formatWasmSize(wasmBytes)}, ${wasmBytes.toLocaleString("en-US")} B): ${SITE}${ext.moduleBySha256} · Hub: ${SITE}codecs/${ext.name}/ · Format: ${SITE}codecs/${ext.name}/format/ · Mapping: ${SITE}codecs/${ext.name}/mapping/ · Model: ${SITE}codecs/${ext.name}/model.d.ts.txt`;
+      return `- **\`${ext.name}\` (${ext.title})** — ${ext.paradigm}. WASM (${formatWasmSize(wasmBytes)}, ${wasmBytes.toLocaleString("en-US")} B): ${SITE}${ext.moduleBySha256} · Hub: ${SITE}codecs/${ext.name}/ · Format: ${SITE}codecs/${ext.name}/format/ · Mapping: ${SITE}codecs/${ext.name}/mapping/ · Model: ${SITE}codecs/${ext.name}/model.d.ts.txt · Schema: ${SITE}codecs/${ext.name}/model.schema.json`;
     }),
   ];
   return `---
@@ -298,7 +298,7 @@ export function buildLlms(opts: {
   - Size: **${fhirGeneric.bytes.toLocaleString("en-US")} bytes** (${formatWasmSize(fhirGeneric.bytes)}${fgManifest ? `, ${formatWasmSize(fgManifest.brotliBytes)} brotli` : ""}, zero imports, zero floats, max ${fgManifest?.declaredMaxMemoryPages ?? 512} pages)
   - SHA-256: \`${fhirGeneric.sha256}\`
   - Immutable URL by hash: ${SITE}${fhirGeneric.moduleBySha256}
-  - Hub: ${SITE}codecs/fhir-generic/ · Format: ${SITE}codecs/fhir-generic/format/ · Mapping: ${SITE}codecs/fhir-generic/mapping/ · Model: ${SITE}codecs/fhir-generic/model.d.ts.txt · Dictionary: ${SITE}codecs/fhir-generic/fhir112k.dict
+  - Hub: ${SITE}codecs/fhir-generic/ · Format: ${SITE}codecs/fhir-generic/format/ · Mapping: ${SITE}codecs/fhir-generic/mapping/ · Model: ${SITE}codecs/fhir-generic/model.d.ts.txt · Schema: ${SITE}codecs/fhir-generic/model.schema.json · Dictionary: ${SITE}codecs/fhir-generic/fhir112k.dict
   - Interactive browser Compose tool: ${SITE}compose/
 `
     : "";
@@ -391,7 +391,7 @@ ${fhirGenericArtifactBlock}- **\`cycle-log\` WASM (hash-addressed \`0x00 || sha2
   - Exports: \`bytesToDigits\`, \`digitsToBytes\`, \`cardBytesFromText\`, \`toLinkText\`, \`SCHEME\`, \`pack\`, \`parse\`, \`runCodec\`, \`CodecError\`, \`LIMITS\`, \`encodeQr\`, \`qrToSvg\`
 - **Registry JSON (1 pinned baseline codec, \`fhir-generic\` id \`${fgId}\`):** ${SITE}registry.json
 - **Normative Input Model for \`cycle-log\` (TypeScript):** ${SITE}codecs/cycle-log/model.d.ts.txt
-- **Derived JSON Schema (2020-12):** ${SITE}codecs/cycle-log/model.schema.json
+- **Derived JSON Schemas (2020-12, all ${totalCodecCount} codecs):** ${SITE}codecs/<name>/model.schema.json (e.g., ${SITE}codecs/cycle-log/model.schema.json, ${SITE}codecs/fhir-generic/model.schema.json)
 - **FHIR CodeSystem:** ${SITE}CodeSystem/cycle-log.json
 - **Closed FHIR R4 Profiles Index:** ${SITE}codecs/cycle-log/profiles/index.json
 - **Policy-Pinned FIPS 204 \`ML-DSA-65\` Verifier WASM (\`VERIFY-ABI v0.1\`):** ${SITE}verify/ml-dsa-65.wasm (${verifierBytes.toLocaleString("en-US")} bytes, zero imports, zero floats, SHA-256 \`${ML_DSA_65_WASM_SHA256}\`)

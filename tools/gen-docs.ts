@@ -23,6 +23,7 @@ import { SAMPLES as CYCLE_LOG_SAMPLES } from "../codecs/cycle-log/sample.ts";
 import { EXTENSION_SPECS } from "../site/extensions.ts";
 import { buildDemoIssuer } from "../site/demo-issuer.ts";
 import { qrVersionText } from "../site/shared/terms.ts";
+import { runGenSchemas } from "./gen-schema.ts";
 
 export const REPO_ROOT = join(import.meta.dir, "..");
 
@@ -701,6 +702,13 @@ export async function runGenDocs(mode: "write" | "check", root: string = REPO_RO
     } else if (output !== original) {
       diffs.push(`stale markers in ${relative(root, file)} (run \`bun run docs:gen\`)`);
     }
+  }
+
+  // 4. Derived JSON Schema 2020-12 files (codecs/<name>/model.schema.json)
+  if (mode === "write") {
+    const schemaRes = await runGenSchemas({ write: true, root });
+    for (const s of schemaRes.stale) diffs.push(`schema: ${s}`);
+    for (const e of schemaRes.errors) diffs.push(`schema: ${e}`);
   }
 
   return { ok: diffs.length === 0, diffs, manifests, measurements, markersChecked };

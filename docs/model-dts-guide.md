@@ -203,8 +203,12 @@ export type ProfileFixedConsentStatus =
    Use `unknown` for open pass-through maps (e.g., `[key: string]: unknown` in `FhirBundle`) and exact unions everywhere else.
 6. **Preserve existing exported symbol names and compatibility:**
    When improving an existing `model.d.ts`, keep every currently exported type name, property name, optionality (`?`), and compatible structural shape intact so all imports (`codec-host.ts`, `model.ts`, `samples.ts`, `*.test.ts`, `site/`) compile without breakage.
-7. **Respect schema-generation parsers:**
-   If a codec derives `model.schema.json` directly from `model.d.ts` (as `codecs/cycle-log/make-schema.ts` does), preserve its expected JSDoc tag syntax and verify the generator test after any edit.
+7. **Keep derived JSON Schemas in sync:**
+   Every codec's `model.d.ts` is the normative source of truth for its derived JSON Schema 2020-12 (`codecs/<name>/model.schema.json`). The shared zero-dependency generator ([`tools/gen-schema.ts`](../tools/gen-schema.ts)) derives `model.schema.json` directly from `model.d.ts` for all 14 non-`cycle-log` codecs and verifies `codecs/cycle-log/model.schema.json` against [`codecs/cycle-log/make-schema.ts`](../codecs/cycle-log/make-schema.ts). After any `model.d.ts` edit, run:
+   - `bun run schemas:gen` — regenerates all 14 derived `model.schema.json` files (also run automatically by `bun run docs:gen`) and checks `cycle-log`.
+   - `bun run schemas:check` — CI drift gate verifying all 15/15 `model.schema.json` files match disk byte-for-byte (also enforced as Gate 9 of `bun run docs:check`).
+   - `bun test tools/gen-schema.test.ts` — validates every real example JSON file across all 15 codecs against its derived schema with zero errors.
+   Preserve expected JSDoc tag syntax (`@minimum`, `@maximum`, `@minLength`, `@maxLength`, `@minItems`, `@maxItems`, `@pattern`, `@format`, `@example`, `@code`) and ensure the file-top banner names the root `Entry type: \`<RootType>\``.
 
 ---
 
@@ -381,4 +385,5 @@ Before committing any `codecs/<name>/model.d.ts`:
 - [ ] Pure `.d.ts` syntax only (no runtime value initializers, no `any`).
 - [ ] Every bound, default, field name, and optionality marker was cross-checked verbatim against the codec's Rust/TS source, `FORMAT.md`, `MAPPING.md`, and `codec.json`.
 - [ ] Zero retired terms (`checkSpecRetiredTerms` returns 0 hits).
+- [ ] Derived JSON Schema is fresh and validates all real examples (`bun run schemas:gen && bun run schemas:check && bun test tools/gen-schema.test.ts`).
 - [ ] Enum lint gate, codec tests, and documentation checks pass (`bun tools/enum-lint.ts`, `bun test`, and `bun run docs:check`).

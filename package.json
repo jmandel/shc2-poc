@@ -4,6 +4,8 @@
   "type": "module",
   "scripts": {
     "docs:gen": "bun tools/gen-docs.ts --write",
-    "docs:check": "bun tools/docs-check.ts"
+    "docs:check": "bun tools/docs-check.ts",
+    "schemas:gen": "bun tools/gen-schema.ts --write",
+    "schemas:check": "bun tools/gen-schema.ts --check"
   }
 }

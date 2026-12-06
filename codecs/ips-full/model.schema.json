@@ -1,0 +1,1251 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lab.smarthealth.cards/codecs/ips-full/model.schema.json",
+  "$comment": "Derived from codecs/ips-full/model.d.ts by tools/gen-schema.ts. Do not edit by hand; model.d.ts is normative.",
+  "title": "ips-full model",
+  "description": "Root input model accepted by `ips-full.wasm` (`shc_encode`): - Clinical IPS summary only (`IpsClinicalModel`) -> decodes to bare FHIR R4 IPS `Bundle` - Clinical IPS summary + embedded link (`IpsClinicalModel & { shlink: ShlInput }`) -> decodes to `{ bundle, shlink }` - Embedded link only (`{ shlink: ShlInput }`) -> decodes to `{ shlink }`\n\nCross-field rules: - At least one of clinical IPS fields or `shlink` MUST be present (`{}` is rejected). - If any clinical IPS field is present, `patient`, `author`, and `date` are ALL required.",
+  "$ref": "#/$defs/IpsFullModel",
+  "$defs": {
+    "AdministrativeGender": {
+      "title": "Patient administrative gender (`http://hl7.org/fhir/administrative-gender`)",
+      "description": "Patient administrative gender (`http://hl7.org/fhir/administrative-gender`).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "male",
+          "description": "Male.",
+          "$comment": "concept http://hl7.org/fhir/administrative-gender|male"
+        },
+        {
+          "const": "female",
+          "description": "Female.",
+          "$comment": "concept http://hl7.org/fhir/administrative-gender|female"
+        },
+        {
+          "const": "other",
+          "description": "Other.",
+          "$comment": "concept http://hl7.org/fhir/administrative-gender|other"
+        },
+        {
+          "const": "unknown",
+          "description": "Unknown.",
+          "$comment": "concept http://hl7.org/fhir/administrative-gender|unknown"
+        }
+      ]
+    },
+    "AdvanceDirective": {
+      "title": "One advance directive mapped to `Consent` (`scope = consentscope|adr`)",
+      "description": "One advance directive mapped to `Consent` (`scope = consentscope|adr`).",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "Advance directive category/type (`Consent.category[0]`), e.g. SNOMED CT or LOINC",
+          "description": "Advance directive category/type (`Consent.category[0]`), e.g. SNOMED CT or LOINC.",
+          "$ref": "#/$defs/CodeableConcept"
+        },
+        "status": {
+          "title": "Directive status (`Consent.status`, `http://hl7.org/fhir/consent-state-codes`)",
+          "description": "Directive status (`Consent.status`, `http://hl7.org/fhir/consent-state-codes`). Omitted: defaults to `\"active\"` on encode/decode.",
+          "$ref": "#/$defs/ConsentStatus"
+        },
+        "date": {
+          "title": "Optional date the directive was executed (`Consent.dateTime`)",
+          "description": "Optional date the directive was executed (`Consent.dateTime`). Omitted: not recorded.",
+          "$ref": "#/$defs/FhirDate"
+        },
+        "note": {
+          "title": "Optional policy summary or free-text note (`Consent.policyRule.text`), `1..=512` UTF-8 bytes",
+          "description": "Optional policy summary or free-text note (`Consent.policyRule.text`), `1..=512` UTF-8 bytes. Omitted or empty: not recorded.",
+          "type": "string",
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "additionalProperties": false
+    },
+    "Alert": {
+      "title": "One clinical alert mapped to `Flag` (profile `Flag-alert-uv-ips`)",
+      "description": "One clinical alert mapped to `Flag` (profile `Flag-alert-uv-ips`).",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "Alert concept (`Flag.code`), e.g. SNOMED CT or ICD-10-CM",
+          "description": "Alert concept (`Flag.code`), e.g. SNOMED CT or ICD-10-CM.",
+          "$ref": "#/$defs/CodeableConcept"
+        },
+        "status": {
+          "title": "Flag status (`Flag.status`, `http://hl7.org/fhir/flag-status`)",
+          "description": "Flag status (`Flag.status`, `http://hl7.org/fhir/flag-status`). Omitted: defaults to `\"active\"` on encode/decode.",
+          "$ref": "#/$defs/FlagStatus"
+        },
+        "start": {
+          "title": "Optional start date of the alert period (`Flag.period.start`)",
+          "description": "Optional start date of the alert period (`Flag.period.start`). Omitted: not recorded.",
+          "$ref": "#/$defs/FhirDate"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "additionalProperties": false
+    },
+    "Allergy": {
+      "title": "One allergy or intolerance mapped to `AllergyIntolerance` (profile `AllergyIntolerance-uv-ips`)",
+      "description": "One allergy or intolerance mapped to `AllergyIntolerance` (profile `AllergyIntolerance-uv-ips`).",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "Allergen, substance, or intolerance concept (`AllergyIntolerance.code`), e.g. SNOMED CT or RxNorm",
+          "description": "Allergen, substance, or intolerance concept (`AllergyIntolerance.code`), e.g. SNOMED CT or RxNorm.",
+          "$ref": "#/$defs/CodeableConcept"
+        },
+        "clinicalStatus": {
+          "title": "Clinical status (`AllergyIntolerance.clinicalStatus`, `http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical`)",
+          "description": "Clinical status (`AllergyIntolerance.clinicalStatus`, `http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical`). Omitted: not emitted.",
+          "$ref": "#/$defs/AllergyClinicalStatus"
+        },
+        "category": {
+          "title": "Category of identified substance (`AllergyIntolerance.category[0]`)",
+          "description": "Category of identified substance (`AllergyIntolerance.category[0]`). Omitted: not emitted.",
+          "$ref": "#/$defs/AllergyCategory"
+        },
+        "criticality": {
+          "title": "Estimate of potential clinical harm (`AllergyIntolerance.criticality`)",
+          "description": "Estimate of potential clinical harm (`AllergyIntolerance.criticality`). Omitted: not emitted.",
+          "$ref": "#/$defs/AllergyCriticality"
+        },
+        "reaction": {
+          "title": "Optional clinical reaction manifestation (`AllergyIntolerance.reaction[0].manifestation[0]`), e.g. SNOMED CT `39579001` (Anaphylaxis)",
+          "description": "Optional clinical reaction manifestation (`AllergyIntolerance.reaction[0].manifestation[0]`), e.g. SNOMED CT `39579001` (Anaphylaxis). Omitted: not recorded.",
+          "$ref": "#/$defs/CodeableConcept"
+        },
+        "severity": {
+          "title": "Optional reaction severity (`AllergyIntolerance.reaction[0].severity`)",
+          "description": "Optional reaction severity (`AllergyIntolerance.reaction[0].severity`). Emits a `reaction[0]` object when either `reaction` or `severity` is present. Omitted: not recorded.",
+          "$ref": "#/$defs/Severity"
+        },
+        "onset": {
+          "title": "Optional onset date or dateTime (`AllergyIntolerance.onsetDateTime`)",
+          "description": "Optional onset date or dateTime (`AllergyIntolerance.onsetDateTime`). Omitted: not recorded.",
+          "$ref": "#/$defs/FhirDate"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "additionalProperties": false
+    },
+    "AllergyCategory": {
+      "title": "AllergyIntolerance substance category (`http://hl7.org/fhir/allergy-intolerance-category`)",
+      "description": "AllergyIntolerance substance category (`http://hl7.org/fhir/allergy-intolerance-category`).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "food",
+          "description": "Food allergen.",
+          "$comment": "concept http://hl7.org/fhir/allergy-intolerance-category|food"
+        },
+        {
+          "const": "medication",
+          "description": "Medication allergen.",
+          "$comment": "concept http://hl7.org/fhir/allergy-intolerance-category|medication"
+        },
+        {
+          "const": "environment",
+          "description": "Environmental allergen.",
+          "$comment": "concept http://hl7.org/fhir/allergy-intolerance-category|environment"
+        },
+        {
+          "const": "biologic",
+          "description": "Biologic allergen.",
+          "$comment": "concept http://hl7.org/fhir/allergy-intolerance-category|biologic"
+        }
+      ]
+    },
+    "AllergyClinicalStatus": {
+      "title": "AllergyIntolerance clinical status (`http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical`)",
+      "description": "AllergyIntolerance clinical status (`http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical`).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "active",
+          "description": "Active allergy or intolerance.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical|active"
+        },
+        {
+          "const": "inactive",
+          "description": "Inactive allergy or intolerance.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical|inactive"
+        },
+        {
+          "const": "resolved",
+          "description": "Resolved allergy or intolerance.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical|resolved"
+        }
+      ]
+    },
+    "AllergyCriticality": {
+      "title": "AllergyIntolerance criticality (`http://hl7.org/fhir/allergy-intolerance-criticality`)",
+      "description": "AllergyIntolerance criticality (`http://hl7.org/fhir/allergy-intolerance-criticality`).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "low",
+          "description": "Low risk of life-threatening reaction.",
+          "$comment": "concept http://hl7.org/fhir/allergy-intolerance-criticality|low"
+        },
+        {
+          "const": "high",
+          "description": "High risk of life-threatening reaction.",
+          "$comment": "concept http://hl7.org/fhir/allergy-intolerance-criticality|high"
+        },
+        {
+          "const": "unable-to-assess",
+          "description": "Unable to assess criticality.",
+          "$comment": "concept http://hl7.org/fhir/allergy-intolerance-criticality|unable-to-assess"
+        }
+      ]
+    },
+    "Base64UrlKey": {
+      "title": "Canonical 43-character unpadded base64url string (`[A-Za-z0-9_-]{43}`) encoding 32 raw key bytes with zero trailing padding bits",
+      "description": "Canonical 43-character unpadded base64url string (`[A-Za-z0-9_-]{43}`) encoding 32 raw key bytes with zero trailing padding bits.",
+      "examples": [
+        "c2VjcmV0LWtleS0zMi1ieXRlcy1mb3Itc2hsLTIwMjY"
+      ],
+      "type": "string",
+      "maxLength": 43
+    },
+    "CodeableConcept": {
+      "title": "FHIR R4 `CodeableConcept` supporting up to 8 codings and/or free-text `text`",
+      "description": "FHIR R4 `CodeableConcept` supporting up to 8 codings and/or free-text `text`.\n\nFast path: a single in-pack `Coding` with omitted/official `display` and no `text` packs in 9–24 bits (`1 + 4 + ordinal_bits`). Multi-coding, custom displays, `text`, and external codings use the general path losslessly.\n\nCross-field rule: At least one of non-empty `coding` or non-empty `text` MUST be present.",
+      "type": "object",
+      "properties": {
+        "coding": {
+          "title": "Coded representations (`CodeableConcept.coding`), up to 8 entries",
+          "description": "Coded representations (`CodeableConcept.coding`), up to 8 entries.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Coding"
+          },
+          "maxItems": 8
+        },
+        "text": {
+          "title": "Optional plain-text representation (`CodeableConcept.text`), `1..=512` UTF-8 bytes",
+          "description": "Optional plain-text representation (`CodeableConcept.text`), `1..=512` UTF-8 bytes.",
+          "type": "string",
+          "maxLength": 512
+        }
+      },
+      "additionalProperties": false
+    },
+    "Coding": {
+      "title": "FHIR R4 `Coding` inside a `CodeableConcept`",
+      "description": "FHIR R4 `Coding` inside a `CodeableConcept`.\n\nConcepts whose `(system, code)` exist in the embedded 10-table `TPK1` pack (SNOMED CT, LOINC, RxNorm, ICD-10-CM, WHO ATC, EDQM, UCUM, CVX, HCPCS, HL7 IPS Absent/Unknown) pack as compact table ordinals and hydrate their official display text automatically on decode. Codings outside `TPK1` escape losslessly via the string pool.\n\nCross-field rule: At least one of `system`, `code`, or `display` MUST be non-empty.",
+      "type": "object",
+      "properties": {
+        "system": {
+          "title": "Canonical CodeSystem URI (`Coding.system`), `1..=512` UTF-8 bytes",
+          "description": "Canonical CodeSystem URI (`Coding.system`), `1..=512` UTF-8 bytes.",
+          "examples": [
+            "http://snomed.info/sct",
+            "http://loinc.org",
+            "http://www.nlm.nih.gov/research/umls/rxnorm"
+          ],
+          "type": "string",
+          "maxLength": 512
+        },
+        "code": {
+          "title": "Code symbol within `system` (`Coding.code`), `1..=512` UTF-8 bytes",
+          "description": "Code symbol within `system` (`Coding.code`), `1..=512` UTF-8 bytes.",
+          "examples": [
+            "44054006"
+          ],
+          "type": "string",
+          "maxLength": 512
+        },
+        "display": {
+          "title": "Optional human-readable display (`Coding.display`), `1..=512` UTF-8 bytes",
+          "description": "Optional human-readable display (`Coding.display`), `1..=512` UTF-8 bytes. For in-pack `(system, code)` pairs, omitting `display` (or matching the official `TPK1` display) uses zero string-pool bytes and hydrates the official `TPK1` display on decode; supplying a different non-empty string preserves the custom display via `str_pool`.",
+          "type": "string",
+          "maxLength": 512
+        }
+      },
+      "additionalProperties": false
+    },
+    "ConsentStatus": {
+      "title": "Consent status (`http://hl7.org/fhir/consent-state-codes`, full FHIR R4 required ValueSet) used by `AdvanceDirective.status`",
+      "description": "Consent status (`http://hl7.org/fhir/consent-state-codes`, full FHIR R4 required ValueSet) used by `AdvanceDirective.status`.",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "draft",
+          "description": "Draft directive awaiting finalization.",
+          "$comment": "concept http://hl7.org/fhir/consent-state-codes|draft"
+        },
+        {
+          "const": "proposed",
+          "description": "Proposed directive not yet active.",
+          "$comment": "concept http://hl7.org/fhir/consent-state-codes|proposed"
+        },
+        {
+          "const": "active",
+          "description": "Currently active (default when omitted).",
+          "$comment": "concept http://hl7.org/fhir/consent-state-codes|active"
+        },
+        {
+          "const": "rejected",
+          "description": "Rejected directive.",
+          "$comment": "concept http://hl7.org/fhir/consent-state-codes|rejected"
+        },
+        {
+          "const": "inactive",
+          "description": "Inactive / superseded directive.",
+          "$comment": "concept http://hl7.org/fhir/consent-state-codes|inactive"
+        },
+        {
+          "const": "entered-in-error",
+          "description": "Record entered in error.",
+          "$comment": "concept http://hl7.org/fhir/consent-state-codes|entered-in-error"
+        }
+      ]
+    },
+    "DeviceStatus": {
+      "title": "DeviceUseStatement status (`http://hl7.org/fhir/device-statement-status`, full FHIR R4 required ValueSet)",
+      "description": "DeviceUseStatement status (`http://hl7.org/fhir/device-statement-status`, full FHIR R4 required ValueSet).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "active",
+          "description": "Device currently in use / implanted (default when omitted).",
+          "$comment": "concept http://hl7.org/fhir/device-statement-status|active"
+        },
+        {
+          "const": "completed",
+          "description": "Device use completed / explanted.",
+          "$comment": "concept http://hl7.org/fhir/device-statement-status|completed"
+        },
+        {
+          "const": "entered-in-error",
+          "description": "Record entered in error.",
+          "$comment": "concept http://hl7.org/fhir/device-statement-status|entered-in-error"
+        },
+        {
+          "const": "intended",
+          "description": "Intended for future use.",
+          "$comment": "concept http://hl7.org/fhir/device-statement-status|intended"
+        },
+        {
+          "const": "stopped",
+          "description": "Device use stopped.",
+          "$comment": "concept http://hl7.org/fhir/device-statement-status|stopped"
+        },
+        {
+          "const": "on-hold",
+          "description": "Device use temporarily on hold.",
+          "$comment": "concept http://hl7.org/fhir/device-statement-status|on-hold"
+        }
+      ]
+    },
+    "FhirDate": {
+      "title": "FHIR `date` or `dateTime` string (`1..=64` UTF-8 bytes, starting with 4 ASCII digits): - `YYYY`, `YYYY-MM`, or `YYYY-MM-DD` with year in `1900..=2155` pack into 10, 14, or 19 bits",
+      "description": "FHIR `date` or `dateTime` string (`1..=64` UTF-8 bytes, starting with 4 ASCII digits): - `YYYY`, `YYYY-MM`, or `YYYY-MM-DD` with year in `1900..=2155` pack into 10, 14, or 19 bits. - Any other valid FHIR `date`/`dateTime` (e.g. `YYYY-MM-DDThh:mm:ssZ` or year outside `1900..=2155`) is stored verbatim in the string pool.",
+      "examples": [
+        "2026-04-02",
+        "2016-03",
+        "2026-04-02T14:30:00Z"
+      ],
+      "type": "string",
+      "maxLength": 64
+    },
+    "FlagStatus": {
+      "title": "Flag status (`http://hl7.org/fhir/flag-status`, full FHIR R4 required ValueSet) used by `Alert.status`",
+      "description": "Flag status (`http://hl7.org/fhir/flag-status`, full FHIR R4 required ValueSet) used by `Alert.status`.",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "active",
+          "description": "Currently active alert (default when omitted).",
+          "$comment": "concept http://hl7.org/fhir/flag-status|active"
+        },
+        {
+          "const": "inactive",
+          "description": "Inactive / resolved alert.",
+          "$comment": "concept http://hl7.org/fhir/flag-status|inactive"
+        },
+        {
+          "const": "entered-in-error",
+          "description": "Record entered in error.",
+          "$comment": "concept http://hl7.org/fhir/flag-status|entered-in-error"
+        }
+      ]
+    },
+    "Immunization": {
+      "title": "One immunization record mapped to `Immunization` (profile `Immunization-uv-ips`)",
+      "description": "One immunization record mapped to `Immunization` (profile `Immunization-uv-ips`).",
+      "type": "object",
+      "properties": {
+        "vaccine": {
+          "title": "Vaccine administered (`Immunization.vaccineCode`), e.g. CVX, SNOMED CT, or WHO ATC",
+          "description": "Vaccine administered (`Immunization.vaccineCode`), e.g. CVX, SNOMED CT, or WHO ATC.",
+          "$ref": "#/$defs/CodeableConcept"
+        },
+        "date": {
+          "title": "Administration date or dateTime (`Immunization.occurrenceDateTime`)",
+          "description": "Administration date or dateTime (`Immunization.occurrenceDateTime`).",
+          "$ref": "#/$defs/FhirDate"
+        },
+        "status": {
+          "title": "Immunization status (`Immunization.status`)",
+          "description": "Immunization status (`Immunization.status`). Omitted: defaults to `\"completed\"` on encode/decode.",
+          "$ref": "#/$defs/ImmunizationStatus"
+        },
+        "lotNumber": {
+          "title": "Optional vaccine lot number (`Immunization.lotNumber`), `1..=64` UTF-8 bytes",
+          "description": "Optional vaccine lot number (`Immunization.lotNumber`), `1..=64` UTF-8 bytes. Omitted or empty: not recorded.",
+          "examples": [
+            "PF8821A"
+          ],
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "vaccine",
+        "date"
+      ],
+      "additionalProperties": false
+    },
+    "ImmunizationStatus": {
+      "title": "Immunization status (`http://hl7.org/fhir/event-status`, full FHIR R4 `immunization-status` required ValueSet)",
+      "description": "Immunization status (`http://hl7.org/fhir/event-status`, full FHIR R4 `immunization-status` required ValueSet).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "completed",
+          "description": "Vaccine administered (default when omitted).",
+          "$comment": "concept http://hl7.org/fhir/event-status|completed"
+        },
+        {
+          "const": "entered-in-error",
+          "description": "Record entered in error.",
+          "$comment": "concept http://hl7.org/fhir/event-status|entered-in-error"
+        },
+        {
+          "const": "not-done",
+          "description": "Vaccine not administered.",
+          "$comment": "concept http://hl7.org/fhir/event-status|not-done"
+        }
+      ]
+    },
+    "IpsFullModel": {
+      "title": "Root input model accepted by `ips-full.wasm` (`shc_encode`): - Clinical IPS summary only (`IpsClinicalModel`) -> decodes to bare FHIR R4 IPS `Bundle` - Clinical IPS summary + embedded link (`IpsClinicalModel & { shlink: ShlInput }`) -> decodes to `{ bundle, shlink }` - Embedded link only (`{ shlink: ShlInput }`) -> decodes to `{ shlink }`",
+      "description": "Root input model accepted by `ips-full.wasm` (`shc_encode`): - Clinical IPS summary only (`IpsClinicalModel`) -> decodes to bare FHIR R4 IPS `Bundle` - Clinical IPS summary + embedded link (`IpsClinicalModel & { shlink: ShlInput }`) -> decodes to `{ bundle, shlink }` - Embedded link only (`{ shlink: ShlInput }`) -> decodes to `{ shlink }`\n\nCross-field rules: - At least one of clinical IPS fields or `shlink` MUST be present (`{}` is rejected). - If any clinical IPS field is present, `patient`, `author`, and `date` are ALL required.",
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "patient": {
+              "title": "Patient demographics (`Patient` at `resource:1`, profile `Patient-uv-ips`)",
+              "description": "Patient demographics (`Patient` at `resource:1`, profile `Patient-uv-ips`). Required for clinical cards.",
+              "$ref": "#/$defs/Patient"
+            },
+            "author": {
+              "title": "Authoring organization (`Organization` at `resource:2`, profile `Organization-uv-ips`, referenced by `Composition.author[0]`)",
+              "description": "Authoring organization (`Organization` at `resource:2`, profile `Organization-uv-ips`, referenced by `Composition.author[0]`). Required for clinical cards.",
+              "$ref": "#/$defs/Organization"
+            },
+            "custodian": {
+              "title": "Optional custodian organization (`Organization` at `resource:3`, profile `Organization-uv-ips`, referenced by `Composition.custodian`)",
+              "description": "Optional custodian organization (`Organization` at `resource:3`, profile `Organization-uv-ips`, referenced by `Composition.custodian`). Omitted: `Composition.custodian` references `author` (`resource:2`).",
+              "$ref": "#/$defs/Organization"
+            },
+            "date": {
+              "title": "Summary authoring date or instant",
+              "description": "Summary authoring date or instant. Expanded to an RFC 3339 instant for `Bundle.timestamp` and `Composition.date` (`YYYY` -> `YYYY-01-01T00:00:00Z`, `YYYY-MM` -> `YYYY-MM-01T00:00:00Z`, `YYYY-MM-DD` -> `YYYY-MM-DDT00:00:00Z`). Required for clinical cards.",
+              "$ref": "#/$defs/FhirDate"
+            },
+            "problems": {
+              "title": "Active and historical conditions/diagnoses (`Condition`, profile `Condition-uv-ips`, mandatory Composition section LOINC `11450-4` *\"Problem list - Reported\"*)",
+              "description": "Active and historical conditions/diagnoses (`Condition`, profile `Condition-uv-ips`, mandatory Composition section LOINC `11450-4` *\"Problem list - Reported\"*). Omitted or empty: emits a section with `\"No known problems\"` and `emptyReason = nilknown`.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Problem"
+              },
+              "maxItems": 64
+            },
+            "allergies": {
+              "title": "Allergies and intolerances (`AllergyIntolerance`, profile `AllergyIntolerance-uv-ips`, mandatory Composition section LOINC `48765-2` *\"Allergies and adverse reactions Document\"*)",
+              "description": "Allergies and intolerances (`AllergyIntolerance`, profile `AllergyIntolerance-uv-ips`, mandatory Composition section LOINC `48765-2` *\"Allergies and adverse reactions Document\"*). Omitted or empty: emits a section with `\"No known allergies\"` and `emptyReason = nilknown`.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Allergy"
+              },
+              "maxItems": 64
+            },
+            "medications": {
+              "title": "Current and recent medications (`MedicationStatement`, profile `MedicationStatement-uv-ips`, mandatory Composition section LOINC `10160-0` *\"History of Medication use Narrative\"*)",
+              "description": "Current and recent medications (`MedicationStatement`, profile `MedicationStatement-uv-ips`, mandatory Composition section LOINC `10160-0` *\"History of Medication use Narrative\"*). Omitted or empty: emits a section with `\"No known medications\"` and `emptyReason = nilknown`.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Medication"
+              },
+              "maxItems": 64
+            },
+            "immunizations": {
+              "title": "Immunization history (`Immunization`, profile `Immunization-uv-ips`, optional Composition section LOINC `11369-6` *\"History of Immunization Narrative\"*)",
+              "description": "Immunization history (`Immunization`, profile `Immunization-uv-ips`, optional Composition section LOINC `11369-6` *\"History of Immunization Narrative\"*). Omitted or empty: section omitted.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Immunization"
+              },
+              "maxItems": 64
+            },
+            "procedures": {
+              "title": "History of procedures (`Procedure`, profile `Procedure-uv-ips`, optional Composition section LOINC `47519-4` *\"History of Procedures Document\"*)",
+              "description": "History of procedures (`Procedure`, profile `Procedure-uv-ips`, optional Composition section LOINC `47519-4` *\"History of Procedures Document\"*). Omitted or empty: section omitted.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Procedure"
+              },
+              "maxItems": 64
+            },
+            "results": {
+              "title": "Diagnostic laboratory, pathology, imaging, and other diagnostic results (`Observation`, profiles `Observation-results-laboratory-pathology-uv-ips`, `Observation-results-radiology-uv-ips`, or `Observation-results-uv-ips` for custom categories; optional Composition section LOINC `30954-2`)",
+              "description": "Diagnostic laboratory, pathology, imaging, and other diagnostic results (`Observation`, profiles `Observation-results-laboratory-pathology-uv-ips`, `Observation-results-radiology-uv-ips`, or `Observation-results-uv-ips` for custom categories; optional Composition section LOINC `30954-2`). Omitted or empty: section omitted.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ObservationEntry"
+              },
+              "maxItems": 128
+            },
+            "vitalSigns": {
+              "title": "Vital signs observations (`Observation`, `category = vital-signs`, optional Composition section LOINC `8716-3` *\"Vital signs\"*)",
+              "description": "Vital signs observations (`Observation`, `category = vital-signs`, optional Composition section LOINC `8716-3` *\"Vital signs\"*). Omitted or empty: section omitted.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ObservationEntry"
+              },
+              "maxItems": 64
+            },
+            "devices": {
+              "title": "Implanted or used medical devices (each item emits a `Device` `Device-uv-ips` plus a `DeviceUseStatement` `DeviceUseStatement-uv-ips`, optional Composition section LOINC `46264-8` *\"History of medical device use\"*)",
+              "description": "Implanted or used medical devices (each item emits a `Device` `Device-uv-ips` plus a `DeviceUseStatement` `DeviceUseStatement-uv-ips`, optional Composition section LOINC `46264-8` *\"History of medical device use\"*). Omitted or empty: section omitted.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/MedicalDevice"
+              },
+              "maxItems": 32
+            },
+            "socialHistory": {
+              "title": "Social history observations such as tobacco/alcohol use (`Observation`, `category = social-history`, optional Composition section LOINC `29762-2`)",
+              "description": "Social history observations such as tobacco/alcohol use (`Observation`, `category = social-history`, optional Composition section LOINC `29762-2`). Omitted or empty: section omitted.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ObservationEntry"
+              },
+              "maxItems": 32
+            },
+            "pregnancy": {
+              "title": "Pregnancy and obstetric history observations (`Observation`, `category = exam`, optional Composition section LOINC `10162-6` *\"History of pregnancies Narrative\"*)",
+              "description": "Pregnancy and obstetric history observations (`Observation`, `category = exam`, optional Composition section LOINC `10162-6` *\"History of pregnancies Narrative\"*). Omitted or empty: section omitted.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ObservationEntry"
+              },
+              "maxItems": 32
+            },
+            "advanceDirectives": {
+              "title": "Advance directives (`Consent` with `scope = consentscope|adr`, optional Composition section LOINC `42348-3` *\"Advance directives\"*)",
+              "description": "Advance directives (`Consent` with `scope = consentscope|adr`, optional Composition section LOINC `42348-3` *\"Advance directives\"*). Omitted or empty: section omitted.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/AdvanceDirective"
+              },
+              "maxItems": 16
+            },
+            "alerts": {
+              "title": "Clinical alerts and flags (`Flag`, profile `Flag-alert-uv-ips`, optional Composition section LOINC `104605-1` *\"Alert\"*)",
+              "description": "Clinical alerts and flags (`Flag`, profile `Flag-alert-uv-ips`, optional Composition section LOINC `104605-1` *\"Alert\"*). Omitted or empty: section omitted.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Alert"
+              },
+              "maxItems": 32
+            },
+            "shlink": {
+              "title": "Optional embedded SMART Health Link (`shlink`) paired with the clinical IPS summary (header `0x1C`; decodes to `{ bundle, shlink }`)",
+              "description": "Optional embedded SMART Health Link (`shlink`) paired with the clinical IPS summary (header `0x1C`; decodes to `{ bundle, shlink }`). Omitted: clinical-only card (`0x18`).",
+              "$ref": "#/$defs/ShlInput"
+            }
+          },
+          "required": [
+            "patient",
+            "author",
+            "date"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "shlink": {
+              "title": "Embedded SMART Health Link for a link-only card (header `0x14`; decodes to `{ shlink }`)",
+              "description": "Embedded SMART Health Link for a link-only card (header `0x14`; decodes to `{ shlink }`).",
+              "$ref": "#/$defs/ShlInput"
+            }
+          },
+          "required": [
+            "shlink"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "MedicalDevice": {
+      "title": "One medical device entry mapped to a paired `Device` (profile `Device-uv-ips`) and `DeviceUseStatement` (profile `DeviceUseStatement-uv-ips`)",
+      "description": "One medical device entry mapped to a paired `Device` (profile `Device-uv-ips`) and `DeviceUseStatement` (profile `DeviceUseStatement-uv-ips`).",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "Device type concept (`Device.type`), e.g. SNOMED CT",
+          "description": "Device type concept (`Device.type`), e.g. SNOMED CT.",
+          "$ref": "#/$defs/CodeableConcept"
+        },
+        "status": {
+          "title": "Device use status (`DeviceUseStatement.status`)",
+          "description": "Device use status (`DeviceUseStatement.status`). Omitted: defaults to `\"active\"` on encode/decode.",
+          "$ref": "#/$defs/DeviceStatus"
+        },
+        "start": {
+          "title": "Optional start date of device use or implantation (`DeviceUseStatement.timingPeriod.start`)",
+          "description": "Optional start date of device use or implantation (`DeviceUseStatement.timingPeriod.start`). Omitted: not recorded.",
+          "$ref": "#/$defs/FhirDate"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "additionalProperties": false
+    },
+    "Medication": {
+      "title": "One medication entry mapped to `MedicationStatement` (profile `MedicationStatement-uv-ips`)",
+      "description": "One medication entry mapped to `MedicationStatement` (profile `MedicationStatement-uv-ips`). When `doseForm` is present, emits a contained `Medication` (`#med`, profile `Medication-uv-ips`) carrying `code` and `form`, and references it via `medicationReference`.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "Medication product or substance concept (e.g. RxNorm, WHO ATC, or SNOMED CT)",
+          "description": "Medication product or substance concept (e.g. RxNorm, WHO ATC, or SNOMED CT). Maps to `MedicationStatement.medicationCodeableConcept` (or contained `Medication.code` when `doseForm` is set).",
+          "$ref": "#/$defs/CodeableConcept"
+        },
+        "status": {
+          "title": "Medication statement status (`MedicationStatement.status`)",
+          "description": "Medication statement status (`MedicationStatement.status`). Omitted: defaults to `\"active\"` on encode/decode.",
+          "$ref": "#/$defs/MedicationStatus"
+        },
+        "dose": {
+          "title": "Optional single-administration dose quantity (`MedicationStatement.dosage[0].doseAndRate[0].doseQuantity`)",
+          "description": "Optional single-administration dose quantity (`MedicationStatement.dosage[0].doseAndRate[0].doseQuantity`). Omitted: not recorded.",
+          "$ref": "#/$defs/Quantity"
+        },
+        "route": {
+          "title": "Optional administration route (`MedicationStatement.dosage[0].route`), e.g. EDQM or SNOMED CT",
+          "description": "Optional administration route (`MedicationStatement.dosage[0].route`), e.g. EDQM or SNOMED CT. Omitted: not recorded.",
+          "$ref": "#/$defs/CodeableConcept"
+        },
+        "doseForm": {
+          "title": "Optional pharmaceutical dose form (e.g. EDQM Standard Terms)",
+          "description": "Optional pharmaceutical dose form (e.g. EDQM Standard Terms). When present, wraps `code` and `doseForm` in a contained `Medication` (`id: \"med\"`) referenced via `medicationReference`. Omitted: emits `medicationCodeableConcept` directly.",
+          "$ref": "#/$defs/CodeableConcept"
+        },
+        "frequency": {
+          "title": "Optional free-text dosing schedule/frequency (`MedicationStatement.dosage[0].text`), `1..=512` UTF-8 bytes",
+          "description": "Optional free-text dosing schedule/frequency (`MedicationStatement.dosage[0].text`), `1..=512` UTF-8 bytes. Omitted or empty: not recorded.",
+          "examples": [
+            "BID with meals"
+          ],
+          "type": "string",
+          "maxLength": 512
+        },
+        "start": {
+          "title": "Optional therapy start date (`MedicationStatement.effectivePeriod.start`)",
+          "description": "Optional therapy start date (`MedicationStatement.effectivePeriod.start`). Omitted: not recorded.",
+          "$ref": "#/$defs/FhirDate"
+        },
+        "note": {
+          "title": "Optional clinical note (`MedicationStatement.note[0].text`), `1..=512` UTF-8 bytes",
+          "description": "Optional clinical note (`MedicationStatement.note[0].text`), `1..=512` UTF-8 bytes. Omitted or empty: not recorded.",
+          "type": "string",
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "additionalProperties": false
+    },
+    "MedicationStatus": {
+      "title": "MedicationStatement status (`http://hl7.org/fhir/CodeSystem/medication-statement-status`, full FHIR R4 required ValueSet)",
+      "description": "MedicationStatement status (`http://hl7.org/fhir/CodeSystem/medication-statement-status`, full FHIR R4 required ValueSet).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "active",
+          "description": "Currently taking (default when omitted).",
+          "$comment": "concept http://hl7.org/fhir/CodeSystem/medication-statement-status|active"
+        },
+        {
+          "const": "completed",
+          "description": "Course completed.",
+          "$comment": "concept http://hl7.org/fhir/CodeSystem/medication-statement-status|completed"
+        },
+        {
+          "const": "entered-in-error",
+          "description": "Statement entered in error.",
+          "$comment": "concept http://hl7.org/fhir/CodeSystem/medication-statement-status|entered-in-error"
+        },
+        {
+          "const": "intended",
+          "description": "Intended to be taken.",
+          "$comment": "concept http://hl7.org/fhir/CodeSystem/medication-statement-status|intended"
+        },
+        {
+          "const": "stopped",
+          "description": "Medication discontinued.",
+          "$comment": "concept http://hl7.org/fhir/CodeSystem/medication-statement-status|stopped"
+        },
+        {
+          "const": "on-hold",
+          "description": "Temporarily held.",
+          "$comment": "concept http://hl7.org/fhir/CodeSystem/medication-statement-status|on-hold"
+        },
+        {
+          "const": "unknown",
+          "description": "Status unknown.",
+          "$comment": "concept http://hl7.org/fhir/CodeSystem/medication-statement-status|unknown"
+        },
+        {
+          "const": "not-taken",
+          "description": "Medication not taken.",
+          "$comment": "concept http://hl7.org/fhir/CodeSystem/medication-statement-status|not-taken"
+        }
+      ]
+    },
+    "ObservationEntry": {
+      "title": "One clinical observation used in `results`, `vitalSigns`, `socialHistory`, and `pregnancy`",
+      "description": "One clinical observation used in `results`, `vitalSigns`, `socialHistory`, and `pregnancy`. Maps to `Observation` with `status: \"final\"` and `subject: resource:1`.\n\nCross-field rule: At most one of `valueQuantity`, `valueCodeableConcept`, or `valueString` MAY be set; setting more than one is rejected. Omitting all three emits an observation with no `value[x]`.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "Observation test or finding concept (`Observation.code`), e.g. LOINC or SNOMED CT",
+          "description": "Observation test or finding concept (`Observation.code`), e.g. LOINC or SNOMED CT.",
+          "$ref": "#/$defs/CodeableConcept"
+        },
+        "date": {
+          "title": "Clinical effective date or dateTime (`Observation.effectiveDateTime`)",
+          "description": "Clinical effective date or dateTime (`Observation.effectiveDateTime`).",
+          "$ref": "#/$defs/FhirDate"
+        },
+        "valueQuantity": {
+          "title": "Optional numeric measurement with UCUM unit (`Observation.valueQuantity`)",
+          "description": "Optional numeric measurement with UCUM unit (`Observation.valueQuantity`). Mutually exclusive with `valueCodeableConcept` and `valueString`.",
+          "$ref": "#/$defs/Quantity"
+        },
+        "valueCodeableConcept": {
+          "title": "Optional coded result value (`Observation.valueCodeableConcept`)",
+          "description": "Optional coded result value (`Observation.valueCodeableConcept`). Mutually exclusive with `valueQuantity` and `valueString`.",
+          "$ref": "#/$defs/CodeableConcept"
+        },
+        "valueString": {
+          "title": "Optional free-text result value (`Observation.valueString`), `1..=512` UTF-8 bytes (empty string rejected)",
+          "description": "Optional free-text result value (`Observation.valueString`), `1..=512` UTF-8 bytes (empty string rejected). Mutually exclusive with `valueQuantity` and `valueCodeableConcept`.",
+          "type": "string",
+          "maxLength": 512
+        },
+        "interpretation": {
+          "title": "Optional clinical interpretation (`Observation.interpretation[0]`)",
+          "description": "Optional clinical interpretation (`Observation.interpretation[0]`). Fast-path keywords (`\"N\"`, `\"H\"`, `\"L\"`, `\"HH\"`, `\"LL\"`, `\"A\"`) hydrate to `v3-ObservationInterpretation`; any other interpretation coding (e.g. `POS`, `NEG`, `IND`, `DET`, `ND`, `R`, `S`, `I`) or free-text `{ text }` may be supplied as a `CodeableConcept`. Omitted: not recorded.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ObservationInterpretation"
+            },
+            {
+              "$ref": "#/$defs/CodeableConcept"
+            }
+          ]
+        },
+        "category": {
+          "title": "Diagnostic result sub-category (applies to the `results` section only): - `\"laboratory\"` or omitted: emits `observation-category` = `laboratory` and profile `Observation-results-laboratory-pathology-uv-ips`",
+          "description": "Diagnostic result sub-category (applies to the `results` section only): - `\"laboratory\"` or omitted: emits `observation-category` = `laboratory` and profile `Observation-results-laboratory-pathology-uv-ips`. - `\"imaging\"`: emits `observation-category` = `imaging` and profile `Observation-results-radiology-uv-ips`. - Custom `CodeableConcept`: emits the provided `Observation.category[0]` verbatim (e.g. `procedure`, `exam`, `survey`, pathology, or `{ text }`) with base profile `Observation-results-uv-ips`. Ignored in `vitalSigns`, `socialHistory`, and `pregnancy`, which emit fixed categories.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResultCategory"
+            },
+            {
+              "$ref": "#/$defs/CodeableConcept"
+            }
+          ]
+        }
+      },
+      "required": [
+        "code",
+        "date"
+      ],
+      "additionalProperties": false
+    },
+    "ObservationInterpretation": {
+      "title": "Fast-path observation interpretation keywords (`http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation`)",
+      "description": "Fast-path observation interpretation keywords (`http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation`).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "N",
+          "description": "Normal.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation|N"
+        },
+        {
+          "const": "H",
+          "description": "High.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation|H"
+        },
+        {
+          "const": "L",
+          "description": "Low.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation|L"
+        },
+        {
+          "const": "HH",
+          "description": "Critical high.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation|HH"
+        },
+        {
+          "const": "LL",
+          "description": "Critical low.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation|LL"
+        },
+        {
+          "const": "A",
+          "description": "Abnormal.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation|A"
+        }
+      ]
+    },
+    "Organization": {
+      "title": "Healthcare organization mapped to `Organization` (`resource:2` for `author`, optional `resource:3` for `custodian`, profile `http://hl7.org/fhir/uv/ips/StructureDefinition/Organization-uv-ips`)",
+      "description": "Healthcare organization mapped to `Organization` (`resource:2` for `author`, optional `resource:3` for `custodian`, profile `http://hl7.org/fhir/uv/ips/StructureDefinition/Organization-uv-ips`).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "title": "Organization display name (`Organization.name`), `1..=512` UTF-8 bytes",
+          "description": "Organization display name (`Organization.name`), `1..=512` UTF-8 bytes.",
+          "examples": [
+            "Mass General Brigham Primary Care"
+          ],
+          "type": "string",
+          "maxLength": 512
+        },
+        "country": {
+          "title": "Optional country code or name (`Organization.address[0].country`), `1..=64` UTF-8 bytes (typically ISO 3166-1 alpha-2)",
+          "description": "Optional country code or name (`Organization.address[0].country`), `1..=64` UTF-8 bytes (typically ISO 3166-1 alpha-2). Omitted or empty: no `Organization.address` emitted.",
+          "examples": [
+            "US"
+          ],
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "Patient": {
+      "title": "Patient demographic header mapped to `Patient` (`resource:1`, profile `http://hl7.org/fhir/uv/ips/StructureDefinition/Patient-uv-ips`)",
+      "description": "Patient demographic header mapped to `Patient` (`resource:1`, profile `http://hl7.org/fhir/uv/ips/StructureDefinition/Patient-uv-ips`).",
+      "type": "object",
+      "properties": {
+        "family": {
+          "title": "Patient family name (`Patient.name[0].family`), `1..=512` UTF-8 bytes",
+          "description": "Patient family name (`Patient.name[0].family`), `1..=512` UTF-8 bytes.",
+          "examples": [
+            "Martinez"
+          ],
+          "type": "string",
+          "maxLength": 512
+        },
+        "given": {
+          "title": "Patient given names (`Patient.name[0].given`), `1..=8` non-empty strings of `1..=512` UTF-8 bytes each",
+          "description": "Patient given names (`Patient.name[0].given`), `1..=8` non-empty strings of `1..=512` UTF-8 bytes each.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 8
+        },
+        "birthDate": {
+          "title": "Patient date of birth (`Patient.birthDate`)",
+          "description": "Patient date of birth (`Patient.birthDate`).",
+          "$ref": "#/$defs/FhirDate"
+        },
+        "gender": {
+          "title": "Administrative gender (`Patient.gender`, `http://hl7.org/fhir/administrative-gender`)",
+          "description": "Administrative gender (`Patient.gender`, `http://hl7.org/fhir/administrative-gender`).",
+          "$ref": "#/$defs/AdministrativeGender"
+        },
+        "identifier": {
+          "title": "Optional patient identifier value (`Patient.identifier[0].value`), `1..=512` UTF-8 bytes",
+          "description": "Optional patient identifier value (`Patient.identifier[0].value`), `1..=512` UTF-8 bytes. Omitted or empty: no `Patient.identifier` emitted.",
+          "examples": [
+            "MRN-8841209"
+          ],
+          "type": "string",
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "family",
+        "given",
+        "birthDate",
+        "gender"
+      ],
+      "additionalProperties": false
+    },
+    "Problem": {
+      "title": "One clinical problem or diagnosis mapped to `Condition` (profile `Condition-uv-ips`) with fixed `category` LOINC `75326-9` (*\"Problem\"*)",
+      "description": "One clinical problem or diagnosis mapped to `Condition` (profile `Condition-uv-ips`) with fixed `category` LOINC `75326-9` (*\"Problem\"*).",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "Condition concept (`Condition.code`), e.g., SNOMED CT and/or ICD-10-CM codings",
+          "description": "Condition concept (`Condition.code`), e.g., SNOMED CT and/or ICD-10-CM codings.",
+          "$ref": "#/$defs/CodeableConcept"
+        },
+        "clinicalStatus": {
+          "title": "Clinical status (`Condition.clinicalStatus`, `http://terminology.hl7.org/CodeSystem/condition-clinical`)",
+          "description": "Clinical status (`Condition.clinicalStatus`, `http://terminology.hl7.org/CodeSystem/condition-clinical`). Omitted: `clinicalStatus` not emitted.",
+          "$ref": "#/$defs/ProblemClinicalStatus"
+        },
+        "verificationStatus": {
+          "title": "Verification status (`Condition.verificationStatus`, `http://terminology.hl7.org/CodeSystem/condition-ver-status`)",
+          "description": "Verification status (`Condition.verificationStatus`, `http://terminology.hl7.org/CodeSystem/condition-ver-status`). Omitted: `verificationStatus` not emitted.",
+          "$ref": "#/$defs/VerificationStatus"
+        },
+        "severity": {
+          "title": "Condition severity (`Condition.severity`)",
+          "description": "Condition severity (`Condition.severity`). Fast-path keywords (`\"mild\"`, `\"moderate\"`, `\"severe\"`) hydrate to SNOMED CT (`255604002` Mild, `6736007` Moderate, `24484000` Severe); any other SNOMED severity concept or free-text representation may be supplied as a `CodeableConcept`. Omitted: `severity` not emitted.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Severity"
+            },
+            {
+              "$ref": "#/$defs/CodeableConcept"
+            }
+          ]
+        },
+        "onset": {
+          "title": "Optional onset date or dateTime (`Condition.onsetDateTime`)",
+          "description": "Optional onset date or dateTime (`Condition.onsetDateTime`). Omitted: not recorded.",
+          "$ref": "#/$defs/FhirDate"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "additionalProperties": false
+    },
+    "ProblemClinicalStatus": {
+      "title": "Condition clinical status (`http://terminology.hl7.org/CodeSystem/condition-clinical`, full FHIR R4 required ValueSet)",
+      "description": "Condition clinical status (`http://terminology.hl7.org/CodeSystem/condition-clinical`, full FHIR R4 required ValueSet).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "active",
+          "description": "Active condition.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/condition-clinical|active"
+        },
+        {
+          "const": "recurrence",
+          "description": "Recurrence of a previously resolved condition.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/condition-clinical|recurrence"
+        },
+        {
+          "const": "relapse",
+          "description": "Relapse of a condition previously in remission.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/condition-clinical|relapse"
+        },
+        {
+          "const": "inactive",
+          "description": "Inactive condition.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/condition-clinical|inactive"
+        },
+        {
+          "const": "remission",
+          "description": "Condition in remission.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/condition-clinical|remission"
+        },
+        {
+          "const": "resolved",
+          "description": "Resolved condition.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/condition-clinical|resolved"
+        }
+      ]
+    },
+    "Procedure": {
+      "title": "One historical or ongoing procedure mapped to `Procedure` (profile `Procedure-uv-ips`)",
+      "description": "One historical or ongoing procedure mapped to `Procedure` (profile `Procedure-uv-ips`).",
+      "type": "object",
+      "properties": {
+        "code": {
+          "title": "Procedure concept (`Procedure.code`), e.g. SNOMED CT or HCPCS",
+          "description": "Procedure concept (`Procedure.code`), e.g. SNOMED CT or HCPCS.",
+          "$ref": "#/$defs/CodeableConcept"
+        },
+        "date": {
+          "title": "Date or dateTime the procedure was performed (`Procedure.performedDateTime`)",
+          "description": "Date or dateTime the procedure was performed (`Procedure.performedDateTime`).",
+          "$ref": "#/$defs/FhirDate"
+        },
+        "status": {
+          "title": "Procedure status (`Procedure.status`)",
+          "description": "Procedure status (`Procedure.status`). Omitted: defaults to `\"completed\"` on encode/decode.",
+          "$ref": "#/$defs/ProcedureStatus"
+        }
+      },
+      "required": [
+        "code",
+        "date"
+      ],
+      "additionalProperties": false
+    },
+    "ProcedureStatus": {
+      "title": "Procedure status (`http://hl7.org/fhir/event-status`, full FHIR R4 `event-status` required ValueSet)",
+      "description": "Procedure status (`http://hl7.org/fhir/event-status`, full FHIR R4 `event-status` required ValueSet).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "preparation",
+          "description": "Preparation prior to procedure.",
+          "$comment": "concept http://hl7.org/fhir/event-status|preparation"
+        },
+        {
+          "const": "in-progress",
+          "description": "Procedure currently in progress.",
+          "$comment": "concept http://hl7.org/fhir/event-status|in-progress"
+        },
+        {
+          "const": "not-done",
+          "description": "Procedure not performed.",
+          "$comment": "concept http://hl7.org/fhir/event-status|not-done"
+        },
+        {
+          "const": "on-hold",
+          "description": "Procedure temporarily suspended.",
+          "$comment": "concept http://hl7.org/fhir/event-status|on-hold"
+        },
+        {
+          "const": "stopped",
+          "description": "Procedure terminated before completion.",
+          "$comment": "concept http://hl7.org/fhir/event-status|stopped"
+        },
+        {
+          "const": "completed",
+          "description": "Procedure completed (default when omitted).",
+          "$comment": "concept http://hl7.org/fhir/event-status|completed"
+        },
+        {
+          "const": "entered-in-error",
+          "description": "Record entered in error.",
+          "$comment": "concept http://hl7.org/fhir/event-status|entered-in-error"
+        },
+        {
+          "const": "unknown",
+          "description": "Status unknown.",
+          "$comment": "concept http://hl7.org/fhir/event-status|unknown"
+        }
+      ]
+    },
+    "Quantity": {
+      "title": "Exact finite decimal quantity with UCUM unit (`Quantity` with `system: \"http://unitsofmeasure.org\"`)",
+      "description": "Exact finite decimal quantity with UCUM unit (`Quantity` with `system: \"http://unitsofmeasure.org\"`).",
+      "type": "object",
+      "properties": {
+        "value": {
+          "title": "Exact finite decimal value (parsed without IEEE-754 floating-point arithmetic; normalized mantissa as unsigned 64-bit integer with decimal scale `0..=12`, no `-0` or trailing zeros)",
+          "description": "Exact finite decimal value (parsed without IEEE-754 floating-point arithmetic; normalized mantissa as unsigned 64-bit integer with decimal scale `0..=12`, no `-0` or trailing zeros).",
+          "examples": [
+            7.4,
+            500
+          ],
+          "type": "number"
+        },
+        "unit": {
+          "title": "UCUM unit code (`1..=64` UTF-8 bytes; emitted as both `Quantity.unit` and `Quantity.code` under `http://unitsofmeasure.org`)",
+          "description": "UCUM unit code (`1..=64` UTF-8 bytes; emitted as both `Quantity.unit` and `Quantity.code` under `http://unitsofmeasure.org`). Common UCUM codes in `TPK1` Table 6 pack into 12 bits; all other non-empty units escape via the string pool.",
+          "examples": [
+            "mg",
+            "mg/dL",
+            "mL/min/{1.73_m2}"
+          ],
+          "$ref": "#/$defs/UcumUnit",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "value",
+        "unit"
+      ],
+      "additionalProperties": false
+    },
+    "ResultCategory": {
+      "title": "Fast-path diagnostic result observation category keywords (`http://terminology.hl7.org/CodeSystem/observation-category`)",
+      "description": "Fast-path diagnostic result observation category keywords (`http://terminology.hl7.org/CodeSystem/observation-category`).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "laboratory",
+          "description": "Laboratory or pathology result (default when omitted in `results`).",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/observation-category|laboratory"
+        },
+        {
+          "const": "imaging",
+          "description": "Radiology or imaging result.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/observation-category|imaging"
+        }
+      ]
+    },
+    "Severity": {
+      "title": "Three-level clinical severity used by `Problem.severity` (hydrated to SNOMED CT) and `Allergy.severity` (`http://hl7.org/fhir/reaction-event-severity`)",
+      "description": "Three-level clinical severity used by `Problem.severity` (hydrated to SNOMED CT) and `Allergy.severity` (`http://hl7.org/fhir/reaction-event-severity`).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "mild",
+          "description": "Mild severity (`Condition.severity` -> SNOMED `255604002`).",
+          "$comment": "concept http://snomed.info/sct|255604002"
+        },
+        {
+          "const": "moderate",
+          "description": "Moderate severity (`Condition.severity` -> SNOMED `6736007`).",
+          "$comment": "concept http://snomed.info/sct|6736007"
+        },
+        {
+          "const": "severe",
+          "description": "Severe severity (`Condition.severity` -> SNOMED `24484000`).",
+          "$comment": "concept http://snomed.info/sct|24484000"
+        }
+      ]
+    },
+    "ShlInput": {
+      "title": "Embedded SMART Health Link (`shlink`) payload packed via `shc2_codec_kit::shlink::encode_shlink_pooled`",
+      "description": "Embedded SMART Health Link (`shlink`) payload packed via `shc2_codec_kit::shlink::encode_shlink_pooled`. Text fields (`url` body, custom `flag`, `label`) share the card's `str_pool` while the 32 raw key bytes stay directly in the structured bit-stream so high-entropy key material never degrades pool compression.",
+      "type": "object",
+      "properties": {
+        "url": {
+          "title": "Manifest URL (`1..=512` UTF-8 bytes)",
+          "description": "Manifest URL (`1..=512` UTF-8 bytes). Leading `\"https://\"` is elided into a 1-bit wire flag (`1..=504` B suffix; bare `\"https://\"` rejected). Non-HTTPS schemes are stored verbatim.",
+          "examples": [
+            "https://shl.example.org/m/8f2c9a71b4e04d3c9f1a6b2e"
+          ],
+          "type": "string",
+          "maxLength": 512
+        },
+        "key": {
+          "title": "Exact 43-character unpadded base64url encoding of the 32-byte (256-bit) AES-256-GCM key",
+          "description": "Exact 43-character unpadded base64url encoding of the 32-byte (256-bit) AES-256-GCM key. Trailing 2 unused bits of character 42 MUST be zero.",
+          "$ref": "#/$defs/Base64UrlKey"
+        },
+        "exp": {
+          "title": "Optional expiration timestamp in whole UNIX epoch seconds (canonical ULEB128 `u64`)",
+          "description": "Optional expiration timestamp in whole UNIX epoch seconds (canonical ULEB128 `u64`). Omitted: no expiration.",
+          "examples": [
+            1798761600
+          ],
+          "$ref": "#/$defs/UnixEpochSeconds",
+          "minimum": 0
+        },
+        "flag": {
+          "title": "Optional SMART Health Link flags (`1..=16` UTF-8 bytes; empty string rejected)",
+          "description": "Optional SMART Health Link flags (`1..=16` UTF-8 bytes; empty string rejected). `\"L\"`, `\"P\"`, and `\"LP\"` pack in 2 bits; any other non-empty flag string escapes via `str_pool`. Omitted: not emitted.",
+          "examples": [
+            "L",
+            "LP"
+          ],
+          "type": "string",
+          "maxLength": 16
+        },
+        "label": {
+          "title": "Optional human-readable label (`1..=128` UTF-8 bytes; empty string rejected)",
+          "description": "Optional human-readable label (`1..=128` UTF-8 bytes; empty string rejected). Omitted: not emitted.",
+          "examples": [
+            "Full Cardiology EHR Record"
+          ],
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "url",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "UcumUnit": {
+      "title": "UCUM unit code (`http://unitsofmeasure.org`), `1..=64` UTF-8 bytes",
+      "description": "UCUM unit code (`http://unitsofmeasure.org`), `1..=64` UTF-8 bytes.",
+      "examples": [
+        "mg/dL",
+        "mm[Hg]"
+      ],
+      "type": "string",
+      "maxLength": 64
+    },
+    "UnixEpochSeconds": {
+      "title": "Non-negative integer timestamp in seconds since the Unix epoch (`1970-01-01T00:00:00Z`)",
+      "description": "Non-negative integer timestamp in seconds since the Unix epoch (`1970-01-01T00:00:00Z`).",
+      "examples": [
+        1798761600
+      ],
+      "type": "number",
+      "minimum": 0
+    },
+    "VerificationStatus": {
+      "title": "Condition verification status (`http://terminology.hl7.org/CodeSystem/condition-ver-status`, full FHIR R4 required ValueSet)",
+      "description": "Condition verification status (`http://terminology.hl7.org/CodeSystem/condition-ver-status`, full FHIR R4 required ValueSet).",
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "unconfirmed",
+          "description": "Unconfirmed diagnosis.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/condition-ver-status|unconfirmed"
+        },
+        {
+          "const": "provisional",
+          "description": "Provisional diagnosis.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/condition-ver-status|provisional"
+        },
+        {
+          "const": "differential",
+          "description": "Differential diagnosis.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/condition-ver-status|differential"
+        },
+        {
+          "const": "confirmed",
+          "description": "Confirmed diagnosis.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/condition-ver-status|confirmed"
+        },
+        {
+          "const": "refuted",
+          "description": "Refuted diagnosis.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/condition-ver-status|refuted"
+        },
+        {
+          "const": "entered-in-error",
+          "description": "Entered in error.",
+          "$comment": "concept http://terminology.hl7.org/CodeSystem/condition-ver-status|entered-in-error"
+        }
+      ]
+    }
+  }
+}

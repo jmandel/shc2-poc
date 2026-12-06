@@ -21,6 +21,8 @@
 //   7. Automated AST enum, escape-hatch & `shlink` lint gate (tools/enum-lint.ts) passes with
 //      0 violations across all codecs' model.d.ts files.
 //   8. Live WASM `shlink` smoke check passes for every codec exporting `shc_encode`.
+//   9. Derived JSON Schema 2020-12 freshness gate (tools/gen-schema.ts): all 15 codecs'
+//      codecs/<name>/model.schema.json files match disk byte-for-byte with zero drift.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { verifyCardInline } from "../src/auth.ts";
@@ -31,6 +33,7 @@ import { cardBytesFromText } from "../src/transport.ts";
 import { auditWasm } from "../src/wasm-audit.ts";
 import { checkSpecRetiredTerms } from "../site/shared/terms.ts";
 import { lintCodecEnums } from "./enum-lint.ts";
+import { runGenSchemas } from "./gen-schema.ts";
 import {
   ALL_CODECS,
   loadRegistryEntries,
@@ -535,6 +538,17 @@ async function main() {
     failures.push(`shlink-smoke: ${err}`);
   }
 
+  // -------------------------------------------------------------------------
+  // 9. Derived JSON Schema 2020-12 freshness gate (all 15 codecs)
+  // -------------------------------------------------------------------------
+  const schemaCheck = await runGenSchemas({ write: false, root: REPO_ROOT });
+  for (const s of schemaCheck.stale) {
+    failures.push(`schema: ${s}`);
+  }
+  for (const err of schemaCheck.errors) {
+    failures.push(`schema: ${err}`);
+  }
+
   const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
   if (failures.length > 0) {
     console.error(`docs:check FAILED (${failures.length} issue(s)) in ${elapsed}s:`);
@@ -558,6 +572,7 @@ async function main() {
     `  - enum-lint: 0 violations across ${enumLint.checkedCodecs} codec(s) (${enumLint.checkedEnums} enum(s))`,
   );
   console.log(`  - shlink smoke: ${shlinkSmoke.checkedCount} encodable codec(s) verified live`);
+  console.log(`  - schemas: ${schemaCheck.codecs.length}/15 model.schema.json files fresh (zero drift)`);
 }
 
 if (import.meta.main) {

@@ -1,0 +1,251 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lab.smarthealth.cards/codecs/fhir-generic/model.schema.json",
+  "$comment": "Derived from codecs/fhir-generic/model.d.ts by tools/gen-schema.ts. Do not edit by hand; model.d.ts is normative.",
+  "title": "fhir-generic model",
+  "description": "Root input accepted by `encodeGenericCard()` and `encodeGenericWire()`: either a bare FHIR `Bundle` (shorthand for `{ bundle }`) or a card-contents envelope carrying `bundle`, `shlink`, or both.\n\nCross-field rule: At least one of `bundle` or `shlink` MUST be provided; passing `{}` is rejected.",
+  "$ref": "#/$defs/FhirGenericInput",
+  "$defs": {
+    "Base64UrlKey": {
+      "title": "Canonical 43-character unpadded base64url string (`[A-Za-z0-9_-]{43}`) representing 32 raw key bytes (256 bits) with zero trailing padding bits in character 42",
+      "description": "Canonical 43-character unpadded base64url string (`[A-Za-z0-9_-]{43}`) representing 32 raw key bytes (256 bits) with zero trailing padding bits in character 42.",
+      "examples": [
+        "dGVzdC1zaGxpbmtzLTMyLWJ5dGUta2V5LXZhbHVlLTA"
+      ],
+      "type": "string",
+      "maxLength": 43
+    },
+    "FhirBundle": {
+      "title": "Any FHIR `Bundle` across FHIR R4, R4B, R5, or R6",
+      "description": "Any FHIR `Bundle` across FHIR R4, R4B, R5, or R6.\n\nOpen pass-through object: every JSON property encoded into the Bundle is returned verbatim on decode. The WASM decoder requires root `\"resourceType\": \"Bundle\"` and `\"entry\": [...]`, valid UTF-8, strict RFC 8259 syntax, nesting depth `<= 128`, and serialized size `<= 16 MiB`.",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "Required FHIR resource type discriminator; MUST be the exact string `\"Bundle\"`",
+          "description": "Required FHIR resource type discriminator; MUST be the exact string `\"Bundle\"`.",
+          "const": "Bundle"
+        },
+        "type": {
+          "title": "FHIR `Bundle.type` (e.g. `\"collection\"`, `\"document\"`, `\"searchset\"`, `\"transaction\"`)",
+          "description": "FHIR `Bundle.type` (e.g. `\"collection\"`, `\"document\"`, `\"searchset\"`, `\"transaction\"`). Preserved verbatim on decode (`bundleType: \"any\"`). Omitted: not emitted.",
+          "type": "string"
+        },
+        "id": {
+          "title": "Optional logical resource id (`Bundle.id`)",
+          "description": "Optional logical resource id (`Bundle.id`). Preserved verbatim by `prepareBundle` (only `entry[i].resource.id` is stripped when `preserveIds: false`). Omitted: not emitted.",
+          "type": "string"
+        },
+        "meta": {
+          "title": "Optional FHIR `Bundle.meta` metadata object (profiles, tags, security labels, `lastUpdated`)",
+          "description": "Optional FHIR `Bundle.meta` metadata object (profiles, tags, security labels, `lastUpdated`).",
+          "type": "object",
+          "additionalProperties": true
+        },
+        "identifier": {
+          "title": "Optional persistent business identifier (`Bundle.identifier`)",
+          "description": "Optional persistent business identifier (`Bundle.identifier`).",
+          "type": "object",
+          "additionalProperties": true
+        },
+        "timestamp": {
+          "title": "Optional assembly timestamp (`Bundle.timestamp`, FHIR `instant`)",
+          "description": "Optional assembly timestamp (`Bundle.timestamp`, FHIR `instant`).",
+          "examples": [
+            "2026-03-10T14:30:00Z"
+          ],
+          "type": "string"
+        },
+        "total": {
+          "title": "Optional total match count (`Bundle.total`, FHIR `unsignedInt`, used on `\"searchset\"` / `\"history\"` Bundles)",
+          "description": "Optional total match count (`Bundle.total`, FHIR `unsignedInt`, used on `\"searchset\"` / `\"history\"` Bundles).",
+          "type": "number",
+          "minimum": 0
+        },
+        "link": {
+          "title": "Optional series of links related to this Bundle (`Bundle.link`)",
+          "description": "Optional series of links related to this Bundle (`Bundle.link`). Preserved untouched by `prepareBundle`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FhirBundleLink"
+          }
+        },
+        "entry": {
+          "title": "Required FHIR `Bundle.entry` array",
+          "description": "Required FHIR `Bundle.entry` array. Each entry with a `resource` has its `fullUrl` rewritten to `\"resource:\" + i` and its top-level `resource.id` removed by `prepareBundle` unless `preserveIds: true`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FhirBundleEntry"
+          }
+        },
+        "signature": {
+          "title": "Optional digital signature (`Bundle.signature`)",
+          "description": "Optional digital signature (`Bundle.signature`). Internal `Reference.reference` values inside `signature` are rewritten to `\"resource:N\"` by `prepareBundle` unless `preserveIds: true`.",
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "resourceType",
+        "entry"
+      ],
+      "additionalProperties": true
+    },
+    "FhirBundleEntry": {
+      "title": "One entry in `Bundle.entry`",
+      "description": "One entry in `Bundle.entry`. Open object preserving `search`, `request`, `response`, and extensions.",
+      "type": "object",
+      "properties": {
+        "fullUrl": {
+          "title": "Entry URI (`Bundle.entry.fullUrl`)",
+          "description": "Entry URI (`Bundle.entry.fullUrl`). Rewritten to `\"resource:\" + i` by `prepareBundle` when `preserveIds: false` (default) and `resource` is present.",
+          "examples": [
+            "resource:0"
+          ],
+          "type": "string"
+        },
+        "resource": {
+          "title": "Contained FHIR resource (`Bundle.entry.resource`)",
+          "description": "Contained FHIR resource (`Bundle.entry.resource`). Internal `Reference.reference` values anywhere inside the resource tree are rewritten to `\"resource:N\"` by `prepareBundle` unless `preserveIds: true`.",
+          "$ref": "#/$defs/FhirResource"
+        }
+      },
+      "additionalProperties": true
+    },
+    "FhirBundleLink": {
+      "title": "One link relation entry in `Bundle.link`",
+      "description": "One link relation entry in `Bundle.link`.",
+      "type": "object",
+      "properties": {
+        "relation": {
+          "title": "Link relation code (e.g. `\"self\"`, `\"next\"`, `\"previous\"`)",
+          "description": "Link relation code (e.g. `\"self\"`, `\"next\"`, `\"previous\"`). Maps to `Bundle.link.relation`.",
+          "type": "string"
+        },
+        "url": {
+          "title": "Target URI for the link relation",
+          "description": "Target URI for the link relation. Maps to `Bundle.link.url`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "relation",
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    "FhirGenericEnvelope": {
+      "title": "Card-contents envelope carrying an optional FHIR `Bundle` and/or an optional embedded SMART Health Link (`shlink`)",
+      "description": "Card-contents envelope carrying an optional FHIR `Bundle` and/or an optional embedded SMART Health Link (`shlink`).\n\nCross-field rule: At least one of `bundle` or `shlink` MUST be present.",
+      "type": "object",
+      "properties": {
+        "bundle": {
+          "title": "Optional FHIR Bundle (R4, R4B, R5, or R6)",
+          "description": "Optional FHIR Bundle (R4, R4B, R5, or R6). Sets wire header bit `0x01` (`has_bundle`). Omitted: encodes a link-only card (`flags = 0x02`); `shlink` MUST then be present.",
+          "$ref": "#/$defs/FhirBundle"
+        },
+        "shlink": {
+          "title": "Optional embedded SMART Health Link (`shlink`)",
+          "description": "Optional embedded SMART Health Link (`shlink`). Sets wire header bit `0x02` (`has_shlink`). Omitted: encodes a Bundle-only card (`flags = 0x01` or `0x05`); `bundle` MUST then be present.",
+          "$ref": "#/$defs/ShlPayload"
+        }
+      },
+      "additionalProperties": false
+    },
+    "FhirGenericInput": {
+      "title": "Root input accepted by `encodeGenericCard()` and `encodeGenericWire()`: either a bare FHIR `Bundle` (shorthand for `{ bundle }`) or a card-contents envelope carrying `bundle`, `shlink`, or both",
+      "description": "Root input accepted by `encodeGenericCard()` and `encodeGenericWire()`: either a bare FHIR `Bundle` (shorthand for `{ bundle }`) or a card-contents envelope carrying `bundle`, `shlink`, or both.\n\nCross-field rule: At least one of `bundle` or `shlink` MUST be provided; passing `{}` is rejected.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FhirBundle"
+        },
+        {
+          "$ref": "#/$defs/FhirGenericEnvelope"
+        }
+      ]
+    },
+    "FhirResource": {
+      "title": "Any FHIR resource inside `Bundle.entry[].resource`",
+      "description": "Any FHIR resource inside `Bundle.entry[].resource`.",
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "title": "FHIR resource type name (e.g. `\"Patient\"`, `\"Immunization\"`, `\"Observation\"`, `\"Composition\"`)",
+          "description": "FHIR resource type name (e.g. `\"Patient\"`, `\"Immunization\"`, `\"Observation\"`, `\"Composition\"`).",
+          "type": "string"
+        },
+        "id": {
+          "title": "Optional logical id (`Resource.id`)",
+          "description": "Optional logical id (`Resource.id`). Stripped at the top level of `Bundle.entry[].resource` by `prepareBundle` when `preserveIds: false` (nested `contained[].id` values are never removed).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "resourceType"
+      ],
+      "additionalProperties": true
+    },
+    "ShlPayload": {
+      "title": "Embedded SMART Health Link (`shlink`) payload carried in the optional bit-packed link section (`shc2_codec_kit::shlink`, unpooled bit-packed form, zero-padded to a byte boundary)",
+      "description": "Embedded SMART Health Link (`shlink`) payload carried in the optional bit-packed link section (`shc2_codec_kit::shlink`, unpooled bit-packed form, zero-padded to a byte boundary).\n\nEmits canonical minified JSON on decode with fixed key order: `{\"url\":\"...\",\"key\":\"...\"[,\"exp\":...][,\"flag\":\"...\"][,\"label\":\"...\"]}`.",
+      "type": "object",
+      "properties": {
+        "url": {
+          "title": "Manifest URL for the SMART Health Link (`1..=512` UTF-8 bytes)",
+          "description": "Manifest URL for the SMART Health Link (`1..=512` UTF-8 bytes). URLs beginning with `\"https://\"` set the 1-bit `is_https` wire flag and store only the remainder (`1..=504` UTF-8 bytes; bare `\"https://\"` with empty remainder is rejected). Non-HTTPS schemes are stored verbatim.",
+          "examples": [
+            "https://shl.example.org/m/9f8e7d6c5b4a3210"
+          ],
+          "type": "string",
+          "maxLength": 512
+        },
+        "key": {
+          "title": "Exact 43-character unpadded base64url encoding of the 32-byte (256-bit) AES-256-GCM decryption key",
+          "description": "Exact 43-character unpadded base64url encoding of the 32-byte (256-bit) AES-256-GCM decryption key. Encoded as 32 raw bytes on the wire and hydrated canonically on decode. Trailing unused bits of character 42 MUST be zero (`val & 0x03 === 0`).",
+          "$ref": "#/$defs/Base64UrlKey"
+        },
+        "exp": {
+          "title": "Optional link expiration timestamp in whole UNIX epoch seconds (unsigned 64-bit integer, canonical ULEB128 on the wire)",
+          "description": "Optional link expiration timestamp in whole UNIX epoch seconds (unsigned 64-bit integer, canonical ULEB128 on the wire). Omitted: no expiration (`has_exp = 0`, key omitted on decode).",
+          "examples": [
+            1893456000
+          ],
+          "$ref": "#/$defs/UnixEpochSeconds",
+          "minimum": 0
+        },
+        "flag": {
+          "title": "Optional SMART Health Link flags (`1..=16` UTF-8 bytes when present; empty string rejected)",
+          "description": "Optional SMART Health Link flags (`1..=16` UTF-8 bytes when present; empty string rejected). Common values `\"L\"` (long-term), `\"P\"` (passcode-required), and `\"LP\"` pack into a 2-bit wire tag; any other non-empty flag string up to 16 UTF-8 bytes uses the 2-bit custom escape. Omitted: `has_flag = 0` (key omitted on decode).",
+          "examples": [
+            "L",
+            "LP"
+          ],
+          "type": "string",
+          "maxLength": 16
+        },
+        "label": {
+          "title": "Optional human-readable link label (`1..=128` UTF-8 bytes when present; empty string rejected)",
+          "description": "Optional human-readable link label (`1..=128` UTF-8 bytes when present; empty string rejected). Omitted: `has_label = 0` (key omitted on decode).",
+          "examples": [
+            "Patient Summary Link"
+          ],
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "url",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "UnixEpochSeconds": {
+      "title": "Non-negative integer timestamp in seconds since the Unix epoch (`1970-01-01T00:00:00Z`), encoded on the wire as canonical ULEB128 (`0..=2^53-1` safe in JS, `u64` in Rust)",
+      "description": "Non-negative integer timestamp in seconds since the Unix epoch (`1970-01-01T00:00:00Z`), encoded on the wire as canonical ULEB128 (`0..=2^53-1` safe in JS, `u64` in Rust).",
+      "examples": [
+        1893456000
+      ],
+      "type": "number",
+      "minimum": 0
+    }
+  }
+}
