@@ -252,18 +252,112 @@ ${refusals.map((r) => `<tr><td><code>${esc(r.change)}</code></td><td><code>${esc
   });
 
   const makeExampleBody = `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../../">Build</a></li><li><a href="../">Make a card</a></li><li aria-current="page">Live example</li></ol></nav>
-<div class="pagehead"><h1>The app developer example, running</h1>
-<p class="prose">This page executes the exact script from <a href="../">Make a card</a> directly in your browser against this site's published hash-addressed <code>cycle-log</code> module (<code>codecs/sha256/${CYCLE_LOG_SHA256.slice(0, 12)}….wasm</code>) and <code>lib/shc2.js</code>.</p></div>
-<p id="status" role="status">Running…</p>
-<noscript><p class="error">This example is JavaScript, and JavaScript is turned off or not available here, so it cannot run. Its code is on <a href="../">Make a card</a>.</p><style>#status { display: none; }</style></noscript>
-<div id="qr" class="qr" style="max-width:20rem"></div>
-<p class="digits" id="digits"></p>
+<div class="pagehead">
+<p class="eyebrow">Guide · App developer · Live browser execution</p>
+<h1>The app developer example, running</h1>
+<p class="prose">This page executes the exact script from <a href="../">Make a card</a> directly in your browser against this site's published hash-addressed <code>cycle-log</code> module (<code>codecs/sha256/${CYCLE_LOG_SHA256.slice(0, 12)}….wasm</code>) and <code>lib/shc2.js</code>.</p>
+</div>
+<p id="status" class="note" role="status">Running…</p>
+<noscript><p class="error">This example is JavaScript, and JavaScript is turned off or not available here, so it cannot run. Its code is on <a href="../">Make a card</a>.</p><style>#status, #example-card { display: none; }</style></noscript>
+
+<section class="shc-card-widget" id="example-card" aria-labelledby="example-card-h">
+  <div class="shc-card-head">
+    <h2 id="example-card-h">Live Card &amp; QR Output</h2>
+    <span class="tag mono" id="card-ver-badge">Encoding…</span>
+  </div>
+  <div class="shc-card-stage">
+    <a id="qr-link" class="shc-card-qr-link" href="../../../view/" aria-label="Open this generated card in Viewer">
+      <div id="qr" class="qr"></div>
+    </a>
+    <p class="shc-card-caption" id="qr-caption">Generating QR code in browser…</p>
+  </div>
+  <ol class="shc-card-kpis" aria-label="Card measurements">
+    <li><span class="k">QR code</span><span class="v" id="kpi-qr">—</span><span class="d" id="kpi-qr-sub">Error correction L</span></li>
+    <li><span class="k">Card bytes</span><span class="v" id="kpi-bytes">—</span><span class="d" id="kpi-bytes-sub">0-import WASM</span></li>
+    <li><span class="k">FHIR R4 output</span><span class="v" id="kpi-fhir">—</span><span class="d" id="kpi-fhir-sub">Round-trip decoded</span></li>
+  </ol>
+  <div class="shc-card-actions">
+    <a class="button primary shc-card-open" id="open-viewer-btn" href="../../../view/">Open this card in Viewer →</a>
+    <div class="shc-card-copy-row">
+      <button type="button" class="small" id="copy-link-btn" disabled>Copy shc2:/b/ link</button>
+      <button type="button" class="small" id="copy-digits-btn" disabled>Copy shc2:/ digits</button>
+    </div>
+  </div>
+  <p class="shc-card-copy-status" id="copy-status" role="status" aria-live="polite" hidden></p>
+  <div class="shc-card-link-box">
+    <span class="shc-card-link-k">Compact card link (<code>shc2:/b/</code>)</span>
+    <a id="card-link-anchor" class="shc-card-link-url" href="../../../view/">…</a>
+  </div>
+  <details class="shc-card-details">
+    <summary>Inspect numeric QR payload (<code>shc2:/</code> digits)</summary>
+    <p class="digits" id="digits"></p>
+  </details>
+  <details class="shc-card-details">
+    <summary id="fhir-details-summary">Inspect round-tripped FHIR R4 Bundle</summary>
+    <pre class="shc-card-pre"><code id="fhir-preview"></code></pre>
+  </details>
+</section>
+
+<p class="actions" style="margin-top:var(--space-5)"><a class="button" href="../">← Back to Make a card</a> <a class="button" href="../../../compose/?codec=cycle-log">Open in Card Composer →</a></p>
+
 <script type="module">
+import { toLinkText } from "../../../lib/shc2.js";
 ${exampleCode("../../../", "../../../lib/shc2.js").replace(`const SITE = "../../../";`, `const SITE = new URL("../../../", location.href).href;`)}
+const fmt = new Intl.NumberFormat("en-US");
+const bundleJson = JSON.stringify(bundle);
+const bundleBytes = new TextEncoder().encode(bundleJson).length;
+const ratio = card.length > 0 ? Math.round(bundleBytes / card.length) : 1;
+const viewBase = new URL("../../../view/", location.href).href;
+const compactLink = toLinkText(card, viewBase + "#");
+const relativeViewHref = toLinkText(card, "../../../view/#");
+const qrText = prefix + digits;
+
 window.example = { cardBytes: card.length, digits, version: qr.version, entries: bundle.entry.length, firstEntry: bundle.entry[0].resource.resourceType };
-document.getElementById("qr").innerHTML = svg.replace("<svg ", '<svg role="img" aria-label="QR code made by the example" ');
-document.getElementById("digits").textContent = prefix + digits;
-document.getElementById("status").textContent = \`Card: \${card.length} bytes, QR Version \${qr.version}. Read back: a FHIR Bundle of \${bundle.entry.length} entries.\`;
+
+document.getElementById("qr").innerHTML = svg.replace("<svg ", '<svg aria-hidden="true" ');
+const qrLink = document.getElementById("qr-link");
+qrLink.href = relativeViewHref;
+qrLink.setAttribute("aria-label", \`Open this Version \${qr.version}-L card (\${card.length} bytes) in Viewer\`);
+
+document.getElementById("card-ver-badge").textContent = \`Version \${qr.version}-L · Unsigned\`;
+document.getElementById("qr-caption").textContent = \`Version \${qr.version}-L · \${qr.size}×\${qr.size} modules · \${fmt.format(digits.length)} digits — click QR or scan with a phone camera\`;
+document.getElementById("kpi-qr").textContent = \`Version \${qr.version}-L\`;
+document.getElementById("kpi-qr-sub").textContent = \`\${qr.size}×\${qr.size} modules · fits any screen\`;
+document.getElementById("kpi-bytes").textContent = \`\${fmt.format(card.length)} B\`;
+document.getElementById("kpi-bytes-sub").textContent = \`\${fmt.format(digits.length)} digits · 0-import WASM\`;
+document.getElementById("kpi-fhir").textContent = bundleBytes >= 1024 ? \`\${(bundleBytes / 1024).toFixed(1)} KB\` : \`\${fmt.format(bundleBytes)} B\`;
+document.getElementById("kpi-fhir-sub").textContent = \`\${fmt.format(bundle.entry.length)} entries · \${fmt.format(ratio)}× smaller\`;
+
+const openBtn = document.getElementById("open-viewer-btn");
+openBtn.href = relativeViewHref;
+
+const linkAnchor = document.getElementById("card-link-anchor");
+linkAnchor.href = relativeViewHref;
+linkAnchor.textContent = compactLink;
+
+document.getElementById("digits").textContent = qrText;
+document.getElementById("fhir-details-summary").textContent = \`Inspect round-tripped FHIR R4 Bundle (\${fmt.format(bundle.entry.length)} entries · \${fmt.format(bundleBytes)} B)\`;
+document.getElementById("fhir-preview").textContent = JSON.stringify(bundle, null, 2);
+
+const copyStatus = document.getElementById("copy-status");
+const copyLinkBtn = document.getElementById("copy-link-btn");
+const copyDigitsBtn = document.getElementById("copy-digits-btn");
+copyLinkBtn.disabled = false;
+copyDigitsBtn.disabled = false;
+
+async function copyText(text, label) {
+  copyStatus.hidden = false;
+  try {
+    await navigator.clipboard.writeText(text);
+    copyStatus.textContent = \`Copied \${label} (\${fmt.format(text.length)} chars).\`;
+  } catch {
+    copyStatus.textContent = \`Clipboard blocked — copy directly from the link box below.\`;
+  }
+}
+copyLinkBtn.addEventListener("click", () => copyText(compactLink, "shc2:/b/ link"));
+copyDigitsBtn.addEventListener("click", () => copyText(qrText, "shc2:/ QR digits"));
+
+document.getElementById("status").textContent = \`Encoded \${fmt.format(card.length)} B (QR Version \${qr.version}-L) and decoded back \${fmt.format(bundle.entry.length)} FHIR R4 entries locally in this browser.\`;
 document.body.dataset.ready = "1";
 </script>`;
 
